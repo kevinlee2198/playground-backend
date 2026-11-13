@@ -17,7 +17,6 @@ public class LeagueGraphQLDto {
     private LeagueStatus status;
     private String timezone;
     private Long chatRoomId;
-    private Long logoResourceId;
     private Long createdByUserId;
     private Long version;
     // Carried from the entity so the gameDefaults field resolver can render the GameMetadata union
@@ -110,14 +109,6 @@ public class LeagueGraphQLDto {
 
     public void setChatRoomId(Long chatRoomId) {
         this.chatRoomId = chatRoomId;
-    }
-
-    public Long getLogoResourceId() {
-        return logoResourceId;
-    }
-
-    public void setLogoResourceId(Long logoResourceId) {
-        this.logoResourceId = logoResourceId;
     }
 
     public Long getCreatedByUserId() {

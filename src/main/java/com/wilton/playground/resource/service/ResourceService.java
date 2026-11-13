@@ -46,8 +46,10 @@ public interface ResourceService {
      *         not exist or the caller may not know of it
      * @throws com.wilton.playground.resource.service.exception.UploadNotPermittedException if the caller can see
      *         the target but may not upload to it
-     * @throws com.wilton.playground.common.exception.InvalidInputException if the target is not accepting
-     *         media (no field), or the declared type is not allowed ({@code mimeType}) or too large ({@code size})
+     * @throws com.wilton.playground.resource.service.exception.UploadTargetUnavailableException if the target is
+     *         not accepting media
+     * @throws com.wilton.playground.common.exception.InvalidInputException if the declared type is not allowed
+     *         ({@code mimeType}) or too large ({@code size})
      * @throws com.wilton.playground.resource.service.exception.UploadRateLimitException if the caller has
      *         requested too many uploads recently
      */
@@ -56,16 +58,24 @@ public interface ResourceService {
     /**
      * Phase 2: confirm that the client has finished uploading the file.
      *
-     * <p>Only {@code userProfilePicture} uploads; game and chat resources return not-found.
-     * Verifies the stored bytes (see {@link #verifyAndPromote}), then transitions the resource status from
-     * {@code REQUESTED} to {@code PERMANENT}, replacing the caller's current profile picture. Only the user who
-     * initiated the upload may confirm it.
+     * <p>Serves every purpose that is confirmed generically (profile picture and the logos); game and chat
+     * resources return not-found. Checks, in order: the pending row is locked and is of such a purpose; the
+     * caller is the uploader; the purpose's target guard re-checks the row's target, as {@code requestUpload}
+     * did; then the stored bytes are verified (see {@link #verifyAndPromote}) and the status goes from
+     * {@code REQUESTED} to {@code PERMANENT}, replacing the owner's current file of a single-file purpose.
+     * The guard runs before any storage call.
      *
      * @param resourceId the ID of the resource metadata created in phase 1
      * @param principal  the authenticated user confirming the upload
      * @return the updated resource metadata
-     * @throws com.wilton.playground.common.exception.ResourceNotFoundException if no REQUESTED profile-picture
-     *         resource of the caller exists with this ID, or the caller is not the uploader
+     * @throws com.wilton.playground.common.exception.ResourceNotFoundException if no REQUESTED resource of a
+     *         generically confirmed purpose exists with this ID, or the caller is not the uploader
+     * @throws com.wilton.playground.resource.service.exception.UploadTargetNotFoundException if the target
+     *         no longer exists or the caller may no longer know of it
+     * @throws com.wilton.playground.resource.service.exception.UploadNotPermittedException if the caller can see
+     *         the target but may no longer change it
+     * @throws com.wilton.playground.resource.service.exception.UploadTargetUnavailableException if the target
+     *         is no longer accepting changes (for example archived)
      * @throws UploadRejectedException if nothing is stored yet ({@code NOT_UPLOADED}) or the stored bytes are
      *         not an allowed format of the declared kind ({@code CONTENT_MISMATCH}); the row stays REQUESTED
      */
@@ -120,16 +130,25 @@ public interface ResourceService {
     String generateDownloadUrl(Long resourceId);
 
     /**
-     * Delete a resource's metadata and its backing file.
+     * Delete a confirmed resource's metadata now and its backing file after commit.
      *
-     * <p>Only the user who uploaded the resource may delete it, and only for purposes confirmed through
-     * the generic confirm path. Game and chat media are removed through their owning module, so their
-     * ids are reported as not found.
+     * <p>Only confirmed (PERMANENT) rows of {@link UploadPurpose#confirmedGenerically() generically confirmed}
+     * purposes. A pending row cannot be deleted safely: with the owner slot, the delete would deadlock against its
+     * confirm; without it, it would delete the file that confirm just promoted, leaving the owner no current file.
+     * Game and chat media are removed through their owning module, so their ids are reported as not found.
+     *
+     * <p>Authorized by the purpose's upload guard on the row's owner: a logo by any holder of its owner's
+     * {@code *:update}, an archived owner's included; a profile picture by its owner. Cerbos
+     * {@code resource_metadata:delete} is not consulted, so no {@code AccessDeniedException} is thrown. For a
+     * {@link UploadPurpose#single() single-file} purpose the owner's slot is taken first, so a concurrent replace
+     * either completes before the delete (which then reports not found) or finds no current file.
      *
      * @param resourceId the ID of the resource to delete
      * @param principal  the authenticated user requesting deletion
-     * @throws com.wilton.playground.common.exception.ResourceNotFoundException if the resource does not exist
-     * @throws org.springframework.security.access.AccessDeniedException       if the caller is not the uploader
+     * @throws com.wilton.playground.common.exception.ResourceNotFoundException if the resource is unknown, pending,
+     *         game or chat media, or its owner is not readable by the caller
+     * @throws com.wilton.playground.resource.service.exception.UploadNotPermittedException if the owner is readable
+     *         but the caller may not change its file
      */
     void deleteResource(Long resourceId, PlaygroundPrincipal principal);
 
@@ -139,6 +158,9 @@ public interface ResourceService {
      * <p><b>No Cerbos check is performed here.</b> The caller must already have authorized the delete
      * through its own resource (e.g. {@code game_media:delete}); only the owning module's delete path
      * may call this. Must run inside the caller's transaction.
+     *
+     * <p>Multi-file purposes only: single-purpose files are removed through {@link #deleteResource} under the owner
+     * slot.
      *
      * @param resourceId the ID of the resource to delete
      * @throws com.wilton.playground.common.exception.ResourceNotFoundException if the resource does not exist

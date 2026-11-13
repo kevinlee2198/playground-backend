@@ -143,7 +143,6 @@ class LeagueServiceImplTest {
                     null,
                     LeagueVisibility.PUBLIC,
                     "America/New_York",
-                    null,
                     new GameDefaults.Basketball(BasketballFormat.FIVE_ON_FIVE, 4));
 
             League result = service.createLeague(request, principal());
@@ -170,7 +169,6 @@ class LeagueServiceImplTest {
                     null,
                     LeagueVisibility.PUBLIC,
                     "America/New_York",
-                    null,
                     null);
 
             assertThatThrownBy(() -> service.createLeague(request, principal()))
@@ -183,15 +181,7 @@ class LeagueServiceImplTest {
         @Test
         void invalidTimezone_throwsInvalidTimezone() {
             CreateLeagueRequest request = new CreateLeagueRequest(
-                    ORG_ID,
-                    "My League",
-                    SportType.BASKETBALL,
-                    null,
-                    null,
-                    LeagueVisibility.PUBLIC,
-                    "Not/A/Zone",
-                    null,
-                    null);
+                    ORG_ID, "My League", SportType.BASKETBALL, null, null, LeagueVisibility.PUBLIC, "Not/A/Zone", null);
 
             assertThatThrownBy(() -> service.createLeague(request, principal()))
                     .isInstanceOf(InvalidTimezoneException.class);
@@ -217,7 +207,6 @@ class LeagueServiceImplTest {
                     null,
                     LeagueVisibility.PUBLIC,
                     "America/New_York",
-                    null,
                     new GameDefaults.Basketball(BasketballFormat.FIVE_ON_FIVE, 4));
 
             assertThatThrownBy(() -> service.createLeague(request, principal()))
@@ -238,7 +227,6 @@ class LeagueServiceImplTest {
                     null,
                     LeagueVisibility.PUBLIC,
                     "America/New_York",
-                    null,
                     null);
 
             assertThatThrownBy(() -> service.createLeague(request, principal()))
@@ -260,7 +248,6 @@ class LeagueServiceImplTest {
                     null,
                     LeagueVisibility.PUBLIC,
                     "America/New_York",
-                    null,
                     new GameDefaults.Tennis(TennisFormat.SINGLES, 3, true));
 
             assertThatThrownBy(() -> service.createLeague(request, principal()))

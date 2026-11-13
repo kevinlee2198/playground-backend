@@ -3,7 +3,8 @@
 #
 # Resources are files (images, videos) stored in S3.
 # Clients interact with resources through fields on parent types
-# (User.profilePicture, Game.media, MediaChatMessage.resource)
+# (User.profilePicture, Game.media, MediaChatMessage.resource,
+# League.logo, Group.logo, Organization.logo)
 # rather than through generic polymorphic queries.
 #
 # Backend-only concerns (purpose, resourceStatus) are not
@@ -110,6 +111,21 @@ input UploadContextInput @oneOf {
   JPEG, PNG, WebP or GIF up to 10 MiB; MP4, MOV or WebM up to 100 MiB.
   """
   chatMedia: ChatMediaUploadContextInput
+  """
+  Upload a logo for a league. JPEG, PNG or WebP, up to 2 MiB. Requires league admin (organization admins
+  included). confirmUpload replaces the current logo; deleteResource removes it.
+  """
+  leagueLogo: LeagueLogoUploadContextInput
+  """
+  Upload a logo for a group. JPEG, PNG or WebP, up to 2 MiB. Requires group admin. confirmUpload replaces the
+  current logo; deleteResource removes it.
+  """
+  groupLogo: GroupLogoUploadContextInput
+  """
+  Upload a logo for an organization. JPEG, PNG or WebP, up to 2 MiB. Requires organization admin. confirmUpload
+  replaces the current logo; deleteResource removes it.
+  """
+  organizationLogo: OrganizationLogoUploadContextInput
 }
 
 input UserProfilePictureUploadContextInput {
@@ -125,6 +141,18 @@ input GameMediaUploadContextInput {
 
 input ChatMediaUploadContextInput {
   chatRoomId: ID!
+}
+
+input LeagueLogoUploadContextInput {
+  leagueId: ID!
+}
+
+input GroupLogoUploadContextInput {
+  groupId: ID!
+}
+
+input OrganizationLogoUploadContextInput {
+  organizationId: ID!
 }
 
 input RequestUploadInput {
@@ -195,5 +223,5 @@ type DeleteResourceResponse implements DeleteResponse {
 # ============================================================================
 
 union RequestUploadResult = RequestUploadResponse | InvalidInputError | UploadTargetNotFoundError | UploadNotPermittedError | RateLimitedError
-union ConfirmUploadResult = ConfirmUploadResponse | ResourceNotFoundError | UploadRejectedError
-union DeleteResourceResult = DeleteResourceResponse | ResourceNotFoundError
+union ConfirmUploadResult = ConfirmUploadResponse | ResourceNotFoundError | UploadRejectedError | UploadTargetNotFoundError | UploadNotPermittedError | InvalidInputError
+union DeleteResourceResult = DeleteResourceResponse | ResourceNotFoundError | UploadNotPermittedError

@@ -9,5 +9,4 @@ public record CreateGroupInputGraphQLDto(
         String sportSubtype,
         String description,
         GroupVisibility visibility,
-        String timezone,
-        Long logoResourceId) {}
+        String timezone) {}

@@ -31,6 +31,7 @@ import com.wilton.playground.resource.service.dto.PresignedUrlResponse;
 import com.wilton.playground.resource.service.dto.RequestUploadRequest;
 import com.wilton.playground.resource.service.exception.UploadNotPermittedException;
 import com.wilton.playground.resource.service.exception.UploadTargetNotFoundException;
+import com.wilton.playground.resource.service.exception.UploadTargetUnavailableException;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import dev.cerbos.sdk.PlanResourcesResult;
 import java.time.Instant;
@@ -40,6 +41,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -90,15 +93,11 @@ public class ResourceServiceImpl implements ResourceService {
     @Override
     @Transactional
     public PresignedUrlResponse requestUpload(RequestUploadRequest request, PlaygroundPrincipal principal) {
-        switch (uploadTargetGuards
-                .forPurpose(request.purpose())
-                .check(request.purpose(), request.targetId(), principal)) {
-            case UploadTargetDecision.Allowed _ -> {}
-            case UploadTargetDecision.NotFound _ -> throw new UploadTargetNotFoundException(request.targetId());
-            case UploadTargetDecision.Denied _ -> throw new UploadNotPermittedException();
-            case UploadTargetDecision.Unavailable unavailable ->
-                throw new InvalidInputException(null, unavailable.code());
-        }
+        authorizeTarget(
+                request.purpose(),
+                request.targetId(),
+                principal,
+                () -> new UploadTargetNotFoundException(request.targetId()));
         FileFormat format = acceptedFormat(request);
         uploadRateLimiter.consume(principal.id());
 
@@ -136,23 +135,52 @@ public class ResourceServiceImpl implements ResourceService {
     @Override
     @Transactional
     public ResourceMetadata confirmUpload(Long resourceId, PlaygroundPrincipal principal) {
-        ResourceMetadata saved = verifyAndPromote(
-                lockPendingUpload(resourceId, UploadPurpose.USER_PROFILE_PICTURE, principal.id(), principal), null);
+        ResourceMetadata pending =
+                lockPending(resourceId, row -> row.getPurpose().confirmedGenerically(), principal);
+        authorizeTarget(
+                pending.getPurpose(),
+                pending.getOwnerEntityId(),
+                principal,
+                () -> new UploadTargetNotFoundException(pending.getOwnerEntityId()));
+        ResourceMetadata saved = verifyAndPromote(pending, null);
         log.debug("Upload confirmed for resource {}", resourceId);
         return saved;
+    }
+
+    /** Runs the purpose's guard on the target; anything but {@code Allowed} throws before any write or S3 call. */
+    private void authorizeTarget(
+            UploadPurpose purpose,
+            Long targetId,
+            PlaygroundPrincipal principal,
+            Supplier<? extends RuntimeException> notFound) {
+        switch (uploadTargetGuards.forPurpose(purpose).check(purpose, targetId, principal)) {
+            case UploadTargetDecision.Allowed _ -> {}
+            case UploadTargetDecision.NotFound _ -> throw notFound.get();
+            case UploadTargetDecision.Denied _ -> throw new UploadNotPermittedException();
+            case UploadTargetDecision.Unavailable unavailable ->
+                throw new UploadTargetUnavailableException(unavailable.code());
+        }
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public ResourceMetadata lockPendingUpload(
             Long resourceId, UploadPurpose expectedPurpose, Long expectedOwnerEntityId, PlaygroundPrincipal principal) {
+        return lockPending(
+                resourceId,
+                row -> row.getPurpose() == expectedPurpose
+                        && (expectedOwnerEntityId == null || expectedOwnerEntityId.equals(row.getOwnerEntityId())),
+                principal);
+    }
+
+    private ResourceMetadata lockPending(
+            Long resourceId, Predicate<ResourceMetadata> inContext, PlaygroundPrincipal principal) {
         ResourceMetadata pending = resourceMetadataRepository
                 .findWithLockByIdAndResourceStatus(resourceId, ResourceStatus.REQUESTED)
                 .orElseThrow(() -> new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId));
 
         // Wrong context is indistinguishable from an unknown id, and is decided before the uploader check.
-        if (pending.getPurpose() != expectedPurpose
-                || (expectedOwnerEntityId != null && !expectedOwnerEntityId.equals(pending.getOwnerEntityId()))) {
+        if (!inContext.test(pending)) {
             throw new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId);
         }
 
@@ -236,19 +264,31 @@ public class ResourceServiceImpl implements ResourceService {
     @Transactional
     public void deleteResource(Long resourceId, PlaygroundPrincipal principal) {
         ResourceMetadata resourceMetadata = resourceMetadataRepository
-                .findById(resourceId)
+                .findByIdAndResourceStatus(resourceId, ResourceStatus.PERMANENT)
                 .orElseThrow(() -> new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId));
-        if (!resourceMetadata.getPurpose().confirmedGenerically()) {
+        UploadPurpose purpose = resourceMetadata.getPurpose();
+        if (!purpose.confirmedGenerically()) {
             throw new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId);
         }
 
-        SecurityUtil.canUserPerformActionStrict(
-                permissionService,
-                principal,
-                RESOURCE_NAME,
-                resourceMetadata,
-                PlaygroundResourceAction.DELETE,
-                resourceOwnerEnricher(resourceMetadata));
+        Long owner = resourceMetadata.getOwnerEntityId();
+        switch (uploadTargetGuards.forPurpose(purpose).check(purpose, owner, principal)) {
+            // PO-U4-1: an archived owner's logo may still be removed; only logo guards answer Unavailable for generic
+            // purposes.
+            case UploadTargetDecision.Allowed _, UploadTargetDecision.Unavailable _ -> {}
+            case UploadTargetDecision.NotFound _ ->
+                throw new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId);
+            case UploadTargetDecision.Denied _ -> throw new UploadNotPermittedException();
+        }
+
+        if (purpose.single()) {
+            resourceMetadataRepository.lockOwnerSlot(purpose.slotKey(owner));
+            // Must query: findById/getReferenceById return the entity cached at step 1 and miss a replace that
+            // committed while we waited on the slot.
+            if (!resourceMetadataRepository.existsById(resourceId)) {
+                throw new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId);
+            }
+        }
 
         resourceMetadataRepository.delete(resourceMetadata);
         deleteBackingFileAfterCommit(resourceMetadata);

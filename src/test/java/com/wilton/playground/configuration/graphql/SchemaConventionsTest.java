@@ -339,6 +339,29 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
         }
 
         @Test
+        void confirmUploadResult_hasExactlyTheDeclaredMembers() {
+            GraphQLUnionType union = (GraphQLUnionType) graphQlSource.schema().getType("ConfirmUploadResult");
+
+            assertThat(union.getTypes().stream().map(GraphQLNamedType::getName))
+                    .containsExactlyInAnyOrder(
+                            "ConfirmUploadResponse",
+                            "ResourceNotFoundError",
+                            "UploadRejectedError",
+                            "UploadTargetNotFoundError",
+                            "UploadNotPermittedError",
+                            "InvalidInputError");
+        }
+
+        @Test
+        void deleteResourceResult_hasExactlyTheDeclaredMembers() {
+            GraphQLUnionType union = (GraphQLUnionType) graphQlSource.schema().getType("DeleteResourceResult");
+
+            assertThat(union.getTypes().stream().map(GraphQLNamedType::getName))
+                    .containsExactlyInAnyOrder(
+                            "DeleteResourceResponse", "ResourceNotFoundError", "UploadNotPermittedError");
+        }
+
+        @Test
         void invalidUploadContextErrorIsGone() {
             assertThat(graphQlSource.schema().getType("InvalidUploadContextError"))
                     .isNull();
@@ -353,6 +376,30 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     .allSatisfy(field -> assertThat(
                                     GraphQLTypeUtil.unwrapAll(field.getType()).getName())
                             .endsWith("Input"));
+        }
+
+        @Test
+        void uploadContextInput_hasTheThreeLogoArms() {
+            GraphQLSchema schema = graphQlSource.schema();
+            GraphQLInputObjectType context = schema.getTypeAs("UploadContextInput");
+            Map<String, String[]> arms = Map.of(
+                    "leagueLogo", new String[] {"LeagueLogoUploadContextInput", "leagueId"},
+                    "groupLogo", new String[] {"GroupLogoUploadContextInput", "groupId"},
+                    "organizationLogo", new String[] {"OrganizationLogoUploadContextInput", "organizationId"});
+
+            arms.forEach((arm, typeAndIdField) -> {
+                assertThat(context.getFieldDefinition(arm)).as(arm).isNotNull();
+                assertThat(GraphQLTypeUtil.simplePrint(
+                                context.getFieldDefinition(arm).getType()))
+                        .as(arm)
+                        .isEqualTo(typeAndIdField[0]);
+                GraphQLInputObjectType input = schema.getTypeAs(typeAndIdField[0]);
+                assertThat(input.getFieldDefinitions()).as(typeAndIdField[0]).hasSize(1);
+                assertThat(GraphQLTypeUtil.simplePrint(
+                                input.getFieldDefinition(typeAndIdField[1]).getType()))
+                        .as(typeAndIdField[0] + "." + typeAndIdField[1])
+                        .isEqualTo("ID!");
+            });
         }
 
         @Test
@@ -599,6 +646,49 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                 }
             }
             return names;
+        }
+    }
+
+    @Nested
+    class LogoSchema {
+
+        @Test
+        void noTypeOrInputDeclaresLogoResourceId() {
+            List<String> offenders = new ArrayList<>();
+            for (GraphQLNamedType type : graphQlSource.schema().getAllTypesAsList()) {
+                if (type.getName().startsWith("__")) {
+                    continue;
+                }
+                if (type instanceof GraphQLFieldsContainer container) {
+                    for (GraphQLFieldDefinition field : container.getFieldDefinitions()) {
+                        if (field.getName().equals("logoResourceId")) {
+                            offenders.add(type.getName() + "." + field.getName());
+                        }
+                    }
+                } else if (type instanceof GraphQLInputObjectType input) {
+                    input.getFieldDefinitions().forEach(field -> {
+                        if (field.getName().equals("logoResourceId")) {
+                            offenders.add(type.getName() + "." + field.getName());
+                        }
+                    });
+                }
+            }
+            assertThat(offenders)
+                    .as("logoResourceId was an unvalidated pointer; logos come from the upload system")
+                    .isEmpty();
+        }
+
+        @Test
+        void leagueGroupOrganizationAndOwnerDeclareLogoAsNullableResource() {
+            GraphQLSchema schema = graphQlSource.schema();
+            for (String typeName : List.of("League", "Group", "Organization", "Owner")) {
+                GraphQLFieldDefinition logo =
+                        ((GraphQLFieldsContainer) schema.getType(typeName)).getFieldDefinition("logo");
+                assertThat(logo).as(typeName + ".logo").isNotNull();
+                assertThat(GraphQLTypeUtil.simplePrint(logo.getType()))
+                        .as(typeName + ".logo")
+                        .isEqualTo("Resource");
+            }
         }
     }
 

@@ -8,10 +8,7 @@ import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-/**
- * Looks up the guard for a purpose, and refuses to start unless every non-logo purpose has exactly one.
- * Logo purposes have no guard until U4; no upload context maps to them.
- */
+/** Looks up the guard for a purpose, and refuses to start unless every purpose has exactly one. */
 @Component
 public class UploadTargetGuards {
 
@@ -27,7 +24,7 @@ public class UploadTargetGuards {
             }
         }
         for (UploadPurpose purpose : UploadPurpose.values()) {
-            if (!purpose.isLogo() && !guardsByPurpose.containsKey(purpose)) {
+            if (!guardsByPurpose.containsKey(purpose)) {
                 throw new IllegalStateException("No UploadTargetGuard claims " + purpose);
             }
         }

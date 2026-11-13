@@ -33,9 +33,6 @@ public class Organization extends AbstractAuditingEntity<Long> {
     @Column(name = "description")
     private String description;
 
-    @Column(name = "logo_resource_id")
-    private Long logoResourceId;
-
     @Column(name = "archived_at")
     private Instant archivedAt;
 
@@ -77,14 +74,6 @@ public class Organization extends AbstractAuditingEntity<Long> {
 
     public void setDescription(String description) {
         this.description = description;
-    }
-
-    public Long getLogoResourceId() {
-        return logoResourceId;
-    }
-
-    public void setLogoResourceId(Long logoResourceId) {
-        this.logoResourceId = logoResourceId;
     }
 
     public Instant getArchivedAt() {

@@ -12,5 +12,4 @@ public record CreateLeagueRequest(
         String description,
         LeagueVisibility visibility,
         String timezone,
-        Long logoResourceId,
         GameDefaults gameDefaults) {}

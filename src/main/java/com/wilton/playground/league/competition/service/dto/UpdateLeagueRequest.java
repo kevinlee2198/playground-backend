@@ -8,5 +8,4 @@ public record UpdateLeagueRequest(
         String description,
         LeagueVisibility visibility,
         String timezone,
-        Long logoResourceId,
         Long expectedVersion) {}

@@ -10,6 +10,6 @@ public class CreateOrganizationInputGraphQLDtoToCreateOrganizationRequest
 
     @Override
     public @Nullable CreateOrganizationRequest convert(CreateOrganizationInputGraphQLDto source) {
-        return new CreateOrganizationRequest(source.name(), source.description(), source.logoResourceId());
+        return new CreateOrganizationRequest(source.name(), source.description());
     }
 }

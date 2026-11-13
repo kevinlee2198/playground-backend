@@ -1305,7 +1305,6 @@ CREATE TABLE organization (
     slug               TEXT NOT NULL UNIQUE,
     name               TEXT NOT NULL,
     description        TEXT,
-    logo_resource_id   BIGINT,
     archived_at        TIMESTAMPTZ,
     created_by_id      BIGINT NOT NULL REFERENCES playground_user(id),
     created_date       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -1351,7 +1350,6 @@ CREATE TABLE league (
     -- row is inserted first (so the chat room's FK can resolve), then the ChatRoom is inserted,
     -- then chat_room_id is set via UPDATE, all within the same transaction.
     chat_room_id       BIGINT UNIQUE REFERENCES chat_room(id) ON DELETE RESTRICT,
-    logo_resource_id   BIGINT,
     created_by_id      BIGINT NOT NULL REFERENCES playground_user(id),
     -- Sport-format defaults (basketball format/periods, tennis bestOf, etc.) snapshotted onto
     -- every Game scheduled in this league. NULL for SOFTBALL/SWIM leagues which lack metadata
@@ -1474,7 +1472,6 @@ CREATE TABLE casual_group (
     -- row is inserted first (so the chat room's FK can resolve), then the ChatRoom is inserted,
     -- then chat_room_id is set via UPDATE, all within the same transaction.
     chat_room_id       BIGINT UNIQUE REFERENCES chat_room(id) ON DELETE RESTRICT,
-    logo_resource_id   BIGINT,
     created_by_id      BIGINT NOT NULL REFERENCES playground_user(id),
     created_date       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),

@@ -74,9 +74,6 @@ public class League extends AbstractAuditingEntity<Long> implements InvitationOw
     @Column(name = "chat_room_id")
     private Long chatRoomId;
 
-    @Column(name = "logo_resource_id")
-    private Long logoResourceId;
-
     @NotNull
     @Column(name = "created_by_id")
     private Long createdByUserId;
@@ -188,14 +185,6 @@ public class League extends AbstractAuditingEntity<Long> implements InvitationOw
 
     public void setChatRoomId(Long chatRoomId) {
         this.chatRoomId = chatRoomId;
-    }
-
-    public Long getLogoResourceId() {
-        return logoResourceId;
-    }
-
-    public void setLogoResourceId(Long logoResourceId) {
-        this.logoResourceId = logoResourceId;
     }
 
     public Long getCreatedByUserId() {

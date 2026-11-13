@@ -81,7 +81,6 @@ public class OrganizationServiceImpl implements OrganizationService {
         organization.setSlug(slug);
         organization.setName(request.name());
         organization.setDescription(request.description());
-        organization.setLogoResourceId(request.logoResourceId());
         organization.setCreatedByUserId(principal.id());
         Organization saved = organizationRepository.save(organization);
 
@@ -117,9 +116,6 @@ public class OrganizationServiceImpl implements OrganizationService {
         }
         if (request.description() != null) {
             organization.setDescription(request.description());
-        }
-        if (request.logoResourceId() != null) {
-            organization.setLogoResourceId(request.logoResourceId());
         }
 
         try {

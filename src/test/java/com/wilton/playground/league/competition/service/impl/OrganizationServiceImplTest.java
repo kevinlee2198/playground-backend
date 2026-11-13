@@ -93,7 +93,7 @@ class OrganizationServiceImplTest {
         @Test
         void seedsCreatorAsFirstAdmin() {
             Organization result =
-                    service.createOrganization(new CreateOrganizationRequest("My Org", null, null), principal());
+                    service.createOrganization(new CreateOrganizationRequest("My Org", null), principal());
 
             assertThat(result.getSlug()).isEqualTo("my-org");
             assertThat(result.getCreatedByUserId()).isEqualTo(CREATOR_ID);

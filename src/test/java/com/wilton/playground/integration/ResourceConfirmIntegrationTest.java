@@ -78,10 +78,8 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
     }
 
     @ParameterizedTest
-    @EnumSource(
-            value = UploadPurpose.class,
-            names = {"USER_PROFILE_PICTURE", "GAME_MEDIA", "CHAT_MEDIA"})
-    void everyNonLogoPurposeHasAGuardInTheRealContext(UploadPurpose purpose) {
+    @EnumSource(UploadPurpose.class)
+    void everyPurposeHasAGuardInTheRealContext(UploadPurpose purpose) {
         assertThat(uploadTargetGuards.forPurpose(purpose).purposes()).contains(purpose);
     }
 
@@ -359,31 +357,127 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
         verify(s3Client).deleteObject(argThat((DeleteObjectRequest r) -> oldKey.equals(r.key())));
     }
 
-    /** D6: a non-uploader's delete of a profile picture is still the Cerbos top-level FORBIDDEN. */
+    /** D7: a profile picture is readable by anyone, so a stranger's delete is a refusal, not a top-level error. */
     @Test
-    void nonUploader_deleteProfilePicture_staysTopLevelForbidden() {
+    void nonOwner_deleteProfilePicture_returnsUploadNotPermittedError_rowStays() {
         HttpGraphQlTester uploader = authenticatedTester("rc-del-uploader");
         HttpGraphQlTester other = authenticatedTester("rc-del-other");
         provisionUser(other);
         String resourceId = fixtures.requestUpload(uploader, PROFILE_PICTURE, MIME);
         fixtures.typename(uploader, "confirmUpload", "resourceId: " + resourceId);
 
-        other.document("""
+        String typename = other.document("""
                         mutation {
                           deleteResource(input: { resourceId: %s }) {
+                            __typename
                             ... on DeleteResourceResponse { id }
                           }
                         }
                         """.formatted(resourceId))
                 .execute()
                 .errors()
-                .expect(error -> "FORBIDDEN".equals(error.getExtensions().get("classification")));
+                .verify()
+                .path("deleteResource.__typename")
+                .entity(String.class)
+                .get();
 
+        assertThat(typename).isEqualTo("UploadNotPermittedError");
         assertThat(fixtures.status(resourceId)).isEqualTo("PERMANENT");
+        verify(s3Client, never()).deleteObject(any(DeleteObjectRequest.class));
+    }
+
+    /** D8: an unconfirmed upload cannot be deleted; it expires on its own. */
+    @Test
+    void pendingProfilePicture_delete_returnsResourceNotFoundError_rowStaysRequested() {
+        HttpGraphQlTester user = authenticatedTester("rc-del-pending");
+        String resourceId = fixtures.requestUpload(user, PROFILE_PICTURE, MIME);
+
+        assertThat(remove(user, resourceId)).isEqualTo("ResourceNotFoundError");
+
+        assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
+        verify(s3Client, never()).deleteObject(any(DeleteObjectRequest.class));
+    }
+
+    /**
+     * D8, replace queued first: the remove's re-check after the slot sees the committed replace. This is the order
+     * that tells {@code existsById} from {@code findById}: the cached row would flush a 0-row DELETE.
+     */
+    @Test
+    void replaceQueuedFirst_removeIsResourceNotFound_newIsCurrent() throws Exception {
+        HttpGraphQlTester user = authenticatedTester("rc-del-replace-first");
+        provisionUser(user);
+        Long userId = getCurrentUserId(user);
+        String p = confirmedProfilePicture(user);
+        String pKey = fixtures.key(p);
+        String a = fixtures.requestUpload(user, PROFILE_PICTURE, MIME);
+
+        List<String> typenames;
+        try (GameRowLockGate gate = profilePictureSlot(userId)) {
+            typenames = gate.runInQueueOrder(() -> confirm(user, a), () -> remove(user, p));
+        }
+
+        assertThat(typenames).containsExactly("ConfirmUploadResponse", "ResourceNotFoundError");
+        assertThat(permanentProfilePictureIds(userId)).containsExactly(a);
+        verify(s3Client, times(1)).deleteObject(argThat((DeleteObjectRequest r) -> pKey.equals(r.key())));
+        verify(s3Client, times(1)).deleteObject(any(DeleteObjectRequest.class));
+    }
+
+    /** D8, remove queued first: the replace then finds no current file and simply promotes. */
+    @Test
+    void removeQueuedFirst_removeSucceeds_replaceStillPromotes() throws Exception {
+        HttpGraphQlTester user = authenticatedTester("rc-del-remove-first");
+        provisionUser(user);
+        Long userId = getCurrentUserId(user);
+        String p = confirmedProfilePicture(user);
+        String pKey = fixtures.key(p);
+        String a = fixtures.requestUpload(user, PROFILE_PICTURE, MIME);
+
+        List<String> typenames;
+        try (GameRowLockGate gate = profilePictureSlot(userId)) {
+            typenames = gate.runInQueueOrder(() -> remove(user, p), () -> confirm(user, a));
+        }
+
+        assertThat(typenames).containsExactly("DeleteResourceResponse", "ConfirmUploadResponse");
+        assertThat(permanentProfilePictureIds(userId)).containsExactly(a);
+        verify(s3Client, times(1)).deleteObject(argThat((DeleteObjectRequest r) -> pKey.equals(r.key())));
+        verify(s3Client, times(1)).deleteObject(any(DeleteObjectRequest.class));
+    }
+
+    /** D8: two removes of one file serialize on the slot; the second sees the row gone. */
+    @Test
+    void doubleRemove_secondIsResourceNotFound_noTopLevelError() throws Exception {
+        HttpGraphQlTester user = authenticatedTester("rc-del-double");
+        provisionUser(user);
+        Long userId = getCurrentUserId(user);
+        String p = confirmedProfilePicture(user);
+        String pKey = fixtures.key(p);
+
+        List<String> typenames;
+        try (GameRowLockGate gate = profilePictureSlot(userId)) {
+            typenames = gate.runInQueueOrder(() -> remove(user, p), () -> remove(user, p));
+        }
+
+        assertThat(typenames).containsExactly("DeleteResourceResponse", "ResourceNotFoundError");
+        assertThat(permanentProfilePictureIds(userId)).isEmpty();
+        verify(s3Client, times(1)).deleteObject(argThat((DeleteObjectRequest r) -> pKey.equals(r.key())));
+        verify(s3Client, times(1)).deleteObject(any(DeleteObjectRequest.class));
     }
 
     private String confirm(HttpGraphQlTester user, String resourceId) {
         return fixtures.typename(user, "confirmUpload", "resourceId: " + resourceId);
+    }
+
+    private String remove(HttpGraphQlTester user, String resourceId) {
+        return fixtures.typename(user, "deleteResource", "resourceId: " + resourceId);
+    }
+
+    private GameRowLockGate profilePictureSlot(Long userId) {
+        return GameRowLockGate.forOwnerSlot(
+                transactionManager,
+                resourceMetadataRepository,
+                jdbcTemplate,
+                UploadPurpose.USER_PROFILE_PICTURE,
+                userId);
     }
 
     private String confirmedProfilePicture(HttpGraphQlTester user) {

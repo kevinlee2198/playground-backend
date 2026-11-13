@@ -63,7 +63,7 @@ class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
     private void stubCreateRequestConverter(SportType sportType) {
         when(conversionService.convert(any(), eq(CreateLeagueRequest.class)))
                 .thenAnswer(a -> new CreateLeagueRequest(
-                        ORG_ID, "My League", sportType, null, null, null, "America/New_York", null, null));
+                        ORG_ID, "My League", sportType, null, null, null, "America/New_York", null));
     }
 
     @Test

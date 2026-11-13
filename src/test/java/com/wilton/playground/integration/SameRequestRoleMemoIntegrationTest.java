@@ -53,7 +53,7 @@ class SameRequestRoleMemoIntegrationTest extends AbstractIntegrationTest {
         // No explicit warm-up: createGroup's own CREATE check memoises the creator's pre-create
         // (empty) group roles on p — the stale state this pins.
         Group created = groupService.createGroup(
-                new CreateGroupRequest("Memo Group", null, null, null, null, "America/New_York", null), p);
+                new CreateGroupRequest("Memo Group", null, null, null, null, "America/New_York"), p);
 
         assertThat(groupService.findReadableByIds(Set.of(created.getId()), p)).containsKey(created.getId());
     }
@@ -64,7 +64,7 @@ class SameRequestRoleMemoIntegrationTest extends AbstractIntegrationTest {
         assertThat(leaguePermissionContext.orgAdminIds(p)).isEmpty();
 
         Organization created =
-                organizationService.createOrganization(new CreateOrganizationRequest("Memo Org", null, null), p);
+                organizationService.createOrganization(new CreateOrganizationRequest("Memo Org", null), p);
 
         assertThat(leaguePermissionContext.orgAdminIds(p)).contains(created.getId());
     }
@@ -86,7 +86,6 @@ class SameRequestRoleMemoIntegrationTest extends AbstractIntegrationTest {
                         null,
                         LeagueVisibility.UNLISTED,
                         "America/New_York",
-                        null,
                         new GameDefaults.Basketball(BasketballFormat.FIVE_ON_FIVE, 4)),
                 p);
 
