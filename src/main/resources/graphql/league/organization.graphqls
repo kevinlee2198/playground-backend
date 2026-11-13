@@ -230,8 +230,8 @@ union LeaveOrganizationResult =
 
 extend type Query {
   """
-  Resolve a single Organization by numeric id or by slug. Returns null for
-  unknown or archived orgs. Readable without authentication — anonymous
+  Resolve a single Organization by numeric id or by slug. Returns null for an unknown id or slug.
+  Archived organizations resolve, with archivedAt set. Readable without authentication — anonymous
   callers get the same PUBLIC projection as signed-in non-members.
   """
   organization(idOrSlug: ID!): Organization

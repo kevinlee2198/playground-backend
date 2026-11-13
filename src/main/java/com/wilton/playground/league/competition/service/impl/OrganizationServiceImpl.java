@@ -230,9 +230,9 @@ public class OrganizationServiceImpl implements OrganizationService {
         }
         Optional<Organization> byId = parseLong(idOrSlug).flatMap(organizationRepository::findById);
         if (byId.isPresent()) {
-            return byId.filter(org -> org.getArchivedAt() == null);
+            return byId;
         }
-        return organizationRepository.findBySlug(idOrSlug).filter(org -> org.getArchivedAt() == null);
+        return organizationRepository.findBySlug(idOrSlug);
     }
 
     @Override

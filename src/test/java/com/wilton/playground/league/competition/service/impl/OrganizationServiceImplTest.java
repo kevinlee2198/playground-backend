@@ -216,6 +216,44 @@ class OrganizationServiceImplTest {
     }
 
     @Nested
+    class ResolveByIdOrSlug {
+
+        @Test
+        void archived_byId_isReturned() {
+            Organization org = archivedOrganization();
+            when(organizationRepository.findById(5L)).thenReturn(Optional.of(org));
+
+            assertThat(service.resolveByIdOrSlug("5")).contains(org);
+        }
+
+        @Test
+        void archived_bySlug_isReturned() {
+            Organization org = archivedOrganization();
+            when(organizationRepository.findBySlug("metro")).thenReturn(Optional.of(org));
+
+            assertThat(service.resolveByIdOrSlug("metro")).contains(org);
+        }
+
+        /** Guard: an unknown id or slug stays empty. */
+        @Test
+        void unknown_isEmpty() {
+            when(organizationRepository.findById(anyLong())).thenReturn(Optional.empty());
+            when(organizationRepository.findBySlug(any())).thenReturn(Optional.empty());
+
+            assertThat(service.resolveByIdOrSlug("999")).isEmpty();
+            assertThat(service.resolveByIdOrSlug("nowhere")).isEmpty();
+        }
+
+        private Organization archivedOrganization() {
+            Organization org = new Organization();
+            org.setId(5L);
+            org.setSlug("metro");
+            org.setArchivedAt(Instant.now());
+            return org;
+        }
+    }
+
+    @Nested
     class RequireById {
 
         @Test
