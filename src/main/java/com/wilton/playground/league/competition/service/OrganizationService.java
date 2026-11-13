@@ -31,7 +31,8 @@ public interface OrganizationService {
 
     /**
      * Update mutable fields (name/description/logo). Enforces {@code @Version} — stale writes
-     * throw {@code StaleWriteException}.
+     * throw {@code StaleWriteException}. Refused with {@code OrganizationArchivedException} once
+     * archived, after the update check and before the version check.
      */
     Organization updateOrganization(UpdateOrganizationRequest request, PlaygroundPrincipal principal);
 
@@ -54,7 +55,10 @@ public interface OrganizationService {
     /** Self-initiated leave. Enforces {@code LastAdminException}. */
     OrganizationAdmin leaveOrganization(Long organizationId, PlaygroundPrincipal principal);
 
-    /** Resolve an Organization by its numeric id or slug. Returns empty for unknown or archived. */
+    /**
+     * Resolve an Organization by its numeric id or slug, archived ones included. Returns empty for an
+     * unknown id or slug.
+     */
     Optional<Organization> resolveByIdOrSlug(String idOrSlug);
 
     /** Batch id lookup, archived organizations included. Unknown ids are omitted. */

@@ -261,7 +261,7 @@ type GameSeriesEndedError implements Error {
   seriesId: ID!
 }
 
-"""The group is archived; its series accept no further writes."""
+"""The Group is archived and cannot accept the requested mutation."""
 type GroupArchivedError implements Error {
   message: String!
   groupId: ID!

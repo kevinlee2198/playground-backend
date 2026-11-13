@@ -25,6 +25,7 @@ import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.casual.service.dto.CreateGroupRequest;
 import com.wilton.playground.league.casual.service.dto.UpdateGroupRequest;
+import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.InvalidTimezoneException;
 import com.wilton.playground.league.exception.StaleWriteException;
@@ -150,6 +151,9 @@ public class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
         Group group = requireById(request.groupId());
         permissionContext.assertAllowed(
                 principal, resource(group.getId(), attrsFor(group)), PlaygroundResourceAction.UPDATE);
+        if (group.getStatus() == GroupStatus.ARCHIVED) {
+            throw new GroupArchivedException(group.getId());
+        }
 
         if (request.expectedVersion() != null && !request.expectedVersion().equals(group.getVersion())) {
             throw new StaleWriteException("Group", group.getId());

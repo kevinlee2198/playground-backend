@@ -18,6 +18,7 @@ import com.wilton.playground.league.competition.service.dto.AddOrganizationAdmin
 import com.wilton.playground.league.competition.service.dto.CreateOrganizationRequest;
 import com.wilton.playground.league.competition.service.dto.UpdateOrganizationRequest;
 import com.wilton.playground.league.exception.LastAdminException;
+import com.wilton.playground.league.exception.OrganizationArchivedException;
 import com.wilton.playground.league.exception.OrganizationNotFoundException;
 import com.wilton.playground.league.exception.StaleWriteException;
 import com.wilton.playground.league.shared.domain.DepartureReason;
@@ -106,6 +107,9 @@ public class OrganizationServiceImpl implements OrganizationService {
         Organization organization = requireById(request.organizationId());
         permissionContext.assertAllowed(
                 principal, resource(organization.getId(), ownerAttrs(organization)), PlaygroundResourceAction.UPDATE);
+        if (organization.getArchivedAt() != null) {
+            throw new OrganizationArchivedException(organization.getId());
+        }
 
         if (request.expectedVersion() != null && !request.expectedVersion().equals(organization.getVersion())) {
             throw new StaleWriteException("Organization", organization.getId());
@@ -226,9 +230,9 @@ public class OrganizationServiceImpl implements OrganizationService {
         }
         Optional<Organization> byId = parseLong(idOrSlug).flatMap(organizationRepository::findById);
         if (byId.isPresent()) {
-            return byId.filter(org -> org.getArchivedAt() == null);
+            return byId;
         }
-        return organizationRepository.findBySlug(idOrSlug).filter(org -> org.getArchivedAt() == null);
+        return organizationRepository.findBySlug(idOrSlug);
     }
 
     @Override

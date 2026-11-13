@@ -18,6 +18,7 @@ import com.wilton.playground.league.competition.controller.dto.UpdateOrganizatio
 import com.wilton.playground.league.competition.controller.dto.UpdateOrganizationResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.error.InsufficientOrganizationRoleError;
 import com.wilton.playground.league.competition.controller.dto.error.LastAdminError;
+import com.wilton.playground.league.competition.controller.dto.error.OrganizationArchivedError;
 import com.wilton.playground.league.competition.controller.dto.error.OrganizationNotFoundError;
 import com.wilton.playground.league.competition.controller.dto.error.SlugUnavailableError;
 import com.wilton.playground.league.competition.controller.dto.error.StaleWriteError;
@@ -29,6 +30,7 @@ import com.wilton.playground.league.competition.service.dto.AddOrganizationAdmin
 import com.wilton.playground.league.competition.service.dto.CreateOrganizationRequest;
 import com.wilton.playground.league.competition.service.dto.UpdateOrganizationRequest;
 import com.wilton.playground.league.exception.LastAdminException;
+import com.wilton.playground.league.exception.OrganizationArchivedException;
 import com.wilton.playground.league.exception.OrganizationNotFoundException;
 import com.wilton.playground.league.exception.SlugUnavailableException;
 import com.wilton.playground.league.exception.StaleWriteException;
@@ -136,6 +138,8 @@ public class OrganizationController {
             return new UpdateOrganizationResponseGraphQLDto(toDto(organization));
         } catch (OrganizationNotFoundException e) {
             return new OrganizationNotFoundError(e.getMessage(), input.organizationId());
+        } catch (OrganizationArchivedException e) {
+            return new OrganizationArchivedError(e.getMessage(), input.organizationId());
         } catch (AccessDeniedException e) {
             return new InsufficientOrganizationRoleError(e.getMessage(), input.organizationId());
         } catch (StaleWriteException e) {

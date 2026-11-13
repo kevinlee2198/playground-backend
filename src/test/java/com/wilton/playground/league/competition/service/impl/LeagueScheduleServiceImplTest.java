@@ -338,6 +338,16 @@ class LeagueScheduleServiceImplTest {
         }
 
         @Test
+        void createScheduledGame_archived_nonAdmin_throwsInsufficientRole_notArchived() {
+            when(leagueRepository.findById(LEAGUE_ID))
+                    .thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ARCHIVED)));
+            doThrow(new AccessDeniedException("nope")).when(permissionContext).assertAllowed(any(), any(), any());
+
+            assertThatThrownBy(() -> service.createScheduledGame(request(HOME_TEAM_ID, AWAY_TEAM_ID), principal()))
+                    .isInstanceOf(InsufficientLeagueRoleException.class);
+        }
+
+        @Test
         void cerbosDenial_propagates() {
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
             doThrow(new AccessDeniedException("nope")).when(permissionContext).assertAllowed(any(), any(), any());

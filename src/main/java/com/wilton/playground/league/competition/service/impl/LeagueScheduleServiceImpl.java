@@ -143,10 +143,10 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
         League league = leagueRepository
                 .findById(request.leagueId())
                 .orElseThrow(() -> new LeagueNotFoundException(request.leagueId()));
+        assertLeagueAllowed(principal, league, PlaygroundResourceAction.UPDATE);
         if (league.getStatus() == LeagueStatus.ARCHIVED) {
             throw new LeagueArchivedException(league.getId());
         }
-        assertLeagueAllowed(principal, league, PlaygroundResourceAction.UPDATE);
 
         Season season = null;
         if (request.seasonId() != null) {

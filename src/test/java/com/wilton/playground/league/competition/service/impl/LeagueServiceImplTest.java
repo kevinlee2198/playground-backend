@@ -10,6 +10,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -35,15 +36,19 @@ import com.wilton.playground.league.competition.repository.LeagueMembershipRepos
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.OrganizationRepository;
 import com.wilton.playground.league.competition.service.dto.CreateLeagueRequest;
+import com.wilton.playground.league.competition.service.dto.UpdateLeagueRequest;
 import com.wilton.playground.league.exception.GameDefaultsRequiredException;
 import com.wilton.playground.league.exception.GameDefaultsSportMismatchException;
 import com.wilton.playground.league.exception.InvalidTimezoneException;
+import com.wilton.playground.league.exception.LeagueArchivedException;
+import com.wilton.playground.league.exception.OrganizationArchivedException;
 import com.wilton.playground.league.exception.OrganizationNotFoundException;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.service.SlugGenerationService;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import com.wilton.playground.notification.domain.LeagueChatRoom;
 import com.wilton.playground.notification.service.ChatRoomService;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -55,10 +60,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.mockito.stubbing.Answer;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 class LeagueServiceImplTest {
@@ -109,8 +116,15 @@ class LeagueServiceImplTest {
         });
         when(membershipRepository.save(any(LeagueMembership.class))).thenAnswer(inv -> inv.getArgument(0));
         when(slugGenerationService.generateSlug(any(), any(), any())).thenReturn("my-league");
-        when(organizationRepository.existsById(ORG_ID)).thenReturn(true);
+        when(organizationRepository.findById(ORG_ID)).thenReturn(Optional.of(organization(null)));
         doNothing().when(permissionContext).assertAllowed(any(), any(), any());
+    }
+
+    private static Organization organization(Instant archivedAt) {
+        Organization org = new Organization();
+        org.setId(ORG_ID);
+        org.setArchivedAt(archivedAt);
+        return org;
     }
 
     private static PlaygroundPrincipal principal() {
@@ -160,7 +174,7 @@ class LeagueServiceImplTest {
 
         @Test
         void organizationMissing_throwsOrgNotFound() {
-            when(organizationRepository.existsById(ORG_ID)).thenReturn(false);
+            when(organizationRepository.findById(ORG_ID)).thenReturn(Optional.empty());
             CreateLeagueRequest request = new CreateLeagueRequest(
                     ORG_ID,
                     "My League",
@@ -173,6 +187,55 @@ class LeagueServiceImplTest {
 
             assertThatThrownBy(() -> service.createLeague(request, principal()))
                     .isInstanceOf(OrganizationNotFoundException.class);
+
+            verify(leagueRepository, never()).save(any());
+            verify(chatRoomService, never()).createLeagueChatRoom(anyLong(), anyLong());
+        }
+
+        @Test
+        void createLeague_archivedOrg_orgAdmin_throwsOrganizationArchived_nothingSaved() {
+            when(organizationRepository.findById(ORG_ID))
+                    .thenReturn(Optional.of(organization(Instant.parse("2026-01-01T00:00:00Z"))));
+            CreateLeagueRequest request = new CreateLeagueRequest(
+                    ORG_ID,
+                    "My League",
+                    SportType.BASKETBALL,
+                    null,
+                    null,
+                    LeagueVisibility.PUBLIC,
+                    "America/New_York",
+                    new GameDefaults.Basketball(BasketballFormat.FIVE_ON_FIVE, 4));
+
+            assertThatThrownBy(() -> service.createLeague(request, principal()))
+                    .isInstanceOf(OrganizationArchivedException.class)
+                    .hasMessage("Organization 42 is archived");
+
+            InOrder order = inOrder(organizationRepository, permissionContext);
+            order.verify(organizationRepository).findById(ORG_ID);
+            order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.CREATE));
+            verify(leagueRepository, never()).save(any());
+            verify(membershipRepository, never()).save(any());
+            verify(chatRoomService, never()).createLeagueChatRoom(anyLong(), anyLong());
+            verify(eventPublisher, never()).publishEvent(any());
+        }
+
+        @Test
+        void createLeague_archivedOrg_nonAdmin_throwsAccessDenied() {
+            when(organizationRepository.findById(ORG_ID))
+                    .thenReturn(Optional.of(organization(Instant.parse("2026-01-01T00:00:00Z"))));
+            doThrow(new AccessDeniedException("nope")).when(permissionContext).assertAllowed(any(), any(), any());
+            CreateLeagueRequest request = new CreateLeagueRequest(
+                    ORG_ID,
+                    "My League",
+                    SportType.BASKETBALL,
+                    null,
+                    null,
+                    LeagueVisibility.PUBLIC,
+                    "America/New_York",
+                    new GameDefaults.Basketball(BasketballFormat.FIVE_ON_FIVE, 4));
+
+            assertThatThrownBy(() -> service.createLeague(request, principal()))
+                    .isInstanceOf(AccessDeniedException.class);
 
             verify(leagueRepository, never()).save(any());
             verify(chatRoomService, never()).createLeagueChatRoom(anyLong(), anyLong());
@@ -269,6 +332,86 @@ class LeagueServiceImplTest {
         league.setSlug("hoops");
         league.setVisibility(visibility);
         return league;
+    }
+
+    @Nested
+    class UpdateLeague {
+
+        private static final Long LEAGUE_ID = 10L;
+
+        private League stubLeague(LeagueStatus status) {
+            League league = league(LEAGUE_ID, LeagueVisibility.UNLISTED);
+            league.setName("Hoops");
+            league.setStatus(status);
+            league.setTimezone("America/New_York");
+            league.setVersion(3L);
+            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league));
+            return league;
+        }
+
+        @Test
+        void archived_admin_throwsLeagueArchived_afterReadAndUpdate_nothingSaved() {
+            League league = stubLeague(LeagueStatus.ARCHIVED);
+            UpdateLeagueRequest request = new UpdateLeagueRequest(LEAGUE_ID, "Renamed", null, null, null, 3L);
+
+            assertThatThrownBy(() -> service.updateLeague(request, principal()))
+                    .isInstanceOf(LeagueArchivedException.class)
+                    .hasMessage("League 10 is archived");
+
+            InOrder order = inOrder(permissionContext);
+            order.verify(permissionContext).requireReadable(any(), any(), any());
+            order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.UPDATE));
+            verify(leagueRepository, never()).save(any());
+            assertThat(league.getName()).isEqualTo("Hoops");
+        }
+
+        @Test
+        void archived_emptyPatch_throwsLeagueArchived() {
+            stubLeague(LeagueStatus.ARCHIVED);
+            UpdateLeagueRequest request = new UpdateLeagueRequest(LEAGUE_ID, null, null, null, null, null);
+
+            assertThatThrownBy(() -> service.updateLeague(request, principal()))
+                    .isInstanceOf(LeagueArchivedException.class)
+                    .hasMessage("League 10 is archived");
+            verify(leagueRepository, never()).save(any());
+        }
+
+        @Test
+        void archived_nonAdmin_throwsAccessDenied_notArchived() {
+            stubLeague(LeagueStatus.ARCHIVED);
+            doThrow(new AccessDeniedException("not a league admin"))
+                    .when(permissionContext)
+                    .assertAllowed(any(), any(), eq(PlaygroundResourceAction.UPDATE));
+            UpdateLeagueRequest request = new UpdateLeagueRequest(LEAGUE_ID, "Renamed", null, null, null, 3L);
+
+            assertThatThrownBy(() -> service.updateLeague(request, principal()))
+                    .isInstanceOf(AccessDeniedException.class);
+            verify(leagueRepository, never()).save(any());
+        }
+
+        @Test
+        void archived_withStaleVersionAndBadTimezone_throwsLeagueArchived() {
+            stubLeague(LeagueStatus.ARCHIVED);
+            UpdateLeagueRequest request = new UpdateLeagueRequest(LEAGUE_ID, null, null, null, "Mars/Olympus", 2L);
+
+            assertThatThrownBy(() -> service.updateLeague(request, principal()))
+                    .isInstanceOf(LeagueArchivedException.class)
+                    .hasMessage("League 10 is archived");
+            verify(leagueRepository, never()).save(any());
+        }
+
+        @Test
+        void active_updatesProvidedFieldsOnly() {
+            stubLeague(LeagueStatus.ACTIVE);
+            UpdateLeagueRequest request = new UpdateLeagueRequest(LEAGUE_ID, "Renamed", null, null, null, 3L);
+
+            League result = service.updateLeague(request, principal());
+
+            assertThat(result.getName()).isEqualTo("Renamed");
+            assertThat(result.getTimezone()).isEqualTo("America/New_York");
+            assertThat(result.getVisibility()).isEqualTo(LeagueVisibility.UNLISTED);
+            verify(leagueRepository).save(result);
+        }
     }
 
     @Nested

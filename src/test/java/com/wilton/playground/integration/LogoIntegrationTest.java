@@ -599,7 +599,7 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         assertThat(logoOf(group.creator(), "group", group.groupId())).isNull();
     }
 
-    /** O1: read through league(idOrSlug), never organization(idOrSlug), which hides an archived organization. */
+    /** Read through league(idOrSlug); an archived league keeps its logo. */
     @Test
     void archivedLeague_keepsShowingItsLogo() {
         LeagueSetup setup = leagueSetup("lg-read-archived", "PUBLIC");
@@ -608,6 +608,18 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
                 setup.creator(), "archiveLeague(leagueId: %s)".formatted(setup.leagueId()), "ArchiveLeagueResponse");
 
         assertThat(leagueLogoOf(setup.creator(), setup.leagueId())).containsEntry("id", resourceId);
+    }
+
+    @Test
+    void archivedOrganization_keepsShowingItsLogo() {
+        LeagueSetup setup = leagueSetup("lg-read-archived-org", "PUBLIC");
+        String resourceId = confirmedLogo(setup.creator(), organizationLogo(setup.orgId()));
+        assertMutation(
+                setup.creator(),
+                "archiveOrganization(organizationId: %s)".formatted(setup.orgId()),
+                "ArchiveOrganizationResponse");
+
+        assertThat(logoOf(setup.creator(), "organization", setup.orgId())).containsEntry("id", resourceId);
     }
 
     @Test
