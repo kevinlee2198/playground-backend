@@ -2,7 +2,7 @@ plugins {
 	java
 	id("org.springframework.boot") version "4.1.1"
 	id("io.spring.dependency-management") version "1.1.7"
-    id("com.diffplug.spotless") version "8.10.4"
+    id("com.diffplug.spotless") version "8.11.0"
 }
 
 group = "com.wilton"
@@ -47,7 +47,7 @@ dependencies {
 	implementation("dev.cerbos:cerbos-sdk-java:0.18.0")
     implementation("com.google.protobuf:protobuf-java:4.33.5")
     implementation("org.apache.commons:commons-collections4:4.6.0")
-    implementation("com.bucket4j:bucket4j_jdk17-core:8.21.0")
+    implementation("com.bucket4j:bucket4j_jdk17-core:8.22.0")
     implementation("org.apache.httpcomponents.client5:httpclient5")
 	implementation("org.hibernate.orm:hibernate-spatial") {
 		exclude(group = "org.geolatte", module = "geom")
