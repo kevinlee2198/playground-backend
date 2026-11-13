@@ -35,6 +35,7 @@ import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.casual.service.dto.CreateGroupRequest;
 import com.wilton.playground.league.casual.service.dto.UpdateGroupRequest;
+import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.InvalidTimezoneException;
 import com.wilton.playground.league.exception.StaleWriteException;
@@ -270,6 +271,62 @@ class GroupServiceImplTest {
 
             assertThatThrownBy(() -> service.updateGroup(request, principal()))
                     .isInstanceOf(GroupNotFoundException.class);
+        }
+
+        private Group stubArchivedGroup() {
+            Group group = group(GROUP_ID, GroupStatus.ARCHIVED);
+            group.setVersion(3L);
+            when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
+            return group;
+        }
+
+        @Test
+        void archived_admin_throwsGroupArchived_afterUpdate_nothingSaved() {
+            Group group = stubArchivedGroup();
+            UpdateGroupRequest request = new UpdateGroupRequest(GROUP_ID, "New Name", null, null, 3L);
+
+            assertThatThrownBy(() -> service.updateGroup(request, principal()))
+                    .isInstanceOf(GroupArchivedException.class)
+                    .hasMessage("Group 99 is archived");
+
+            verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.UPDATE));
+            verify(groupRepository, never()).save(any());
+            assertThat(group.getName()).isEqualTo("My Group");
+        }
+
+        @Test
+        void archived_emptyPatch_throwsGroupArchived() {
+            stubArchivedGroup();
+            UpdateGroupRequest request = new UpdateGroupRequest(GROUP_ID, null, null, null, null);
+
+            assertThatThrownBy(() -> service.updateGroup(request, principal()))
+                    .isInstanceOf(GroupArchivedException.class)
+                    .hasMessage("Group 99 is archived");
+            verify(groupRepository, never()).save(any());
+        }
+
+        @Test
+        void archived_nonAdmin_throwsAccessDenied_notArchived() {
+            stubArchivedGroup();
+            doThrow(new AccessDeniedException("not a group admin"))
+                    .when(permissionContext)
+                    .assertAllowed(any(), any(), eq(PlaygroundResourceAction.UPDATE));
+            UpdateGroupRequest request = new UpdateGroupRequest(GROUP_ID, "New Name", null, null, 3L);
+
+            assertThatThrownBy(() -> service.updateGroup(request, principal()))
+                    .isInstanceOf(AccessDeniedException.class);
+            verify(groupRepository, never()).save(any());
+        }
+
+        @Test
+        void archived_withStaleVersionAndBadTimezone_throwsGroupArchived() {
+            stubArchivedGroup();
+            UpdateGroupRequest request = new UpdateGroupRequest(GROUP_ID, null, null, "Mars/Olympus", 2L);
+
+            assertThatThrownBy(() -> service.updateGroup(request, principal()))
+                    .isInstanceOf(GroupArchivedException.class)
+                    .hasMessage("Group 99 is archived");
+            verify(groupRepository, never()).save(any());
         }
     }
 

@@ -23,6 +23,10 @@ public interface GroupService {
      */
     Group createGroup(CreateGroupRequest request, PlaygroundPrincipal principal);
 
+    /**
+     * Refused with {@code GroupArchivedException} once archived, after the update check and before the
+     * version check.
+     */
     Group updateGroup(UpdateGroupRequest request, PlaygroundPrincipal principal);
 
     /**

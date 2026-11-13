@@ -21,6 +21,7 @@ import com.wilton.playground.league.casual.domain.GroupVisibility;
 import com.wilton.playground.league.casual.service.GroupMembershipService;
 import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.competition.controller.dto.GameSort;
+import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.SlugUnavailableException;
 import com.wilton.playground.league.exception.StaleWriteException;
 import com.wilton.playground.notification.service.ChatRoomService;
@@ -167,6 +168,34 @@ class GroupControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("updateGroup.entityName")
                 .entity(String.class)
                 .isEqualTo("Group");
+    }
+
+    @Test
+    void updateGroup_archived_returnsGroupArchivedError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        when(groupService.updateGroup(any(), any())).thenThrow(new GroupArchivedException(GROUP_ID));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          updateGroup(input: { groupId: "99", name: "New" }) {
+                            __typename
+                            ... on GroupArchivedError { message groupId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("updateGroup.__typename")
+                .entity(String.class)
+                .isEqualTo("GroupArchivedError")
+                .path("updateGroup.groupId")
+                .entity(String.class)
+                .isEqualTo("99")
+                .path("updateGroup.message")
+                .entity(String.class)
+                .isEqualTo("Group 99 is archived");
     }
 
     @Test

@@ -6,19 +6,25 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.league.competition.domain.Organization;
 import com.wilton.playground.league.competition.domain.OrganizationAdmin;
 import com.wilton.playground.league.competition.repository.OrganizationAdminRepository;
 import com.wilton.playground.league.competition.repository.OrganizationRepository;
 import com.wilton.playground.league.competition.service.dto.CreateOrganizationRequest;
+import com.wilton.playground.league.competition.service.dto.UpdateOrganizationRequest;
 import com.wilton.playground.league.exception.LastAdminException;
+import com.wilton.playground.league.exception.OrganizationArchivedException;
 import com.wilton.playground.league.exception.OrganizationNotFoundException;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.service.SlugGenerationService;
+import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
@@ -30,6 +36,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 class OrganizationServiceImplTest {
@@ -104,6 +111,85 @@ class OrganizationServiceImplTest {
             assertThat(admin.getUserId()).isEqualTo(CREATOR_ID);
             assertThat(admin.getInvitedById()).isEqualTo(CREATOR_ID);
             assertThat(admin.getAcceptedAt()).isNotNull();
+        }
+    }
+
+    @Nested
+    class UpdateOrganization {
+
+        private static final Long ORG_ID = 5L;
+
+        private Organization stubOrganization(Instant archivedAt) {
+            Organization org = new Organization();
+            org.setId(ORG_ID);
+            org.setSlug("my-org");
+            org.setName("My Org");
+            org.setCreatedByUserId(CREATOR_ID);
+            org.setArchivedAt(archivedAt);
+            org.setVersion(3L);
+            when(organizationRepository.findById(ORG_ID)).thenReturn(Optional.of(org));
+            return org;
+        }
+
+        @Test
+        void archived_admin_throwsOrganizationArchived_afterUpdate_nothingSaved() {
+            Organization org = stubOrganization(Instant.now());
+            UpdateOrganizationRequest request = new UpdateOrganizationRequest(ORG_ID, "Renamed", null, 3L);
+
+            assertThatThrownBy(() -> service.updateOrganization(request, principal()))
+                    .isInstanceOf(OrganizationArchivedException.class)
+                    .hasMessage("Organization 5 is archived");
+
+            verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.UPDATE));
+            verify(organizationRepository, never()).save(any());
+            assertThat(org.getName()).isEqualTo("My Org");
+        }
+
+        @Test
+        void archived_emptyPatch_throwsOrganizationArchived() {
+            stubOrganization(Instant.now());
+            UpdateOrganizationRequest request = new UpdateOrganizationRequest(ORG_ID, null, null, null);
+
+            assertThatThrownBy(() -> service.updateOrganization(request, principal()))
+                    .isInstanceOf(OrganizationArchivedException.class)
+                    .hasMessage("Organization 5 is archived");
+            verify(organizationRepository, never()).save(any());
+        }
+
+        @Test
+        void archived_nonAdmin_throwsAccessDenied_notArchived() {
+            stubOrganization(Instant.now());
+            doThrow(new AccessDeniedException("not an org admin"))
+                    .when(permissionContext)
+                    .assertAllowed(any(), any(), eq(PlaygroundResourceAction.UPDATE));
+            UpdateOrganizationRequest request = new UpdateOrganizationRequest(ORG_ID, "Renamed", null, 3L);
+
+            assertThatThrownBy(() -> service.updateOrganization(request, principal()))
+                    .isInstanceOf(AccessDeniedException.class);
+            verify(organizationRepository, never()).save(any());
+        }
+
+        @Test
+        void archived_withStaleVersion_throwsOrganizationArchived() {
+            stubOrganization(Instant.now());
+            UpdateOrganizationRequest request = new UpdateOrganizationRequest(ORG_ID, "Renamed", null, 2L);
+
+            assertThatThrownBy(() -> service.updateOrganization(request, principal()))
+                    .isInstanceOf(OrganizationArchivedException.class)
+                    .hasMessage("Organization 5 is archived");
+            verify(organizationRepository, never()).save(any());
+        }
+
+        @Test
+        void active_updatesProvidedFieldsOnly() {
+            stubOrganization(null);
+            UpdateOrganizationRequest request = new UpdateOrganizationRequest(ORG_ID, "Renamed", null, 3L);
+
+            Organization result = service.updateOrganization(request, principal());
+
+            assertThat(result.getName()).isEqualTo("Renamed");
+            assertThat(result.getSlug()).isEqualTo("my-org");
+            verify(organizationRepository).save(result);
         }
     }
 

@@ -22,6 +22,10 @@ public interface LeagueService {
      */
     League createLeague(CreateLeagueRequest request, PlaygroundPrincipal principal);
 
+    /**
+     * Refused with {@code LeagueArchivedException} once archived, after the read and update checks and
+     * before the version check.
+     */
     League updateLeague(UpdateLeagueRequest request, PlaygroundPrincipal principal);
 
     League archiveLeague(Long leagueId, PlaygroundPrincipal principal);

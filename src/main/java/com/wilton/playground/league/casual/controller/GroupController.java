@@ -17,6 +17,7 @@ import com.wilton.playground.league.casual.controller.dto.GroupMembershipGraphQL
 import com.wilton.playground.league.casual.controller.dto.GroupMembershipStatus;
 import com.wilton.playground.league.casual.controller.dto.UpdateGroupInputGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.UpdateGroupResponseGraphQLDto;
+import com.wilton.playground.league.casual.controller.dto.error.GroupArchivedError;
 import com.wilton.playground.league.casual.controller.dto.error.GroupNotFoundError;
 import com.wilton.playground.league.casual.controller.dto.error.InsufficientGroupRoleError;
 import com.wilton.playground.league.casual.domain.Group;
@@ -32,6 +33,7 @@ import com.wilton.playground.league.competition.controller.dto.GameSort;
 import com.wilton.playground.league.competition.controller.dto.error.InvalidTimezoneError;
 import com.wilton.playground.league.competition.controller.dto.error.SlugUnavailableError;
 import com.wilton.playground.league.competition.controller.dto.error.StaleWriteError;
+import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.InvalidTimezoneException;
 import com.wilton.playground.league.exception.SlugUnavailableException;
@@ -144,6 +146,8 @@ public class GroupController {
             return new UpdateGroupResponseGraphQLDto(toGroupDto(group));
         } catch (GroupNotFoundException e) {
             return new GroupNotFoundError(e.getMessage(), input.groupId());
+        } catch (GroupArchivedException e) {
+            return new GroupArchivedError(e.getMessage(), input.groupId());
         } catch (InvalidTimezoneException e) {
             return new InvalidTimezoneError(e.getMessage(), input.timezone());
         } catch (AccessDeniedException e) {

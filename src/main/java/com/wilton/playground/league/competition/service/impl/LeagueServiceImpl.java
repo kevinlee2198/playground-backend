@@ -25,6 +25,7 @@ import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.dto.CreateLeagueRequest;
 import com.wilton.playground.league.competition.service.dto.UpdateLeagueRequest;
 import com.wilton.playground.league.exception.InvalidTimezoneException;
+import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.OrganizationNotFoundException;
 import com.wilton.playground.league.exception.StaleWriteException;
@@ -170,6 +171,9 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
                 principal, permissionContext.leagueResource(league), () -> new LeagueNotFoundException(league.getId()));
         permissionContext.assertAllowed(
                 principal, permissionContext.leagueResource(league), PlaygroundResourceAction.UPDATE);
+        if (league.getStatus() == LeagueStatus.ARCHIVED) {
+            throw new LeagueArchivedException(league.getId());
+        }
 
         if (request.expectedVersion() != null && !request.expectedVersion().equals(league.getVersion())) {
             throw new StaleWriteException("League", league.getId());

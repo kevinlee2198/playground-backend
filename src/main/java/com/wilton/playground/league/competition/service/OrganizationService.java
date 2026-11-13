@@ -31,7 +31,8 @@ public interface OrganizationService {
 
     /**
      * Update mutable fields (name/description/logo). Enforces {@code @Version} — stale writes
-     * throw {@code StaleWriteException}.
+     * throw {@code StaleWriteException}. Refused with {@code OrganizationArchivedException} once
+     * archived, after the update check and before the version check.
      */
     Organization updateOrganization(UpdateOrganizationRequest request, PlaygroundPrincipal principal);
 

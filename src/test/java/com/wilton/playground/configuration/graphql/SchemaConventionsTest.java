@@ -693,6 +693,40 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
     }
 
     @Nested
+    class ArchivedFreeze {
+
+        @Test
+        void writeUnions_carryTheirAggregatesArchivedError() {
+            GraphQLSchema schema = graphQlSource.schema();
+            Map<String, String> archivedErrorByUnion = Map.of(
+                    "UpdateLeagueResult", "LeagueArchivedError",
+                    "UpdateGroupResult", "GroupArchivedError",
+                    "UpdateOrganizationResult", "OrganizationArchivedError",
+                    "CreateLeagueResult", "OrganizationArchivedError");
+
+            archivedErrorByUnion.forEach((unionName, errorName) -> {
+                GraphQLUnionType union = (GraphQLUnionType) schema.getType(unionName);
+                assertThat(union.getTypes().stream().map(GraphQLNamedType::getName))
+                        .as(unionName)
+                        .contains(errorName);
+            });
+        }
+
+        @Test
+        void archivedErrorDocs_areGeneric() {
+            GraphQLSchema schema = graphQlSource.schema();
+
+            for (String errorName : List.of("LeagueArchivedError", "GroupArchivedError", "OrganizationArchivedError")) {
+                String description = schema.getObjectType(errorName).getDescription();
+                assertThat(description)
+                        .as(errorName)
+                        .isNotNull()
+                        .endsWith("is archived and cannot accept the requested mutation.");
+            }
+        }
+    }
+
+    @Nested
     class TypeResolution {
 
         private final Map<String, Class<?>> classesBySchemaTypeName = scanMainClasses();

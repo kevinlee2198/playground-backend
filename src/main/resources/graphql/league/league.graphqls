@@ -280,6 +280,7 @@ type LeagueNotFoundError implements Error {
   leagueId: ID
 }
 
+"""The League is archived and cannot accept the requested mutation."""
 type LeagueArchivedError implements Error {
   message: String!
   leagueId: ID!
@@ -404,6 +405,10 @@ extend type Mutation {
   and `LeagueMembershipChangedEvent`.
   """
   createLeague(input: CreateLeagueInput!): CreateLeagueResult!
+  """
+  Edit the League's settings. Once the League is archived every call returns LeagueArchivedError, an empty input included.
+  Callers who may not update the League get the same error they would get for an active League.
+  """
   updateLeague(input: UpdateLeagueInput!): UpdateLeagueResult!
   """Soft-archive a League. Terminal write-freeze — status becomes `ARCHIVED`."""
   archiveLeague(leagueId: ID!): ArchiveLeagueResult!

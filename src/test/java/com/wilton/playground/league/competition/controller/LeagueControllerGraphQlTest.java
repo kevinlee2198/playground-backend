@@ -19,6 +19,7 @@ import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.OrganizationService;
 import com.wilton.playground.league.competition.service.dto.CreateLeagueRequest;
 import com.wilton.playground.league.exception.GameDefaultsSportMismatchException;
+import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.Optional;
@@ -177,5 +178,33 @@ class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("addLeagueMember.leagueId")
                 .entity(String.class)
                 .isEqualTo("100");
+    }
+
+    @Test
+    void updateLeague_archived_returnsLeagueArchivedError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        when(leagueService.updateLeague(any(), any())).thenThrow(new LeagueArchivedException(10L));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          updateLeague(input: { leagueId: "10", name: "Renamed" }) {
+                            __typename
+                            ... on LeagueArchivedError { message leagueId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("updateLeague.__typename")
+                .entity(String.class)
+                .isEqualTo("LeagueArchivedError")
+                .path("updateLeague.leagueId")
+                .entity(String.class)
+                .isEqualTo("10")
+                .path("updateLeague.message")
+                .entity(String.class)
+                .isEqualTo("League 10 is archived");
     }
 }
