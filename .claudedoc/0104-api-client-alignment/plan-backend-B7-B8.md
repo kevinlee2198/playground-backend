@@ -10,6 +10,8 @@
 
 **Spec:** `/home/kevinlee/workspace/playground/playground-backend/.claudedoc/0104-api-client-alignment/design.md` (ratified; §2 C1–C12, §3 I3/I5/I7/I8/N7, §3a, §4 B7/B8 rows, policy table, ready gate).
 
+> **Amended in U4 (0105 upload hardening, 2026-11-09):** every `logo`, `logoResourceId` and `findPermanentByIds` reference in this plan is superseded by 0105 U4 (0104 design N7 amendment), under ruling R0 (B7, user): "adjust the existing file upload API". `logo` and `Owner.logo` are out of B7; logos become upload contexts resolved by owner. The lines are marked "[superseded by U4]".
+
 Path shorthands as in the design: `J:` = `src/main/java/com/wilton/playground/`, `G:` = `src/main/resources/graphql/`, `P:` = `cerbos/policies/`, `T:` = `src/test/java/com/wilton/playground/`. Line numbers were checked on 2026-10-21 against the backend working tree **before** B1–B6; B1–B3 rewrite parts of `LeagueController`, `GroupController`, `InvitationServiceImpl` and `invitation.yaml`, so locate code by method name when a line range has moved.
 
 ## Global Constraints
@@ -20,10 +22,10 @@ Path shorthands as in the design: `J:` = `src/main/java/com/wilton/playground/`,
 - C2: read gate before action check before lifecycle before validation before write. Typed errors echo only caller-supplied or already-readable ids. Mutation-path denials log once at WARN; advisory/read denials are not logged; iCal denials log at INFO (userId + feed kind only). Never log tokens, MACs or invitation emails.
 - C3: no cached stable-key DataLoader reachable from a subscription. `@BatchMapping` keys must have identity equality when the type is reachable from `notificationEvents` / `gameEvents` payloads.
 - C4: every field typed `League`, `Group` or `Owner` resolves through `LeagueService.readableLeagueIds` (or `findReadableByIds` built on it) / `GroupService.findReadableByIds`, and is listed in B2's gated-resolver allowlist test.
-- C5 / N7: outputs expose objects (`logo: Resource`, `owner: Owner`), inputs keep `xxxId: ID`. Java-only carrier ids stay on DTOs but are not declared in SDL (C8).
+- C5 / N7: outputs expose objects (`logo: Resource`, `owner: Owner`), inputs keep `xxxId: ID`. Java-only carrier ids stay on DTOs but are not declared in SDL (C8). [superseded by U4 for `logo`: no `logoResourceId` input or carrier]
 - C6: gated/optional outputs are nullable with "Null when …" docs; connections are `!` and return empty (never post-filtered) on deny.
 - C7: child aggregates only via parent (`League.season(id)`, `League.team(id)`, `Group.series(id)`); no `node(id)`, no top-level child lookups.
-- C8: shared `interface Owner implements Node { id name slug logo }` implemented by League and Group; enums use full words (`DayOfWeek.MONDAY`); `Result` suffix only for mutation result unions; GraphQL-backing Java DTOs use the `GraphQLDto` suffix (error records keep the existing un-suffixed `*Error` names).
+- C8: shared `interface Owner implements Node { id name slug logo }` [superseded by U4: B7 ships `{ id name slug }`; `logo` joins in U4] implemented by League and Group; enums use full words (`DayOfWeek.MONDAY`); `Result` suffix only for mutation result unions; GraphQL-backing Java DTOs use the `GraphQLDto` suffix (error records keep the existing un-suffixed `*Error` names).
 - C9: B3's default `ClassNameTypeResolver` (simple name minus `GraphQLDto`) resolves every `*Result` union, `Error`/`AuthorizationError` and `Owner` — do not add per-type registrations.
 - C11: write the listed tests first and watch them fail. Policy behaviour = `@SpringBootTest` cases extending `T:integration/AbstractIntegrationTest` (real Cerbos); controller error branches = `@GraphQlTest` extending `T:common/graphql/AbstractGraphQlTest` with `@MockitoBean`; pure logic = JUnit 5 + Mockito (`MockitoAnnotations.openMocks`, manual constructor injection, `@Nested`, AssertJ); repository queries = `@DataJpaTest` extending `T:common/repository/AbstractDataJpaTest`; module edges = `ModularityTests.verifyModularity`.
 - C12 placement: `Owner`, `CalendarFeed` → `G:league-common.graphqls`; `InviteTokenKind`, `EmailInvitationsUnavailableError` → `G:invite/invitation.graphqls`; `DayOfWeek`, `RecurrenceEndInput`, `WeeklyRecurrence(Input)`, `RecurrenceField`, `RecurrenceInvalidError` → `G:group/game-series.graphqls`.
@@ -40,7 +42,7 @@ Path shorthands as in the design: `J:` = `src/main/java/com/wilton/playground/`,
 2. **`notificationEvents` push after accept still shows `owner: null`** — `InvitationGraphQLDto` / `InviteLinkGraphQLDto` are records (value equality), so a `@BatchMapping` on `owner` would cache across pushes on one subscription (C3). Expect re-resolution per push. Pinned in B7 Task 4 (`invitationDtos_haveIdentityEquality`).
 3. **"Pending" tab shows rows reading `EXPIRED`** — a `SENT` row past `expiresAt` reads as `EXPIRED` (`InvitationToInvitationGraphQLDto`) until the hourly sweep, so `invitations(status: SENT)` would mix them in. Expect overdue rows excluded from the `SENT` listing. Pinned in B7 Task 5 (`sentListing_excludesOverdueRows`).
 4. **`untilDate` before dtstart's local date** — today's validator accepts it, producing a series with zero occurrences. Expect `RecurrenceInvalidError(UNTIL_DATE, "BEFORE_DTSTART")`. Pinned in B7 Task 8 (`untilBeforeDtstart_rejected`).
-5. **Logo id pointing at an unconfirmed (`REQUESTED`) or deleted resource** — `logoResourceId` is stored unchecked. Expect `logo: null`, no error. Pinned in B7 Task 3 (`logo_nullForUnconfirmedOrMissingResource`).
+5. **Logo id pointing at an unconfirmed (`REQUESTED`) or deleted resource** — `logoResourceId` is stored unchecked. Expect `logo: null`, no error. Pinned in B7 Task 3 (`logo_nullForUnconfirmedOrMissingResource`). **Superseded (2026-11-09):** Task 3 moved to 0105 U4, which removes `logoResourceId`, so this input no longer exists.
 
 ---
 
@@ -133,6 +135,8 @@ Path shorthands as in the design: `J:` = `src/main/java/com/wilton/playground/`,
 
 ### Task 3: N7 — `logo: Resource` on League, Group and Organization
 
+> **Superseded by 0105 U4 (2026-11-09). Do not implement this task.** Ruling R0 (B7, user): "adjust the existing file upload API". `logo` and `Owner.logo` are out of B7; logos become upload contexts resolved by owner. B7 shipped `Owner` without `logo`. 0105 U4 (`.claudedoc/0105-upload-hardening/plan-U4.md`) delivers `logo` and `Owner.logo` resolved by owner, written through the upload API, and removes `logoResourceId` instead of keeping it as a pointer (0104 design N7 amendment; 0105 review S10). The text below is kept for the record.
+
 **Files:**
 - Modify: `J:resource/repository/ResourceMetadataRepository.java` (the repo declaring `findByIdAndResourceStatus` at `:34`), `J:resource/service/ResourceService.java`, `J:resource/service/impl/ResourceServiceImpl.java`
 - Modify: `J:league/package-info.java` (`allowedDependencies` += `"resource :: domain"`, `"resource :: dto"`, `"resource :: service"`)
@@ -170,7 +174,7 @@ Path shorthands as in the design: `J:` = `src/main/java/com/wilton/playground/`,
 - Test: `T:league/shared/controller/dto/InvitationGraphQLDtoTest.java` (new), `T:integration/InvitationOwnerIntegrationTest.java` (new), `T:configuration/graphql/SchemaConventionsTest.java`
 
 **Interfaces:**
-- Consumes: Task 3 (`logo` on League/Group); `LeagueService.findReadableByIds`, `GroupService.findReadableByIds` (real batch path; precondition hotfix); B2's `principal.attributes().clear()` at the end of `acceptInvitation` and `redeemInviteLink` (without it the response's `owner` gates on the caller's pre-accept roles and stays null); `BatchUserResolver.resolveBatch(List<S>, Function<S, Long>, PlaygroundPrincipal, PlaygroundUserService, ConversionService)` (`J:league/competition/controller/BatchUserResolver.java:27`).
+- Consumes: Task 3 (`logo` on League/Group) [superseded by U4: Task 3 is not built]; `LeagueService.findReadableByIds`, `GroupService.findReadableByIds` (real batch path; precondition hotfix); B2's `principal.attributes().clear()` at the end of `acceptInvitation` and `redeemInviteLink` (without it the response's `owner` gates on the caller's pre-accept roles and stays null); `BatchUserResolver.resolveBatch(List<S>, Function<S, Long>, PlaygroundPrincipal, PlaygroundUserService, ConversionService)` (`J:league/competition/controller/BatchUserResolver.java:27`).
 - Produces:
   ```graphql
   """A League or Group that owns invitations, invite links and (later) managed chat rooms."""
@@ -178,6 +182,7 @@ Path shorthands as in the design: `J:` = `src/main/java/com/wilton/playground/`,
     id: ID!
     name: String!
     slug: String!
+    # [superseded by U4: the two lines below are not in B7's Owner; `logo` joins in 0105 U4]
     """Logo resource. Null when no logo is set or its upload was never confirmed."""
     logo: Resource
   }
@@ -190,7 +195,7 @@ Path shorthands as in the design: `J:` = `src/main/java/com/wilton/playground/`,
 
 - [ ] **Step 1: Write failing tests.**
   - `InvitationGraphQLDtoTest.invitationDtos_haveIdentityEquality`: two `InvitationGraphQLDto` (and two `InviteLinkGraphQLDto`) built with identical components → `isNotEqualTo` each other; a DTO equals itself.
-  - `InvitationOwnerIntegrationTest.adminSeesLeagueOwner`: admin `sendInvitations` (userId recipient) response `invitations { owner { __typename id name slug logo { id } ... on League { organization { slug } } } }` → `__typename == "League"`, matching id/slug.
+  - `InvitationOwnerIntegrationTest.adminSeesLeagueOwner`: admin `sendInvitations` (userId recipient) response `invitations { owner { __typename id name slug logo { id } ... on League { organization { slug } } } }` → `__typename == "League"`, matching id/slug. [superseded by U4: no `logo { id }` selection in B7]
   - `groupInvitation_ownerIsGroup` (same, Group arm).
   - `unlistedLeague_inviteeSeesNullOwnerBeforeAccept_andLeagueAfter`: invitee's `notifications` → `... on InvitationReceivedNotification { invitation { owner { id } } }` is null (use `awaitNotificationCount`); after `acceptInvitation(input: { invitationId })`, `AcceptInvitationResponse.invitation.owner.id` equals the league id.
   - `unlistedLeague_redeemResponse_ownerIsLeague` and `group_redeemResponse_ownerIsGroup`: a non-member redeems an admin-created link; `RedeemInviteLinkResponse.inviteLink.owner { __typename id }` is the League/Group in the **same** response (pins B2's post-write memo clear for redeem, as the accept case does for accept).
@@ -605,7 +610,7 @@ B7 policy-table rows (§4):
 1. **`CreateScheduledGameRowResult` vs B3's `SchemaConventionsTest`.** B3 ships the `Result`-suffix rule with allowlist {GameResult, SendGameInvitationItemResult}, but the rename lands in B7, so B3's test fails on merge unless B3 temporarily allowlists `CreateScheduledGameRowResult`. B7 Task 1 removes it. The B3 planner must know.
 2. **Invitation/InviteLink user fields have no resolvers today** (`invitedBy: User!`, `createdBy: User!` null-bubble). Not in the design; B7 Task 4 adds `BatchUserResolver` mappings because the I5 listings are unusable without them. Needs design acknowledgement.
 3. **C3 vs record DTOs.** `InvitationGraphQLDto`/`InviteLinkGraphQLDto` are records reachable from `notificationEvents`; a `@BatchMapping` on `owner` keyed by them caches across pushes. B7 overrides their `equals`/`hashCode` to identity. Alternative: convert them to classes.
-4. **N7 "drop the DTO fields" / "reuse the User.profilePicture loader".** The batch needs `logoResourceId`, so it stays as a Java-only carrier (C8). The profile-picture loader is keyed by owner, while logos are keyed by resource id, so B7 adds `ResourceService.findPermanentByIds` and a new `league → resource` module edge. "SDL snapshot test" is read as schema assertions in `SchemaConventionsTest`.
+4. [superseded by U4: logos resolve by owner through `getCurrentByOwners`; no carrier id, no `findPermanentByIds`] **N7 "drop the DTO fields" / "reuse the User.profilePicture loader".** The batch needs `logoResourceId`, so it stays as a Java-only carrier (C8). The profile-picture loader is keyed by owner, while logos are keyed by resource id, so B7 adds `ResourceService.findPermanentByIds` and a new `league → resource` module edge. "SDL snapshot test" is read as schema assertions in `SchemaConventionsTest`.
 5. **InviteLink listing query.** The `includeInactive=false` filter (ORs on expiry and uses) cannot be a derived query, and keyset scrolling does not work with string `@Query`, so B7 uses `JpaSpecificationExecutor.findBy(...).scroll(...)`. Also decided: explicit `status: null` lists all statuses; the `SENT` listing excludes overdue-unswept rows, so `EXPIRED` lists only swept rows for up to an hour.
 6. **Email-only rejection side effects.** Tests that create email invitations through `sendInvitations` must insert rows by SQL after B7 (only `InvitationIntegrationTest` today; B2.8's N9 tests already do). `addLeagueMember`/`addGroupMember` with an email recipient still throw `UnsupportedOperationException` (INTERNAL_ERROR), and the design doesn't cover that path. The whole batch is rejected when any recipient is email-only.
 7. **I8 invalid-token behaviour. Resolved (PO, B):** a bad or rotated token is evaluated as anonymous. Design I8 step 4 should be reworded to "is evaluated as anonymous; for every feed an anonymous viewer cannot read, this is the same empty calendar". B8 Task 5 fixes the matching `user-ical.graphqls` wording.

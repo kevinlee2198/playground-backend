@@ -42,6 +42,8 @@ Line numbers were checked against backend HEAD and the web client `main` on 2026
 | N9 | Token accept is not bound to the recipient | Bind to invitee or verified email now; hash tokens before email delivery | S | Consensus |
 | N10 | Client `GameStatus` lacks CANCELLED/FORFEITED | Client enum, maps, filters and stats-section guard | S | Consensus |
 
+- **Amended in U4 (0105 upload hardening, 2026-11-09):** N7's `logo` ships in 0105 U4, written through the upload API; `logoResourceId` is removed, not kept on inputs (§3 N7 amendment).
+
 No persona objection remains open. Every ratification vote was accept or accept-with-amendment, and every amendment is incorporated below or explicitly superseded with a reason. The places where I chose between conflicting amendments are I4 (`draws`), I6 (the token-path exception) and N6 (`managedBy`); each says why in its Dissent line.
 
 After ratification, the product owner overrode N1 (score locking and winner persistence) in favour of reusing the existing `FINALIZED` lock. N1, I4, I10, I11, the PR sequence and open question 4 are updated to match.
@@ -90,6 +92,7 @@ Further rules:
 **C4 — Read gating of league-derived data.** Every field typed `League`, `Group` or `Owner`, and every field whose value reveals a league association (`viewerLeagueRole`, `Game.result`, `Game.outcome`, league `viewerCan` flags), resolves through `LeagueService.readableLeagueIds` (I10) or `groupService.findReadableByIds`. Nothing returns a League or Group by raw repository load. A schema test (I3) enforces this for object-typed fields.
 
 **C5 — Object references, not FKs, on output types (N7).** Inputs take `xxxId: ID`; outputs expose `xxx: Type`. Use a nullable object when it may be unreadable.
+- **Amended in U4 (0105 upload hardening, 2026-11-09):** an owner's single-file slot (a logo) is never an id on the owner's create or update input. It is written through the upload API's context (`requestUpload` → `confirmUpload`, removed by `deleteResource`) and resolved by owner. Inputs that act on an upload itself keep `resourceId: ID!`. Why: 0105 review S10, an unvalidated pointer (N7 amendment).
 
 **C6 — Nullability.**
 - Response fields that may be gated are nullable, and the doc states when they are null: "Null when …".
@@ -101,6 +104,7 @@ Further rules:
 
 **C8 — Naming.**
 - One shared `interface Owner implements Node { id: ID!  name: String!  slug: String! }`, implemented by League and Group and paired with `enum OwnerType` and `input OwnerRefInput`. `logo: Resource` joins the interface in the PR that adds N7's `logo` to both types (B7). Routing-only fields that differ (League `organization { slug }`) stay behind `... on League`.
+  - **Amended in U4 (0105 upload hardening, 2026-11-09):** `logo: Resource` joins `Owner` in 0105 U4, not B7 (N7 amendment).
 - Enums use full words (`DayOfWeek.MONDAY`).
 - Authorization errors implement `Error & AuthorizationError`, and every implementer lists both interfaces explicitly. Role-based ones are named `Insufficient<Domain>RoleError`; identity-binding denials may use a specific name (`InvitationRecipientMismatchError`, N9).
 - The `Result` suffix is reserved for mutation result unions. New object and input types never end in `Result`. `SchemaConventionsTest` enforces this with the allowlist {`GameResult`, `SendGameInvitationItemResult`}; `CreateScheduledGameRowResult` (`G:league/schedule.graphqls:130`, no client reference) is renamed `CreateScheduledGameRowOutcome` in B7.
@@ -498,6 +502,7 @@ interface Owner implements Node { id: ID!  name: String!  slug: String! }   # + 
 
 type EmailInvitationsUnavailableError implements Error { message: String! }   # member of SendInvitationsResult
 ```
+- **Amended in U4 (0105 upload hardening, 2026-11-09):** B7 shipped `Owner` without `logo`. `logo: Resource` joins it in 0105 U4 (N7 amendment).
 - InvitePreview keeps its flat summary (ownerName, ownerType, sport, coarsened memberCount, invitedByUser, displayAdmins; implemented per N4). It gets **no** owner object, no `ownerId` and no invitationId.
 - `resolveInvite` returns null for every non-actionable token, exhausted links included. Document `InvitePreview.status` as always SENT.
 - After accept or redeem, the client routes via `AcceptInvitationResponse.invitation.owner` / `RedeemInviteLinkResponse.inviteLink.owner`, which are readable now.
@@ -1157,6 +1162,14 @@ type InsufficientGameRoleError implements Error & AuthorizationError { message: 
 
 **Client.** The future UI selects `logo { url … }`. **Dissent.** None.
 
+- **Amended in U4 (0105 upload hardening, 2026-11-09):**
+  - `logo: Resource` on League, Group and Organization, and on the `Owner` interface, ships in 0105 U4, not B7. B7 shipped `Owner { id name slug }` under ruling R0 (B7, user): "adjust the existing file upload API". `logo` and `Owner.logo` are out of B7; logos become upload contexts resolved by owner.
+  - The write path is the upload API, not an id input: `requestUpload` with the `leagueLogo` / `groupLogo` / `organizationLogo` context, then the PUT, then `confirmUpload`, which replaces the current logo. `deleteResource(logo.id)` removes it. `logo` resolves by owner (the owner's one current logo), never by a stored id.
+  - `logoResourceId` is removed from the create and update inputs, the three output types, the three `logo_resource_id` columns (`organization`, `league`, `casual_group`), and the entities, DTOs, service requests and converters. This replaces "Inputs keep `logoResourceId`" above and the backend plan's "reuse the `User.profilePicture` loader".
+  - The "Client" line above should read `logo { downloadUrl … }`; `Resource` has no `url` field.
+  - Why: 0105 review S10. A writable `logoResourceId` is an unvalidated pointer: an admin could aim a PUBLIC league's logo at any resource id, such as another user's DM attachment, and `logo` would publish a download URL for it.
+  - Detail: `.claudedoc/0105-upload-hardening/plan-U4.md`.
+
 ---
 
 ### N8 — Gate `League.members`
@@ -1291,6 +1304,8 @@ The 2026-10-21 review loaded the repos' own skills (Status line), checked every 
 | fe-11 | I5, I11 client | `authQuery` when signed in for the invite preview, `cache()`-wrapped; server actions validate in-action | `W:CLAUDE.md:172`; vercel-react-best-practices rules/server-auth-actions.md |
 | fe-12 | §4 | C4 checklist for the 0097 plan | json-to-graphql-query-guidelines/SKILL.md:82 |
 
+- **Amended in U4 (0105 upload hardening, 2026-11-09):** in the gql-12 row above, `logo` joins `Owner` in 0105 U4, not with N7 in B7 (N7 amendment).
+
 ### Recommended skill updates (not applied here; skill files were not edited)
 
 Backend `graphql-best-practice`:
@@ -1371,6 +1386,8 @@ Each backend PR is paired with the client PR that consumes it. The client commit
 | **B7** | backend | League/group surface (no consumers; parallel with B5/B6 after B3): I3 lookups; N7; I5 (listings with `list` policy actions and the new invitation index, kind, `Owner` interface incl. `logo`, email rejection); I7; rename `CreateScheduledGameRowResult` → `CreateScheduledGameRowOutcome` | B3 |
 | **B8** | backend | I8 `CalendarFeed`, api-base-url, HMAC scoped tokens (`@ConfigurationProperties` key, fail-fast); delete `CurrentUser.icalToken` (amended from "deprecate") | B7 |
 | **C4+** | client | League/group UI. First update `W:.claudedoc/0097-leagues/implementation.md` per the checklist below. **Each screen's PR pairs with a backend PR adding the I2 phase-2 `viewerCan` fields it reads.** The calendar UI ships only after B8. | B2–B8 |
+
+- **Amended in U4 (0105 upload hardening, 2026-11-09):** B7 shipped without N7 and without `Owner.logo` (ruling R0). Both ship in 0105 U4, after B7, which also removes `logoResourceId` (N7 amendment). The C4+ logo UI depends on U4.
 
 Policy changes (every rule uses `derivedRoles:` alone or `roles:` alone, never both; each new action gets allow and deny cases in AbstractIntegrationTest, C11):
 
