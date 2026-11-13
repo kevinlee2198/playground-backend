@@ -207,8 +207,88 @@ class ArchivedWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     // ============================================================================
+    // createLeague / createScheduledGame (D8)
+    // ============================================================================
+
+    @Test
+    void createLeague_underArchivedOrganization_returnsOrganizationArchivedError_noLeagueRow() {
+        String orgId = leagues.createOrganization("Metro");
+        archiveOrganization(orgId);
+
+        createLeagueUnder(admin, orgId)
+                .path("createLeague.__typename")
+                .entity(String.class)
+                .isEqualTo("OrganizationArchivedError")
+                .path("createLeague.organizationId")
+                .entity(String.class)
+                .isEqualTo(orgId)
+                .path("createLeague.message")
+                .entity(String.class)
+                .isEqualTo("Organization " + orgId + " is archived");
+        assertThat(leagueCountUnder(orgId)).isZero();
+    }
+
+    /** Guard: a caller who may not create leagues learns nothing about the archived state. */
+    @Test
+    void createLeague_underArchivedOrganization_nonAdmin_returnsInsufficientOrganizationRoleError() {
+        String orgId = leagues.createOrganization("Metro");
+        archiveOrganization(orgId);
+
+        createLeagueUnder(stranger, orgId)
+                .path("createLeague.__typename")
+                .entity(String.class)
+                .isEqualTo("InsufficientOrganizationRoleError");
+        assertThat(leagueCountUnder(orgId)).isZero();
+    }
+
+    @Test
+    void createScheduledGame_stranger_sameAnswerForArchivedAndActiveUnlistedLeague() {
+        String orgId = leagues.createOrganization("Metro");
+        String archivedLeagueId = leagues.createLeague(orgId, "Old", "UNLISTED");
+        String activeLeagueId = leagues.createLeague(orgId, "Hoops", "UNLISTED");
+        archiveLeague(archivedLeagueId);
+
+        String archivedAnswer = createScheduledGame(stranger, archivedLeagueId);
+        String activeAnswer = createScheduledGame(stranger, activeLeagueId);
+
+        assertThat(archivedAnswer).isEqualTo(activeAnswer);
+    }
+
+    // ============================================================================
     // Helpers
     // ============================================================================
+
+    private GraphQlTester.Response createLeagueUnder(HttpGraphQlTester caller, String orgId) {
+        return caller.document("""
+                        mutation { createLeague(input: {
+                          organizationId: "%s", name: "Fresh", sportType: BASKETBALL,
+                          gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } },
+                          timezone: "America/New_York"
+                        }) {
+                          __typename
+                          ... on Error { message }
+                          ... on OrganizationArchivedError { organizationId }
+                        } }
+                        """.formatted(orgId)).execute();
+    }
+
+    private int leagueCountUnder(String orgId) {
+        return jdbcTemplate.queryForObject(
+                "select count(*) from league where organization_id = ?", Integer.class, Long.parseLong(orgId));
+    }
+
+    private String createScheduledGame(HttpGraphQlTester caller, String leagueId) {
+        return caller.document("""
+                        mutation { createScheduledGame(input: {
+                          leagueId: "%s", seasonId: "1", homeTeamId: "1", awayTeamId: "2",
+                          startDate: "2030-01-01T00:00:00Z", visibility: PUBLIC
+                        }) { __typename ... on Error { message } } }
+                        """.formatted(leagueId))
+                .execute()
+                .path("createScheduledGame.__typename")
+                .entity(String.class)
+                .get();
+    }
 
     private GraphQlTester.Response updateLeague(HttpGraphQlTester caller, String input) {
         return caller.document("""

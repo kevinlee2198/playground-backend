@@ -14,6 +14,7 @@ import com.wilton.playground.league.competition.domain.LeagueMembership;
 import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
+import com.wilton.playground.league.competition.domain.Organization;
 import com.wilton.playground.league.competition.event.LeagueArchivedEvent;
 import com.wilton.playground.league.competition.event.LeagueCreatedEvent;
 import com.wilton.playground.league.competition.event.LeagueMembershipChangedEvent;
@@ -27,6 +28,7 @@ import com.wilton.playground.league.competition.service.dto.UpdateLeagueRequest;
 import com.wilton.playground.league.exception.InvalidTimezoneException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
+import com.wilton.playground.league.exception.OrganizationArchivedException;
 import com.wilton.playground.league.exception.OrganizationNotFoundException;
 import com.wilton.playground.league.exception.StaleWriteException;
 import com.wilton.playground.league.security.LeaguePrincipalAttributes;
@@ -99,9 +101,9 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     @Override
     @Transactional
     public League createLeague(CreateLeagueRequest request, PlaygroundPrincipal principal) {
-        if (!organizationRepository.existsById(request.organizationId())) {
-            throw new OrganizationNotFoundException(request.organizationId());
-        }
+        Organization organization = organizationRepository
+                .findById(request.organizationId())
+                .orElseThrow(() -> new OrganizationNotFoundException(request.organizationId()));
         validateTimezone(request.timezone());
         GameDefaults.requireMatching(request.sportType(), request.gameDefaults());
 
@@ -111,6 +113,11 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
                 "organizationId",
                 PermissionAttribute.stringValue(request.organizationId().toString()));
         permissionContext.assertAllowed(principal, resource(null, attrs), PlaygroundResourceAction.CREATE);
+
+        // After the CREATE check so only a caller who may create leagues here learns the Org is archived.
+        if (organization.getArchivedAt() != null) {
+            throw new OrganizationArchivedException(organization.getId());
+        }
 
         String slug = slugGenerationService.generateSlug(
                 request.name(),

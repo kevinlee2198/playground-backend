@@ -402,7 +402,7 @@ extend type Mutation {
   Create a League. Atomic: League row + `LeagueChatRoom` + creator's
   `LeagueMembership(ADMIN)` + creator's `ChatRoomMember(ADMIN)` all
   committed together, or rolled back together. Emits `LeagueCreatedEvent`
-  and `LeagueMembershipChangedEvent`.
+  and `LeagueMembershipChangedEvent`. Returns OrganizationArchivedError when the Organization is archived (only to a caller who may create leagues in it).
   """
   createLeague(input: CreateLeagueInput!): CreateLeagueResult!
   """

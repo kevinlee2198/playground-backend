@@ -20,6 +20,7 @@ import com.wilton.playground.league.competition.service.OrganizationService;
 import com.wilton.playground.league.competition.service.dto.CreateLeagueRequest;
 import com.wilton.playground.league.exception.GameDefaultsSportMismatchException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
+import com.wilton.playground.league.exception.OrganizationArchivedException;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.Optional;
@@ -126,6 +127,40 @@ class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("createLeague.providedSport")
                 .entity(String.class)
                 .isEqualTo("TENNIS");
+    }
+
+    @Test
+    void createLeague_archivedOrg_returnsOrganizationArchivedError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        stubCreateRequestConverter(SportType.BASKETBALL);
+        when(leagueService.createLeague(any(CreateLeagueRequest.class), any(PlaygroundPrincipal.class)))
+                .thenThrow(new OrganizationArchivedException(5L));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          createLeague(input: {
+                            organizationId: "5", name: "My League",
+                            sportType: BASKETBALL, timezone: "America/New_York",
+                            gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
+                          }) {
+                            __typename
+                            ... on OrganizationArchivedError { message organizationId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("createLeague.__typename")
+                .entity(String.class)
+                .isEqualTo("OrganizationArchivedError")
+                .path("createLeague.organizationId")
+                .entity(String.class)
+                .isEqualTo("5")
+                .path("createLeague.message")
+                .entity(String.class)
+                .isEqualTo("Organization 5 is archived");
     }
 
     @Test

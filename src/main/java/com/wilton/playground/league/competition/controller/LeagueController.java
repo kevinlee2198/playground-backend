@@ -31,6 +31,7 @@ import com.wilton.playground.league.competition.controller.dto.error.InvalidTime
 import com.wilton.playground.league.competition.controller.dto.error.LastAdminError;
 import com.wilton.playground.league.competition.controller.dto.error.LeagueArchivedError;
 import com.wilton.playground.league.competition.controller.dto.error.LeagueNotFoundError;
+import com.wilton.playground.league.competition.controller.dto.error.OrganizationArchivedError;
 import com.wilton.playground.league.competition.controller.dto.error.OrganizationNotFoundError;
 import com.wilton.playground.league.competition.controller.dto.error.SlugUnavailableError;
 import com.wilton.playground.league.competition.controller.dto.error.StaleWriteError;
@@ -49,6 +50,7 @@ import com.wilton.playground.league.exception.InvalidTimezoneException;
 import com.wilton.playground.league.exception.LastAdminException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
+import com.wilton.playground.league.exception.OrganizationArchivedException;
 import com.wilton.playground.league.exception.OrganizationNotFoundException;
 import com.wilton.playground.league.exception.SlugUnavailableException;
 import com.wilton.playground.league.exception.StaleWriteException;
@@ -168,6 +170,8 @@ public class LeagueController {
             return new CreateLeagueResponseGraphQLDto(toLeagueDto(league));
         } catch (OrganizationNotFoundException e) {
             return new OrganizationNotFoundError(e.getMessage(), input.organizationId());
+        } catch (OrganizationArchivedException e) {
+            return new OrganizationArchivedError(e.getMessage(), input.organizationId());
         } catch (InvalidTimezoneException e) {
             return new InvalidTimezoneError(e.getMessage(), input.timezone());
         } catch (GameDefaultsRequiredException e) {

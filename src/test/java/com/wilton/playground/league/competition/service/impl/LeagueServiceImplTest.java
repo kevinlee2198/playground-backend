@@ -41,12 +41,14 @@ import com.wilton.playground.league.exception.GameDefaultsRequiredException;
 import com.wilton.playground.league.exception.GameDefaultsSportMismatchException;
 import com.wilton.playground.league.exception.InvalidTimezoneException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
+import com.wilton.playground.league.exception.OrganizationArchivedException;
 import com.wilton.playground.league.exception.OrganizationNotFoundException;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.service.SlugGenerationService;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import com.wilton.playground.notification.domain.LeagueChatRoom;
 import com.wilton.playground.notification.service.ChatRoomService;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -114,8 +116,15 @@ class LeagueServiceImplTest {
         });
         when(membershipRepository.save(any(LeagueMembership.class))).thenAnswer(inv -> inv.getArgument(0));
         when(slugGenerationService.generateSlug(any(), any(), any())).thenReturn("my-league");
-        when(organizationRepository.existsById(ORG_ID)).thenReturn(true);
+        when(organizationRepository.findById(ORG_ID)).thenReturn(Optional.of(organization(null)));
         doNothing().when(permissionContext).assertAllowed(any(), any(), any());
+    }
+
+    private static Organization organization(Instant archivedAt) {
+        Organization org = new Organization();
+        org.setId(ORG_ID);
+        org.setArchivedAt(archivedAt);
+        return org;
     }
 
     private static PlaygroundPrincipal principal() {
@@ -165,7 +174,7 @@ class LeagueServiceImplTest {
 
         @Test
         void organizationMissing_throwsOrgNotFound() {
-            when(organizationRepository.existsById(ORG_ID)).thenReturn(false);
+            when(organizationRepository.findById(ORG_ID)).thenReturn(Optional.empty());
             CreateLeagueRequest request = new CreateLeagueRequest(
                     ORG_ID,
                     "My League",
@@ -178,6 +187,54 @@ class LeagueServiceImplTest {
 
             assertThatThrownBy(() -> service.createLeague(request, principal()))
                     .isInstanceOf(OrganizationNotFoundException.class);
+
+            verify(leagueRepository, never()).save(any());
+            verify(chatRoomService, never()).createLeagueChatRoom(anyLong(), anyLong());
+        }
+
+        @Test
+        void createLeague_archivedOrg_orgAdmin_throwsOrganizationArchived_nothingSaved() {
+            when(organizationRepository.findById(ORG_ID))
+                    .thenReturn(Optional.of(organization(Instant.parse("2026-01-01T00:00:00Z"))));
+            CreateLeagueRequest request = new CreateLeagueRequest(
+                    ORG_ID,
+                    "My League",
+                    SportType.BASKETBALL,
+                    null,
+                    null,
+                    LeagueVisibility.PUBLIC,
+                    "America/New_York",
+                    new GameDefaults.Basketball(BasketballFormat.FIVE_ON_FIVE, 4));
+
+            assertThatThrownBy(() -> service.createLeague(request, principal()))
+                    .isInstanceOf(OrganizationArchivedException.class)
+                    .hasMessage("Organization 42 is archived");
+
+            InOrder order = inOrder(permissionContext);
+            order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.CREATE));
+            verify(leagueRepository, never()).save(any());
+            verify(membershipRepository, never()).save(any());
+            verify(chatRoomService, never()).createLeagueChatRoom(anyLong(), anyLong());
+            verify(eventPublisher, never()).publishEvent(any());
+        }
+
+        @Test
+        void createLeague_archivedOrg_nonAdmin_throwsAccessDenied() {
+            when(organizationRepository.findById(ORG_ID))
+                    .thenReturn(Optional.of(organization(Instant.parse("2026-01-01T00:00:00Z"))));
+            doThrow(new AccessDeniedException("nope")).when(permissionContext).assertAllowed(any(), any(), any());
+            CreateLeagueRequest request = new CreateLeagueRequest(
+                    ORG_ID,
+                    "My League",
+                    SportType.BASKETBALL,
+                    null,
+                    null,
+                    LeagueVisibility.PUBLIC,
+                    "America/New_York",
+                    new GameDefaults.Basketball(BasketballFormat.FIVE_ON_FIVE, 4));
+
+            assertThatThrownBy(() -> service.createLeague(request, principal()))
+                    .isInstanceOf(AccessDeniedException.class);
 
             verify(leagueRepository, never()).save(any());
             verify(chatRoomService, never()).createLeagueChatRoom(anyLong(), anyLong());

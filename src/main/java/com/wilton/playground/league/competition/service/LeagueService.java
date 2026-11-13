@@ -18,7 +18,8 @@ public interface LeagueService {
     /**
      * Atomic creation: League row inserted → LeagueChatRoom provisioned → creator added as
      * league admin and chat-room admin → {@code LeagueCreatedEvent} published. Any step
-     * failing rolls the whole transaction back.
+     * failing rolls the whole transaction back. Refused with {@code OrganizationArchivedException} when the
+     * Organization is archived, after the create check and before anything is saved.
      */
     League createLeague(CreateLeagueRequest request, PlaygroundPrincipal principal);
 
