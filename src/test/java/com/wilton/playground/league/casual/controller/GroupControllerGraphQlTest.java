@@ -175,7 +175,7 @@ class GroupControllerGraphQlTest extends AbstractGraphQlTest {
         PlaygroundPrincipal p = TestConstants.principal1();
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
-        when(groupService.updateGroup(any(), any())).thenThrow(new GroupArchivedException(GROUP_ID));
+        when(groupService.updateGroup(any(), any())).thenThrow(new GroupArchivedException(7L));
 
         graphQlTester
                 .document("""
@@ -195,7 +195,7 @@ class GroupControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("99")
                 .path("updateGroup.message")
                 .entity(String.class)
-                .isEqualTo("Group 99 is archived");
+                .isEqualTo("Group 7 is archived");
     }
 
     @Test

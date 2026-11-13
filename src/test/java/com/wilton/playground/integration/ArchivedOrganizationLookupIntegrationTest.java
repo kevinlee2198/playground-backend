@@ -25,26 +25,63 @@ class ArchivedOrganizationLookupIntegrationTest extends AbstractIntegrationTest 
     }
 
     @Test
-    void archivedOrganization_resolvesByIdAndSlug_withArchivedAt() {
+    void archivedOrganization_resolvesById_anonymous() {
+        String orgId = archivedOrganizationId();
+
+        assertResolves(graphQlTester, orgId, orgId);
+    }
+
+    @Test
+    void archivedOrganization_resolvesById_signedInStranger() {
+        String orgId = archivedOrganizationId();
+
+        assertResolves(stranger, orgId, orgId);
+    }
+
+    @Test
+    void archivedOrganization_resolvesBySlug_anonymous() {
         String orgId = leagues.createOrganization("Metro");
         String slug = slugOf(orgId);
         archiveOrganization(orgId);
 
-        for (HttpGraphQlTester caller : new HttpGraphQlTester[] {graphQlTester, stranger}) {
-            for (String idOrSlug : new String[] {orgId, slug}) {
-                caller.document("""
-                                query { organization(idOrSlug: "%s") { id slug archivedAt } }
-                                """.formatted(idOrSlug))
-                        .execute()
-                        .errors()
-                        .verify()
-                        .path("organization.id")
-                        .entity(String.class)
-                        .isEqualTo(orgId)
-                        .path("organization.archivedAt")
-                        .hasValue();
-            }
-        }
+        assertResolves(graphQlTester, slug, orgId);
+    }
+
+    @Test
+    void archivedOrganization_resolvesBySlug_signedInStranger() {
+        String orgId = leagues.createOrganization("Metro");
+        String slug = slugOf(orgId);
+        archiveOrganization(orgId);
+
+        assertResolves(stranger, slug, orgId);
+    }
+
+    /** Archiving changes nothing about discovery: the archived organization stays out of both listings. */
+    @Test
+    void archivedOrganization_isNotListed_inSearchOrInMyOrganizations() {
+        String orgId = leagues.createOrganization("Zephyr Hoops Club");
+        archiveOrganization(orgId);
+
+        stranger.document("""
+                        query { organizations(first: 10, filter: { nameContains: "Zephyr" }) {
+                          edges { node { id } }
+                        } }
+                        """)
+                .execute()
+                .errors()
+                .verify()
+                .path("organizations.edges[*].node.id")
+                .entityList(String.class)
+                .doesNotContain(orgId);
+        admin.document("""
+                        query { myOrganizations(first: 10) { edges { node { id } } } }
+                        """)
+                .execute()
+                .errors()
+                .verify()
+                .path("myOrganizations.edges[*].node.id")
+                .entityList(String.class)
+                .doesNotContain(orgId);
     }
 
     @Test
@@ -114,6 +151,26 @@ class ArchivedOrganizationLookupIntegrationTest extends AbstractIntegrationTest 
                 .entity(String.class)
                 .isEqualTo(orgId)
                 .path("updateLeague.league.organization.archivedAt")
+                .hasValue();
+    }
+
+    private String archivedOrganizationId() {
+        String orgId = leagues.createOrganization("Metro");
+        archiveOrganization(orgId);
+        return orgId;
+    }
+
+    private void assertResolves(HttpGraphQlTester caller, String idOrSlug, String expectedOrgId) {
+        caller.document("""
+                        query { organization(idOrSlug: "%s") { id slug archivedAt } }
+                        """.formatted(idOrSlug))
+                .execute()
+                .errors()
+                .verify()
+                .path("organization.id")
+                .entity(String.class)
+                .isEqualTo(expectedOrgId)
+                .path("organization.archivedAt")
                 .hasValue();
     }
 

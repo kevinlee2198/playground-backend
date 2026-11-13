@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.domain.GroupStatus;
+import com.wilton.playground.league.casual.repository.GameSeriesRepository;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.casual.service.dto.UpdateGroupRequest;
@@ -27,9 +29,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -64,6 +66,9 @@ class ArchiveUpdateRaceIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private OrganizationRepository organizationRepository;
+
+    @Autowired
+    private GameSeriesRepository gameSeriesRepository;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -105,7 +110,11 @@ class ArchiveUpdateRaceIntegrationTest extends AbstractIntegrationTest {
                     assertThat(updated).isSameAs(primed);
                     assertThat(updated.getStatus()).isEqualTo(LeagueStatus.ACTIVE);
                 }))
-                .isInstanceOf(OptimisticLockingFailureException.class);
+                // The conflict surfaces at commit because the services do not flush. If a service starts
+                // flushing inside its own stale-write catch, these tests should assert StaleWriteException.
+                .isInstanceOfSatisfying(
+                        ObjectOptimisticLockingFailureException.class,
+                        e -> assertThat(e.getPersistentClassName()).isEqualTo(League.class.getName()));
 
         assertThat(row("league", leagueId))
                 .containsEntry("status", "ARCHIVED")
@@ -126,7 +135,9 @@ class ArchiveUpdateRaceIntegrationTest extends AbstractIntegrationTest {
                     assertThat(updated).isSameAs(primed);
                     assertThat(updated.getStatus()).isEqualTo(GroupStatus.ACTIVE);
                 }))
-                .isInstanceOf(OptimisticLockingFailureException.class);
+                .isInstanceOfSatisfying(
+                        ObjectOptimisticLockingFailureException.class,
+                        e -> assertThat(e.getPersistentClassName()).isEqualTo(Group.class.getName()));
 
         assertThat(row("casual_group", groupId))
                 .containsEntry("status", "ARCHIVED")
@@ -148,7 +159,9 @@ class ArchiveUpdateRaceIntegrationTest extends AbstractIntegrationTest {
                     assertThat(updated).isSameAs(primed);
                     assertThat(updated.getArchivedAt()).isNull();
                 }))
-                .isInstanceOf(OptimisticLockingFailureException.class);
+                .isInstanceOfSatisfying(
+                        ObjectOptimisticLockingFailureException.class,
+                        e -> assertThat(e.getPersistentClassName()).isEqualTo(Organization.class.getName()));
 
         Map<String, Object> row = row("organization", orgId);
         assertThat(row.get("archived_at")).isNotNull();
@@ -172,7 +185,9 @@ class ArchiveUpdateRaceIntegrationTest extends AbstractIntegrationTest {
                     assertThat(archived).isSameAs(primed);
                     assertThat(archived.getStatus()).isEqualTo(LeagueStatus.ARCHIVED);
                 }))
-                .isInstanceOf(OptimisticLockingFailureException.class);
+                .isInstanceOfSatisfying(
+                        ObjectOptimisticLockingFailureException.class,
+                        e -> assertThat(e.getPersistentClassName()).isEqualTo(League.class.getName()));
 
         assertThat(row("league", leagueId))
                 .containsEntry("status", "ACTIVE")
@@ -195,8 +210,15 @@ class ArchiveUpdateRaceIntegrationTest extends AbstractIntegrationTest {
                     Group archived = groupService.archiveGroup(groupId, adminPrincipal());
                     assertThat(archived).isSameAs(primed);
                     assertThat(archived.getStatus()).isEqualTo(GroupStatus.ARCHIVED);
+                    assertThat(gameSeriesRepository
+                                    .findById(seriesId)
+                                    .orElseThrow()
+                                    .getStatus())
+                            .isEqualTo(GameSeriesStatus.ENDED);
                 }))
-                .isInstanceOf(OptimisticLockingFailureException.class);
+                .isInstanceOfSatisfying(
+                        ObjectOptimisticLockingFailureException.class,
+                        e -> assertThat(e.getPersistentClassName()).isEqualTo(Group.class.getName()));
 
         assertThat(row("casual_group", groupId))
                 .containsEntry("status", "ACTIVE")
@@ -218,7 +240,9 @@ class ArchiveUpdateRaceIntegrationTest extends AbstractIntegrationTest {
                     assertThat(archived).isSameAs(primed);
                     assertThat(archived.getArchivedAt()).isNotNull();
                 }))
-                .isInstanceOf(OptimisticLockingFailureException.class);
+                .isInstanceOfSatisfying(
+                        ObjectOptimisticLockingFailureException.class,
+                        e -> assertThat(e.getPersistentClassName()).isEqualTo(Organization.class.getName()));
 
         Map<String, Object> row = row("organization", orgId);
         assertThat(row.get("archived_at")).isNull();

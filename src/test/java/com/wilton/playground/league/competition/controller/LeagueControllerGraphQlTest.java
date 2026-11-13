@@ -136,7 +136,7 @@ class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
         stubNoBlockedUsers(p.id());
         stubCreateRequestConverter(SportType.BASKETBALL);
         when(leagueService.createLeague(any(CreateLeagueRequest.class), any(PlaygroundPrincipal.class)))
-                .thenThrow(new OrganizationArchivedException(5L));
+                .thenThrow(new OrganizationArchivedException(7L));
 
         graphQlTester
                 .document("""
@@ -160,7 +160,7 @@ class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("5")
                 .path("createLeague.message")
                 .entity(String.class)
-                .isEqualTo("Organization 5 is archived");
+                .isEqualTo("Organization 7 is archived");
     }
 
     @Test
@@ -220,7 +220,7 @@ class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
         PlaygroundPrincipal p = TestConstants.principal1();
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
-        when(leagueService.updateLeague(any(), any())).thenThrow(new LeagueArchivedException(10L));
+        when(leagueService.updateLeague(any(), any())).thenThrow(new LeagueArchivedException(7L));
 
         graphQlTester
                 .document("""
@@ -240,6 +240,6 @@ class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("10")
                 .path("updateLeague.message")
                 .entity(String.class)
-                .isEqualTo("League 10 is archived");
+                .isEqualTo("League 7 is archived");
     }
 }

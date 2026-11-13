@@ -127,7 +127,7 @@ class OrganizationControllerGraphQlTest extends AbstractGraphQlTest {
         PlaygroundPrincipal principal = TestConstants.principal1();
         setAuthentication(principal);
         stubNoBlockedUsers(principal.id());
-        when(organizationService.updateOrganization(any(), any())).thenThrow(new OrganizationArchivedException(5L));
+        when(organizationService.updateOrganization(any(), any())).thenThrow(new OrganizationArchivedException(7L));
 
         graphQlTester
                 .document("""
@@ -145,7 +145,7 @@ class OrganizationControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("5")
                 .path("updateOrganization.message")
                 .entity(String.class)
-                .isEqualTo("Organization 5 is archived");
+                .isEqualTo("Organization 7 is archived");
     }
 
     @Test

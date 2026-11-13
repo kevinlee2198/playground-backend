@@ -251,6 +251,20 @@ class ArchivedWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         String archivedAnswer = createScheduledGame(stranger, archivedLeagueId);
         String activeAnswer = createScheduledGame(stranger, activeLeagueId);
 
+        assertThat(activeAnswer).isEqualTo("InsufficientLeagueRoleError");
+        assertThat(archivedAnswer).isEqualTo(activeAnswer);
+    }
+
+    @Test
+    void createScheduledGames_stranger_sameAnswerForArchivedAndActiveUnlistedLeague() {
+        String orgId = leagues.createOrganization("Metro");
+        String archivedLeagueId = leagues.createLeague(orgId, "Old", "UNLISTED");
+        String activeLeagueId = leagues.createLeague(orgId, "Hoops", "UNLISTED");
+        archiveLeague(archivedLeagueId);
+
+        Object archivedAnswer = createScheduledGames(stranger, archivedLeagueId);
+        Object activeAnswer = createScheduledGames(stranger, activeLeagueId);
+
         assertThat(archivedAnswer).isEqualTo(activeAnswer);
     }
 
@@ -287,6 +301,22 @@ class ArchivedWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                 .execute()
                 .path("createScheduledGame.__typename")
                 .entity(String.class)
+                .get();
+    }
+
+    private Object createScheduledGames(HttpGraphQlTester caller, String leagueId) {
+        return caller.document("""
+                        mutation { createScheduledGames(input: { games: [{
+                          leagueId: "%s", seasonId: "1", homeTeamId: "1", awayTeamId: "2",
+                          startDate: "2030-01-01T00:00:00Z", visibility: PUBLIC
+                        }] }) {
+                          __typename
+                          ... on CreateScheduledGamesBatchResponse { results { rowIndex result { __typename } } }
+                        } }
+                        """.formatted(leagueId))
+                .execute()
+                .path("createScheduledGames")
+                .entity(Object.class)
                 .get();
     }
 

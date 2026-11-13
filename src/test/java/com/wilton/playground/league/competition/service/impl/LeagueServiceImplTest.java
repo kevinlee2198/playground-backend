@@ -210,7 +210,8 @@ class LeagueServiceImplTest {
                     .isInstanceOf(OrganizationArchivedException.class)
                     .hasMessage("Organization 42 is archived");
 
-            InOrder order = inOrder(permissionContext);
+            InOrder order = inOrder(organizationRepository, permissionContext);
+            order.verify(organizationRepository).findById(ORG_ID);
             order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.CREATE));
             verify(leagueRepository, never()).save(any());
             verify(membershipRepository, never()).save(any());
