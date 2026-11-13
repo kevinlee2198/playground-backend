@@ -38,7 +38,7 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Pins D4 through the real services: an archive and an update racing on the same League, Group or
+ * Through the real services: an archive and an update racing on the same League, Group or
  * Organization never revert either write. Each test is single-threaded: the outer transaction primes its
  * persistence context with {@code findById} (ACTIVE at v0), an inner {@code REQUIRES_NEW} transaction commits
  * the competing write, then the outer runs the real service on the primed, now-stale instance. The outer

@@ -55,7 +55,10 @@ public interface OrganizationService {
     /** Self-initiated leave. Enforces {@code LastAdminException}. */
     OrganizationAdmin leaveOrganization(Long organizationId, PlaygroundPrincipal principal);
 
-    /** Resolve an Organization by its numeric id or slug, archived ones included. Returns empty for an unknown id or slug. */
+    /**
+     * Resolve an Organization by its numeric id or slug, archived ones included. Returns empty for an
+     * unknown id or slug.
+     */
     Optional<Organization> resolveByIdOrSlug(String idOrSlug);
 
     /** Batch id lookup, archived organizations included. Unknown ids are omitted. */

@@ -125,7 +125,7 @@ class ArchivedOrganizationLookupIntegrationTest extends AbstractIntegrationTest 
                 .hasValue();
     }
 
-    /** A league of an archived organization stays ACTIVE (F8), so its own write path is unaffected. */
+    /** A league of an archived organization stays ACTIVE, so its own write path is unaffected. */
     @Test
     void leagueOfArchivedOrganization_staysUpdatable_andReturnsItsOrganization() {
         String orgId = leagues.createOrganization("Metro");

@@ -151,7 +151,7 @@ class ArchivedWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(nameOf("casual_group", groupId)).isEqualTo("Pickup");
     }
 
-    /** Groups have no read step (O-A1-2); this pins parity, not which error that is. */
+    /** Groups have no read step; this pins parity, not which error that is. */
     @Test
     void group_stranger_sameAnswerForArchivedAndActiveGroup() {
         String archivedGroupId = groups.createGroup("Pickup");
@@ -207,7 +207,7 @@ class ArchivedWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     // ============================================================================
-    // createLeague / createScheduledGame (D8)
+    // createLeague / createScheduledGame
     // ============================================================================
 
     @Test
