@@ -3,7 +3,8 @@
 #
 # Resources are files (images, videos) stored in S3.
 # Clients interact with resources through fields on parent types
-# (User.profilePicture, Game.media, MediaChatMessage.resource)
+# (User.profilePicture, Game.media, MediaChatMessage.resource,
+# League.logo, Group.logo, Organization.logo)
 # rather than through generic polymorphic queries.
 #
 # Backend-only concerns (purpose, resourceStatus) are not

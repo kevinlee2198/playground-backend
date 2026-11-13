@@ -183,7 +183,8 @@ type ResourceNotFoundError implements Error {
 
 """
 The upload target does not exist or is not visible to the caller. One generic type because the resource
-module cannot build per-domain not-found errors. Echoes only the id the caller supplied; at confirmUpload, the target the upload was requested for.
+module cannot build per-domain not-found errors. Echoes only the id the caller supplied; at confirmUpload, the
+target the upload was requested for.
 """
 type UploadTargetNotFoundError implements Error {
   message: String!
@@ -191,8 +192,8 @@ type UploadTargetNotFoundError implements Error {
 }
 
 """
-The caller can see the upload target but may not upload to it. Named for the target rather than a role
-domain because it spans games, chat rooms and logo owners.
+The caller can see the upload target but may not change its file (upload, confirm or remove). Named for the
+target rather than a role domain because it spans games, chat rooms and logo owners.
 """
 type UploadNotPermittedError implements Error & AuthorizationError {
   message: String!

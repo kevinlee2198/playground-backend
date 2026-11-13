@@ -58,6 +58,25 @@ class LogoControllerTest {
     }
 
     @Test
+    void leagueLogo_sameOwnerTwiceInBatch_bothGetTheLogoFromOneDeduplicatedLookup() {
+        LeagueGraphQLDto first = league(1L);
+        LeagueGraphQLDto second = league(1L);
+        ResourceMetadata row = mock(ResourceMetadata.class);
+        ImageResourceGraphQLDto converted = new ImageResourceGraphQLDto();
+        when(resourceService.getCurrentByOwners(eq(UploadPurpose.LEAGUE_LOGO), any()))
+                .thenReturn(Map.of(1L, row));
+        when(conversionService.convert(row, ResourceGraphQLDto.class)).thenReturn(converted);
+
+        Map<LeagueGraphQLDto, ResourceGraphQLDto> result = controller.leagueLogo(List.of(first, second));
+
+        verify(resourceService).getCurrentByOwners(UploadPurpose.LEAGUE_LOGO, Set.of(1L));
+        verifyNoMoreInteractions(resourceService);
+        assertThat(result).containsOnlyKeys(first, second);
+        assertThat(result.get(first)).isSameAs(converted);
+        assertThat(result.get(second)).isSameAs(converted);
+    }
+
+    @Test
     void groupLogo_and_organizationLogo_askTheirOwnPurpose() {
         GroupGraphQLDto group = new GroupGraphQLDto();
         group.setId(7L);

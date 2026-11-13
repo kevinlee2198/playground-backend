@@ -692,7 +692,8 @@ type Mutation {
   Request a presigned upload URL. Phase 1 of the upload flow.
   Checks the target first: UploadTargetNotFoundError when it is missing or not visible, UploadNotPermittedError
   when the caller may not upload to it, or InvalidInputError with a null field and code
-  TARGET_NOT_ACCEPTING_MEDIA, TARGET_READ_ONLY or TARGET_ARCHIVED. Then checks the declared file: InvalidInputError on mimeType
+  TARGET_NOT_ACCEPTING_MEDIA, TARGET_READ_ONLY or TARGET_ARCHIVED.
+  Then checks the declared file: InvalidInputError on mimeType
   (UNSUPPORTED_FILE_TYPE) or size (FILE_TOO_LARGE). mimeType is matched case-insensitively and without parameters; image/jpg and video/x-m4v are accepted as JPEG and
   MP4. The PUT must send uploadHeaders verbatim and exactly size bytes.
   Rate limited (RateLimitedError): bursts of 30, then 30 per minute; bursts of 200, then 200 per hour; refused requests do not count.
@@ -700,12 +701,17 @@ type Mutation {
   requestUpload(input: RequestUploadInput!): RequestUploadResult!
   """
   Confirm that an upload is complete. Phase 2 of the upload flow.
-  Only the uploader may confirm. Re-checks the target as requestUpload does, before reading the stored bytes: UploadTargetNotFoundError, UploadNotPermittedError, or InvalidInputError with a null field (for example TARGET_ARCHIVED).
+  Only the uploader may confirm (anyone else gets ResourceNotFoundError).
+  Re-checks the target as requestUpload does, before reading the stored bytes:
+  UploadTargetNotFoundError, UploadNotPermittedError, or InvalidInputError with a null field (for example
+  TARGET_ARCHIVED).
   Verifies the stored bytes, then transitions the resource from REQUESTED to PERMANENT. UploadRejectedError when nothing is stored yet or the bytes are not an allowed format of the declared kind.
   Not needed for chat media — sendChatMessage confirms chat resources automatically.
   Not needed for game media — use confirmGameMediaUpload instead.
-  For userProfilePicture, leagueLogo, groupLogo and organizationLogo uploads. A resourceId requested for game or chat media returns ResourceNotFoundError.
-  Replaces the target's current file (the caller's profile picture, or the logo); the previous file is deleted after commit. Do not deleteResource the old one.
+  For userProfilePicture, leagueLogo, groupLogo and organizationLogo uploads. A resourceId requested for game or
+  chat media returns ResourceNotFoundError.
+  Replaces the target's current file (the caller's profile picture, or the logo); the previous file is deleted
+  after commit. Do not deleteResource the old one.
   """
   confirmUpload(input: ConfirmUploadInput!): ConfirmUploadResult!
   """
@@ -716,7 +722,12 @@ type Mutation {
   """
   confirmGameMediaUpload(input: ConfirmGameMediaUploadInput!): ConfirmGameMediaUploadResult!
   """
-  Delete a confirmed file and its backing object. For profile pictures and logos; game and chat media are removed through deleteGameMedia and deleteChatMessage, and their ids return ResourceNotFoundError. An unconfirmed upload cannot be deleted (ResourceNotFoundError); it expires on its own. Authorized like an upload to the file's target: a profile picture by its owner, a logo by an admin of its league, group or organization, even an archived one. A target the caller cannot see returns ResourceNotFoundError; a refusal returns UploadNotPermittedError.
+  Delete a confirmed file and its backing object. For profile pictures and logos; game and chat media are
+  removed through deleteGameMedia and deleteChatMessage, and their ids return ResourceNotFoundError. An
+  unconfirmed upload cannot be deleted (ResourceNotFoundError); it expires on its own. Authorized like an upload
+  to the file's target: a profile picture by its owner, a logo by an admin of its league, group or organization,
+  even an archived one. A target the caller cannot see returns ResourceNotFoundError; a refusal returns
+  UploadNotPermittedError.
   """
   deleteResource(input: DeleteResourceInput!): DeleteResourceResult!
 }

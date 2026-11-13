@@ -1305,7 +1305,7 @@ CREATE TABLE organization (
     slug               TEXT NOT NULL UNIQUE,
     name               TEXT NOT NULL,
     description        TEXT,
-    archived_at       TIMESTAMPTZ,
+    archived_at        TIMESTAMPTZ,
     created_by_id      BIGINT NOT NULL REFERENCES playground_user(id),
     created_date       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -1473,7 +1473,7 @@ CREATE TABLE casual_group (
     -- then chat_room_id is set via UPDATE, all within the same transaction.
     chat_room_id       BIGINT UNIQUE REFERENCES chat_room(id) ON DELETE RESTRICT,
     created_by_id      BIGINT NOT NULL REFERENCES playground_user(id),
-    created_date      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_date       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     created_by         BIGINT,
     last_modified_by   BIGINT,
