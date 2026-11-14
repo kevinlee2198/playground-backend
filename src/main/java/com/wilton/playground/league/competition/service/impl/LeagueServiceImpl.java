@@ -128,7 +128,8 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
         permissionContext.assertAllowed(principal, resource(null, attrs), PlaygroundResourceAction.CREATE);
 
         // After the CREATE check so only a caller who may create leagues here learns the Org is archived.
-        if (organization.getArchivedAt() != null) {
+        // Decided from the share-locked row: a concurrent archive waits for this creation, or this sees it.
+        if (organizationRepository.lockArchivedForShare(organization.getId()).orElse(false)) {
             throw new OrganizationArchivedException(organization.getId());
         }
 

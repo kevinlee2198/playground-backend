@@ -1,0 +1,243 @@
+package com.wilton.playground.integration;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.graphql.test.tester.GraphQlTester;
+import org.springframework.graphql.test.tester.HttpGraphQlTester;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/**
+ * The direct-add paths on an archived League, Group or Organization, through the real controllers, services
+ * and Cerbos: a caller who may add gets that aggregate's archived error and nothing is written; everyone else
+ * gets the answer an active owner gives them.
+ */
+class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    private HttpGraphQlTester admin;
+    private HttpGraphQlTester member;
+    private HttpGraphQlTester stranger;
+    private Long targetUserId;
+    private Long memberId;
+    private LeagueTestFixtures leagues;
+    private GroupTestFixtures groups;
+
+    @BeforeEach
+    void provisionCallers() {
+        admin = provisionedTester("join-admin");
+        member = provisionedTester("join-member");
+        stranger = provisionedTester("join-stranger");
+        targetUserId = getCurrentUserId(provisionedTester("join-target"));
+        memberId = getCurrentUserId(member);
+        leagues = new LeagueTestFixtures(admin);
+        groups = new GroupTestFixtures(admin);
+    }
+
+    // ============================================================================
+    // League
+    // ============================================================================
+
+    @Test
+    void addLeagueMember_archived_admin_returnsLeagueArchivedError() {
+        String leagueId = leagues.createLeague(leagues.createOrganization("Metro"), "Hoops", "UNLISTED");
+        archive("archiveLeague(leagueId: \"%s\")".formatted(leagueId));
+
+        addLeagueMember(admin, leagueId)
+                .path("addLeagueMember.__typename")
+                .entity(String.class)
+                .isEqualTo("LeagueArchivedError")
+                .path("addLeagueMember.leagueId")
+                .entity(String.class)
+                .isEqualTo(leagueId)
+                .path("addLeagueMember.message")
+                .entity(String.class)
+                .isEqualTo("League " + leagueId + " is archived");
+        assertThat(memberRows("league_membership", "league_id", leagueId)).isZero();
+    }
+
+    @Test
+    void addLeagueMember_archived_orgAdmin_returnsLeagueArchivedError() {
+        String orgId = leagues.createOrganization("Metro");
+        String leagueId = leagues.createLeague(orgId, "Hoops", "UNLISTED");
+        HttpGraphQlTester orgAdmin = provisionedTester("join-org-admin");
+        leagues.addOrgAdmin(orgId, getCurrentUserId(orgAdmin));
+        archive("archiveLeague(leagueId: \"%s\")".formatted(leagueId));
+
+        addLeagueMember(orgAdmin, leagueId)
+                .path("addLeagueMember.__typename")
+                .entity(String.class)
+                .isEqualTo("LeagueArchivedError")
+                .path("addLeagueMember.leagueId")
+                .entity(String.class)
+                .isEqualTo(leagueId);
+        assertThat(memberRows("league_membership", "league_id", leagueId)).isZero();
+    }
+
+    /** Guard: a stranger learns nothing from the archive. */
+    @Test
+    void addLeagueMember_stranger_sameAnswerForArchivedAndActiveUnlistedLeague() {
+        String orgId = leagues.createOrganization("Metro");
+        String archivedLeagueId = leagues.createLeague(orgId, "Old", "UNLISTED");
+        String activeLeagueId = leagues.createLeague(orgId, "Hoops", "UNLISTED");
+        archive("archiveLeague(leagueId: \"%s\")".formatted(archivedLeagueId));
+
+        Object archivedAnswer = answerOf(addLeagueMember(stranger, archivedLeagueId), "addLeagueMember");
+        Object activeAnswer = answerOf(addLeagueMember(stranger, activeLeagueId), "addLeagueMember");
+
+        assertThat(activeAnswer.toString()).contains("InsufficientLeagueRoleError");
+        assertThat(archivedAnswer.toString()).isEqualTo(activeAnswer.toString());
+    }
+
+    // ============================================================================
+    // Group
+    // ============================================================================
+
+    @Test
+    void addGroupMember_archived_admin_returnsGroupArchivedError() {
+        String groupId = groups.createGroup("Pickup");
+        archive("archiveGroup(groupId: \"%s\")".formatted(groupId));
+
+        addGroupMember(admin, groupId, "... on GroupArchivedError { groupId }")
+                .path("addGroupMember.__typename")
+                .entity(String.class)
+                .isEqualTo("GroupArchivedError")
+                .path("addGroupMember.groupId")
+                .entity(String.class)
+                .isEqualTo(groupId)
+                .path("addGroupMember.message")
+                .entity(String.class)
+                .isEqualTo("Group " + groupId + " is archived");
+        assertThat(memberRows("group_membership", "group_id", groupId)).isZero();
+    }
+
+    /** Guard: a non-admin member gets the role error, archived or not. */
+    @Test
+    void addGroupMember_member_sameAnswerForArchivedAndActiveGroup() {
+        String archivedGroupId = groups.createGroup("Old");
+        String activeGroupId = groups.createGroup("Pickup");
+        groups.addGroupMember(archivedGroupId, memberId);
+        groups.addGroupMember(activeGroupId, memberId);
+        archive("archiveGroup(groupId: \"%s\")".formatted(archivedGroupId));
+
+        Object archivedAnswer = answerOf(addGroupMember(member, archivedGroupId, ""), "addGroupMember");
+        Object activeAnswer = answerOf(addGroupMember(member, activeGroupId, ""), "addGroupMember");
+
+        assertThat(activeAnswer.toString()).contains("InsufficientGroupRoleError");
+        assertThat(archivedAnswer.toString()).isEqualTo(activeAnswer.toString());
+    }
+
+    // ============================================================================
+    // Organization
+    // ============================================================================
+
+    @Test
+    void addOrganizationAdmin_archived_admin_returnsOrganizationArchivedError() {
+        String orgId = leagues.createOrganization("Metro");
+        archive("archiveOrganization(organizationId: \"%s\")".formatted(orgId));
+
+        addOrganizationAdmin(admin, orgId, "... on OrganizationArchivedError { organizationId }")
+                .path("addOrganizationAdmin.__typename")
+                .entity(String.class)
+                .isEqualTo("OrganizationArchivedError")
+                .path("addOrganizationAdmin.organizationId")
+                .entity(String.class)
+                .isEqualTo(orgId)
+                .path("addOrganizationAdmin.message")
+                .entity(String.class)
+                .isEqualTo("Organization " + orgId + " is archived");
+        assertThat(memberRows("organization_admin", "organization_id", orgId)).isZero();
+    }
+
+    /** Guard: a non-admin gets the role error, archived or not. */
+    @Test
+    void addOrganizationAdmin_nonAdmin_returnsInsufficientRole() {
+        String archivedOrgId = leagues.createOrganization("Old");
+        String activeOrgId = leagues.createOrganization("Metro");
+        archive("archiveOrganization(organizationId: \"%s\")".formatted(archivedOrgId));
+
+        Object archivedAnswer = answerOf(addOrganizationAdmin(stranger, archivedOrgId, ""), "addOrganizationAdmin");
+        Object activeAnswer = answerOf(addOrganizationAdmin(stranger, activeOrgId, ""), "addOrganizationAdmin");
+
+        assertThat(activeAnswer.toString()).contains("InsufficientOrganizationRoleError");
+        assertThat(archivedAnswer.toString()).isEqualTo(activeAnswer.toString());
+    }
+
+    // ============================================================================
+    // Helpers
+    // ============================================================================
+
+    private GraphQlTester.Response addLeagueMember(HttpGraphQlTester caller, String leagueId) {
+        return caller.document("""
+                        mutation { addLeagueMember(input: {
+                          leagueId: "%s", recipient: { userId: "%d" }
+                        }) {
+                          __typename
+                          ... on Error { message }
+                          ... on LeagueArchivedError { leagueId }
+                        } }
+                        """.formatted(leagueId, targetUserId)).execute();
+    }
+
+    /**
+     * {@code extraSelection} is spread into the result union. The guards pass none, so they also run against a
+     * schema whose {@code AddGroupMemberResult} lacks {@code GroupArchivedError}.
+     */
+    private GraphQlTester.Response addGroupMember(HttpGraphQlTester caller, String groupId, String extraSelection) {
+        return caller.document("""
+                        mutation { addGroupMember(input: {
+                          groupId: "%s", recipient: { userId: "%d" }
+                        }) {
+                          __typename
+                          ... on Error { message }
+                          %s
+                        } }
+                        """.formatted(groupId, targetUserId, extraSelection))
+                .execute();
+    }
+
+    private GraphQlTester.Response addOrganizationAdmin(HttpGraphQlTester caller, String orgId, String extraSelection) {
+        return caller.document("""
+                        mutation { addOrganizationAdmin(input: {
+                          organizationId: "%s", recipient: { userId: "%d" }
+                        }) {
+                          __typename
+                          ... on Error { message }
+                          %s
+                        } }
+                        """.formatted(orgId, targetUserId, extraSelection))
+                .execute();
+    }
+
+    private Object answerOf(GraphQlTester.Response response, String mutation) {
+        return response.path(mutation).entity(Object.class).get();
+    }
+
+    private void archive(String archiveCall) {
+        admin.document("mutation { " + archiveCall + " { __typename } }")
+                .execute()
+                .path(archiveCall.substring(0, archiveCall.indexOf('(')) + ".__typename")
+                .entity(String.class)
+                .satisfies(
+                        typename -> assertThat(typename).startsWith("Archive").endsWith("Response"));
+    }
+
+    /** Rows for the owner, read past the GraphQL layer; {@code table} and {@code column} are literals here. */
+    private int memberRows(String table, String column, String ownerId) {
+        return jdbcTemplate.queryForObject(
+                "select count(*) from " + table + " where " + column + " = ? and user_id = ?",
+                Integer.class,
+                Long.parseLong(ownerId),
+                targetUserId);
+    }
+
+    private HttpGraphQlTester provisionedTester(String keycloakSub) {
+        HttpGraphQlTester tester = authenticatedTester(keycloakSub);
+        provisionUser(tester);
+        return tester;
+    }
+}

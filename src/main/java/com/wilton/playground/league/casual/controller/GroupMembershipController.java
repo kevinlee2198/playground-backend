@@ -11,6 +11,7 @@ import com.wilton.playground.league.casual.controller.dto.GroupMembershipGraphQL
 import com.wilton.playground.league.casual.controller.dto.LeaveGroupResponseGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.PromoteToGroupAdminResponseGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.RemoveGroupMemberResponseGraphQLDto;
+import com.wilton.playground.league.casual.controller.dto.error.GroupArchivedError;
 import com.wilton.playground.league.casual.controller.dto.error.GroupNotFoundError;
 import com.wilton.playground.league.casual.controller.dto.error.InsufficientGroupRoleError;
 import com.wilton.playground.league.casual.domain.Group;
@@ -20,6 +21,7 @@ import com.wilton.playground.league.casual.service.GroupMembershipService;
 import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.competition.controller.BatchUserResolver;
 import com.wilton.playground.league.competition.controller.dto.error.LastAdminError;
+import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.LastAdminException;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
@@ -81,6 +83,8 @@ public class GroupMembershipController {
             return new AddGroupMemberResponseGraphQLDto(toMembershipDto(membership));
         } catch (GroupNotFoundException e) {
             return new GroupNotFoundError(e.getMessage(), input.groupId());
+        } catch (GroupArchivedException e) {
+            return new GroupArchivedError(e.getMessage(), input.groupId());
         } catch (AccessDeniedException e) {
             return new InsufficientGroupRoleError(e.getMessage(), input.groupId());
         }

@@ -713,6 +713,22 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
         }
 
         @Test
+        void joinUnions_carryTheArchivedAnswer() {
+            GraphQLSchema schema = graphQlSource.schema();
+            Map<String, List<String>> archivedErrorsByUnion = Map.of(
+                    "AddLeagueMemberResult", List.of("LeagueArchivedError"),
+                    "AddGroupMemberResult", List.of("GroupArchivedError"),
+                    "AddOrganizationAdminResult", List.of("OrganizationArchivedError"));
+
+            archivedErrorsByUnion.forEach((unionName, errorNames) -> {
+                GraphQLUnionType union = (GraphQLUnionType) schema.getType(unionName);
+                assertThat(union.getTypes().stream().map(GraphQLNamedType::getName))
+                        .as(unionName)
+                        .containsAll(errorNames);
+            });
+        }
+
+        @Test
         void archivedErrorDocs_areGeneric() {
             GraphQLSchema schema = graphQlSource.schema();
 

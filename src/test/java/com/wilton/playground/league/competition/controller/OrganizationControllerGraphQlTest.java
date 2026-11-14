@@ -149,6 +149,32 @@ class OrganizationControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
+    void addOrganizationAdmin_archived_returnsOrganizationArchivedError_echoingInputId() {
+        PlaygroundPrincipal principal = TestConstants.principal1();
+        setAuthentication(principal);
+        stubNoBlockedUsers(principal.id());
+        when(organizationService.addOrganizationAdmin(any(), any())).thenThrow(new OrganizationArchivedException(7L));
+
+        graphQlTester
+                .document("""
+                        mutation { addOrganizationAdmin(input: { organizationId: "5", recipient: { userId: "500" } }) {
+                          __typename
+                          ... on OrganizationArchivedError { message organizationId }
+                        } }
+                        """)
+                .execute()
+                .path("addOrganizationAdmin.__typename")
+                .entity(String.class)
+                .isEqualTo("OrganizationArchivedError")
+                .path("addOrganizationAdmin.organizationId")
+                .entity(String.class)
+                .isEqualTo("5")
+                .path("addOrganizationAdmin.message")
+                .entity(String.class)
+                .isEqualTo("Organization 7 is archived");
+    }
+
+    @Test
     void viewerIsAdmin_batchMapping_returnsTrueForAdminOrg() {
         PlaygroundPrincipal principal = TestConstants.principal1();
         setAuthentication(principal);

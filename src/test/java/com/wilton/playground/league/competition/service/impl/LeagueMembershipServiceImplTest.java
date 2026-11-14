@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -26,8 +27,11 @@ import com.wilton.playground.league.competition.repository.LeagueMembershipRepos
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
+import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.security.LeaguePrincipalAttributes;
+import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.security.OwnerJoinGate;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -38,6 +42,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.context.ApplicationEventPublisher;
@@ -68,6 +73,9 @@ class LeagueMembershipServiceImplTest {
     private LeaguePermissionContext permissionContext;
 
     @Mock
+    private OwnerJoinGate ownerJoinGate;
+
+    @Mock
     private ApplicationEventPublisher eventPublisher;
 
     private LeagueMembershipServiceImpl service;
@@ -81,6 +89,7 @@ class LeagueMembershipServiceImplTest {
                 seasonRepository,
                 leagueTeamRepository,
                 permissionContext,
+                ownerJoinGate,
                 eventPublisher);
     }
 
@@ -131,6 +140,75 @@ class LeagueMembershipServiceImplTest {
                     .containsExactly(
                             new LeagueMembershipChangedEvent.MembershipAdded(TARGET_USER_ID, LeagueRole.MEMBER));
             assertThat(eventCaptor.getValue().actorUserId()).isEqualTo(ADMIN_ID);
+        }
+
+        @Test
+        void archived_admin_throwsLeagueArchived_afterAdd() {
+            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league()));
+            doThrow(new LeagueArchivedException(LEAGUE_ID))
+                    .when(ownerJoinGate)
+                    .requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
+
+            assertThatThrownBy(() -> service.addMember(LEAGUE_ID, TARGET_USER_ID, LeagueRole.MEMBER, principal()))
+                    .isInstanceOf(LeagueArchivedException.class)
+                    .hasMessage("League 100 is archived");
+
+            InOrder order = inOrder(permissionContext, ownerJoinGate);
+            order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.ADD));
+            order.verify(ownerJoinGate).requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
+            verify(membershipRepository, never()).save(any());
+            verifyNoInteractions(eventPublisher);
+        }
+
+        @Test
+        void archived_nonAdmin_throwsAccessDenied_gateNeverCalled() {
+            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league()));
+            doThrow(new AccessDeniedException("nope"))
+                    .when(permissionContext)
+                    .assertAllowed(any(), any(), eq(PlaygroundResourceAction.ADD));
+            doThrow(new LeagueArchivedException(LEAGUE_ID))
+                    .when(ownerJoinGate)
+                    .requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
+
+            assertThatThrownBy(() -> service.addMember(LEAGUE_ID, TARGET_USER_ID, LeagueRole.MEMBER, principal()))
+                    .isInstanceOf(AccessDeniedException.class);
+
+            verifyNoInteractions(ownerJoinGate);
+        }
+
+        @Test
+        void archived_existingMember_throwsLeagueArchived() {
+            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league()));
+            LeagueMembership existing = new LeagueMembership();
+            existing.setLeagueId(LEAGUE_ID);
+            existing.setUserId(TARGET_USER_ID);
+            when(membershipRepository.findByLeagueIdAndUserIdAndDepartedAtIsNull(LEAGUE_ID, TARGET_USER_ID))
+                    .thenReturn(Optional.of(existing));
+            doThrow(new LeagueArchivedException(LEAGUE_ID))
+                    .when(ownerJoinGate)
+                    .requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
+
+            assertThatThrownBy(() -> service.addMember(LEAGUE_ID, TARGET_USER_ID, LeagueRole.MEMBER, principal()))
+                    .isInstanceOf(LeagueArchivedException.class);
+        }
+    }
+
+    @Nested
+    class CreateOrReactivate {
+
+        @Test
+        void createOrReactivate_gateBeforeLookupBeforeSave() {
+            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league()));
+            when(membershipRepository.findByLeagueIdAndUserIdAndDepartedAtIsNull(LEAGUE_ID, TARGET_USER_ID))
+                    .thenReturn(Optional.empty());
+            when(membershipRepository.save(any(LeagueMembership.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            service.createOrReactivate(LEAGUE_ID, TARGET_USER_ID, LeagueRole.MEMBER, ADMIN_ID);
+
+            InOrder order = inOrder(ownerJoinGate, membershipRepository);
+            order.verify(ownerJoinGate).requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
+            order.verify(membershipRepository).findByLeagueIdAndUserIdAndDepartedAtIsNull(LEAGUE_ID, TARGET_USER_ID);
+            order.verify(membershipRepository).save(any(LeagueMembership.class));
         }
     }
 

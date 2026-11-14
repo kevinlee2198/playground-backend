@@ -320,6 +320,7 @@ union ArchiveGroupResult =
 union AddGroupMemberResult =
     AddGroupMemberResponse
   | GroupNotFoundError
+  | GroupArchivedError
   | InsufficientGroupRoleError
   | SendInvitationsResponse
 
@@ -417,7 +418,8 @@ extend type Mutation {
   """
   Add a member (group admin only). Direct-add creates the membership row
   immediately; email path delegates to `sendInvitations` and returns
-  `SendInvitationsResponse`.
+  `SendInvitationsResponse`. Returns `GroupArchivedError` when the Group is
+  archived.
   """
   addGroupMember(input: AddGroupMemberInput!): AddGroupMemberResult!
   promoteToGroupAdmin(input: GroupMemberTargetInput!): PromoteToGroupAdminResult!

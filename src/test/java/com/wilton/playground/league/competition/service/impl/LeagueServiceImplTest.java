@@ -206,9 +206,8 @@ class LeagueServiceImplTest {
         }
 
         @Test
-        void createLeague_archivedOrg_orgAdmin_throwsOrganizationArchived_nothingSaved() {
-            when(organizationRepository.findById(ORG_ID))
-                    .thenReturn(Optional.of(organization(Instant.parse("2026-01-01T00:00:00Z"))));
+        void createLeague_archivedOrg_orgAdmin_throwsOrganizationArchived_lockAfterCreate() {
+            when(organizationRepository.lockArchivedForShare(ORG_ID)).thenReturn(Optional.of(true));
             CreateLeagueRequest request = new CreateLeagueRequest(
                     ORG_ID,
                     "My League",
@@ -226,6 +225,7 @@ class LeagueServiceImplTest {
             InOrder order = inOrder(organizationRepository, permissionContext);
             order.verify(organizationRepository).findById(ORG_ID);
             order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.CREATE));
+            order.verify(organizationRepository).lockArchivedForShare(ORG_ID);
             verify(leagueRepository, never()).save(any());
             verify(membershipRepository, never()).save(any());
             verify(chatRoomService, never()).createLeagueChatRoom(anyLong(), anyLong());
@@ -234,8 +234,7 @@ class LeagueServiceImplTest {
 
         @Test
         void createLeague_archivedOrg_nonAdmin_throwsAccessDenied() {
-            when(organizationRepository.findById(ORG_ID))
-                    .thenReturn(Optional.of(organization(Instant.parse("2026-01-01T00:00:00Z"))));
+            when(organizationRepository.lockArchivedForShare(ORG_ID)).thenReturn(Optional.of(true));
             doThrow(new AccessDeniedException("nope")).when(permissionContext).assertAllowed(any(), any(), any());
             CreateLeagueRequest request = new CreateLeagueRequest(
                     ORG_ID,
@@ -250,6 +249,7 @@ class LeagueServiceImplTest {
             assertThatThrownBy(() -> service.createLeague(request, principal()))
                     .isInstanceOf(AccessDeniedException.class);
 
+            verify(organizationRepository, never()).lockArchivedForShare(any());
             verify(leagueRepository, never()).save(any());
             verify(chatRoomService, never()).createLeagueChatRoom(anyLong(), anyLong());
         }

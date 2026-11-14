@@ -27,10 +27,13 @@ import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.casual.service.GroupMembershipService.MembershipState;
 import com.wilton.playground.league.casual.service.OccurrenceRsvpService;
+import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.LastAdminException;
 import com.wilton.playground.league.shared.domain.DepartureReason;
+import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.security.OwnerJoinGate;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
@@ -71,13 +74,21 @@ class GroupMembershipServiceImplTest {
     @Mock
     private OccurrenceRsvpService occurrenceRsvpService;
 
+    @Mock
+    private OwnerJoinGate ownerJoinGate;
+
     private GroupMembershipServiceImpl service;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new GroupMembershipServiceImpl(
-                membershipRepository, groupRepository, permissionContext, occurrenceRsvpService, eventPublisher);
+                membershipRepository,
+                groupRepository,
+                permissionContext,
+                occurrenceRsvpService,
+                ownerJoinGate,
+                eventPublisher);
         when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group()));
         when(membershipRepository.save(any(GroupMembership.class))).thenAnswer(inv -> {
             GroupMembership m = inv.getArgument(0);
@@ -160,10 +171,66 @@ class GroupMembershipServiceImplTest {
             verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.ADD));
             verify(membershipRepository).save(any(GroupMembership.class));
         }
+
+        @Test
+        void archived_admin_throwsGroupArchived_afterAdd() {
+            doThrow(new GroupArchivedException(GROUP_ID))
+                    .when(ownerJoinGate)
+                    .requireNotArchived(OwnerType.GROUP, GROUP_ID);
+
+            assertThatThrownBy(() -> service.addMember(GROUP_ID, TARGET_USER_ID, GroupRole.MEMBER, principal()))
+                    .isInstanceOf(GroupArchivedException.class)
+                    .hasMessage("Group 99 is archived");
+
+            InOrder order = inOrder(permissionContext, ownerJoinGate);
+            order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.ADD));
+            order.verify(ownerJoinGate).requireNotArchived(OwnerType.GROUP, GROUP_ID);
+            verify(membershipRepository, never()).save(any());
+            verifyNoInteractions(eventPublisher);
+        }
+
+        @Test
+        void archived_nonAdmin_throwsAccessDenied_gateNeverCalled() {
+            doThrow(new AccessDeniedException("nope"))
+                    .when(permissionContext)
+                    .assertAllowed(any(), any(), eq(PlaygroundResourceAction.ADD));
+            doThrow(new GroupArchivedException(GROUP_ID))
+                    .when(ownerJoinGate)
+                    .requireNotArchived(OwnerType.GROUP, GROUP_ID);
+
+            assertThatThrownBy(() -> service.addMember(GROUP_ID, TARGET_USER_ID, GroupRole.MEMBER, principal()))
+                    .isInstanceOf(AccessDeniedException.class);
+
+            verifyNoInteractions(ownerJoinGate);
+        }
+
+        @Test
+        void archived_existingMember_throwsGroupArchived() {
+            stubActive(TARGET_USER_ID, GroupRole.MEMBER);
+            doThrow(new GroupArchivedException(GROUP_ID))
+                    .when(ownerJoinGate)
+                    .requireNotArchived(OwnerType.GROUP, GROUP_ID);
+
+            assertThatThrownBy(() -> service.addMember(GROUP_ID, TARGET_USER_ID, GroupRole.MEMBER, principal()))
+                    .isInstanceOf(GroupArchivedException.class);
+        }
     }
 
     @Nested
     class CreateOrReactivate {
+
+        @Test
+        void createOrReactivate_gateBeforeLookupBeforeSave() {
+            when(membershipRepository.findByGroupIdAndUserIdAndDepartedAtIsNull(GROUP_ID, TARGET_USER_ID))
+                    .thenReturn(Optional.empty());
+
+            service.createOrReactivate(GROUP_ID, TARGET_USER_ID, GroupRole.MEMBER, CALLER_ID);
+
+            InOrder order = inOrder(ownerJoinGate, membershipRepository);
+            order.verify(ownerJoinGate).requireNotArchived(OwnerType.GROUP, GROUP_ID);
+            order.verify(membershipRepository).findByGroupIdAndUserIdAndDepartedAtIsNull(GROUP_ID, TARGET_USER_ID);
+            order.verify(membershipRepository).save(any(GroupMembership.class));
+        }
 
         @Test
         void activeRowExists_returnsItWithoutInsertOrEvent() {

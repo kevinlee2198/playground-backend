@@ -13,6 +13,10 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 public interface LeagueRepository extends JpaRepository<League, Long>, JpaSpecificationExecutor<League> {
 
@@ -44,4 +48,15 @@ public interface LeagueRepository extends JpaRepository<League, Long>, JpaSpecif
     List<League> findByIdIn(Collection<Long> ids);
 
     List<League> findByOrganizationIdIn(Collection<Long> organizationIds);
+
+    /**
+     * Share-locks the league row until the caller's transaction ends and returns whether it is
+     * archived, read from the locked row (empty when there is no such league). Native and scalar so
+     * no managed, versioned entity is lock-upgraded. The share lock conflicts with the archive's
+     * UPDATE but not with other joins, so an archive and a join cannot both pass (A2a D4).
+     * {@code MANDATORY}: a call outside a transaction would release the lock immediately.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Query(value = "select status = 'ARCHIVED' from league where id = :id for share", nativeQuery = true)
+    Optional<Boolean> lockArchivedForShare(@Param("id") Long id);
 }

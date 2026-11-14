@@ -426,6 +426,7 @@ extend type Mutation {
   """
   Add a member. Direct-add creates the membership row immediately; email
   path delegates to `sendInvitations` and returns `SendInvitationsResponse`.
+  Returns `LeagueArchivedError` when the League is archived.
   """
   addLeagueMember(input: AddLeagueMemberInput!): AddLeagueMemberResult!
   promoteToLeagueAdmin(input: LeagueMemberTargetInput!): PromoteToLeagueAdminResult!

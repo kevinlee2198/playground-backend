@@ -26,7 +26,9 @@ import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.security.LeaguePrincipalAttributes;
 import com.wilton.playground.league.shared.api.LeagueMembershipFacade;
 import com.wilton.playground.league.shared.domain.DepartureReason;
+import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.security.OwnerJoinGate;
 import com.wilton.playground.league.shared.security.ResourceKinds;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -61,6 +63,7 @@ public class LeagueMembershipServiceImpl implements LeagueMembershipService, Lea
     private final SeasonRepository seasonRepository;
     private final LeagueTeamRepository leagueTeamRepository;
     private final LeaguePermissionContext permissionContext;
+    private final OwnerJoinGate ownerJoinGate;
     private final ApplicationEventPublisher eventPublisher;
 
     @Autowired
@@ -70,12 +73,14 @@ public class LeagueMembershipServiceImpl implements LeagueMembershipService, Lea
             SeasonRepository seasonRepository,
             LeagueTeamRepository leagueTeamRepository,
             LeaguePermissionContext permissionContext,
+            OwnerJoinGate ownerJoinGate,
             ApplicationEventPublisher eventPublisher) {
         this.membershipRepository = membershipRepository;
         this.leagueRepository = leagueRepository;
         this.seasonRepository = seasonRepository;
         this.leagueTeamRepository = leagueTeamRepository;
         this.permissionContext = permissionContext;
+        this.ownerJoinGate = ownerJoinGate;
         this.eventPublisher = eventPublisher;
     }
 
@@ -93,6 +98,7 @@ public class LeagueMembershipServiceImpl implements LeagueMembershipService, Lea
     @Transactional
     public LeagueMembership createOrReactivate(Long leagueId, Long userId, LeagueRole role, Long invitedById) {
         requireLeague(leagueId);
+        ownerJoinGate.requireNotArchived(OwnerType.LEAGUE, leagueId);
         Instant now = Instant.now();
 
         Optional<LeagueMembership> active =

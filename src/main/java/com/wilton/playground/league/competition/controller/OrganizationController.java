@@ -178,6 +178,8 @@ public class OrganizationController {
             return new AddOrganizationAdminResponseGraphQLDto(null);
         } catch (OrganizationNotFoundException e) {
             return new OrganizationNotFoundError(e.getMessage(), input.organizationId());
+        } catch (OrganizationArchivedException e) {
+            return new OrganizationArchivedError(e.getMessage(), input.organizationId());
         } catch (AccessDeniedException e) {
             return new InsufficientOrganizationRoleError(e.getMessage(), input.organizationId());
         }
