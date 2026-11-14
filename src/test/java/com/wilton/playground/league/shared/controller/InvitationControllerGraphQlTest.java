@@ -19,12 +19,16 @@ import com.wilton.playground.league.exception.InvitationNotFoundException;
 import com.wilton.playground.league.exception.InvitationRecipientMismatchException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.RateLimitException;
+import com.wilton.playground.league.shared.controller.converter.InvitePreviewToInvitePreviewGraphQLDto;
 import com.wilton.playground.league.shared.controller.dto.InvitationGraphQLDto;
+import com.wilton.playground.league.shared.controller.dto.InvitePreviewGraphQLDto;
 import com.wilton.playground.league.shared.domain.Invitation;
 import com.wilton.playground.league.shared.domain.InvitationStatus;
+import com.wilton.playground.league.shared.domain.InviteTokenKind;
 import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.service.InvitationService;
+import com.wilton.playground.league.shared.service.dto.InvitePreview;
 import com.wilton.playground.league.shared.service.dto.SendInvitationsRequest;
 import com.wilton.playground.league.shared.service.dto.SendInvitationsResult;
 import com.wilton.playground.user.service.PlaygroundUserService;
@@ -814,6 +818,44 @@ class InvitationControllerGraphQlTest extends AbstractGraphQlTest {
                           }
                         }
                         """).execute().path("resolveInvite").valueIsNull();
+    }
+
+    @Test
+    void resolveInvite_mapsOwnerArchived() {
+        InvitePreview preview = new InvitePreview(
+                "Old League",
+                OwnerType.LEAGUE,
+                10L,
+                null,
+                5,
+                null,
+                List.of(),
+                InviteTokenKind.INVITE_LINK,
+                InvitationStatus.REVOKED,
+                null,
+                null,
+                true);
+        when(invitationService.resolveInvite("lnk")).thenReturn(java.util.Optional.of(preview));
+        // ConversionService is a mock here; route it through the real converter under test.
+        when(conversionService.convert(any(InvitePreview.class), eq(InvitePreviewGraphQLDto.class)))
+                .thenReturn(new InvitePreviewToInvitePreviewGraphQLDto().convert(preview));
+
+        graphQlTester
+                .document("""
+                        query {
+                          resolveInvite(token: "lnk") {
+                            ownerArchived
+                            status
+                          }
+                        }
+                        """)
+                .execute()
+                .path("resolveInvite.ownerArchived")
+                .entity(Boolean.class)
+                .isEqualTo(true)
+                .path("resolveInvite.status")
+                .entity(String.class)
+                .isEqualTo("REVOKED");
     }
 
     @SuppressWarnings("unused")

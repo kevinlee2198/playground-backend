@@ -8,10 +8,12 @@ import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.league.casual.domain.GroupMembership;
 import com.wilton.playground.league.casual.domain.GroupRole;
+import com.wilton.playground.league.casual.domain.GroupStatus;
 import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.competition.domain.LeagueMembership;
 import com.wilton.playground.league.competition.domain.LeagueRole;
+import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
@@ -406,12 +408,15 @@ public class InvitationServiceImpl implements InvitationService {
                     inv.getInvitedById(),
                     InviteTokenKind.INVITATION,
                     inv.getExpiresAt(),
-                    null);
+                    null,
+                    false);
         }
 
         // Fall back to invite-link token lookup.
         return inviteLinkRepository.findByToken(token).flatMap(link -> {
-            if (link.getRevokedAt() != null) {
+            // revokedAt set with no revokedById marks a link the archive revoked; an Admin's revoke stays null.
+            boolean revokedByArchive = link.getRevokedAt() != null && link.getRevokedById() == null;
+            if (link.getRevokedAt() != null && !revokedByArchive) {
                 return Optional.empty();
             }
             if (link.getExpiresAt() != null && link.getExpiresAt().isBefore(Instant.now())) {
@@ -426,13 +431,16 @@ public class InvitationServiceImpl implements InvitationService {
                     link.getCreatedById(),
                     InviteTokenKind.INVITE_LINK,
                     link.getExpiresAt(),
-                    link.getUsesRemaining());
+                    link.getUsesRemaining(),
+                    revokedByArchive);
         });
     }
 
     /**
      * Anonymous-reachable: reveals only owner name, sport, a coarsened member count (exact only for
-     * PUBLIC leagues), the inviter and up to three admins. Empty when the owner no longer exists.
+     * PUBLIC leagues), the inviter and up to three admins. Empty when the owner no longer exists. An
+     * archived owner yields {@code ownerArchived = true} with status REVOKED (the token would work on an
+     * active owner); a link the archive revoked on an owner that is not archived yields empty.
      */
     private Optional<InvitePreview> buildPreview(
             OwnerType ownerType,
@@ -440,9 +448,14 @@ public class InvitationServiceImpl implements InvitationService {
             Long invitedByUserId,
             InviteTokenKind kind,
             Instant expiresAt,
-            Integer usesRemaining) {
+            Integer usesRemaining,
+            boolean revokedByArchive) {
         if (ownerType == OwnerType.LEAGUE) {
-            return leagueRepository.findById(ownerId).map(league -> {
+            return leagueRepository.findById(ownerId).flatMap(league -> {
+                boolean archived = league.getStatus() == LeagueStatus.ARCHIVED;
+                if (revokedByArchive && !archived) {
+                    return Optional.empty();
+                }
                 long count = leagueMembershipRepository.countByLeagueIdAndDepartedAtIsNull(ownerId);
                 List<Long> adminUserIds = leagueMembershipRepository
                         .findTop3ByLeagueIdAndRoleAndDepartedAtIsNullOrderByAcceptedAtAscIdAsc(
@@ -452,7 +465,7 @@ public class InvitationServiceImpl implements InvitationService {
                         .toList();
                 int memberCount =
                         league.getVisibility() == LeagueVisibility.PUBLIC ? (int) count : coarsenMemberCount(count);
-                return new InvitePreview(
+                return Optional.of(new InvitePreview(
                         league.getName(),
                         ownerType,
                         ownerId,
@@ -461,19 +474,24 @@ public class InvitationServiceImpl implements InvitationService {
                         invitedByUserId,
                         adminUserIds,
                         kind,
-                        InvitationStatus.SENT,
+                        archived ? InvitationStatus.REVOKED : InvitationStatus.SENT,
                         expiresAt,
-                        usesRemaining);
+                        usesRemaining,
+                        archived));
             });
         }
-        return groupRepository.findById(ownerId).map(group -> {
+        return groupRepository.findById(ownerId).flatMap(group -> {
+            boolean archived = group.getStatus() == GroupStatus.ARCHIVED;
+            if (revokedByArchive && !archived) {
+                return Optional.empty();
+            }
             long count = groupMembershipRepository.countByGroupIdAndDepartedAtIsNull(ownerId);
             List<Long> adminUserIds = groupMembershipRepository
                     .findTop3ByGroupIdAndRoleAndDepartedAtIsNullOrderByAcceptedAtAscIdAsc(ownerId, GroupRole.ADMIN)
                     .stream()
                     .map(GroupMembership::getUserId)
                     .toList();
-            return new InvitePreview(
+            return Optional.of(new InvitePreview(
                     group.getName(),
                     ownerType,
                     ownerId,
@@ -482,9 +500,10 @@ public class InvitationServiceImpl implements InvitationService {
                     invitedByUserId,
                     adminUserIds,
                     kind,
-                    InvitationStatus.SENT,
+                    archived ? InvitationStatus.REVOKED : InvitationStatus.SENT,
                     expiresAt,
-                    usesRemaining);
+                    usesRemaining,
+                    archived));
         });
     }
 

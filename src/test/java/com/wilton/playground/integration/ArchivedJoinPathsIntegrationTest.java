@@ -24,6 +24,9 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
     private static final String LEAGUE_ARCHIVED_COPY = "This league is archived and isn't accepting new members.";
     private static final String GROUP_ARCHIVED_COPY = "This group is archived and isn't accepting new members.";
     private static final String OWNER_TYPE_SELECTION = "... on InvitationOwnerArchivedError { ownerType }";
+    private static final String RESOLVE_INVITE = """
+            query { resolveInvite(token: "%s") { ownerName kind status ownerArchived } }
+            """;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -457,6 +460,53 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
                 .path("redeemInviteLink.message")
                 .entity(String.class)
                 .isEqualTo(GROUP_ARCHIVED_COPY);
+    }
+
+    // ============================================================================
+    // resolveInvite (anonymous landing-page preview)
+    // ============================================================================
+
+    @Test
+    void resolveInvite_linkRevokedByArchive_returnsOwnerArchivedTrue() {
+        String leagueId = leagues.createLeague(leagues.createOrganization("Metro"), "Hoops", "UNLISTED");
+        String token = leagues.createInviteLinkToken("leagueId", leagueId);
+        archive("archiveLeague(leagueId: \"%s\")".formatted(leagueId));
+
+        graphQlTester
+                .document(RESOLVE_INVITE.formatted(token))
+                .execute()
+                .path("resolveInvite.ownerArchived")
+                .entity(Boolean.class)
+                .isEqualTo(true)
+                .path("resolveInvite.status")
+                .entity(String.class)
+                .isEqualTo("REVOKED")
+                .path("resolveInvite.kind")
+                .entity(String.class)
+                .isEqualTo("INVITE_LINK")
+                .path("resolveInvite.ownerName")
+                .entity(String.class)
+                .isEqualTo("Hoops");
+    }
+
+    /** Guard against over-disclosure: a link an Admin revoked stays null, archived owner or not. */
+    @Test
+    void resolveInvite_adminRevokedLink_archivedLeague_isNull() {
+        String leagueId = leagues.createLeague(leagues.createOrganization("Metro"), "Hoops", "UNLISTED");
+        String token = leagues.createInviteLinkToken("leagueId", leagueId);
+        Long linkId = jdbcTemplate.queryForObject("select id from invite_link where token = ?", Long.class, token);
+        admin.document("mutation { revokeInviteLink(linkId: \"%d\") { __typename } }".formatted(linkId))
+                .execute()
+                .path("revokeInviteLink.__typename")
+                .entity(String.class)
+                .isEqualTo("RevokeInviteLinkResponse");
+        archive("archiveLeague(leagueId: \"%s\")".formatted(leagueId));
+
+        graphQlTester
+                .document(RESOLVE_INVITE.formatted(token))
+                .execute()
+                .path("resolveInvite")
+                .valueIsNull();
     }
 
     // ============================================================================

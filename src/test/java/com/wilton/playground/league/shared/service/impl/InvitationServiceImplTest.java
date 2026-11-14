@@ -18,9 +18,12 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.league.casual.domain.Group;
+import com.wilton.playground.league.casual.domain.GroupStatus;
 import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.competition.domain.League;
+import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
@@ -897,7 +900,145 @@ class InvitationServiceImplTest {
         void revokedLink_returnsEmpty() {
             InviteLink link = link();
             link.setRevokedAt(Instant.now());
+            link.setRevokedById(9L);
             stubLink(link);
+
+            assertThat(service.resolveInvite("lnk")).isEmpty();
+        }
+
+        private League archivedLeague() {
+            League league = new League();
+            league.setName("Old League");
+            league.setVisibility(LeagueVisibility.PUBLIC);
+            league.setStatus(LeagueStatus.ARCHIVED);
+            when(leagueRepository.findById(10L)).thenReturn(Optional.of(league));
+            return league;
+        }
+
+        private InviteLink archiveRevokedGroupLink() {
+            InviteLink link = link();
+            link.setOwnerType(OwnerType.GROUP);
+            link.setRevokedAt(Instant.now());
+            return link;
+        }
+
+        @Test
+        void archiveRevokedLink_archivedLeague_returnsFlaggedPreview() {
+            InviteLink link = link();
+            link.setRevokedAt(Instant.now());
+            stubLink(link);
+            archivedLeague();
+
+            var preview = service.resolveInvite("lnk").orElseThrow();
+
+            assertThat(preview.ownerArchived()).isTrue();
+            assertThat(preview.status()).isEqualTo(InvitationStatus.REVOKED);
+            assertThat(preview.kind()).isEqualTo(InviteTokenKind.INVITE_LINK);
+            assertThat(preview.ownerName()).isEqualTo("Old League");
+        }
+
+        @Test
+        void activeLink_archivedGroup_returnsFlaggedPreview() {
+            InviteLink link = link();
+            link.setOwnerType(OwnerType.GROUP);
+            stubLink(link);
+            Group group = new Group();
+            group.setName("Old Group");
+            group.setStatus(GroupStatus.ARCHIVED);
+            when(groupRepository.findById(10L)).thenReturn(Optional.of(group));
+
+            var preview = service.resolveInvite("lnk").orElseThrow();
+
+            assertThat(preview.ownerArchived()).isTrue();
+            assertThat(preview.status()).isEqualTo(InvitationStatus.REVOKED);
+        }
+
+        @Test
+        void adminRevokedLink_archivedLeague_isEmpty() {
+            InviteLink link = link();
+            link.setRevokedAt(Instant.now());
+            link.setRevokedById(9L);
+            stubLink(link);
+            archivedLeague();
+
+            assertThat(service.resolveInvite("lnk")).isEmpty();
+        }
+
+        @Test
+        void exhaustedLink_archivedGroup_isEmpty() {
+            InviteLink link = link();
+            link.setOwnerType(OwnerType.GROUP);
+            link.setUsesRemaining(0);
+            stubLink(link);
+
+            assertThat(service.resolveInvite("lnk")).isEmpty();
+        }
+
+        /** Catches the archived branch moving above the expiry check. */
+        @Test
+        void resolveInvite_archiveRevokedLink_pastExpiry_isNull() {
+            InviteLink link = archiveRevokedGroupLink();
+            link.setExpiresAt(Instant.now().minus(1, ChronoUnit.DAYS));
+            stubLink(link);
+            Group group = new Group();
+            group.setStatus(GroupStatus.ARCHIVED);
+            when(groupRepository.findById(10L)).thenReturn(Optional.of(group));
+
+            assertThat(service.resolveInvite("lnk")).isEmpty();
+        }
+
+        /** Guard: nothing archived, nothing flagged; the status is still SENT. */
+        @Test
+        void activeLink_activeLeague_ownerArchivedFalse_statusSent() {
+            InviteLink link = link();
+            stubLink(link);
+            League league = new League();
+            league.setName("Test League");
+            league.setVisibility(LeagueVisibility.PUBLIC);
+            league.setStatus(LeagueStatus.ACTIVE);
+            when(leagueRepository.findById(10L)).thenReturn(Optional.of(league));
+
+            var preview = service.resolveInvite("lnk").orElseThrow();
+
+            assertThat(preview.ownerArchived()).isFalse();
+            assertThat(preview.status()).isEqualTo(InvitationStatus.SENT);
+        }
+
+        /** Guard: a revoked invitation token is not looked up at all, whatever its owner's state. */
+        @Test
+        void revokedInvitationToken_archivedLeague_isEmpty() {
+            when(invitationRepository.findByTokenAndStatus("tok", InvitationStatus.SENT))
+                    .thenReturn(Optional.empty());
+            when(inviteLinkRepository.findByToken("tok")).thenReturn(Optional.empty());
+            archivedLeague();
+
+            assertThat(service.resolveInvite("tok")).isEmpty();
+        }
+
+        @Test
+        void sentInvitationToken_archivedLeague_returnsFlaggedPreview() {
+            Invitation inv = activeInvitation(5L);
+            when(invitationRepository.findByTokenAndStatus("tok", InvitationStatus.SENT))
+                    .thenReturn(Optional.of(inv));
+            archivedLeague();
+
+            var preview = service.resolveInvite("tok").orElseThrow();
+
+            assertThat(preview.ownerArchived()).isTrue();
+            assertThat(preview.status()).isEqualTo(InvitationStatus.REVOKED);
+            assertThat(preview.kind()).isEqualTo(InviteTokenKind.INVITATION);
+        }
+
+        /** Defensive: a link revoked by archive whose owner is not archived (data drift) stays null. */
+        @Test
+        void archiveRevokedLink_activeLeague_isEmpty() {
+            InviteLink link = link();
+            link.setRevokedAt(Instant.now());
+            stubLink(link);
+            League league = new League();
+            league.setVisibility(LeagueVisibility.PUBLIC);
+            league.setStatus(LeagueStatus.ACTIVE);
+            when(leagueRepository.findById(10L)).thenReturn(Optional.of(league));
 
             assertThat(service.resolveInvite("lnk")).isEmpty();
         }

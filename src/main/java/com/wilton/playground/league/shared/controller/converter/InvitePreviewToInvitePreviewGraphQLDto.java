@@ -19,6 +19,7 @@ public class InvitePreviewToInvitePreviewGraphQLDto implements Converter<InviteP
                 source.kind(),
                 source.status(),
                 source.expiresAt(),
-                source.usesRemaining());
+                source.usesRemaining(),
+                source.ownerArchived());
     }
 }
