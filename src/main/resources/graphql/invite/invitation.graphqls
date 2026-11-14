@@ -23,8 +23,8 @@ Lifecycle status of an `Invitation`.
 - `DECLINED`: invitee declined. Terminal. Firing `declineInvitation` on a
   direct-add invite sends notification #3 to the inviter; no notification
   is fired for link-based or email-only invites.
-- `REVOKED`: an Admin revoked the invitation before it was answered.
-  Terminal. A new send to the same recipient auto-revokes the prior `SENT`
+- `REVOKED`: an Admin revoked the invitation before it was answered, or its
+  League or Group was archived. Terminal. A new send to the same recipient auto-revokes the prior `SENT`
   invitation and starts fresh.
 - `EXPIRED`: Quartz `InvitationExpirySweepJob` flipped a `SENT` invitation
   past its `expiresAt`. Terminal.
@@ -206,9 +206,15 @@ type InviteLink implements Node {
   usesRemaining: Int
   """Expiry instant. Null for links that do not expire."""
   expiresAt: DateTime
-  """When the link was revoked. Null until `revokeInviteLink` is called."""
+  """
+  When the link was revoked. Null until `revokeInviteLink` is called or its
+  League or Group is archived.
+  """
   revokedAt: DateTime
-  """Admin who revoked the link, if revoked."""
+  """
+  Admin who revoked the link, if revoked. Null when the link was revoked by
+  archiving its League or Group.
+  """
   revokedBy: User
   createdDate: DateTime!
 }

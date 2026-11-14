@@ -140,7 +140,8 @@ public class OrganizationServiceImpl implements OrganizationService {
             return organization;
         }
         organization.setArchivedAt(Instant.now());
-        Organization saved = organizationRepository.save(organization);
+        // Flushed so the archive takes the row lock now; a stale instance fails here.
+        Organization saved = organizationRepository.saveAndFlush(organization);
         eventPublisher.publishEvent(new OrganizationArchivedEvent(saved.getId(), principal.id()));
         log.debug("Organization {} archived by user {}", saved.getId(), principal.id());
         return saved;

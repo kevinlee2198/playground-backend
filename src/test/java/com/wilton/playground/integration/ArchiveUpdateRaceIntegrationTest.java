@@ -4,10 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.domain.GroupStatus;
-import com.wilton.playground.league.casual.repository.GameSeriesRepository;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.casual.service.dto.UpdateGroupRequest;
@@ -20,8 +18,6 @@ import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.OrganizationService;
 import com.wilton.playground.league.competition.service.dto.UpdateLeagueRequest;
 import com.wilton.playground.league.competition.service.dto.UpdateOrganizationRequest;
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -35,6 +31,7 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.UnexpectedRollbackException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -42,8 +39,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Organization never revert either write. Each test is single-threaded: the outer transaction primes its
  * persistence context with {@code findById} (ACTIVE at v0), an inner {@code REQUIRES_NEW} transaction commits
  * the competing write, then the outer runs the real service on the primed, now-stale instance. The outer
- * holds no pending write while the inner runs, so nothing blocks; its commit-time flush matches 0 rows on
- * {@code @Version} and fails, leaving exactly the competing write (version v0 + 1) in the database.
+ * holds no pending write while the inner runs, so nothing blocks. Its versioned UPDATE matches 0 rows on
+ * {@code @Version} and fails: an update's at commit, an archive's at its own {@code saveAndFlush} inside the
+ * call. Either way exactly the competing write (version v0 + 1) is left in the database.
  */
 class ArchiveUpdateRaceIntegrationTest extends AbstractIntegrationTest {
 
@@ -66,9 +64,6 @@ class ArchiveUpdateRaceIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private OrganizationRepository organizationRepository;
-
-    @Autowired
-    private GameSeriesRepository gameSeriesRepository;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -172,22 +167,25 @@ class ArchiveUpdateRaceIntegrationTest extends AbstractIntegrationTest {
     // An archive that loaded before the update committed fails; the update stands
     // ============================================================================
 
+    // The archive's saveAndFlush runs the versioned UPDATE inside the call. archive* has no stale-write catch,
+    // so ObjectOptimisticLockingFailureException leaves the service unchanged; the service's transactional proxy
+    // marks the shared outer transaction rollback-only, and the outer's commit then rolls back.
+
     @Test
     void staleArchive_afterUpdateCommits_league_failsAndUpdateStands() {
         Long leagueId = Long.parseLong(leagues.createLeague(leagues.createOrganization("Metro"), "Hoops", "UNLISTED"));
         long v0 = version("league", leagueId);
 
         assertThatThrownBy(() -> outerTx.executeWithoutResult(outer -> {
-                    League primed = leagueRepository.findById(leagueId).orElseThrow();
+                    leagueRepository.findById(leagueId).orElseThrow(); // primed ACTIVE at v0
                     innerTx.executeWithoutResult(inner -> leagueService.updateLeague(
                             new UpdateLeagueRequest(leagueId, "Renamed", null, null, null, null), adminPrincipal()));
-                    League archived = leagueService.archiveLeague(leagueId, adminPrincipal());
-                    assertThat(archived).isSameAs(primed);
-                    assertThat(archived.getStatus()).isEqualTo(LeagueStatus.ARCHIVED);
+                    assertThatThrownBy(() -> leagueService.archiveLeague(leagueId, adminPrincipal()))
+                            .isInstanceOfSatisfying(
+                                    ObjectOptimisticLockingFailureException.class,
+                                    e -> assertThat(e.getPersistentClassName()).isEqualTo(League.class.getName()));
                 }))
-                .isInstanceOfSatisfying(
-                        ObjectOptimisticLockingFailureException.class,
-                        e -> assertThat(e.getPersistentClassName()).isEqualTo(League.class.getName()));
+                .isInstanceOf(UnexpectedRollbackException.class);
 
         assertThat(row("league", leagueId))
                 .containsEntry("status", "ACTIVE")
@@ -195,36 +193,38 @@ class ArchiveUpdateRaceIntegrationTest extends AbstractIntegrationTest {
                 .containsEntry("version", v0 + 1);
     }
 
-    /** The archive's series cascade rolls back with it: the group's ACTIVE series stays ACTIVE. */
+    /**
+     * The losing archive fails before its cascade and revokes, and rolls back: the group's series stays ACTIVE
+     * and its pending invitation and active link are untouched.
+     */
     @Test
     void staleArchive_afterUpdateCommits_group_failsAndUpdateStands() {
-        String groupIdText = new GroupTestFixtures(admin).createGroup("Pickup");
+        GroupTestFixtures groups = new GroupTestFixtures(admin);
+        String groupIdText = groups.createGroup("Pickup");
         Long groupId = Long.parseLong(groupIdText);
-        Long seriesId = Long.parseLong(createGameSeries(groupIdText));
+        Long seriesId = Long.parseLong(groups.createGameSeries(groupIdText));
+        Long invitationId = sendInvitation(groupIdText, provisionedUserId("race-invitee"));
+        Long linkId = createInviteLink(groupIdText);
         long v0 = version("casual_group", groupId);
 
         assertThatThrownBy(() -> outerTx.executeWithoutResult(outer -> {
-                    Group primed = groupRepository.findById(groupId).orElseThrow();
+                    groupRepository.findById(groupId).orElseThrow(); // primed ACTIVE at v0
                     innerTx.executeWithoutResult(inner -> groupService.updateGroup(
                             new UpdateGroupRequest(groupId, "Renamed", null, null, null), adminPrincipal()));
-                    Group archived = groupService.archiveGroup(groupId, adminPrincipal());
-                    assertThat(archived).isSameAs(primed);
-                    assertThat(archived.getStatus()).isEqualTo(GroupStatus.ARCHIVED);
-                    assertThat(gameSeriesRepository
-                                    .findById(seriesId)
-                                    .orElseThrow()
-                                    .getStatus())
-                            .isEqualTo(GameSeriesStatus.ENDED);
+                    assertThatThrownBy(() -> groupService.archiveGroup(groupId, adminPrincipal()))
+                            .isInstanceOfSatisfying(
+                                    ObjectOptimisticLockingFailureException.class,
+                                    e -> assertThat(e.getPersistentClassName()).isEqualTo(Group.class.getName()));
                 }))
-                .isInstanceOfSatisfying(
-                        ObjectOptimisticLockingFailureException.class,
-                        e -> assertThat(e.getPersistentClassName()).isEqualTo(Group.class.getName()));
+                .isInstanceOf(UnexpectedRollbackException.class);
 
         assertThat(row("casual_group", groupId))
                 .containsEntry("status", "ACTIVE")
                 .containsEntry("name", "Renamed")
                 .containsEntry("version", v0 + 1);
         assertThat(row("game_series", seriesId)).containsEntry("status", "ACTIVE");
+        assertThat(row("invitation", invitationId)).containsEntry("status", "SENT");
+        assertThat(row("invite_link", linkId)).containsEntry("revoked_at", null);
     }
 
     @Test
@@ -233,16 +233,16 @@ class ArchiveUpdateRaceIntegrationTest extends AbstractIntegrationTest {
         long v0 = version("organization", orgId);
 
         assertThatThrownBy(() -> outerTx.executeWithoutResult(outer -> {
-                    Organization primed = organizationRepository.findById(orgId).orElseThrow();
+                    organizationRepository.findById(orgId).orElseThrow(); // primed ACTIVE at v0
                     innerTx.executeWithoutResult(inner -> organizationService.updateOrganization(
                             new UpdateOrganizationRequest(orgId, "Renamed", null, null), adminPrincipal()));
-                    Organization archived = organizationService.archiveOrganization(orgId, adminPrincipal());
-                    assertThat(archived).isSameAs(primed);
-                    assertThat(archived.getArchivedAt()).isNotNull();
+                    assertThatThrownBy(() -> organizationService.archiveOrganization(orgId, adminPrincipal()))
+                            .isInstanceOfSatisfying(
+                                    ObjectOptimisticLockingFailureException.class,
+                                    e -> assertThat(e.getPersistentClassName())
+                                            .isEqualTo(Organization.class.getName()));
                 }))
-                .isInstanceOfSatisfying(
-                        ObjectOptimisticLockingFailureException.class,
-                        e -> assertThat(e.getPersistentClassName()).isEqualTo(Organization.class.getName()));
+                .isInstanceOf(UnexpectedRollbackException.class);
 
         Map<String, Object> row = row("organization", orgId);
         assertThat(row.get("archived_at")).isNull();
@@ -253,20 +253,34 @@ class ArchiveUpdateRaceIntegrationTest extends AbstractIntegrationTest {
     // Helpers
     // ============================================================================
 
-    /** One ACTIVE weekly BASKETBALL series in the group, starting tomorrow. */
-    private String createGameSeries(String groupId) {
-        return admin.document("""
-                        mutation { createGameSeries(input: {
-                          groupId: %s, name: "Weekly Run", recurrence: {}, dtstart: "%s",
-                          durationMinutes: 90, sportType: BASKETBALL,
-                          gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
-                        }) { ... on CreateGameSeriesResponse { series { id } } } }
-                        """.formatted(
-                                groupId, Instant.now().plus(1, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS)))
+    private Long provisionedUserId(String keycloakSub) {
+        HttpGraphQlTester tester = authenticatedTester(keycloakSub);
+        provisionUser(tester);
+        return getCurrentUserId(tester);
+    }
+
+    private Long sendInvitation(String groupId, Long inviteeId) {
+        return Long.parseLong(admin.document("""
+                        mutation { sendInvitations(input: {
+                          owner: { groupId: %s }, recipients: [{ userId: %d }]
+                        }) { ... on SendInvitationsResponse { invitations { id } } } }
+                        """.formatted(groupId, inviteeId))
                 .execute()
-                .path("createGameSeries.series.id")
+                .path("sendInvitations.invitations[0].id")
                 .entity(String.class)
-                .get();
+                .get());
+    }
+
+    private Long createInviteLink(String groupId) {
+        return Long.parseLong(admin.document("""
+                        mutation { createInviteLink(input: { owner: { groupId: %s } }) {
+                          ... on CreateInviteLinkResponse { inviteLink { id } }
+                        } }
+                        """.formatted(groupId))
+                .execute()
+                .path("createInviteLink.inviteLink.id")
+                .entity(String.class)
+                .get());
     }
 
     private long version(String table, Long id) {

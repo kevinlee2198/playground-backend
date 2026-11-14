@@ -407,6 +407,11 @@ extend type Mutation {
   """
   Soft-archive a Group. Terminal write-freeze — status becomes `ARCHIVED`
   and every ACTIVE `GameSeries` in the group is cascaded to `ENDED`.
+  Revokes every pending invitation and active invite link in the same
+  transaction; inviters are not notified. Afterwards nobody can be added:
+  addGroupMember, sendInvitations, resendInvitation and createInviteLink
+  return GroupArchivedError; acceptInvitation and redeemInviteLink return
+  InvitationOwnerArchivedError.
   """
   archiveGroup(groupId: ID!): ArchiveGroupResult!
   """

@@ -273,6 +273,7 @@ extend type Mutation {
   Organization are not implicitly archived — they continue to enforce their
   own lifecycle. Archiving is permanent. updateOrganization then returns
   OrganizationArchivedError, and createLeague refuses new Leagues under it.
+  addOrganizationAdmin then returns OrganizationArchivedError.
   """
   archiveOrganization(organizationId: ID!): ArchiveOrganizationResult!
   """

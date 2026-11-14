@@ -59,4 +59,23 @@ public interface InviteLinkRepository extends JpaRepository<InviteLink, Long>, J
             + "and il.usesRemaining > 0 "
             + "and (il.expiresAt is null or il.expiresAt > CURRENT_TIMESTAMP)")
     int decrementUsesRemaining(@Param("id") Long id);
+
+    /**
+     * The archive revoke: every link of the owner still redeemable at {@code now} (not revoked, not expired, not
+     * exhausted) gets {@code revokedAt = now}. {@code revokedById} stays null, which marks an archive revoke (see
+     * {@link InviteLink#getRevokedById()}). Bulk updates bypass auditing, so the audit columns are set here.
+     * Called after the owner row is flushed.
+     *
+     * <p>Never clearAutomatically: archiveGroup's series cascade is still pending.
+     */
+    @Modifying
+    @Query("update InviteLink l set l.revokedAt = :now, l.lastModifiedDate = :now, l.lastModifiedBy = :actorId "
+            + "where l.ownerType = :ownerType and l.ownerId = :ownerId and l.revokedAt is null "
+            + "and (l.expiresAt is null or l.expiresAt > :now) "
+            + "and (l.usesRemaining is null or l.usesRemaining > 0)")
+    int revokeActiveForOwner(
+            @Param("ownerType") OwnerType ownerType,
+            @Param("ownerId") Long ownerId,
+            @Param("now") Instant now,
+            @Param("actorId") Long actorId);
 }

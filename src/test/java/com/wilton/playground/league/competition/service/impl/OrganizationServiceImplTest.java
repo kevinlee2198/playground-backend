@@ -15,6 +15,7 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.league.competition.domain.Organization;
 import com.wilton.playground.league.competition.domain.OrganizationAdmin;
+import com.wilton.playground.league.competition.event.OrganizationArchivedEvent;
 import com.wilton.playground.league.competition.repository.OrganizationAdminRepository;
 import com.wilton.playground.league.competition.repository.OrganizationRepository;
 import com.wilton.playground.league.competition.service.dto.CreateOrganizationRequest;
@@ -76,6 +77,7 @@ class OrganizationServiceImplTest {
             }
             return org;
         });
+        when(organizationRepository.saveAndFlush(any(Organization.class))).thenAnswer(inv -> inv.getArgument(0));
         when(organizationAdminRepository.save(any(OrganizationAdmin.class))).thenAnswer(inv -> inv.getArgument(0));
         when(slugGenerationService.generateSlug(any(), any(), any())).thenReturn("my-org");
         doNothing().when(permissionContext).assertAllowed(any(), any(), any());
@@ -190,6 +192,24 @@ class OrganizationServiceImplTest {
             assertThat(result.getName()).isEqualTo("Renamed");
             assertThat(result.getSlug()).isEqualTo("my-org");
             verify(organizationRepository).save(result);
+        }
+    }
+
+    @Nested
+    class ArchiveOrganization {
+
+        @Test
+        void archiveOrganization_usesSaveAndFlush() {
+            Organization org = new Organization();
+            org.setId(5L);
+            when(organizationRepository.findById(5L)).thenReturn(Optional.of(org));
+
+            Organization result = service.archiveOrganization(5L, principal());
+
+            assertThat(result.getArchivedAt()).isNotNull();
+            verify(organizationRepository).saveAndFlush(org);
+            verify(organizationRepository, never()).save(any());
+            verify(eventPublisher).publishEvent(any(OrganizationArchivedEvent.class));
         }
     }
 

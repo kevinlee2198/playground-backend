@@ -61,4 +61,23 @@ public interface InvitationRepository extends JpaRepository<Invitation, Long> {
             + "where i.status = :from and i.expiresAt < :now")
     int expireOverdue(
             @Param("from") InvitationStatus from, @Param("to") InvitationStatus to, @Param("now") Instant now);
+
+    /**
+     * The archive revoke: the owner's {@code from} rows not yet past {@code expiresAt} move to {@code to}, with
+     * {@code lastEventAt = now}. Overdue rows are left for the expiry sweep. Bulk updates bypass auditing, so the
+     * audit columns are set here. Called with {@code SENT → REVOKED}, after the owner row is flushed.
+     *
+     * <p>Never clearAutomatically: archiveGroup's series cascade is still pending.
+     */
+    @Modifying
+    @Query("update Invitation i set i.status = :to, i.lastEventAt = :now, i.lastModifiedDate = :now, "
+            + "i.lastModifiedBy = :actorId "
+            + "where i.ownerType = :ownerType and i.ownerId = :ownerId and i.status = :from and i.expiresAt > :now")
+    int revokePendingForOwner(
+            @Param("ownerType") OwnerType ownerType,
+            @Param("ownerId") Long ownerId,
+            @Param("from") InvitationStatus from,
+            @Param("to") InvitationStatus to,
+            @Param("now") Instant now,
+            @Param("actorId") Long actorId);
 }

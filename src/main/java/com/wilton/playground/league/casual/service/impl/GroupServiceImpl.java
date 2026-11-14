@@ -30,7 +30,10 @@ import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.InvalidTimezoneException;
 import com.wilton.playground.league.exception.StaleWriteException;
 import com.wilton.playground.league.shared.api.GroupChatRoomLookup;
+import com.wilton.playground.league.shared.domain.InvitationStatus;
 import com.wilton.playground.league.shared.domain.OwnerType;
+import com.wilton.playground.league.shared.repository.InvitationRepository;
+import com.wilton.playground.league.shared.repository.InviteLinkRepository;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.SlugGenerationService;
@@ -64,17 +67,25 @@ public class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
     private final GroupRepository groupRepository;
     private final GroupMembershipRepository membershipRepository;
     private final GameSeriesRepository gameSeriesRepository;
+    private final InvitationRepository invitationRepository;
+    private final InviteLinkRepository inviteLinkRepository;
     private final SlugGenerationService slugGenerationService;
     private final LeaguePermissionContext permissionContext;
     private final ChatRoomService chatRoomService;
     private final ApplicationEventPublisher eventPublisher;
     private final GameRepository gameRepository;
 
+    /**
+     * Takes the invitation and invite link repositories, not their services: those would create a cycle through
+     * {@code InvitationOwnerReadGate}.
+     */
     @Autowired
     public GroupServiceImpl(
             GroupRepository groupRepository,
             GroupMembershipRepository membershipRepository,
             GameSeriesRepository gameSeriesRepository,
+            InvitationRepository invitationRepository,
+            InviteLinkRepository inviteLinkRepository,
             SlugGenerationService slugGenerationService,
             LeaguePermissionContext permissionContext,
             ChatRoomService chatRoomService,
@@ -83,6 +94,8 @@ public class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
         this.groupRepository = groupRepository;
         this.membershipRepository = membershipRepository;
         this.gameSeriesRepository = gameSeriesRepository;
+        this.invitationRepository = invitationRepository;
+        this.inviteLinkRepository = inviteLinkRepository;
         this.slugGenerationService = slugGenerationService;
         this.permissionContext = permissionContext;
         this.chatRoomService = chatRoomService;
@@ -186,7 +199,10 @@ public class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
             return group;
         }
         group.setStatus(GroupStatus.ARCHIVED);
-        Group saved = groupRepository.save(group);
+        // Flush first: the versioned UPDATE locks the owner row before the revokes touch child rows, and a stale
+        // instance fails here with ObjectOptimisticLockingFailureException.
+        Group saved = groupRepository.saveAndFlush(group);
+        Instant now = Instant.now();
 
         // Archive cascade (requirements §3.9): every ACTIVE GameSeries in the group is ended in
         // the same transaction so nothing keeps materializing occurrences for an archived group.
@@ -197,6 +213,10 @@ public class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
         gameSeriesRepository.saveAll(activeSeries);
         List<Long> cascadedSeriesIds =
                 activeSeries.stream().map(GameSeries::getId).toList();
+
+        invitationRepository.revokePendingForOwner(
+                OwnerType.GROUP, groupId, InvitationStatus.SENT, InvitationStatus.REVOKED, now, principal.id());
+        inviteLinkRepository.revokeActiveForOwner(OwnerType.GROUP, groupId, now, principal.id());
 
         eventPublisher.publishEvent(new GroupArchivedEvent(saved.getId(), cascadedSeriesIds));
         return saved;
