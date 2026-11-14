@@ -328,7 +328,7 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
 
     /** An owner archived before the revoke existed still holds a SENT row: resend answers archived, not REVOKED. */
     @Test
-    void resendInvitation_sentRowOnPreA2aArchivedLeague_returnsLeagueArchivedError_rowStaysSent() {
+    void resendInvitation_sentRowOnLeagueArchivedWithoutRevoke_returnsLeagueArchivedError_rowStaysSent() {
         String leagueId = leagues.createLeague(leagues.createOrganization("Metro"), "Hoops", "UNLISTED");
         Long invitationId = sentInvitationId(leagueId);
         jdbcTemplate.update("update league set status = 'ARCHIVED' where id = ?", Long.parseLong(leagueId));
@@ -487,7 +487,7 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("InviteLinkExhaustedError");
     }
 
-    /** PO-A2a-10: someone who redeemed the link and then left is told the group is archived. */
+    /** Someone who redeemed the link and then left is told the group is archived. */
     @Test
     void redeem_formerMemberReRedeems_archivedGroup_returnsInvitationOwnerArchivedError() {
         String groupId = groups.createGroup("Pickup");
@@ -607,7 +607,7 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
     }
 
     // ============================================================================
-    // Invitation.ownerArchived (the invitee's and the admin's in-app view, D9)
+    // Invitation.ownerArchived (the invitee's and the admin's in-app view)
     // ============================================================================
 
     /** The invitee of an UNLISTED league cannot read it: the archive revoke shows, owner stays null. */
@@ -688,7 +688,7 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
         String oldLeagueId = leagues.createLeague(orgId, "Old", "UNLISTED");
         Long activeInvitationId = sentInvitationId(activeLeagueId);
         Long oldInvitationId = sentInvitationId(oldLeagueId);
-        // Archived before A2a: the invitation is still SENT.
+        // Archived without the revoke: the invitation is still SENT.
         jdbcTemplate.update("update league set status = 'ARCHIVED' where id = ?", Long.parseLong(oldLeagueId));
 
         assertThat(listedOwnerArchived(activeLeagueId, activeInvitationId)).isFalse();

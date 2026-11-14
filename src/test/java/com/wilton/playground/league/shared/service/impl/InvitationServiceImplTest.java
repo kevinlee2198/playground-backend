@@ -757,7 +757,7 @@ class InvitationServiceImplTest {
             verifyNoInteractions(ownerJoinGate);
         }
 
-        /** The owner share lock comes before any membership write and the invitation save (A2a D4). */
+        /** The owner share lock comes before any membership write and the invitation save. */
         @Test
         void accept_success_gateBeforeFacadeBeforeSave() {
             Invitation inv = activeInvitation(5L);
@@ -815,7 +815,7 @@ class InvitationServiceImplTest {
             verify(invitationRepository, never()).save(any());
         }
 
-        /** Guard (PO-A2a-8): declining an invitation the archive revoked answers REVOKED, with no owner lock. */
+        /** Guard: declining an invitation the archive revoked answers REVOKED, with no owner lock. */
         @Test
         void archiveRevokedInvitation_throwsAlreadyRespondedRevoked_gateNeverCalled() {
             Invitation inv = activeInvitation(5L);

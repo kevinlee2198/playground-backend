@@ -58,7 +58,7 @@ public interface LeagueRepository extends JpaRepository<League, Long>, JpaSpecif
      * Share-locks the league row until the caller's transaction ends and returns whether it is
      * archived, read from the locked row (empty when there is no such league). Native and scalar so
      * no managed, versioned entity is lock-upgraded. The share lock conflicts with the archive's
-     * UPDATE but not with other joins, so an archive and a join cannot both pass (A2a D4).
+     * UPDATE but not with other joins, so an archive and a join cannot both pass.
      * {@code MANDATORY}: a call outside a transaction would release the lock immediately.
      */
     @Transactional(propagation = Propagation.MANDATORY)

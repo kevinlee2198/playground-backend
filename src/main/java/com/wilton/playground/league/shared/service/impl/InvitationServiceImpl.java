@@ -158,7 +158,7 @@ public class InvitationServiceImpl implements InvitationService {
                 request.ownerId(),
                 PlaygroundResourceAction.SEND);
         // Archived owners accept no invitations. The gate share-locks the owner row, so it runs before any
-        // invitation row is read or written, and before the empty, cap and email checks (A2a D2, D4).
+        // invitation row is read or written, and before the empty, cap and email checks.
         ownerJoinGate.requireNotArchived(request.ownerType(), request.ownerId());
 
         List<InvitationRecipient> recipients = request.recipients();
@@ -202,7 +202,7 @@ public class InvitationServiceImpl implements InvitationService {
                 prior.setStatus(InvitationStatus.REVOKED);
                 prior.setLastEventAt(now);
                 // Flushed now: Hibernate flushes inserts before updates, so a deferred revoke would leave this
-                // row SENT when the new row below hits the pending unique index. After the owner gate (D4).
+                // row SENT when the new row below hits the pending unique index. After the owner gate.
                 invitationRepository.saveAndFlush(prior);
             });
 
@@ -296,7 +296,7 @@ public class InvitationServiceImpl implements InvitationService {
                 PlaygroundResourceAction.ACCEPT);
         // An archived owner: its recipient is told so for an invitation that would otherwise work, including one
         // the archive revoked. Expired and answered invitations keep their answers. The gate share-locks the owner
-        // row before any membership or invitation write (A2a D2, D4).
+        // row before any membership or invitation write.
         InvitationStatus status = invitation.getStatus();
         if ((status == InvitationStatus.SENT || status == InvitationStatus.REVOKED) && !isExpired(invitation)) {
             ownerJoinGate.requireNotArchived(invitation.getOwnerType(), invitation.getOwnerId());

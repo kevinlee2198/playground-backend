@@ -24,8 +24,8 @@ Lifecycle status of an `Invitation`.
   direct-add invite sends notification #3 to the inviter; no notification
   is fired for link-based or email-only invites.
 - `REVOKED`: an Admin revoked the invitation before it was answered, or its
-  League or Group was archived. Terminal. A new send to the same recipient auto-revokes the prior `SENT`
-  invitation and starts fresh.
+  League or Group was archived. Terminal. A new send to the same recipient
+  auto-revokes the prior `SENT` invitation and starts fresh.
 - `EXPIRED`: Quartz `InvitationExpirySweepJob` flipped a `SENT` invitation
   past its `expiresAt`. Terminal.
 """
@@ -510,10 +510,12 @@ type InviteLinkExpiredError implements Error {
 }
 
 """
-The League or Group is archived and is not accepting new members. Returned only to the invitation's recipient (for a
-SENT or REVOKED, unexpired invitation), to a holder of a link that would otherwise still work (not revoked by an Admin,
-expired or used up), or to a former member re-using an unexpired link they already redeemed. Carries no owner id:
-the caller may not be able to read the owner.
+The League or Group is archived and is not accepting new members. Returned
+only to the invitation's recipient (for a SENT or REVOKED, unexpired
+invitation), to a holder of a link that would otherwise still work (not
+revoked by an Admin, expired or used up), or to a former member re-using an
+unexpired link they already redeemed. Carries no owner id: the caller may not
+be able to read the owner.
 """
 type InvitationOwnerArchivedError implements Error {
   message: String!
@@ -605,9 +607,10 @@ extend type Query {
   for rendering an accept/decline landing page. Token-gated: the caller
   does not need to be authenticated, but anonymous callers cannot act on
   the preview (they must sign in to call `acceptInvitation` /
-  `redeemInviteLink`). Returns null when the token is unknown, revoked by an Admin,
-  expired or used up. When the owning League or Group is archived, an invite link
-  or invitation that would otherwise still work resolves with ownerArchived = true and status REVOKED.
+  `redeemInviteLink`). Returns null when the token is unknown, revoked by an
+  Admin, expired or used up. When the owning League or Group is archived, an
+  invite link or invitation that would otherwise still work resolves with
+  ownerArchived = true and status REVOKED.
   """
   resolveInvite(token: String!): InvitePreview
 }

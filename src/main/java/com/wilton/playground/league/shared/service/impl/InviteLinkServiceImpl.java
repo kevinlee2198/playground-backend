@@ -122,7 +122,7 @@ public class InviteLinkServiceImpl implements InviteLinkService {
                 request.ownerType(),
                 request.ownerId(),
                 PlaygroundResourceAction.CREATE);
-        // Archived owners mint no links; the gate runs before validation and the rate limit (A2a D2, D4).
+        // Archived owners mint no links; the gate runs before validation and the rate limit.
         ownerJoinGate.requireNotArchived(request.ownerType(), request.ownerId());
 
         if (request.maxUses() != null && request.maxUses() <= 0) {
@@ -182,7 +182,7 @@ public class InviteLinkServiceImpl implements InviteLinkService {
         // Explicit state checks BEFORE the atomic decrement so we can surface the precise error
         // type (revoked vs expired vs exhausted). The atomic decrement is then the last line of
         // defence against concurrent redeems. Only an Admin's revoke is answered here: a link the
-        // archive revoked (revokedById null) goes on to the owner gate below (A2a D2).
+        // archive revoked (revokedById null) goes on to the owner gate below.
         if (link.getRevokedById() != null) {
             throw new InviteLinkRevokedException(link.getId());
         }
@@ -192,8 +192,8 @@ public class InviteLinkServiceImpl implements InviteLinkService {
 
         // Already-redeemed by this user → no-op (still success, no decrement). Per schema,
         // re-visiting a link as a prior redeemer is silent success regardless of the current
-        // uses_remaining. A prior redeemer who has since left is told when the owner is archived
-        // (PO-A2a-10); on an active owner they keep this answer.
+        // uses_remaining. A prior redeemer who has since left is told when the owner is archived;
+        // on an active owner they keep this answer.
         if (inviteLinkRedemptionRepository.existsByInviteLinkIdAndUserId(link.getId(), principal.id())) {
             if (!isCurrentMember(link, principal.id())) {
                 ownerJoinGate.requireNotArchived(link.getOwnerType(), link.getOwnerId());
@@ -211,7 +211,7 @@ public class InviteLinkServiceImpl implements InviteLinkService {
         permissionContext.assertAllowed(principal, linkResource(link, tokenValidAttr), PlaygroundResourceAction.REDEEM);
 
         // The owner share lock comes before the decrement's lock on the link row, the order archive takes them in
-        // (A2a D4). An archive-revoked link on an owner the gate passes is still revoked.
+        // An archive-revoked link on an owner the gate passes is still revoked.
         ownerJoinGate.requireNotArchived(link.getOwnerType(), link.getOwnerId());
         if (link.getRevokedAt() != null) {
             throw new InviteLinkRevokedException(link.getId());

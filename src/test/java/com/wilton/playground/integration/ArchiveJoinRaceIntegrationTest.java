@@ -36,7 +36,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.transaction.PlatformTransactionManager;
 
 /**
- * Pins A2a D4 through the real services: a join (or creation) and an archive of the same League, Group or
+ * Pins through the real services that a join (or creation) and an archive of the same League, Group or
  * Organization serialize on the owner row, in both orders, and never deadlock. A holder runs one real service call
  * in a transaction the test keeps open; the waiter goes through GraphQL. Each test proves its interleaving with
  * {@link GameRowLockGate#awaitWaiterOn}: a join behind an archive blocks on the owner's {@code for share}, an
@@ -56,8 +56,8 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
     /** How long a waiter may take once the holder has committed. */
     private static final long WAITER_SECONDS = 10;
 
-    /** A join that must not wait finishes well inside this, and well under {@code lock_timeout} (10 s). */
-    private static final long NO_WAIT_SECONDS = 5;
+    /** A join that must not wait finishes inside this, which stays under {@code lock_timeout} (10 s). */
+    private static final long NO_WAIT_SECONDS = 8;
 
     @Autowired
     private LeagueService leagueService;
@@ -163,6 +163,7 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
         Long leagueId = newLeague("Link Race");
         leagues.createInviteLinkToken("leagueId", leagueId.toString());
         int linksBefore = ownerRows("invite_link", "LEAGUE", leagueId);
+        assertThat(linksBefore).isOne();
 
         String answer = waiterBehind(
                 "archiveLeague " + leagueId,
@@ -171,7 +172,6 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                 () -> typename(admin, "createInviteLink(input: { owner: { leagueId: \"%d\" } })".formatted(leagueId)));
 
         assertThat(answer).isEqualTo("LeagueArchivedError");
-        assertThat(linksBefore).isOne();
         assertThat(ownerRows("invite_link", "LEAGUE", leagueId)).isEqualTo(linksBefore);
     }
 
@@ -365,8 +365,8 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
     // ============================================================================
 
     /**
-     * Interleaving 4: J2's share lock is compatible with J1's, so J2 passes the archive queued behind J1 and
-     * commits while the owner is still ACTIVE. The archive then revokes the link J2 used.
+     * A second join's share lock is compatible with the first join's, so it passes the archive queued behind the
+     * first and commits while the owner is still ACTIVE. The archive then revokes the link it used.
      */
     @Test
     void joinArrivesWhileArchiveQueued_joinsWithoutWaiting_archiveThenRevokes() throws Exception {

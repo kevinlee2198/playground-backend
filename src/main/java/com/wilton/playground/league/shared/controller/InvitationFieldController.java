@@ -35,7 +35,7 @@ import org.springframework.stereotype.Controller;
  * have not joined), so {@code owner} goes through {@link InvitationOwnerReadGate} and is null when denied. The
  * values are {@code LeagueGraphQLDto} / {@code GroupGraphQLDto}, which the default type resolver maps to the
  * {@code Owner} implementations by class name. {@code ownerArchived} skips that read gate on purpose: it is the one
- * bit {@code acceptInvitation} already gives the invitee (A2a D9).
+ * bit {@code acceptInvitation} already gives the invitee.
  */
 @Controller
 public class InvitationFieldController {

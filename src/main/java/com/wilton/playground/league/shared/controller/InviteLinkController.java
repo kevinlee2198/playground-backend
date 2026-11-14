@@ -158,7 +158,7 @@ public class InviteLinkController {
         } catch (InviteLinkExpiredException e) {
             return new InviteLinkExpiredError(e.getMessage(), e.getLinkId());
         } catch (LeagueArchivedException e) {
-            // Fixed copy, no owner id: a link holder may be anyone (A2a D6).
+            // Fixed copy, no owner id: a link holder may be anyone.
             return InvitationOwnerArchivedError.forOwner(OwnerType.LEAGUE);
         } catch (GroupArchivedException e) {
             return InvitationOwnerArchivedError.forOwner(OwnerType.GROUP);

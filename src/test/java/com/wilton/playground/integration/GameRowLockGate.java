@@ -33,6 +33,12 @@ final class GameRowLockGate implements AutoCloseable {
     private static final Duration TIMEOUT = Duration.ofSeconds(5);
 
     /**
+     * Bound for a waiter that is a whole GraphQL and Cerbos request to reach its blocking statement; under the
+     * database {@code lock_timeout} of 10 s.
+     */
+    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(8);
+
+    /**
      * Counts the sessions in the transitive blocking chain behind the holder. A second queued writer is
      * blocked by the first writer's tuple lock, not by the holder, so direct blockers alone undercount.
      */
@@ -170,7 +176,7 @@ final class GameRowLockGate implements AutoCloseable {
         AtomicReference<List<String>> waiting = new AtomicReference<>(List.of());
         try {
             Awaitility.await()
-                    .atMost(TIMEOUT)
+                    .atMost(REQUEST_TIMEOUT)
                     .pollInterval(Duration.ofMillis(20))
                     .until(() -> {
                         waiting.set(jdbcTemplate.queryForList(

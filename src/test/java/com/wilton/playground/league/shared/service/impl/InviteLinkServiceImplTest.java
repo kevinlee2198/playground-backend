@@ -528,7 +528,7 @@ class InviteLinkServiceImplTest {
             verify(groupMembershipFacade, never()).createOrReactivate(anyLong(), anyLong(), any(), anyLong());
         }
 
-        /** The owner share lock comes before the link row lock that the decrement takes (A2a D4). */
+        /** The owner share lock comes before the link row lock that the decrement takes. */
         @Test
         void redeem_capped_success_gateBeforeDecrementBeforeRedemption() {
             InviteLink link = activeLink(5L);
@@ -570,7 +570,7 @@ class InviteLinkServiceImplTest {
             verify(inviteLinkRepository, never()).decrementUsesRemaining(anyLong());
         }
 
-        /** PO-A2a-10: someone who redeemed the link and then left is told the owner is archived. */
+        /** Someone who redeemed the link and then left is told the owner is archived. */
         @Test
         void priorRedeemer_formerMember_archivedOwner_throwsGroupArchived() {
             InviteLink link = activeLink(5L);
@@ -589,7 +589,7 @@ class InviteLinkServiceImplTest {
             verify(inviteLinkRedemptionRepository, never()).save(any(InviteLinkRedemption.class));
         }
 
-        /** Guard: on an active owner a former member keeps today's answer (flagged for later, PO-A2a-10). */
+        /** Guard: on an active owner a former member keeps the already-redeemed answer. */
         @Test
         void priorRedeemer_formerMember_activeOwner_returnsAlreadyMember() {
             InviteLink link = activeLink(5L);

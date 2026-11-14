@@ -260,7 +260,7 @@ public class InvitationController {
         } catch (InvitationRecipientMismatchException e) {
             return new InvitationRecipientMismatchError(e.getMessage());
         } catch (LeagueArchivedException e) {
-            // Fixed copy, no owner id: the recipient may not be able to read the owner (A2a D6).
+            // Fixed copy, no owner id: the recipient may not be able to read the owner.
             return InvitationOwnerArchivedError.forOwner(OwnerType.LEAGUE);
         } catch (GroupArchivedException e) {
             return InvitationOwnerArchivedError.forOwner(OwnerType.GROUP);

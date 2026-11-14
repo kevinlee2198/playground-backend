@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component;
 /**
  * Refuses to add anyone to an archived League or Group. Share-locks the owner row and decides from
  * that query's result, so an archive that commits first is always seen and an archive that arrives
- * later waits for the caller's transaction (A2a D4). {@link #archivedIds} is the one unlocked read here: a display
+ * later waits for the caller's transaction. {@link #archivedIds} is the one unlocked read here: a display
  * helper whose answer can be stale by the time it is used, so it is not a gate.
  */
 @Component
@@ -32,7 +32,7 @@ public class OwnerJoinGate {
 
     /**
      * The ids among {@code ownerIds} whose League or Group is archived: one unlocked query per call, none for
-     * empty input. A plain read for display (A2a D9), never for a join decision: use
+     * empty input. A plain read for display, never for a join decision: use
      * {@link #requireNotArchived} there.
      */
     public Set<Long> archivedIds(OwnerType ownerType, Collection<Long> ownerIds) {
