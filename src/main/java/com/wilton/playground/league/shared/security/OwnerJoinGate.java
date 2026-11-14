@@ -1,10 +1,14 @@
 package com.wilton.playground.league.shared.security;
 
+import com.wilton.playground.league.casual.domain.GroupStatus;
 import com.wilton.playground.league.casual.repository.GroupRepository;
+import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.shared.domain.OwnerType;
+import java.util.Collection;
+import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -23,6 +27,21 @@ public class OwnerJoinGate {
     public OwnerJoinGate(LeagueRepository leagueRepository, GroupRepository groupRepository) {
         this.leagueRepository = leagueRepository;
         this.groupRepository = groupRepository;
+    }
+
+    /**
+     * The ids among {@code ownerIds} whose League or Group is archived: one unlocked query per call, none for
+     * empty input. A plain read for display (A2a D9), never for a join decision: use
+     * {@link #requireNotArchived} there.
+     */
+    public Set<Long> archivedIds(OwnerType ownerType, Collection<Long> ownerIds) {
+        if (ownerIds.isEmpty()) {
+            return Set.of();
+        }
+        return switch (ownerType) {
+            case LEAGUE -> leagueRepository.findIdsByIdInAndStatus(ownerIds, LeagueStatus.ARCHIVED);
+            case GROUP -> groupRepository.findIdsByIdInAndStatus(ownerIds, GroupStatus.ARCHIVED);
+        };
     }
 
     /**

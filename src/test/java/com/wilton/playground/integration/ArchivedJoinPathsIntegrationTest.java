@@ -1,11 +1,20 @@
 package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
+import com.wilton.playground.league.shared.domain.OwnerType;
+import com.wilton.playground.league.shared.security.OwnerJoinGate;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -13,6 +22,7 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 /**
  * The direct-add paths on an archived League, Group or Organization, through the real controllers, services
@@ -30,6 +40,10 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    /** Spied to count the batched lookups behind {@code Invitation.ownerArchived}. */
+    @MockitoSpyBean
+    private OwnerJoinGate ownerJoinGate;
 
     private HttpGraphQlTester admin;
     private HttpGraphQlTester member;
@@ -510,8 +524,124 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
     }
 
     // ============================================================================
+    // Invitation.ownerArchived (the invitee's and the admin's in-app view, D9)
+    // ============================================================================
+
+    /** The invitee of an UNLISTED league cannot read it: the archive revoke shows, owner stays null. */
+    @Test
+    void invitee_notificationInvitation_archiveRevoked_ownerArchivedTrue_ownerStaysNull() {
+        String leagueId = leagues.createLeague(leagues.createOrganization("Metro"), "Hoops", "UNLISTED");
+        Long invitationId = sentInvitationId(leagueId);
+        archive("archiveLeague(leagueId: \"%s\")".formatted(leagueId));
+
+        Map<String, Object> invitation = receivedInvitations(target).get(invitationId);
+
+        assertThat(invitation).containsEntry("status", "REVOKED").containsEntry("ownerArchived", true);
+        assertThat(invitation.get("owner")).isNull();
+    }
+
+    /** Guard against over-disclosure: DECLINED and EXPIRED invitations read false on an archived owner. */
+    @Test
+    void ownerArchived_isFalseForDeclinedAndExpired() {
+        String orgId = leagues.createOrganization("Metro");
+        String declinedLeagueId = leagues.createLeague(orgId, "Declined", "UNLISTED");
+        String expiredLeagueId = leagues.createLeague(orgId, "Expired", "UNLISTED");
+        Long declinedId = sentInvitationId(declinedLeagueId);
+        Long expiredId = sentInvitationId(expiredLeagueId);
+        target.document("mutation { declineInvitation(invitationId: \"%d\") { __typename } }".formatted(declinedId))
+                .execute()
+                .path("declineInvitation.__typename")
+                .entity(String.class)
+                .isEqualTo("DeclineInvitationResponse");
+        jdbcTemplate.update("update invitation set expires_at = now() - interval '1 hour' where id = ?", expiredId);
+        archive("archiveLeague(leagueId: \"%s\")".formatted(declinedLeagueId));
+        archive("archiveLeague(leagueId: \"%s\")".formatted(expiredLeagueId));
+
+        Map<Long, Map<String, Object>> invitations = receivedInvitations(target);
+
+        assertThat(invitations.get(declinedId))
+                .containsEntry("status", "DECLINED")
+                .containsEntry("ownerArchived", false);
+        assertThat(invitations.get(expiredId)).containsEntry("ownerArchived", false);
+    }
+
+    @Test
+    void admin_invitationsListing_ownerArchivedPerRow_activeLeagueFalse() {
+        String orgId = leagues.createOrganization("Metro");
+        String activeLeagueId = leagues.createLeague(orgId, "Active", "UNLISTED");
+        String oldLeagueId = leagues.createLeague(orgId, "Old", "UNLISTED");
+        Long activeInvitationId = sentInvitationId(activeLeagueId);
+        Long oldInvitationId = sentInvitationId(oldLeagueId);
+        // Archived before A2a: the invitation is still SENT.
+        jdbcTemplate.update("update league set status = 'ARCHIVED' where id = ?", Long.parseLong(oldLeagueId));
+
+        assertThat(listedOwnerArchived(activeLeagueId, activeInvitationId)).isFalse();
+        assertThat(listedOwnerArchived(oldLeagueId, oldInvitationId)).isTrue();
+    }
+
+    /** Several invitations over both owner types resolve with one lookup per owner type, not one per row. */
+    @Test
+    void ownerArchived_listOfInvitationsAcrossOwners_oneLookupPerOwnerType() {
+        String orgId = leagues.createOrganization("Metro");
+        String leagueOne = leagues.createLeague(orgId, "One", "UNLISTED");
+        String leagueTwo = leagues.createLeague(orgId, "Two", "UNLISTED");
+        String groupId = groups.createGroup("Pickup");
+        Long leagueOneInvitation = sentInvitationId(leagueOne);
+        Long leagueTwoInvitation = sentInvitationId(leagueTwo);
+        Long groupInvitation = sendInvitation(
+                        admin, "groupId", groupId, "... on SendInvitationsResponse { invitations { id } }")
+                .path("sendInvitations.invitations[0].id")
+                .entity(Long.class)
+                .get();
+        archive("archiveLeague(leagueId: \"%s\")".formatted(leagueOne));
+        archive("archiveGroup(groupId: \"%s\")".formatted(groupId));
+        clearInvocations(ownerJoinGate);
+
+        Map<Long, Map<String, Object>> invitations = receivedInvitations(target);
+
+        assertThat(invitations.get(leagueOneInvitation)).containsEntry("ownerArchived", true);
+        assertThat(invitations.get(leagueTwoInvitation)).containsEntry("ownerArchived", false);
+        assertThat(invitations.get(groupInvitation)).containsEntry("ownerArchived", true);
+        verify(ownerJoinGate)
+                .archivedIds(OwnerType.LEAGUE, Set.of(Long.parseLong(leagueOne), Long.parseLong(leagueTwo)));
+        verify(ownerJoinGate).archivedIds(OwnerType.GROUP, Set.of(Long.parseLong(groupId)));
+        verify(ownerJoinGate, times(2)).archivedIds(any(), any());
+    }
+
+    // ============================================================================
     // Helpers
     // ============================================================================
+
+    /** The target's received-invitation notifications, with the invitation's archive fields, keyed by invitation id. */
+    private Map<Long, Map<String, Object>> receivedInvitations(HttpGraphQlTester invitee) {
+        List<Map<String, Object>> rows = invitee.document("""
+                        query { notifications(first: 50) { edges { node {
+                          ... on InvitationReceivedNotification { invitation { id status ownerArchived owner { id } } }
+                        } } } }
+                        """)
+                .execute()
+                .path("notifications.edges[*].node.invitation")
+                .entityList(new ParameterizedTypeReference<Map<String, Object>>() {})
+                .get();
+        Map<Long, Map<String, Object>> byId = new HashMap<>();
+        for (Map<String, Object> row : rows) {
+            byId.put(Long.valueOf((String) row.get("id")), row);
+        }
+        return byId;
+    }
+
+    private boolean listedOwnerArchived(String leagueId, Long invitationId) {
+        List<Map<String, Object>> rows = admin.document("""
+                        query { league(idOrSlug: "%s") { invitations { edges { node { id ownerArchived } } } } }
+                        """.formatted(leagueId))
+                .execute()
+                .path("league.invitations.edges[*].node")
+                .entityList(new ParameterizedTypeReference<Map<String, Object>>() {})
+                .get();
+        assertThat(rows).hasSize(1);
+        assertThat(rows.getFirst()).containsEntry("id", String.valueOf(invitationId));
+        return (Boolean) rows.getFirst().get("ownerArchived");
+    }
 
     /**
      * {@code input} is the body of {@code AcceptInvitationInput}, e.g. {@code token: "..."}. The guards pass no

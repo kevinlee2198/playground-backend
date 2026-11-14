@@ -7,6 +7,7 @@ import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
@@ -46,6 +47,10 @@ public interface LeagueRepository extends JpaRepository<League, Long>, JpaSpecif
     Window<League> findByIdIn(Collection<Long> ids, ScrollPosition position, Limit limit, Sort sort);
 
     List<League> findByIdIn(Collection<Long> ids);
+
+    /** The ids among {@code ids} whose league has {@code status}: a plain read that takes no lock. */
+    @Query("select l.id from League l where l.id in :ids and l.status = :status")
+    Set<Long> findIdsByIdInAndStatus(@Param("ids") Collection<Long> ids, @Param("status") LeagueStatus status);
 
     List<League> findByOrganizationIdIn(Collection<Long> organizationIds);
 

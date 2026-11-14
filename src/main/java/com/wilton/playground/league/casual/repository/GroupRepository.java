@@ -1,9 +1,11 @@
 package com.wilton.playground.league.casual.repository;
 
 import com.wilton.playground.league.casual.domain.Group;
+import com.wilton.playground.league.casual.domain.GroupStatus;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -17,6 +19,10 @@ public interface GroupRepository extends JpaRepository<Group, Long> {
     boolean existsBySlug(String slug);
 
     List<Group> findByIdIn(Collection<Long> ids);
+
+    /** The ids among {@code ids} whose group has {@code status}: a plain read that takes no lock. */
+    @Query("select g.id from Group g where g.id in :ids and g.status = :status")
+    Set<Long> findIdsByIdInAndStatus(@Param("ids") Collection<Long> ids, @Param("status") GroupStatus status);
 
     /**
      * Share-locks the group row until the caller's transaction ends and returns whether it is

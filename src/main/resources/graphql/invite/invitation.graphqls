@@ -94,6 +94,13 @@ type Invitation implements Node {
   decline, expire). Drives list ordering when sorting by activity.
   """
   lastEventAt: DateTime!
+  """
+  True exactly when `acceptInvitation` would answer this invitation's
+  recipient with `InvitationOwnerArchivedError`: the owning League or Group is
+  archived and the invitation is `SENT` or `REVOKED` and not past `expiresAt`.
+  `owner` stays null for a viewer who cannot read it.
+  """
+  ownerArchived: Boolean!
 }
 
 type InvitationEdge implements Edge {

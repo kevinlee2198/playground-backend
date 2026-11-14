@@ -250,6 +250,16 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
         }
 
         @Test
+        void invitationOwnerArchivedIsNonNullBooleanWithDoc() {
+            var field = graphQlSource.schema().getObjectType("Invitation").getFieldDefinition("ownerArchived");
+
+            assertThat(GraphQLTypeUtil.simplePrint(field.getType())).isEqualTo("Boolean!");
+            assertThat(field.getDescription())
+                    .contains("InvitationOwnerArchivedError")
+                    .contains("owner` stays null");
+        }
+
+        @Test
         void invitationAndInviteLinkExposeOwnerInsteadOfOwnerId() {
             GraphQLSchema schema = graphQlSource.schema();
             for (String typeName : List.of("Invitation", "InviteLink")) {
