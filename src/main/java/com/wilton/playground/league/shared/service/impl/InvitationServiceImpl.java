@@ -38,6 +38,7 @@ import com.wilton.playground.league.shared.repository.InviteLinkRepository;
 import com.wilton.playground.league.shared.security.InvitationOwnerReadGate;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.LeagueRateLimiter;
+import com.wilton.playground.league.shared.security.OwnerJoinGate;
 import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.InvitationService;
 import com.wilton.playground.league.shared.service.dto.AcceptInvitationRequest;
@@ -95,6 +96,7 @@ public class InvitationServiceImpl implements InvitationService {
     private final LeaguePlayerFacade leaguePlayerFacade;
     private final LeaguePermissionContext permissionContext;
     private final InvitationOwnerReadGate ownerReadGate;
+    private final OwnerJoinGate ownerJoinGate;
     private final PlaygroundUserService playgroundUserService;
     private final LeagueRepository leagueRepository;
     private final GroupRepository groupRepository;
@@ -113,6 +115,7 @@ public class InvitationServiceImpl implements InvitationService {
             LeaguePlayerFacade leaguePlayerFacade,
             LeaguePermissionContext permissionContext,
             InvitationOwnerReadGate ownerReadGate,
+            OwnerJoinGate ownerJoinGate,
             PlaygroundUserService playgroundUserService,
             LeagueRepository leagueRepository,
             GroupRepository groupRepository,
@@ -127,6 +130,7 @@ public class InvitationServiceImpl implements InvitationService {
         this.leaguePlayerFacade = leaguePlayerFacade;
         this.permissionContext = permissionContext;
         this.ownerReadGate = ownerReadGate;
+        this.ownerJoinGate = ownerJoinGate;
         this.playgroundUserService = playgroundUserService;
         this.leagueRepository = leagueRepository;
         this.groupRepository = groupRepository;
@@ -151,6 +155,9 @@ public class InvitationServiceImpl implements InvitationService {
                 request.ownerType(),
                 request.ownerId(),
                 PlaygroundResourceAction.SEND);
+        // Archived owners accept no invitations. The gate share-locks the owner row, so it runs before any
+        // invitation row is read or written, and before the empty, cap and email checks (A2a D2, D4).
+        ownerJoinGate.requireNotArchived(request.ownerType(), request.ownerId());
 
         List<InvitationRecipient> recipients = request.recipients();
         if (recipients == null || recipients.isEmpty()) {
@@ -238,6 +245,9 @@ public class InvitationServiceImpl implements InvitationService {
                 invitation.getOwnerType(),
                 invitation.getOwnerId(),
                 PlaygroundResourceAction.SEND);
+        // Before the lifecycle check: an admin of an archived owner gets the archived answer even for an
+        // invitation the archive revoked, or one still SENT on an owner archived before the revoke existed.
+        ownerJoinGate.requireNotArchived(invitation.getOwnerType(), invitation.getOwnerId());
         requireSentAndUnexpired(invitation);
 
         rateLimiter.tryConsumeOrThrow("resendInvitation:" + invitationId, 1);

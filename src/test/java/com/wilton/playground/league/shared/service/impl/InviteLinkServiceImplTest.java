@@ -3,10 +3,13 @@ package com.wilton.playground.league.shared.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -15,6 +18,7 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.InsufficientGroupRoleException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.InvitationOwnerNotFoundException;
@@ -35,6 +39,7 @@ import com.wilton.playground.league.shared.repository.InviteLinkRepository;
 import com.wilton.playground.league.shared.security.InvitationOwnerReadGate;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.LeagueRateLimiter;
+import com.wilton.playground.league.shared.security.OwnerJoinGate;
 import com.wilton.playground.league.shared.service.dto.CreateInviteLinkRequest;
 import com.wilton.playground.league.shared.service.dto.CreateInviteLinkResult;
 import com.wilton.playground.league.shared.service.dto.RedeemInviteLinkResult;
@@ -49,6 +54,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.context.ApplicationEventPublisher;
@@ -85,6 +91,9 @@ class InviteLinkServiceImplTest {
     private InvitationOwnerReadGate ownerReadGate;
 
     @Mock
+    private OwnerJoinGate ownerJoinGate;
+
+    @Mock
     private ApplicationEventPublisher eventPublisher;
 
     @Mock
@@ -104,6 +113,7 @@ class InviteLinkServiceImplTest {
                 leaguePlayerFacade,
                 permissionContext,
                 ownerReadGate,
+                ownerJoinGate,
                 eventPublisher,
                 playgroundUserService);
         doNothing().when(ownerReadGate).requireReadable(any(), any(), any(), any());
@@ -215,6 +225,41 @@ class InviteLinkServiceImplTest {
             assertThatThrownBy(() -> service.createInviteLink(request, principal(CREATOR_ID)))
                     .isInstanceOf(InsufficientGroupRoleException.class);
             verify(inviteLinkRepository, never()).save(any());
+        }
+
+        @Test
+        void archived_admin_throwsGroupArchived_beforeValidation() {
+            CreateInviteLinkRequest request = new CreateInviteLinkRequest(OwnerType.GROUP, 11L, 0, null);
+            doThrow(new GroupArchivedException(11L)).when(ownerJoinGate).requireNotArchived(OwnerType.GROUP, 11L);
+
+            assertThatThrownBy(() -> service.createInviteLink(request, principal(CREATOR_ID)))
+                    .isInstanceOf(GroupArchivedException.class);
+            verify(rateLimiter, never()).tryConsumeOrThrow(anyString(), anyInt());
+            verify(inviteLinkRepository, never()).save(any());
+        }
+
+        @Test
+        void archived_nonAdmin_throwsInsufficientRole_gateNeverCalled() {
+            CreateInviteLinkRequest request = new CreateInviteLinkRequest(OwnerType.GROUP, 11L, 5, null);
+            doThrow(new InsufficientGroupRoleException(11L, "GROUP_ADMIN"))
+                    .when(permissionContext)
+                    .assertOwnerAdmin(any(), any(), any(), any(), eq(PlaygroundResourceAction.CREATE));
+
+            assertThatThrownBy(() -> service.createInviteLink(request, principal(CREATOR_ID)))
+                    .isInstanceOf(InsufficientGroupRoleException.class);
+            verify(ownerJoinGate, never()).requireNotArchived(any(), any());
+        }
+
+        @Test
+        void create_success_gateAfterAdminCheckBeforeSave() {
+            CreateInviteLinkRequest request = new CreateInviteLinkRequest(OwnerType.LEAGUE, 10L, 5, null);
+
+            service.createInviteLink(request, principal(CREATOR_ID));
+
+            InOrder order = inOrder(permissionContext, ownerJoinGate, inviteLinkRepository);
+            order.verify(permissionContext).assertOwnerAdmin(any(), any(), any(), any(), any());
+            order.verify(ownerJoinGate).requireNotArchived(OwnerType.LEAGUE, 10L);
+            order.verify(inviteLinkRepository).save(any(InviteLink.class));
         }
     }
 

@@ -729,6 +729,18 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
         }
 
         @Test
+        void invitationAdminUnions_carryTheArchivedAnswers() {
+            GraphQLSchema schema = graphQlSource.schema();
+            List.of("SendInvitationsResult", "CreateInviteLinkResult", "ResendInvitationResult")
+                    .forEach(unionName -> {
+                        GraphQLUnionType union = (GraphQLUnionType) schema.getType(unionName);
+                        assertThat(union.getTypes().stream().map(GraphQLNamedType::getName))
+                                .as(unionName)
+                                .contains("LeagueArchivedError", "GroupArchivedError");
+                    });
+        }
+
+        @Test
         void archivedErrorDocs_areGeneric() {
             GraphQLSchema schema = graphQlSource.schema();
 

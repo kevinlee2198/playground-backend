@@ -168,8 +168,175 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
     }
 
     // ============================================================================
+    // Invitation send, resend and link creation (admin side)
+    // ============================================================================
+
+    @Test
+    void sendInvitations_archivedLeague_admin_returnsLeagueArchivedError() {
+        String leagueId = leagues.createLeague(leagues.createOrganization("Metro"), "Hoops", "UNLISTED");
+        archive("archiveLeague(leagueId: \"%s\")".formatted(leagueId));
+
+        sendInvitation(admin, "leagueId", leagueId, "... on LeagueArchivedError { leagueId }")
+                .path("sendInvitations.__typename")
+                .entity(String.class)
+                .isEqualTo("LeagueArchivedError")
+                .path("sendInvitations.leagueId")
+                .entity(String.class)
+                .isEqualTo(leagueId)
+                .path("sendInvitations.message")
+                .entity(String.class)
+                .isEqualTo("League " + leagueId + " is archived");
+        assertThat(invitationRows("LEAGUE", leagueId)).isZero();
+    }
+
+    /** Guard: a stranger learns nothing from the archive. */
+    @Test
+    void sendInvitations_stranger_sameAnswerForArchivedAndActiveUnlistedLeague() {
+        String orgId = leagues.createOrganization("Metro");
+        String archivedLeagueId = leagues.createLeague(orgId, "Old", "UNLISTED");
+        String activeLeagueId = leagues.createLeague(orgId, "Hoops", "UNLISTED");
+        archive("archiveLeague(leagueId: \"%s\")".formatted(archivedLeagueId));
+
+        Object archivedAnswer = answerOf(sendInvitation(stranger, "leagueId", archivedLeagueId, ""), "sendInvitations");
+        Object activeAnswer = answerOf(sendInvitation(stranger, "leagueId", activeLeagueId, ""), "sendInvitations");
+
+        assertThat(activeAnswer.toString()).contains("InvitationOwnerNotFoundError");
+        assertThat(withoutId(archivedAnswer, archivedLeagueId)).isEqualTo(withoutId(activeAnswer, activeLeagueId));
+    }
+
+    @Test
+    void createInviteLink_archivedGroup_admin_returnsGroupArchivedError() {
+        String groupId = groups.createGroup("Pickup");
+        archive("archiveGroup(groupId: \"%s\")".formatted(groupId));
+
+        createInviteLink(admin, groupId, "... on GroupArchivedError { groupId }")
+                .path("createInviteLink.__typename")
+                .entity(String.class)
+                .isEqualTo("GroupArchivedError")
+                .path("createInviteLink.groupId")
+                .entity(String.class)
+                .isEqualTo(groupId)
+                .path("createInviteLink.message")
+                .entity(String.class)
+                .isEqualTo("Group " + groupId + " is archived");
+        assertThat(jdbcTemplate.queryForObject(
+                        "select count(*) from invite_link where owner_type = 'GROUP' and owner_id = ?",
+                        Integer.class,
+                        Long.parseLong(groupId)))
+                .isZero();
+    }
+
+    /** Guard: a non-admin member gets the role error, archived or not. */
+    @Test
+    void createInviteLink_member_sameAnswerForArchivedAndActiveGroup() {
+        String archivedGroupId = groups.createGroup("Old");
+        String activeGroupId = groups.createGroup("Pickup");
+        groups.addGroupMember(archivedGroupId, memberId);
+        groups.addGroupMember(activeGroupId, memberId);
+        archive("archiveGroup(groupId: \"%s\")".formatted(archivedGroupId));
+
+        Object archivedAnswer = answerOf(createInviteLink(member, archivedGroupId, ""), "createInviteLink");
+        Object activeAnswer = answerOf(createInviteLink(member, activeGroupId, ""), "createInviteLink");
+
+        assertThat(activeAnswer.toString()).contains("InsufficientGroupRoleError");
+        assertThat(withoutId(archivedAnswer, archivedGroupId)).isEqualTo(withoutId(activeAnswer, activeGroupId));
+    }
+
+    @Test
+    void resendInvitation_archivedLeague_returnsLeagueArchivedError() {
+        String leagueId = leagues.createLeague(leagues.createOrganization("Metro"), "Hoops", "UNLISTED");
+        Long invitationId = sentInvitationId(leagueId);
+        archive("archiveLeague(leagueId: \"%s\")".formatted(leagueId));
+        assertThat(invitationStatus(invitationId)).isEqualTo("REVOKED");
+
+        resendInvitation(admin, invitationId)
+                .path("resendInvitation.__typename")
+                .entity(String.class)
+                .isEqualTo("LeagueArchivedError")
+                .path("resendInvitation.leagueId")
+                .entity(String.class)
+                .isEqualTo(leagueId);
+        assertThat(invitationStatus(invitationId)).isEqualTo("REVOKED");
+    }
+
+    /** An owner archived before the revoke existed still holds a SENT row: resend answers archived, not REVOKED. */
+    @Test
+    void resendInvitation_sentRowOnPreA2aArchivedLeague_returnsLeagueArchivedError_rowStaysSent() {
+        String leagueId = leagues.createLeague(leagues.createOrganization("Metro"), "Hoops", "UNLISTED");
+        Long invitationId = sentInvitationId(leagueId);
+        jdbcTemplate.update("update league set status = 'ARCHIVED' where id = ?", Long.parseLong(leagueId));
+
+        resendInvitation(admin, invitationId)
+                .path("resendInvitation.__typename")
+                .entity(String.class)
+                .isEqualTo("LeagueArchivedError")
+                .path("resendInvitation.leagueId")
+                .entity(String.class)
+                .isEqualTo(leagueId);
+        assertThat(invitationStatus(invitationId)).isEqualTo("SENT");
+    }
+
+    // ============================================================================
     // Helpers
     // ============================================================================
+
+    private GraphQlTester.Response sendInvitation(
+            HttpGraphQlTester caller, String ownerField, String ownerId, String extraSelection) {
+        return caller.document("""
+                        mutation { sendInvitations(input: {
+                          owner: { %s: "%s" }, recipients: [{ userId: "%d" }]
+                        }) {
+                          __typename
+                          ... on Error { message }
+                          %s
+                        } }
+                        """.formatted(ownerField, ownerId, targetUserId, extraSelection))
+                .execute();
+    }
+
+    private GraphQlTester.Response createInviteLink(HttpGraphQlTester caller, String groupId, String extraSelection) {
+        return caller.document("""
+                        mutation { createInviteLink(input: { owner: { groupId: "%s" } }) {
+                          __typename
+                          ... on Error { message }
+                          %s
+                        } }
+                        """.formatted(groupId, extraSelection)).execute();
+    }
+
+    private GraphQlTester.Response resendInvitation(HttpGraphQlTester caller, Long invitationId) {
+        return caller.document("""
+                        mutation { resendInvitation(invitationId: "%d") {
+                          __typename
+                          ... on LeagueArchivedError { leagueId }
+                        } }
+                        """.formatted(invitationId)).execute();
+    }
+
+    /** Sends one invitation to the target user while the league is active. */
+    private Long sentInvitationId(String leagueId) {
+        return sendInvitation(admin, "leagueId", leagueId, "... on SendInvitationsResponse { invitations { id } }")
+                .path("sendInvitations.invitations[0].id")
+                .entity(Long.class)
+                .get();
+    }
+
+    private String invitationStatus(Long invitationId) {
+        return jdbcTemplate.queryForObject("select status from invitation where id = ?", String.class, invitationId);
+    }
+
+    private int invitationRows(String ownerType, String ownerId) {
+        return jdbcTemplate.queryForObject(
+                "select count(*) from invitation where owner_type = ? and owner_id = ?",
+                Integer.class,
+                ownerType,
+                Long.parseLong(ownerId));
+    }
+
+    /** The answer with the owner id masked, so two owners' answers can be compared for equality. */
+    private String withoutId(Object answer, String ownerId) {
+        return answer.toString().replaceAll("\\b" + ownerId + "\\b", "<id>");
+    }
 
     private GraphQlTester.Response addLeagueMember(HttpGraphQlTester caller, String leagueId) {
         return caller.document("""

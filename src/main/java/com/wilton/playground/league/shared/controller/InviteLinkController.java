@@ -6,9 +6,12 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.league.casual.controller.dto.GroupGraphQLDto;
+import com.wilton.playground.league.casual.controller.dto.error.GroupArchivedError;
 import com.wilton.playground.league.casual.controller.dto.error.InsufficientGroupRoleError;
 import com.wilton.playground.league.competition.controller.dto.LeagueGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.error.InsufficientLeagueRoleError;
+import com.wilton.playground.league.competition.controller.dto.error.LeagueArchivedError;
+import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.InsufficientGroupRoleException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.InvitationOwnerNotFoundException;
@@ -16,6 +19,7 @@ import com.wilton.playground.league.exception.InviteLinkExhaustedException;
 import com.wilton.playground.league.exception.InviteLinkExpiredException;
 import com.wilton.playground.league.exception.InviteLinkNotFoundException;
 import com.wilton.playground.league.exception.InviteLinkRevokedException;
+import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.RateLimitException;
 import com.wilton.playground.league.shared.controller.dto.CreateInviteLinkInputGraphQLDto;
 import com.wilton.playground.league.shared.controller.dto.CreateInviteLinkResponseGraphQLDto;
@@ -111,6 +115,10 @@ public class InviteLinkController {
             return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
         } catch (InsufficientGroupRoleException e) {
             return new InsufficientGroupRoleError(e.getMessage(), e.getGroupId());
+        } catch (LeagueArchivedException e) {
+            return new LeagueArchivedError(e.getMessage(), input.owner().leagueId());
+        } catch (GroupArchivedException e) {
+            return new GroupArchivedError(e.getMessage(), input.owner().groupId());
         } catch (InvalidInputException e) {
             return InvalidInputError.from(e);
         } catch (RateLimitException e) {

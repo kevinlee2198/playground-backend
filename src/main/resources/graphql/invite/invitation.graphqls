@@ -414,7 +414,7 @@ type RateLimitError implements Error {
 
 """
 The owning `League` or `Group` referenced by an invitation operation does
-not exist, is archived, or is not visible to the caller. Used in PR 4
+not exist or is not visible to the caller. Used in PR 4
 before aggregate-specific `LeagueNotFoundError` / `GroupNotFoundError` are
 introduced; subsequent schemas may narrow this to the aggregate-specific
 variant.
@@ -507,6 +507,8 @@ union SendInvitationsResult =
   | InsufficientGroupRoleError
   | InvitationBatchCapExceededError
   | EmailInvitationsUnavailableError
+  | LeagueArchivedError
+  | GroupArchivedError
   | RateLimitError
 
 union ResendInvitationResult =
@@ -514,6 +516,8 @@ union ResendInvitationResult =
   | InvitationNotFoundError
   | InsufficientLeagueRoleError
   | InsufficientGroupRoleError
+  | LeagueArchivedError
+  | GroupArchivedError
   | InvitationAlreadyRespondedError
   | InvitationExpiredError
   | RateLimitError
@@ -546,6 +550,8 @@ union CreateInviteLinkResult =
   | RateLimitError
   | InsufficientLeagueRoleError
   | InsufficientGroupRoleError
+  | LeagueArchivedError
+  | GroupArchivedError
 
 # The role-error members are currently unreachable: invite_link read and revoke share the same
 # derived roles, so a caller who can read a link can always revoke it. They exist for the
@@ -590,6 +596,9 @@ extend type Mutation {
   A caller who cannot read the owner (or an owner that does not exist)
   gets `InvitationOwnerNotFoundError`; a caller who can read it but is not
   its Admin gets `InsufficientLeagueRoleError` / `InsufficientGroupRoleError`.
+
+  An Admin of an archived League or Group gets `LeagueArchivedError` /
+  `GroupArchivedError` for every call, an empty `recipients` list included.
   """
   sendInvitations(input: SendInvitationsInput!): SendInvitationsResult!
 
@@ -599,8 +608,10 @@ extend type Mutation {
 
   Checks run in order: a caller who cannot read the invitation or its
   owner gets `InvitationNotFoundError`; a non-Admin of the owner gets
-  `InsufficientLeagueRoleError` / `InsufficientGroupRoleError`; only then
-  does a terminal or expired invitation yield
+  `InsufficientLeagueRoleError` / `InsufficientGroupRoleError`; an Admin of
+  an archived League or Group gets `LeagueArchivedError` /
+  `GroupArchivedError`, whatever the invitation's state; only then does a
+  terminal or expired invitation yield
   `InvitationAlreadyRespondedError` / `InvitationExpiredError`.
   """
   resendInvitation(invitationId: ID!): ResendInvitationResult!
@@ -651,6 +662,9 @@ extend type Mutation {
   exactly once on the response — Admins viewing the link afterwards will
   only see `InviteLink.tokenPreview`. In v1, links can only grant
   `MEMBER` role (Admin role is reserved for direct-add invitations).
+
+  An Admin of an archived League or Group gets `LeagueArchivedError` /
+  `GroupArchivedError`, invalid input included.
   """
   createInviteLink(input: CreateInviteLinkInput!): CreateInviteLinkResult!
 

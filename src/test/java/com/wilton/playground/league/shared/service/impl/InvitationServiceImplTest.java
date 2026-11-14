@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -31,6 +32,7 @@ import com.wilton.playground.league.exception.InvitationExpiredException;
 import com.wilton.playground.league.exception.InvitationNotFoundException;
 import com.wilton.playground.league.exception.InvitationOwnerNotFoundException;
 import com.wilton.playground.league.exception.InvitationRecipientMismatchException;
+import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.RateLimitException;
 import com.wilton.playground.league.shared.api.GroupMembershipFacade;
 import com.wilton.playground.league.shared.api.LeagueMembershipFacade;
@@ -49,6 +51,7 @@ import com.wilton.playground.league.shared.repository.InviteLinkRepository;
 import com.wilton.playground.league.shared.security.InvitationOwnerReadGate;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.LeagueRateLimiter;
+import com.wilton.playground.league.shared.security.OwnerJoinGate;
 import com.wilton.playground.league.shared.service.dto.AcceptInvitationRequest;
 import com.wilton.playground.league.shared.service.dto.InvitationRecipient;
 import com.wilton.playground.league.shared.service.dto.SendInvitationsRequest;
@@ -65,6 +68,7 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.context.ApplicationEventPublisher;
@@ -101,6 +105,9 @@ class InvitationServiceImplTest {
     private InvitationOwnerReadGate ownerReadGate;
 
     @Mock
+    private OwnerJoinGate ownerJoinGate;
+
+    @Mock
     private PlaygroundUserService playgroundUserService;
 
     @Mock
@@ -132,6 +139,7 @@ class InvitationServiceImplTest {
                 leaguePlayerFacade,
                 permissionContext,
                 ownerReadGate,
+                ownerJoinGate,
                 playgroundUserService,
                 leagueRepository,
                 groupRepository,
@@ -352,6 +360,62 @@ class InvitationServiceImplTest {
             verify(permissionContext, never()).assertOwnerAdmin(any(), any(), any(), any(), any());
             verify(invitationRepository, never()).save(any());
         }
+
+        @Test
+        void archived_admin_throwsLeagueArchived_beforeCapAndEmailChecks() {
+            List<InvitationRecipient> recipients = IntStream.range(0, 201)
+                    .mapToObj(i -> new InvitationRecipient(null, "user" + i + "@example.com"))
+                    .toList();
+            SendInvitationsRequest request =
+                    new SendInvitationsRequest(OwnerType.LEAGUE, 10L, recipients, MembershipRole.MEMBER);
+            doThrow(new LeagueArchivedException(10L)).when(ownerJoinGate).requireNotArchived(OwnerType.LEAGUE, 10L);
+
+            assertThatThrownBy(() -> service.sendInvitations(request, principal(SENDER_ID)))
+                    .isInstanceOf(LeagueArchivedException.class);
+            verify(rateLimiter, never()).tryConsumeOrThrow(anyString(), anyInt());
+            verify(invitationRepository, never()).save(any());
+            verify(invitationRepository, never())
+                    .findByOwnerTypeAndOwnerIdAndInviteeUserIdAndStatus(any(), any(), any(), any());
+        }
+
+        @Test
+        void archived_emptyRecipients_throwsLeagueArchived() {
+            SendInvitationsRequest request =
+                    new SendInvitationsRequest(OwnerType.LEAGUE, 10L, List.of(), MembershipRole.MEMBER);
+            doThrow(new LeagueArchivedException(10L)).when(ownerJoinGate).requireNotArchived(OwnerType.LEAGUE, 10L);
+
+            assertThatThrownBy(() -> service.sendInvitations(request, principal(SENDER_ID)))
+                    .isInstanceOf(LeagueArchivedException.class);
+        }
+
+        @Test
+        void archived_nonAdmin_throwsInsufficientRole_gateNeverCalled() {
+            SendInvitationsRequest request = new SendInvitationsRequest(
+                    OwnerType.LEAGUE, 10L, List.of(new InvitationRecipient(42L, null)), MembershipRole.MEMBER);
+            doThrow(new InsufficientLeagueRoleException(10L, "LEAGUE_ADMIN"))
+                    .when(permissionContext)
+                    .assertOwnerAdmin(any(), any(), any(), any(), eq(PlaygroundResourceAction.SEND));
+
+            assertThatThrownBy(() -> service.sendInvitations(request, principal(SENDER_ID)))
+                    .isInstanceOf(InsufficientLeagueRoleException.class);
+            verify(ownerJoinGate, never()).requireNotArchived(any(), any());
+        }
+
+        @Test
+        void send_success_gateBeforePriorLookupBeforeSave() {
+            SendInvitationsRequest request = new SendInvitationsRequest(
+                    OwnerType.LEAGUE, 10L, List.of(new InvitationRecipient(42L, null)), MembershipRole.MEMBER);
+
+            service.sendInvitations(request, principal(SENDER_ID));
+
+            InOrder order = inOrder(permissionContext, ownerJoinGate, invitationRepository);
+            order.verify(permissionContext).assertOwnerAdmin(any(), any(), any(), any(), any());
+            order.verify(ownerJoinGate).requireNotArchived(OwnerType.LEAGUE, 10L);
+            order.verify(invitationRepository)
+                    .findByOwnerTypeAndOwnerIdAndInviteeUserIdAndStatus(
+                            OwnerType.LEAGUE, 10L, 42L, InvitationStatus.SENT);
+            order.verify(invitationRepository).save(any(Invitation.class));
+        }
     }
 
     // =========================================================================
@@ -427,6 +491,33 @@ class InvitationServiceImplTest {
             assertThatThrownBy(() -> service.resendInvitation(5L, principal(INVITEE_ID)))
                     .isInstanceOf(InsufficientLeagueRoleException.class);
             verify(rateLimiter, never()).tryConsumeOrThrow(anyString(), anyInt());
+            verify(ownerJoinGate, never()).requireNotArchived(any(), any());
+        }
+
+        @Test
+        void archived_revokedInvitation_throwsLeagueArchived_beforeLifecycle_noSave() {
+            Invitation inv = activeInvitation(5L);
+            inv.setStatus(InvitationStatus.REVOKED);
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
+            doThrow(new LeagueArchivedException(10L)).when(ownerJoinGate).requireNotArchived(OwnerType.LEAGUE, 10L);
+
+            assertThatThrownBy(() -> service.resendInvitation(5L, principal(SENDER_ID)))
+                    .isInstanceOf(LeagueArchivedException.class);
+            verify(invitationRepository, never()).save(any());
+            verify(rateLimiter, never()).tryConsumeOrThrow(anyString(), anyInt());
+        }
+
+        @Test
+        void resend_success_gateBeforeSave() {
+            Invitation inv = activeInvitation(5L);
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
+
+            service.resendInvitation(5L, principal(SENDER_ID));
+
+            InOrder order = inOrder(permissionContext, ownerJoinGate, invitationRepository);
+            order.verify(permissionContext).assertOwnerAdmin(any(), any(), any(), any(), any());
+            order.verify(ownerJoinGate).requireNotArchived(OwnerType.LEAGUE, 10L);
+            order.verify(invitationRepository).save(inv);
         }
     }
 

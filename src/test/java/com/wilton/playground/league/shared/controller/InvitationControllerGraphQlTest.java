@@ -9,12 +9,14 @@ import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.league.exception.EmailInvitationsUnavailableException;
+import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.InsufficientGroupRoleException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.InvitationAlreadyRespondedException;
 import com.wilton.playground.league.exception.InvitationBatchCapExceededException;
 import com.wilton.playground.league.exception.InvitationNotFoundException;
 import com.wilton.playground.league.exception.InvitationRecipientMismatchException;
+import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.RateLimitException;
 import com.wilton.playground.league.shared.controller.dto.InvitationGraphQLDto;
 import com.wilton.playground.league.shared.domain.Invitation;
@@ -535,6 +537,131 @@ class InvitationControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("sendInvitations.groupId")
                 .entity(String.class)
                 .isEqualTo("11");
+    }
+
+    /** Send echoes the INPUT owner id, not the id inside the exception. */
+    @Test
+    void sendInvitations_leagueArchived_echoesInputLeagueId() {
+        var principal = TestConstants.principal(1L);
+        setAuthentication(principal);
+        stubNoBlockedUsers(principal.id());
+        stubRequestConverter();
+
+        doThrow(new LeagueArchivedException(999L))
+                .when(invitationService)
+                .sendInvitations(any(SendInvitationsRequest.class), any(PlaygroundPrincipal.class));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          sendInvitations(input: {
+                            owner: { leagueId: 10 },
+                            recipients: [{ email: "a@example.com" }]
+                          }) {
+                            __typename
+                            ... on LeagueArchivedError { message leagueId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("sendInvitations.__typename")
+                .entity(String.class)
+                .isEqualTo("LeagueArchivedError")
+                .path("sendInvitations.leagueId")
+                .entity(String.class)
+                .isEqualTo("10")
+                .path("sendInvitations.message")
+                .entity(String.class)
+                .isEqualTo("League 999 is archived");
+    }
+
+    @Test
+    void sendInvitations_groupArchived_echoesInputGroupId() {
+        var principal = TestConstants.principal(1L);
+        setAuthentication(principal);
+        stubNoBlockedUsers(principal.id());
+        stubRequestConverter();
+
+        doThrow(new GroupArchivedException(999L))
+                .when(invitationService)
+                .sendInvitations(any(SendInvitationsRequest.class), any(PlaygroundPrincipal.class));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          sendInvitations(input: {
+                            owner: { groupId: 11 },
+                            recipients: [{ email: "a@example.com" }]
+                          }) {
+                            __typename
+                            ... on GroupArchivedError { groupId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("sendInvitations.__typename")
+                .entity(String.class)
+                .isEqualTo("GroupArchivedError")
+                .path("sendInvitations.groupId")
+                .entity(String.class)
+                .isEqualTo("11");
+    }
+
+    /** Resend's input is an invitation id, so the owner id comes from the exception. */
+    @Test
+    void resendInvitation_leagueArchived_echoesExceptionLeagueId() {
+        var principal = TestConstants.principal(1L);
+        setAuthentication(principal);
+        stubNoBlockedUsers(principal.id());
+
+        doThrow(new LeagueArchivedException(77L))
+                .when(invitationService)
+                .resendInvitation(eq(5L), any(PlaygroundPrincipal.class));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          resendInvitation(invitationId: 5) {
+                            __typename
+                            ... on LeagueArchivedError { leagueId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("resendInvitation.__typename")
+                .entity(String.class)
+                .isEqualTo("LeagueArchivedError")
+                .path("resendInvitation.leagueId")
+                .entity(String.class)
+                .isEqualTo("77");
+    }
+
+    @Test
+    void resendInvitation_groupArchived_echoesExceptionGroupId() {
+        var principal = TestConstants.principal(1L);
+        setAuthentication(principal);
+        stubNoBlockedUsers(principal.id());
+
+        doThrow(new GroupArchivedException(88L))
+                .when(invitationService)
+                .resendInvitation(eq(5L), any(PlaygroundPrincipal.class));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          resendInvitation(invitationId: 5) {
+                            __typename
+                            ... on GroupArchivedError { groupId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("resendInvitation.__typename")
+                .entity(String.class)
+                .isEqualTo("GroupArchivedError")
+                .path("resendInvitation.groupId")
+                .entity(String.class)
+                .isEqualTo("88");
     }
 
     @Test

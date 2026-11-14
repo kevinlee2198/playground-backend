@@ -9,11 +9,13 @@ import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.test.TestConstants;
+import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.InsufficientGroupRoleException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.InviteLinkExhaustedException;
 import com.wilton.playground.league.exception.InviteLinkExpiredException;
 import com.wilton.playground.league.exception.InviteLinkNotFoundException;
+import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.RateLimitException;
 import com.wilton.playground.league.shared.controller.dto.InviteLinkGraphQLDto;
 import com.wilton.playground.league.shared.domain.InviteLink;
@@ -339,6 +341,54 @@ class InviteLinkControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("createInviteLink.groupId")
                 .entity(String.class)
                 .isEqualTo("10");
+    }
+
+    /** Create echoes the INPUT owner id, not the id inside the exception. */
+    @Test
+    void createInviteLink_leagueArchived_echoesInputLeagueId() {
+        stubCreateThrowing(new LeagueArchivedException(999L));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          createInviteLink(input: { owner: { leagueId: 10 }, maxUses: 5 }) {
+                            __typename
+                            ... on LeagueArchivedError { message leagueId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("createInviteLink.__typename")
+                .entity(String.class)
+                .isEqualTo("LeagueArchivedError")
+                .path("createInviteLink.leagueId")
+                .entity(String.class)
+                .isEqualTo("10")
+                .path("createInviteLink.message")
+                .entity(String.class)
+                .isEqualTo("League 999 is archived");
+    }
+
+    @Test
+    void createInviteLink_groupArchived_echoesInputGroupId() {
+        stubCreateThrowing(new GroupArchivedException(999L));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          createInviteLink(input: { owner: { groupId: 11 }, maxUses: 5 }) {
+                            __typename
+                            ... on GroupArchivedError { groupId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("createInviteLink.__typename")
+                .entity(String.class)
+                .isEqualTo("GroupArchivedError")
+                .path("createInviteLink.groupId")
+                .entity(String.class)
+                .isEqualTo("11");
     }
 
     @Test

@@ -26,6 +26,7 @@ import com.wilton.playground.league.shared.repository.InviteLinkRepository;
 import com.wilton.playground.league.shared.security.InvitationOwnerReadGate;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.LeagueRateLimiter;
+import com.wilton.playground.league.shared.security.OwnerJoinGate;
 import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.InviteLinkService;
 import com.wilton.playground.league.shared.service.dto.CreateInviteLinkRequest;
@@ -65,6 +66,7 @@ public class InviteLinkServiceImpl implements InviteLinkService {
     private final LeaguePlayerFacade leaguePlayerFacade;
     private final LeaguePermissionContext permissionContext;
     private final InvitationOwnerReadGate ownerReadGate;
+    private final OwnerJoinGate ownerJoinGate;
     private final ApplicationEventPublisher eventPublisher;
     private final PlaygroundUserService playgroundUserService;
     private final SecureRandom secureRandom;
@@ -79,6 +81,7 @@ public class InviteLinkServiceImpl implements InviteLinkService {
             LeaguePlayerFacade leaguePlayerFacade,
             LeaguePermissionContext permissionContext,
             InvitationOwnerReadGate ownerReadGate,
+            OwnerJoinGate ownerJoinGate,
             ApplicationEventPublisher eventPublisher,
             PlaygroundUserService playgroundUserService) {
         this.inviteLinkRepository = inviteLinkRepository;
@@ -89,6 +92,7 @@ public class InviteLinkServiceImpl implements InviteLinkService {
         this.leaguePlayerFacade = leaguePlayerFacade;
         this.permissionContext = permissionContext;
         this.ownerReadGate = ownerReadGate;
+        this.ownerJoinGate = ownerJoinGate;
         this.eventPublisher = eventPublisher;
         this.playgroundUserService = playgroundUserService;
         this.secureRandom = new SecureRandom();
@@ -110,6 +114,8 @@ public class InviteLinkServiceImpl implements InviteLinkService {
                 request.ownerType(),
                 request.ownerId(),
                 PlaygroundResourceAction.CREATE);
+        // Archived owners mint no links; the gate runs before validation and the rate limit (A2a D2, D4).
+        ownerJoinGate.requireNotArchived(request.ownerType(), request.ownerId());
 
         if (request.maxUses() != null && request.maxUses() <= 0) {
             throw new InvalidInputException("maxUses", "MUST_BE_POSITIVE");
