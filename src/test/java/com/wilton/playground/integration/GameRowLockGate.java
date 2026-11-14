@@ -5,6 +5,7 @@ import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.repository.ResourceMetadataRepository;
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -13,16 +14,19 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 import org.awaitility.Awaitility;
+import org.awaitility.core.ConditionTimeoutException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Holds the pessimistic row lock on one row (a {@code game} row by default, or a {@code resource_metadata} row via
- * {@link #forResourceMetadata}), or an owner's slot lock via {@link #forOwnerSlot}, from a background transaction,
- * so a test can queue concurrent writers behind it, wait until they are all blocked on the lock, and then let them
- * run. Makes lock-ordering races deterministic without sleeps.
+ * {@link #forResourceMetadata}), an owner's slot lock via {@link #forOwnerSlot}, or the locks a real service call
+ * takes via {@link #holding}, from a background transaction, so a test can queue concurrent writers behind it, wait
+ * until they are all blocked on the lock (or on a given statement), and then let them run. Makes lock-ordering
+ * races deterministic without sleeps.
  */
 final class GameRowLockGate implements AutoCloseable {
 
@@ -36,6 +40,16 @@ final class GameRowLockGate implements AutoCloseable {
             + " select ? union"
             + " select a.pid from pg_stat_activity a join chain c on c.pid = any(pg_blocking_pids(a.pid)))"
             + " select count(*) - 1 from chain";
+
+    /** The statements the sessions in that chain are waiting on for a lock, the holder excluded. */
+    private static final String LOCK_WAITS_BEHIND_HOLDER_SQL = "with recursive chain(pid) as ("
+            + " select ? union"
+            + " select a.pid from pg_stat_activity a join chain c on c.pid = any(pg_blocking_pids(a.pid)))"
+            + " select a.query from pg_stat_activity a join chain c on c.pid = a.pid"
+            + " where a.pid <> ? and a.wait_event_type = 'Lock'";
+
+    /** How long the holder keeps its transaction open at most; past it, the holder rolls back and fails. */
+    private static final Duration MAX_HOLD = Duration.ofSeconds(30);
 
     private final TransactionTemplate transactionTemplate;
     private final JdbcTemplate jdbcTemplate;
@@ -94,7 +108,20 @@ final class GameRowLockGate implements AutoCloseable {
                 transactionManager, jdbcTemplate, () -> repository.lockOwnerSlot(slotKey), "Slot " + slotKey);
     }
 
-    /** Takes the row lock on a background thread and returns once it is held. */
+    /**
+     * Gate on whatever locks {@code step} takes: typically a real service call, whose transaction joins the
+     * holder's, so every lock the call takes is held until {@link #release}. Its unflushed writes are flushed
+     * at that commit.
+     */
+    static GameRowLockGate holding(
+            PlatformTransactionManager transactionManager, JdbcTemplate jdbcTemplate, String label, Runnable step) {
+        return new GameRowLockGate(transactionManager, jdbcTemplate, step, label);
+    }
+
+    /**
+     * Takes the row lock on a background thread and returns once it is held. Fails fast with the holder's own
+     * exception if the lock step fails.
+     */
     void hold() throws InterruptedException {
         holder = executor.submit(() -> transactionTemplate.executeWithoutResult(status -> {
             lockStep.run();
@@ -102,13 +129,26 @@ final class GameRowLockGate implements AutoCloseable {
             holderPid = jdbcTemplate.queryForObject("select pg_backend_pid()", Integer.class);
             locked.countDown();
             try {
-                released.await();
+                if (!released.await(MAX_HOLD.toMillis(), TimeUnit.MILLISECONDS)) {
+                    throw new IllegalStateException(label + " was held for " + MAX_HOLD + " without release");
+                }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
         }));
-        if (!locked.await(TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)) {
-            throw new IllegalStateException(label + " row lock was not acquired");
+        long deadline = System.nanoTime() + TIMEOUT.toNanos();
+        while (!locked.await(20, TimeUnit.MILLISECONDS)) {
+            if (holder.isDone()) {
+                try {
+                    holder.get();
+                } catch (ExecutionException e) {
+                    throw new IllegalStateException(label + " lock step failed", e.getCause());
+                }
+                throw new IllegalStateException(label + " holder finished without taking the lock");
+            }
+            if (System.nanoTime() - deadline > 0) {
+                throw new IllegalStateException(label + " row lock was not acquired");
+            }
         }
     }
 
@@ -118,6 +158,31 @@ final class GameRowLockGate implements AutoCloseable {
                 .atMost(TIMEOUT)
                 .pollInterval(Duration.ofMillis(20))
                 .until(() -> jdbcTemplate.queryForObject(BLOCKED_BEHIND_HOLDER_SQL, Long.class, holderPid) >= n);
+    }
+
+    /**
+     * Waits until a session (transitively) blocked behind the holder is waiting for a lock on a statement
+     * containing {@code sqlFragment}, ignoring case. Proves where a waiter blocks, not only that it does: fails
+     * with the statements actually waiting when none matches in time.
+     */
+    void awaitWaiterOn(String sqlFragment) {
+        String fragment = sqlFragment.toLowerCase(Locale.ROOT);
+        AtomicReference<List<String>> waiting = new AtomicReference<>(List.of());
+        try {
+            Awaitility.await()
+                    .atMost(TIMEOUT)
+                    .pollInterval(Duration.ofMillis(20))
+                    .until(() -> {
+                        waiting.set(jdbcTemplate.queryForList(
+                                LOCK_WAITS_BEHIND_HOLDER_SQL, String.class, holderPid, holderPid));
+                        return waiting.get().stream()
+                                .anyMatch(
+                                        query -> query.toLowerCase(Locale.ROOT).contains(fragment));
+                    });
+        } catch (ConditionTimeoutException e) {
+            throw new AssertionError(
+                    label + ": no waiter blocked on '" + sqlFragment + "'; lock waits behind it: " + waiting.get(), e);
+        }
     }
 
     /** Commits the holding transaction, letting the queued writers acquire the lock. */

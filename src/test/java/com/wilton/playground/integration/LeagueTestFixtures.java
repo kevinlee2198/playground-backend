@@ -250,6 +250,19 @@ final class LeagueTestFixtures {
                 .get();
     }
 
+    /** Like {@link #createInviteLinkToken(String, String)}, but the link can be redeemed {@code maxUses} times. */
+    String createInviteLinkToken(String ownerField, String ownerId, int maxUses) {
+        return admin.document("""
+                        mutation { createInviteLink(input: { owner: { %s: %s }, maxUses: %d }) {
+                          ... on CreateInviteLinkResponse { token }
+                        } }
+                        """.formatted(ownerField, ownerId, maxUses))
+                .execute()
+                .path("createInviteLink.token")
+                .entity(String.class)
+                .get();
+    }
+
     void addOrgAdmin(String orgId, Long userId) {
         admin.document("""
                         mutation { addOrganizationAdmin(input: {
