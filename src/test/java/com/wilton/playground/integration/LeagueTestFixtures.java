@@ -234,6 +234,22 @@ final class LeagueTestFixtures {
                 .isEqualTo("ReportGameResultResponse");
     }
 
+    /**
+     * Mints an unlimited, non-expiring invite link on the owner ({@code ownerField} is {@code leagueId} or
+     * {@code groupId}) and returns its plaintext token.
+     */
+    String createInviteLinkToken(String ownerField, String ownerId) {
+        return admin.document("""
+                        mutation { createInviteLink(input: { owner: { %s: %s } }) {
+                          ... on CreateInviteLinkResponse { token }
+                        } }
+                        """.formatted(ownerField, ownerId))
+                .execute()
+                .path("createInviteLink.token")
+                .entity(String.class)
+                .get();
+    }
+
     void addOrgAdmin(String orgId, Long userId) {
         admin.document("""
                         mutation { addOrganizationAdmin(input: {

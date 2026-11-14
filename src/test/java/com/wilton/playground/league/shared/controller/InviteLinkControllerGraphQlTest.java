@@ -1,5 +1,6 @@
 package com.wilton.playground.league.shared.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -26,8 +27,10 @@ import com.wilton.playground.league.shared.service.dto.CreateInviteLinkRequest;
 import com.wilton.playground.league.shared.service.dto.CreateInviteLinkResult;
 import com.wilton.playground.league.shared.service.dto.RedeemInviteLinkResult;
 import java.time.Instant;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
@@ -472,5 +475,49 @@ class InviteLinkControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("redeemInviteLink.__typename")
                 .entity(String.class)
                 .isEqualTo("InviteLinkExpiredError");
+    }
+
+    @Test
+    void redeemInviteLink_leagueArchived_mapsToInvitationOwnerArchivedError_withoutId() {
+        assertRedeemArchivedAnswer(
+                new LeagueArchivedException(777L),
+                "LEAGUE",
+                "This league is archived and isn't accepting new members.");
+    }
+
+    @Test
+    void redeemInviteLink_groupArchived_mapsToInvitationOwnerArchivedError_withoutId() {
+        assertRedeemArchivedAnswer(
+                new GroupArchivedException(777L), "GROUP", "This group is archived and isn't accepting new members.");
+    }
+
+    /** The answer is the fixed copy and the owner type only: the exception's owner id (777) never reaches it. */
+    private void assertRedeemArchivedAnswer(RuntimeException exception, String ownerType, String message) {
+        var principal = TestConstants.principal(42L);
+        setAuthentication(principal);
+        stubNoBlockedUsers(principal.id());
+        doThrow(exception).when(inviteLinkService).redeemInviteLink(eq("tok"), any(PlaygroundPrincipal.class));
+
+        Map<String, Object> answer = graphQlTester
+                .document("""
+                        mutation {
+                          redeemInviteLink(input: { token: "tok" }) {
+                            __typename
+                            ... on Error { message }
+                            ... on InvitationOwnerArchivedError { ownerType }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("redeemInviteLink")
+                .entity(new ParameterizedTypeReference<Map<String, Object>>() {})
+                .get();
+
+        assertThat(answer)
+                .containsOnlyKeys("__typename", "message", "ownerType")
+                .containsEntry("__typename", "InvitationOwnerArchivedError")
+                .containsEntry("message", message)
+                .containsEntry("ownerType", ownerType);
+        assertThat(answer.toString()).doesNotContain("777");
     }
 }

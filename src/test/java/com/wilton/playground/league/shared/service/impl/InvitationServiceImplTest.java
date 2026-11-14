@@ -13,6 +13,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -671,6 +672,96 @@ class InvitationServiceImplTest {
                     .isInstanceOf(InvitationRecipientMismatchException.class);
             verify(invitationRepository, never()).save(any());
         }
+
+        @Test
+        void archived_recipient_sent_throwsLeagueArchived_beforeLifecycle() {
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(activeInvitation(5L)));
+            doThrow(new LeagueArchivedException(10L)).when(ownerJoinGate).requireNotArchived(OwnerType.LEAGUE, 10L);
+
+            assertThatThrownBy(() ->
+                            service.acceptInvitation(new AcceptInvitationRequest(5L, null), principal(INVITEE_ID)))
+                    .isInstanceOf(LeagueArchivedException.class);
+            InOrder order = inOrder(permissionContext, ownerJoinGate);
+            order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.ACCEPT));
+            order.verify(ownerJoinGate).requireNotArchived(OwnerType.LEAGUE, 10L);
+            verify(leagueMembershipFacade, never()).createOrReactivate(anyLong(), anyLong(), any(), anyLong());
+            verify(leaguePlayerFacade, never()).createOrReactivate(anyLong(), anyLong(), any());
+            verify(invitationRepository, never()).save(any());
+            verify(eventPublisher, never()).publishEvent(any());
+        }
+
+        /** The archive revoked it: its recipient is told the owner is archived, not that it was revoked. */
+        @Test
+        void archived_recipient_revokedUnexpired_throwsLeagueArchived() {
+            Invitation inv = activeInvitation(5L);
+            inv.setStatus(InvitationStatus.REVOKED);
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
+            doThrow(new LeagueArchivedException(10L)).when(ownerJoinGate).requireNotArchived(OwnerType.LEAGUE, 10L);
+
+            assertThatThrownBy(() ->
+                            service.acceptInvitation(new AcceptInvitationRequest(5L, null), principal(INVITEE_ID)))
+                    .isInstanceOf(LeagueArchivedException.class);
+            verify(invitationRepository, never()).save(any());
+        }
+
+        /** Guard: an expired invitation keeps today's answer and takes no owner lock. */
+        @Test
+        void archived_recipient_expired_throwsExpired_gateNeverCalled() {
+            Invitation inv = activeInvitation(5L);
+            inv.setExpiresAt(Instant.now().minus(1, ChronoUnit.HOURS));
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
+            doThrow(new LeagueArchivedException(10L)).when(ownerJoinGate).requireNotArchived(OwnerType.LEAGUE, 10L);
+
+            assertThatThrownBy(() ->
+                            service.acceptInvitation(new AcceptInvitationRequest(5L, null), principal(INVITEE_ID)))
+                    .isInstanceOf(InvitationExpiredException.class);
+            verifyNoInteractions(ownerJoinGate);
+        }
+
+        /** Guard: only SENT and REVOKED reach the gate, so a declined invitation keeps today's answer. */
+        @Test
+        void archived_recipient_declined_throwsAlreadyRespondedDeclined_gateNeverCalled() {
+            Invitation inv = activeInvitation(5L);
+            inv.setStatus(InvitationStatus.DECLINED);
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
+            doThrow(new LeagueArchivedException(10L)).when(ownerJoinGate).requireNotArchived(OwnerType.LEAGUE, 10L);
+
+            assertThatThrownBy(() ->
+                            service.acceptInvitation(new AcceptInvitationRequest(5L, null), principal(INVITEE_ID)))
+                    .isInstanceOfSatisfying(
+                            InvitationAlreadyRespondedException.class,
+                            e -> assertThat(e.getCurrentStatus()).isEqualTo(InvitationStatus.DECLINED));
+            verifyNoInteractions(ownerJoinGate);
+        }
+
+        /** Guard: anyone but the recipient learns nothing about the owner. */
+        @Test
+        void archived_nonRecipient_throwsMismatch_gateNeverCalled() {
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(activeInvitation(5L)));
+            doThrow(new AccessDeniedException("nope"))
+                    .when(permissionContext)
+                    .assertAllowed(any(), any(), eq(PlaygroundResourceAction.ACCEPT));
+            doThrow(new LeagueArchivedException(10L)).when(ownerJoinGate).requireNotArchived(OwnerType.LEAGUE, 10L);
+
+            assertThatThrownBy(() -> service.acceptInvitation(new AcceptInvitationRequest(5L, null), principal(7L)))
+                    .isInstanceOf(InvitationRecipientMismatchException.class);
+            verifyNoInteractions(ownerJoinGate);
+        }
+
+        /** The owner share lock comes before any membership write and the invitation save (A2a D4). */
+        @Test
+        void accept_success_gateBeforeFacadeBeforeSave() {
+            Invitation inv = activeInvitation(5L);
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
+
+            service.acceptInvitation(new AcceptInvitationRequest(5L, null), principal(INVITEE_ID));
+
+            InOrder order = inOrder(permissionContext, ownerJoinGate, leagueMembershipFacade, invitationRepository);
+            order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.ACCEPT));
+            order.verify(ownerJoinGate).requireNotArchived(OwnerType.LEAGUE, 10L);
+            order.verify(leagueMembershipFacade).createOrReactivate(eq(10L), eq(INVITEE_ID), any(), anyLong());
+            order.verify(invitationRepository).save(inv);
+        }
     }
 
     // =========================================================================
@@ -713,6 +804,21 @@ class InvitationServiceImplTest {
             assertThatThrownBy(() -> service.declineInvitation(5L, principal(SENDER_ID)))
                     .isInstanceOf(InvitationRecipientMismatchException.class);
             verify(invitationRepository, never()).save(any());
+        }
+
+        /** Guard (PO-A2a-8): declining an invitation the archive revoked answers REVOKED, with no owner lock. */
+        @Test
+        void archiveRevokedInvitation_throwsAlreadyRespondedRevoked_gateNeverCalled() {
+            Invitation inv = activeInvitation(5L);
+            inv.setStatus(InvitationStatus.REVOKED);
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
+            doThrow(new LeagueArchivedException(10L)).when(ownerJoinGate).requireNotArchived(OwnerType.LEAGUE, 10L);
+
+            assertThatThrownBy(() -> service.declineInvitation(5L, principal(INVITEE_ID)))
+                    .isInstanceOfSatisfying(
+                            InvitationAlreadyRespondedException.class,
+                            e -> assertThat(e.getCurrentStatus()).isEqualTo(InvitationStatus.REVOKED));
+            verifyNoInteractions(ownerJoinGate);
         }
     }
 

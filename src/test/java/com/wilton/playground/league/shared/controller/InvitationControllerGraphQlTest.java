@@ -1,5 +1,6 @@
 package com.wilton.playground.league.shared.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -30,9 +31,11 @@ import com.wilton.playground.user.service.PlaygroundUserService;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
@@ -386,6 +389,50 @@ class InvitationControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("acceptInvitation.message")
                 .entity(String.class)
                 .isEqualTo("This invitation was sent to a different account.");
+    }
+
+    @Test
+    void acceptInvitation_leagueArchived_mapsToInvitationOwnerArchivedError_withoutId() {
+        assertAcceptArchivedAnswer(
+                new LeagueArchivedException(777L),
+                "LEAGUE",
+                "This league is archived and isn't accepting new members.");
+    }
+
+    @Test
+    void acceptInvitation_groupArchived_mapsToInvitationOwnerArchivedError_withoutId() {
+        assertAcceptArchivedAnswer(
+                new GroupArchivedException(777L), "GROUP", "This group is archived and isn't accepting new members.");
+    }
+
+    /** The answer is the fixed copy and the owner type only: the exception's owner id (777) never reaches it. */
+    private void assertAcceptArchivedAnswer(RuntimeException exception, String ownerType, String message) {
+        var principal = TestConstants.principal(42L);
+        setAuthentication(principal);
+        stubNoBlockedUsers(principal.id());
+        doThrow(exception).when(invitationService).acceptInvitation(any(), any(PlaygroundPrincipal.class));
+
+        Map<String, Object> answer = graphQlTester
+                .document("""
+                        mutation {
+                          acceptInvitation(input: { invitationId: 10 }) {
+                            __typename
+                            ... on Error { message }
+                            ... on InvitationOwnerArchivedError { ownerType }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("acceptInvitation")
+                .entity(new ParameterizedTypeReference<Map<String, Object>>() {})
+                .get();
+
+        assertThat(answer)
+                .containsOnlyKeys("__typename", "message", "ownerType")
+                .containsEntry("__typename", "InvitationOwnerArchivedError")
+                .containsEntry("message", message)
+                .containsEntry("ownerType", ownerType);
+        assertThat(answer.toString()).doesNotContain("777");
     }
 
     @Test

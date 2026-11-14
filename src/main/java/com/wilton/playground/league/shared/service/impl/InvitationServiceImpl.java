@@ -290,6 +290,13 @@ public class InvitationServiceImpl implements InvitationService {
                 principal,
                 invitationResourceForAccept(invitation, tokenMatches, recipientMatches(invitation, principal)),
                 PlaygroundResourceAction.ACCEPT);
+        // An archived owner: its recipient is told so for an invitation that would otherwise work, including one
+        // the archive revoked. Expired and answered invitations keep their answers. The gate share-locks the owner
+        // row before any membership or invitation write (A2a D2, D4).
+        InvitationStatus status = invitation.getStatus();
+        if ((status == InvitationStatus.SENT || status == InvitationStatus.REVOKED) && !isExpired(invitation)) {
+            ownerJoinGate.requireNotArchived(invitation.getOwnerType(), invitation.getOwnerId());
+        }
         requireSentAndUnexpired(invitation);
 
         // Delegate membership + player creation to the owner-specific facade. In PR 4 these are

@@ -36,6 +36,7 @@ import com.wilton.playground.league.shared.controller.dto.error.InvitationAlread
 import com.wilton.playground.league.shared.controller.dto.error.InvitationBatchCapExceededError;
 import com.wilton.playground.league.shared.controller.dto.error.InvitationExpiredError;
 import com.wilton.playground.league.shared.controller.dto.error.InvitationNotFoundError;
+import com.wilton.playground.league.shared.controller.dto.error.InvitationOwnerArchivedError;
 import com.wilton.playground.league.shared.controller.dto.error.InvitationOwnerNotFoundError;
 import com.wilton.playground.league.shared.controller.dto.error.InvitationRecipientMismatchError;
 import com.wilton.playground.league.shared.controller.dto.error.RateLimitError;
@@ -258,6 +259,11 @@ public class InvitationController {
             return new InvitationExpiredError(e.getMessage(), e.getInvitationId());
         } catch (InvitationRecipientMismatchException e) {
             return new InvitationRecipientMismatchError(e.getMessage());
+        } catch (LeagueArchivedException e) {
+            // Fixed copy, no owner id: the recipient may not be able to read the owner (A2a D6).
+            return InvitationOwnerArchivedError.forOwner(OwnerType.LEAGUE);
+        } catch (GroupArchivedException e) {
+            return InvitationOwnerArchivedError.forOwner(OwnerType.GROUP);
         }
     }
 

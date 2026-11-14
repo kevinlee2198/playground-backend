@@ -27,6 +27,7 @@ import com.wilton.playground.league.shared.controller.dto.InviteLinkGraphQLDto;
 import com.wilton.playground.league.shared.controller.dto.RedeemInviteLinkInputGraphQLDto;
 import com.wilton.playground.league.shared.controller.dto.RedeemInviteLinkResponseGraphQLDto;
 import com.wilton.playground.league.shared.controller.dto.RevokeInviteLinkResponseGraphQLDto;
+import com.wilton.playground.league.shared.controller.dto.error.InvitationOwnerArchivedError;
 import com.wilton.playground.league.shared.controller.dto.error.InvitationOwnerNotFoundError;
 import com.wilton.playground.league.shared.controller.dto.error.InviteLinkExhaustedError;
 import com.wilton.playground.league.shared.controller.dto.error.InviteLinkExpiredError;
@@ -156,6 +157,11 @@ public class InviteLinkController {
             return new InviteLinkRevokedError(e.getMessage(), e.getLinkId());
         } catch (InviteLinkExpiredException e) {
             return new InviteLinkExpiredError(e.getMessage(), e.getLinkId());
+        } catch (LeagueArchivedException e) {
+            // Fixed copy, no owner id: a link holder may be anyone (A2a D6).
+            return InvitationOwnerArchivedError.forOwner(OwnerType.LEAGUE);
+        } catch (GroupArchivedException e) {
+            return InvitationOwnerArchivedError.forOwner(OwnerType.GROUP);
         }
     }
 

@@ -2,9 +2,14 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -16,12 +21,17 @@ import org.springframework.jdbc.core.JdbcTemplate;
  */
 class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
 
+    private static final String LEAGUE_ARCHIVED_COPY = "This league is archived and isn't accepting new members.";
+    private static final String GROUP_ARCHIVED_COPY = "This group is archived and isn't accepting new members.";
+    private static final String OWNER_TYPE_SELECTION = "... on InvitationOwnerArchivedError { ownerType }";
+
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
     private HttpGraphQlTester admin;
     private HttpGraphQlTester member;
     private HttpGraphQlTester stranger;
+    private HttpGraphQlTester target;
     private Long targetUserId;
     private Long memberId;
     private LeagueTestFixtures leagues;
@@ -32,7 +42,8 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
         admin = provisionedTester("join-admin");
         member = provisionedTester("join-member");
         stranger = provisionedTester("join-stranger");
-        targetUserId = getCurrentUserId(provisionedTester("join-target"));
+        target = provisionedTester("join-target");
+        targetUserId = getCurrentUserId(target);
         memberId = getCurrentUserId(member);
         leagues = new LeagueTestFixtures(admin);
         groups = new GroupTestFixtures(admin);
@@ -277,8 +288,210 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
     }
 
     // ============================================================================
+    // Accept and redeem (recipient and link-holder side)
+    // ============================================================================
+
+    /** The invitee of an UNLISTED league cannot read it, so the answer names the owner type only. */
+    @Test
+    void acceptInvitation_archivedUnlistedLeague_answerCarriesTypeAndFixedCopyOnly() {
+        String leagueId = leagues.createLeague(leagues.createOrganization("Metro"), "Hoops", "UNLISTED");
+        Long invitationId = sentInvitationId(leagueId);
+        archive("archiveLeague(leagueId: \"%s\")".formatted(leagueId));
+
+        Map<String, Object> answer = answerMap(
+                acceptInvitation(target, "invitationId: \"%d\"".formatted(invitationId), OWNER_TYPE_SELECTION),
+                "acceptInvitation");
+
+        assertThat(answer)
+                .containsOnlyKeys("__typename", "message", "ownerType")
+                .containsEntry("__typename", "InvitationOwnerArchivedError")
+                .containsEntry("message", LEAGUE_ARCHIVED_COPY)
+                .containsEntry("ownerType", "LEAGUE");
+        assertThat((String) answer.get("message")).doesNotContainPattern("\\d");
+        assertThat(memberRows("league_membership", "league_id", leagueId)).isZero();
+        assertThat(invitationStatus(invitationId)).isEqualTo("REVOKED");
+    }
+
+    @Test
+    void accept_byToken_archivedGroup_returnsInvitationOwnerArchivedError() {
+        String groupId = groups.createGroup("Pickup");
+        // sendInvitations refuses email recipients, so the email row is inserted directly.
+        String token = "archived-group-email-token";
+        Long invitationId = jdbcTemplate.queryForObject(
+                "insert into invitation (owner_type, owner_id, email, invited_by_id, role, token, expires_at)"
+                        + " values ('GROUP', ?, 'join-email@example.com', ?, 'MEMBER', ?, ?) returning id",
+                Long.class,
+                Long.parseLong(groupId),
+                getCurrentUserId(admin),
+                token,
+                Instant.now().plus(7, ChronoUnit.DAYS).atOffset(ZoneOffset.UTC));
+        archive("archiveGroup(groupId: \"%s\")".formatted(groupId));
+        HttpGraphQlTester recipient =
+                authenticatedTester("join-email-recipient", "join-email-recipient", "join-email@example.com", true);
+        provisionUser(recipient);
+
+        acceptInvitation(recipient, "token: \"%s\"".formatted(token), OWNER_TYPE_SELECTION)
+                .path("acceptInvitation.__typename")
+                .entity(String.class)
+                .isEqualTo("InvitationOwnerArchivedError")
+                .path("acceptInvitation.ownerType")
+                .entity(String.class)
+                .isEqualTo("GROUP")
+                .path("acceptInvitation.message")
+                .entity(String.class)
+                .isEqualTo(GROUP_ARCHIVED_COPY);
+        assertThat(invitationStatus(invitationId)).isEqualTo("REVOKED");
+        assertThat(jdbcTemplate.queryForObject(
+                        "select count(*) from group_membership where group_id = ? and user_id = ?",
+                        Integer.class,
+                        Long.parseLong(groupId),
+                        getCurrentUserId(recipient)))
+                .isZero();
+    }
+
+    /** Guard against over-disclosure: an expired invitation keeps today's answer on an archived owner. */
+    @Test
+    void accept_expiredInvitation_archivedLeague_returnsInvitationExpiredError() {
+        String leagueId = leagues.createLeague(leagues.createOrganization("Metro"), "Hoops", "UNLISTED");
+        Long invitationId = sentInvitationId(leagueId);
+        jdbcTemplate.update("update invitation set expires_at = now() - interval '1 hour' where id = ?", invitationId);
+        archive("archiveLeague(leagueId: \"%s\")".formatted(leagueId));
+
+        acceptInvitation(target, "invitationId: \"%d\"".formatted(invitationId), "")
+                .path("acceptInvitation.__typename")
+                .entity(String.class)
+                .isEqualTo("InvitationExpiredError");
+    }
+
+    @Test
+    void redeem_archivedLeague_returnsInvitationOwnerArchivedError_noMembershipNoPlayer() {
+        String leagueId = leagues.createLeague(leagues.createOrganization("Metro"), "Hoops", "UNLISTED");
+        String token = leagues.createInviteLinkToken("leagueId", leagueId);
+        archive("archiveLeague(leagueId: \"%s\")".formatted(leagueId));
+
+        Map<String, Object> answer =
+                answerMap(redeemInviteLink(target, token, OWNER_TYPE_SELECTION), "redeemInviteLink");
+
+        assertThat(answer)
+                .containsOnlyKeys("__typename", "message", "ownerType")
+                .containsEntry("__typename", "InvitationOwnerArchivedError")
+                .containsEntry("message", LEAGUE_ARCHIVED_COPY)
+                .containsEntry("ownerType", "LEAGUE");
+        assertThat(memberRows("league_membership", "league_id", leagueId)).isZero();
+        assertThat(memberRows("league_player", "league_id", leagueId)).isZero();
+        assertThat(jdbcTemplate.queryForObject(
+                        "select count(*) from invite_link_redemption where user_id = ?", Integer.class, targetUserId))
+                .isZero();
+    }
+
+    /** Guard against over-disclosure: a link an Admin revoked keeps today's answer on an archived owner. */
+    @Test
+    void redeem_adminRevokedLink_archivedLeague_returnsInviteLinkRevokedError() {
+        String leagueId = leagues.createLeague(leagues.createOrganization("Metro"), "Hoops", "UNLISTED");
+        String token = leagues.createInviteLinkToken("leagueId", leagueId);
+        Long linkId = jdbcTemplate.queryForObject("select id from invite_link where token = ?", Long.class, token);
+        admin.document("mutation { revokeInviteLink(linkId: \"%d\") { __typename } }".formatted(linkId))
+                .execute()
+                .path("revokeInviteLink.__typename")
+                .entity(String.class)
+                .isEqualTo("RevokeInviteLinkResponse");
+        archive("archiveLeague(leagueId: \"%s\")".formatted(leagueId));
+
+        redeemInviteLink(target, token, "")
+                .path("redeemInviteLink.__typename")
+                .entity(String.class)
+                .isEqualTo("InviteLinkRevokedError");
+    }
+
+    /** Guard against over-disclosure: an expired link keeps today's answer on an archived owner. */
+    @Test
+    void redeem_expiredLink_archivedGroup_returnsInviteLinkExpiredError() {
+        String groupId = groups.createGroup("Pickup");
+        String token = leagues.createInviteLinkToken("groupId", groupId);
+        jdbcTemplate.update("update invite_link set expires_at = now() - interval '1 hour' where token = ?", token);
+        archive("archiveGroup(groupId: \"%s\")".formatted(groupId));
+
+        redeemInviteLink(target, token, "")
+                .path("redeemInviteLink.__typename")
+                .entity(String.class)
+                .isEqualTo("InviteLinkExpiredError");
+    }
+
+    /** Guard against over-disclosure: a used-up link keeps today's answer, so the gate stays below exhausted. */
+    @Test
+    void redeem_exhaustedLink_archivedLeague_returnsInviteLinkExhaustedError() {
+        String leagueId = leagues.createLeague(leagues.createOrganization("Metro"), "Hoops", "UNLISTED");
+        String token = leagues.createInviteLinkToken("leagueId", leagueId);
+        jdbcTemplate.update("update invite_link set max_uses = 1, uses_remaining = 0 where token = ?", token);
+        archive("archiveLeague(leagueId: \"%s\")".formatted(leagueId));
+
+        redeemInviteLink(target, token, "")
+                .path("redeemInviteLink.__typename")
+                .entity(String.class)
+                .isEqualTo("InviteLinkExhaustedError");
+    }
+
+    /** PO-A2a-10: someone who redeemed the link and then left is told the group is archived. */
+    @Test
+    void redeem_formerMemberReRedeems_archivedGroup_returnsInvitationOwnerArchivedError() {
+        String groupId = groups.createGroup("Pickup");
+        String token = leagues.createInviteLinkToken("groupId", groupId);
+        redeemInviteLink(target, token, "")
+                .path("redeemInviteLink.__typename")
+                .entity(String.class)
+                .isEqualTo("RedeemInviteLinkResponse");
+        target.document("mutation { leaveGroup(groupId: \"%s\") { __typename } }".formatted(groupId))
+                .execute()
+                .path("leaveGroup.__typename")
+                .entity(String.class)
+                .isEqualTo("LeaveGroupResponse");
+        archive("archiveGroup(groupId: \"%s\")".formatted(groupId));
+
+        redeemInviteLink(target, token, OWNER_TYPE_SELECTION)
+                .path("redeemInviteLink.__typename")
+                .entity(String.class)
+                .isEqualTo("InvitationOwnerArchivedError")
+                .path("redeemInviteLink.ownerType")
+                .entity(String.class)
+                .isEqualTo("GROUP")
+                .path("redeemInviteLink.message")
+                .entity(String.class)
+                .isEqualTo(GROUP_ARCHIVED_COPY);
+    }
+
+    // ============================================================================
     // Helpers
     // ============================================================================
+
+    /**
+     * {@code input} is the body of {@code AcceptInvitationInput}, e.g. {@code token: "..."}. The guards pass no
+     * {@code extraSelection}, so they also run against a schema without {@code InvitationOwnerArchivedError}.
+     */
+    private GraphQlTester.Response acceptInvitation(HttpGraphQlTester caller, String input, String extraSelection) {
+        return caller.document("""
+                        mutation { acceptInvitation(input: { %s }) {
+                          __typename
+                          ... on Error { message }
+                          %s
+                        } }
+                        """.formatted(input, extraSelection)).execute();
+    }
+
+    private GraphQlTester.Response redeemInviteLink(HttpGraphQlTester caller, String token, String extraSelection) {
+        return caller.document("""
+                        mutation { redeemInviteLink(input: { token: "%s" }) {
+                          __typename
+                          ... on Error { message }
+                          %s
+                        } }
+                        """.formatted(token, extraSelection)).execute();
+    }
+
+    private Map<String, Object> answerMap(GraphQlTester.Response response, String mutation) {
+        return response.path(mutation)
+                .entity(new ParameterizedTypeReference<Map<String, Object>>() {})
+                .get();
+    }
 
     private GraphQlTester.Response sendInvitation(
             HttpGraphQlTester caller, String ownerField, String ownerId, String extraSelection) {

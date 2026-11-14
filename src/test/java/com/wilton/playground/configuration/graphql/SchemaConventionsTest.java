@@ -718,7 +718,9 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             Map<String, List<String>> archivedErrorsByUnion = Map.of(
                     "AddLeagueMemberResult", List.of("LeagueArchivedError"),
                     "AddGroupMemberResult", List.of("GroupArchivedError"),
-                    "AddOrganizationAdminResult", List.of("OrganizationArchivedError"));
+                    "AddOrganizationAdminResult", List.of("OrganizationArchivedError"),
+                    "AcceptInvitationResult", List.of("InvitationOwnerArchivedError"),
+                    "RedeemInviteLinkResult", List.of("InvitationOwnerArchivedError"));
 
             archivedErrorsByUnion.forEach((unionName, errorNames) -> {
                 GraphQLUnionType union = (GraphQLUnionType) schema.getType(unionName);
@@ -726,6 +728,16 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                         .as(unionName)
                         .containsAll(errorNames);
             });
+        }
+
+        /** A recipient or link holder may not be able to read the owner, so the answer names only its type. */
+        @Test
+        void invitationOwnerArchivedError_hasNoIdField() {
+            GraphQLObjectType error = graphQlSource.schema().getObjectType("InvitationOwnerArchivedError");
+
+            assertThat(error).isNotNull();
+            assertThat(error.getFieldDefinitions().stream().map(GraphQLFieldDefinition::getName))
+                    .containsExactlyInAnyOrder("message", "ownerType");
         }
 
         @Test

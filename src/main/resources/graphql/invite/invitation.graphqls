@@ -496,6 +496,16 @@ type InviteLinkExpiredError implements Error {
   linkId: ID!
 }
 
+"""
+The League or Group is archived and is not accepting new members. Returned only to the invitation's recipient (for a
+SENT or REVOKED, unexpired invitation) or to a holder of a link that would otherwise still work. Carries no owner id:
+the caller may not be able to read the owner.
+"""
+type InvitationOwnerArchivedError implements Error {
+  message: String!
+  ownerType: OwnerType!
+}
+
 # ============================================================================
 # Result unions (one per mutation)
 # ============================================================================
@@ -535,6 +545,7 @@ union AcceptInvitationResult =
   | InvitationAlreadyRespondedError
   | InvitationExpiredError
   | InvitationRecipientMismatchError
+  | InvitationOwnerArchivedError
 
 union DeclineInvitationResult =
     DeclineInvitationResponse
@@ -568,6 +579,7 @@ union RedeemInviteLinkResult =
   | InviteLinkExhaustedError
   | InviteLinkRevokedError
   | InviteLinkExpiredError
+  | InvitationOwnerArchivedError
 
 # ============================================================================
 # Query / Mutation extensions
@@ -634,7 +646,9 @@ extend type Mutation {
   not the recipient gets `InvitationRecipientMismatchError` whatever the
   invitation's status, so only the recipient learns that it is expired
   (`InvitationExpiredError`) or already answered
-  (`InvitationAlreadyRespondedError`). On success, atomically:
+  (`InvitationAlreadyRespondedError`). When the League or Group is archived,
+  the recipient of a `SENT` or `REVOKED` invitation that is not past
+  `expiresAt` gets `InvitationOwnerArchivedError`. On success, atomically:
   - sets `status = ACCEPTED` + `acceptedBy`
   - creates `LeagueMembership` / `GroupMembership` with the invited role
   - for LEAGUE owners, creates or re-activates the `LeaguePlayer`
@@ -681,6 +695,11 @@ extend type Mutation {
   decrement). On successful first-time redeem, performs the same
   membership + chat-sync + notification side-effects as
   `acceptInvitation`.
+
+  When the League or Group is archived, a link that would otherwise still
+  work (not revoked by an Admin, expired or used up) gets
+  `InvitationOwnerArchivedError`, as does a prior redeemer who is no longer
+  a member.
   """
   redeemInviteLink(input: RedeemInviteLinkInput!): RedeemInviteLinkResult!
 }
