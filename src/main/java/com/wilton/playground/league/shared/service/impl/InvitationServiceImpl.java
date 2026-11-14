@@ -201,7 +201,9 @@ public class InvitationServiceImpl implements InvitationService {
             priorOpt.ifPresent(prior -> {
                 prior.setStatus(InvitationStatus.REVOKED);
                 prior.setLastEventAt(now);
-                invitationRepository.save(prior);
+                // Flushed now: Hibernate flushes inserts before updates, so a deferred revoke would leave this
+                // row SENT when the new row below hits the pending unique index. After the owner gate (D4).
+                invitationRepository.saveAndFlush(prior);
             });
 
             Invitation invitation = new Invitation();

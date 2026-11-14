@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
@@ -265,8 +266,13 @@ class InvitationServiceImplTest {
             service.sendInvitations(request, principal(SENDER_ID));
 
             assertThat(prior.getStatus()).isEqualTo(InvitationStatus.REVOKED);
-            // Both the prior revoke and the new row are saved (total 2 calls).
-            verify(invitationRepository, times(2)).save(any(Invitation.class));
+            // The revoke is flushed before the new row is saved. Hibernate flushes inserts before updates, so a
+            // deferred revoke would leave the prior row SENT when the new row hits the pending unique index.
+            InOrder order = inOrder(invitationRepository);
+            order.verify(invitationRepository).saveAndFlush(prior);
+            order.verify(invitationRepository)
+                    .save(argThat((Invitation saved) -> saved != prior && saved.getStatus() == InvitationStatus.SENT));
+            verify(invitationRepository, times(1)).save(any(Invitation.class));
         }
 
         @Test

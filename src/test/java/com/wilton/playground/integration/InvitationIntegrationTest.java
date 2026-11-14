@@ -191,6 +191,42 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
         assertThat(countInvitations()).isEqualTo(before);
     }
 
+    /** The prior SENT row is revoked before the new one is inserted, so the pending unique index never sees two. */
+    @Test
+    void sendInvitations_toUserWithPendingInvitation_replacesIt() {
+        HttpGraphQlTester admin = authenticatedTester(adminUserId);
+        HttpGraphQlTester invitee = authenticatedTester("re-invite-invitee");
+        provisionUser(invitee);
+        Long inviteeId = getCurrentUserId(invitee);
+        String send = """
+                mutation {
+                  sendInvitations(input: { owner: { leagueId: %d }, recipients: [{ userId: %d }] }) {
+                    __typename
+                    ... on SendInvitationsResponse { invitations { id } }
+                  }
+                }
+                """.formatted(leagueId, inviteeId);
+        Long prior = admin.document(send)
+                .execute()
+                .path("sendInvitations.invitations[0].id")
+                .entity(Long.class)
+                .get();
+
+        Long replacement = admin.document(send)
+                .execute()
+                .path("sendInvitations.__typename")
+                .entity(String.class)
+                .isEqualTo("SendInvitationsResponse")
+                .path("sendInvitations.invitations[0].id")
+                .entity(Long.class)
+                .get();
+
+        assertThat(replacement).isNotEqualTo(prior);
+        assertThat(invitationStatus(prior)).isEqualTo("REVOKED");
+        assertThat(invitationStatus(replacement)).isEqualTo("SENT");
+        assertThat(sentInvitationCount(inviteeId)).isOne();
+    }
+
     // =========================================================================
     // Scenario 4: token mismatch / unknown token → InvitationNotFoundError
     // =========================================================================
@@ -1271,6 +1307,33 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
                     var rs = stmt.executeQuery()) {
                 rs.next();
                 return rs.getLong(1);
+            }
+        });
+    }
+
+    private String invitationStatus(Long invitationId) {
+        return runInSession(conn -> {
+            try (var stmt = conn.prepareStatement("SELECT status FROM invitation WHERE id = ?")) {
+                stmt.setLong(1, invitationId);
+                try (var rs = stmt.executeQuery()) {
+                    rs.next();
+                    return rs.getString(1);
+                }
+            }
+        });
+    }
+
+    /** SENT invitations for {@code inviteeId} on the league under test. */
+    private long sentInvitationCount(Long inviteeId) {
+        return runInSession(conn -> {
+            try (var stmt = conn.prepareStatement("SELECT count(*) FROM invitation WHERE owner_type = 'LEAGUE'"
+                    + " AND owner_id = ? AND invitee_user_id = ? AND status = 'SENT'")) {
+                stmt.setLong(1, leagueId);
+                stmt.setLong(2, inviteeId);
+                try (var rs = stmt.executeQuery()) {
+                    rs.next();
+                    return rs.getLong(1);
+                }
             }
         });
     }
