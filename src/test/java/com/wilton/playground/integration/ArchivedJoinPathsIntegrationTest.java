@@ -12,9 +12,11 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,9 +27,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 /**
- * The direct-add paths on an archived League, Group or Organization, through the real controllers, services
- * and Cerbos: a caller who may add gets that aggregate's archived error and nothing is written; everyone else
- * gets the answer an active owner gives them.
+ * Every way into an archived League, Group or Organization, through the real controllers, services and Cerbos:
+ * the direct-add paths, sending and resending invitations, minting links, accepting an invitation and redeeming a
+ * link, the {@code resolveInvite} preview and {@code Invitation.ownerArchived}. A caller who may add, or whose
+ * invitation or link would otherwise work (including a former member re-using a link they redeemed), gets the
+ * archived answer and nothing is written; everyone else gets the answer an active owner gives them.
  */
 class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
 
@@ -215,6 +219,41 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo("League " + leagueId + " is archived");
         assertThat(invitationRows("LEAGUE", leagueId)).isZero();
+    }
+
+    /** Guard: a non-admin member gets the role error for sendInvitations, archived or not. */
+    @Test
+    void sendInvitations_member_sameTypenameForArchivedAndActiveGroup() {
+        String archivedGroupId = groups.createGroup("Old");
+        String activeGroupId = groups.createGroup("Pickup");
+        groups.addGroupMember(archivedGroupId, memberId);
+        groups.addGroupMember(activeGroupId, memberId);
+        archive("archiveGroup(groupId: \"%s\")".formatted(archivedGroupId));
+
+        String archivedTypename = typenameOf(sendInvitation(member, "groupId", archivedGroupId, ""), "sendInvitations");
+        String activeTypename = typenameOf(sendInvitation(member, "groupId", activeGroupId, ""), "sendInvitations");
+
+        assertThat(activeTypename).isEqualTo("InsufficientGroupRoleError");
+        assertThat(archivedTypename).isEqualTo(activeTypename);
+    }
+
+    /** Guard: a non-admin member gets the same resendInvitation answer for an archived and an active group. */
+    @Test
+    void resendInvitation_member_sameTypenameForArchivedAndActiveGroup() {
+        String archivedGroupId = groups.createGroup("Old");
+        String activeGroupId = groups.createGroup("Pickup");
+        groups.addGroupMember(archivedGroupId, memberId);
+        groups.addGroupMember(activeGroupId, memberId);
+        Long archivedInvitationId = sentGroupInvitationId(archivedGroupId);
+        Long activeInvitationId = sentGroupInvitationId(activeGroupId);
+        archive("archiveGroup(groupId: \"%s\")".formatted(archivedGroupId));
+
+        String archivedTypename = typenameOf(resendInvitation(member, archivedInvitationId), "resendInvitation");
+        String activeTypename = typenameOf(resendInvitation(member, activeInvitationId), "resendInvitation");
+
+        // A non-admin member cannot read the group's invitations, so it is not-found on both.
+        assertThat(activeTypename).isEqualTo("InvitationNotFoundError");
+        assertThat(archivedTypename).isEqualTo(activeTypename);
     }
 
     /** Guard: a stranger learns nothing from the archive. */
@@ -463,6 +502,7 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo("LeaveGroupResponse");
         archive("archiveGroup(groupId: \"%s\")".formatted(groupId));
+        int redemptionsBefore = redemptionRows();
 
         redeemInviteLink(target, token, OWNER_TYPE_SELECTION)
                 .path("redeemInviteLink.__typename")
@@ -474,6 +514,49 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
                 .path("redeemInviteLink.message")
                 .entity(String.class)
                 .isEqualTo(GROUP_ARCHIVED_COPY);
+        assertThat(redemptionRows()).isEqualTo(redemptionsBefore);
+        assertThat(jdbcTemplate.queryForObject(
+                        "select count(*) from group_membership"
+                                + " where group_id = ? and user_id = ? and departed_at is not null",
+                        Integer.class,
+                        Long.parseLong(groupId),
+                        targetUserId))
+                .isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject(
+                        "select count(*) from group_membership"
+                                + " where group_id = ? and user_id = ? and departed_at is null",
+                        Integer.class,
+                        Long.parseLong(groupId),
+                        targetUserId))
+                .isZero();
+    }
+
+    /** A current member re-visiting the link after the archive revoked it still gets alreadyMember. */
+    @Test
+    void redeem_currentGroupMemberReVisits_archivedGroup_returnsAlreadyMember() {
+        String groupId = groups.createGroup("Pickup");
+        String token = leagues.createInviteLinkToken("groupId", groupId);
+        redeemInviteLink(target, token, "")
+                .path("redeemInviteLink.__typename")
+                .entity(String.class)
+                .isEqualTo("RedeemInviteLinkResponse");
+        archive("archiveGroup(groupId: \"%s\")".formatted(groupId));
+        int redemptionsBefore = redemptionRows();
+
+        target.document("""
+                        mutation { redeemInviteLink(input: { token: "%s" }) {
+                          __typename
+                          ... on RedeemInviteLinkResponse { alreadyMember }
+                        } }
+                        """.formatted(token))
+                .execute()
+                .path("redeemInviteLink.__typename")
+                .entity(String.class)
+                .isEqualTo("RedeemInviteLinkResponse")
+                .path("redeemInviteLink.alreadyMember")
+                .entity(Boolean.class)
+                .isEqualTo(true);
+        assertThat(redemptionRows()).isEqualTo(redemptionsBefore);
     }
 
     // ============================================================================
@@ -563,6 +646,39 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
                 .containsEntry("status", "DECLINED")
                 .containsEntry("ownerArchived", false);
         assertThat(invitations.get(expiredId)).containsEntry("ownerArchived", false);
+    }
+
+    /**
+     * An Admin-revoked invitation reads true on an archived owner, the accepted one-bit overlap with the archive's
+     * own revoke (the recipient is told the owner is archived either way); an ACCEPTED one reads false.
+     */
+    @Test
+    void ownerArchived_adminRevokedIsTrue_acceptedIsFalse() {
+        String orgId = leagues.createOrganization("Metro");
+        String revokedLeagueId = leagues.createLeague(orgId, "Revoked", "UNLISTED");
+        String acceptedLeagueId = leagues.createLeague(orgId, "Accepted", "UNLISTED");
+        Long revokedId = sentInvitationId(revokedLeagueId);
+        Long acceptedId = sentInvitationId(acceptedLeagueId);
+        admin.document("mutation { revokeInvitation(invitationId: \"%d\") { __typename } }".formatted(revokedId))
+                .execute()
+                .path("revokeInvitation.__typename")
+                .entity(String.class)
+                .isEqualTo("RevokeInvitationResponse");
+        acceptInvitation(target, "invitationId: \"%d\"".formatted(acceptedId), "")
+                .path("acceptInvitation.__typename")
+                .entity(String.class)
+                .isEqualTo("AcceptInvitationResponse");
+        archive("archiveLeague(leagueId: \"%s\")".formatted(revokedLeagueId));
+        archive("archiveLeague(leagueId: \"%s\")".formatted(acceptedLeagueId));
+
+        Map<Long, Map<String, Object>> invitations = receivedInvitations(target);
+
+        assertThat(invitations.get(revokedId))
+                .containsEntry("status", "REVOKED")
+                .containsEntry("ownerArchived", true);
+        assertThat(invitations.get(acceptedId))
+                .containsEntry("status", "ACCEPTED")
+                .containsEntry("ownerArchived", false);
     }
 
     @Test
@@ -706,6 +822,17 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
                         """.formatted(invitationId)).execute();
     }
 
+    private Long sentGroupInvitationId(String groupId) {
+        return sendInvitation(admin, "groupId", groupId, "... on SendInvitationsResponse { invitations { id } }")
+                .path("sendInvitations.invitations[0].id")
+                .entity(Long.class)
+                .get();
+    }
+
+    private String typenameOf(GraphQlTester.Response response, String mutation) {
+        return response.path(mutation + ".__typename").entity(String.class).get();
+    }
+
     /** Sends one invitation to the target user while the league is active. */
     private Long sentInvitationId(String leagueId) {
         return sendInvitation(admin, "leagueId", leagueId, "... on SendInvitationsResponse { invitations { id } }")
@@ -718,6 +845,11 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
         return jdbcTemplate.queryForObject("select status from invitation where id = ?", String.class, invitationId);
     }
 
+    private int redemptionRows() {
+        return jdbcTemplate.queryForObject(
+                "select count(*) from invite_link_redemption where user_id = ?", Integer.class, targetUserId);
+    }
+
     private int invitationRows(String ownerType, String ownerId) {
         return jdbcTemplate.queryForObject(
                 "select count(*) from invitation where owner_type = ? and owner_id = ?",
@@ -726,9 +858,18 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
                 Long.parseLong(ownerId));
     }
 
-    /** The answer with the owner id masked, so two owners' answers can be compared for equality. */
-    private String withoutId(Object answer, String ownerId) {
-        return answer.toString().replaceAll("\\b" + ownerId + "\\b", "<id>");
+    /**
+     * The answer's fields with the owner id masked in {@code message} only, so two owners' answers can be compared
+     * for equality. The id must appear in the message exactly once as a whole number; any other field is kept as is.
+     */
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> withoutId(Object answer, String ownerId) {
+        Map<String, Object> fields = new LinkedHashMap<>((Map<String, Object>) answer);
+        String message = (String) fields.get("message");
+        String masked = message.replaceAll("(?<!\\d)" + Pattern.quote(ownerId) + "(?!\\d)", "<id>");
+        assertThat(masked).as("owner id %s in message '%s'", ownerId, message).containsOnlyOnce("<id>");
+        fields.put("message", masked);
+        return fields;
     }
 
     private GraphQlTester.Response addLeagueMember(HttpGraphQlTester caller, String leagueId) {

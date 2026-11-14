@@ -403,8 +403,10 @@ class GroupServiceImplTest {
 
             assertThat(result.getStatus()).isEqualTo(GroupStatus.ARCHIVED);
             ArgumentCaptor<Instant> now = ArgumentCaptor.forClass(Instant.class);
-            InOrder order = inOrder(groupRepository, invitationRepository, inviteLinkRepository);
+            InOrder order = inOrder(
+                    groupRepository, gameSeriesRepository, invitationRepository, inviteLinkRepository, eventPublisher);
             order.verify(groupRepository).saveAndFlush(group);
+            order.verify(gameSeriesRepository).saveAll(any());
             order.verify(invitationRepository)
                     .revokePendingForOwner(
                             eq(OwnerType.GROUP),
@@ -415,6 +417,7 @@ class GroupServiceImplTest {
                             eq(CREATOR_ID));
             order.verify(inviteLinkRepository)
                     .revokeActiveForOwner(eq(OwnerType.GROUP), eq(GROUP_ID), now.capture(), eq(CREATOR_ID));
+            order.verify(eventPublisher).publishEvent(any(GroupArchivedEvent.class));
             assertThat(now.getAllValues()).hasSize(2);
             assertThat(now.getAllValues().get(1)).isEqualTo(now.getAllValues().get(0));
             assertThat(now.getValue()).isAfterOrEqualTo(before);

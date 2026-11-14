@@ -36,6 +36,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
@@ -809,7 +810,7 @@ class InvitationControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void resolveInvite_unknownToken_returnsNull() {
-        when(invitationService.resolveInvite("x")).thenReturn(java.util.Optional.empty());
+        when(invitationService.resolveInvite("x")).thenReturn(Optional.empty());
 
         graphQlTester.document("""
                         query {
@@ -835,7 +836,7 @@ class InvitationControllerGraphQlTest extends AbstractGraphQlTest {
                 null,
                 null,
                 true);
-        when(invitationService.resolveInvite("lnk")).thenReturn(java.util.Optional.of(preview));
+        when(invitationService.resolveInvite("lnk")).thenReturn(Optional.of(preview));
         // ConversionService is a mock here; route it through the real converter under test.
         when(conversionService.convert(any(InvitePreview.class), eq(InvitePreviewGraphQLDto.class)))
                 .thenReturn(new InvitePreviewToInvitePreviewGraphQLDto().convert(preview));

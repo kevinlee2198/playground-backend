@@ -194,7 +194,7 @@ class ArchiveUpdateRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     /**
-     * The losing archive fails before its cascade and revokes, and rolls back: the group's series stays ACTIVE
+     * The losing archive fails inside the call and everything rolls back: the group's series stays ACTIVE
      * and its pending invitation and active link are untouched.
      */
     @Test

@@ -511,7 +511,8 @@ type InviteLinkExpiredError implements Error {
 
 """
 The League or Group is archived and is not accepting new members. Returned only to the invitation's recipient (for a
-SENT or REVOKED, unexpired invitation) or to a holder of a link that would otherwise still work. Carries no owner id:
+SENT or REVOKED, unexpired invitation), to a holder of a link that would otherwise still work (not revoked by an Admin,
+expired or used up), or to a former member re-using an unexpired link they already redeemed. Carries no owner id:
 the caller may not be able to read the owner.
 """
 type InvitationOwnerArchivedError implements Error {
@@ -606,7 +607,7 @@ extend type Query {
   the preview (they must sign in to call `acceptInvitation` /
   `redeemInviteLink`). Returns null when the token is unknown, revoked by an Admin,
   expired or used up. When the owning League or Group is archived, an invite link
-  that would otherwise still work resolves with ownerArchived = true and status REVOKED.
+  or invitation that would otherwise still work resolves with ownerArchived = true and status REVOKED.
   """
   resolveInvite(token: String!): InvitePreview
 }
@@ -712,8 +713,9 @@ extend type Mutation {
 
   When the League or Group is archived, a link that would otherwise still
   work (not revoked by an Admin, expired or used up) gets
-  `InvitationOwnerArchivedError`, as does a prior redeemer who is no longer
-  a member.
+  `InvitationOwnerArchivedError`, as does a prior redeemer of an unexpired
+  link who is no longer a member; a current member still gets
+  `alreadyMember = true`.
   """
   redeemInviteLink(input: RedeemInviteLinkInput!): RedeemInviteLinkResult!
 }

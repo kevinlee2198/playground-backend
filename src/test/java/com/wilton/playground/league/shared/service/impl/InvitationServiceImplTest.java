@@ -976,6 +976,43 @@ class InvitationServiceImplTest {
             link.setOwnerType(OwnerType.GROUP);
             link.setUsesRemaining(0);
             stubLink(link);
+            Group group = new Group();
+            group.setName("Old Group");
+            group.setStatus(GroupStatus.ARCHIVED);
+            when(groupRepository.findById(10L)).thenReturn(Optional.of(group));
+
+            assertThat(service.resolveInvite("lnk")).isEmpty();
+        }
+
+        /** A used-up link on an archived owner is empty, not a flagged preview. */
+        @Test
+        void exhaustedArchiveRevokedLink_archivedLeague_isEmpty() {
+            InviteLink link = link();
+            link.setRevokedAt(Instant.now());
+            link.setUsesRemaining(0);
+            stubLink(link);
+            archivedLeague();
+
+            assertThat(service.resolveInvite("lnk")).isEmpty();
+        }
+
+        @Test
+        void expiredSentInvitationToken_archivedLeague_isEmpty() {
+            Invitation inv = activeInvitation(5L);
+            inv.setExpiresAt(Instant.now().minus(1, ChronoUnit.DAYS));
+            when(invitationRepository.findByTokenAndStatus("tok", InvitationStatus.SENT))
+                    .thenReturn(Optional.of(inv));
+            archivedLeague();
+
+            assertThat(service.resolveInvite("tok")).isEmpty();
+        }
+
+        @Test
+        void expiredNonRevokedLink_archivedLeague_isEmpty() {
+            InviteLink link = link();
+            link.setExpiresAt(Instant.now().minus(1, ChronoUnit.DAYS));
+            stubLink(link);
+            archivedLeague();
 
             assertThat(service.resolveInvite("lnk")).isEmpty();
         }

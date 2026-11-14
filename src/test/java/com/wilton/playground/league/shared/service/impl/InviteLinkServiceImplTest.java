@@ -18,6 +18,7 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.league.casual.domain.GroupMembership;
 import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
 import com.wilton.playground.league.competition.domain.LeagueMembership;
 import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
@@ -606,6 +607,42 @@ class InviteLinkServiceImplTest {
             verify(inviteLinkRepository, never()).decrementUsesRemaining(anyLong());
             verify(inviteLinkRedemptionRepository, never()).save(any(InviteLinkRedemption.class));
             verifyNoInteractions(eventPublisher);
+        }
+
+        /** GROUP branch of the member check: a current member re-visiting an archive-revoked link keeps its answer. */
+        @Test
+        void priorRedeemer_currentGroupMember_archiveRevokedLink_returnsAlreadyMember_gateNeverCalled() {
+            InviteLink link = archiveRevokedGroupLink();
+            when(inviteLinkRepository.findByToken("tok")).thenReturn(Optional.of(link));
+            when(inviteLinkRedemptionRepository.existsByInviteLinkIdAndUserId(5L, REDEEMER_ID))
+                    .thenReturn(true);
+            when(groupMembershipRepository.findByGroupIdAndUserIdAndDepartedAtIsNull(11L, REDEEMER_ID))
+                    .thenReturn(Optional.of(new GroupMembership()));
+            doThrow(new GroupArchivedException(11L)).when(ownerJoinGate).requireNotArchived(OwnerType.GROUP, 11L);
+
+            RedeemInviteLinkResult result = service.redeemInviteLink("tok", principal(REDEEMER_ID));
+
+            assertThat(result.alreadyMember()).isTrue();
+            verifyNoInteractions(ownerJoinGate);
+            verify(inviteLinkRepository, never()).decrementUsesRemaining(anyLong());
+            verify(inviteLinkRedemptionRepository, never()).save(any(InviteLinkRedemption.class));
+        }
+
+        /** GROUP branch of the member check: a former member re-using an archive-revoked link gets the archived answer. */
+        @Test
+        void priorRedeemer_formerGroupMember_archiveRevokedLink_throwsGroupArchived() {
+            InviteLink link = archiveRevokedGroupLink();
+            when(inviteLinkRepository.findByToken("tok")).thenReturn(Optional.of(link));
+            when(inviteLinkRedemptionRepository.existsByInviteLinkIdAndUserId(5L, REDEEMER_ID))
+                    .thenReturn(true);
+            when(groupMembershipRepository.findByGroupIdAndUserIdAndDepartedAtIsNull(11L, REDEEMER_ID))
+                    .thenReturn(Optional.empty());
+            doThrow(new GroupArchivedException(11L)).when(ownerJoinGate).requireNotArchived(OwnerType.GROUP, 11L);
+
+            assertThatThrownBy(() -> service.redeemInviteLink("tok", principal(REDEEMER_ID)))
+                    .isInstanceOf(GroupArchivedException.class);
+            verify(inviteLinkRepository, never()).decrementUsesRemaining(anyLong());
+            verify(inviteLinkRedemptionRepository, never()).save(any(InviteLinkRedemption.class));
         }
 
         /** A capped GROUP link (11) that an archive revoked: {@code revokedAt} set, {@code revokedById} null. */

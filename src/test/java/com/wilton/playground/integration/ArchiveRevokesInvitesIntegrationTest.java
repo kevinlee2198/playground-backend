@@ -64,6 +64,23 @@ class ArchiveRevokesInvitesIntegrationTest extends AbstractIntegrationTest {
         jdbcTemplate.update("update invite_link set expires_at = now() - interval '1 hour' where id = ?", expired);
         jdbcTemplate.update("update invite_link set uses_remaining = 0 where id = ?", exhausted);
 
+        // GROUP-owned rows whose owner_id equals the archived league's id: only the ownerType predicate spares them.
+        Long sameIdInvitation = jdbcTemplate.queryForObject(
+                """
+                        insert into invitation (owner_type, owner_id, invitee_user_id, invited_by_id, role, token,
+                                                expires_at)
+                        values ('GROUP', ?, ?, ?, 'MEMBER', 'same-id-group-invitation', ?) returning id
+                        """,
+                Long.class,
+                Long.parseLong(leagueId),
+                sentUserId,
+                adminId,
+                Timestamp.from(Instant.now().plus(7, ChronoUnit.DAYS)));
+        Long sameIdLink = jdbcTemplate.queryForObject("""
+                        insert into invite_link (owner_type, owner_id, created_by_id, token)
+                        values ('GROUP', ?, ?, 'same-id-group-link') returning id
+                        """, Long.class, Long.parseLong(leagueId), adminId);
+
         Map<String, Object> sentBefore = row("invitation", sent);
         Map<String, Object> overdueBefore = row("invitation", overdue);
         Map<String, Object> acceptedBefore = row("invitation", accepted);
@@ -93,6 +110,8 @@ class ArchiveRevokesInvitesIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(row("invitation", otherSent)).containsEntry("status", "SENT");
         assertThat(row("invite_link", otherLink)).containsEntry("revoked_at", null);
+        assertThat(row("invitation", sameIdInvitation)).containsEntry("status", "SENT");
+        assertThat(row("invite_link", sameIdLink)).containsEntry("revoked_at", null);
     }
 
     @Test

@@ -416,7 +416,7 @@ public class InvitationServiceImpl implements InvitationService {
 
         // Fall back to invite-link token lookup.
         return inviteLinkRepository.findByToken(token).flatMap(link -> {
-            // revokedAt set with no revokedById marks a link the archive revoked; an Admin's revoke stays null.
+            // revokedAt set with no revokedById marks a link the archive revoked; an Admin's revoke sets revokedById.
             boolean revokedByArchive = link.getRevokedAt() != null && link.getRevokedById() == null;
             if (link.getRevokedAt() != null && !revokedByArchive) {
                 return Optional.empty();
