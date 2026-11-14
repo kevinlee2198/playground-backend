@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.OwnerJoinGate;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
@@ -17,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -617,7 +619,8 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
         Long invitationId = sentInvitationId(leagueId);
         archive("archiveLeague(leagueId: \"%s\")".formatted(leagueId));
 
-        Map<String, Object> invitation = receivedInvitations(target).get(invitationId);
+        Map<String, Object> invitation =
+                receivedInvitations(target, invitationId).get(invitationId);
 
         assertThat(invitation).containsEntry("status", "REVOKED").containsEntry("ownerArchived", true);
         assertThat(invitation.get("owner")).isNull();
@@ -640,7 +643,7 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
         archive("archiveLeague(leagueId: \"%s\")".formatted(declinedLeagueId));
         archive("archiveLeague(leagueId: \"%s\")".formatted(expiredLeagueId));
 
-        Map<Long, Map<String, Object>> invitations = receivedInvitations(target);
+        Map<Long, Map<String, Object>> invitations = receivedInvitations(target, declinedId, expiredId);
 
         assertThat(invitations.get(declinedId))
                 .containsEntry("status", "DECLINED")
@@ -671,7 +674,7 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
         archive("archiveLeague(leagueId: \"%s\")".formatted(revokedLeagueId));
         archive("archiveLeague(leagueId: \"%s\")".formatted(acceptedLeagueId));
 
-        Map<Long, Map<String, Object>> invitations = receivedInvitations(target);
+        Map<Long, Map<String, Object>> invitations = receivedInvitations(target, revokedId, acceptedId);
 
         assertThat(invitations.get(revokedId))
                 .containsEntry("status", "REVOKED")
@@ -713,7 +716,8 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
         archive("archiveGroup(groupId: \"%s\")".formatted(groupId));
         clearInvocations(ownerJoinGate);
 
-        Map<Long, Map<String, Object>> invitations = receivedInvitations(target);
+        Map<Long, Map<String, Object>> invitations =
+                receivedInvitations(target, leagueOneInvitation, leagueTwoInvitation, groupInvitation);
 
         assertThat(invitations.get(leagueOneInvitation)).containsEntry("ownerArchived", true);
         assertThat(invitations.get(leagueTwoInvitation)).containsEntry("ownerArchived", false);
@@ -728,8 +732,26 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
     // Helpers
     // ============================================================================
 
-    /** The target's received-invitation notifications, with the invitation's archive fields, keyed by invitation id. */
-    private Map<Long, Map<String, Object>> receivedInvitations(HttpGraphQlTester invitee) {
+    /**
+     * The target's received-invitation notifications, with the invitation's archive fields, keyed by invitation id.
+     * The notifications are written by an async after-commit listener, so this polls (5 s, as
+     * {@code awaitNotificationCount} does) until every expected invitation id is present.
+     */
+    private Map<Long, Map<String, Object>> receivedInvitations(HttpGraphQlTester invitee, Long... expectedIds) {
+        Map<Long, Map<String, Object>> byId = new HashMap<>();
+        Awaitility.await()
+                .atMost(Duration.ofSeconds(5))
+                .pollInterval(Duration.ofMillis(200))
+                .alias("invitation notifications for " + List.of(expectedIds))
+                .untilAsserted(() -> {
+                    byId.clear();
+                    byId.putAll(readReceivedInvitations(invitee));
+                    assertThat(byId.keySet()).containsAll(List.of(expectedIds));
+                });
+        return byId;
+    }
+
+    private Map<Long, Map<String, Object>> readReceivedInvitations(HttpGraphQlTester invitee) {
         List<Map<String, Object>> rows = invitee.document("""
                         query { notifications(first: 50) { edges { node {
                           ... on InvitationReceivedNotification { invitation { id status ownerArchived owner { id } } }

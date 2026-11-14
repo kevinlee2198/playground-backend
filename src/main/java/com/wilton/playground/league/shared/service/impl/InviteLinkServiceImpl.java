@@ -210,7 +210,7 @@ public class InviteLinkServiceImpl implements InviteLinkService {
         Map<String, PermissionAttribute> tokenValidAttr = Map.of("tokenValid", PermissionAttribute.boolValue(true));
         permissionContext.assertAllowed(principal, linkResource(link, tokenValidAttr), PlaygroundResourceAction.REDEEM);
 
-        // The owner share lock comes before the decrement's lock on the link row, the order archive takes them in
+        // The owner share lock comes before the decrement's lock on the link row, the order archive takes them in.
         // An archive-revoked link on an owner the gate passes is still revoked.
         ownerJoinGate.requireNotArchived(link.getOwnerType(), link.getOwnerId());
         if (link.getRevokedAt() != null) {

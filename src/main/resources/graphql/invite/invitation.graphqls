@@ -189,7 +189,9 @@ to consume. Atomic `usesRemaining` decrement guards against concurrent
 redeems exceeding the cap.
 
 Existing-member redeem is a no-op (returns success). Re-visiting the same
-link as a user who has already redeemed is a no-op.
+link as a user who has already redeemed and is still a member is a no-op;
+if the League or Group is archived, a former member gets
+`InvitationOwnerArchivedError` instead.
 """
 type InviteLink implements Node {
   id: ID!
@@ -514,7 +516,7 @@ The League or Group is archived and is not accepting new members. Returned
 only to the invitation's recipient (for a SENT or REVOKED, unexpired
 invitation), to a holder of a link that would otherwise still work (not
 revoked by an Admin, expired or used up), or to a former member re-using an
-unexpired link they already redeemed. Carries no owner id: the caller may not
+unexpired link they already redeemed (not revoked by an Admin). Carries no owner id: the caller may not
 be able to read the owner.
 """
 type InvitationOwnerArchivedError implements Error {
@@ -717,8 +719,9 @@ extend type Mutation {
   When the League or Group is archived, a link that would otherwise still
   work (not revoked by an Admin, expired or used up) gets
   `InvitationOwnerArchivedError`, as does a prior redeemer of an unexpired
-  link who is no longer a member; a current member still gets
-  `alreadyMember = true`.
+  link who is no longer a member; a prior redeemer of this link who is
+  still a member gets `alreadyMember = true`. A current member who joined
+  another way gets `InvitationOwnerArchivedError`.
   """
   redeemInviteLink(input: RedeemInviteLinkInput!): RedeemInviteLinkResult!
 }

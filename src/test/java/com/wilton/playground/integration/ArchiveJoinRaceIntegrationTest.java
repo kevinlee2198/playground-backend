@@ -3,16 +3,22 @@ package com.wilton.playground.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.competition.domain.LeagueRole;
+import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.service.LeagueMembershipService;
 import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.OrganizationService;
+import com.wilton.playground.league.competition.service.dto.AddOrganizationAdminRequest;
+import com.wilton.playground.league.competition.service.dto.CreateLeagueRequest;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.service.InvitationService;
 import com.wilton.playground.league.shared.service.InviteLinkService;
 import com.wilton.playground.league.shared.service.dto.AcceptInvitationRequest;
 import com.wilton.playground.league.shared.service.dto.CreateInviteLinkRequest;
+import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import com.wilton.playground.league.shared.service.dto.InvitationRecipient;
 import com.wilton.playground.league.shared.service.dto.SendInvitationsRequest;
 import java.time.OffsetDateTime;
@@ -50,6 +56,7 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
     private static final String LEAGUE_SHARE_LOCK = "from league where id = $1 for share";
     private static final String GROUP_SHARE_LOCK = "from casual_group where id = $1 for share";
     private static final String ORGANIZATION_SHARE_LOCK = "from organization where id = $1 for share";
+    private static final String ORGANIZATION_UPDATE = "update organization set";
     private static final String LEAGUE_UPDATE = "update league set";
     private static final String GROUP_UPDATE = "update casual_group set";
 
@@ -358,6 +365,53 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                 "select revoked_at, revoked_by_id from invite_link where owner_type = 'GROUP' and owner_id = ?",
                 groupId);
         assertThat(links).singleElement().satisfies(this::assertRevokedByArchive);
+    }
+
+    @Test
+    void addOrganizationAdminInFlight_archiveWaits_adminStaysAdded() throws Exception {
+        Long orgId = Long.parseLong(leagues.createOrganization("Admin First Org"));
+
+        String answer = waiterBehind(
+                "addOrganizationAdmin " + orgId,
+                () -> organizationService.addOrganizationAdmin(
+                        new AddOrganizationAdminRequest(orgId, joiner.id(), null), principal(admin)),
+                ORGANIZATION_UPDATE,
+                () -> typename(admin, "archiveOrganization(organizationId: \"%d\")".formatted(orgId)));
+
+        assertThat(answer).isEqualTo("ArchiveOrganizationResponse");
+        assertThat(userRows("organization_admin", "organization_id", orgId, joiner))
+                .isOne();
+        assertThat(jdbcTemplate.queryForObject(
+                        "select archived_at is not null from organization where id = ?", Boolean.class, orgId))
+                .isTrue();
+    }
+
+    @Test
+    void createLeagueInFlight_archiveWaits_leagueIsCreated() throws Exception {
+        Long orgId = Long.parseLong(leagues.createOrganization("League First Org"));
+        CreateLeagueRequest request = new CreateLeagueRequest(
+                orgId,
+                "First League",
+                SportType.BASKETBALL,
+                null,
+                null,
+                LeagueVisibility.UNLISTED,
+                "America/New_York",
+                new GameDefaults.Basketball(BasketballFormat.FIVE_ON_FIVE, 4));
+
+        String answer = waiterBehind(
+                "createLeague " + orgId,
+                () -> leagueService.createLeague(request, principal(admin)),
+                ORGANIZATION_UPDATE,
+                () -> typename(admin, "archiveOrganization(organizationId: \"%d\")".formatted(orgId)));
+
+        assertThat(answer).isEqualTo("ArchiveOrganizationResponse");
+        assertThat(jdbcTemplate.queryForList("select status from league where organization_id = ?", orgId))
+                .singleElement()
+                .satisfies(row -> assertThat(row).containsEntry("status", "ACTIVE"));
+        assertThat(jdbcTemplate.queryForObject(
+                        "select archived_at is not null from organization where id = ?", Boolean.class, orgId))
+                .isTrue();
     }
 
     // ============================================================================
