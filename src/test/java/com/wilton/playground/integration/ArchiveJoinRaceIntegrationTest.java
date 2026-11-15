@@ -502,13 +502,14 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                         () -> jdbcTemplate.queryForObject(
                                 "select id from league where id = ? for update", Long.class, leagueId))) {
             gate.hold();
-            Future<Map<String, Object>> first = pool.submit(() -> redeemAnswer(joiner, token));
+            Future<Map<String, Object>> firstRedeem = pool.submit(() -> redeemAnswer(joiner, token));
             gate.awaitWaiterOn(LEAGUE_SHARE_LOCK);
             Future<Map<String, Object>> secondRedeem = pool.submit(() -> redeemAnswer(second, token));
             gate.awaitWaiters(2);
             gate.release();
             answers = List.of(
-                    first.get(WAITER_SECONDS, TimeUnit.SECONDS), secondRedeem.get(WAITER_SECONDS, TimeUnit.SECONDS));
+                    firstRedeem.get(WAITER_SECONDS, TimeUnit.SECONDS),
+                    secondRedeem.get(WAITER_SECONDS, TimeUnit.SECONDS));
         }
 
         assertThat(answers)
