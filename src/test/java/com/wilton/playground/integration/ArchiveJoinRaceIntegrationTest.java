@@ -530,6 +530,44 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
         assertThat(userRows("league_membership", "league_id", leagueId, third)).isZero();
     }
 
+    /** A double submit: the same user's two redeems overlap the same way, and only one of them uses the link. */
+    @Test
+    void sameUserRedeemsTwiceAtOnce_usesOneUse_andIsAlreadyMemberOnTheOther() throws Exception {
+        Long leagueId = newLeague("Double Submit");
+        String token = leagues.createInviteLinkToken("leagueId", leagueId.toString(), 3);
+
+        List<Map<String, Object>> answers;
+        try (ExecutorService pool = Executors.newFixedThreadPool(2);
+                GameRowLockGate gate = GameRowLockGate.holding(
+                        transactionManager,
+                        jdbcTemplate,
+                        "league " + leagueId,
+                        () -> jdbcTemplate.queryForObject(
+                                "select id from league where id = ? for update", Long.class, leagueId))) {
+            gate.hold();
+            Future<Map<String, Object>> firstRedeem = pool.submit(() -> redeemAnswer(joiner, token));
+            gate.awaitWaiterOn(LEAGUE_SHARE_LOCK);
+            Future<Map<String, Object>> secondRedeem = pool.submit(() -> redeemAnswer(joiner, token));
+            gate.awaitWaiters(2);
+            gate.release();
+            answers = List.of(
+                    firstRedeem.get(WAITER_SECONDS, TimeUnit.SECONDS),
+                    secondRedeem.get(WAITER_SECONDS, TimeUnit.SECONDS));
+        }
+
+        assertThat(answers)
+                .allSatisfy(answer -> assertThat(answer).containsEntry("__typename", "RedeemInviteLinkResponse"));
+        // Only the count columns: a failure prints them, and the token must not appear in test output.
+        Map<String, Object> link = jdbcTemplate.queryForMap(
+                "select uses_remaining, (select count(*) from invite_link_redemption r where r.invite_link_id = l.id)"
+                        + " as redemptions from invite_link l where token = ?",
+                token);
+        assertThat(link).containsEntry("uses_remaining", 2).containsEntry("redemptions", 1L);
+        assertThat(answers).extracting(answer -> answer.get("alreadyMember")).containsExactlyInAnyOrder(false, true);
+        assertThat(activeRows("league_membership", "league_id", leagueId, joiner))
+                .isOne();
+    }
+
     // ============================================================================
     // Helpers
     // ============================================================================

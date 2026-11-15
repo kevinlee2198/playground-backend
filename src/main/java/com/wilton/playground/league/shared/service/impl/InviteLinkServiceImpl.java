@@ -19,7 +19,6 @@ import com.wilton.playground.league.shared.api.GroupMembershipFacade;
 import com.wilton.playground.league.shared.api.LeagueMembershipFacade;
 import com.wilton.playground.league.shared.api.LeaguePlayerFacade;
 import com.wilton.playground.league.shared.domain.InviteLink;
-import com.wilton.playground.league.shared.domain.InviteLinkRedemption;
 import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.event.InviteLinkRedeemedEvent;
@@ -214,11 +213,18 @@ public class InviteLinkServiceImpl implements InviteLinkService {
         Map<String, PermissionAttribute> tokenValidAttr = Map.of("tokenValid", PermissionAttribute.boolValue(true));
         permissionContext.assertAllowed(principal, linkResource(link, tokenValidAttr), PlaygroundResourceAction.REDEEM);
 
-        // The owner share lock comes before the decrement's lock on the link row, the order archive takes them in.
+        // The owner share lock comes before the redemption claim and the decrement's lock on the link row, the
+        // order archive takes them in.
         // An archive-revoked link on an owner the gate passes is still revoked.
         ownerJoinGate.requireNotArchived(link.getOwnerType(), link.getOwnerId());
         if (link.getRevokedAt() != null) {
             throw new InviteLinkRevokedException(link.getId());
+        }
+
+        // The redemption row is the claim, taken before the decrement: when the same user's overlapping request
+        // has already redeemed, this one is the prior-redeemer answer and uses nothing.
+        if (inviteLinkRedemptionRepository.insertIfAbsent(link.getId(), principal.id(), Instant.now()) == 0) {
+            return new RedeemInviteLinkResult(link, true);
         }
 
         // Capped link: atomic decrement. Unlimited link (usesRemaining == null): skip.
@@ -232,13 +238,6 @@ public class InviteLinkServiceImpl implements InviteLinkService {
             // usesRemaining and the entity stays clean: flushing a stale count would undo a concurrent redeem.
             entityManager.refresh(link);
         }
-
-        // Record the redemption row.
-        InviteLinkRedemption redemption = new InviteLinkRedemption();
-        redemption.setInviteLinkId(link.getId());
-        redemption.setUserId(principal.id());
-        redemption.setRedeemedAt(Instant.now());
-        inviteLinkRedemptionRepository.save(redemption);
 
         // Create the membership (and, for a league, the redeemer's LeaguePlayer) in the owning aggregate.
         if (link.getOwnerType() == OwnerType.LEAGUE) {
