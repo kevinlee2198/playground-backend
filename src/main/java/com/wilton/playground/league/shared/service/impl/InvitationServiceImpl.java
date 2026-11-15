@@ -49,6 +49,8 @@ import com.wilton.playground.league.shared.service.dto.InvitePreview;
 import com.wilton.playground.league.shared.service.dto.SendInvitationsRequest;
 import com.wilton.playground.league.shared.service.dto.SendInvitationsResult;
 import com.wilton.playground.user.service.PlaygroundUserService;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
@@ -90,6 +92,7 @@ public class InvitationServiceImpl implements InvitationService {
      */
     private static final int TOKEN_BYTES = 32;
 
+    private final EntityManager entityManager;
     private final InvitationRepository invitationRepository;
     private final InviteLinkRepository inviteLinkRepository;
     private final LeagueRateLimiter rateLimiter;
@@ -109,6 +112,7 @@ public class InvitationServiceImpl implements InvitationService {
 
     @Autowired
     public InvitationServiceImpl(
+            EntityManager entityManager,
             InvitationRepository invitationRepository,
             InviteLinkRepository inviteLinkRepository,
             LeagueRateLimiter rateLimiter,
@@ -124,6 +128,7 @@ public class InvitationServiceImpl implements InvitationService {
             LeagueMembershipRepository leagueMembershipRepository,
             GroupMembershipRepository groupMembershipRepository,
             ApplicationEventPublisher eventPublisher) {
+        this.entityManager = entityManager;
         this.invitationRepository = invitationRepository;
         this.inviteLinkRepository = inviteLinkRepository;
         this.rateLimiter = rateLimiter;
@@ -196,9 +201,14 @@ public class InvitationServiceImpl implements InvitationService {
 
         List<Invitation> persisted = new ArrayList<>();
         for (InvitationRecipient recipient : uniqueByKey.values()) {
-            // Auto-revoke any prior SENT invitation for the same (owner, recipient) per §4.14.
+            // Auto-revoke any prior SENT invitation for the same (owner, recipient) per §4.14, unless a request
+            // that answered it has committed since the lookup: the locked re-read shows that answer, which stays.
             Optional<Invitation> priorOpt = findPriorSent(request.ownerType(), request.ownerId(), recipient);
             priorOpt.ifPresent(prior -> {
+                lockForTransition(prior);
+                if (prior.getStatus() != InvitationStatus.SENT) {
+                    return;
+                }
                 prior.setStatus(InvitationStatus.REVOKED);
                 prior.setLastEventAt(now);
                 // Flushed now: Hibernate flushes inserts before updates, so a deferred revoke would leave this
@@ -252,6 +262,7 @@ public class InvitationServiceImpl implements InvitationService {
         // Before the lifecycle check: an admin of an archived owner gets the archived answer even for an
         // invitation the archive revoked, or one still SENT on an owner archived before the revoke existed.
         ownerJoinGate.requireNotArchived(invitation.getOwnerType(), invitation.getOwnerId());
+        lockForTransition(invitation);
         requireSentAndUnexpired(invitation);
 
         rateLimiter.tryConsumeOrThrow("resendInvitation:" + invitationId, 1);
@@ -273,6 +284,7 @@ public class InvitationServiceImpl implements InvitationService {
                 invitation.getOwnerType(),
                 invitation.getOwnerId(),
                 PlaygroundResourceAction.REVOKE);
+        lockForTransition(invitation);
         if (invitation.getStatus() != InvitationStatus.SENT) {
             throw new InvitationAlreadyRespondedException(invitationId, invitation.getStatus());
         }
@@ -296,11 +308,13 @@ public class InvitationServiceImpl implements InvitationService {
                 PlaygroundResourceAction.ACCEPT);
         // An archived owner: its recipient is told so for an invitation that would otherwise work, including one
         // the archive revoked. Expired and answered invitations keep their answers. The gate share-locks the owner
-        // row before any membership or invitation write.
+        // row before any membership or invitation write. The decision uses the first read: only a SENT read can go
+        // stale, and the locked re-read below catches that.
         InvitationStatus status = invitation.getStatus();
         if ((status == InvitationStatus.SENT || status == InvitationStatus.REVOKED) && !isExpired(invitation)) {
             ownerJoinGate.requireNotArchived(invitation.getOwnerType(), invitation.getOwnerId());
         }
+        lockForTransition(invitation);
         requireSentAndUnexpired(invitation);
 
         // Delegate membership + player creation to the owner-specific facade. In PR 4 these are
@@ -342,6 +356,7 @@ public class InvitationServiceImpl implements InvitationService {
         // Decline takes no token, so only the invitee identity rule can match.
         assertRecipient(
                 principal, invitationResourceForAccept(invitation, false, false), PlaygroundResourceAction.DECLINE);
+        lockForTransition(invitation);
         requireSentAndUnexpired(invitation);
 
         Instant now = Instant.now();
@@ -571,6 +586,15 @@ public class InvitationServiceImpl implements InvitationService {
         return invitationRepository
                 .findById(invitationId)
                 .orElseThrow(() -> new InvitationNotFoundException(invitationId));
+    }
+
+    /**
+     * Locks the invitation row until commit and re-reads it into {@code invitation}, so the lifecycle check sees the
+     * row as a concurrent change committed it, and the whole-row save that follows cannot overwrite that change. Runs
+     * after authorization, and after the owner lock in the methods that take one: owner row first, then invitation.
+     */
+    private void lockForTransition(Invitation invitation) {
+        entityManager.refresh(invitation, LockModeType.PESSIMISTIC_WRITE);
     }
 
     private void requireSentAndUnexpired(Invitation invitation) {
