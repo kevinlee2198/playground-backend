@@ -206,6 +206,24 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(resultRow(archived.gameId())).containsEntry("confirmed_at", null);
     }
 
+    /** Guard: dispute is captain or admin only (game_result.yaml), so a plain member never learns of the archive. */
+    @Test
+    void dispute_member_sameAnswerForArchivedAndActiveLeague() {
+        Competition archived = competition("UNLISTED");
+        Competition active = competition("UNLISTED");
+        reportAsHomeCaptain(archived);
+        reportAsHomeCaptain(active);
+        Map<String, Object> reportedRow = resultRow(archived.gameId());
+        archive(archived.leagueId());
+
+        Map<String, Object> archivedAnswer = answer(member, dispute(archived.gameId()), "disputeGameResult");
+        Map<String, Object> activeAnswer = answer(member, dispute(active.gameId()), "disputeGameResult");
+
+        assertThat(activeAnswer).containsEntry("__typename", "InsufficientLeagueRoleError");
+        assertThat(withoutIds(archivedAnswer)).isEqualTo(withoutIds(activeAnswer));
+        assertThat(resultRow(archived.gameId())).isEqualTo(reportedRow);
+    }
+
     // ============================================================================
     // What stays open
     // ============================================================================

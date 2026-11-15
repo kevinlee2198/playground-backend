@@ -820,6 +820,33 @@ class GameResultServiceImplTest {
         }
 
         @Test
+        void archived_roleDenied_throwsInsufficientRole_notArchived() {
+            stubLeagueGame();
+            stubArchivedLeague();
+            doThrow(new AccessDeniedException("denied")).when(permissionContext).assertAllowed(any(), any(), any());
+
+            assertThatThrownBy(() -> service.confirm(GAME_ID, principal()))
+                    .isInstanceOf(InsufficientLeagueRoleException.class);
+
+            verify(gameResultRepository, never()).save(any());
+            verify(gameLifecycleService, never()).finalizeForConfirmedResult(any());
+        }
+
+        @Test
+        void archived_unreadableGame_throwsGameNotFound_notArchived() {
+            stubLeagueGame();
+            stubArchivedLeague();
+            doThrow(new GameNotFoundException(GAME_ID))
+                    .when(leagueGameReadGate)
+                    .requireReadableLeagueGame(any(), any());
+
+            assertThatThrownBy(() -> service.confirm(GAME_ID, principal())).isInstanceOf(GameNotFoundException.class);
+
+            verify(permissionContext, never()).assertAllowed(any(), any(), any());
+            verify(gameResultRepository, never()).save(any());
+        }
+
+        @Test
         void missingGame_throwsGameNotFound() {
             when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
 
@@ -1158,6 +1185,34 @@ class GameResultServiceImplTest {
         }
 
         @Test
+        void archived_roleDenied_throwsInsufficientRole_notArchived() {
+            stubLeagueGame();
+            stubArchivedLeague();
+            doThrow(new AccessDeniedException("denied")).when(permissionContext).assertAllowed(any(), any(), any());
+
+            assertThatThrownBy(() -> service.dispute(GAME_ID, null, principal()))
+                    .isInstanceOf(InsufficientLeagueRoleException.class);
+
+            verifyNoInteractions(rateLimiter);
+            verify(gameResultRepository, never()).delete(any());
+        }
+
+        @Test
+        void archived_unreadableGame_throwsGameNotFound_notArchived() {
+            stubLeagueGame();
+            stubArchivedLeague();
+            doThrow(new GameNotFoundException(GAME_ID))
+                    .when(leagueGameReadGate)
+                    .requireReadableLeagueGame(any(), any());
+
+            assertThatThrownBy(() -> service.dispute(GAME_ID, null, principal()))
+                    .isInstanceOf(GameNotFoundException.class);
+
+            verify(permissionContext, never()).assertAllowed(any(), any(), any());
+            verify(gameResultRepository, never()).delete(any());
+        }
+
+        @Test
         void missingGame_throwsGameNotFound() {
             when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
 
@@ -1319,6 +1374,22 @@ class GameResultServiceImplTest {
             assertThatThrownBy(() -> service.voidResult(GAME_ID, "Wrong scorer", principal()))
                     .isInstanceOf(InsufficientLeagueRoleException.class);
 
+            verify(gameResultRepository, never()).delete(any());
+            verifyNoInteractions(gameLifecycleService);
+        }
+
+        @Test
+        void archived_unreadableGame_throwsGameNotFound_notArchived() {
+            stubConfirmedFinalizedGame();
+            stubArchivedLeague();
+            doThrow(new GameNotFoundException(GAME_ID))
+                    .when(leagueGameReadGate)
+                    .requireReadableLeagueGame(any(), any());
+
+            assertThatThrownBy(() -> service.voidResult(GAME_ID, "Wrong scorer", principal()))
+                    .isInstanceOf(GameNotFoundException.class);
+
+            verify(permissionContext, never()).assertAllowed(any(), any(), any());
             verify(gameResultRepository, never()).delete(any());
             verifyNoInteractions(gameLifecycleService);
         }
