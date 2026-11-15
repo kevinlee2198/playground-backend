@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -50,6 +51,7 @@ import com.wilton.playground.league.shared.service.dto.CreateInviteLinkResult;
 import com.wilton.playground.league.shared.service.dto.RedeemInviteLinkResult;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.service.PlaygroundUserService;
+import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Locale;
@@ -70,6 +72,9 @@ class InviteLinkServiceImplTest {
 
     private static final Long CREATOR_ID = 1L;
     private static final Long REDEEMER_ID = 42L;
+
+    @Mock
+    private EntityManager entityManager;
 
     @Mock
     private InviteLinkRepository inviteLinkRepository;
@@ -116,6 +121,7 @@ class InviteLinkServiceImplTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new InviteLinkServiceImpl(
+                entityManager,
                 inviteLinkRepository,
                 inviteLinkRedemptionRepository,
                 rateLimiter,
@@ -361,6 +367,13 @@ class InviteLinkServiceImplTest {
             when(inviteLinkRedemptionRepository.existsByInviteLinkIdAndUserId(5L, REDEEMER_ID))
                     .thenReturn(false);
             when(inviteLinkRepository.decrementUsesRemaining(5L)).thenReturn(1);
+            // The refresh loads the row as the decrement left it.
+            doAnswer(inv -> {
+                        inv.<InviteLink>getArgument(0).setUsesRemaining(2);
+                        return null;
+                    })
+                    .when(entityManager)
+                    .refresh(link);
             PlaygroundUser redeemer = new PlaygroundUser();
             redeemer.setDisplayName("Redeemer");
             when(playgroundUserService.getUser(eq(REDEEMER_ID), any())).thenReturn(Optional.of(redeemer));
@@ -369,6 +382,9 @@ class InviteLinkServiceImplTest {
 
             assertThat(result.alreadyMember()).isFalse();
             assertThat(result.inviteLink().getUsesRemaining()).isEqualTo(2);
+            InOrder order = inOrder(inviteLinkRepository, entityManager);
+            order.verify(inviteLinkRepository).decrementUsesRemaining(5L);
+            order.verify(entityManager).refresh(link);
             verify(inviteLinkRedemptionRepository).save(any(InviteLinkRedemption.class));
             verify(leagueMembershipFacade).createOrReactivate(eq(10L), eq(REDEEMER_ID), any(), anyLong());
             verify(leaguePlayerFacade).createOrReactivate(10L, REDEEMER_ID, "Redeemer");
@@ -406,6 +422,7 @@ class InviteLinkServiceImplTest {
             service.redeemInviteLink("tok", principal(REDEEMER_ID));
 
             verify(inviteLinkRepository, never()).decrementUsesRemaining(anyLong());
+            verify(entityManager, never()).refresh(any());
         }
 
         @Test
@@ -436,6 +453,7 @@ class InviteLinkServiceImplTest {
 
             assertThatThrownBy(() -> service.redeemInviteLink("tok", principal(REDEEMER_ID)))
                     .isInstanceOf(InviteLinkExhaustedException.class);
+            verify(entityManager, never()).refresh(any());
             verify(inviteLinkRedemptionRepository, never()).save(any(InviteLinkRedemption.class));
         }
 

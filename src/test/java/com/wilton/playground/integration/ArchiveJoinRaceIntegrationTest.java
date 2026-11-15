@@ -36,6 +36,7 @@ import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -479,6 +480,56 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     // ============================================================================
+    // Concurrent redeems of a capped link: each consumes one use, and the cap holds
+    // ============================================================================
+
+    /**
+     * Both redeemers load the link, then queue on the owner's share lock behind a holder of the league row, so each
+     * decrements a link it loaded before the other committed.
+     */
+    @Test
+    void twoConcurrentRedeemers_eachConsumeOneUse_andTheCapHolds() throws Exception {
+        Long leagueId = newLeague("Cap Race");
+        String token = leagues.createInviteLinkToken("leagueId", leagueId.toString(), 2);
+        Caller third = provisioned("ajr-third");
+
+        List<Map<String, Object>> answers;
+        try (ExecutorService pool = Executors.newFixedThreadPool(2);
+                GameRowLockGate gate = GameRowLockGate.holding(
+                        transactionManager,
+                        jdbcTemplate,
+                        "league " + leagueId,
+                        () -> jdbcTemplate.queryForObject(
+                                "select id from league where id = ? for update", Long.class, leagueId))) {
+            gate.hold();
+            Future<Map<String, Object>> first = pool.submit(() -> redeemAnswer(joiner, token));
+            gate.awaitWaiterOn(LEAGUE_SHARE_LOCK);
+            Future<Map<String, Object>> secondRedeem = pool.submit(() -> redeemAnswer(second, token));
+            gate.awaitWaiters(2);
+            gate.release();
+            answers = List.of(
+                    first.get(WAITER_SECONDS, TimeUnit.SECONDS), secondRedeem.get(WAITER_SECONDS, TimeUnit.SECONDS));
+        }
+
+        assertThat(answers)
+                .allSatisfy(answer -> assertThat(answer)
+                        .containsEntry("__typename", "RedeemInviteLinkResponse")
+                        .containsEntry("alreadyMember", false));
+        // Only these two columns: a failure prints them, and the token must not appear in test output.
+        Map<String, Object> link = jdbcTemplate.queryForMap(
+                "select uses_remaining, (select count(*) from invite_link_redemption r where r.invite_link_id = l.id)"
+                        + " as redemptions from invite_link l where token = ?",
+                token);
+        assertThat(link).containsEntry("uses_remaining", 0).containsEntry("redemptions", 2L);
+        assertThat(answers)
+                .extracting(answer -> (Object) ((Map<?, ?>) answer.get("inviteLink")).get("usesRemaining"))
+                .containsExactlyInAnyOrder(1, 0);
+
+        assertThat(typename(third, redeem(token))).isEqualTo("InviteLinkExhaustedError");
+        assertThat(userRows("league_membership", "league_id", leagueId, third)).isZero();
+    }
+
+    // ============================================================================
     // Helpers
     // ============================================================================
 
@@ -517,6 +568,17 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                 .execute()
                 .path(field + ".__typename")
                 .entity(String.class)
+                .get();
+    }
+
+    /** The caller's {@code redeemInviteLink} answer: its {@code __typename}, {@code alreadyMember} and link uses. */
+    private static Map<String, Object> redeemAnswer(Caller caller, String token) {
+        return caller.tester()
+                .document("mutation { " + redeem(token) + " { __typename ... on RedeemInviteLinkResponse {"
+                        + " alreadyMember inviteLink { usesRemaining } } } }")
+                .execute()
+                .path("redeemInviteLink")
+                .entity(new ParameterizedTypeReference<Map<String, Object>>() {})
                 .get();
     }
 

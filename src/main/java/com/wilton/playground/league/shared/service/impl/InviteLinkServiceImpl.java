@@ -35,6 +35,7 @@ import com.wilton.playground.league.shared.service.dto.CreateInviteLinkRequest;
 import com.wilton.playground.league.shared.service.dto.CreateInviteLinkResult;
 import com.wilton.playground.league.shared.service.dto.RedeemInviteLinkResult;
 import com.wilton.playground.user.service.PlaygroundUserService;
+import jakarta.persistence.EntityManager;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Base64;
@@ -60,6 +61,7 @@ public class InviteLinkServiceImpl implements InviteLinkService {
 
     private static final int TOKEN_BYTES = 32;
 
+    private final EntityManager entityManager;
     private final InviteLinkRepository inviteLinkRepository;
     private final InviteLinkRedemptionRepository inviteLinkRedemptionRepository;
     private final LeagueRateLimiter rateLimiter;
@@ -77,6 +79,7 @@ public class InviteLinkServiceImpl implements InviteLinkService {
 
     @Autowired
     public InviteLinkServiceImpl(
+            EntityManager entityManager,
             InviteLinkRepository inviteLinkRepository,
             InviteLinkRedemptionRepository inviteLinkRedemptionRepository,
             LeagueRateLimiter rateLimiter,
@@ -90,6 +93,7 @@ public class InviteLinkServiceImpl implements InviteLinkService {
             GroupMembershipRepository groupMembershipRepository,
             ApplicationEventPublisher eventPublisher,
             PlaygroundUserService playgroundUserService) {
+        this.entityManager = entityManager;
         this.inviteLinkRepository = inviteLinkRepository;
         this.inviteLinkRedemptionRepository = inviteLinkRedemptionRepository;
         this.rateLimiter = rateLimiter;
@@ -224,8 +228,9 @@ public class InviteLinkServiceImpl implements InviteLinkService {
                 // Decrement failed — either exhausted (most likely) or a racing revoke/expiry.
                 throw new InviteLinkExhaustedException(link.getId());
             }
-            // Refresh the in-memory entity so callers see the updated usesRemaining.
-            link.setUsesRemaining(link.getUsesRemaining() - 1);
+            // Re-read the row this transaction has just locked and decremented, so callers see the real
+            // usesRemaining and the entity stays clean: flushing a stale count would undo a concurrent redeem.
+            entityManager.refresh(link);
         }
 
         // Record the redemption row.
