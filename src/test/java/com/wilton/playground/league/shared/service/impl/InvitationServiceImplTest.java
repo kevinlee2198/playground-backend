@@ -833,6 +833,31 @@ class InvitationServiceImplTest {
             verifyNoInteractions(ownerJoinGate);
         }
 
+        /**
+         * A first read that skips the gate is answered from that read, without the row lock: a resend committing
+         * meanwhile must not let the accept take the invitation lock and then, in the membership step, the owner lock.
+         */
+        @Test
+        void expiredFirstRead_resendCommittedMeanwhile_throwsExpired_noLockGateOrMembership() {
+            Invitation inv = activeInvitation(5L);
+            inv.setExpiresAt(Instant.now().minus(1, ChronoUnit.SECONDS));
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
+            // What a locked re-read would find after the resend: a later expiry.
+            doAnswer(call -> {
+                        inv.setExpiresAt(Instant.now().plus(7, ChronoUnit.DAYS));
+                        return null;
+                    })
+                    .when(entityManager)
+                    .refresh(inv, LockModeType.PESSIMISTIC_WRITE);
+
+            assertThatThrownBy(() ->
+                            service.acceptInvitation(new AcceptInvitationRequest(5L, null), principal(INVITEE_ID)))
+                    .isInstanceOf(InvitationExpiredException.class);
+            verifyNoInteractions(entityManager, ownerJoinGate, leagueMembershipFacade, leaguePlayerFacade);
+            verify(invitationRepository, never()).save(any());
+            verify(eventPublisher, never()).publishEvent(any());
+        }
+
         /** Guard: only SENT and REVOKED reach the gate, so a declined invitation keeps today's answer. */
         @Test
         void archived_recipient_declined_throwsAlreadyRespondedDeclined_gateNeverCalled() {
@@ -917,6 +942,24 @@ class InvitationServiceImplTest {
                     .isInstanceOfSatisfying(
                             InvitationAlreadyRespondedException.class,
                             e -> assertThat(e.getCurrentStatus()).isEqualTo(InvitationStatus.ACCEPTED));
+            verify(invitationRepository, never()).save(any());
+            verify(eventPublisher, never()).publishEvent(any());
+        }
+
+        /** The locked re-read's expiry decides, not the first read's: now expired, so no write or event. */
+        @Test
+        void reReadShowsExpired_throwsExpired_noSaveOrEvent() {
+            Invitation inv = activeInvitation(5L);
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
+            doAnswer(call -> {
+                        inv.setExpiresAt(Instant.now().minus(1, ChronoUnit.SECONDS));
+                        return null;
+                    })
+                    .when(entityManager)
+                    .refresh(inv, LockModeType.PESSIMISTIC_WRITE);
+
+            assertThatThrownBy(() -> service.declineInvitation(5L, principal(INVITEE_ID)))
+                    .isInstanceOf(InvitationExpiredException.class);
             verify(invitationRepository, never()).save(any());
             verify(eventPublisher, never()).publishEvent(any());
         }

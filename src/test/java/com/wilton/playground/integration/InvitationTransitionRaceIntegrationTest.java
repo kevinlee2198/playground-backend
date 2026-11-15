@@ -76,6 +76,18 @@ class InvitationTransitionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void revokeFirst_declineSecond_declineIsAlreadyResponded() throws Exception {
+        Long leagueId = newLeague("Revoke Then Decline");
+        Long invitationId = sendInvitation(leagueId);
+
+        List<String> answers =
+                queuedOnInvitation(invitationId, () -> revoke(invitationId), () -> decline(invitationId));
+
+        assertThat(answers).containsExactly("RevokeInvitationResponse", "InvitationAlreadyRespondedError");
+        assertThat(invitation(invitationId)).containsEntry("status", "REVOKED");
+    }
+
+    @Test
     void revokeFirst_resendSecond_resendIsAlreadyResponded_expiryUnchanged() throws Exception {
         Long leagueId = newLeague("Revoke Then Resend");
         Long invitationId = sendInvitation(leagueId);

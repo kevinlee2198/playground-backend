@@ -308,13 +308,16 @@ public class InvitationServiceImpl implements InvitationService {
                 PlaygroundResourceAction.ACCEPT);
         // An archived owner: its recipient is told so for an invitation that would otherwise work, including one
         // the archive revoked. Expired and answered invitations keep their answers. The gate share-locks the owner
-        // row before any membership or invitation write. The decision uses the first read: only a SENT read can go
-        // stale, and the locked re-read below catches that.
+        // row before any membership or invitation write.
+        // The invitation row is locked and re-read only behind the gate, so the owner lock always comes first. A
+        // first read that skips the gate (answered, or expired) always fails the check below, and is answered from
+        // that read without the lock: re-read after a concurrent resend, it could pass and reach the membership
+        // step, whose owner lock would then follow the invitation lock.
         InvitationStatus status = invitation.getStatus();
         if ((status == InvitationStatus.SENT || status == InvitationStatus.REVOKED) && !isExpired(invitation)) {
             ownerJoinGate.requireNotArchived(invitation.getOwnerType(), invitation.getOwnerId());
+            lockForTransition(invitation);
         }
-        lockForTransition(invitation);
         requireSentAndUnexpired(invitation);
 
         // Delegate membership + player creation to the owner-specific facade. In PR 4 these are
