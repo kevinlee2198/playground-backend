@@ -143,6 +143,76 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     // ============================================================================
+    // Confirming, disputing and voiding a result
+    // ============================================================================
+
+    @Test
+    void confirm_archived_awayCaptain_returnsLeagueArchivedError_resultStaysUnconfirmed() {
+        Competition competition = competition("UNLISTED");
+        reportAsHomeCaptain(competition);
+        Map<String, Object> reportedRow = resultRow(competition.gameId());
+        archive(competition.leagueId());
+
+        assertLeagueArchived(answer(awayCaptain, confirm(competition.gameId()), "confirmGameResult"), competition);
+        assertThat(resultRow(competition.gameId())).isEqualTo(reportedRow).containsEntry("confirmed_at", null);
+        assertThat(gameStatus(competition.gameId())).isNotEqualTo("FINALIZED");
+    }
+
+    @Test
+    void confirm_archived_adminForCaptain_returnsLeagueArchivedError() {
+        Competition competition = competition("UNLISTED");
+        reportAsHomeCaptain(competition);
+        Map<String, Object> reportedRow = resultRow(competition.gameId());
+        archive(competition.leagueId());
+
+        assertLeagueArchived(answer(admin, confirm(competition.gameId()), "confirmGameResult"), competition);
+        assertThat(resultRow(competition.gameId())).isEqualTo(reportedRow);
+        assertThat(gameStatus(competition.gameId())).isNotEqualTo("FINALIZED");
+    }
+
+    @Test
+    void dispute_archived_awayCaptain_returnsLeagueArchivedError_reportKept() {
+        Competition competition = competition("UNLISTED");
+        reportAsHomeCaptain(competition);
+        Map<String, Object> reportedRow = resultRow(competition.gameId());
+        archive(competition.leagueId());
+
+        assertLeagueArchived(answer(awayCaptain, dispute(competition.gameId()), "disputeGameResult"), competition);
+        assertThat(resultRow(competition.gameId())).isEqualTo(reportedRow);
+    }
+
+    @Test
+    void void_archived_admin_returnsLeagueArchivedError_resultStaysConfirmed_gameStaysFinalized() {
+        Competition competition = competition("UNLISTED");
+        reportAsHomeCaptain(competition);
+        assertThat(answer(awayCaptain, confirm(competition.gameId()), "confirmGameResult"))
+                .containsEntry("__typename", "ConfirmGameResultResponse");
+        Map<String, Object> confirmedRow = resultRow(competition.gameId());
+        archive(competition.leagueId());
+
+        assertLeagueArchived(answer(admin, voidResult(competition.gameId()), "voidGameResult"), competition);
+        assertThat(resultRow(competition.gameId())).isEqualTo(confirmedRow);
+        assertThat(gameStatus(competition.gameId())).isEqualTo("FINALIZED");
+    }
+
+    /** Guard: confirm is captain or admin only (game_result.yaml), so a plain member never learns of the archive. */
+    @Test
+    void confirm_member_sameAnswerForArchivedAndActiveLeague() {
+        Competition archived = competition("UNLISTED");
+        Competition active = competition("UNLISTED");
+        reportAsHomeCaptain(archived);
+        reportAsHomeCaptain(active);
+        archive(archived.leagueId());
+
+        Map<String, Object> archivedAnswer = answer(member, confirm(archived.gameId()), "confirmGameResult");
+        Map<String, Object> activeAnswer = answer(member, confirm(active.gameId()), "confirmGameResult");
+
+        assertThat(activeAnswer).containsEntry("__typename", "InsufficientLeagueRoleError");
+        assertThat(withoutIds(archivedAnswer)).isEqualTo(withoutIds(activeAnswer));
+        assertThat(resultRow(archived.gameId())).containsEntry("confirmed_at", null);
+    }
+
+    // ============================================================================
     // What stays open
     // ============================================================================
 
@@ -242,6 +312,25 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
 
     private static String confirm(Long gameId) {
         return "confirmGameResult(input: { gameId: \"%d\" })".formatted(gameId);
+    }
+
+    private static String dispute(Long gameId) {
+        return "disputeGameResult(input: { gameId: \"%d\", note: \"Wrong score\" })".formatted(gameId);
+    }
+
+    private static String voidResult(Long gameId) {
+        return "voidGameResult(input: { gameId: \"%d\", reason: \"Wrong score\" })".formatted(gameId);
+    }
+
+    /** Home 90, Away 80, reported by the home captain while the league is active. */
+    private void reportAsHomeCaptain(Competition competition) {
+        leagues.reportWithScore(
+                homeCaptain,
+                competition.gameId().toString(),
+                competition.homeTeamInstanceId().toString(),
+                90,
+                competition.awayTeamInstanceId().toString(),
+                80);
     }
 
     private static String reportWithScore(Competition competition, int home, int away) {

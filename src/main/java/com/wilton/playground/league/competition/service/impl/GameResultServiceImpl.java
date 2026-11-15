@@ -252,8 +252,10 @@ public class GameResultServiceImpl implements GameResultService {
     @Override
     @Transactional
     public ConfirmedGameResult confirm(Long gameId, PlaygroundPrincipal principal) {
-        // Lock order is game -> game_result -> team_instance; every check below re-runs under both locks.
+        // Lock order is league -> game -> game_result -> team_instance; every check below re-runs under the locks.
+        GameLeagueLock leagueLock = ownerArchiveGate.lockLeagueOfGame(gameId);
         Game game = gameRepository.findWithLockById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
+        leagueLock.requireLockedFor(game);
         leagueGameReadGate.requireReadableLeagueGame(gameId, principal);
         League league = requireLeague(game.getLeagueId());
         List<TeamInstance> teamInstances = teamInstanceRepository.findByGame_IdIn(List.of(gameId));
@@ -263,6 +265,9 @@ public class GameResultServiceImpl implements GameResultService {
                 league.getId(),
                 PlaygroundResourceAction.CONFIRM,
                 CAPTAIN_OR_ADMIN);
+        if (leagueLock.archived()) {
+            throw new LeagueArchivedException(league.getId());
+        }
 
         // Pessimistic write lock: serialises against a concurrent dispute() (which deletes the row)
         // and a concurrent re-report — confirm reads, mutates, and writes a single row, and we want
@@ -304,8 +309,10 @@ public class GameResultServiceImpl implements GameResultService {
     @Override
     @Transactional
     public Game dispute(Long gameId, String note, PlaygroundPrincipal principal) {
-        // Lock order is game -> game_result; every check below re-runs under both locks.
+        // Lock order is league -> game -> game_result; every check below re-runs under the locks.
+        GameLeagueLock leagueLock = ownerArchiveGate.lockLeagueOfGame(gameId);
         Game game = gameRepository.findWithLockById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
+        leagueLock.requireLockedFor(game);
         leagueGameReadGate.requireReadableLeagueGame(gameId, principal);
         League league = requireLeague(game.getLeagueId());
         List<TeamInstance> teamInstances = teamInstanceRepository.findByGame_IdIn(List.of(gameId));
@@ -315,9 +322,12 @@ public class GameResultServiceImpl implements GameResultService {
                 league.getId(),
                 PlaygroundResourceAction.DISPUTE,
                 CAPTAIN_OR_ADMIN);
+        if (leagueLock.archived()) {
+            throw new LeagueArchivedException(league.getId());
+        }
 
-        // Authorize first, then consume the per-(game, user) bucket — a non-member's misclicks
-        // shouldn't burn their own dispute quota for that game.
+        // Authorize and check the archive first, then consume the per-(game, user) bucket — a non-member's
+        // misclicks, or a refused dispute on an archived league, shouldn't burn their dispute quota for that game.
         rateLimiter.tryConsumeOrThrow("disputeGameResult:" + gameId + ":" + principal.id(), 1);
 
         GameResult result = gameResultRepository
@@ -356,8 +366,10 @@ public class GameResultServiceImpl implements GameResultService {
     @Override
     @Transactional
     public Game voidResult(Long gameId, String reason, PlaygroundPrincipal principal) {
-        // Lock order is game -> game_result; every check below re-runs under both locks.
+        // Lock order is league -> game -> game_result; every check below re-runs under the locks.
+        GameLeagueLock leagueLock = ownerArchiveGate.lockLeagueOfGame(gameId);
         Game game = gameRepository.findWithLockById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
+        leagueLock.requireLockedFor(game);
         leagueGameReadGate.requireReadableLeagueGame(gameId, principal);
         League league = requireLeague(game.getLeagueId());
         List<TeamInstance> teamInstances = teamInstanceRepository.findByGame_IdIn(List.of(gameId));
@@ -367,6 +379,9 @@ public class GameResultServiceImpl implements GameResultService {
                 league.getId(),
                 PlaygroundResourceAction.VOID,
                 ADMIN);
+        if (leagueLock.archived()) {
+            throw new LeagueArchivedException(league.getId());
+        }
 
         GameResult result = gameResultRepository
                 .findWithLockById(gameId)

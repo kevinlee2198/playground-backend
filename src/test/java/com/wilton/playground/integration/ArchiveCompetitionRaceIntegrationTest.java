@@ -100,6 +100,32 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
         assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
     }
 
+    @Test
+    void archiveInFlight_confirm_waitsOnTheLeagueWithoutHoldingTheGame() throws Exception {
+        Competition competition = competition();
+        assertThat(typename(homeCaptain, reportWithScore(competition))).isEqualTo("ReportGameResultResponse");
+
+        String answer = waiterBehindThenProbe(
+                transactionManager,
+                jdbcTemplate,
+                "archiveLeague " + competition.leagueId(),
+                () -> leagueService.archiveLeague(competition.leagueId(), principal(admin)),
+                LEAGUE_SHARE_LOCK,
+                () -> typename(admin, "confirmGameResult(input: { gameId: \"%d\" })".formatted(competition.gameId())),
+                () -> assertGameRowFree(transactionManager, gameRepository, jdbcTemplate, competition.gameId()));
+
+        assertThat(answer).isEqualTo("LeagueArchivedError");
+        assertThat(jdbcTemplate.queryForObject(
+                        "select confirmed_at is null from game_result where id = ?",
+                        Boolean.class,
+                        competition.gameId()))
+                .isTrue();
+        assertThat(jdbcTemplate.queryForObject(
+                        "select game_status from game where id = ?", String.class, competition.gameId()))
+                .isNotEqualTo("FINALIZED");
+        assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
+    }
+
     // ============================================================================
     // Write in flight: the archive waits on its league-row update; the write lands first
     // ============================================================================

@@ -122,6 +122,8 @@ public class GameResultController {
                     toResultDto(confirmed.result()), conversionService.convert(confirmed.game(), GameGraphQLDto.class));
         } catch (GameNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), input.gameId());
+        } catch (LeagueArchivedException e) {
+            return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
         } catch (GameNotReportableException e) {
             return new GameNotReportableError(e.getMessage(), e.getGameId(), e.getGameStatus());
         } catch (ScoreNotEnteredException e) {
@@ -149,6 +151,8 @@ public class GameResultController {
             return RateLimitError.from(e);
         } catch (GameNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), input.gameId());
+        } catch (LeagueArchivedException e) {
+            return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
         } catch (GameResultNotReportedException e) {
             return new GameResultNotReportedError(e.getMessage(), input.gameId());
         } catch (GameResultAlreadyConfirmedException e) {
@@ -170,6 +174,8 @@ public class GameResultController {
             return new VoidGameResultResponseGraphQLDto(conversionService.convert(game, GameGraphQLDto.class));
         } catch (GameNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), input.gameId());
+        } catch (LeagueArchivedException e) {
+            return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
         } catch (GameResultNotReportedException e) {
             return new GameResultNotReportedError(e.getMessage(), input.gameId());
         } catch (GameResultNotConfirmedException e) {

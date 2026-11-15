@@ -765,7 +765,12 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
         @Test
         void competitionWriteUnions_carryLeagueArchivedError() {
             GraphQLSchema schema = graphQlSource.schema();
-            List<String> unions = List.of("ReportGameResultResult", "ReportGameResultWithScoreResult");
+            List<String> unions = List.of(
+                    "ReportGameResultResult",
+                    "ReportGameResultWithScoreResult",
+                    "ConfirmGameResultResult",
+                    "DisputeGameResultResult",
+                    "VoidGameResultResult");
 
             unions.forEach(unionName -> {
                 GraphQLUnionType union = (GraphQLUnionType) schema.getType(unionName);
