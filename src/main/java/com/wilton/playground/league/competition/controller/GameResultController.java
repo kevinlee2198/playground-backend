@@ -20,6 +20,7 @@ import com.wilton.playground.league.competition.controller.dto.error.GameResultA
 import com.wilton.playground.league.competition.controller.dto.error.GameResultNotConfirmedError;
 import com.wilton.playground.league.competition.controller.dto.error.GameResultNotReportedError;
 import com.wilton.playground.league.competition.controller.dto.error.InsufficientLeagueRoleError;
+import com.wilton.playground.league.competition.controller.dto.error.LeagueArchivedError;
 import com.wilton.playground.league.competition.controller.dto.error.ScoreNotEnteredError;
 import com.wilton.playground.league.competition.controller.dto.error.ScoreValidationError;
 import com.wilton.playground.league.competition.controller.dto.error.SelfConfirmBlockedError;
@@ -33,6 +34,7 @@ import com.wilton.playground.league.exception.GameResultAlreadyConfirmedExceptio
 import com.wilton.playground.league.exception.GameResultNotConfirmedException;
 import com.wilton.playground.league.exception.GameResultNotReportedException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
+import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.RateLimitException;
 import com.wilton.playground.league.exception.ScoreNotEnteredException;
 import com.wilton.playground.league.exception.ScoreValidationException;
@@ -69,6 +71,8 @@ public class GameResultController {
             return new ReportGameResultResponseGraphQLDto(toResultDto(result));
         } catch (GameNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), input.gameId());
+        } catch (LeagueArchivedException e) {
+            return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
         } catch (GameNotReportableException e) {
             return new GameNotReportableError(e.getMessage(), e.getGameId(), e.getGameStatus());
         } catch (ScoreNotEnteredException e) {
@@ -91,6 +95,8 @@ public class GameResultController {
             return new ReportGameResultResponseGraphQLDto(toResultDto(result));
         } catch (GameNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), input.gameId());
+        } catch (LeagueArchivedException e) {
+            return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
         } catch (GameNotReportableException e) {
             return new GameNotReportableError(e.getMessage(), e.getGameId(), e.getGameStatus());
         } catch (ScoreValidationException e) {

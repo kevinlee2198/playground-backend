@@ -129,6 +129,20 @@ class GameRepositoryTest extends AbstractDataJpaTest {
         }
     }
 
+    @Nested
+    class LeagueIdLookup {
+
+        @Test
+        void findLeagueIdById_leagueGame_returnsItsLeague_seriesAndMissingGame_empty() {
+            Long leagueGame = insertLeagueGame(NOW, "SCHEDULED");
+            Long seriesGame = insertSeriesGame(NOW, "SCHEDULED");
+
+            assertThat(gameRepository.findLeagueIdById(leagueGame)).contains(leagueId);
+            assertThat(gameRepository.findLeagueIdById(seriesGame)).isEmpty();
+            assertThat(gameRepository.findLeagueIdById(999_999L)).isEmpty();
+        }
+    }
+
     private Long insertGame(String ownerColumn, Long ownerId, Instant startDate, String status) {
         return id(entityManager
                 .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date, " + ownerColumn + ")"

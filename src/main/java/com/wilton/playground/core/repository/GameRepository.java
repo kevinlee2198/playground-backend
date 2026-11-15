@@ -17,6 +17,8 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificationExecutor<Game> {
     /**
@@ -29,12 +31,14 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * which locks before its cascade deletes the child rows. Known exceptions (design N1 residual): the
      * individual-participant, statistic and {@code createTeamInstance(s)} writers read {@code game_status}
      * without this lock, and season, league and group deletes update {@code game} rows through their
-     * {@code ON DELETE SET NULL} foreign keys without it. Waits are bounded by
+     * {@code ON DELETE SET NULL} foreign keys without it; two league paths take the league lock but not this one:
+     * {@code deleteSeason} (league → season → games, by the FK action) and {@code refreshTeamInstanceFromTeam}
+     * (league → team_instance). Waits are bounded by
      * {@code lock_timeout} (10 s, Hikari {@code connection-init-sql}) and fail with
      * {@code PessimisticLockingFailureException}. Never add a {@code jakarta.persistence.lock.timeout} hint
      * of 0: that renders {@code NOWAIT}, so a contended lock fails at once instead of waiting.
      *
-     * <p>Lock order: game → game_result → team_instance.
+     * <p>Lock order: league (share, league-side writes) → game → game_result → team_instance.
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Game> findWithLockById(Long id);
@@ -45,6 +49,14 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     List<Game> findWithLockByIdInOrderByIdAsc(Collection<Long> ids);
+
+    /**
+     * The game's league id, read without a lock and without loading the entity, so a caller can take the league
+     * lock before {@link #findWithLockById}. Empty for a missing or non-league game. {@code league_id} is written
+     * only at insert.
+     */
+    @Query("select g.leagueId from Game g where g.id = :id")
+    Optional<Long> findLeagueIdById(@Param("id") Long id);
 
     Window<Game> findByIdIn(Set<Long> ids, ScrollPosition position, Limit limit, Sort sort);
 

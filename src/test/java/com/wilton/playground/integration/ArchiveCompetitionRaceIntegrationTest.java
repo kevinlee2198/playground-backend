@@ -1,0 +1,245 @@
+package com.wilton.playground.integration;
+
+import static com.wilton.playground.integration.ArchiveRaceSupport.LEAGUE_SHARE_LOCK;
+import static com.wilton.playground.integration.ArchiveRaceSupport.LEAGUE_UPDATE;
+import static com.wilton.playground.integration.ArchiveRaceSupport.assertGameRowFree;
+import static com.wilton.playground.integration.ArchiveRaceSupport.principal;
+import static com.wilton.playground.integration.ArchiveRaceSupport.typename;
+import static com.wilton.playground.integration.ArchiveRaceSupport.waiterBehind;
+import static com.wilton.playground.integration.ArchiveRaceSupport.waiterBehindThenProbe;
+import static com.wilton.playground.integration.ArchiveRaceSupport.withoutWaiting;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
+import com.wilton.playground.league.competition.service.GameResultService;
+import com.wilton.playground.league.competition.service.LeaguePlayerService;
+import com.wilton.playground.league.competition.service.LeagueScheduleService;
+import com.wilton.playground.league.competition.service.LeagueService;
+import com.wilton.playground.league.competition.service.LeagueTeamService;
+import com.wilton.playground.league.competition.service.SeasonService;
+import com.wilton.playground.league.competition.service.dto.ReportWithScoreInput;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.graphql.test.tester.HttpGraphQlTester;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+
+/**
+ * Pins through the real services that a competition write and an archive of the same League serialize on the
+ * league row, in both orders, and never deadlock. A game-targeted write takes the league's share lock before the
+ * game lock: behind an archive it blocks on the league's {@code for share} while holding no game lock (the probe
+ * takes the game row from a third transaction), and an archive behind it blocks on its own {@code update} of the
+ * league row. Games start a day in the past.
+ */
+class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
+
+    @Autowired
+    private GameResultService gameResultService;
+
+    @Autowired
+    private LeagueScheduleService leagueScheduleService;
+
+    @Autowired
+    private SeasonService seasonService;
+
+    @Autowired
+    private LeagueTeamService leagueTeamService;
+
+    @Autowired
+    private LeaguePlayerService leaguePlayerService;
+
+    @Autowired
+    private LeagueService leagueService;
+
+    @Autowired
+    private GameRepository gameRepository;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    private Caller admin;
+    private Caller homeCaptain;
+    private LeagueTestFixtures leagues;
+
+    @BeforeEach
+    void setUp() {
+        admin = provisioned("acr-admin");
+        homeCaptain = provisioned("acr-home-captain");
+        leagues = new LeagueTestFixtures(admin.tester());
+    }
+
+    // ============================================================================
+    // Archive in flight: the write waits on the league's share lock, holding no game lock, then refuses
+    // ============================================================================
+
+    @Test
+    void archiveInFlight_reportWithScore_waitsOnTheLeagueWithoutHoldingTheGame() throws Exception {
+        Competition competition = competition();
+
+        String answer = waiterBehindThenProbe(
+                transactionManager,
+                jdbcTemplate,
+                "archiveLeague " + competition.leagueId(),
+                () -> leagueService.archiveLeague(competition.leagueId(), principal(admin)),
+                LEAGUE_SHARE_LOCK,
+                () -> typename(admin, reportWithScore(competition)),
+                () -> assertGameRowFree(transactionManager, gameRepository, jdbcTemplate, competition.gameId()));
+
+        assertThat(answer).isEqualTo("LeagueArchivedError");
+        assertThat(resultRows(competition.gameId())).isZero();
+        assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
+    }
+
+    // ============================================================================
+    // Write in flight: the archive waits on its league-row update; the write lands first
+    // ============================================================================
+
+    @Test
+    void reportInFlight_archiveWaits_resultLands_thenArchived() throws Exception {
+        Competition competition = competition();
+
+        String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
+                "reportWithScore " + competition.gameId(),
+                () -> gameResultService.reportWithScore(
+                        competition.gameId(), scores(competition), principal(homeCaptain)),
+                LEAGUE_UPDATE,
+                () -> typename(admin, "archiveLeague(leagueId: \"%d\")".formatted(competition.leagueId())));
+
+        assertThat(answer).isEqualTo("ArchiveLeagueResponse");
+        assertThat(jdbcTemplate.queryForObject(
+                        "select reported_at is not null from game_result where id = ?",
+                        Boolean.class,
+                        competition.gameId()))
+                .isTrue();
+        assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
+    }
+
+    // ============================================================================
+    // Writes share the league lock: one game's write never waits for another's
+    // ============================================================================
+
+    @Test
+    void reportInFlight_reportOnAnotherGameDoesNotWait() throws Exception {
+        Competition competition = competition();
+        Long secondGameId = Long.parseLong(leagues.scheduleGame(
+                competition.leagueId().toString(),
+                competition.seasonId().toString(),
+                competition.homeTeamId().toString(),
+                competition.awayTeamId().toString(),
+                "PUBLIC",
+                aDayAgo()));
+        Competition secondGame = new Competition(
+                competition.leagueId(),
+                competition.seasonId(),
+                competition.homeTeamId(),
+                competition.awayTeamId(),
+                secondGameId,
+                Long.parseLong(leagues.teamInstanceId(secondGameId.toString(), "Home")),
+                Long.parseLong(leagues.teamInstanceId(secondGameId.toString(), "Away")));
+
+        try (ExecutorService pool = Executors.newSingleThreadExecutor();
+                GameRowLockGate gate = GameRowLockGate.holding(
+                        transactionManager,
+                        jdbcTemplate,
+                        "reportWithScore " + competition.gameId(),
+                        () -> gameResultService.reportWithScore(
+                                competition.gameId(), scores(competition), principal(homeCaptain)))) {
+            gate.hold();
+
+            String secondReport = withoutWaiting(
+                    pool.submit(() -> typename(homeCaptain, reportWithScore(secondGame))),
+                    "the report on game " + secondGameId);
+
+            assertThat(secondReport).isEqualTo("ReportGameResultResponse");
+            gate.release();
+        }
+
+        assertThat(resultRows(competition.gameId())).isOne();
+        assertThat(resultRows(secondGameId)).isOne();
+    }
+
+    // ============================================================================
+    // Helpers
+    // ============================================================================
+
+    /** The ids of one competition: a league, its season, teams Home and Away, and one game between them. */
+    private record Competition(
+            Long leagueId,
+            Long seasonId,
+            Long homeTeamId,
+            Long awayTeamId,
+            Long gameId,
+            Long homeTeamInstanceId,
+            Long awayTeamInstanceId) {}
+
+    /**
+     * An UNLISTED league with one season and teams Home (captained and rostered by {@code homeCaptain}) and Away,
+     * and one PUBLIC game between them, SCHEDULED and started a day ago.
+     */
+    private Competition competition() {
+        String leagueId = leagues.createLeague(leagues.createOrganization("Race Org"), "Race League", "UNLISTED");
+        String seasonId = leagues.createSeason(leagueId);
+        String homeTeamId = leagues.createTeam(seasonId, "Home");
+        String awayTeamId = leagues.createTeam(seasonId, "Away");
+        leagues.addMember(leagueId, homeCaptain.tester(), homeCaptain.id());
+        leagues.rosterAndCaptain(homeTeamId, leagues.leaguePlayerId(leagueId, homeCaptain.id()), homeCaptain.id());
+        String gameId = leagues.scheduleGame(leagueId, seasonId, homeTeamId, awayTeamId, "PUBLIC", aDayAgo());
+        return new Competition(
+                Long.parseLong(leagueId),
+                Long.parseLong(seasonId),
+                Long.parseLong(homeTeamId),
+                Long.parseLong(awayTeamId),
+                Long.parseLong(gameId),
+                Long.parseLong(leagues.teamInstanceId(gameId, "Home")),
+                Long.parseLong(leagues.teamInstanceId(gameId, "Away")));
+    }
+
+    private static Instant aDayAgo() {
+        return Instant.now().minus(1, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
+    }
+
+    /** Home 90, Away 80. */
+    private static ReportWithScoreInput scores(Competition competition) {
+        return new ReportWithScoreInput.Basketball(List.of(
+                new ReportWithScoreInput.TeamScore(competition.homeTeamInstanceId(), 90),
+                new ReportWithScoreInput.TeamScore(competition.awayTeamInstanceId(), 80)));
+    }
+
+    /** The GraphQL call reporting Home 90, Away 80 on the competition's game. */
+    private static String reportWithScore(Competition competition) {
+        return """
+                reportGameResultWithScore(input: {
+                  gameId: "%d",
+                  scores: { basketball: { teamScores: [
+                    { teamInstanceId: "%d", value: 90 },
+                    { teamInstanceId: "%d", value: 80 }
+                  ] } }
+                })""".formatted(competition.gameId(), competition.homeTeamInstanceId(), competition.awayTeamInstanceId());
+    }
+
+    private int resultRows(Long gameId) {
+        return jdbcTemplate.queryForObject("select count(*) from game_result where id = ?", Integer.class, gameId);
+    }
+
+    private String leagueStatus(Long leagueId) {
+        return jdbcTemplate.queryForObject("select status from league where id = ?", String.class, leagueId);
+    }
+
+    private Caller provisioned(String sub) {
+        HttpGraphQlTester tester = authenticatedTester(sub);
+        provisionUser(tester);
+        return new Caller(tester, getCurrentUserId(tester), sub);
+    }
+}

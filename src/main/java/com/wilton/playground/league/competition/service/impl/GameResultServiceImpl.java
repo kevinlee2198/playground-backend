@@ -37,6 +37,7 @@ import com.wilton.playground.league.exception.GameResultAlreadyConfirmedExceptio
 import com.wilton.playground.league.exception.GameResultNotConfirmedException;
 import com.wilton.playground.league.exception.GameResultNotReportedException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
+import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.ScoreErrorCode;
 import com.wilton.playground.league.exception.ScoreNotEnteredException;
@@ -46,6 +47,8 @@ import com.wilton.playground.league.exception.TeamScoreException;
 import com.wilton.playground.league.security.LeaguePrincipalAttributes;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.LeagueRateLimiter;
+import com.wilton.playground.league.shared.security.OwnerArchiveGate;
+import com.wilton.playground.league.shared.security.OwnerArchiveGate.GameLeagueLock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -89,6 +92,7 @@ public class GameResultServiceImpl implements GameResultService {
     private final GameResultAuditRepository gameResultAuditRepository;
     private final GameEventPublisher gameEventPublisher;
     private final LeagueService leagueService;
+    private final OwnerArchiveGate ownerArchiveGate;
 
     @Autowired
     public GameResultServiceImpl(
@@ -106,7 +110,8 @@ public class GameResultServiceImpl implements GameResultService {
             GameLifecycleService gameLifecycleService,
             GameResultAuditRepository gameResultAuditRepository,
             GameEventPublisher gameEventPublisher,
-            LeagueService leagueService) {
+            LeagueService leagueService,
+            OwnerArchiveGate ownerArchiveGate) {
         this.gameRepository = gameRepository;
         this.gameResultRepository = gameResultRepository;
         this.teamInstanceRepository = teamInstanceRepository;
@@ -122,13 +127,16 @@ public class GameResultServiceImpl implements GameResultService {
         this.gameResultAuditRepository = gameResultAuditRepository;
         this.gameEventPublisher = gameEventPublisher;
         this.leagueService = leagueService;
+        this.ownerArchiveGate = ownerArchiveGate;
     }
 
     @Override
     @Transactional
     public GameResult report(Long gameId, PlaygroundPrincipal principal) {
-        // Lock order is game -> game_result; the gate's read then returns this same managed instance.
-        gameRepository.findWithLockById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
+        // Lock order is league -> game -> game_result; the gate's read then returns this same managed instance.
+        GameLeagueLock leagueLock = ownerArchiveGate.lockLeagueOfGame(gameId);
+        Game locked = gameRepository.findWithLockById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
+        leagueLock.requireLockedFor(locked);
         Game game = leagueGameReadGate.requireReadableLeagueGame(gameId, principal);
         League league = requireLeague(game.getLeagueId());
         List<TeamInstance> teamInstances = teamInstanceRepository.findByGame_IdIn(List.of(gameId));
@@ -138,6 +146,9 @@ public class GameResultServiceImpl implements GameResultService {
                 league.getId(),
                 PlaygroundResourceAction.REPORT,
                 CAPTAIN_OR_ADMIN);
+        if (leagueLock.archived()) {
+            throw new LeagueArchivedException(league.getId());
+        }
         GameResult existing = requireReportable(game);
         return doReport(game, league, principal, existing);
     }
@@ -145,8 +156,10 @@ public class GameResultServiceImpl implements GameResultService {
     @Override
     @Transactional
     public GameResult reportWithScore(Long gameId, ReportWithScoreInput scores, PlaygroundPrincipal principal) {
-        // Lock order is game -> game_result; the gate's read then returns this same managed instance.
-        gameRepository.findWithLockById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
+        // Lock order is league -> game -> game_result; the gate's read then returns this same managed instance.
+        GameLeagueLock leagueLock = ownerArchiveGate.lockLeagueOfGame(gameId);
+        Game locked = gameRepository.findWithLockById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
+        leagueLock.requireLockedFor(locked);
         Game game = leagueGameReadGate.requireReadableLeagueGame(gameId, principal);
         League league = requireLeague(game.getLeagueId());
         List<TeamInstance> teamInstances = teamInstanceRepository.findByGame_IdIn(List.of(gameId));
@@ -156,6 +169,9 @@ public class GameResultServiceImpl implements GameResultService {
                 league.getId(),
                 PlaygroundResourceAction.REPORT,
                 CAPTAIN_OR_ADMIN);
+        if (leagueLock.archived()) {
+            throw new LeagueArchivedException(league.getId());
+        }
         GameResult existing = requireReportable(game);
         if (scores.sport() != game.getSportType()) {
             throw new ScoreValidationException(

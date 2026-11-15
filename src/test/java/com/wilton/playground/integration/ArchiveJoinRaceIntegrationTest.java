@@ -1,10 +1,21 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.ArchiveRaceSupport.GROUP_SHARE_LOCK;
+import static com.wilton.playground.integration.ArchiveRaceSupport.GROUP_UPDATE;
+import static com.wilton.playground.integration.ArchiveRaceSupport.LEAGUE_SHARE_LOCK;
+import static com.wilton.playground.integration.ArchiveRaceSupport.LEAGUE_UPDATE;
+import static com.wilton.playground.integration.ArchiveRaceSupport.ORGANIZATION_SHARE_LOCK;
+import static com.wilton.playground.integration.ArchiveRaceSupport.ORGANIZATION_UPDATE;
+import static com.wilton.playground.integration.ArchiveRaceSupport.WAITER_SECONDS;
+import static com.wilton.playground.integration.ArchiveRaceSupport.principal;
+import static com.wilton.playground.integration.ArchiveRaceSupport.typename;
+import static com.wilton.playground.integration.ArchiveRaceSupport.waiterBehind;
+import static com.wilton.playground.integration.ArchiveRaceSupport.withoutWaiting;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
+import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
 import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
@@ -23,23 +34,17 @@ import com.wilton.playground.league.shared.service.dto.InvitationRecipient;
 import com.wilton.playground.league.shared.service.dto.SendInvitationsRequest;
 import java.time.OffsetDateTime;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.Callable;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.transaction.PlatformTransactionManager;
 
 /**
@@ -51,21 +56,6 @@ import org.springframework.transaction.PlatformTransactionManager;
  * committed.
  */
 class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
-
-    // The owner-row statements a waiter must be blocked on (the three OwnerArchiveGate / lockArchivedForShare queries,
-    // and the archive's versioned UPDATE flushed by saveAndFlush).
-    private static final String LEAGUE_SHARE_LOCK = "from league where id = $1 for share";
-    private static final String GROUP_SHARE_LOCK = "from casual_group where id = $1 for share";
-    private static final String ORGANIZATION_SHARE_LOCK = "from organization where id = $1 for share";
-    private static final String ORGANIZATION_UPDATE = "update organization set";
-    private static final String LEAGUE_UPDATE = "update league set";
-    private static final String GROUP_UPDATE = "update casual_group set";
-
-    /** How long a waiter may take once the holder has committed. */
-    private static final long WAITER_SECONDS = 10;
-
-    /** A join that must not wait finishes inside this, which stays under {@code lock_timeout} (10 s). */
-    private static final long NO_WAIT_SECONDS = 8;
 
     @Autowired
     private LeagueService leagueService;
@@ -116,6 +106,8 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
         Long invitationId = sendInvitation("leagueId", leagueId, joiner);
 
         String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
                 "archiveLeague " + leagueId,
                 () -> leagueService.archiveLeague(leagueId, principal(admin)),
                 LEAGUE_SHARE_LOCK,
@@ -133,6 +125,8 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
         String token = leagues.createInviteLinkToken("groupId", groupId.toString(), 5);
 
         String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
                 "archiveGroup " + groupId,
                 () -> groupService.archiveGroup(groupId, principal(admin)),
                 GROUP_SHARE_LOCK,
@@ -154,6 +148,8 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
         Long leagueId = newLeague("Add Race");
 
         String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
                 "archiveLeague " + leagueId,
                 () -> leagueService.archiveLeague(leagueId, principal(admin)),
                 LEAGUE_SHARE_LOCK,
@@ -174,6 +170,8 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
         assertThat(linksBefore).isOne();
 
         String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
                 "archiveLeague " + leagueId,
                 () -> leagueService.archiveLeague(leagueId, principal(admin)),
                 LEAGUE_SHARE_LOCK,
@@ -188,6 +186,8 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
         Long leagueId = newLeague("Send Race");
 
         String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
                 "archiveLeague " + leagueId,
                 () -> leagueService.archiveLeague(leagueId, principal(admin)),
                 LEAGUE_SHARE_LOCK,
@@ -207,6 +207,8 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
         OffsetDateTime expiresAt = expiresAt(invitationId);
 
         String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
                 "archiveLeague " + leagueId,
                 () -> leagueService.archiveLeague(leagueId, principal(admin)),
                 LEAGUE_SHARE_LOCK,
@@ -222,6 +224,8 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
         Long orgId = Long.parseLong(leagues.createOrganization("Admin Race Org"));
 
         String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
                 "archiveOrganization " + orgId,
                 () -> organizationService.archiveOrganization(orgId, principal(admin)),
                 ORGANIZATION_SHARE_LOCK,
@@ -240,6 +244,8 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
         Long orgId = Long.parseLong(leagues.createOrganization("Create Race Org"));
 
         String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
                 "archiveOrganization " + orgId,
                 () -> organizationService.archiveOrganization(orgId, principal(admin)),
                 ORGANIZATION_SHARE_LOCK,
@@ -272,6 +278,8 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
         String token = leagues.createInviteLinkToken("leagueId", leagueId.toString());
 
         String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
                 "acceptInvitation " + accepted,
                 () -> invitationService.acceptInvitation(
                         new AcceptInvitationRequest(accepted, null), principal(joiner)),
@@ -293,6 +301,8 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
         String token = leagues.createInviteLinkToken("groupId", groupId.toString(), 5);
 
         String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
                 "redeemInviteLink",
                 () -> inviteLinkService.redeemInviteLink(token, principal(joiner)),
                 GROUP_UPDATE,
@@ -318,6 +328,8 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                 null);
 
         String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
                 "sendInvitations " + leagueId,
                 () -> invitationService.sendInvitations(request, principal(admin)),
                 LEAGUE_UPDATE,
@@ -339,6 +351,8 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
         Long leagueId = newLeague("Add First");
 
         String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
                 "addMember " + leagueId,
                 () -> leagueMembershipService.addMember(leagueId, joiner.id(), LeagueRole.MEMBER, principal(admin)),
                 LEAGUE_UPDATE,
@@ -355,6 +369,8 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
         Long groupId = newGroup("Link First");
 
         String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
                 "createInviteLink " + groupId,
                 () -> inviteLinkService.createInviteLink(
                         new CreateInviteLinkRequest(OwnerType.GROUP, groupId, null, null), principal(admin)),
@@ -373,6 +389,8 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
         Long orgId = Long.parseLong(leagues.createOrganization("Admin First Org"));
 
         String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
                 "addOrganizationAdmin " + orgId,
                 () -> organizationService.addOrganizationAdmin(
                         new AddOrganizationAdminRequest(orgId, joiner.id(), null), principal(admin)),
@@ -401,6 +419,8 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                 new GameDefaults.Basketball(BasketballFormat.FIVE_ON_FIVE, 4));
 
         String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
                 "createLeague " + orgId,
                 () -> leagueService.createLeague(request, principal(admin)),
                 ORGANIZATION_UPDATE,
@@ -538,24 +558,6 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
     // ============================================================================
 
     /**
-     * Holds {@code holderStep}'s transaction open, starts {@code waiter}, proves it is blocked behind the holder on
-     * a statement containing {@code waitSite}, then commits the holder (rethrowing if it cannot, e.g. on a
-     * deadlock) and returns the waiter's answer.
-     */
-    private String waiterBehind(String label, Runnable holderStep, String waitSite, Callable<String> waiter)
-            throws Exception {
-        // The gate closes first, so a failed test still commits the holder before the pool waits for the waiter.
-        try (ExecutorService pool = Executors.newSingleThreadExecutor();
-                GameRowLockGate gate = GameRowLockGate.holding(transactionManager, jdbcTemplate, label, holderStep)) {
-            gate.hold();
-            Future<String> answer = pool.submit(waiter);
-            gate.awaitWaiterOn(waitSite);
-            gate.release();
-            return answer.get(WAITER_SECONDS, TimeUnit.SECONDS);
-        }
-    }
-
-    /**
      * Holds the league row, sends {@code a}'s then {@code b}'s redeem, proves both queue on the owner's share lock
      * behind it, then commits the holder and returns their answers in that order.
      */
@@ -577,26 +579,6 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                     firstRedeem.get(WAITER_SECONDS, TimeUnit.SECONDS),
                     secondRedeem.get(WAITER_SECONDS, TimeUnit.SECONDS));
         }
-    }
-
-    /** The join's answer, failing clearly when it does not finish in {@link #NO_WAIT_SECONDS}: it waited for a lock. */
-    private static String withoutWaiting(Future<String> join, String what) throws Exception {
-        try {
-            return join.get(NO_WAIT_SECONDS, TimeUnit.SECONDS);
-        } catch (TimeoutException e) {
-            throw new AssertionError(what + " did not finish within " + NO_WAIT_SECONDS + " s: it waited", e);
-        }
-    }
-
-    /** Runs {@code call}, e.g. {@code archiveLeague(leagueId: "1")}, as a mutation and returns its {@code __typename}. */
-    private static String typename(Caller caller, String call) {
-        String field = call.strip().substring(0, call.strip().indexOf('('));
-        return caller.tester()
-                .document("mutation { " + call + " { __typename } }")
-                .execute()
-                .path(field + ".__typename")
-                .entity(String.class)
-                .get();
     }
 
     /**
@@ -709,20 +691,4 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
         provisionUser(tester);
         return new Caller(tester, getCurrentUserId(tester), sub);
     }
-
-    /** A fresh principal per service call, so no per-request role memo is shared between transactions. */
-    private static PlaygroundPrincipal principal(Caller caller) {
-        return new PlaygroundPrincipal(
-                caller.id(),
-                caller.sub(),
-                caller.sub() + "@test.example.com",
-                "First",
-                "Last",
-                caller.sub(),
-                Set.of(new SimpleGrantedAuthority("ROLE_USER")),
-                Locale.US,
-                new ConcurrentHashMap<>());
-    }
-
-    private record Caller(HttpGraphQlTester tester, Long id, String sub) {}
 }

@@ -87,6 +87,7 @@ extend type Mutation {
   can be determined the call returns `ScoreNotEnteredError`. Re-report
   overwrites an unconfirmed result; once confirmed,
   `GameResultAlreadyConfirmedError` is returned.
+  Returns LeagueArchivedError once the League is archived.
   """
   reportGameResult(input: ReportGameResultInput!): ReportGameResultResult!
 
@@ -99,6 +100,7 @@ extend type Mutation {
   re-report-vs-confirmed guard, event publication). The two-step flow
   (`update*TeamMetadata` then `reportGameResult`) remains available for
   clients that enter scores incrementally.
+  Returns LeagueArchivedError once the League is archived.
   """
   reportGameResultWithScore(input: ReportGameResultWithScoreInput!): ReportGameResultWithScoreResult!
 
@@ -293,6 +295,7 @@ type GameNotReportableError implements Error {
 union ReportGameResultResult =
     ReportGameResultResponse
   | GameNotFoundError
+  | LeagueArchivedError
   | ScoreNotEnteredError
   | GameResultAlreadyConfirmedError
   | GameNotReportableError
@@ -301,6 +304,7 @@ union ReportGameResultResult =
 union ReportGameResultWithScoreResult =
     ReportGameResultResponse
   | GameNotFoundError
+  | LeagueArchivedError
   | ScoreValidationError
   | TeamScoreError
   | ScoreNotEnteredError

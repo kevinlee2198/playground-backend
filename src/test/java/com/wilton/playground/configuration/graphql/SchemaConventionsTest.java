@@ -763,6 +763,29 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
         }
 
         @Test
+        void competitionWriteUnions_carryLeagueArchivedError() {
+            GraphQLSchema schema = graphQlSource.schema();
+            List<String> unions = List.of("ReportGameResultResult", "ReportGameResultWithScoreResult");
+
+            unions.forEach(unionName -> {
+                GraphQLUnionType union = (GraphQLUnionType) schema.getType(unionName);
+                assertThat(union.getTypes().stream().map(GraphQLNamedType::getName))
+                        .as(unionName)
+                        .contains("LeagueArchivedError");
+            });
+        }
+
+        /** Reporting an issue with a game stays open on an archived league or group. */
+        @Test
+        void reportGameIssueResult_staysOpen() {
+            GraphQLUnionType union = (GraphQLUnionType) graphQlSource.schema().getType("ReportGameIssueResult");
+
+            assertThat(union.getTypes().stream().map(GraphQLNamedType::getName))
+                    .isNotEmpty()
+                    .doesNotContain("LeagueArchivedError", "GroupArchivedError");
+        }
+
+        @Test
         void archivedErrorDocs_areGeneric() {
             GraphQLSchema schema = graphQlSource.schema();
 

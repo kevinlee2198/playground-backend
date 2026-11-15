@@ -1,0 +1,286 @@
+package com.wilton.playground.integration;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.graphql.test.tester.HttpGraphQlTester;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/**
+ * An archived League's competition can't be changed, through the real controllers, services and Cerbos. A caller
+ * authorized for the write gets {@code LeagueArchivedError} whatever the game's state, and nothing is written;
+ * everyone else gets the answer an active League gives them. Reporting an issue with a game stays open.
+ */
+class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    private HttpGraphQlTester admin;
+    private HttpGraphQlTester homeCaptain;
+    private HttpGraphQlTester awayCaptain;
+    private HttpGraphQlTester member;
+    private HttpGraphQlTester stranger;
+    private Long homeCaptainId;
+    private Long awayCaptainId;
+    private Long memberId;
+    private LeagueTestFixtures leagues;
+    private int competitions;
+
+    @BeforeEach
+    void provisionCallers() {
+        admin = provisionedTester("acf-admin");
+        homeCaptain = provisionedTester("acf-home-captain");
+        awayCaptain = provisionedTester("acf-away-captain");
+        member = provisionedTester("acf-member");
+        stranger = provisionedTester("acf-stranger");
+        homeCaptainId = getCurrentUserId(homeCaptain);
+        awayCaptainId = getCurrentUserId(awayCaptain);
+        memberId = getCurrentUserId(member);
+        leagues = new LeagueTestFixtures(admin);
+    }
+
+    // ============================================================================
+    // Reporting a result
+    // ============================================================================
+
+    @Test
+    void report_archived_homeCaptain_returnsLeagueArchivedError_noResultRow() {
+        Competition competition = competition("UNLISTED");
+        archive(competition.leagueId());
+
+        assertLeagueArchived(answer(homeCaptain, report(competition.gameId()), "reportGameResult"), competition);
+        assertThat(resultRows(competition.gameId())).isZero();
+    }
+
+    /** A plain member may report (game_result.yaml grants report to league_member), so learns of the archive. */
+    @Test
+    void report_member_archived_returnsLeagueArchivedError_noResultRow() {
+        Competition competition = competition("UNLISTED");
+        archive(competition.leagueId());
+
+        assertLeagueArchived(answer(member, report(competition.gameId()), "reportGameResult"), competition);
+        assertThat(resultRows(competition.gameId())).isZero();
+    }
+
+    /** Guard: on an active league the member's report reaches the state checks (no score is entered yet). */
+    @Test
+    void report_member_activeLeague_reachesTheStateChecks() {
+        Competition competition = competition("UNLISTED");
+
+        assertThat(answer(member, report(competition.gameId()), "reportGameResult"))
+                .containsEntry("__typename", "ScoreNotEnteredError");
+        assertThat(resultRows(competition.gameId())).isZero();
+    }
+
+    @Test
+    void reportWithScore_archived_admin_returnsLeagueArchivedError_noResultRow() {
+        Competition competition = competition("UNLISTED");
+        archive(competition.leagueId());
+
+        assertLeagueArchived(
+                answer(admin, reportWithScore(competition, 90, 80), "reportGameResultWithScore"), competition);
+        assertThat(resultRows(competition.gameId())).isZero();
+        assertThat(maxBasketballScore(competition)).isZero();
+    }
+
+    /** Archived precedes the state answers: a confirmed result would otherwise say AlreadyConfirmed. */
+    @Test
+    void report_archived_finalizedGame_admin_returnsLeagueArchivedError_notAlreadyConfirmed() {
+        Competition competition = competition("UNLISTED");
+        leagues.reportWithScore(
+                homeCaptain,
+                competition.gameId().toString(),
+                competition.homeTeamInstanceId().toString(),
+                90,
+                competition.awayTeamInstanceId().toString(),
+                80);
+        assertThat(answer(awayCaptain, confirm(competition.gameId()), "confirmGameResult"))
+                .containsEntry("__typename", "ConfirmGameResultResponse");
+        Map<String, Object> confirmedRow = resultRow(competition.gameId());
+        archive(competition.leagueId());
+
+        assertLeagueArchived(answer(admin, report(competition.gameId()), "reportGameResult"), competition);
+        assertThat(resultRow(competition.gameId())).isEqualTo(confirmedRow);
+        assertThat(gameStatus(competition.gameId())).isEqualTo("FINALIZED");
+    }
+
+    /** Guard: a stranger who cannot read the UNLISTED league learns nothing from the archive. */
+    @Test
+    void report_stranger_sameAnswerForArchivedAndActiveUnlistedLeague() {
+        Competition archived = competition("UNLISTED");
+        Competition active = competition("UNLISTED");
+        archive(archived.leagueId());
+
+        Map<String, Object> archivedAnswer = answer(stranger, report(archived.gameId()), "reportGameResult");
+        Map<String, Object> activeAnswer = answer(stranger, report(active.gameId()), "reportGameResult");
+
+        assertThat(activeAnswer).containsEntry("__typename", "GameNotFoundError");
+        assertThat(withoutIds(archivedAnswer)).isEqualTo(withoutIds(activeAnswer));
+        assertThat(resultRows(archived.gameId())).isZero();
+    }
+
+    /** Guard: on a PUBLIC league the stranger reads the game and fails the role check, archived or not. */
+    @Test
+    void report_stranger_publicLeague_sameAnswerForArchivedAndActive() {
+        Competition archived = competition("PUBLIC");
+        Competition active = competition("PUBLIC");
+        archive(archived.leagueId());
+
+        Map<String, Object> archivedAnswer = answer(stranger, report(archived.gameId()), "reportGameResult");
+        Map<String, Object> activeAnswer = answer(stranger, report(active.gameId()), "reportGameResult");
+
+        assertThat(activeAnswer).containsEntry("__typename", "InsufficientLeagueRoleError");
+        assertThat(withoutIds(archivedAnswer)).isEqualTo(withoutIds(activeAnswer));
+        assertThat(resultRows(archived.gameId())).isZero();
+    }
+
+    // ============================================================================
+    // What stays open
+    // ============================================================================
+
+    /** Guard: reporting an issue with a game is not a competition write. */
+    @Test
+    void reportGameIssue_archivedLeague_member_stillSucceeds() {
+        Competition competition = competition("UNLISTED");
+        archive(competition.leagueId());
+
+        assertThat(answer(
+                        member,
+                        "reportGameIssue(input: { gameId: \"%d\", concernType: INCORRECT_SCORE })"
+                                .formatted(competition.gameId()),
+                        "reportGameIssue"))
+                .containsEntry("__typename", "ReportGameIssueResponse");
+    }
+
+    // ============================================================================
+    // Helpers
+    // ============================================================================
+
+    /** The ids of one competition: a league, its season, teams Home and Away, and one game between them. */
+    private record Competition(
+            Long leagueId,
+            Long seasonId,
+            Long homeTeamId,
+            Long awayTeamId,
+            Long gameId,
+            Long homeTeamInstanceId,
+            Long awayTeamInstanceId) {}
+
+    /**
+     * A league of {@code visibility} with one season and teams Home and Away, each captained and rostered by its
+     * captain, {@code member} added with no role, and one PUBLIC game between them, SCHEDULED and started a day ago.
+     */
+    private Competition competition(String visibility) {
+        String name = "Freeze " + ++competitions;
+        String leagueId = leagues.createLeague(leagues.createOrganization(name + " Org"), name, visibility);
+        String seasonId = leagues.createSeason(leagueId);
+        String homeTeamId = leagues.createTeam(seasonId, "Home");
+        String awayTeamId = leagues.createTeam(seasonId, "Away");
+        leagues.addMember(leagueId, homeCaptain, homeCaptainId);
+        leagues.rosterAndCaptain(homeTeamId, leagues.leaguePlayerId(leagueId, homeCaptainId), homeCaptainId);
+        leagues.addMember(leagueId, awayCaptain, awayCaptainId);
+        leagues.rosterAndCaptain(awayTeamId, leagues.leaguePlayerId(leagueId, awayCaptainId), awayCaptainId);
+        leagues.addMember(leagueId, member, memberId);
+        String gameId = leagues.scheduleGame(
+                leagueId,
+                seasonId,
+                homeTeamId,
+                awayTeamId,
+                "PUBLIC",
+                Instant.now().minus(1, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS));
+        return new Competition(
+                Long.parseLong(leagueId),
+                Long.parseLong(seasonId),
+                Long.parseLong(homeTeamId),
+                Long.parseLong(awayTeamId),
+                Long.parseLong(gameId),
+                Long.parseLong(leagues.teamInstanceId(gameId, "Home")),
+                Long.parseLong(leagues.teamInstanceId(gameId, "Away")));
+    }
+
+    private void archive(Long leagueId) {
+        assertThat(answer(admin, "archiveLeague(leagueId: \"%d\")".formatted(leagueId), "archiveLeague"))
+                .containsEntry("__typename", "ArchiveLeagueResponse");
+    }
+
+    /**
+     * Runs {@code call} as a mutation and returns its answer: the {@code __typename}, and the {@code message} when
+     * it is an error. Selected through the {@code Error} interface, so the document is valid for every union.
+     */
+    private Map<String, Object> answer(HttpGraphQlTester caller, String call, String field) {
+        return caller.document("mutation { " + call + " { __typename ... on Error { message } } }")
+                .execute()
+                .path(field)
+                .entity(new ParameterizedTypeReference<Map<String, Object>>() {})
+                .get();
+    }
+
+    /** The answer with every id in its message masked, to compare answers about two different competitions. */
+    private static Map<String, Object> withoutIds(Map<String, Object> answer) {
+        Map<String, Object> masked = new HashMap<>(answer);
+        masked.computeIfPresent("message", (key, message) -> ((String) message).replaceAll("\\d+", "#"));
+        return masked;
+    }
+
+    private static void assertLeagueArchived(Map<String, Object> answer, Competition competition) {
+        assertThat(answer)
+                .containsEntry("__typename", "LeagueArchivedError")
+                .containsEntry("message", "League " + competition.leagueId() + " is archived");
+    }
+
+    private static String report(Long gameId) {
+        return "reportGameResult(input: { gameId: \"%d\" })".formatted(gameId);
+    }
+
+    private static String confirm(Long gameId) {
+        return "confirmGameResult(input: { gameId: \"%d\" })".formatted(gameId);
+    }
+
+    private static String reportWithScore(Competition competition, int home, int away) {
+        return """
+                reportGameResultWithScore(input: {
+                  gameId: "%d",
+                  scores: { basketball: { teamScores: [
+                    { teamInstanceId: "%d", value: %d },
+                    { teamInstanceId: "%d", value: %d }
+                  ] } }
+                })""".formatted(
+                competition.gameId(), competition.homeTeamInstanceId(), home, competition.awayTeamInstanceId(), away);
+    }
+
+    private int resultRows(Long gameId) {
+        return jdbcTemplate.queryForObject("select count(*) from game_result where id = ?", Integer.class, gameId);
+    }
+
+    private Map<String, Object> resultRow(Long gameId) {
+        return jdbcTemplate.queryForMap(
+                "select reported_by_id, reported_at, confirmed_by_id, confirmed_at from game_result where id = ?",
+                gameId);
+    }
+
+    private String gameStatus(Long gameId) {
+        return jdbcTemplate.queryForObject("select game_status from game where id = ?", String.class, gameId);
+    }
+
+    private int maxBasketballScore(Competition competition) {
+        return jdbcTemplate.queryForObject(
+                "select coalesce(max(score), 0) from basketball_team_metadata where team_instance_id in (?, ?)",
+                Integer.class,
+                competition.homeTeamInstanceId(),
+                competition.awayTeamInstanceId());
+    }
+
+    private HttpGraphQlTester provisionedTester(String keycloakSub) {
+        HttpGraphQlTester tester = authenticatedTester(keycloakSub);
+        provisionUser(tester);
+        return tester;
+    }
+}
