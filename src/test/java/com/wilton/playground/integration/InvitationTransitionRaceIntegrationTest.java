@@ -44,14 +44,10 @@ class InvitationTransitionRaceIntegrationTest extends AbstractIntegrationTest {
         Long leagueId = newLeague("Accept Then Revoke");
         Long invitationId = sendInvitation(leagueId);
 
-        List<String> answers =
-                queuedOnInvitation(invitationId, () -> accept(invitee, invitationId), () -> revoke(invitationId));
+        List<String> answers = queuedOnInvitation(invitationId, () -> accept(invitationId), () -> revoke(invitationId));
 
         assertThat(answers).containsExactly("AcceptInvitationResponse", "InvitationAlreadyRespondedError");
-        assertThat(invitation(invitationId))
-                .containsEntry("status", "ACCEPTED")
-                .containsEntry("accepted_by_user_id", invitee.id());
-        assertThat(activeMemberships(leagueId)).isOne();
+        assertAcceptedByInvitee(invitationId, leagueId);
     }
 
     @Test
@@ -59,8 +55,7 @@ class InvitationTransitionRaceIntegrationTest extends AbstractIntegrationTest {
         Long leagueId = newLeague("Revoke Then Accept");
         Long invitationId = sendInvitation(leagueId);
 
-        List<String> answers =
-                queuedOnInvitation(invitationId, () -> revoke(invitationId), () -> accept(invitee, invitationId));
+        List<String> answers = queuedOnInvitation(invitationId, () -> revoke(invitationId), () -> accept(invitationId));
 
         assertThat(answers).containsExactly("RevokeInvitationResponse", "InvitationAlreadyRespondedError");
         assertThat(invitation(invitationId)).containsEntry("status", "REVOKED");
@@ -73,7 +68,7 @@ class InvitationTransitionRaceIntegrationTest extends AbstractIntegrationTest {
         Long invitationId = sendInvitation(leagueId);
 
         List<String> answers =
-                queuedOnInvitation(invitationId, () -> decline(invitationId), () -> accept(invitee, invitationId));
+                queuedOnInvitation(invitationId, () -> decline(invitationId), () -> accept(invitationId));
 
         assertThat(answers).containsExactly("DeclineInvitationResponse", "InvitationAlreadyRespondedError");
         assertThat(invitation(invitationId)).containsEntry("status", "DECLINED");
@@ -97,14 +92,10 @@ class InvitationTransitionRaceIntegrationTest extends AbstractIntegrationTest {
         Long leagueId = newLeague("Double Accept");
         Long invitationId = sendInvitation(leagueId);
 
-        List<String> answers = queuedOnInvitation(
-                invitationId, () -> accept(invitee, invitationId), () -> accept(invitee, invitationId));
+        List<String> answers = queuedOnInvitation(invitationId, () -> accept(invitationId), () -> accept(invitationId));
 
         assertThat(answers).containsExactly("AcceptInvitationResponse", "InvitationAlreadyRespondedError");
-        assertThat(invitation(invitationId))
-                .containsEntry("status", "ACCEPTED")
-                .containsEntry("accepted_by_user_id", invitee.id());
-        assertThat(activeMemberships(leagueId)).isOne();
+        assertAcceptedByInvitee(invitationId, leagueId);
         // The accepted event ran once: the inviter has one acceptance notification.
         awaitEventPublicationsCompleted();
         assertThat(jdbcTemplate.queryForObject(
@@ -121,12 +112,10 @@ class InvitationTransitionRaceIntegrationTest extends AbstractIntegrationTest {
         Long invitationId = sendInvitation(leagueId);
 
         List<String> answers = queuedOnInvitation(
-                invitationId, () -> accept(invitee, invitationId), () -> typename(admin, send(leagueId)));
+                invitationId, () -> accept(invitationId), () -> typename(admin, sendInvitationsCall(leagueId)));
 
         assertThat(answers).containsExactly("AcceptInvitationResponse", "SendInvitationsResponse");
-        assertThat(invitation(invitationId))
-                .containsEntry("status", "ACCEPTED")
-                .containsEntry("accepted_by_user_id", invitee.id());
+        assertAcceptedByInvitee(invitationId, leagueId);
         List<Map<String, Object>> invitations = jdbcTemplate.queryForList(
                 "select id, status from invitation where owner_type = 'LEAGUE' and owner_id = ? and invitee_user_id = ?",
                 leagueId,
@@ -136,7 +125,6 @@ class InvitationTransitionRaceIntegrationTest extends AbstractIntegrationTest {
                 .filteredOn(row -> !invitationId.equals(row.get("id")))
                 .singleElement()
                 .satisfies(row -> assertThat(row).containsEntry("status", "SENT"));
-        assertThat(activeMemberships(leagueId)).isOne();
     }
 
     // ============================================================================
@@ -156,8 +144,8 @@ class InvitationTransitionRaceIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
-    private String accept(Caller caller, Long invitationId) {
-        return typename(caller, "acceptInvitation(input: { invitationId: \"%d\" })".formatted(invitationId));
+    private String accept(Long invitationId) {
+        return typename(invitee, "acceptInvitation(input: { invitationId: \"%d\" })".formatted(invitationId));
     }
 
     private String decline(Long invitationId) {
@@ -172,7 +160,8 @@ class InvitationTransitionRaceIntegrationTest extends AbstractIntegrationTest {
         return typename(admin, "resendInvitation(invitationId: \"%d\")".formatted(invitationId));
     }
 
-    private String send(Long leagueId) {
+    /** The {@code sendInvitations} call that invites the invitee to the league. */
+    private String sendInvitationsCall(Long leagueId) {
         return "sendInvitations(input: { owner: { leagueId: \"%d\" }, recipients: [{ userId: \"%d\" }] })"
                 .formatted(leagueId, invitee.id());
     }
@@ -195,8 +184,8 @@ class InvitationTransitionRaceIntegrationTest extends AbstractIntegrationTest {
     /** Sends one invitation to the invitee through GraphQL and returns its id. */
     private Long sendInvitation(Long leagueId) {
         return Long.parseLong(admin.tester()
-                .document(
-                        "mutation { " + send(leagueId) + " { ... on SendInvitationsResponse { invitations { id } } } }")
+                .document("mutation { " + sendInvitationsCall(leagueId)
+                        + " { ... on SendInvitationsResponse { invitations { id } } } }")
                 .execute()
                 .path("sendInvitations.invitations[0].id")
                 .entity(String.class)
@@ -207,6 +196,14 @@ class InvitationTransitionRaceIntegrationTest extends AbstractIntegrationTest {
     private Map<String, Object> invitation(Long invitationId) {
         return jdbcTemplate.queryForMap(
                 "select status, accepted_by_user_id, expires_at from invitation where id = ?", invitationId);
+    }
+
+    /** The invitation is {@code ACCEPTED} by the invitee, who has exactly one active membership of the league. */
+    private void assertAcceptedByInvitee(Long invitationId, Long leagueId) {
+        assertThat(invitation(invitationId))
+                .containsEntry("status", "ACCEPTED")
+                .containsEntry("accepted_by_user_id", invitee.id());
+        assertThat(activeMemberships(leagueId)).isOne();
     }
 
     private int activeMemberships(Long leagueId) {

@@ -266,16 +266,7 @@ class InvitationServiceImplTest {
 
         @Test
         void priorSentInvitation_isAutoRevoked() {
-            Invitation prior = new Invitation();
-            prior.setId(99L);
-            prior.setStatus(InvitationStatus.SENT);
-            prior.setOwnerType(OwnerType.LEAGUE);
-            prior.setOwnerId(10L);
-            prior.setInviteeUserId(42L);
-
-            when(invitationRepository.findByOwnerTypeAndOwnerIdAndInviteeUserIdAndStatus(
-                            eq(OwnerType.LEAGUE), eq(10L), eq(42L), eq(InvitationStatus.SENT)))
-                    .thenReturn(Optional.of(prior));
+            Invitation prior = priorSentInvitation();
 
             SendInvitationsRequest request = new SendInvitationsRequest(
                     OwnerType.LEAGUE, 10L, List.of(new InvitationRecipient(42L, null)), MembershipRole.MEMBER);
@@ -297,15 +288,7 @@ class InvitationServiceImplTest {
         /** The invitee accepted the prior row after the lookup: the accept stands and the new row is still sent. */
         @Test
         void priorAnsweredBeforeTheLock_isLeftAlone_newInvitationStillSent() {
-            Invitation prior = new Invitation();
-            prior.setId(99L);
-            prior.setStatus(InvitationStatus.SENT);
-            prior.setOwnerType(OwnerType.LEAGUE);
-            prior.setOwnerId(10L);
-            prior.setInviteeUserId(42L);
-            when(invitationRepository.findByOwnerTypeAndOwnerIdAndInviteeUserIdAndStatus(
-                            eq(OwnerType.LEAGUE), eq(10L), eq(42L), eq(InvitationStatus.SENT)))
-                    .thenReturn(Optional.of(prior));
+            Invitation prior = priorSentInvitation();
             reReadAs(prior, InvitationStatus.ACCEPTED);
             SendInvitationsRequest request = new SendInvitationsRequest(
                     OwnerType.LEAGUE, 10L, List.of(new InvitationRecipient(42L, null)), MembershipRole.MEMBER);
@@ -470,6 +453,20 @@ class InvitationServiceImplTest {
                     .findByOwnerTypeAndOwnerIdAndInviteeUserIdAndStatus(
                             OwnerType.LEAGUE, 10L, 42L, InvitationStatus.SENT);
             order.verify(invitationRepository).save(any(Invitation.class));
+        }
+
+        /** A SENT invitation from league 10 to user 42, stubbed as the prior invitation a send to that user finds. */
+        private Invitation priorSentInvitation() {
+            Invitation prior = new Invitation();
+            prior.setId(99L);
+            prior.setStatus(InvitationStatus.SENT);
+            prior.setOwnerType(OwnerType.LEAGUE);
+            prior.setOwnerId(10L);
+            prior.setInviteeUserId(42L);
+            when(invitationRepository.findByOwnerTypeAndOwnerIdAndInviteeUserIdAndStatus(
+                            eq(OwnerType.LEAGUE), eq(10L), eq(42L), eq(InvitationStatus.SENT)))
+                    .thenReturn(Optional.of(prior));
+            return prior;
         }
     }
 
