@@ -95,13 +95,7 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
     @Test
     void report_archived_finalizedGame_admin_returnsLeagueArchivedError_notAlreadyConfirmed() {
         Competition competition = competition("UNLISTED");
-        leagues.reportWithScore(
-                homeCaptain,
-                competition.gameId().toString(),
-                competition.homeTeamInstanceId().toString(),
-                90,
-                competition.awayTeamInstanceId().toString(),
-                80);
+        reportAsHomeCaptain(competition);
         assertThat(answer(awayCaptain, confirm(competition.gameId()), "confirmGameResult"))
                 .containsEntry("__typename", "ConfirmGameResultResponse");
         Map<String, Object> confirmedRow = resultRow(competition.gameId());
