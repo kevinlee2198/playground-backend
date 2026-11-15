@@ -72,6 +72,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -182,10 +183,15 @@ class InvitationServiceImplTest {
                 new ConcurrentHashMap<>());
     }
 
-    /** The locked re-read of {@code invitation} finds the row as a concurrent request committed it. */
+    /** The locked re-read of {@code invitation} finds the status a concurrent request committed. */
     private void reReadAs(Invitation invitation, InvitationStatus committed) {
+        reReadAfter(invitation, row -> row.setStatus(committed));
+    }
+
+    /** The locked re-read of {@code invitation} finds the row with {@code committedChange} applied. */
+    private void reReadAfter(Invitation invitation, Consumer<Invitation> committedChange) {
         doAnswer(call -> {
-                    invitation.setStatus(committed);
+                    committedChange.accept(invitation);
                     return null;
                 })
                 .when(entityManager)
@@ -843,12 +849,7 @@ class InvitationServiceImplTest {
             inv.setExpiresAt(Instant.now().minus(1, ChronoUnit.SECONDS));
             when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
             // What a locked re-read would find after the resend: a later expiry.
-            doAnswer(call -> {
-                        inv.setExpiresAt(Instant.now().plus(7, ChronoUnit.DAYS));
-                        return null;
-                    })
-                    .when(entityManager)
-                    .refresh(inv, LockModeType.PESSIMISTIC_WRITE);
+            reReadAfter(inv, row -> row.setExpiresAt(Instant.now().plus(7, ChronoUnit.DAYS)));
 
             assertThatThrownBy(() ->
                             service.acceptInvitation(new AcceptInvitationRequest(5L, null), principal(INVITEE_ID)))
@@ -951,12 +952,7 @@ class InvitationServiceImplTest {
         void reReadShowsExpired_throwsExpired_noSaveOrEvent() {
             Invitation inv = activeInvitation(5L);
             when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
-            doAnswer(call -> {
-                        inv.setExpiresAt(Instant.now().minus(1, ChronoUnit.SECONDS));
-                        return null;
-                    })
-                    .when(entityManager)
-                    .refresh(inv, LockModeType.PESSIMISTIC_WRITE);
+            reReadAfter(inv, row -> row.setExpiresAt(Instant.now().minus(1, ChronoUnit.SECONDS)));
 
             assertThatThrownBy(() -> service.declineInvitation(5L, principal(INVITEE_ID)))
                     .isInstanceOf(InvitationExpiredException.class);
