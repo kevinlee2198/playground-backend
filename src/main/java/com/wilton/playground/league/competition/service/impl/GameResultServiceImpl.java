@@ -133,7 +133,7 @@ public class GameResultServiceImpl implements GameResultService {
     @Override
     @Transactional
     public GameResult report(Long gameId, PlaygroundPrincipal principal) {
-        // Lock order is league -> game -> game_result; the gate's read then returns this same managed instance.
+        // Lock order is league -> game -> game_result; the read gate's load then returns this same managed instance.
         GameLeagueLock leagueLock = ownerArchiveGate.lockLeagueOfGame(gameId);
         Game locked = gameRepository.findWithLockById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
         leagueLock.requireLockedFor(locked);
@@ -156,7 +156,7 @@ public class GameResultServiceImpl implements GameResultService {
     @Override
     @Transactional
     public GameResult reportWithScore(Long gameId, ReportWithScoreInput scores, PlaygroundPrincipal principal) {
-        // Lock order is league -> game -> game_result; the gate's read then returns this same managed instance.
+        // Lock order is league -> game -> game_result; the read gate's load then returns this same managed instance.
         GameLeagueLock leagueLock = ownerArchiveGate.lockLeagueOfGame(gameId);
         Game locked = gameRepository.findWithLockById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
         leagueLock.requireLockedFor(locked);

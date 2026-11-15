@@ -133,21 +133,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     @Test
     void reportInFlight_reportOnAnotherGameDoesNotWait() throws Exception {
         Competition competition = competition();
-        Long secondGameId = Long.parseLong(leagues.scheduleGame(
-                competition.leagueId().toString(),
-                competition.seasonId().toString(),
-                competition.homeTeamId().toString(),
-                competition.awayTeamId().toString(),
-                "PUBLIC",
-                aDayAgo()));
-        Competition secondGame = new Competition(
-                competition.leagueId(),
-                competition.seasonId(),
-                competition.homeTeamId(),
-                competition.awayTeamId(),
-                secondGameId,
-                Long.parseLong(leagues.teamInstanceId(secondGameId.toString(), "Home")),
-                Long.parseLong(leagues.teamInstanceId(secondGameId.toString(), "Away")));
+        Competition secondGame = anotherGame(competition);
 
         try (ExecutorService pool = Executors.newSingleThreadExecutor();
                 GameRowLockGate gate = GameRowLockGate.holding(
@@ -160,14 +146,14 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
 
             String secondReport = withoutWaiting(
                     pool.submit(() -> typename(homeCaptain, reportWithScore(secondGame))),
-                    "the report on game " + secondGameId);
+                    "the report on game " + secondGame.gameId());
 
             assertThat(secondReport).isEqualTo("ReportGameResultResponse");
             gate.release();
         }
 
         assertThat(resultRows(competition.gameId())).isOne();
-        assertThat(resultRows(secondGameId)).isOne();
+        assertThat(resultRows(secondGame.gameId())).isOne();
     }
 
     // ============================================================================
@@ -201,6 +187,25 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 Long.parseLong(seasonId),
                 Long.parseLong(homeTeamId),
                 Long.parseLong(awayTeamId),
+                Long.parseLong(gameId),
+                Long.parseLong(leagues.teamInstanceId(gameId, "Home")),
+                Long.parseLong(leagues.teamInstanceId(gameId, "Away")));
+    }
+
+    /** A second game between the same teams, in the same league and season, also started a day ago. */
+    private Competition anotherGame(Competition competition) {
+        String gameId = leagues.scheduleGame(
+                competition.leagueId().toString(),
+                competition.seasonId().toString(),
+                competition.homeTeamId().toString(),
+                competition.awayTeamId().toString(),
+                "PUBLIC",
+                aDayAgo());
+        return new Competition(
+                competition.leagueId(),
+                competition.seasonId(),
+                competition.homeTeamId(),
+                competition.awayTeamId(),
                 Long.parseLong(gameId),
                 Long.parseLong(leagues.teamInstanceId(gameId, "Home")),
                 Long.parseLong(leagues.teamInstanceId(gameId, "Away")));
