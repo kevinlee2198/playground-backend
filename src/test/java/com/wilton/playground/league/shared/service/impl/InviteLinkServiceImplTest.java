@@ -368,9 +368,9 @@ class InviteLinkServiceImplTest {
             when(inviteLinkRedemptionRepository.existsByInviteLinkIdAndUserId(5L, REDEEMER_ID))
                     .thenReturn(false);
             when(inviteLinkRepository.decrementUsesRemaining(5L)).thenReturn(1);
-            // The refresh loads the row as the decrement left it.
+            // The refresh loads the row as the decrement left it, after a concurrent redeem: not the loaded 3 - 1.
             doAnswer(inv -> {
-                        inv.<InviteLink>getArgument(0).setUsesRemaining(2);
+                        inv.<InviteLink>getArgument(0).setUsesRemaining(1);
                         return null;
                     })
                     .when(entityManager)
@@ -382,7 +382,7 @@ class InviteLinkServiceImplTest {
             RedeemInviteLinkResult result = service.redeemInviteLink("tok", principal(REDEEMER_ID));
 
             assertThat(result.alreadyMember()).isFalse();
-            assertThat(result.inviteLink().getUsesRemaining()).isEqualTo(2);
+            assertThat(result.inviteLink().getUsesRemaining()).isEqualTo(1);
             InOrder order = inOrder(inviteLinkRepository, entityManager);
             order.verify(inviteLinkRepository).decrementUsesRemaining(5L);
             order.verify(entityManager).refresh(link);

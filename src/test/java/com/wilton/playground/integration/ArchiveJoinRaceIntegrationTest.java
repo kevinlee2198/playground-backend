@@ -503,9 +503,8 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                                 "select id from league where id = ? for update", Long.class, leagueId))) {
             gate.hold();
             Future<Map<String, Object>> firstRedeem = pool.submit(() -> redeemAnswer(joiner, token));
-            gate.awaitWaiterOn(LEAGUE_SHARE_LOCK);
             Future<Map<String, Object>> secondRedeem = pool.submit(() -> redeemAnswer(second, token));
-            gate.awaitWaiters(2);
+            gate.awaitWaitersOn(LEAGUE_SHARE_LOCK, 2);
             gate.release();
             answers = List.of(
                     firstRedeem.get(WAITER_SECONDS, TimeUnit.SECONDS),
@@ -546,9 +545,8 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                                 "select id from league where id = ? for update", Long.class, leagueId))) {
             gate.hold();
             Future<Map<String, Object>> firstRedeem = pool.submit(() -> redeemAnswer(joiner, token));
-            gate.awaitWaiterOn(LEAGUE_SHARE_LOCK);
             Future<Map<String, Object>> secondRedeem = pool.submit(() -> redeemAnswer(joiner, token));
-            gate.awaitWaiters(2);
+            gate.awaitWaitersOn(LEAGUE_SHARE_LOCK, 2);
             gate.release();
             answers = List.of(
                     firstRedeem.get(WAITER_SECONDS, TimeUnit.SECONDS),
