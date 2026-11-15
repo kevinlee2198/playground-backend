@@ -140,7 +140,8 @@ public class OrganizationServiceImpl implements OrganizationService {
             return organization;
         }
         organization.setArchivedAt(Instant.now());
-        Organization saved = organizationRepository.save(organization);
+        // Flushed so the archive takes the row lock now; a stale instance fails here.
+        Organization saved = organizationRepository.saveAndFlush(organization);
         eventPublisher.publishEvent(new OrganizationArchivedEvent(saved.getId(), principal.id()));
         log.debug("Organization {} archived by user {}", saved.getId(), principal.id());
         return saved;
@@ -154,6 +155,12 @@ public class OrganizationServiceImpl implements OrganizationService {
                 principal,
                 adminResource(organization.getId(), null, ownerAttrs(organization)),
                 PlaygroundResourceAction.ADD);
+
+        // After the ADD check so only a caller who may add admins learns the Org is archived. The share
+        // lock (held to commit) makes a concurrent archive wait for this add, or this add see it.
+        if (organizationRepository.lockArchivedForShare(organization.getId()).orElse(false)) {
+            throw new OrganizationArchivedException(organization.getId());
+        }
 
         if (!request.isDirectAdd()) {
             // Email flow goes through InvitationService.sendInvitations. This branch exists so

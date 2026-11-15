@@ -6,19 +6,25 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.league.casual.domain.Group;
+import com.wilton.playground.league.casual.domain.GroupStatus;
 import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.competition.domain.League;
+import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
@@ -31,6 +37,7 @@ import com.wilton.playground.league.exception.InvitationExpiredException;
 import com.wilton.playground.league.exception.InvitationNotFoundException;
 import com.wilton.playground.league.exception.InvitationOwnerNotFoundException;
 import com.wilton.playground.league.exception.InvitationRecipientMismatchException;
+import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.RateLimitException;
 import com.wilton.playground.league.shared.api.GroupMembershipFacade;
 import com.wilton.playground.league.shared.api.LeagueMembershipFacade;
@@ -49,6 +56,7 @@ import com.wilton.playground.league.shared.repository.InviteLinkRepository;
 import com.wilton.playground.league.shared.security.InvitationOwnerReadGate;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.LeagueRateLimiter;
+import com.wilton.playground.league.shared.security.OwnerJoinGate;
 import com.wilton.playground.league.shared.service.dto.AcceptInvitationRequest;
 import com.wilton.playground.league.shared.service.dto.InvitationRecipient;
 import com.wilton.playground.league.shared.service.dto.SendInvitationsRequest;
@@ -65,6 +73,7 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.context.ApplicationEventPublisher;
@@ -101,6 +110,9 @@ class InvitationServiceImplTest {
     private InvitationOwnerReadGate ownerReadGate;
 
     @Mock
+    private OwnerJoinGate ownerJoinGate;
+
+    @Mock
     private PlaygroundUserService playgroundUserService;
 
     @Mock
@@ -132,6 +144,7 @@ class InvitationServiceImplTest {
                 leaguePlayerFacade,
                 permissionContext,
                 ownerReadGate,
+                ownerJoinGate,
                 playgroundUserService,
                 leagueRepository,
                 groupRepository,
@@ -253,8 +266,13 @@ class InvitationServiceImplTest {
             service.sendInvitations(request, principal(SENDER_ID));
 
             assertThat(prior.getStatus()).isEqualTo(InvitationStatus.REVOKED);
-            // Both the prior revoke and the new row are saved (total 2 calls).
-            verify(invitationRepository, times(2)).save(any(Invitation.class));
+            // The revoke is flushed before the new row is saved. Hibernate flushes inserts before updates, so a
+            // deferred revoke would leave the prior row SENT when the new row hits the pending unique index.
+            InOrder order = inOrder(invitationRepository);
+            order.verify(invitationRepository).saveAndFlush(prior);
+            order.verify(invitationRepository)
+                    .save(argThat((Invitation saved) -> saved != prior && saved.getStatus() == InvitationStatus.SENT));
+            verify(invitationRepository, times(1)).save(any(Invitation.class));
         }
 
         @Test
@@ -352,6 +370,62 @@ class InvitationServiceImplTest {
             verify(permissionContext, never()).assertOwnerAdmin(any(), any(), any(), any(), any());
             verify(invitationRepository, never()).save(any());
         }
+
+        @Test
+        void archived_admin_throwsLeagueArchived_beforeCapAndEmailChecks() {
+            List<InvitationRecipient> recipients = IntStream.range(0, 201)
+                    .mapToObj(i -> new InvitationRecipient(null, "user" + i + "@example.com"))
+                    .toList();
+            SendInvitationsRequest request =
+                    new SendInvitationsRequest(OwnerType.LEAGUE, 10L, recipients, MembershipRole.MEMBER);
+            doThrow(new LeagueArchivedException(10L)).when(ownerJoinGate).requireNotArchived(OwnerType.LEAGUE, 10L);
+
+            assertThatThrownBy(() -> service.sendInvitations(request, principal(SENDER_ID)))
+                    .isInstanceOf(LeagueArchivedException.class);
+            verify(rateLimiter, never()).tryConsumeOrThrow(anyString(), anyInt());
+            verify(invitationRepository, never()).save(any());
+            verify(invitationRepository, never())
+                    .findByOwnerTypeAndOwnerIdAndInviteeUserIdAndStatus(any(), any(), any(), any());
+        }
+
+        @Test
+        void archived_emptyRecipients_throwsLeagueArchived() {
+            SendInvitationsRequest request =
+                    new SendInvitationsRequest(OwnerType.LEAGUE, 10L, List.of(), MembershipRole.MEMBER);
+            doThrow(new LeagueArchivedException(10L)).when(ownerJoinGate).requireNotArchived(OwnerType.LEAGUE, 10L);
+
+            assertThatThrownBy(() -> service.sendInvitations(request, principal(SENDER_ID)))
+                    .isInstanceOf(LeagueArchivedException.class);
+        }
+
+        @Test
+        void archived_nonAdmin_throwsInsufficientRole_gateNeverCalled() {
+            SendInvitationsRequest request = new SendInvitationsRequest(
+                    OwnerType.LEAGUE, 10L, List.of(new InvitationRecipient(42L, null)), MembershipRole.MEMBER);
+            doThrow(new InsufficientLeagueRoleException(10L, "LEAGUE_ADMIN"))
+                    .when(permissionContext)
+                    .assertOwnerAdmin(any(), any(), any(), any(), eq(PlaygroundResourceAction.SEND));
+
+            assertThatThrownBy(() -> service.sendInvitations(request, principal(SENDER_ID)))
+                    .isInstanceOf(InsufficientLeagueRoleException.class);
+            verify(ownerJoinGate, never()).requireNotArchived(any(), any());
+        }
+
+        @Test
+        void send_success_gateBeforePriorLookupBeforeSave() {
+            SendInvitationsRequest request = new SendInvitationsRequest(
+                    OwnerType.LEAGUE, 10L, List.of(new InvitationRecipient(42L, null)), MembershipRole.MEMBER);
+
+            service.sendInvitations(request, principal(SENDER_ID));
+
+            InOrder order = inOrder(permissionContext, ownerJoinGate, invitationRepository);
+            order.verify(permissionContext).assertOwnerAdmin(any(), any(), any(), any(), any());
+            order.verify(ownerJoinGate).requireNotArchived(OwnerType.LEAGUE, 10L);
+            order.verify(invitationRepository)
+                    .findByOwnerTypeAndOwnerIdAndInviteeUserIdAndStatus(
+                            OwnerType.LEAGUE, 10L, 42L, InvitationStatus.SENT);
+            order.verify(invitationRepository).save(any(Invitation.class));
+        }
     }
 
     // =========================================================================
@@ -427,6 +501,33 @@ class InvitationServiceImplTest {
             assertThatThrownBy(() -> service.resendInvitation(5L, principal(INVITEE_ID)))
                     .isInstanceOf(InsufficientLeagueRoleException.class);
             verify(rateLimiter, never()).tryConsumeOrThrow(anyString(), anyInt());
+            verify(ownerJoinGate, never()).requireNotArchived(any(), any());
+        }
+
+        @Test
+        void archived_revokedInvitation_throwsLeagueArchived_beforeLifecycle_noSave() {
+            Invitation inv = activeInvitation(5L);
+            inv.setStatus(InvitationStatus.REVOKED);
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
+            doThrow(new LeagueArchivedException(10L)).when(ownerJoinGate).requireNotArchived(OwnerType.LEAGUE, 10L);
+
+            assertThatThrownBy(() -> service.resendInvitation(5L, principal(SENDER_ID)))
+                    .isInstanceOf(LeagueArchivedException.class);
+            verify(invitationRepository, never()).save(any());
+            verify(rateLimiter, never()).tryConsumeOrThrow(anyString(), anyInt());
+        }
+
+        @Test
+        void resend_success_gateBeforeSave() {
+            Invitation inv = activeInvitation(5L);
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
+
+            service.resendInvitation(5L, principal(SENDER_ID));
+
+            InOrder order = inOrder(permissionContext, ownerJoinGate, invitationRepository);
+            order.verify(permissionContext).assertOwnerAdmin(any(), any(), any(), any(), any());
+            order.verify(ownerJoinGate).requireNotArchived(OwnerType.LEAGUE, 10L);
+            order.verify(invitationRepository).save(inv);
         }
     }
 
@@ -580,6 +681,96 @@ class InvitationServiceImplTest {
                     .isInstanceOf(InvitationRecipientMismatchException.class);
             verify(invitationRepository, never()).save(any());
         }
+
+        @Test
+        void archived_recipient_sent_throwsLeagueArchived_beforeLifecycle() {
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(activeInvitation(5L)));
+            doThrow(new LeagueArchivedException(10L)).when(ownerJoinGate).requireNotArchived(OwnerType.LEAGUE, 10L);
+
+            assertThatThrownBy(() ->
+                            service.acceptInvitation(new AcceptInvitationRequest(5L, null), principal(INVITEE_ID)))
+                    .isInstanceOf(LeagueArchivedException.class);
+            InOrder order = inOrder(permissionContext, ownerJoinGate);
+            order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.ACCEPT));
+            order.verify(ownerJoinGate).requireNotArchived(OwnerType.LEAGUE, 10L);
+            verify(leagueMembershipFacade, never()).createOrReactivate(anyLong(), anyLong(), any(), anyLong());
+            verify(leaguePlayerFacade, never()).createOrReactivate(anyLong(), anyLong(), any());
+            verify(invitationRepository, never()).save(any());
+            verify(eventPublisher, never()).publishEvent(any());
+        }
+
+        /** The archive revoked it: its recipient is told the owner is archived, not that it was revoked. */
+        @Test
+        void archived_recipient_revokedUnexpired_throwsLeagueArchived() {
+            Invitation inv = activeInvitation(5L);
+            inv.setStatus(InvitationStatus.REVOKED);
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
+            doThrow(new LeagueArchivedException(10L)).when(ownerJoinGate).requireNotArchived(OwnerType.LEAGUE, 10L);
+
+            assertThatThrownBy(() ->
+                            service.acceptInvitation(new AcceptInvitationRequest(5L, null), principal(INVITEE_ID)))
+                    .isInstanceOf(LeagueArchivedException.class);
+            verify(invitationRepository, never()).save(any());
+        }
+
+        /** Guard: an expired invitation keeps today's answer and takes no owner lock. */
+        @Test
+        void archived_recipient_expired_throwsExpired_gateNeverCalled() {
+            Invitation inv = activeInvitation(5L);
+            inv.setExpiresAt(Instant.now().minus(1, ChronoUnit.HOURS));
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
+            doThrow(new LeagueArchivedException(10L)).when(ownerJoinGate).requireNotArchived(OwnerType.LEAGUE, 10L);
+
+            assertThatThrownBy(() ->
+                            service.acceptInvitation(new AcceptInvitationRequest(5L, null), principal(INVITEE_ID)))
+                    .isInstanceOf(InvitationExpiredException.class);
+            verifyNoInteractions(ownerJoinGate);
+        }
+
+        /** Guard: only SENT and REVOKED reach the gate, so a declined invitation keeps today's answer. */
+        @Test
+        void archived_recipient_declined_throwsAlreadyRespondedDeclined_gateNeverCalled() {
+            Invitation inv = activeInvitation(5L);
+            inv.setStatus(InvitationStatus.DECLINED);
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
+            doThrow(new LeagueArchivedException(10L)).when(ownerJoinGate).requireNotArchived(OwnerType.LEAGUE, 10L);
+
+            assertThatThrownBy(() ->
+                            service.acceptInvitation(new AcceptInvitationRequest(5L, null), principal(INVITEE_ID)))
+                    .isInstanceOfSatisfying(
+                            InvitationAlreadyRespondedException.class,
+                            e -> assertThat(e.getCurrentStatus()).isEqualTo(InvitationStatus.DECLINED));
+            verifyNoInteractions(ownerJoinGate);
+        }
+
+        /** Guard: anyone but the recipient learns nothing about the owner. */
+        @Test
+        void archived_nonRecipient_throwsMismatch_gateNeverCalled() {
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(activeInvitation(5L)));
+            doThrow(new AccessDeniedException("nope"))
+                    .when(permissionContext)
+                    .assertAllowed(any(), any(), eq(PlaygroundResourceAction.ACCEPT));
+            doThrow(new LeagueArchivedException(10L)).when(ownerJoinGate).requireNotArchived(OwnerType.LEAGUE, 10L);
+
+            assertThatThrownBy(() -> service.acceptInvitation(new AcceptInvitationRequest(5L, null), principal(7L)))
+                    .isInstanceOf(InvitationRecipientMismatchException.class);
+            verifyNoInteractions(ownerJoinGate);
+        }
+
+        /** The owner share lock comes before any membership write and the invitation save. */
+        @Test
+        void accept_success_gateBeforeFacadeBeforeSave() {
+            Invitation inv = activeInvitation(5L);
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
+
+            service.acceptInvitation(new AcceptInvitationRequest(5L, null), principal(INVITEE_ID));
+
+            InOrder order = inOrder(permissionContext, ownerJoinGate, leagueMembershipFacade, invitationRepository);
+            order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.ACCEPT));
+            order.verify(ownerJoinGate).requireNotArchived(OwnerType.LEAGUE, 10L);
+            order.verify(leagueMembershipFacade).createOrReactivate(eq(10L), eq(INVITEE_ID), any(), anyLong());
+            order.verify(invitationRepository).save(inv);
+        }
     }
 
     // =========================================================================
@@ -622,6 +813,21 @@ class InvitationServiceImplTest {
             assertThatThrownBy(() -> service.declineInvitation(5L, principal(SENDER_ID)))
                     .isInstanceOf(InvitationRecipientMismatchException.class);
             verify(invitationRepository, never()).save(any());
+        }
+
+        /** Guard: declining an invitation the archive revoked answers REVOKED, with no owner lock. */
+        @Test
+        void archiveRevokedInvitation_throwsAlreadyRespondedRevoked_gateNeverCalled() {
+            Invitation inv = activeInvitation(5L);
+            inv.setStatus(InvitationStatus.REVOKED);
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
+            doThrow(new LeagueArchivedException(10L)).when(ownerJoinGate).requireNotArchived(OwnerType.LEAGUE, 10L);
+
+            assertThatThrownBy(() -> service.declineInvitation(5L, principal(INVITEE_ID)))
+                    .isInstanceOfSatisfying(
+                            InvitationAlreadyRespondedException.class,
+                            e -> assertThat(e.getCurrentStatus()).isEqualTo(InvitationStatus.REVOKED));
+            verifyNoInteractions(ownerJoinGate);
         }
     }
 
@@ -700,7 +906,182 @@ class InvitationServiceImplTest {
         void revokedLink_returnsEmpty() {
             InviteLink link = link();
             link.setRevokedAt(Instant.now());
+            link.setRevokedById(9L);
             stubLink(link);
+
+            assertThat(service.resolveInvite("lnk")).isEmpty();
+        }
+
+        private League archivedLeague() {
+            League league = new League();
+            league.setName("Old League");
+            league.setVisibility(LeagueVisibility.PUBLIC);
+            league.setStatus(LeagueStatus.ARCHIVED);
+            when(leagueRepository.findById(10L)).thenReturn(Optional.of(league));
+            return league;
+        }
+
+        private InviteLink archiveRevokedGroupLink() {
+            InviteLink link = link();
+            link.setOwnerType(OwnerType.GROUP);
+            link.setRevokedAt(Instant.now());
+            return link;
+        }
+
+        @Test
+        void archiveRevokedLink_archivedLeague_returnsFlaggedPreview() {
+            InviteLink link = link();
+            link.setRevokedAt(Instant.now());
+            stubLink(link);
+            archivedLeague();
+
+            var preview = service.resolveInvite("lnk").orElseThrow();
+
+            assertThat(preview.ownerArchived()).isTrue();
+            assertThat(preview.status()).isEqualTo(InvitationStatus.REVOKED);
+            assertThat(preview.kind()).isEqualTo(InviteTokenKind.INVITE_LINK);
+            assertThat(preview.ownerName()).isEqualTo("Old League");
+        }
+
+        @Test
+        void activeLink_archivedGroup_returnsFlaggedPreview() {
+            InviteLink link = link();
+            link.setOwnerType(OwnerType.GROUP);
+            stubLink(link);
+            Group group = new Group();
+            group.setName("Old Group");
+            group.setStatus(GroupStatus.ARCHIVED);
+            when(groupRepository.findById(10L)).thenReturn(Optional.of(group));
+
+            var preview = service.resolveInvite("lnk").orElseThrow();
+
+            assertThat(preview.ownerArchived()).isTrue();
+            assertThat(preview.status()).isEqualTo(InvitationStatus.REVOKED);
+        }
+
+        @Test
+        void adminRevokedLink_archivedLeague_isEmpty() {
+            InviteLink link = link();
+            link.setRevokedAt(Instant.now());
+            link.setRevokedById(9L);
+            stubLink(link);
+            archivedLeague();
+
+            assertThat(service.resolveInvite("lnk")).isEmpty();
+        }
+
+        @Test
+        void exhaustedLink_archivedGroup_isEmpty() {
+            InviteLink link = link();
+            link.setOwnerType(OwnerType.GROUP);
+            link.setUsesRemaining(0);
+            stubLink(link);
+            Group group = new Group();
+            group.setName("Old Group");
+            group.setStatus(GroupStatus.ARCHIVED);
+            when(groupRepository.findById(10L)).thenReturn(Optional.of(group));
+
+            assertThat(service.resolveInvite("lnk")).isEmpty();
+        }
+
+        /** A used-up link on an archived owner is empty, not a flagged preview. */
+        @Test
+        void exhaustedArchiveRevokedLink_archivedLeague_isEmpty() {
+            InviteLink link = link();
+            link.setRevokedAt(Instant.now());
+            link.setUsesRemaining(0);
+            stubLink(link);
+            archivedLeague();
+
+            assertThat(service.resolveInvite("lnk")).isEmpty();
+        }
+
+        @Test
+        void expiredSentInvitationToken_archivedLeague_isEmpty() {
+            Invitation inv = activeInvitation(5L);
+            inv.setExpiresAt(Instant.now().minus(1, ChronoUnit.DAYS));
+            when(invitationRepository.findByTokenAndStatus("tok", InvitationStatus.SENT))
+                    .thenReturn(Optional.of(inv));
+            archivedLeague();
+
+            assertThat(service.resolveInvite("tok")).isEmpty();
+        }
+
+        @Test
+        void expiredNonRevokedLink_archivedLeague_isEmpty() {
+            InviteLink link = link();
+            link.setExpiresAt(Instant.now().minus(1, ChronoUnit.DAYS));
+            stubLink(link);
+            archivedLeague();
+
+            assertThat(service.resolveInvite("lnk")).isEmpty();
+        }
+
+        /** Catches the archived branch moving above the expiry check. */
+        @Test
+        void resolveInvite_archiveRevokedLink_pastExpiry_isNull() {
+            InviteLink link = archiveRevokedGroupLink();
+            link.setExpiresAt(Instant.now().minus(1, ChronoUnit.DAYS));
+            stubLink(link);
+            Group group = new Group();
+            group.setStatus(GroupStatus.ARCHIVED);
+            when(groupRepository.findById(10L)).thenReturn(Optional.of(group));
+
+            assertThat(service.resolveInvite("lnk")).isEmpty();
+        }
+
+        /** Guard: nothing archived, nothing flagged; the status is still SENT. */
+        @Test
+        void activeLink_activeLeague_ownerArchivedFalse_statusSent() {
+            InviteLink link = link();
+            stubLink(link);
+            League league = new League();
+            league.setName("Test League");
+            league.setVisibility(LeagueVisibility.PUBLIC);
+            league.setStatus(LeagueStatus.ACTIVE);
+            when(leagueRepository.findById(10L)).thenReturn(Optional.of(league));
+
+            var preview = service.resolveInvite("lnk").orElseThrow();
+
+            assertThat(preview.ownerArchived()).isFalse();
+            assertThat(preview.status()).isEqualTo(InvitationStatus.SENT);
+        }
+
+        /** Guard: a revoked invitation token is not looked up at all, whatever its owner's state. */
+        @Test
+        void revokedInvitationToken_archivedLeague_isEmpty() {
+            when(invitationRepository.findByTokenAndStatus("tok", InvitationStatus.SENT))
+                    .thenReturn(Optional.empty());
+            when(inviteLinkRepository.findByToken("tok")).thenReturn(Optional.empty());
+            archivedLeague();
+
+            assertThat(service.resolveInvite("tok")).isEmpty();
+        }
+
+        @Test
+        void sentInvitationToken_archivedLeague_returnsFlaggedPreview() {
+            Invitation inv = activeInvitation(5L);
+            when(invitationRepository.findByTokenAndStatus("tok", InvitationStatus.SENT))
+                    .thenReturn(Optional.of(inv));
+            archivedLeague();
+
+            var preview = service.resolveInvite("tok").orElseThrow();
+
+            assertThat(preview.ownerArchived()).isTrue();
+            assertThat(preview.status()).isEqualTo(InvitationStatus.REVOKED);
+            assertThat(preview.kind()).isEqualTo(InviteTokenKind.INVITATION);
+        }
+
+        /** Defensive: a link revoked by archive whose owner is not archived (data drift) stays null. */
+        @Test
+        void archiveRevokedLink_activeLeague_isEmpty() {
+            InviteLink link = link();
+            link.setRevokedAt(Instant.now());
+            stubLink(link);
+            League league = new League();
+            league.setVisibility(LeagueVisibility.PUBLIC);
+            league.setStatus(LeagueStatus.ACTIVE);
+            when(leagueRepository.findById(10L)).thenReturn(Optional.of(league));
 
             assertThat(service.resolveInvite("lnk")).isEmpty();
         }

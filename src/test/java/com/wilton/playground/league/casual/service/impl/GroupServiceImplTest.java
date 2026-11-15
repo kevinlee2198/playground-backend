@@ -7,9 +7,11 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
@@ -39,11 +41,15 @@ import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.InvalidTimezoneException;
 import com.wilton.playground.league.exception.StaleWriteException;
+import com.wilton.playground.league.shared.domain.InvitationStatus;
 import com.wilton.playground.league.shared.domain.OwnerType;
+import com.wilton.playground.league.shared.repository.InvitationRepository;
+import com.wilton.playground.league.shared.repository.InviteLinkRepository;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.service.SlugGenerationService;
 import com.wilton.playground.notification.domain.CasualGroupChatRoom;
 import com.wilton.playground.notification.service.ChatRoomService;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -53,6 +59,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.context.ApplicationEventPublisher;
@@ -74,6 +81,12 @@ class GroupServiceImplTest {
 
     @Mock
     private GameSeriesRepository gameSeriesRepository;
+
+    @Mock
+    private InvitationRepository invitationRepository;
+
+    @Mock
+    private InviteLinkRepository inviteLinkRepository;
 
     @Mock
     private SlugGenerationService slugGenerationService;
@@ -99,6 +112,8 @@ class GroupServiceImplTest {
                 groupRepository,
                 membershipRepository,
                 gameSeriesRepository,
+                invitationRepository,
+                inviteLinkRepository,
                 slugGenerationService,
                 permissionContext,
                 chatRoomService,
@@ -111,6 +126,7 @@ class GroupServiceImplTest {
             }
             return group;
         });
+        when(groupRepository.saveAndFlush(any(Group.class))).thenAnswer(inv -> inv.getArgument(0));
         when(membershipRepository.save(any(GroupMembership.class))).thenAnswer(inv -> inv.getArgument(0));
         when(slugGenerationService.generateSlug(any(), any(), any())).thenReturn("my-group");
         doNothing().when(permissionContext).assertAllowed(any(), any(), any());
@@ -368,6 +384,56 @@ class GroupServiceImplTest {
 
             assertThat(result.getStatus()).isEqualTo(GroupStatus.ARCHIVED);
             verify(gameSeriesRepository, never()).findByGroupIdAndStatus(any(), any());
+            verify(eventPublisher, never()).publishEvent(any());
+        }
+    }
+
+    @Nested
+    class ArchiveRevokes {
+
+        @Test
+        void archive_flushesOwnerBeforeRevokes_withOneInstant() {
+            Group group = group(GROUP_ID, GroupStatus.ACTIVE);
+            when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
+            when(gameSeriesRepository.findByGroupIdAndStatus(GROUP_ID, GameSeriesStatus.ACTIVE))
+                    .thenReturn(List.of());
+            Instant before = Instant.now();
+
+            Group result = service.archiveGroup(GROUP_ID, principal());
+
+            assertThat(result.getStatus()).isEqualTo(GroupStatus.ARCHIVED);
+            ArgumentCaptor<Instant> now = ArgumentCaptor.forClass(Instant.class);
+            InOrder order = inOrder(
+                    groupRepository, gameSeriesRepository, invitationRepository, inviteLinkRepository, eventPublisher);
+            order.verify(groupRepository).saveAndFlush(group);
+            order.verify(gameSeriesRepository).saveAll(any());
+            order.verify(invitationRepository)
+                    .revokePendingForOwner(
+                            eq(OwnerType.GROUP),
+                            eq(GROUP_ID),
+                            eq(InvitationStatus.SENT),
+                            eq(InvitationStatus.REVOKED),
+                            now.capture(),
+                            eq(CREATOR_ID));
+            order.verify(inviteLinkRepository)
+                    .revokeActiveForOwner(eq(OwnerType.GROUP), eq(GROUP_ID), now.capture(), eq(CREATOR_ID));
+            order.verify(eventPublisher).publishEvent(any(GroupArchivedEvent.class));
+            assertThat(now.getAllValues()).hasSize(2);
+            assertThat(now.getAllValues().get(1)).isEqualTo(now.getAllValues().get(0));
+            assertThat(now.getValue()).isAfterOrEqualTo(before);
+            verify(groupRepository, never()).save(any());
+        }
+
+        @Test
+        void archive_alreadyArchived_revokesNothing() {
+            Group group = group(GROUP_ID, GroupStatus.ARCHIVED);
+            when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
+
+            Group result = service.archiveGroup(GROUP_ID, principal());
+
+            assertThat(result.getStatus()).isEqualTo(GroupStatus.ARCHIVED);
+            verifyNoInteractions(invitationRepository, inviteLinkRepository);
+            verify(groupRepository, never()).saveAndFlush(any());
             verify(eventPublisher, never()).publishEvent(any());
         }
     }

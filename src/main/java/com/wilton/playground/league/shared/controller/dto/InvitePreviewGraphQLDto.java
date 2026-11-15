@@ -17,4 +17,5 @@ public record InvitePreviewGraphQLDto(
         InviteTokenKind kind,
         InvitationStatus status,
         Instant expiresAt,
-        Integer usesRemaining) {}
+        Integer usesRemaining,
+        boolean ownerArchived) {}

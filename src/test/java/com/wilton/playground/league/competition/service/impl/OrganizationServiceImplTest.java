@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -15,8 +16,10 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.league.competition.domain.Organization;
 import com.wilton.playground.league.competition.domain.OrganizationAdmin;
+import com.wilton.playground.league.competition.event.OrganizationArchivedEvent;
 import com.wilton.playground.league.competition.repository.OrganizationAdminRepository;
 import com.wilton.playground.league.competition.repository.OrganizationRepository;
+import com.wilton.playground.league.competition.service.dto.AddOrganizationAdminRequest;
 import com.wilton.playground.league.competition.service.dto.CreateOrganizationRequest;
 import com.wilton.playground.league.competition.service.dto.UpdateOrganizationRequest;
 import com.wilton.playground.league.exception.LastAdminException;
@@ -33,6 +36,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.context.ApplicationEventPublisher;
@@ -76,6 +80,7 @@ class OrganizationServiceImplTest {
             }
             return org;
         });
+        when(organizationRepository.saveAndFlush(any(Organization.class))).thenAnswer(inv -> inv.getArgument(0));
         when(organizationAdminRepository.save(any(OrganizationAdmin.class))).thenAnswer(inv -> inv.getArgument(0));
         when(slugGenerationService.generateSlug(any(), any(), any())).thenReturn("my-org");
         doNothing().when(permissionContext).assertAllowed(any(), any(), any());
@@ -190,6 +195,81 @@ class OrganizationServiceImplTest {
             assertThat(result.getName()).isEqualTo("Renamed");
             assertThat(result.getSlug()).isEqualTo("my-org");
             verify(organizationRepository).save(result);
+        }
+    }
+
+    @Nested
+    class AddOrganizationAdmin {
+
+        private static final Long ORG_ID = 5L;
+        private static final Long TARGET_USER_ID = 500L;
+
+        private void stubOrganization() {
+            Organization org = new Organization();
+            org.setId(ORG_ID);
+            when(organizationRepository.findById(ORG_ID)).thenReturn(Optional.of(org));
+        }
+
+        @Test
+        void addOrganizationAdmin_archived_admin_throwsOrganizationArchived_lockAfterAdd() {
+            stubOrganization();
+            when(organizationRepository.lockArchivedForShare(ORG_ID)).thenReturn(Optional.of(true));
+
+            assertThatThrownBy(() -> service.addOrganizationAdmin(
+                            new AddOrganizationAdminRequest(ORG_ID, TARGET_USER_ID, null), principal()))
+                    .isInstanceOf(OrganizationArchivedException.class)
+                    .hasMessage("Organization 5 is archived");
+
+            InOrder order = inOrder(permissionContext, organizationRepository);
+            order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.ADD));
+            order.verify(organizationRepository).lockArchivedForShare(ORG_ID);
+            verify(organizationAdminRepository, never()).save(any());
+            verify(eventPublisher, never()).publishEvent(any());
+        }
+
+        @Test
+        void addOrganizationAdmin_archived_nonAdmin_throwsAccessDenied_lockNeverTaken() {
+            stubOrganization();
+            when(organizationRepository.lockArchivedForShare(ORG_ID)).thenReturn(Optional.of(true));
+            doThrow(new AccessDeniedException("nope"))
+                    .when(permissionContext)
+                    .assertAllowed(any(), any(), eq(PlaygroundResourceAction.ADD));
+
+            assertThatThrownBy(() -> service.addOrganizationAdmin(
+                            new AddOrganizationAdminRequest(ORG_ID, TARGET_USER_ID, null), principal()))
+                    .isInstanceOf(AccessDeniedException.class);
+
+            verify(organizationRepository, never()).lockArchivedForShare(any());
+        }
+
+        @Test
+        void addOrganizationAdmin_active_addsAdminAfterLock() {
+            stubOrganization();
+            when(organizationRepository.lockArchivedForShare(ORG_ID)).thenReturn(Optional.of(false));
+
+            service.addOrganizationAdmin(new AddOrganizationAdminRequest(ORG_ID, TARGET_USER_ID, null), principal());
+
+            InOrder order = inOrder(organizationRepository, organizationAdminRepository);
+            order.verify(organizationRepository).lockArchivedForShare(ORG_ID);
+            order.verify(organizationAdminRepository).save(any(OrganizationAdmin.class));
+        }
+    }
+
+    @Nested
+    class ArchiveOrganization {
+
+        @Test
+        void archiveOrganization_usesSaveAndFlush() {
+            Organization org = new Organization();
+            org.setId(5L);
+            when(organizationRepository.findById(5L)).thenReturn(Optional.of(org));
+
+            Organization result = service.archiveOrganization(5L, principal());
+
+            assertThat(result.getArchivedAt()).isNotNull();
+            verify(organizationRepository).saveAndFlush(org);
+            verify(organizationRepository, never()).save(any());
+            verify(eventPublisher).publishEvent(any(OrganizationArchivedEvent.class));
         }
     }
 

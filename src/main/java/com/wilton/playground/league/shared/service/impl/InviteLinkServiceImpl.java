@@ -7,7 +7,9 @@ import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.league.casual.domain.GroupRole;
+import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
 import com.wilton.playground.league.competition.domain.LeagueRole;
+import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
 import com.wilton.playground.league.exception.InvitationOwnerNotFoundException;
 import com.wilton.playground.league.exception.InviteLinkExhaustedException;
 import com.wilton.playground.league.exception.InviteLinkExpiredException;
@@ -26,6 +28,7 @@ import com.wilton.playground.league.shared.repository.InviteLinkRepository;
 import com.wilton.playground.league.shared.security.InvitationOwnerReadGate;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.LeagueRateLimiter;
+import com.wilton.playground.league.shared.security.OwnerJoinGate;
 import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.InviteLinkService;
 import com.wilton.playground.league.shared.service.dto.CreateInviteLinkRequest;
@@ -65,6 +68,9 @@ public class InviteLinkServiceImpl implements InviteLinkService {
     private final LeaguePlayerFacade leaguePlayerFacade;
     private final LeaguePermissionContext permissionContext;
     private final InvitationOwnerReadGate ownerReadGate;
+    private final OwnerJoinGate ownerJoinGate;
+    private final LeagueMembershipRepository leagueMembershipRepository;
+    private final GroupMembershipRepository groupMembershipRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final PlaygroundUserService playgroundUserService;
     private final SecureRandom secureRandom;
@@ -79,6 +85,9 @@ public class InviteLinkServiceImpl implements InviteLinkService {
             LeaguePlayerFacade leaguePlayerFacade,
             LeaguePermissionContext permissionContext,
             InvitationOwnerReadGate ownerReadGate,
+            OwnerJoinGate ownerJoinGate,
+            LeagueMembershipRepository leagueMembershipRepository,
+            GroupMembershipRepository groupMembershipRepository,
             ApplicationEventPublisher eventPublisher,
             PlaygroundUserService playgroundUserService) {
         this.inviteLinkRepository = inviteLinkRepository;
@@ -89,6 +98,9 @@ public class InviteLinkServiceImpl implements InviteLinkService {
         this.leaguePlayerFacade = leaguePlayerFacade;
         this.permissionContext = permissionContext;
         this.ownerReadGate = ownerReadGate;
+        this.ownerJoinGate = ownerJoinGate;
+        this.leagueMembershipRepository = leagueMembershipRepository;
+        this.groupMembershipRepository = groupMembershipRepository;
         this.eventPublisher = eventPublisher;
         this.playgroundUserService = playgroundUserService;
         this.secureRandom = new SecureRandom();
@@ -110,6 +122,8 @@ public class InviteLinkServiceImpl implements InviteLinkService {
                 request.ownerType(),
                 request.ownerId(),
                 PlaygroundResourceAction.CREATE);
+        // Archived owners mint no links; the gate runs before validation and the rate limit.
+        ownerJoinGate.requireNotArchived(request.ownerType(), request.ownerId());
 
         if (request.maxUses() != null && request.maxUses() <= 0) {
             throw new InvalidInputException("maxUses", "MUST_BE_POSITIVE");
@@ -167,8 +181,9 @@ public class InviteLinkServiceImpl implements InviteLinkService {
 
         // Explicit state checks BEFORE the atomic decrement so we can surface the precise error
         // type (revoked vs expired vs exhausted). The atomic decrement is then the last line of
-        // defence against concurrent redeems.
-        if (link.getRevokedAt() != null) {
+        // defence against concurrent redeems. Only an Admin's revoke is answered here: a link the
+        // archive revoked (revokedById null) goes on to the owner gate below.
+        if (link.getRevokedById() != null) {
             throw new InviteLinkRevokedException(link.getId());
         }
         if (link.getExpiresAt() != null && link.getExpiresAt().isBefore(Instant.now())) {
@@ -177,8 +192,12 @@ public class InviteLinkServiceImpl implements InviteLinkService {
 
         // Already-redeemed by this user → no-op (still success, no decrement). Per schema,
         // re-visiting a link as a prior redeemer is silent success regardless of the current
-        // uses_remaining.
+        // uses_remaining. A prior redeemer who has since left is told when the owner is archived;
+        // on an active owner they keep this answer.
         if (inviteLinkRedemptionRepository.existsByInviteLinkIdAndUserId(link.getId(), principal.id())) {
+            if (!isCurrentMember(link, principal.id())) {
+                ownerJoinGate.requireNotArchived(link.getOwnerType(), link.getOwnerId());
+            }
             return new RedeemInviteLinkResult(link, true);
         }
 
@@ -190,6 +209,13 @@ public class InviteLinkServiceImpl implements InviteLinkService {
         // confirmed the token is non-revoked, non-expired, and has uses remaining.
         Map<String, PermissionAttribute> tokenValidAttr = Map.of("tokenValid", PermissionAttribute.boolValue(true));
         permissionContext.assertAllowed(principal, linkResource(link, tokenValidAttr), PlaygroundResourceAction.REDEEM);
+
+        // The owner share lock comes before the decrement's lock on the link row, the order archive takes them in.
+        // An archive-revoked link on an owner the gate passes is still revoked.
+        ownerJoinGate.requireNotArchived(link.getOwnerType(), link.getOwnerId());
+        if (link.getRevokedAt() != null) {
+            throw new InviteLinkRevokedException(link.getId());
+        }
 
         // Capped link: atomic decrement. Unlimited link (usesRemaining == null): skip.
         if (link.getUsesRemaining() != null) {
@@ -249,6 +275,19 @@ public class InviteLinkServiceImpl implements InviteLinkService {
                 scrollable.position(),
                 scrollable.limit(),
                 scrollable.sort());
+    }
+
+    private boolean isCurrentMember(InviteLink link, Long userId) {
+        return switch (link.getOwnerType()) {
+            case LEAGUE ->
+                leagueMembershipRepository
+                        .findByLeagueIdAndUserIdAndDepartedAtIsNull(link.getOwnerId(), userId)
+                        .isPresent();
+            case GROUP ->
+                groupMembershipRepository
+                        .findByGroupIdAndUserIdAndDepartedAtIsNull(link.getOwnerId(), userId)
+                        .isPresent();
+        };
     }
 
     private String generateToken() {

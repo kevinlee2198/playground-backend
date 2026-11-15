@@ -216,6 +216,37 @@ class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
+    void addLeagueMember_archived_returnsLeagueArchivedError_echoingInputId() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        when(leagueMembershipService.addMember(any(), any(), any(LeagueRole.class), any(PlaygroundPrincipal.class)))
+                .thenThrow(new LeagueArchivedException(7L));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          addLeagueMember(input: {
+                            leagueId: "100", recipient: { userId: "500" }
+                          }) {
+                            __typename
+                            ... on LeagueArchivedError { message leagueId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("addLeagueMember.__typename")
+                .entity(String.class)
+                .isEqualTo("LeagueArchivedError")
+                .path("addLeagueMember.leagueId")
+                .entity(String.class)
+                .isEqualTo("100")
+                .path("addLeagueMember.message")
+                .entity(String.class)
+                .isEqualTo("League 7 is archived");
+    }
+
+    @Test
     void updateLeague_archived_returnsLeagueArchivedError() {
         PlaygroundPrincipal p = TestConstants.principal1();
         setAuthentication(p);

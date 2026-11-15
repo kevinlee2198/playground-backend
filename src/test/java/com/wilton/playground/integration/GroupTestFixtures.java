@@ -1,5 +1,7 @@
 package com.wilton.playground.integration;
 
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
 /**
@@ -22,6 +24,22 @@ final class GroupTestFixtures {
                         """.formatted(name))
                 .execute()
                 .path("createGroup.group.id")
+                .entity(String.class)
+                .get();
+    }
+
+    /** One ACTIVE weekly BASKETBALL series in the group, starting tomorrow. */
+    String createGameSeries(String groupId) {
+        return creator.document("""
+                        mutation { createGameSeries(input: {
+                          groupId: %s, name: "Weekly Run", recurrence: {}, dtstart: "%s",
+                          durationMinutes: 90, sportType: BASKETBALL,
+                          gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
+                        }) { ... on CreateGameSeriesResponse { series { id } } } }
+                        """.formatted(
+                                groupId, Instant.now().plus(1, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS)))
+                .execute()
+                .path("createGameSeries.series.id")
                 .entity(String.class)
                 .get();
     }

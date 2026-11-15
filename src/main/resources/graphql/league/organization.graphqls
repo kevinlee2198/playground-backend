@@ -210,6 +210,7 @@ union ArchiveOrganizationResult =
 union AddOrganizationAdminResult =
     AddOrganizationAdminResponse
   | OrganizationNotFoundError
+  | OrganizationArchivedError
   | InsufficientOrganizationRoleError
   | SendInvitationsResponse
 
@@ -273,12 +274,14 @@ extend type Mutation {
   Organization are not implicitly archived — they continue to enforce their
   own lifecycle. Archiving is permanent. updateOrganization then returns
   OrganizationArchivedError, and createLeague refuses new Leagues under it.
+  addOrganizationAdmin then returns OrganizationArchivedError.
   """
   archiveOrganization(organizationId: ID!): ArchiveOrganizationResult!
   """
   Add a new admin. Direct-add (userId) creates the admin row immediately;
   email path delegates to the shared `sendInvitations` pipeline and returns
   `SendInvitationsResponse` instead of `AddOrganizationAdminResponse`.
+  Returns `OrganizationArchivedError` when the Organization is archived.
   """
   addOrganizationAdmin(input: AddOrganizationAdminInput!): AddOrganizationAdminResult!
   removeOrganizationAdmin(input: RemoveOrganizationAdminInput!): RemoveOrganizationAdminResult!

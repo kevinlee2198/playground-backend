@@ -143,7 +143,7 @@ class InvitationOwnerIntegrationTest extends AbstractIntegrationTest {
         HttpGraphQlTester admin = provisioned("owner-redeem-admin");
         LeagueTestFixtures fixtures = new LeagueTestFixtures(admin);
         String leagueId = fixtures.createLeague(fixtures.createOrganization("Redeem Org"), "Redeem League", "UNLISTED");
-        String token = createInviteLinkToken(admin, "leagueId", leagueId);
+        String token = fixtures.createInviteLinkToken("leagueId", leagueId);
 
         assertRedeemOwner(provisioned("owner-redeem-stranger"), token, "League", leagueId);
     }
@@ -152,7 +152,7 @@ class InvitationOwnerIntegrationTest extends AbstractIntegrationTest {
     void group_redeemResponse_ownerIsGroup() {
         HttpGraphQlTester admin = provisioned("owner-group-redeem-admin");
         String groupId = createGroup(admin, "Redeem Group");
-        String token = createInviteLinkToken(admin, "groupId", groupId);
+        String token = new LeagueTestFixtures(admin).createInviteLinkToken("groupId", groupId);
 
         assertRedeemOwner(provisioned("owner-group-redeem-stranger"), token, "Group", groupId);
     }
@@ -267,18 +267,6 @@ class InvitationOwnerIntegrationTest extends AbstractIntegrationTest {
                         """.formatted(ownerField, ownerId, inviteeId))
                 .execute()
                 .path("sendInvitations.invitations[0].id")
-                .entity(String.class)
-                .get();
-    }
-
-    private String createInviteLinkToken(HttpGraphQlTester admin, String ownerField, String ownerId) {
-        return admin.document("""
-                        mutation { createInviteLink(input: { owner: { %s: %s } }) {
-                          ... on CreateInviteLinkResponse { token }
-                        } }
-                        """.formatted(ownerField, ownerId))
-                .execute()
-                .path("createInviteLink.token")
                 .entity(String.class)
                 .get();
     }

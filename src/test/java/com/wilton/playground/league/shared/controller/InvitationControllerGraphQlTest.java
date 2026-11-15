@@ -1,5 +1,6 @@
 package com.wilton.playground.league.shared.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -9,28 +10,37 @@ import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.league.exception.EmailInvitationsUnavailableException;
+import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.InsufficientGroupRoleException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.InvitationAlreadyRespondedException;
 import com.wilton.playground.league.exception.InvitationBatchCapExceededException;
 import com.wilton.playground.league.exception.InvitationNotFoundException;
 import com.wilton.playground.league.exception.InvitationRecipientMismatchException;
+import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.RateLimitException;
+import com.wilton.playground.league.shared.controller.converter.InvitePreviewToInvitePreviewGraphQLDto;
 import com.wilton.playground.league.shared.controller.dto.InvitationGraphQLDto;
+import com.wilton.playground.league.shared.controller.dto.InvitePreviewGraphQLDto;
 import com.wilton.playground.league.shared.domain.Invitation;
 import com.wilton.playground.league.shared.domain.InvitationStatus;
+import com.wilton.playground.league.shared.domain.InviteTokenKind;
 import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.service.InvitationService;
+import com.wilton.playground.league.shared.service.dto.InvitePreview;
 import com.wilton.playground.league.shared.service.dto.SendInvitationsRequest;
 import com.wilton.playground.league.shared.service.dto.SendInvitationsResult;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
@@ -387,6 +397,50 @@ class InvitationControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
+    void acceptInvitation_leagueArchived_mapsToInvitationOwnerArchivedError_withoutId() {
+        assertAcceptArchivedAnswer(
+                new LeagueArchivedException(777L),
+                "LEAGUE",
+                "This league is archived and isn't accepting new members.");
+    }
+
+    @Test
+    void acceptInvitation_groupArchived_mapsToInvitationOwnerArchivedError_withoutId() {
+        assertAcceptArchivedAnswer(
+                new GroupArchivedException(777L), "GROUP", "This group is archived and isn't accepting new members.");
+    }
+
+    /** The answer is the fixed copy and the owner type only: the exception's owner id (777) never reaches it. */
+    private void assertAcceptArchivedAnswer(RuntimeException exception, String ownerType, String message) {
+        var principal = TestConstants.principal(42L);
+        setAuthentication(principal);
+        stubNoBlockedUsers(principal.id());
+        doThrow(exception).when(invitationService).acceptInvitation(any(), any(PlaygroundPrincipal.class));
+
+        Map<String, Object> answer = graphQlTester
+                .document("""
+                        mutation {
+                          acceptInvitation(input: { invitationId: 10 }) {
+                            __typename
+                            ... on Error { message }
+                            ... on InvitationOwnerArchivedError { ownerType }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("acceptInvitation")
+                .entity(new ParameterizedTypeReference<Map<String, Object>>() {})
+                .get();
+
+        assertThat(answer)
+                .containsOnlyKeys("__typename", "message", "ownerType")
+                .containsEntry("__typename", "InvitationOwnerArchivedError")
+                .containsEntry("message", message)
+                .containsEntry("ownerType", ownerType);
+        assertThat(answer.toString()).doesNotContain("777");
+    }
+
+    @Test
     void acceptInvitation_oneOfViolation_returnsGraphQLValidationError() {
         var principal = TestConstants.principal(42L);
         setAuthentication(principal);
@@ -537,6 +591,131 @@ class InvitationControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("11");
     }
 
+    /** Send echoes the INPUT owner id, not the id inside the exception. */
+    @Test
+    void sendInvitations_leagueArchived_echoesInputLeagueId() {
+        var principal = TestConstants.principal(1L);
+        setAuthentication(principal);
+        stubNoBlockedUsers(principal.id());
+        stubRequestConverter();
+
+        doThrow(new LeagueArchivedException(999L))
+                .when(invitationService)
+                .sendInvitations(any(SendInvitationsRequest.class), any(PlaygroundPrincipal.class));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          sendInvitations(input: {
+                            owner: { leagueId: 10 },
+                            recipients: [{ email: "a@example.com" }]
+                          }) {
+                            __typename
+                            ... on LeagueArchivedError { message leagueId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("sendInvitations.__typename")
+                .entity(String.class)
+                .isEqualTo("LeagueArchivedError")
+                .path("sendInvitations.leagueId")
+                .entity(String.class)
+                .isEqualTo("10")
+                .path("sendInvitations.message")
+                .entity(String.class)
+                .isEqualTo("League 999 is archived");
+    }
+
+    @Test
+    void sendInvitations_groupArchived_echoesInputGroupId() {
+        var principal = TestConstants.principal(1L);
+        setAuthentication(principal);
+        stubNoBlockedUsers(principal.id());
+        stubRequestConverter();
+
+        doThrow(new GroupArchivedException(999L))
+                .when(invitationService)
+                .sendInvitations(any(SendInvitationsRequest.class), any(PlaygroundPrincipal.class));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          sendInvitations(input: {
+                            owner: { groupId: 11 },
+                            recipients: [{ email: "a@example.com" }]
+                          }) {
+                            __typename
+                            ... on GroupArchivedError { groupId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("sendInvitations.__typename")
+                .entity(String.class)
+                .isEqualTo("GroupArchivedError")
+                .path("sendInvitations.groupId")
+                .entity(String.class)
+                .isEqualTo("11");
+    }
+
+    /** Resend's input is an invitation id, so the owner id comes from the exception. */
+    @Test
+    void resendInvitation_leagueArchived_echoesExceptionLeagueId() {
+        var principal = TestConstants.principal(1L);
+        setAuthentication(principal);
+        stubNoBlockedUsers(principal.id());
+
+        doThrow(new LeagueArchivedException(77L))
+                .when(invitationService)
+                .resendInvitation(eq(5L), any(PlaygroundPrincipal.class));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          resendInvitation(invitationId: 5) {
+                            __typename
+                            ... on LeagueArchivedError { leagueId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("resendInvitation.__typename")
+                .entity(String.class)
+                .isEqualTo("LeagueArchivedError")
+                .path("resendInvitation.leagueId")
+                .entity(String.class)
+                .isEqualTo("77");
+    }
+
+    @Test
+    void resendInvitation_groupArchived_echoesExceptionGroupId() {
+        var principal = TestConstants.principal(1L);
+        setAuthentication(principal);
+        stubNoBlockedUsers(principal.id());
+
+        doThrow(new GroupArchivedException(88L))
+                .when(invitationService)
+                .resendInvitation(eq(5L), any(PlaygroundPrincipal.class));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          resendInvitation(invitationId: 5) {
+                            __typename
+                            ... on GroupArchivedError { groupId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("resendInvitation.__typename")
+                .entity(String.class)
+                .isEqualTo("GroupArchivedError")
+                .path("resendInvitation.groupId")
+                .entity(String.class)
+                .isEqualTo("88");
+    }
+
     @Test
     void resendInvitation_insufficientLeagueRole_mapsToTypedError() {
         var principal = TestConstants.principal(1L);
@@ -631,7 +810,7 @@ class InvitationControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void resolveInvite_unknownToken_returnsNull() {
-        when(invitationService.resolveInvite("x")).thenReturn(java.util.Optional.empty());
+        when(invitationService.resolveInvite("x")).thenReturn(Optional.empty());
 
         graphQlTester.document("""
                         query {
@@ -640,6 +819,44 @@ class InvitationControllerGraphQlTest extends AbstractGraphQlTest {
                           }
                         }
                         """).execute().path("resolveInvite").valueIsNull();
+    }
+
+    @Test
+    void resolveInvite_mapsOwnerArchived() {
+        InvitePreview preview = new InvitePreview(
+                "Old League",
+                OwnerType.LEAGUE,
+                10L,
+                null,
+                5,
+                null,
+                List.of(),
+                InviteTokenKind.INVITE_LINK,
+                InvitationStatus.REVOKED,
+                null,
+                null,
+                true);
+        when(invitationService.resolveInvite("lnk")).thenReturn(Optional.of(preview));
+        // ConversionService is a mock here; route it through the real converter under test.
+        when(conversionService.convert(any(InvitePreview.class), eq(InvitePreviewGraphQLDto.class)))
+                .thenReturn(new InvitePreviewToInvitePreviewGraphQLDto().convert(preview));
+
+        graphQlTester
+                .document("""
+                        query {
+                          resolveInvite(token: "lnk") {
+                            ownerArchived
+                            status
+                          }
+                        }
+                        """)
+                .execute()
+                .path("resolveInvite.ownerArchived")
+                .entity(Boolean.class)
+                .isEqualTo(true)
+                .path("resolveInvite.status")
+                .entity(String.class)
+                .isEqualTo("REVOKED");
     }
 
     @SuppressWarnings("unused")

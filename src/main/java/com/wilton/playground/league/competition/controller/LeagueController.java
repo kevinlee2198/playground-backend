@@ -236,6 +236,8 @@ public class LeagueController {
             return new AddLeagueMemberResponseGraphQLDto(toMembershipDto(membership));
         } catch (LeagueNotFoundException e) {
             return new LeagueNotFoundError(e.getMessage(), input.leagueId());
+        } catch (LeagueArchivedException e) {
+            return new LeagueArchivedError(e.getMessage(), input.leagueId());
         } catch (AccessDeniedException e) {
             return new InsufficientLeagueRoleError(e.getMessage(), input.leagueId());
         }

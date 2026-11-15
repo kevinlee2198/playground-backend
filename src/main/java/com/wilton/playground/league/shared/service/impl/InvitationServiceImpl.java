@@ -8,10 +8,12 @@ import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.league.casual.domain.GroupMembership;
 import com.wilton.playground.league.casual.domain.GroupRole;
+import com.wilton.playground.league.casual.domain.GroupStatus;
 import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.competition.domain.LeagueMembership;
 import com.wilton.playground.league.competition.domain.LeagueRole;
+import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
@@ -38,6 +40,7 @@ import com.wilton.playground.league.shared.repository.InviteLinkRepository;
 import com.wilton.playground.league.shared.security.InvitationOwnerReadGate;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.LeagueRateLimiter;
+import com.wilton.playground.league.shared.security.OwnerJoinGate;
 import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.InvitationService;
 import com.wilton.playground.league.shared.service.dto.AcceptInvitationRequest;
@@ -95,6 +98,7 @@ public class InvitationServiceImpl implements InvitationService {
     private final LeaguePlayerFacade leaguePlayerFacade;
     private final LeaguePermissionContext permissionContext;
     private final InvitationOwnerReadGate ownerReadGate;
+    private final OwnerJoinGate ownerJoinGate;
     private final PlaygroundUserService playgroundUserService;
     private final LeagueRepository leagueRepository;
     private final GroupRepository groupRepository;
@@ -113,6 +117,7 @@ public class InvitationServiceImpl implements InvitationService {
             LeaguePlayerFacade leaguePlayerFacade,
             LeaguePermissionContext permissionContext,
             InvitationOwnerReadGate ownerReadGate,
+            OwnerJoinGate ownerJoinGate,
             PlaygroundUserService playgroundUserService,
             LeagueRepository leagueRepository,
             GroupRepository groupRepository,
@@ -127,6 +132,7 @@ public class InvitationServiceImpl implements InvitationService {
         this.leaguePlayerFacade = leaguePlayerFacade;
         this.permissionContext = permissionContext;
         this.ownerReadGate = ownerReadGate;
+        this.ownerJoinGate = ownerJoinGate;
         this.playgroundUserService = playgroundUserService;
         this.leagueRepository = leagueRepository;
         this.groupRepository = groupRepository;
@@ -151,6 +157,9 @@ public class InvitationServiceImpl implements InvitationService {
                 request.ownerType(),
                 request.ownerId(),
                 PlaygroundResourceAction.SEND);
+        // Archived owners accept no invitations. The gate share-locks the owner row, so it runs before any
+        // invitation row is read or written, and before the empty, cap and email checks.
+        ownerJoinGate.requireNotArchived(request.ownerType(), request.ownerId());
 
         List<InvitationRecipient> recipients = request.recipients();
         if (recipients == null || recipients.isEmpty()) {
@@ -192,7 +201,9 @@ public class InvitationServiceImpl implements InvitationService {
             priorOpt.ifPresent(prior -> {
                 prior.setStatus(InvitationStatus.REVOKED);
                 prior.setLastEventAt(now);
-                invitationRepository.save(prior);
+                // Flushed now: Hibernate flushes inserts before updates, so a deferred revoke would leave this
+                // row SENT when the new row below hits the pending unique index. After the owner gate.
+                invitationRepository.saveAndFlush(prior);
             });
 
             Invitation invitation = new Invitation();
@@ -238,6 +249,9 @@ public class InvitationServiceImpl implements InvitationService {
                 invitation.getOwnerType(),
                 invitation.getOwnerId(),
                 PlaygroundResourceAction.SEND);
+        // Before the lifecycle check: an admin of an archived owner gets the archived answer even for an
+        // invitation the archive revoked, or one still SENT on an owner archived before the revoke existed.
+        ownerJoinGate.requireNotArchived(invitation.getOwnerType(), invitation.getOwnerId());
         requireSentAndUnexpired(invitation);
 
         rateLimiter.tryConsumeOrThrow("resendInvitation:" + invitationId, 1);
@@ -280,6 +294,13 @@ public class InvitationServiceImpl implements InvitationService {
                 principal,
                 invitationResourceForAccept(invitation, tokenMatches, recipientMatches(invitation, principal)),
                 PlaygroundResourceAction.ACCEPT);
+        // An archived owner: its recipient is told so for an invitation that would otherwise work, including one
+        // the archive revoked. Expired and answered invitations keep their answers. The gate share-locks the owner
+        // row before any membership or invitation write.
+        InvitationStatus status = invitation.getStatus();
+        if ((status == InvitationStatus.SENT || status == InvitationStatus.REVOKED) && !isExpired(invitation)) {
+            ownerJoinGate.requireNotArchived(invitation.getOwnerType(), invitation.getOwnerId());
+        }
         requireSentAndUnexpired(invitation);
 
         // Delegate membership + player creation to the owner-specific facade. In PR 4 these are
@@ -389,12 +410,15 @@ public class InvitationServiceImpl implements InvitationService {
                     inv.getInvitedById(),
                     InviteTokenKind.INVITATION,
                     inv.getExpiresAt(),
-                    null);
+                    null,
+                    false);
         }
 
         // Fall back to invite-link token lookup.
         return inviteLinkRepository.findByToken(token).flatMap(link -> {
-            if (link.getRevokedAt() != null) {
+            // revokedAt set with no revokedById marks a link the archive revoked; an Admin's revoke sets revokedById.
+            boolean revokedByArchive = link.getRevokedAt() != null && link.getRevokedById() == null;
+            if (link.getRevokedAt() != null && !revokedByArchive) {
                 return Optional.empty();
             }
             if (link.getExpiresAt() != null && link.getExpiresAt().isBefore(Instant.now())) {
@@ -409,13 +433,16 @@ public class InvitationServiceImpl implements InvitationService {
                     link.getCreatedById(),
                     InviteTokenKind.INVITE_LINK,
                     link.getExpiresAt(),
-                    link.getUsesRemaining());
+                    link.getUsesRemaining(),
+                    revokedByArchive);
         });
     }
 
     /**
      * Anonymous-reachable: reveals only owner name, sport, a coarsened member count (exact only for
-     * PUBLIC leagues), the inviter and up to three admins. Empty when the owner no longer exists.
+     * PUBLIC leagues), the inviter and up to three admins. Empty when the owner no longer exists. An
+     * archived owner yields {@code ownerArchived = true} with status REVOKED (the token would work on an
+     * active owner); a link the archive revoked on an owner that is not archived yields empty.
      */
     private Optional<InvitePreview> buildPreview(
             OwnerType ownerType,
@@ -423,9 +450,14 @@ public class InvitationServiceImpl implements InvitationService {
             Long invitedByUserId,
             InviteTokenKind kind,
             Instant expiresAt,
-            Integer usesRemaining) {
+            Integer usesRemaining,
+            boolean revokedByArchive) {
         if (ownerType == OwnerType.LEAGUE) {
-            return leagueRepository.findById(ownerId).map(league -> {
+            return leagueRepository.findById(ownerId).flatMap(league -> {
+                boolean archived = league.getStatus() == LeagueStatus.ARCHIVED;
+                if (revokedByArchive && !archived) {
+                    return Optional.empty();
+                }
                 long count = leagueMembershipRepository.countByLeagueIdAndDepartedAtIsNull(ownerId);
                 List<Long> adminUserIds = leagueMembershipRepository
                         .findTop3ByLeagueIdAndRoleAndDepartedAtIsNullOrderByAcceptedAtAscIdAsc(
@@ -435,7 +467,7 @@ public class InvitationServiceImpl implements InvitationService {
                         .toList();
                 int memberCount =
                         league.getVisibility() == LeagueVisibility.PUBLIC ? (int) count : coarsenMemberCount(count);
-                return new InvitePreview(
+                return Optional.of(new InvitePreview(
                         league.getName(),
                         ownerType,
                         ownerId,
@@ -444,19 +476,24 @@ public class InvitationServiceImpl implements InvitationService {
                         invitedByUserId,
                         adminUserIds,
                         kind,
-                        InvitationStatus.SENT,
+                        archived ? InvitationStatus.REVOKED : InvitationStatus.SENT,
                         expiresAt,
-                        usesRemaining);
+                        usesRemaining,
+                        archived));
             });
         }
-        return groupRepository.findById(ownerId).map(group -> {
+        return groupRepository.findById(ownerId).flatMap(group -> {
+            boolean archived = group.getStatus() == GroupStatus.ARCHIVED;
+            if (revokedByArchive && !archived) {
+                return Optional.empty();
+            }
             long count = groupMembershipRepository.countByGroupIdAndDepartedAtIsNull(ownerId);
             List<Long> adminUserIds = groupMembershipRepository
                     .findTop3ByGroupIdAndRoleAndDepartedAtIsNullOrderByAcceptedAtAscIdAsc(ownerId, GroupRole.ADMIN)
                     .stream()
                     .map(GroupMembership::getUserId)
                     .toList();
-            return new InvitePreview(
+            return Optional.of(new InvitePreview(
                     group.getName(),
                     ownerType,
                     ownerId,
@@ -465,9 +502,10 @@ public class InvitationServiceImpl implements InvitationService {
                     invitedByUserId,
                     adminUserIds,
                     kind,
-                    InvitationStatus.SENT,
+                    archived ? InvitationStatus.REVOKED : InvitationStatus.SENT,
                     expiresAt,
-                    usesRemaining);
+                    usesRemaining,
+                    archived));
         });
     }
 

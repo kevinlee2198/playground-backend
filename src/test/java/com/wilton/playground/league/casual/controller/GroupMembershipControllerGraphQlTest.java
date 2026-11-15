@@ -12,6 +12,7 @@ import com.wilton.playground.league.casual.domain.GroupMembership;
 import com.wilton.playground.league.casual.domain.GroupRole;
 import com.wilton.playground.league.casual.service.GroupMembershipService;
 import com.wilton.playground.league.casual.service.GroupService;
+import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.LastAdminException;
 import com.wilton.playground.user.service.PlaygroundUserService;
@@ -77,6 +78,35 @@ class GroupMembershipControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("addGroupMember.groupId")
                 .entity(String.class)
                 .isEqualTo("99");
+    }
+
+    @Test
+    void addGroupMember_archived_returnsGroupArchivedError_echoingInputId() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        when(groupMembershipService.addMember(any(), any(), any(GroupRole.class), any(PlaygroundPrincipal.class)))
+                .thenThrow(new GroupArchivedException(7L));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          addGroupMember(input: { groupId: "99", recipient: { userId: "500" } }) {
+                            __typename
+                            ... on GroupArchivedError { message groupId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("addGroupMember.__typename")
+                .entity(String.class)
+                .isEqualTo("GroupArchivedError")
+                .path("addGroupMember.groupId")
+                .entity(String.class)
+                .isEqualTo("99")
+                .path("addGroupMember.message")
+                .entity(String.class)
+                .isEqualTo("Group 7 is archived");
     }
 
     @Test

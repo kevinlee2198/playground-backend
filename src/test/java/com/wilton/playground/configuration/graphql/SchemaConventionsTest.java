@@ -250,6 +250,16 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
         }
 
         @Test
+        void invitationOwnerArchivedIsNonNullBooleanWithDoc() {
+            var field = graphQlSource.schema().getObjectType("Invitation").getFieldDefinition("ownerArchived");
+
+            assertThat(GraphQLTypeUtil.simplePrint(field.getType())).isEqualTo("Boolean!");
+            assertThat(field.getDescription())
+                    .contains("InvitationOwnerArchivedError")
+                    .contains("owner` stays null");
+        }
+
+        @Test
         void invitationAndInviteLinkExposeOwnerInsteadOfOwnerId() {
             GraphQLSchema schema = graphQlSource.schema();
             for (String typeName : List.of("Invitation", "InviteLink")) {
@@ -710,6 +720,46 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                         .as(unionName)
                         .contains(errorName);
             });
+        }
+
+        @Test
+        void joinUnions_carryTheArchivedAnswer() {
+            GraphQLSchema schema = graphQlSource.schema();
+            Map<String, List<String>> archivedErrorsByUnion = Map.of(
+                    "AddLeagueMemberResult", List.of("LeagueArchivedError"),
+                    "AddGroupMemberResult", List.of("GroupArchivedError"),
+                    "AddOrganizationAdminResult", List.of("OrganizationArchivedError"),
+                    "AcceptInvitationResult", List.of("InvitationOwnerArchivedError"),
+                    "RedeemInviteLinkResult", List.of("InvitationOwnerArchivedError"));
+
+            archivedErrorsByUnion.forEach((unionName, errorNames) -> {
+                GraphQLUnionType union = (GraphQLUnionType) schema.getType(unionName);
+                assertThat(union.getTypes().stream().map(GraphQLNamedType::getName))
+                        .as(unionName)
+                        .containsAll(errorNames);
+            });
+        }
+
+        /** A recipient or link holder may not be able to read the owner, so the answer names only its type. */
+        @Test
+        void invitationOwnerArchivedError_hasNoIdField() {
+            GraphQLObjectType error = graphQlSource.schema().getObjectType("InvitationOwnerArchivedError");
+
+            assertThat(error).isNotNull();
+            assertThat(error.getFieldDefinitions().stream().map(GraphQLFieldDefinition::getName))
+                    .containsExactlyInAnyOrder("message", "ownerType");
+        }
+
+        @Test
+        void invitationAdminUnions_carryTheArchivedAnswers() {
+            GraphQLSchema schema = graphQlSource.schema();
+            List.of("SendInvitationsResult", "CreateInviteLinkResult", "ResendInvitationResult")
+                    .forEach(unionName -> {
+                        GraphQLUnionType union = (GraphQLUnionType) schema.getType(unionName);
+                        assertThat(union.getTypes().stream().map(GraphQLNamedType::getName))
+                                .as(unionName)
+                                .contains("LeagueArchivedError", "GroupArchivedError");
+                    });
         }
 
         @Test

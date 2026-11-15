@@ -33,7 +33,10 @@ import com.wilton.playground.league.exception.OrganizationNotFoundException;
 import com.wilton.playground.league.exception.StaleWriteException;
 import com.wilton.playground.league.security.LeaguePrincipalAttributes;
 import com.wilton.playground.league.shared.api.LeagueChatRoomLookup;
+import com.wilton.playground.league.shared.domain.InvitationStatus;
 import com.wilton.playground.league.shared.domain.OwnerType;
+import com.wilton.playground.league.shared.repository.InvitationRepository;
+import com.wilton.playground.league.shared.repository.InviteLinkRepository;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.SlugGenerationService;
@@ -75,16 +78,24 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     private final LeagueRepository leagueRepository;
     private final OrganizationRepository organizationRepository;
     private final LeagueMembershipRepository membershipRepository;
+    private final InvitationRepository invitationRepository;
+    private final InviteLinkRepository inviteLinkRepository;
     private final SlugGenerationService slugGenerationService;
     private final LeaguePermissionContext permissionContext;
     private final ChatRoomService chatRoomService;
     private final ApplicationEventPublisher eventPublisher;
 
+    /**
+     * Takes the invitation and invite link repositories, not their services: those would create a cycle through
+     * {@code InvitationOwnerReadGate}.
+     */
     @Autowired
     public LeagueServiceImpl(
             LeagueRepository leagueRepository,
             OrganizationRepository organizationRepository,
             LeagueMembershipRepository membershipRepository,
+            InvitationRepository invitationRepository,
+            InviteLinkRepository inviteLinkRepository,
             SlugGenerationService slugGenerationService,
             LeaguePermissionContext permissionContext,
             ChatRoomService chatRoomService,
@@ -92,6 +103,8 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
         this.leagueRepository = leagueRepository;
         this.organizationRepository = organizationRepository;
         this.membershipRepository = membershipRepository;
+        this.invitationRepository = invitationRepository;
+        this.inviteLinkRepository = inviteLinkRepository;
         this.slugGenerationService = slugGenerationService;
         this.permissionContext = permissionContext;
         this.chatRoomService = chatRoomService;
@@ -115,7 +128,8 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
         permissionContext.assertAllowed(principal, resource(null, attrs), PlaygroundResourceAction.CREATE);
 
         // After the CREATE check so only a caller who may create leagues here learns the Org is archived.
-        if (organization.getArchivedAt() != null) {
+        // Decided from the share-locked row: a concurrent archive waits for this creation, or this sees it.
+        if (organizationRepository.lockArchivedForShare(organization.getId()).orElse(false)) {
             throw new OrganizationArchivedException(organization.getId());
         }
 
@@ -218,7 +232,13 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
             return league;
         }
         league.setStatus(LeagueStatus.ARCHIVED);
-        League saved = leagueRepository.save(league);
+        // Flush first: the versioned UPDATE locks the owner row before the revokes touch child rows, and a stale
+        // instance fails here with ObjectOptimisticLockingFailureException.
+        League saved = leagueRepository.saveAndFlush(league);
+        Instant now = Instant.now();
+        invitationRepository.revokePendingForOwner(
+                OwnerType.LEAGUE, leagueId, InvitationStatus.SENT, InvitationStatus.REVOKED, now, principal.id());
+        inviteLinkRepository.revokeActiveForOwner(OwnerType.LEAGUE, leagueId, now, principal.id());
         eventPublisher.publishEvent(new LeagueArchivedEvent(saved.getId(), principal.id()));
         return saved;
     }
