@@ -21,7 +21,7 @@ import com.wilton.playground.league.shared.api.GroupMembershipFacade;
 import com.wilton.playground.league.shared.domain.DepartureReason;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
-import com.wilton.playground.league.shared.security.OwnerJoinGate;
+import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.security.ResourceKinds;
 import java.time.Instant;
 import java.util.Collection;
@@ -48,7 +48,7 @@ public class GroupMembershipServiceImpl implements GroupMembershipService, Group
     private final GroupRepository groupRepository;
     private final LeaguePermissionContext permissionContext;
     private final OccurrenceRsvpService occurrenceRsvpService;
-    private final OwnerJoinGate ownerJoinGate;
+    private final OwnerArchiveGate ownerArchiveGate;
     private final ApplicationEventPublisher eventPublisher;
 
     @Autowired
@@ -57,13 +57,13 @@ public class GroupMembershipServiceImpl implements GroupMembershipService, Group
             GroupRepository groupRepository,
             LeaguePermissionContext permissionContext,
             OccurrenceRsvpService occurrenceRsvpService,
-            OwnerJoinGate ownerJoinGate,
+            OwnerArchiveGate ownerArchiveGate,
             ApplicationEventPublisher eventPublisher) {
         this.membershipRepository = membershipRepository;
         this.groupRepository = groupRepository;
         this.permissionContext = permissionContext;
         this.occurrenceRsvpService = occurrenceRsvpService;
-        this.ownerJoinGate = ownerJoinGate;
+        this.ownerArchiveGate = ownerArchiveGate;
         this.eventPublisher = eventPublisher;
     }
 
@@ -81,7 +81,7 @@ public class GroupMembershipServiceImpl implements GroupMembershipService, Group
     @Transactional
     public GroupMembership createOrReactivate(Long groupId, Long userId, GroupRole role, Long invitedById) {
         requireGroup(groupId);
-        ownerJoinGate.requireNotArchived(OwnerType.GROUP, groupId);
+        ownerArchiveGate.requireNotArchived(OwnerType.GROUP, groupId);
 
         Optional<GroupMembership> active =
                 membershipRepository.findByGroupIdAndUserIdAndDepartedAtIsNull(groupId, userId);

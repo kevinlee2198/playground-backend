@@ -23,7 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
-class OwnerJoinGateTest {
+class OwnerArchiveGateTest {
 
     private static final Long OWNER_ID = 100L;
 
@@ -33,12 +33,12 @@ class OwnerJoinGateTest {
     @Mock
     private GroupRepository groupRepository;
 
-    private OwnerJoinGate gate;
+    private OwnerArchiveGate gate;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        gate = new OwnerJoinGate(leagueRepository, groupRepository);
+        gate = new OwnerArchiveGate(leagueRepository, groupRepository);
     }
 
     @Test

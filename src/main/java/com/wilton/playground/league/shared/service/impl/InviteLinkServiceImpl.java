@@ -27,7 +27,7 @@ import com.wilton.playground.league.shared.repository.InviteLinkRepository;
 import com.wilton.playground.league.shared.security.InvitationOwnerReadGate;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.LeagueRateLimiter;
-import com.wilton.playground.league.shared.security.OwnerJoinGate;
+import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.InviteLinkService;
 import com.wilton.playground.league.shared.service.dto.CreateInviteLinkRequest;
@@ -69,7 +69,7 @@ public class InviteLinkServiceImpl implements InviteLinkService {
     private final LeaguePlayerFacade leaguePlayerFacade;
     private final LeaguePermissionContext permissionContext;
     private final InvitationOwnerReadGate ownerReadGate;
-    private final OwnerJoinGate ownerJoinGate;
+    private final OwnerArchiveGate ownerArchiveGate;
     private final LeagueMembershipRepository leagueMembershipRepository;
     private final GroupMembershipRepository groupMembershipRepository;
     private final ApplicationEventPublisher eventPublisher;
@@ -87,7 +87,7 @@ public class InviteLinkServiceImpl implements InviteLinkService {
             LeaguePlayerFacade leaguePlayerFacade,
             LeaguePermissionContext permissionContext,
             InvitationOwnerReadGate ownerReadGate,
-            OwnerJoinGate ownerJoinGate,
+            OwnerArchiveGate ownerArchiveGate,
             LeagueMembershipRepository leagueMembershipRepository,
             GroupMembershipRepository groupMembershipRepository,
             ApplicationEventPublisher eventPublisher,
@@ -101,7 +101,7 @@ public class InviteLinkServiceImpl implements InviteLinkService {
         this.leaguePlayerFacade = leaguePlayerFacade;
         this.permissionContext = permissionContext;
         this.ownerReadGate = ownerReadGate;
-        this.ownerJoinGate = ownerJoinGate;
+        this.ownerArchiveGate = ownerArchiveGate;
         this.leagueMembershipRepository = leagueMembershipRepository;
         this.groupMembershipRepository = groupMembershipRepository;
         this.eventPublisher = eventPublisher;
@@ -126,7 +126,7 @@ public class InviteLinkServiceImpl implements InviteLinkService {
                 request.ownerId(),
                 PlaygroundResourceAction.CREATE);
         // Archived owners mint no links; the gate runs before validation and the rate limit.
-        ownerJoinGate.requireNotArchived(request.ownerType(), request.ownerId());
+        ownerArchiveGate.requireNotArchived(request.ownerType(), request.ownerId());
 
         if (request.maxUses() != null && request.maxUses() <= 0) {
             throw new InvalidInputException("maxUses", "MUST_BE_POSITIVE");
@@ -199,7 +199,7 @@ public class InviteLinkServiceImpl implements InviteLinkService {
         // on an active owner they keep this answer.
         if (inviteLinkRedemptionRepository.existsByInviteLinkIdAndUserId(link.getId(), principal.id())) {
             if (!isCurrentMember(link, principal.id())) {
-                ownerJoinGate.requireNotArchived(link.getOwnerType(), link.getOwnerId());
+                ownerArchiveGate.requireNotArchived(link.getOwnerType(), link.getOwnerId());
             }
             return new RedeemInviteLinkResult(link, true);
         }
@@ -216,7 +216,7 @@ public class InviteLinkServiceImpl implements InviteLinkService {
         // The owner share lock comes before the link row locks below (the claim's foreign key check, the decrement),
         // the order archive takes them in.
         // An archive-revoked link on an owner the gate passes is still revoked.
-        ownerJoinGate.requireNotArchived(link.getOwnerType(), link.getOwnerId());
+        ownerArchiveGate.requireNotArchived(link.getOwnerType(), link.getOwnerId());
         if (link.getRevokedAt() != null) {
             throw new InviteLinkRevokedException(link.getId());
         }

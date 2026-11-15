@@ -13,19 +13,19 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
- * Refuses to add anyone to an archived League or Group. Share-locks the owner row and decides from
+ * Refuses joins and competition writes on an archived League or Group. Share-locks the owner row and decides from
  * that query's result, so an archive that commits first is always seen and an archive that arrives
  * later waits for the caller's transaction. {@link #archivedIds} is the one unlocked read here: a display
  * helper whose answer can be stale by the time it is used, so it is not a gate.
  */
 @Component
-public class OwnerJoinGate {
+public class OwnerArchiveGate {
 
     private final LeagueRepository leagueRepository;
     private final GroupRepository groupRepository;
 
     @Autowired
-    public OwnerJoinGate(LeagueRepository leagueRepository, GroupRepository groupRepository) {
+    public OwnerArchiveGate(LeagueRepository leagueRepository, GroupRepository groupRepository) {
         this.leagueRepository = leagueRepository;
         this.groupRepository = groupRepository;
     }

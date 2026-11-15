@@ -31,7 +31,7 @@ import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.security.LeaguePrincipalAttributes;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
-import com.wilton.playground.league.shared.security.OwnerJoinGate;
+import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -73,7 +73,7 @@ class LeagueMembershipServiceImplTest {
     private LeaguePermissionContext permissionContext;
 
     @Mock
-    private OwnerJoinGate ownerJoinGate;
+    private OwnerArchiveGate ownerArchiveGate;
 
     @Mock
     private ApplicationEventPublisher eventPublisher;
@@ -89,7 +89,7 @@ class LeagueMembershipServiceImplTest {
                 seasonRepository,
                 leagueTeamRepository,
                 permissionContext,
-                ownerJoinGate,
+                ownerArchiveGate,
                 eventPublisher);
     }
 
@@ -146,16 +146,16 @@ class LeagueMembershipServiceImplTest {
         void archived_admin_throwsLeagueArchived_afterAdd() {
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league()));
             doThrow(new LeagueArchivedException(LEAGUE_ID))
-                    .when(ownerJoinGate)
+                    .when(ownerArchiveGate)
                     .requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
 
             assertThatThrownBy(() -> service.addMember(LEAGUE_ID, TARGET_USER_ID, LeagueRole.MEMBER, principal()))
                     .isInstanceOf(LeagueArchivedException.class)
                     .hasMessage("League 100 is archived");
 
-            InOrder order = inOrder(permissionContext, ownerJoinGate);
+            InOrder order = inOrder(permissionContext, ownerArchiveGate);
             order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.ADD));
-            order.verify(ownerJoinGate).requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
+            order.verify(ownerArchiveGate).requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
             verify(membershipRepository, never()).save(any());
             verifyNoInteractions(eventPublisher);
         }
@@ -167,13 +167,13 @@ class LeagueMembershipServiceImplTest {
                     .when(permissionContext)
                     .assertAllowed(any(), any(), eq(PlaygroundResourceAction.ADD));
             doThrow(new LeagueArchivedException(LEAGUE_ID))
-                    .when(ownerJoinGate)
+                    .when(ownerArchiveGate)
                     .requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
 
             assertThatThrownBy(() -> service.addMember(LEAGUE_ID, TARGET_USER_ID, LeagueRole.MEMBER, principal()))
                     .isInstanceOf(AccessDeniedException.class);
 
-            verifyNoInteractions(ownerJoinGate);
+            verifyNoInteractions(ownerArchiveGate);
         }
 
         @Test
@@ -185,7 +185,7 @@ class LeagueMembershipServiceImplTest {
             when(membershipRepository.findByLeagueIdAndUserIdAndDepartedAtIsNull(LEAGUE_ID, TARGET_USER_ID))
                     .thenReturn(Optional.of(existing));
             doThrow(new LeagueArchivedException(LEAGUE_ID))
-                    .when(ownerJoinGate)
+                    .when(ownerArchiveGate)
                     .requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
 
             assertThatThrownBy(() -> service.addMember(LEAGUE_ID, TARGET_USER_ID, LeagueRole.MEMBER, principal()))
@@ -205,8 +205,8 @@ class LeagueMembershipServiceImplTest {
 
             service.createOrReactivate(LEAGUE_ID, TARGET_USER_ID, LeagueRole.MEMBER, ADMIN_ID);
 
-            InOrder order = inOrder(ownerJoinGate, membershipRepository);
-            order.verify(ownerJoinGate).requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
+            InOrder order = inOrder(ownerArchiveGate, membershipRepository);
+            order.verify(ownerArchiveGate).requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
             order.verify(membershipRepository).findByLeagueIdAndUserIdAndDepartedAtIsNull(LEAGUE_ID, TARGET_USER_ID);
             order.verify(membershipRepository).save(any(LeagueMembership.class));
         }

@@ -52,7 +52,7 @@ import org.springframework.transaction.PlatformTransactionManager;
  */
 class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
 
-    // The owner-row statements a waiter must be blocked on (the three OwnerJoinGate / lockArchivedForShare queries,
+    // The owner-row statements a waiter must be blocked on (the three OwnerArchiveGate / lockArchivedForShare queries,
     // and the archive's versioned UPDATE flushed by saveAndFlush).
     private static final String LEAGUE_SHARE_LOCK = "from league where id = $1 for share";
     private static final String GROUP_SHARE_LOCK = "from casual_group where id = $1 for share";
