@@ -460,22 +460,36 @@ class InviteLinkServiceImplTest {
             verifyNoInteractions(eventPublisher);
         }
 
-        /** The same user's overlapping request claimed the redemption first: this one uses nothing. */
+        /**
+         * The same user's overlapping request claimed the redemption first: this one uses nothing, and answers as the
+         * member that request made the caller, with the link as that request left it.
+         */
         @Test
-        void claimConflict_returnsAlreadyMember_noDecrementMembershipOrEvent() {
+        void claimConflict_returnsAlreadyMemberAsMember_noDecrementMembershipOrEvent() {
             InviteLink link = activeLink(5L);
             link.setMaxUses(3);
             link.setUsesRemaining(3);
             when(inviteLinkRepository.findByToken("tok")).thenReturn(Optional.of(link));
             when(inviteLinkRedemptionRepository.insertIfAbsent(eq(5L), eq(REDEEMER_ID), any()))
                     .thenReturn(0);
+            // The other request's decrement, as the refresh reads it.
+            doAnswer(inv -> {
+                        inv.<InviteLink>getArgument(0).setUsesRemaining(2);
+                        return null;
+                    })
+                    .when(entityManager)
+                    .refresh(link);
+            PlaygroundPrincipal redeemer = principal(REDEEMER_ID);
+            // A role memoised as a non-member, as by the REDEEM check.
+            redeemer.attributes().put("memoised-role", "none");
 
-            RedeemInviteLinkResult result = service.redeemInviteLink("tok", principal(REDEEMER_ID));
+            RedeemInviteLinkResult result = service.redeemInviteLink("tok", redeemer);
 
             assertThat(result.alreadyMember()).isTrue();
+            assertThat(result.inviteLink().getUsesRemaining()).isEqualTo(2);
+            assertThat(redeemer.attributes()).isEmpty();
             verify(ownerJoinGate).requireNotArchived(OwnerType.LEAGUE, 10L);
             verify(inviteLinkRepository, never()).decrementUsesRemaining(anyLong());
-            verify(entityManager, never()).refresh(any());
             verify(leagueMembershipFacade, never()).createOrReactivate(anyLong(), anyLong(), any(), anyLong());
             verify(leaguePlayerFacade, never()).createOrReactivate(anyLong(), anyLong(), any());
             verifyNoInteractions(eventPublisher);

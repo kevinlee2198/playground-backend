@@ -508,7 +508,10 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
         assertThat(userRows("league_membership", "league_id", leagueId, third)).isZero();
     }
 
-    /** A double submit: the same user's two redeems overlap the same way, and only one of them uses the link. */
+    /**
+     * A double submit: the same user's two redeems overlap the same way, and only one of them uses the link. Both
+     * answer as a member: the league is UNLISTED, so only a member can read the link's owner.
+     */
     @Test
     void sameUserRedeemsTwiceAtOnce_usesOneUse_andIsAlreadyMemberOnTheOther() throws Exception {
         Long leagueId = newLeague("Double Submit");
@@ -520,6 +523,12 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                 .allSatisfy(answer -> assertThat(answer).containsEntry("__typename", "RedeemInviteLinkResponse"));
         assertThat(useCounts(token)).containsEntry("uses_remaining", 2).containsEntry("redemptions", 1L);
         assertThat(answers).extracting(answer -> answer.get("alreadyMember")).containsExactlyInAnyOrder(false, true);
+        assertThat(answers)
+                .extracting(answer -> ((Map<?, ?>) answer.get("inviteLink")).get("owner"))
+                .doesNotContainNull();
+        assertThat(answers)
+                .extracting(answer -> (Object) ((Map<?, ?>) answer.get("inviteLink")).get("usesRemaining"))
+                .containsExactly(2, 2);
         assertThat(activeRows("league_membership", "league_id", leagueId, joiner))
                 .isOne();
     }
@@ -590,11 +599,14 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    /** The caller's {@code redeemInviteLink} answer: its {@code __typename}, {@code alreadyMember} and link uses. */
+    /**
+     * The caller's {@code redeemInviteLink} answer: its {@code __typename}, {@code alreadyMember}, and the link's uses
+     * and owner.
+     */
     private static Map<String, Object> redeemAnswer(Caller caller, String token) {
         return caller.tester()
                 .document("mutation { " + redeem(token) + " { __typename ... on RedeemInviteLinkResponse {"
-                        + " alreadyMember inviteLink { usesRemaining } } } }")
+                        + " alreadyMember inviteLink { usesRemaining owner { __typename } } } } }")
                 .execute()
                 .path("redeemInviteLink")
                 .entity(new ParameterizedTypeReference<Map<String, Object>>() {})

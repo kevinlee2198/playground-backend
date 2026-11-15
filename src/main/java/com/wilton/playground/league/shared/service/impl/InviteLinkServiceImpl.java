@@ -224,6 +224,10 @@ public class InviteLinkServiceImpl implements InviteLinkService {
         // The redemption row is the claim, taken before the decrement: when the same user's overlapping request
         // has already redeemed, this one is the prior-redeemer answer and uses nothing.
         if (inviteLinkRedemptionRepository.insertIfAbsent(link.getId(), principal.id(), Instant.now()) == 0) {
+            // The other request made the caller a member: drop the non-member roles memoised by the REDEEM check
+            // and show the link as that request left it, as a second visit would see it.
+            principal.attributes().clear();
+            entityManager.refresh(link);
             return new RedeemInviteLinkResult(link, true);
         }
 
