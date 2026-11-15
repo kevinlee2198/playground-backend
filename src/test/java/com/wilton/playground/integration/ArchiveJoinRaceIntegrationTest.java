@@ -36,6 +36,7 @@ import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -479,6 +480,60 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     // ============================================================================
+    // Concurrent redeems of a capped link: each consumes one use, and the cap holds
+    // ============================================================================
+
+    /**
+     * Both redeemers load the link, then queue on the owner's share lock behind a holder of the league row, so each
+     * decrements a link it loaded before the other committed.
+     */
+    @Test
+    void twoConcurrentRedeemers_eachConsumeOneUse_andTheCapHolds() throws Exception {
+        Long leagueId = newLeague("Cap Race");
+        String token = leagues.createInviteLinkToken("leagueId", leagueId.toString(), 2);
+        Caller third = provisioned("ajr-third");
+
+        List<Map<String, Object>> answers = redeemsQueuedOnLeague(leagueId, token, joiner, second);
+
+        assertThat(answers)
+                .allSatisfy(answer -> assertThat(answer)
+                        .containsEntry("__typename", "RedeemInviteLinkResponse")
+                        .containsEntry("alreadyMember", false));
+        assertThat(useCounts(token)).containsEntry("uses_remaining", 0).containsEntry("redemptions", 2L);
+        assertThat(answers)
+                .extracting(answer -> (Object) ((Map<?, ?>) answer.get("inviteLink")).get("usesRemaining"))
+                .containsExactlyInAnyOrder(1, 0);
+
+        assertThat(typename(third, redeem(token))).isEqualTo("InviteLinkExhaustedError");
+        assertThat(userRows("league_membership", "league_id", leagueId, third)).isZero();
+    }
+
+    /**
+     * A double submit: the same user's two redeems overlap the same way, and only one of them uses the link. Both
+     * answer as a member: the league is UNLISTED, so only a member can read the link's owner.
+     */
+    @Test
+    void sameUserRedeemsTwiceAtOnce_usesOneUse_andIsAlreadyMemberOnTheOther() throws Exception {
+        Long leagueId = newLeague("Double Submit");
+        String token = leagues.createInviteLinkToken("leagueId", leagueId.toString(), 3);
+
+        List<Map<String, Object>> answers = redeemsQueuedOnLeague(leagueId, token, joiner, joiner);
+
+        assertThat(answers)
+                .allSatisfy(answer -> assertThat(answer).containsEntry("__typename", "RedeemInviteLinkResponse"));
+        assertThat(useCounts(token)).containsEntry("uses_remaining", 2).containsEntry("redemptions", 1L);
+        assertThat(answers).extracting(answer -> answer.get("alreadyMember")).containsExactlyInAnyOrder(false, true);
+        assertThat(answers)
+                .extracting(answer -> ((Map<?, ?>) answer.get("inviteLink")).get("owner"))
+                .doesNotContainNull();
+        assertThat(answers)
+                .extracting(answer -> (Object) ((Map<?, ?>) answer.get("inviteLink")).get("usesRemaining"))
+                .containsExactly(2, 2);
+        assertThat(activeRows("league_membership", "league_id", leagueId, joiner))
+                .isOne();
+    }
+
+    // ============================================================================
     // Helpers
     // ============================================================================
 
@@ -500,6 +555,30 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
+    /**
+     * Holds the league row, sends {@code a}'s then {@code b}'s redeem, proves both queue on the owner's share lock
+     * behind it, then commits the holder and returns their answers in that order.
+     */
+    private List<Map<String, Object>> redeemsQueuedOnLeague(Long leagueId, String token, Caller a, Caller b)
+            throws Exception {
+        try (ExecutorService pool = Executors.newFixedThreadPool(2);
+                GameRowLockGate gate = GameRowLockGate.holding(
+                        transactionManager,
+                        jdbcTemplate,
+                        "league " + leagueId,
+                        () -> jdbcTemplate.queryForObject(
+                                "select id from league where id = ? for update", Long.class, leagueId))) {
+            gate.hold();
+            Future<Map<String, Object>> firstRedeem = pool.submit(() -> redeemAnswer(a, token));
+            Future<Map<String, Object>> secondRedeem = pool.submit(() -> redeemAnswer(b, token));
+            gate.awaitWaitersOn(LEAGUE_SHARE_LOCK, 2);
+            gate.release();
+            return List.of(
+                    firstRedeem.get(WAITER_SECONDS, TimeUnit.SECONDS),
+                    secondRedeem.get(WAITER_SECONDS, TimeUnit.SECONDS));
+        }
+    }
+
     /** The join's answer, failing clearly when it does not finish in {@link #NO_WAIT_SECONDS}: it waited for a lock. */
     private static String withoutWaiting(Future<String> join, String what) throws Exception {
         try {
@@ -517,6 +596,20 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                 .execute()
                 .path(field + ".__typename")
                 .entity(String.class)
+                .get();
+    }
+
+    /**
+     * The caller's {@code redeemInviteLink} answer: its {@code __typename}, {@code alreadyMember}, and the link's uses
+     * and owner.
+     */
+    private static Map<String, Object> redeemAnswer(Caller caller, String token) {
+        return caller.tester()
+                .document("mutation { " + redeem(token) + " { __typename ... on RedeemInviteLinkResponse {"
+                        + " alreadyMember inviteLink { usesRemaining owner { __typename } } } } }")
+                .execute()
+                .path("redeemInviteLink")
+                .entity(new ParameterizedTypeReference<Map<String, Object>>() {})
                 .get();
     }
 
@@ -557,6 +650,17 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
 
     private Map<String, Object> link(String token) {
         return jdbcTemplate.queryForMap("select * from invite_link where token = ?", token);
+    }
+
+    /**
+     * The link's {@code uses_remaining} and {@code redemptions} count. Only these two columns: a failure prints them,
+     * and the token must not appear in test output.
+     */
+    private Map<String, Object> useCounts(String token) {
+        return jdbcTemplate.queryForMap(
+                "select uses_remaining, (select count(*) from invite_link_redemption r where r.invite_link_id = l.id)"
+                        + " as redemptions from invite_link l where token = ?",
+                token);
     }
 
     private String invitationStatus(Long invitationId) {

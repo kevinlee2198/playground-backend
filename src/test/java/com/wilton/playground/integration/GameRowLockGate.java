@@ -172,6 +172,11 @@ final class GameRowLockGate implements AutoCloseable {
      * with the statements actually waiting when none matches in time.
      */
     void awaitWaiterOn(String sqlFragment) {
+        awaitWaitersOn(sqlFragment, 1);
+    }
+
+    /** Like {@link #awaitWaiterOn}, but waits until at least {@code n} sessions are blocked on that statement. */
+    void awaitWaitersOn(String sqlFragment, int n) {
         String fragment = sqlFragment.toLowerCase(Locale.ROOT);
         AtomicReference<List<String>> waiting = new AtomicReference<>(List.of());
         try {
@@ -182,12 +187,16 @@ final class GameRowLockGate implements AutoCloseable {
                         waiting.set(jdbcTemplate.queryForList(
                                 LOCK_WAITS_BEHIND_HOLDER_SQL, String.class, holderPid, holderPid));
                         return waiting.get().stream()
-                                .anyMatch(
-                                        query -> query.toLowerCase(Locale.ROOT).contains(fragment));
+                                        .filter(query ->
+                                                query.toLowerCase(Locale.ROOT).contains(fragment))
+                                        .count()
+                                >= n;
                     });
         } catch (ConditionTimeoutException e) {
             throw new AssertionError(
-                    label + ": no waiter blocked on '" + sqlFragment + "'; lock waits behind it: " + waiting.get(), e);
+                    label + ": fewer than " + n + " waiters blocked on '" + sqlFragment + "'; lock waits behind it: "
+                            + waiting.get(),
+                    e);
         }
     }
 

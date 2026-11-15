@@ -19,7 +19,6 @@ import com.wilton.playground.league.shared.api.GroupMembershipFacade;
 import com.wilton.playground.league.shared.api.LeagueMembershipFacade;
 import com.wilton.playground.league.shared.api.LeaguePlayerFacade;
 import com.wilton.playground.league.shared.domain.InviteLink;
-import com.wilton.playground.league.shared.domain.InviteLinkRedemption;
 import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.event.InviteLinkRedeemedEvent;
@@ -35,6 +34,7 @@ import com.wilton.playground.league.shared.service.dto.CreateInviteLinkRequest;
 import com.wilton.playground.league.shared.service.dto.CreateInviteLinkResult;
 import com.wilton.playground.league.shared.service.dto.RedeemInviteLinkResult;
 import com.wilton.playground.user.service.PlaygroundUserService;
+import jakarta.persistence.EntityManager;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Base64;
@@ -60,6 +60,7 @@ public class InviteLinkServiceImpl implements InviteLinkService {
 
     private static final int TOKEN_BYTES = 32;
 
+    private final EntityManager entityManager;
     private final InviteLinkRepository inviteLinkRepository;
     private final InviteLinkRedemptionRepository inviteLinkRedemptionRepository;
     private final LeagueRateLimiter rateLimiter;
@@ -77,6 +78,7 @@ public class InviteLinkServiceImpl implements InviteLinkService {
 
     @Autowired
     public InviteLinkServiceImpl(
+            EntityManager entityManager,
             InviteLinkRepository inviteLinkRepository,
             InviteLinkRedemptionRepository inviteLinkRedemptionRepository,
             LeagueRateLimiter rateLimiter,
@@ -90,6 +92,7 @@ public class InviteLinkServiceImpl implements InviteLinkService {
             GroupMembershipRepository groupMembershipRepository,
             ApplicationEventPublisher eventPublisher,
             PlaygroundUserService playgroundUserService) {
+        this.entityManager = entityManager;
         this.inviteLinkRepository = inviteLinkRepository;
         this.inviteLinkRedemptionRepository = inviteLinkRedemptionRepository;
         this.rateLimiter = rateLimiter;
@@ -210,11 +213,22 @@ public class InviteLinkServiceImpl implements InviteLinkService {
         Map<String, PermissionAttribute> tokenValidAttr = Map.of("tokenValid", PermissionAttribute.boolValue(true));
         permissionContext.assertAllowed(principal, linkResource(link, tokenValidAttr), PlaygroundResourceAction.REDEEM);
 
-        // The owner share lock comes before the decrement's lock on the link row, the order archive takes them in.
+        // The owner share lock comes before the link row locks below (the claim's foreign key check, the decrement),
+        // the order archive takes them in.
         // An archive-revoked link on an owner the gate passes is still revoked.
         ownerJoinGate.requireNotArchived(link.getOwnerType(), link.getOwnerId());
         if (link.getRevokedAt() != null) {
             throw new InviteLinkRevokedException(link.getId());
+        }
+
+        // The redemption row is the claim, taken before the decrement: when the same user's overlapping request
+        // has already redeemed, this one is the prior-redeemer answer and uses nothing.
+        if (inviteLinkRedemptionRepository.insertIfAbsent(link.getId(), principal.id(), Instant.now()) == 0) {
+            // The other request made the caller a member: drop the non-member roles memoised by the REDEEM check
+            // and show the link as that request left it, as a second visit would see it.
+            principal.attributes().clear();
+            entityManager.refresh(link);
+            return new RedeemInviteLinkResult(link, true);
         }
 
         // Capped link: atomic decrement. Unlimited link (usesRemaining == null): skip.
@@ -224,16 +238,10 @@ public class InviteLinkServiceImpl implements InviteLinkService {
                 // Decrement failed — either exhausted (most likely) or a racing revoke/expiry.
                 throw new InviteLinkExhaustedException(link.getId());
             }
-            // Refresh the in-memory entity so callers see the updated usesRemaining.
-            link.setUsesRemaining(link.getUsesRemaining() - 1);
+            // Re-read the row this transaction has just locked and decremented, so callers see the real
+            // usesRemaining and the entity stays clean: flushing a stale count would undo a concurrent redeem.
+            entityManager.refresh(link);
         }
-
-        // Record the redemption row.
-        InviteLinkRedemption redemption = new InviteLinkRedemption();
-        redemption.setInviteLinkId(link.getId());
-        redemption.setUserId(principal.id());
-        redemption.setRedeemedAt(Instant.now());
-        inviteLinkRedemptionRepository.save(redemption);
 
         // Create the membership (and, for a league, the redeemer's LeaguePlayer) in the owning aggregate.
         if (link.getOwnerType() == OwnerType.LEAGUE) {
