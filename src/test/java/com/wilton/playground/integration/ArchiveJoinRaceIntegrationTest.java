@@ -493,34 +493,13 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
         String token = leagues.createInviteLinkToken("leagueId", leagueId.toString(), 2);
         Caller third = provisioned("ajr-third");
 
-        List<Map<String, Object>> answers;
-        try (ExecutorService pool = Executors.newFixedThreadPool(2);
-                GameRowLockGate gate = GameRowLockGate.holding(
-                        transactionManager,
-                        jdbcTemplate,
-                        "league " + leagueId,
-                        () -> jdbcTemplate.queryForObject(
-                                "select id from league where id = ? for update", Long.class, leagueId))) {
-            gate.hold();
-            Future<Map<String, Object>> firstRedeem = pool.submit(() -> redeemAnswer(joiner, token));
-            Future<Map<String, Object>> secondRedeem = pool.submit(() -> redeemAnswer(second, token));
-            gate.awaitWaitersOn(LEAGUE_SHARE_LOCK, 2);
-            gate.release();
-            answers = List.of(
-                    firstRedeem.get(WAITER_SECONDS, TimeUnit.SECONDS),
-                    secondRedeem.get(WAITER_SECONDS, TimeUnit.SECONDS));
-        }
+        List<Map<String, Object>> answers = redeemsQueuedOnLeague(leagueId, token, joiner, second);
 
         assertThat(answers)
                 .allSatisfy(answer -> assertThat(answer)
                         .containsEntry("__typename", "RedeemInviteLinkResponse")
                         .containsEntry("alreadyMember", false));
-        // Only these two columns: a failure prints them, and the token must not appear in test output.
-        Map<String, Object> link = jdbcTemplate.queryForMap(
-                "select uses_remaining, (select count(*) from invite_link_redemption r where r.invite_link_id = l.id)"
-                        + " as redemptions from invite_link l where token = ?",
-                token);
-        assertThat(link).containsEntry("uses_remaining", 0).containsEntry("redemptions", 2L);
+        assertThat(useCounts(token)).containsEntry("uses_remaining", 0).containsEntry("redemptions", 2L);
         assertThat(answers)
                 .extracting(answer -> (Object) ((Map<?, ?>) answer.get("inviteLink")).get("usesRemaining"))
                 .containsExactlyInAnyOrder(1, 0);
@@ -535,32 +514,11 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
         Long leagueId = newLeague("Double Submit");
         String token = leagues.createInviteLinkToken("leagueId", leagueId.toString(), 3);
 
-        List<Map<String, Object>> answers;
-        try (ExecutorService pool = Executors.newFixedThreadPool(2);
-                GameRowLockGate gate = GameRowLockGate.holding(
-                        transactionManager,
-                        jdbcTemplate,
-                        "league " + leagueId,
-                        () -> jdbcTemplate.queryForObject(
-                                "select id from league where id = ? for update", Long.class, leagueId))) {
-            gate.hold();
-            Future<Map<String, Object>> firstRedeem = pool.submit(() -> redeemAnswer(joiner, token));
-            Future<Map<String, Object>> secondRedeem = pool.submit(() -> redeemAnswer(joiner, token));
-            gate.awaitWaitersOn(LEAGUE_SHARE_LOCK, 2);
-            gate.release();
-            answers = List.of(
-                    firstRedeem.get(WAITER_SECONDS, TimeUnit.SECONDS),
-                    secondRedeem.get(WAITER_SECONDS, TimeUnit.SECONDS));
-        }
+        List<Map<String, Object>> answers = redeemsQueuedOnLeague(leagueId, token, joiner, joiner);
 
         assertThat(answers)
                 .allSatisfy(answer -> assertThat(answer).containsEntry("__typename", "RedeemInviteLinkResponse"));
-        // Only the count columns: a failure prints them, and the token must not appear in test output.
-        Map<String, Object> link = jdbcTemplate.queryForMap(
-                "select uses_remaining, (select count(*) from invite_link_redemption r where r.invite_link_id = l.id)"
-                        + " as redemptions from invite_link l where token = ?",
-                token);
-        assertThat(link).containsEntry("uses_remaining", 2).containsEntry("redemptions", 1L);
+        assertThat(useCounts(token)).containsEntry("uses_remaining", 2).containsEntry("redemptions", 1L);
         assertThat(answers).extracting(answer -> answer.get("alreadyMember")).containsExactlyInAnyOrder(false, true);
         assertThat(activeRows("league_membership", "league_id", leagueId, joiner))
                 .isOne();
@@ -585,6 +543,30 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
             gate.awaitWaiterOn(waitSite);
             gate.release();
             return answer.get(WAITER_SECONDS, TimeUnit.SECONDS);
+        }
+    }
+
+    /**
+     * Holds the league row, sends {@code a}'s then {@code b}'s redeem, proves both queue on the owner's share lock
+     * behind it, then commits the holder and returns their answers in that order.
+     */
+    private List<Map<String, Object>> redeemsQueuedOnLeague(Long leagueId, String token, Caller a, Caller b)
+            throws Exception {
+        try (ExecutorService pool = Executors.newFixedThreadPool(2);
+                GameRowLockGate gate = GameRowLockGate.holding(
+                        transactionManager,
+                        jdbcTemplate,
+                        "league " + leagueId,
+                        () -> jdbcTemplate.queryForObject(
+                                "select id from league where id = ? for update", Long.class, leagueId))) {
+            gate.hold();
+            Future<Map<String, Object>> firstRedeem = pool.submit(() -> redeemAnswer(a, token));
+            Future<Map<String, Object>> secondRedeem = pool.submit(() -> redeemAnswer(b, token));
+            gate.awaitWaitersOn(LEAGUE_SHARE_LOCK, 2);
+            gate.release();
+            return List.of(
+                    firstRedeem.get(WAITER_SECONDS, TimeUnit.SECONDS),
+                    secondRedeem.get(WAITER_SECONDS, TimeUnit.SECONDS));
         }
     }
 
@@ -656,6 +638,17 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
 
     private Map<String, Object> link(String token) {
         return jdbcTemplate.queryForMap("select * from invite_link where token = ?", token);
+    }
+
+    /**
+     * The link's {@code uses_remaining} and {@code redemptions} count. Only these two columns: a failure prints them,
+     * and the token must not appear in test output.
+     */
+    private Map<String, Object> useCounts(String token) {
+        return jdbcTemplate.queryForMap(
+                "select uses_remaining, (select count(*) from invite_link_redemption r where r.invite_link_id = l.id)"
+                        + " as redemptions from invite_link l where token = ?",
+                token);
     }
 
     private String invitationStatus(Long invitationId) {
