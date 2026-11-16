@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -62,6 +63,8 @@ import com.wilton.playground.league.shared.service.dto.InvitationRecipient;
 import com.wilton.playground.league.shared.service.dto.SendInvitationsRequest;
 import com.wilton.playground.league.shared.service.dto.SendInvitationsResult;
 import com.wilton.playground.user.service.PlaygroundUserService;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -69,6 +72,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -84,6 +88,9 @@ class InvitationServiceImplTest {
 
     private static final Long SENDER_ID = 1L;
     private static final Long INVITEE_ID = 42L;
+
+    @Mock
+    private EntityManager entityManager;
 
     @Mock
     private InvitationRepository invitationRepository;
@@ -136,6 +143,7 @@ class InvitationServiceImplTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new InvitationServiceImpl(
+                entityManager,
                 invitationRepository,
                 inviteLinkRepository,
                 rateLimiter,
@@ -173,6 +181,21 @@ class InvitationServiceImplTest {
                 Set.of(new SimpleGrantedAuthority("ROLE_USER")),
                 Locale.US,
                 new ConcurrentHashMap<>());
+    }
+
+    /** The locked re-read of {@code invitation} finds the status a concurrent request committed. */
+    private void reReadAs(Invitation invitation, InvitationStatus committed) {
+        reReadAfter(invitation, row -> row.setStatus(committed));
+    }
+
+    /** The locked re-read of {@code invitation} finds the row with {@code committedChange} applied. */
+    private void reReadAfter(Invitation invitation, Consumer<Invitation> committedChange) {
+        doAnswer(call -> {
+                    committedChange.accept(invitation);
+                    return null;
+                })
+                .when(entityManager)
+                .refresh(invitation, LockModeType.PESSIMISTIC_WRITE);
     }
 
     @Nested
@@ -249,16 +272,7 @@ class InvitationServiceImplTest {
 
         @Test
         void priorSentInvitation_isAutoRevoked() {
-            Invitation prior = new Invitation();
-            prior.setId(99L);
-            prior.setStatus(InvitationStatus.SENT);
-            prior.setOwnerType(OwnerType.LEAGUE);
-            prior.setOwnerId(10L);
-            prior.setInviteeUserId(42L);
-
-            when(invitationRepository.findByOwnerTypeAndOwnerIdAndInviteeUserIdAndStatus(
-                            eq(OwnerType.LEAGUE), eq(10L), eq(42L), eq(InvitationStatus.SENT)))
-                    .thenReturn(Optional.of(prior));
+            Invitation prior = priorSentInvitation();
 
             SendInvitationsRequest request = new SendInvitationsRequest(
                     OwnerType.LEAGUE, 10L, List.of(new InvitationRecipient(42L, null)), MembershipRole.MEMBER);
@@ -266,13 +280,33 @@ class InvitationServiceImplTest {
             service.sendInvitations(request, principal(SENDER_ID));
 
             assertThat(prior.getStatus()).isEqualTo(InvitationStatus.REVOKED);
-            // The revoke is flushed before the new row is saved. Hibernate flushes inserts before updates, so a
-            // deferred revoke would leave the prior row SENT when the new row hits the pending unique index.
-            InOrder order = inOrder(invitationRepository);
+            // The prior row is locked and re-read before its revoke. The revoke is flushed before the new row is
+            // saved: Hibernate flushes inserts before updates, so a deferred revoke would leave the prior row SENT
+            // when the new row hits the pending unique index.
+            InOrder order = inOrder(entityManager, invitationRepository);
+            order.verify(entityManager).refresh(prior, LockModeType.PESSIMISTIC_WRITE);
             order.verify(invitationRepository).saveAndFlush(prior);
             order.verify(invitationRepository)
                     .save(argThat((Invitation saved) -> saved != prior && saved.getStatus() == InvitationStatus.SENT));
             verify(invitationRepository, times(1)).save(any(Invitation.class));
+        }
+
+        /** The invitee accepted the prior row after the lookup: the accept stands and the new row is still sent. */
+        @Test
+        void priorAnsweredBeforeTheLock_isLeftAlone_newInvitationStillSent() {
+            Invitation prior = priorSentInvitation();
+            reReadAs(prior, InvitationStatus.ACCEPTED);
+            SendInvitationsRequest request = new SendInvitationsRequest(
+                    OwnerType.LEAGUE, 10L, List.of(new InvitationRecipient(42L, null)), MembershipRole.MEMBER);
+
+            SendInvitationsResult result = service.sendInvitations(request, principal(SENDER_ID));
+
+            assertThat(prior.getStatus()).isEqualTo(InvitationStatus.ACCEPTED);
+            verify(invitationRepository, never()).saveAndFlush(any());
+            assertThat(result.invitations()).singleElement().satisfies(sent -> {
+                assertThat(sent).isNotSameAs(prior);
+                assertThat(sent.getStatus()).isEqualTo(InvitationStatus.SENT);
+            });
         }
 
         @Test
@@ -426,6 +460,20 @@ class InvitationServiceImplTest {
                             OwnerType.LEAGUE, 10L, 42L, InvitationStatus.SENT);
             order.verify(invitationRepository).save(any(Invitation.class));
         }
+
+        /** A SENT invitation from league 10 to user 42, stubbed as the prior invitation a send to that user finds. */
+        private Invitation priorSentInvitation() {
+            Invitation prior = new Invitation();
+            prior.setId(99L);
+            prior.setStatus(InvitationStatus.SENT);
+            prior.setOwnerType(OwnerType.LEAGUE);
+            prior.setOwnerId(10L);
+            prior.setInviteeUserId(42L);
+            when(invitationRepository.findByOwnerTypeAndOwnerIdAndInviteeUserIdAndStatus(
+                            eq(OwnerType.LEAGUE), eq(10L), eq(42L), eq(InvitationStatus.SENT)))
+                    .thenReturn(Optional.of(prior));
+            return prior;
+        }
     }
 
     // =========================================================================
@@ -502,6 +550,24 @@ class InvitationServiceImplTest {
                     .isInstanceOf(InsufficientLeagueRoleException.class);
             verify(rateLimiter, never()).tryConsumeOrThrow(anyString(), anyInt());
             verify(ownerJoinGate, never()).requireNotArchived(any(), any());
+            verifyNoInteractions(entityManager);
+        }
+
+        /** Revoked after the first read: the re-read answers it, before the rate limit and with no write. */
+        @Test
+        void revokedBeforeTheLock_throwsAlreadyResponded_noRateLimitNoSave() {
+            Invitation inv = activeInvitation(5L);
+            Instant expiresAt = inv.getExpiresAt();
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
+            reReadAs(inv, InvitationStatus.REVOKED);
+
+            assertThatThrownBy(() -> service.resendInvitation(5L, principal(SENDER_ID)))
+                    .isInstanceOfSatisfying(
+                            InvitationAlreadyRespondedException.class,
+                            e -> assertThat(e.getCurrentStatus()).isEqualTo(InvitationStatus.REVOKED));
+            assertThat(inv.getExpiresAt()).isEqualTo(expiresAt);
+            verify(rateLimiter, never()).tryConsumeOrThrow(anyString(), anyInt());
+            verify(invitationRepository, never()).save(any());
         }
 
         @Test
@@ -524,9 +590,11 @@ class InvitationServiceImplTest {
 
             service.resendInvitation(5L, principal(SENDER_ID));
 
-            InOrder order = inOrder(permissionContext, ownerJoinGate, invitationRepository);
+            InOrder order = inOrder(permissionContext, ownerJoinGate, entityManager, rateLimiter, invitationRepository);
             order.verify(permissionContext).assertOwnerAdmin(any(), any(), any(), any(), any());
             order.verify(ownerJoinGate).requireNotArchived(OwnerType.LEAGUE, 10L);
+            order.verify(entityManager).refresh(inv, LockModeType.PESSIMISTIC_WRITE);
+            order.verify(rateLimiter).tryConsumeOrThrow("resendInvitation:5", 1);
             order.verify(invitationRepository).save(inv);
         }
     }
@@ -546,6 +614,25 @@ class InvitationServiceImplTest {
             Invitation updated = service.revokeInvitation(5L, principal(SENDER_ID));
 
             assertThat(updated.getStatus()).isEqualTo(InvitationStatus.REVOKED);
+            InOrder order = inOrder(permissionContext, entityManager, invitationRepository);
+            order.verify(permissionContext)
+                    .assertOwnerAdmin(any(), any(), any(), any(), eq(PlaygroundResourceAction.REVOKE));
+            order.verify(entityManager).refresh(inv, LockModeType.PESSIMISTIC_WRITE);
+            order.verify(invitationRepository).save(inv);
+        }
+
+        /** Accepted after the first read: the re-read answers it, and the accept is not overwritten. */
+        @Test
+        void acceptedBeforeTheLock_throwsAlreadyResponded_noSave() {
+            Invitation inv = activeInvitation(5L);
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
+            reReadAs(inv, InvitationStatus.ACCEPTED);
+
+            assertThatThrownBy(() -> service.revokeInvitation(5L, principal(SENDER_ID)))
+                    .isInstanceOfSatisfying(
+                            InvitationAlreadyRespondedException.class,
+                            e -> assertThat(e.getCurrentStatus()).isEqualTo(InvitationStatus.ACCEPTED));
+            verify(invitationRepository, never()).save(any());
         }
 
         @Test
@@ -579,6 +666,7 @@ class InvitationServiceImplTest {
             assertThatThrownBy(() -> service.revokeInvitation(5L, principal(SENDER_ID)))
                     .isInstanceOf(InsufficientLeagueRoleException.class);
             verify(invitationRepository, never()).save(any());
+            verifyNoInteractions(entityManager);
         }
 
         @Test
@@ -680,6 +768,29 @@ class InvitationServiceImplTest {
                             service.acceptInvitation(new AcceptInvitationRequest(5L, null), principal(INVITEE_ID)))
                     .isInstanceOf(InvitationRecipientMismatchException.class);
             verify(invitationRepository, never()).save(any());
+            verifyNoInteractions(entityManager);
+        }
+
+        /**
+         * Revoked, or accepted by the same invitee's other request, after the first read: the re-read answers it
+         * before the membership step, with no write and no event.
+         */
+        @Test
+        void answeredBeforeTheLock_throwsAlreadyResponded_noMembershipSaveOrEvent() {
+            Invitation inv = activeInvitation(5L);
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
+            reReadAs(inv, InvitationStatus.REVOKED);
+
+            assertThatThrownBy(() ->
+                            service.acceptInvitation(new AcceptInvitationRequest(5L, null), principal(INVITEE_ID)))
+                    .isInstanceOfSatisfying(
+                            InvitationAlreadyRespondedException.class,
+                            e -> assertThat(e.getCurrentStatus()).isEqualTo(InvitationStatus.REVOKED));
+            verify(ownerJoinGate).requireNotArchived(OwnerType.LEAGUE, 10L);
+            verify(leagueMembershipFacade, never()).createOrReactivate(anyLong(), anyLong(), any(), anyLong());
+            verify(leaguePlayerFacade, never()).createOrReactivate(anyLong(), anyLong(), any());
+            verify(invitationRepository, never()).save(any());
+            verify(eventPublisher, never()).publishEvent(any());
         }
 
         @Test
@@ -697,6 +808,7 @@ class InvitationServiceImplTest {
             verify(leaguePlayerFacade, never()).createOrReactivate(anyLong(), anyLong(), any());
             verify(invitationRepository, never()).save(any());
             verify(eventPublisher, never()).publishEvent(any());
+            verifyNoInteractions(entityManager);
         }
 
         /** The archive revoked it: its recipient is told the owner is archived, not that it was revoked. */
@@ -725,6 +837,26 @@ class InvitationServiceImplTest {
                             service.acceptInvitation(new AcceptInvitationRequest(5L, null), principal(INVITEE_ID)))
                     .isInstanceOf(InvitationExpiredException.class);
             verifyNoInteractions(ownerJoinGate);
+        }
+
+        /**
+         * A first read that skips the gate is answered from that read, without the row lock: a resend committing
+         * meanwhile must not let the accept take the invitation lock and then, in the membership step, the owner lock.
+         */
+        @Test
+        void expiredFirstRead_resendCommittedMeanwhile_throwsExpired_noLockGateOrMembership() {
+            Invitation inv = activeInvitation(5L);
+            inv.setExpiresAt(Instant.now().minus(1, ChronoUnit.SECONDS));
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
+            // What a locked re-read would find after the resend: a later expiry.
+            reReadAfter(inv, row -> row.setExpiresAt(Instant.now().plus(7, ChronoUnit.DAYS)));
+
+            assertThatThrownBy(() ->
+                            service.acceptInvitation(new AcceptInvitationRequest(5L, null), principal(INVITEE_ID)))
+                    .isInstanceOf(InvitationExpiredException.class);
+            verifyNoInteractions(entityManager, ownerJoinGate, leagueMembershipFacade, leaguePlayerFacade);
+            verify(invitationRepository, never()).save(any());
+            verify(eventPublisher, never()).publishEvent(any());
         }
 
         /** Guard: only SENT and REVOKED reach the gate, so a declined invitation keeps today's answer. */
@@ -757,17 +889,22 @@ class InvitationServiceImplTest {
             verifyNoInteractions(ownerJoinGate);
         }
 
-        /** The owner share lock comes before any membership write and the invitation save. */
+        /**
+         * The owner share lock comes before the invitation row lock, and both before any membership write and the
+         * invitation save.
+         */
         @Test
-        void accept_success_gateBeforeFacadeBeforeSave() {
+        void accept_success_gateBeforeLockBeforeFacadeBeforeSave() {
             Invitation inv = activeInvitation(5L);
             when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
 
             service.acceptInvitation(new AcceptInvitationRequest(5L, null), principal(INVITEE_ID));
 
-            InOrder order = inOrder(permissionContext, ownerJoinGate, leagueMembershipFacade, invitationRepository);
+            InOrder order = inOrder(
+                    permissionContext, ownerJoinGate, entityManager, leagueMembershipFacade, invitationRepository);
             order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.ACCEPT));
             order.verify(ownerJoinGate).requireNotArchived(OwnerType.LEAGUE, 10L);
+            order.verify(entityManager).refresh(inv, LockModeType.PESSIMISTIC_WRITE);
             order.verify(leagueMembershipFacade).createOrReactivate(eq(10L), eq(INVITEE_ID), any(), anyLong());
             order.verify(invitationRepository).save(inv);
         }
@@ -789,6 +926,38 @@ class InvitationServiceImplTest {
 
             assertThat(updated.getStatus()).isEqualTo(InvitationStatus.DECLINED);
             verify(eventPublisher).publishEvent(new InvitationDeclinedEvent(5L, OwnerType.LEAGUE, 10L, 1L, 42L));
+            InOrder order = inOrder(permissionContext, entityManager, invitationRepository);
+            order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.DECLINE));
+            order.verify(entityManager).refresh(inv, LockModeType.PESSIMISTIC_WRITE);
+            order.verify(invitationRepository).save(inv);
+        }
+
+        /** Accepted by the invitee's other tab after the first read: the re-read answers it, with no write or event. */
+        @Test
+        void acceptedBeforeTheLock_throwsAlreadyResponded_noSaveOrEvent() {
+            Invitation inv = activeInvitation(5L);
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
+            reReadAs(inv, InvitationStatus.ACCEPTED);
+
+            assertThatThrownBy(() -> service.declineInvitation(5L, principal(INVITEE_ID)))
+                    .isInstanceOfSatisfying(
+                            InvitationAlreadyRespondedException.class,
+                            e -> assertThat(e.getCurrentStatus()).isEqualTo(InvitationStatus.ACCEPTED));
+            verify(invitationRepository, never()).save(any());
+            verify(eventPublisher, never()).publishEvent(any());
+        }
+
+        /** The locked re-read's expiry decides, not the first read's: now expired, so no write or event. */
+        @Test
+        void reReadShowsExpired_throwsExpired_noSaveOrEvent() {
+            Invitation inv = activeInvitation(5L);
+            when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
+            reReadAfter(inv, row -> row.setExpiresAt(Instant.now().minus(1, ChronoUnit.SECONDS)));
+
+            assertThatThrownBy(() -> service.declineInvitation(5L, principal(INVITEE_ID)))
+                    .isInstanceOf(InvitationExpiredException.class);
+            verify(invitationRepository, never()).save(any());
+            verify(eventPublisher, never()).publishEvent(any());
         }
 
         @Test
@@ -813,6 +982,7 @@ class InvitationServiceImplTest {
             assertThatThrownBy(() -> service.declineInvitation(5L, principal(SENDER_ID)))
                     .isInstanceOf(InvitationRecipientMismatchException.class);
             verify(invitationRepository, never()).save(any());
+            verifyNoInteractions(entityManager);
         }
 
         /** Guard: declining an invitation the archive revoked answers REVOKED, with no owner lock. */
