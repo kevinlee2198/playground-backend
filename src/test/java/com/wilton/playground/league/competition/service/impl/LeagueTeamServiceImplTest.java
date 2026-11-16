@@ -546,7 +546,7 @@ class LeagueTeamServiceImplTest {
 
         @Test
         void createTeam_archived_admin_throwsLeagueArchived_nothingSaved() {
-            stubSeasonAndLeague(SEASON_ID);
+            stubSeasonAndLeague();
             stubArchivedLeague();
 
             assertThatThrownBy(() -> service.createTeam(createRequest(), principal()))
@@ -563,7 +563,7 @@ class LeagueTeamServiceImplTest {
 
         @Test
         void createTeam_archived_nonAdmin_throwsInsufficientRole_gateNeverCalled() {
-            stubSeasonAndLeague(SEASON_ID);
+            stubSeasonAndLeague();
             stubArchivedLeague();
             denyRole();
 
@@ -676,7 +676,7 @@ class LeagueTeamServiceImplTest {
         /** A dry run previews a copy that can no longer be applied, so it is refused too (D1). */
         @Test
         void copyTeams_archived_dryRun_throwsLeagueArchived() {
-            stubSeasonAndLeague(SEASON_ID);
+            stubSeasonAndLeague();
             when(seasonRepository.findById(SOURCE_SEASON_ID))
                     .thenReturn(Optional.of(season(SOURCE_SEASON_ID, LEAGUE_ID)));
             stubArchivedLeague();
@@ -695,7 +695,7 @@ class LeagueTeamServiceImplTest {
 
         @Test
         void copyTeams_archived_nonAdmin_throwsInsufficientRole_gateNeverCalled() {
-            stubSeasonAndLeague(SEASON_ID);
+            stubSeasonAndLeague();
             stubArchivedLeague();
             denyRole();
 
@@ -706,8 +706,9 @@ class LeagueTeamServiceImplTest {
             verify(teamRepository, never()).save(any());
         }
 
-        private void stubSeasonAndLeague(Long seasonId) {
-            when(seasonRepository.findById(seasonId)).thenReturn(Optional.of(season(seasonId, LEAGUE_ID)));
+        /** Season {@code SEASON_ID} in league {@code LEAGUE_ID}. */
+        private void stubSeasonAndLeague() {
+            when(seasonRepository.findById(SEASON_ID)).thenReturn(Optional.of(season(SEASON_ID, LEAGUE_ID)));
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID)));
         }
 
@@ -715,7 +716,7 @@ class LeagueTeamServiceImplTest {
         private LeagueTeam stubTeam() {
             LeagueTeam existing = team(TEAM_ID, SEASON_ID);
             when(teamRepository.findById(TEAM_ID)).thenReturn(Optional.of(existing));
-            stubSeasonAndLeague(SEASON_ID);
+            stubSeasonAndLeague();
             return existing;
         }
 

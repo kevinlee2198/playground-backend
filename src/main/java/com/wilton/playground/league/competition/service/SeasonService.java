@@ -42,8 +42,7 @@ public interface SeasonService {
     /**
      * Principal-free, for the auto-transition job: completes the season when it is still
      * {@code ACTIVE} and due at {@code now}, publishing {@code SeasonStatusChangedEvent} with no
-     * actor. Returns false (no-op) otherwise, and leaves an archived league's season as it is,
-     * returning false.
+     * actor. Returns false (no-op) otherwise, including for a season of an archived league.
      */
     boolean autoCompleteSeason(Long seasonId, Instant now);
 
