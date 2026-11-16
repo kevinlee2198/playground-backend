@@ -22,6 +22,7 @@ import com.wilton.playground.league.competition.controller.dto.UpdateLeagueTeamR
 import com.wilton.playground.league.competition.controller.dto.error.CaptainNotRosteredError;
 import com.wilton.playground.league.competition.controller.dto.error.CrossLeaguePlayerError;
 import com.wilton.playground.league.competition.controller.dto.error.InsufficientLeagueRoleError;
+import com.wilton.playground.league.competition.controller.dto.error.LeagueArchivedError;
 import com.wilton.playground.league.competition.controller.dto.error.LeagueTeamNotFoundError;
 import com.wilton.playground.league.competition.controller.dto.error.SeasonNotFoundError;
 import com.wilton.playground.league.competition.controller.dto.error.StaleWriteError;
@@ -38,6 +39,7 @@ import com.wilton.playground.league.competition.service.dto.UpdateLeagueTeamRequ
 import com.wilton.playground.league.exception.CaptainNotRosteredException;
 import com.wilton.playground.league.exception.CrossLeaguePlayerException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
+import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.LeagueTeamNotFoundException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
 import com.wilton.playground.league.exception.StaleWriteException;
@@ -98,6 +100,8 @@ public class LeagueTeamController {
             return new CreateLeagueTeamResponseGraphQLDto(toTeamDto(team));
         } catch (SeasonNotFoundException e) {
             return new SeasonNotFoundError(e.getMessage(), input.seasonId());
+        } catch (LeagueArchivedException e) {
+            return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
         } catch (InsufficientLeagueRoleException e) {
             return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
         }
@@ -113,6 +117,8 @@ public class LeagueTeamController {
             return new UpdateLeagueTeamResponseGraphQLDto(toTeamDto(team));
         } catch (LeagueTeamNotFoundException e) {
             return new LeagueTeamNotFoundError(e.getMessage(), input.teamId());
+        } catch (LeagueArchivedException e) {
+            return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
         } catch (InsufficientLeagueRoleException e) {
             return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
         } catch (StaleWriteException e) {
@@ -130,6 +136,8 @@ public class LeagueTeamController {
             return new SetLeagueTeamCaptainResponseGraphQLDto(toTeamDto(team));
         } catch (LeagueTeamNotFoundException e) {
             return new LeagueTeamNotFoundError(e.getMessage(), input.teamId());
+        } catch (LeagueArchivedException e) {
+            return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
         } catch (InsufficientLeagueRoleException e) {
             return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
         } catch (CaptainNotRosteredException e) {
@@ -149,6 +157,8 @@ public class LeagueTeamController {
             };
         } catch (LeagueTeamNotFoundException e) {
             return new LeagueTeamNotFoundError(e.getMessage(), teamId);
+        } catch (LeagueArchivedException e) {
+            return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
         } catch (InsufficientLeagueRoleException e) {
             return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
         }
@@ -175,6 +185,8 @@ public class LeagueTeamController {
         } catch (SeasonNotFoundException e) {
             // Either source or target could have thrown — the message carries the id.
             return new SeasonNotFoundError(e.getMessage(), null);
+        } catch (LeagueArchivedException e) {
+            return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
         } catch (InsufficientLeagueRoleException e) {
             return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
         } catch (CrossLeaguePlayerException e) {

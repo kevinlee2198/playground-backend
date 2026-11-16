@@ -17,7 +17,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 /**
  * An archived League's competition can't be changed, through the real controllers, services and Cerbos. A caller
  * authorized for the write gets {@code LeagueArchivedError} whatever the game's state, and nothing is written;
- * everyone else gets the answer an active League gives them. Reporting an issue with a game stays open.
+ * everyone else gets the answer an active League gives them. Reporting an issue with a game, leaving and removing a
+ * member stay open.
  */
 class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
 
@@ -379,8 +380,134 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     // ============================================================================
+    // Teams
+    // ============================================================================
+
+    @Test
+    void createLeagueTeam_archived_admin_returnsLeagueArchivedError_noTeamRow() {
+        Competition competition = competition("UNLISTED");
+        archive(competition.leagueId());
+
+        assertLeagueArchived(answer(admin, createTeam(competition.seasonId()), "createLeagueTeam"), competition);
+        assertThat(teamRows(competition.seasonId())).isEqualTo(2);
+    }
+
+    @Test
+    void updateLeagueTeam_archived_admin_returnsLeagueArchivedError_nameUnchanged() {
+        Competition competition = competition("UNLISTED");
+        archive(competition.leagueId());
+
+        assertLeagueArchived(
+                answer(
+                        admin,
+                        "updateLeagueTeam(input: { teamId: \"%d\", name: \"Renamed\" })"
+                                .formatted(competition.homeTeamId()),
+                        "updateLeagueTeam"),
+                competition);
+        assertThat(teamName(competition.homeTeamId())).isEqualTo("Home");
+    }
+
+    /** A clear that got through would leave Home without a captain. */
+    @Test
+    void setLeagueTeamCaptain_archived_admin_returnsLeagueArchivedError_captainUnchanged() {
+        Competition competition = competition("UNLISTED");
+        archive(competition.leagueId());
+
+        assertLeagueArchived(
+                answer(
+                        admin,
+                        "setLeagueTeamCaptain(input: { teamId: \"%d\", captainUserId: null })"
+                                .formatted(competition.homeTeamId()),
+                        "setLeagueTeamCaptain"),
+                competition);
+        assertThat(captainUserId(competition.homeTeamId())).isEqualTo(homeCaptainId);
+    }
+
+    /** Home is in the game, so a delete that got through would soft-archive it. */
+    @Test
+    void deleteLeagueTeam_archived_admin_returnsLeagueArchivedError_teamStays() {
+        Competition competition = competition("UNLISTED");
+        archive(competition.leagueId());
+
+        assertLeagueArchived(
+                answer(
+                        admin,
+                        "deleteLeagueTeam(teamId: \"%d\")".formatted(competition.homeTeamId()),
+                        "deleteLeagueTeam"),
+                competition);
+        assertThat(teamArchivedAt(competition.homeTeamId())).isNull();
+    }
+
+    @Test
+    void copyTeams_archived_admin_returnsLeagueArchivedError_noTeamRow() {
+        Competition competition = competition("UNLISTED");
+        Long nextSeasonId =
+                Long.parseLong(leagues.createSeason(competition.leagueId().toString()));
+        archive(competition.leagueId());
+
+        assertLeagueArchived(
+                answer(
+                        admin,
+                        "copyTeamsFromPreviousSeason(input: { sourceSeasonId: \"%d\", targetSeasonId: \"%d\" })"
+                                .formatted(competition.seasonId(), nextSeasonId),
+                        "copyTeamsFromPreviousSeason"),
+                competition);
+        assertThat(teamRows(nextSeasonId)).isZero();
+    }
+
+    /** Guard: team writes are admin only (league_team.yaml), so a plain member never learns of the archive. */
+    @Test
+    void createLeagueTeam_member_sameAnswerForArchivedAndActiveLeague() {
+        Competition archived = competition("UNLISTED");
+        Competition active = competition("UNLISTED");
+        archive(archived.leagueId());
+
+        Map<String, Object> archivedAnswer = answer(member, createTeam(archived.seasonId()), "createLeagueTeam");
+        Map<String, Object> activeAnswer = answer(member, createTeam(active.seasonId()), "createLeagueTeam");
+
+        assertThat(activeAnswer).containsEntry("__typename", "InsufficientLeagueRoleError");
+        assertThat(withoutIds(archivedAnswer)).isEqualTo(withoutIds(activeAnswer));
+        assertThat(teamRows(archived.seasonId())).isEqualTo(2);
+    }
+
+    // ============================================================================
     // What stays open
     // ============================================================================
+
+    /** Guard (R2): leaving clears the leaver's captaincy directly, never through the gated setLeagueTeamCaptain. */
+    @Test
+    void archivedLeague_captainLeaves_succeeds_andCaptaincyIsCleared() {
+        Competition competition = competition("UNLISTED");
+        archive(competition.leagueId());
+
+        assertThat(answer(
+                        homeCaptain, "leaveLeague(leagueId: \"%d\")".formatted(competition.leagueId()), "leaveLeague"))
+                .containsEntry("__typename", "LeaveLeagueResponse");
+        assertThat(captainUserId(competition.homeTeamId())).isNull();
+        assertThat(departureReason(competition.leagueId(), homeCaptainId)).isEqualTo("LEFT");
+        assertThat(jdbcTemplate.queryForObject(
+                        "select status from league_player where league_id = ? and user_id = ?",
+                        String.class,
+                        competition.leagueId(),
+                        homeCaptainId))
+                .isEqualTo("ACTIVE");
+    }
+
+    /** Guard (R2): the removed member is the Away captain, so removal clears a captaincy too. */
+    @Test
+    void archivedLeague_adminRemovesMember_succeeds() {
+        Competition competition = competition("UNLISTED");
+        archive(competition.leagueId());
+
+        assertThat(answer(
+                        admin,
+                        "removeLeagueMember(input: { leagueId: \"%d\", userId: \"%d\" })"
+                                .formatted(competition.leagueId(), awayCaptainId),
+                        "removeLeagueMember"))
+                .containsEntry("__typename", "RemoveLeagueMemberResponse");
+        assertThat(departureReason(competition.leagueId(), awayCaptainId)).isEqualTo("REMOVED");
+        assertThat(captainUserId(competition.awayTeamId())).isNull();
+    }
 
     /** Guard: reporting an issue with a game is not a competition write. */
     @Test
@@ -534,6 +661,37 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
     /** Another season of the league, named Autumn. */
     private static String createSeason(Long leagueId) {
         return "createSeason(input: { leagueId: \"%d\", name: \"Autumn\" })".formatted(leagueId);
+    }
+
+    /** A third team in the season, named Third. */
+    private static String createTeam(Long seasonId) {
+        return "createLeagueTeam(input: { seasonId: \"%d\", name: \"Third\" })".formatted(seasonId);
+    }
+
+    private int teamRows(Long seasonId) {
+        return jdbcTemplate.queryForObject(
+                "select count(*) from league_team where season_id = ?", Integer.class, seasonId);
+    }
+
+    private String teamName(Long teamId) {
+        return jdbcTemplate.queryForObject("select name from league_team where id = ?", String.class, teamId);
+    }
+
+    private Timestamp teamArchivedAt(Long teamId) {
+        return jdbcTemplate.queryForObject("select archived_at from league_team where id = ?", Timestamp.class, teamId);
+    }
+
+    private Long captainUserId(Long teamId) {
+        return jdbcTemplate.queryForObject("select captain_user_id from league_team where id = ?", Long.class, teamId);
+    }
+
+    /** The departure reason of the user's one membership row, null while they are still a member. */
+    private String departureReason(Long leagueId, Long userId) {
+        return jdbcTemplate.queryForObject(
+                "select departure_reason from league_membership where league_id = ? and user_id = ?",
+                String.class,
+                leagueId,
+                userId);
     }
 
     private int resultRows(Long gameId) {

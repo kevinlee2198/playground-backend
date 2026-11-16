@@ -18,6 +18,7 @@ import com.wilton.playground.league.competition.service.dto.DeleteLeagueTeamResu
 import com.wilton.playground.league.competition.service.dto.UpdateLeagueTeamRequest;
 import com.wilton.playground.league.exception.CaptainNotRosteredException;
 import com.wilton.playground.league.exception.CrossLeaguePlayerException;
+import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
 import com.wilton.playground.league.exception.StaleWriteException;
 import com.wilton.playground.user.service.PlaygroundUserService;
@@ -323,5 +324,85 @@ class LeagueTeamControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("copyTeamsFromPreviousSeason.leagueId")
                 .entity(String.class)
                 .isEqualTo("100");
+    }
+
+    // ============================================================================
+    // Archived league: the exception's league id is echoed, never an input id
+    // ============================================================================
+
+    @Test
+    void createLeagueTeam_leagueArchived_returnsLeagueArchivedError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        stubCreateTeamRequestConverter();
+        when(leagueTeamService.createTeam(any(CreateLeagueTeamRequest.class), any(PlaygroundPrincipal.class)))
+                .thenThrow(new LeagueArchivedException(LEAGUE_ID));
+
+        assertLeagueArchived("createLeagueTeam(input: { seasonId: \"10\", name: \"Reds\" })", "createLeagueTeam");
+    }
+
+    @Test
+    void updateLeagueTeam_leagueArchived_returnsLeagueArchivedError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        stubUpdateTeamRequestConverter(null);
+        when(leagueTeamService.updateTeam(any(UpdateLeagueTeamRequest.class), any(PlaygroundPrincipal.class)))
+                .thenThrow(new LeagueArchivedException(LEAGUE_ID));
+
+        assertLeagueArchived("updateLeagueTeam(input: { teamId: \"50\", name: \"New\" })", "updateLeagueTeam");
+    }
+
+    @Test
+    void setLeagueTeamCaptain_leagueArchived_returnsLeagueArchivedError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        when(leagueTeamService.setCaptain(eq(TEAM_ID), eq(CAPTAIN_USER_ID), any(PlaygroundPrincipal.class)))
+                .thenThrow(new LeagueArchivedException(LEAGUE_ID));
+
+        assertLeagueArchived(
+                "setLeagueTeamCaptain(input: { teamId: \"50\", captainUserId: \"500\" })", "setLeagueTeamCaptain");
+    }
+
+    @Test
+    void deleteLeagueTeam_leagueArchived_returnsLeagueArchivedError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        when(leagueTeamService.deleteTeam(eq(TEAM_ID), any(PlaygroundPrincipal.class)))
+                .thenThrow(new LeagueArchivedException(LEAGUE_ID));
+
+        assertLeagueArchived("deleteLeagueTeam(teamId: \"50\")", "deleteLeagueTeam");
+    }
+
+    @Test
+    void copyTeamsFromPreviousSeason_leagueArchived_returnsLeagueArchivedError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        stubCopyRequestConverter(true, true);
+        when(leagueTeamService.copyTeamsFromPreviousSeason(any(CopyTeamsRequest.class), any(PlaygroundPrincipal.class)))
+                .thenThrow(new LeagueArchivedException(LEAGUE_ID));
+
+        assertLeagueArchived(
+                "copyTeamsFromPreviousSeason(input: { sourceSeasonId: \"12\", targetSeasonId: \"10\", dryRun: true })",
+                "copyTeamsFromPreviousSeason");
+    }
+
+    private void assertLeagueArchived(String call, String field) {
+        graphQlTester
+                .document("mutation { " + call + " { __typename ... on LeagueArchivedError { message leagueId } } }")
+                .execute()
+                .path(field + ".__typename")
+                .entity(String.class)
+                .isEqualTo("LeagueArchivedError")
+                .path(field + ".leagueId")
+                .entity(String.class)
+                .isEqualTo("100")
+                .path(field + ".message")
+                .entity(String.class)
+                .isEqualTo("League 100 is archived");
     }
 }

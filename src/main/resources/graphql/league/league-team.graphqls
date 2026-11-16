@@ -172,17 +172,20 @@ type AppliedCopyResponse {
 union CreateLeagueTeamResult =
     CreateLeagueTeamResponse
   | SeasonNotFoundError
+  | LeagueArchivedError
   | InsufficientLeagueRoleError
 
 union UpdateLeagueTeamResult =
     UpdateLeagueTeamResponse
   | LeagueTeamNotFoundError
+  | LeagueArchivedError
   | InsufficientLeagueRoleError
   | StaleWriteError
 
 union SetLeagueTeamCaptainResult =
     SetLeagueTeamCaptainResponse
   | LeagueTeamNotFoundError
+  | LeagueArchivedError
   | InsufficientLeagueRoleError
   | CaptainNotRosteredError
 
@@ -190,12 +193,14 @@ union DeleteLeagueTeamResult =
     HardDeletedLeagueTeamResponse
   | ArchivedLeagueTeamResponse
   | LeagueTeamNotFoundError
+  | LeagueArchivedError
   | InsufficientLeagueRoleError
 
 union CopyTeamsFromPreviousSeasonResult =
     PlannedCopyResponse
   | AppliedCopyResponse
   | SeasonNotFoundError
+  | LeagueArchivedError
   | InsufficientLeagueRoleError
   | CrossLeaguePlayerError
 
@@ -204,19 +209,33 @@ union CopyTeamsFromPreviousSeasonResult =
 # ============================================================================
 
 extend type Mutation {
+  """
+  Creates a team in a Season. League admins only.
+  Returns LeagueArchivedError once the League is archived.
+  """
   createLeagueTeam(input: CreateLeagueTeamInput!): CreateLeagueTeamResult!
+  """
+  Changes a team's name and color. League admins only.
+  Returns LeagueArchivedError once the League is archived.
+  """
   updateLeagueTeam(input: UpdateLeagueTeamInput!): UpdateLeagueTeamResult!
+  """
+  Sets or clears a team's captain. League admins only.
+  Returns LeagueArchivedError once the League is archived.
+  """
   setLeagueTeamCaptain(input: SetLeagueTeamCaptainInput!): SetLeagueTeamCaptainResult!
   """
   Hard-deletes the team when no Game references it via
   `TeamInstance.sourceTeamId`; otherwise sets `archivedAt` (soft archive).
   The returned union branch signals which path was taken.
+  Returns LeagueArchivedError once the League is archived.
   """
   deleteLeagueTeam(teamId: ID!): DeleteLeagueTeamResult!
   """
   Seeds teams in `targetSeasonId` from `sourceSeasonId`. Both seasons must
   belong to the same League (else `CrossLeaguePlayerError`). With
   `dryRun=true`, returns a planned preview and writes nothing.
+  Returns LeagueArchivedError once the League is archived, dry runs included.
   """
   copyTeamsFromPreviousSeason(input: CopyTeamsFromPreviousSeasonInput!): CopyTeamsFromPreviousSeasonResult!
 }
