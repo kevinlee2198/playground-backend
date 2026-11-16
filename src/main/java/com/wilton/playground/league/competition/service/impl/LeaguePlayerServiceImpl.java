@@ -32,8 +32,10 @@ import com.wilton.playground.league.exception.LeagueTeamNotFoundException;
 import com.wilton.playground.league.exception.PlaceholderHasReferencesException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
 import com.wilton.playground.league.shared.api.LeaguePlayerFacade;
+import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.domain.PlayerStatus;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.security.ResourceKinds;
 import java.time.Instant;
 import java.util.Collection;
@@ -65,6 +67,7 @@ public class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlaye
     private final LeagueRepository leagueRepository;
     private final LeaguePermissionContext permissionContext;
     private final ApplicationEventPublisher eventPublisher;
+    private final OwnerArchiveGate ownerArchiveGate;
 
     @Autowired
     public LeaguePlayerServiceImpl(
@@ -74,7 +77,8 @@ public class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlaye
             SeasonRepository seasonRepository,
             LeagueRepository leagueRepository,
             LeaguePermissionContext permissionContext,
-            ApplicationEventPublisher eventPublisher) {
+            ApplicationEventPublisher eventPublisher,
+            OwnerArchiveGate ownerArchiveGate) {
         this.playerRepository = playerRepository;
         this.teamRepository = teamRepository;
         this.rosterRepository = rosterRepository;
@@ -82,6 +86,7 @@ public class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlaye
         this.leagueRepository = leagueRepository;
         this.permissionContext = permissionContext;
         this.eventPublisher = eventPublisher;
+        this.ownerArchiveGate = ownerArchiveGate;
     }
 
     @Override
@@ -90,6 +95,7 @@ public class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlaye
         League league = requireLeague(request.leagueId());
         assertLeagueAllowed(
                 principal, playerResource(null, attrsFor(league)), league.getId(), PlaygroundResourceAction.CREATE);
+        ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
 
         LeaguePlayer player = new LeaguePlayer();
         player.setLeagueId(league.getId());
@@ -113,6 +119,7 @@ public class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlaye
                 playerResource(player.getId(), attrsFor(league)),
                 league.getId(),
                 PlaygroundResourceAction.UPDATE);
+        ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
 
         if (player.getUserId() != null) {
             // Real-user display names come from PlaygroundUser, not the player row.
@@ -135,6 +142,7 @@ public class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlaye
                 playerResource(player.getId(), attrsFor(league)),
                 league.getId(),
                 PlaygroundResourceAction.DELETE);
+        ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
 
         if (player.getUserId() != null) {
             throw new IllegalArgumentException(
@@ -158,7 +166,8 @@ public class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlaye
                 teamResource(team.getId(), attrsFor(league)),
                 league.getId(),
                 PlaygroundResourceAction.UPDATE);
-        requireNotArchived(team);
+        ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
+        requireTeamNotArchived(team);
 
         LeaguePlayer player = requireById(playerId);
         if (!player.getLeagueId().equals(league.getId())) {
@@ -193,7 +202,8 @@ public class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlaye
                 teamResource(team.getId(), attrsFor(league)),
                 league.getId(),
                 PlaygroundResourceAction.UPDATE);
-        requireNotArchived(team);
+        ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
+        requireTeamNotArchived(team);
 
         LeagueTeamRoster entry = rosterRepository
                 .findByTeamIdAndPlayerIdAndRemovedAtIsNull(team.getId(), playerId)
@@ -225,7 +235,8 @@ public class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlaye
                 teamResource(team.getId(), attrsFor(league)),
                 league.getId(),
                 PlaygroundResourceAction.UPDATE);
-        requireNotArchived(team);
+        ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
+        requireTeamNotArchived(team);
 
         LeaguePlayer toPlayer = requireById(toPlayerId);
         if (!toPlayer.getLeagueId().equals(league.getId())) {
@@ -265,6 +276,7 @@ public class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlaye
                 playerResource(player.getId(), attrsFor(league)),
                 league.getId(),
                 PlaygroundResourceAction.REMOVE);
+        ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
 
         if (player.getStatus() == PlayerStatus.REMOVED) {
             return player;
@@ -343,7 +355,7 @@ public class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlaye
         return teamRepository.findById(teamId).orElseThrow(() -> new LeagueTeamNotFoundException(teamId));
     }
 
-    private void requireNotArchived(LeagueTeam team) {
+    private void requireTeamNotArchived(LeagueTeam team) {
         if (team.getArchivedAt() != null) {
             throw new ArchivedLeagueTeamException(team.getId());
         }

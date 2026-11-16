@@ -6,6 +6,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -471,6 +472,103 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     // ============================================================================
+    // Players
+    // ============================================================================
+
+    @Test
+    void createLeaguePlaceholderPlayer_archived_admin_returnsLeagueArchivedError_noPlayerRow() {
+        Competition competition = competition("UNLISTED");
+        int playersBefore = playerRows(competition.leagueId());
+        archive(competition.leagueId());
+
+        assertLeagueArchived(
+                answer(admin, createPlaceholder(competition.leagueId()), "createLeaguePlaceholderPlayer"), competition);
+        assertThat(playerRows(competition.leagueId())).isEqualTo(playersBefore);
+    }
+
+    /** Home is in the game, so deleting it soft-archives it; the league's archived answer still comes first. */
+    @Test
+    void addPlayerToTeam_archivedLeagueAndTeam_returnsLeagueArchivedError_notArchivedTeamError() {
+        Competition competition = competition("UNLISTED");
+        assertThat(answer(
+                        admin,
+                        "deleteLeagueTeam(teamId: \"%d\")".formatted(competition.homeTeamId()),
+                        "deleteLeagueTeam"))
+                .containsEntry("__typename", "ArchivedLeagueTeamResponse");
+        String homeCaptainPlayerId =
+                leagues.leaguePlayerId(competition.leagueId().toString(), homeCaptainId);
+        String memberPlayerId = leagues.leaguePlayerId(competition.leagueId().toString(), memberId);
+        archive(competition.leagueId());
+
+        assertLeagueArchived(
+                answer(
+                        admin,
+                        "addLeaguePlayerToTeam(input: { teamId: \"%d\", playerId: \"%s\" })"
+                                .formatted(competition.homeTeamId(), memberPlayerId),
+                        "addLeaguePlayerToTeam"),
+                competition);
+        assertThat(activeRosterPlayerIds(competition.homeTeamId()))
+                .containsExactly(Long.parseLong(homeCaptainPlayerId));
+    }
+
+    /** A swap that got through would take the home captain off Home and roster the member instead. */
+    @Test
+    void swapLeagueTeamPlayer_archived_admin_returnsLeagueArchivedError_rosterUnchanged() {
+        Competition competition = competition("UNLISTED");
+        String homeCaptainPlayerId =
+                leagues.leaguePlayerId(competition.leagueId().toString(), homeCaptainId);
+        String memberPlayerId = leagues.leaguePlayerId(competition.leagueId().toString(), memberId);
+        archive(competition.leagueId());
+
+        assertLeagueArchived(
+                answer(
+                        admin,
+                        "swapLeagueTeamPlayer(input: { teamId: \"%d\", fromPlayerId: \"%s\", toPlayerId: \"%s\" })"
+                                .formatted(competition.homeTeamId(), homeCaptainPlayerId, memberPlayerId),
+                        "swapLeagueTeamPlayer"),
+                competition);
+        assertThat(activeRosterPlayerIds(competition.homeTeamId()))
+                .containsExactly(Long.parseLong(homeCaptainPlayerId));
+    }
+
+    /** A removal that got through would also take the home captain off Home's roster. */
+    @Test
+    void removeLeaguePlayer_archived_admin_returnsLeagueArchivedError_playerStaysActive() {
+        Competition competition = competition("UNLISTED");
+        String homeCaptainPlayerId =
+                leagues.leaguePlayerId(competition.leagueId().toString(), homeCaptainId);
+        archive(competition.leagueId());
+
+        assertLeagueArchived(
+                answer(
+                        admin,
+                        "removeLeaguePlayer(input: { playerId: \"%s\" })".formatted(homeCaptainPlayerId),
+                        "removeLeaguePlayer"),
+                competition);
+        assertThat(playerStatus(competition.leagueId(), homeCaptainId)).isEqualTo("ACTIVE");
+        assertThat(activeRosterPlayerIds(competition.homeTeamId()))
+                .containsExactly(Long.parseLong(homeCaptainPlayerId));
+    }
+
+    /** Guard: player writes are admin only (league_player.yaml), so a plain member never learns of the archive. */
+    @Test
+    void createLeaguePlaceholderPlayer_member_sameAnswerForArchivedAndActiveLeague() {
+        Competition archived = competition("UNLISTED");
+        Competition active = competition("UNLISTED");
+        int playersBefore = playerRows(archived.leagueId());
+        archive(archived.leagueId());
+
+        Map<String, Object> archivedAnswer =
+                answer(member, createPlaceholder(archived.leagueId()), "createLeaguePlaceholderPlayer");
+        Map<String, Object> activeAnswer =
+                answer(member, createPlaceholder(active.leagueId()), "createLeaguePlaceholderPlayer");
+
+        assertThat(activeAnswer).containsEntry("__typename", "InsufficientLeagueRoleError");
+        assertThat(withoutIds(archivedAnswer)).isEqualTo(withoutIds(activeAnswer));
+        assertThat(playerRows(archived.leagueId())).isEqualTo(playersBefore);
+    }
+
+    // ============================================================================
     // What stays open
     // ============================================================================
 
@@ -507,6 +605,7 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
                 .containsEntry("__typename", "RemoveLeagueMemberResponse");
         assertThat(departureReason(competition.leagueId(), awayCaptainId)).isEqualTo("REMOVED");
         assertThat(captainUserId(competition.awayTeamId())).isNull();
+        assertThat(playerStatus(competition.leagueId(), awayCaptainId)).isEqualTo("ACTIVE");
     }
 
     /** Guard: reporting an issue with a game is not a competition write. */
@@ -666,6 +765,29 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
     /** A third team in the season, named Third. */
     private static String createTeam(Long seasonId) {
         return "createLeagueTeam(input: { seasonId: \"%d\", name: \"Third\" })".formatted(seasonId);
+    }
+
+    /** A placeholder player named Ghost in the league. */
+    private static String createPlaceholder(Long leagueId) {
+        return "createLeaguePlaceholderPlayer(input: { leagueId: \"%d\", displayName: \"Ghost\" })".formatted(leagueId);
+    }
+
+    private int playerRows(Long leagueId) {
+        return jdbcTemplate.queryForObject(
+                "select count(*) from league_player where league_id = ?", Integer.class, leagueId);
+    }
+
+    /** The status of the user's one league_player row in the league. */
+    private String playerStatus(Long leagueId, Long userId) {
+        return jdbcTemplate.queryForObject(
+                "select status from league_player where league_id = ? and user_id = ?", String.class, leagueId, userId);
+    }
+
+    private List<Long> activeRosterPlayerIds(Long teamId) {
+        return jdbcTemplate.queryForList(
+                "select player_id from league_team_roster where team_id = ? and removed_at is null order by player_id",
+                Long.class,
+                teamId);
     }
 
     private int teamRows(Long seasonId) {

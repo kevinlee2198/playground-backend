@@ -217,6 +217,28 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
         assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
     }
 
+    @Test
+    void archiveInFlight_addLeaguePlayerToTeam_waitsThenGetsLeagueArchived_rosterUnchanged() throws Exception {
+        Competition competition = competition();
+        String playerId = leagues.createPlaceholderPlayer(competition.leagueId().toString(), "Ghost");
+        int rosterBefore = activeRosterRows(competition.awayTeamId());
+
+        String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
+                "archiveLeague " + competition.leagueId(),
+                () -> leagueService.archiveLeague(competition.leagueId(), principal(admin)),
+                LEAGUE_SHARE_LOCK,
+                () -> typename(
+                        admin,
+                        "addLeaguePlayerToTeam(input: { teamId: \"%d\", playerId: \"%s\" })"
+                                .formatted(competition.awayTeamId(), playerId)));
+
+        assertThat(answer).isEqualTo("LeagueArchivedError");
+        assertThat(activeRosterRows(competition.awayTeamId())).isEqualTo(rosterBefore);
+        assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
+    }
+
     // ============================================================================
     // Write in flight: the archive waits on its league-row update; the write lands first
     // ============================================================================
@@ -386,6 +408,13 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     private int teamRows(Long seasonId) {
         return jdbcTemplate.queryForObject(
                 "select count(*) from league_team where season_id = ?", Integer.class, seasonId);
+    }
+
+    private int activeRosterRows(Long teamId) {
+        return jdbcTemplate.queryForObject(
+                "select count(*) from league_team_roster where team_id = ? and removed_at is null",
+                Integer.class,
+                teamId);
     }
 
     private String gameStatus(Long gameId) {

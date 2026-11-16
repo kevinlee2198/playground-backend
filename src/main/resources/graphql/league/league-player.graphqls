@@ -115,16 +115,19 @@ type RemoveLeaguePlayerResponse {
 union CreateLeaguePlaceholderPlayerResult =
     CreateLeaguePlaceholderPlayerResponse
   | LeagueNotFoundError
+  | LeagueArchivedError
   | InsufficientLeagueRoleError
 
 union UpdateLeaguePlaceholderPlayerResult =
     UpdateLeaguePlaceholderPlayerResponse
   | LeaguePlayerNotFoundError
+  | LeagueArchivedError
   | InsufficientLeagueRoleError
 
 union DeleteLeaguePlaceholderPlayerResult =
     DeleteLeaguePlaceholderPlayerResponse
   | LeaguePlayerNotFoundError
+  | LeagueArchivedError
   | InsufficientLeagueRoleError
   | PlaceholderHasReferencesError
 
@@ -132,6 +135,7 @@ union AddLeaguePlayerToTeamResult =
     AddLeaguePlayerToTeamResponse
   | LeagueTeamNotFoundError
   | LeaguePlayerNotFoundError
+  | LeagueArchivedError
   | InsufficientLeagueRoleError
   | CrossLeaguePlayerError
   | ArchivedLeagueTeamError
@@ -139,6 +143,7 @@ union AddLeaguePlayerToTeamResult =
 union RemoveLeaguePlayerFromTeamResult =
     RemoveLeaguePlayerFromTeamResponse
   | LeagueTeamNotFoundError
+  | LeagueArchivedError
   | InsufficientLeagueRoleError
   | ArchivedLeagueTeamError
 
@@ -146,6 +151,7 @@ union SwapLeagueTeamPlayerResult =
     SwapLeagueTeamPlayerResponse
   | LeagueTeamNotFoundError
   | LeaguePlayerNotFoundError
+  | LeagueArchivedError
   | InsufficientLeagueRoleError
   | CrossLeaguePlayerError
   | ArchivedLeagueTeamError
@@ -153,6 +159,7 @@ union SwapLeagueTeamPlayerResult =
 union RemoveLeaguePlayerResult =
     RemoveLeaguePlayerResponse
   | LeaguePlayerNotFoundError
+  | LeagueArchivedError
   | InsufficientLeagueRoleError
 
 # ============================================================================
@@ -160,9 +167,17 @@ union RemoveLeaguePlayerResult =
 # ============================================================================
 
 extend type Mutation {
+  """
+  Creates a placeholder `LeaguePlayer` in a League. League admins only.
+  Returns LeagueArchivedError once the League is archived.
+  """
   createLeaguePlaceholderPlayer(
     input: CreateLeaguePlaceholderPlayerInput!
   ): CreateLeaguePlaceholderPlayerResult!
+  """
+  Renames a placeholder `LeaguePlayer`. League admins only.
+  Returns LeagueArchivedError once the League is archived.
+  """
   updateLeaguePlaceholderPlayer(
     input: UpdateLeaguePlaceholderPlayerInput!
   ): UpdateLeaguePlaceholderPlayerResult!
@@ -171,17 +186,30 @@ extend type Mutation {
   `PlaceholderHasReferencesError` when any `LeagueTeamRoster` references it.
   Real-user players use `removeLeaguePlayer` (which flips status to REMOVED
   and cascades roster removal).
+  Returns LeagueArchivedError once the League is archived.
   """
   deleteLeaguePlaceholderPlayer(playerId: ID!): DeleteLeaguePlaceholderPlayerResult!
+  """
+  Adds a player to a team's roster. League admins only.
+  Returns LeagueArchivedError once the League is archived.
+  """
   addLeaguePlayerToTeam(input: AddLeaguePlayerToTeamInput!): AddLeaguePlayerToTeamResult!
+  """
+  Takes a player off a team's roster. League admins only.
+  Returns LeagueArchivedError once the League is archived.
+  """
   removeLeaguePlayerFromTeam(
     input: RemoveLeaguePlayerFromTeamInput!
   ): RemoveLeaguePlayerFromTeamResult!
-  """Atomic soft-remove + insert. Rejects `fromPlayerId == toPlayerId`."""
+  """
+  Atomic soft-remove + insert. Rejects `fromPlayerId == toPlayerId`.
+  Returns LeagueArchivedError once the League is archived.
+  """
   swapLeagueTeamPlayer(input: SwapLeagueTeamPlayerInput!): SwapLeagueTeamPlayerResult!
   """
   Flip a real-user `LeaguePlayer` status to REMOVED and cascade soft-remove
   of any active `LeagueTeamRoster` entries for the player.
+  Returns LeagueArchivedError once the League is archived.
   """
   removeLeaguePlayer(input: RemoveLeaguePlayerInput!): RemoveLeaguePlayerResult!
 }
