@@ -301,9 +301,7 @@ class SeasonServiceImplTest {
                             LeagueArchivedException.class,
                             e -> assertThat(e.getLeagueId()).isEqualTo(LEAGUE_ID));
 
-            InOrder order = inOrder(permissionContext, ownerArchiveGate);
-            order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.CREATE));
-            order.verify(ownerArchiveGate).requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
+            verifyRoleThenGate(PlaygroundResourceAction.CREATE);
             verify(seasonRepository, never()).save(any());
             verifyNoInteractions(eventPublisher);
         }
@@ -348,9 +346,7 @@ class SeasonServiceImplTest {
                             LeagueArchivedException.class,
                             e -> assertThat(e.getLeagueId()).isEqualTo(LEAGUE_ID));
 
-            InOrder order = inOrder(permissionContext, ownerArchiveGate);
-            order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.UPDATE));
-            order.verify(ownerArchiveGate).requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
+            verifyRoleThenGate(PlaygroundResourceAction.UPDATE);
             assertThat(season.getName()).isEqualTo("Season " + SEASON_ID);
             verify(seasonRepository, never()).save(any());
         }
@@ -381,9 +377,7 @@ class SeasonServiceImplTest {
                             LeagueArchivedException.class,
                             e -> assertThat(e.getLeagueId()).isEqualTo(LEAGUE_ID));
 
-            InOrder order = inOrder(permissionContext, ownerArchiveGate);
-            order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.SET_STATUS));
-            order.verify(ownerArchiveGate).requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
+            verifyRoleThenGate(PlaygroundResourceAction.SET_STATUS);
             verify(seasonRepository, never()).save(any());
             verifyNoInteractions(eventPublisher);
         }
@@ -413,9 +407,7 @@ class SeasonServiceImplTest {
                             LeagueArchivedException.class,
                             e -> assertThat(e.getLeagueId()).isEqualTo(LEAGUE_ID));
 
-            InOrder order = inOrder(permissionContext, ownerArchiveGate);
-            order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.DELETE));
-            order.verify(ownerArchiveGate).requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
+            verifyRoleThenGate(PlaygroundResourceAction.DELETE);
             verify(seasonRepository, never()).delete(any());
         }
 
@@ -441,6 +433,12 @@ class SeasonServiceImplTest {
 
         private void denyRole() {
             doThrow(new AccessDeniedException("nope")).when(permissionContext).assertAllowed(any(), any(), any());
+        }
+
+        private void verifyRoleThenGate(PlaygroundResourceAction action) {
+            InOrder order = inOrder(permissionContext, ownerArchiveGate);
+            order.verify(permissionContext).assertAllowed(any(), any(), eq(action));
+            order.verify(ownerArchiveGate).requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
         }
 
         private static CreateSeasonRequest createRequest(LocalDate startDate, LocalDate endDate) {

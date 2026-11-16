@@ -554,9 +554,7 @@ class LeagueTeamServiceImplTest {
                             LeagueArchivedException.class,
                             e -> assertThat(e.getLeagueId()).isEqualTo(LEAGUE_ID));
 
-            InOrder order = inOrder(permissionContext, ownerArchiveGate);
-            order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.CREATE));
-            order.verify(ownerArchiveGate).requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
+            verifyRoleThenGate(PlaygroundResourceAction.CREATE);
             verify(teamRepository, never()).save(any());
             verifyNoInteractions(eventPublisher);
         }
@@ -586,9 +584,7 @@ class LeagueTeamServiceImplTest {
                             LeagueArchivedException.class,
                             e -> assertThat(e.getLeagueId()).isEqualTo(LEAGUE_ID));
 
-            InOrder order = inOrder(permissionContext, ownerArchiveGate);
-            order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.UPDATE));
-            order.verify(ownerArchiveGate).requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
+            verifyRoleThenGate(PlaygroundResourceAction.UPDATE);
             assertThat(existing.getName()).isEqualTo("Team " + TEAM_ID);
             verify(teamRepository, never()).save(any());
         }
@@ -619,9 +615,7 @@ class LeagueTeamServiceImplTest {
                             LeagueArchivedException.class,
                             e -> assertThat(e.getLeagueId()).isEqualTo(LEAGUE_ID));
 
-            InOrder order = inOrder(permissionContext, ownerArchiveGate);
-            order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.UPDATE));
-            order.verify(ownerArchiveGate).requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
+            verifyRoleThenGate(PlaygroundResourceAction.UPDATE);
             verifyNoInteractions(rosterRepository);
             verify(teamRepository, never()).save(any());
             verifyNoInteractions(eventPublisher);
@@ -652,9 +646,7 @@ class LeagueTeamServiceImplTest {
                             LeagueArchivedException.class,
                             e -> assertThat(e.getLeagueId()).isEqualTo(LEAGUE_ID));
 
-            InOrder order = inOrder(permissionContext, ownerArchiveGate);
-            order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.DELETE));
-            order.verify(ownerArchiveGate).requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
+            verifyRoleThenGate(PlaygroundResourceAction.DELETE);
             verify(teamInstanceRepository, never()).countBySourceTeamId(any());
             verify(teamRepository, never()).delete(any(LeagueTeam.class));
             verify(teamRepository, never()).save(any());
@@ -686,9 +678,7 @@ class LeagueTeamServiceImplTest {
                             LeagueArchivedException.class,
                             e -> assertThat(e.getLeagueId()).isEqualTo(LEAGUE_ID));
 
-            InOrder order = inOrder(permissionContext, ownerArchiveGate);
-            order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.CREATE));
-            order.verify(ownerArchiveGate).requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
+            verifyRoleThenGate(PlaygroundResourceAction.CREATE);
             verify(seasonRepository, never()).findById(SOURCE_SEASON_ID);
             verifyNoInteractions(teamRepository, rosterRepository, eventPublisher);
         }
@@ -728,6 +718,12 @@ class LeagueTeamServiceImplTest {
 
         private void denyRole() {
             doThrow(new AccessDeniedException("nope")).when(permissionContext).assertAllowed(any(), any(), any());
+        }
+
+        private void verifyRoleThenGate(PlaygroundResourceAction action) {
+            InOrder order = inOrder(permissionContext, ownerArchiveGate);
+            order.verify(permissionContext).assertAllowed(any(), any(), eq(action));
+            order.verify(ownerArchiveGate).requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
         }
 
         private static CreateLeagueTeamRequest createRequest() {

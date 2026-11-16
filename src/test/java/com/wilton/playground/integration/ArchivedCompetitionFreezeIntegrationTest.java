@@ -634,12 +634,7 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
                 .containsEntry("__typename", "LeaveLeagueResponse");
         assertThat(captainUserId(competition.homeTeamId())).isNull();
         assertThat(departureReason(competition.leagueId(), homeCaptainId)).isEqualTo("LEFT");
-        assertThat(jdbcTemplate.queryForObject(
-                        "select status from league_player where league_id = ? and user_id = ?",
-                        String.class,
-                        competition.leagueId(),
-                        homeCaptainId))
-                .isEqualTo("ACTIVE");
+        assertThat(playerStatus(competition.leagueId(), homeCaptainId)).isEqualTo("ACTIVE");
     }
 
     /** Guard (R2): the removed member is the Away captain, so removal clears a captaincy too. */
@@ -818,6 +813,11 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         return "createLeagueTeam(input: { seasonId: \"%d\", name: \"Third\" })".formatted(seasonId);
     }
 
+    /** A placeholder player named Ghost in the league. */
+    private static String createPlaceholder(Long leagueId) {
+        return "createLeaguePlaceholderPlayer(input: { leagueId: \"%d\", displayName: \"Ghost\" })".formatted(leagueId);
+    }
+
     private void archiveGroup(String groupId) {
         assertThat(answer(admin, "archiveGroup(groupId: \"%s\")".formatted(groupId), "archiveGroup"))
                 .containsEntry("__typename", "ArchiveGroupResponse");
@@ -834,14 +834,63 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         return "createGroupPlaceholderPlayer(input: { groupId: \"%s\", displayName: \"Ringer\" })".formatted(groupId);
     }
 
-    private int groupPlayerRows(String groupId) {
-        return jdbcTemplate.queryForObject(
-                "select count(*) from group_player where group_id = ?", Integer.class, Long.parseLong(groupId));
+    private int resultRows(Long gameId) {
+        return jdbcTemplate.queryForObject("select count(*) from game_result where id = ?", Integer.class, gameId);
     }
 
-    /** A placeholder player named Ghost in the league. */
-    private static String createPlaceholder(Long leagueId) {
-        return "createLeaguePlaceholderPlayer(input: { leagueId: \"%d\", displayName: \"Ghost\" })".formatted(leagueId);
+    private Map<String, Object> resultRow(Long gameId) {
+        return jdbcTemplate.queryForMap(
+                "select reported_by_id, reported_at, confirmed_by_id, confirmed_at from game_result where id = ?",
+                gameId);
+    }
+
+    private int maxBasketballScore(Competition competition) {
+        return jdbcTemplate.queryForObject(
+                "select coalesce(max(score), 0) from basketball_team_metadata where team_instance_id in (?, ?)",
+                Integer.class,
+                competition.homeTeamInstanceId(),
+                competition.awayTeamInstanceId());
+    }
+
+    private String gameStatus(Long gameId) {
+        return jdbcTemplate.queryForObject("select game_status from game where id = ?", String.class, gameId);
+    }
+
+    private int gameRows(Long leagueId) {
+        return jdbcTemplate.queryForObject("select count(*) from game where league_id = ?", Integer.class, leagueId);
+    }
+
+    private Timestamp startDate(Long gameId) {
+        return jdbcTemplate.queryForObject("select start_date from game where id = ?", Timestamp.class, gameId);
+    }
+
+    private int seasonRows(Long leagueId) {
+        return jdbcTemplate.queryForObject("select count(*) from season where league_id = ?", Integer.class, leagueId);
+    }
+
+    private String seasonName(Long seasonId) {
+        return jdbcTemplate.queryForObject("select name from season where id = ?", String.class, seasonId);
+    }
+
+    private String seasonStatus(Long seasonId) {
+        return jdbcTemplate.queryForObject("select status from season where id = ?", String.class, seasonId);
+    }
+
+    private int teamRows(Long seasonId) {
+        return jdbcTemplate.queryForObject(
+                "select count(*) from league_team where season_id = ?", Integer.class, seasonId);
+    }
+
+    private String teamName(Long teamId) {
+        return jdbcTemplate.queryForObject("select name from league_team where id = ?", String.class, teamId);
+    }
+
+    private Timestamp teamArchivedAt(Long teamId) {
+        return jdbcTemplate.queryForObject("select archived_at from league_team where id = ?", Timestamp.class, teamId);
+    }
+
+    private Long captainUserId(Long teamId) {
+        return jdbcTemplate.queryForObject("select captain_user_id from league_team where id = ?", Long.class, teamId);
     }
 
     private int playerRows(Long leagueId) {
@@ -862,21 +911,9 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
                 teamId);
     }
 
-    private int teamRows(Long seasonId) {
+    private int groupPlayerRows(String groupId) {
         return jdbcTemplate.queryForObject(
-                "select count(*) from league_team where season_id = ?", Integer.class, seasonId);
-    }
-
-    private String teamName(Long teamId) {
-        return jdbcTemplate.queryForObject("select name from league_team where id = ?", String.class, teamId);
-    }
-
-    private Timestamp teamArchivedAt(Long teamId) {
-        return jdbcTemplate.queryForObject("select archived_at from league_team where id = ?", Timestamp.class, teamId);
-    }
-
-    private Long captainUserId(Long teamId) {
-        return jdbcTemplate.queryForObject("select captain_user_id from league_team where id = ?", Long.class, teamId);
+                "select count(*) from group_player where group_id = ?", Integer.class, Long.parseLong(groupId));
     }
 
     /** The departure reason of the user's one membership row, null while they are still a member. */
@@ -886,48 +923,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
                 String.class,
                 leagueId,
                 userId);
-    }
-
-    private int resultRows(Long gameId) {
-        return jdbcTemplate.queryForObject("select count(*) from game_result where id = ?", Integer.class, gameId);
-    }
-
-    private int seasonRows(Long leagueId) {
-        return jdbcTemplate.queryForObject("select count(*) from season where league_id = ?", Integer.class, leagueId);
-    }
-
-    private String seasonName(Long seasonId) {
-        return jdbcTemplate.queryForObject("select name from season where id = ?", String.class, seasonId);
-    }
-
-    private String seasonStatus(Long seasonId) {
-        return jdbcTemplate.queryForObject("select status from season where id = ?", String.class, seasonId);
-    }
-
-    private int gameRows(Long leagueId) {
-        return jdbcTemplate.queryForObject("select count(*) from game where league_id = ?", Integer.class, leagueId);
-    }
-
-    private Timestamp startDate(Long gameId) {
-        return jdbcTemplate.queryForObject("select start_date from game where id = ?", Timestamp.class, gameId);
-    }
-
-    private Map<String, Object> resultRow(Long gameId) {
-        return jdbcTemplate.queryForMap(
-                "select reported_by_id, reported_at, confirmed_by_id, confirmed_at from game_result where id = ?",
-                gameId);
-    }
-
-    private String gameStatus(Long gameId) {
-        return jdbcTemplate.queryForObject("select game_status from game where id = ?", String.class, gameId);
-    }
-
-    private int maxBasketballScore(Competition competition) {
-        return jdbcTemplate.queryForObject(
-                "select coalesce(max(score), 0) from basketball_team_metadata where team_instance_id in (?, ?)",
-                Integer.class,
-                competition.homeTeamInstanceId(),
-                competition.awayTeamInstanceId());
     }
 
     private HttpGraphQlTester provisionedTester(String keycloakSub) {

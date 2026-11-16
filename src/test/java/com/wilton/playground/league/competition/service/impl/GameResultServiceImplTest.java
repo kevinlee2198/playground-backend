@@ -249,7 +249,7 @@ class GameResultServiceImplTest {
         when(teamInstanceRepository.findByGame_IdIn(List.of(GAME_ID))).thenReturn(twoTeamInstances());
     }
 
-    private void stubArchivedLeague() {
+    private void stubArchivedLeagueOfGame() {
         when(ownerArchiveGate.lockLeagueOfGame(GAME_ID)).thenReturn(new GameLeagueLock(LEAGUE_ID, true));
     }
 
@@ -295,7 +295,7 @@ class GameResultServiceImplTest {
         @Test
         void archived_captain_throwsLeagueArchived_resultRowNeverLocked() {
             stubLeagueGame();
-            stubArchivedLeague();
+            stubArchivedLeagueOfGame();
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
             when(gameOutcomeService.getGameWinner(GAME_ID)).thenReturn(Optional.of(TEAM_INSTANCE_1_ID));
 
@@ -315,7 +315,7 @@ class GameResultServiceImplTest {
             cancelled.setGameStatus(GameStatus.CANCELLED);
             stubLeagueGame();
             when(gameRepository.findById(GAME_ID)).thenReturn(Optional.of(cancelled));
-            stubArchivedLeague();
+            stubArchivedLeagueOfGame();
 
             assertThatThrownBy(() -> service.report(GAME_ID, principal())).isInstanceOf(LeagueArchivedException.class);
 
@@ -325,7 +325,7 @@ class GameResultServiceImplTest {
         @Test
         void archived_roleDenied_throwsInsufficientRole_notArchived() {
             stubLeagueGame();
-            stubArchivedLeague();
+            stubArchivedLeagueOfGame();
             doThrow(new AccessDeniedException("denied")).when(permissionContext).assertAllowed(any(), any(), any());
 
             assertThatThrownBy(() -> service.report(GAME_ID, principal()))
@@ -337,7 +337,7 @@ class GameResultServiceImplTest {
         @Test
         void archived_unreadableGame_throwsGameNotFound_notArchived() {
             stubLeagueGame();
-            stubArchivedLeague();
+            stubArchivedLeagueOfGame();
             doThrow(new GameNotFoundException(GAME_ID))
                     .when(leagueGameReadGate)
                     .requireReadableLeagueGame(any(), any());
@@ -548,7 +548,7 @@ class GameResultServiceImplTest {
         @Test
         void archived_throwsLeagueArchived_noScoreWritten() {
             stubLeagueGame();
-            stubArchivedLeague();
+            stubArchivedLeagueOfGame();
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
             when(gameOutcomeService.getGameWinner(GAME_ID)).thenReturn(Optional.of(TEAM_INSTANCE_1_ID));
             ReportWithScoreInput valid = new ReportWithScoreInput.Basketball(twoValidTeamScores());
@@ -794,7 +794,7 @@ class GameResultServiceImplTest {
         @Test
         void archived_adminConfirmingForCaptain_throwsLeagueArchived_resultRowNeverLocked() {
             stubLeagueGame();
-            stubArchivedLeague();
+            stubArchivedLeagueOfGame();
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(reportedBy(OTHER_USER_ID)));
             when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of());
             when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of(LEAGUE_ID, LeagueRole.ADMIN));
@@ -813,7 +813,7 @@ class GameResultServiceImplTest {
         @Test
         void archived_noResultRow_throwsLeagueArchived_notNotReported() {
             stubLeagueGame();
-            stubArchivedLeague();
+            stubArchivedLeagueOfGame();
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.confirm(GAME_ID, principal())).isInstanceOf(LeagueArchivedException.class);
@@ -824,7 +824,7 @@ class GameResultServiceImplTest {
         @Test
         void archived_roleDenied_throwsInsufficientRole_notArchived() {
             stubLeagueGame();
-            stubArchivedLeague();
+            stubArchivedLeagueOfGame();
             doThrow(new AccessDeniedException("denied")).when(permissionContext).assertAllowed(any(), any(), any());
 
             assertThatThrownBy(() -> service.confirm(GAME_ID, principal()))
@@ -837,7 +837,7 @@ class GameResultServiceImplTest {
         @Test
         void archived_unreadableGame_throwsGameNotFound_notArchived() {
             stubLeagueGame();
-            stubArchivedLeague();
+            stubArchivedLeagueOfGame();
             doThrow(new GameNotFoundException(GAME_ID))
                     .when(leagueGameReadGate)
                     .requireReadableLeagueGame(any(), any());
@@ -1172,7 +1172,7 @@ class GameResultServiceImplTest {
         @Test
         void dispute_archived_captain_throwsLeagueArchived_rateLimiterNeverCalled() {
             stubLeagueGame();
-            stubArchivedLeague();
+            stubArchivedLeagueOfGame();
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(reportedBy(OTHER_USER_ID)));
 
             assertThatThrownBy(() -> service.dispute(GAME_ID, "bad call", principal()))
@@ -1189,7 +1189,7 @@ class GameResultServiceImplTest {
         @Test
         void archived_roleDenied_throwsInsufficientRole_notArchived() {
             stubLeagueGame();
-            stubArchivedLeague();
+            stubArchivedLeagueOfGame();
             doThrow(new AccessDeniedException("denied")).when(permissionContext).assertAllowed(any(), any(), any());
 
             assertThatThrownBy(() -> service.dispute(GAME_ID, null, principal()))
@@ -1202,7 +1202,7 @@ class GameResultServiceImplTest {
         @Test
         void archived_unreadableGame_throwsGameNotFound_notArchived() {
             stubLeagueGame();
-            stubArchivedLeague();
+            stubArchivedLeagueOfGame();
             doThrow(new GameNotFoundException(GAME_ID))
                     .when(leagueGameReadGate)
                     .requireReadableLeagueGame(any(), any());
@@ -1352,7 +1352,7 @@ class GameResultServiceImplTest {
         @Test
         void archived_admin_throwsLeagueArchived_nothingDeletedNothingUnfinalized() {
             stubConfirmedFinalizedGame();
-            stubArchivedLeague();
+            stubArchivedLeagueOfGame();
 
             assertThatThrownBy(() -> service.voidResult(GAME_ID, "Wrong scorer", principal()))
                     .isInstanceOfSatisfying(
@@ -1368,7 +1368,7 @@ class GameResultServiceImplTest {
         @Test
         void archived_roleDenied_throwsInsufficientRole_notArchived() {
             stubConfirmedFinalizedGame();
-            stubArchivedLeague();
+            stubArchivedLeagueOfGame();
             doThrow(new AccessDeniedException("denied"))
                     .when(permissionContext)
                     .assertAllowed(any(), any(), eq(PlaygroundResourceAction.VOID));
@@ -1383,7 +1383,7 @@ class GameResultServiceImplTest {
         @Test
         void archived_unreadableGame_throwsGameNotFound_notArchived() {
             stubConfirmedFinalizedGame();
-            stubArchivedLeague();
+            stubArchivedLeagueOfGame();
             doThrow(new GameNotFoundException(GAME_ID))
                     .when(leagueGameReadGate)
                     .requireReadableLeagueGame(any(), any());

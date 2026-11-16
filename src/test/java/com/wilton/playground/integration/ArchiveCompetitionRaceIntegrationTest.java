@@ -245,6 +245,10 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
         assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
     }
 
+    // ============================================================================
+    // Group archive in flight: the group player write waits on the group's share lock, then refuses
+    // ============================================================================
+
     @Test
     void archiveGroupInFlight_createGroupPlaceholderPlayer_waitsThenGetsGroupArchived_noRow() throws Exception {
         Long groupId = Long.parseLong(new GroupTestFixtures(admin.tester()).createGroup("Race Group"));
