@@ -35,19 +35,19 @@ extend type Game {
   outcome: GameOutcome!
 }
 
-# League module's contribution to the core-owned GameViewerCan. All false when Game.league is null for the viewer.
+# League module's contribution to the core-owned GameViewerCan. All false when Game.league is null for the viewer or the League is archived.
 extend type GameViewerCan {
-  """game_result:report AND no result row AND status reportable."""
+  """game_result:report AND no result row AND status reportable. False once the League is archived."""
   reportResult: Boolean!
-  """game_result:confirm AND a reported, unconfirmed row (plus confirm()'s existing service checks)."""
+  """game_result:confirm AND a reported, unconfirmed row (plus confirm()'s existing service checks). False once the League is archived."""
   confirmResult: Boolean!
-  """game_result:dispute AND a reported, unconfirmed row."""
+  """game_result:dispute AND a reported, unconfirmed row. False once the League is archived."""
   disputeResult: Boolean!
-  """game_result:void AND a confirmed, non-forfeit row."""
+  """game_result:void AND a confirmed, non-forfeit row. False once the League is archived."""
   voidResult: Boolean!
-  """league schedule reschedule AND gameStatus = SCHEDULED."""
+  """league schedule reschedule AND gameStatus = SCHEDULED. False once the League is archived."""
   reschedule: Boolean!
-  """league forfeit AND status reportable AND no confirmed row."""
+  """league forfeit AND status reportable AND no confirmed row. False once the League is archived."""
   forfeit: Boolean!
 }
 

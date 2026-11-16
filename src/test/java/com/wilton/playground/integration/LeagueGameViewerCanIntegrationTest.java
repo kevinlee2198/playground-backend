@@ -226,6 +226,32 @@ class LeagueGameViewerCanIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void archivedLeague_leagueAdmin_allSixFlagsFalse_onAScheduledGame() {
+        archiveLeague();
+
+        assertThat(flags(owner, gameId)).isEqualTo(NONE);
+    }
+
+    @Test
+    void archivedLeague_homeCaptain_reportFalse() {
+        archiveLeague();
+
+        assertThat(flags(homeCaptain, gameId).reportResult()).isFalse();
+    }
+
+    @Test
+    void archivedLeague_member_reportFalse() {
+        HttpGraphQlTester plainMember = provisionedTester("vc-archived-member");
+        fixtures.addMember(leagueId, plainMember, getCurrentUserId(plainMember));
+        // Any member may report (F18), so the flag is true until the archive.
+        assertThat(flags(plainMember, gameId).reportResult()).isTrue();
+
+        archiveLeague();
+
+        assertThat(flags(plainMember, gameId).reportResult()).isFalse();
+    }
+
+    @Test
     void allSixFlagsSelected_costOneCerbosBatch() {
         Mockito.clearInvocations(permissionContext);
 
@@ -354,6 +380,30 @@ class LeagueGameViewerCanIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("ForfeitGameResponse");
     }
 
+    @Test
+    void parity_archivedLeague_reportResultFalse_andReportReturnsLeagueArchivedError() {
+        archiveLeague();
+
+        assertThat(flags(homeCaptain, gameId).reportResult()).isFalse();
+        homeCaptain
+                .document("""
+                        mutation { reportGameResultWithScore(input: {
+                          gameId: "%s",
+                          scores: { basketball: { teamScores: [
+                            { teamInstanceId: "%s", value: 3 },
+                            { teamInstanceId: "%s", value: 1 }
+                          ] } }
+                        }) { __typename ... on LeagueArchivedError { leagueId } } }
+                        """.formatted(gameId, homeTi, awayTi))
+                .execute()
+                .path("reportGameResultWithScore.__typename")
+                .entity(String.class)
+                .isEqualTo("LeagueArchivedError")
+                .path("reportGameResultWithScore.leagueId")
+                .entity(String.class)
+                .isEqualTo(leagueId);
+    }
+
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
@@ -390,6 +440,16 @@ class LeagueGameViewerCanIntegrationTest extends AbstractIntegrationTest {
         return captain.document("""
                         mutation { confirmGameResult(input: { gameId: "%s" }) { __typename } }
                         """.formatted(gameId)).execute();
+    }
+
+    private void archiveLeague() {
+        owner.document("""
+                        mutation { archiveLeague(leagueId: "%s") { __typename } }
+                        """.formatted(leagueId))
+                .execute()
+                .path("archiveLeague.__typename")
+                .entity(String.class)
+                .isEqualTo("ArchiveLeagueResponse");
     }
 
     private void startEndAndFinalize(String forGameId) {

@@ -19,6 +19,7 @@ import com.wilton.playground.league.competition.domain.GameResultAudit;
 import com.wilton.playground.league.competition.domain.GameResultAuditAction;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueRole;
+import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.event.GameResultConfirmedEvent;
 import com.wilton.playground.league.competition.event.GameResultDisputedEvent;
 import com.wilton.playground.league.competition.event.GameResultReportedEvent;
@@ -525,7 +526,8 @@ public class GameResultServiceImpl implements GameResultService {
         }
 
         // An unreadable league is treated as no league, so no flag reveals it. This mirrors the read gate the
-        // mutations run first (LeagueGameReadGate).
+        // mutations run first (LeagueGameReadGate). An archived league offers no action either: its competition
+        // writes are refused. This unlocked status is display only; the mutations decide under the league lock.
         Set<Long> readableLeagueIds = leagueService.readableLeagueIds(leagueIds, principal);
         Map<Long, League> leaguesById = new HashMap<>();
         for (League league : leagueRepository.findAllById(readableLeagueIds)) {
@@ -533,7 +535,8 @@ public class GameResultServiceImpl implements GameResultService {
         }
         Map<Long, Game> readableGames = new HashMap<>();
         for (Game game : leagueGames.values()) {
-            if (leaguesById.containsKey(game.getLeagueId())) {
+            League league = leaguesById.get(game.getLeagueId());
+            if (league != null && league.getStatus() != LeagueStatus.ARCHIVED) {
                 readableGames.put(game.getId(), game);
             } else {
                 out.put(game.getId(), LeagueGameCapabilities.NONE);

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
@@ -35,6 +36,7 @@ import com.wilton.playground.league.competition.domain.GameResultAudit;
 import com.wilton.playground.league.competition.domain.GameResultAuditAction;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueRole;
+import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.event.GameResultConfirmedEvent;
 import com.wilton.playground.league.competition.event.GameResultDisputedEvent;
@@ -1640,6 +1642,55 @@ class GameResultServiceImplTest {
 
             assertThat(result).containsEntry(GAME_ID, LeagueGameCapabilities.NONE);
             verify(permissionContext, never()).isAllowedMany(any(), anyList());
+        }
+
+        @Test
+        void allArchivedBatch_allFlagsFalse_isAllowedManyNeverCalled() {
+            League archived = league();
+            archived.setStatus(LeagueStatus.ARCHIVED);
+            stubBatch(
+                    List.of(gameIn(GAME_ID, GameStatus.SCHEDULED), gameIn(OTHER_GAME_ID, GameStatus.SCHEDULED)),
+                    List.of(),
+                    true);
+            when(leagueRepository.findAllById(any())).thenReturn(List.of(archived));
+
+            Map<Long, LeagueGameCapabilities> result =
+                    service.leagueGameCapabilities(Set.of(GAME_ID, OTHER_GAME_ID), principal());
+
+            assertThat(result)
+                    .containsEntry(GAME_ID, LeagueGameCapabilities.NONE)
+                    .containsEntry(OTHER_GAME_ID, LeagueGameCapabilities.NONE);
+            verify(permissionContext, never()).isAllowedMany(any(), anyList());
+        }
+
+        @Test
+        @SuppressWarnings("unchecked")
+        void mixedBatch_noCerbosResourceForTheArchivedGame_activeGameKeepsItsFlags() {
+            Game archivedLeagueGame = gameIn(OTHER_GAME_ID, GameStatus.SCHEDULED);
+            archivedLeagueGame.setLeagueId(OTHER_LEAGUE_ID);
+            League archivedLeague = league();
+            archivedLeague.setId(OTHER_LEAGUE_ID);
+            archivedLeague.setStatus(LeagueStatus.ARCHIVED);
+            stubBatch(List.of(gameIn(GAME_ID, GameStatus.SCHEDULED), archivedLeagueGame), List.of(), true);
+            when(leagueService.readableLeagueIds(any(), any())).thenReturn(Set.of(LEAGUE_ID, OTHER_LEAGUE_ID));
+            when(leagueRepository.findAllById(any())).thenReturn(List.of(league(), archivedLeague));
+
+            Map<Long, LeagueGameCapabilities> result =
+                    service.leagueGameCapabilities(Set.of(GAME_ID, OTHER_GAME_ID), principal());
+
+            ArgumentCaptor<List<PermissionActionsOnResource>> captor = ArgumentCaptor.forClass(List.class);
+            verify(permissionContext).isAllowedMany(any(), captor.capture());
+            assertThat(captor.getValue())
+                    .filteredOn(request ->
+                            "game_result".equals(request.getResource().getKind()))
+                    .extracting(request -> request.getResource().getId())
+                    .containsExactly(GAME_ID.toString());
+            verify(permissionContext, never()).gameResultResource(eq(OTHER_GAME_ID), any(), any());
+            verify(permissionContext, never())
+                    .leagueResource(argThat((League league) -> OTHER_LEAGUE_ID.equals(league.getId())));
+            assertThat(result)
+                    .containsEntry(GAME_ID, new LeagueGameCapabilities(true, false, false, false, true, true))
+                    .containsEntry(OTHER_GAME_ID, LeagueGameCapabilities.NONE);
         }
 
         @Test

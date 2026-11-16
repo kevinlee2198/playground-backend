@@ -425,7 +425,7 @@ extend type Mutation {
   reports, confirmations, disputes and voids, scheduling, rescheduling,
   forfeits, team-instance refreshes, and every season, team and player write.
   Game-level edits (scores, updateGame, deleteGame, start/end,
-  finalize/unfinalize, cancel, rosters) are not yet refused.
+  finalize/unfinalize, cancel, game rosters) are not yet refused.
   reportGameIssue, leaveLeague and removeLeagueMember stay open; leaving or
   being removed still clears that person's team captaincies.
   """
