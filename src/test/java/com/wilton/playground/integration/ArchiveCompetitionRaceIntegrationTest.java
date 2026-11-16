@@ -19,6 +19,7 @@ import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.LeagueTeamService;
 import com.wilton.playground.league.competition.service.SeasonService;
 import com.wilton.playground.league.competition.service.dto.ReportWithScoreInput;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -126,6 +127,56 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
         assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
     }
 
+    @Test
+    void archiveInFlight_forfeit_waitsOnTheLeagueWithoutHoldingTheGame() throws Exception {
+        Competition competition = competition();
+
+        String answer = waiterBehindThenProbe(
+                transactionManager,
+                jdbcTemplate,
+                "archiveLeague " + competition.leagueId(),
+                () -> leagueService.archiveLeague(competition.leagueId(), principal(admin)),
+                LEAGUE_SHARE_LOCK,
+                () -> typename(
+                        admin,
+                        "forfeitGame(input: { gameId: \"%d\", winnerTeamInstanceId: \"%d\" })"
+                                .formatted(competition.gameId(), competition.homeTeamInstanceId())),
+                () -> assertGameRowFree(transactionManager, gameRepository, jdbcTemplate, competition.gameId()));
+
+        assertThat(answer).isEqualTo("LeagueArchivedError");
+        assertThat(gameStatus(competition.gameId())).isEqualTo("SCHEDULED");
+        assertThat(resultRows(competition.gameId())).isZero();
+        assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
+    }
+
+    /** createScheduledGame runs in its own REQUIRES_NEW transaction, so it can only be a waiter here, never a holder. */
+    @Test
+    void archiveInFlight_createScheduledGame_waitsThenGetsLeagueArchived_noGameRow() throws Exception {
+        Competition competition = competition();
+        int gamesBefore = gameRows(competition.leagueId());
+
+        String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
+                "archiveLeague " + competition.leagueId(),
+                () -> leagueService.archiveLeague(competition.leagueId(), principal(admin)),
+                LEAGUE_SHARE_LOCK,
+                () -> typename(admin, """
+                        createScheduledGame(input: {
+                          leagueId: "%d", seasonId: "%d", homeTeamId: "%d", awayTeamId: "%d",
+                          startDate: "%s", visibility: PUBLIC
+                        })""".formatted(
+                                competition.leagueId(),
+                                competition.seasonId(),
+                                competition.homeTeamId(),
+                                competition.awayTeamId(),
+                                aDayAgo())));
+
+        assertThat(answer).isEqualTo("LeagueArchivedError");
+        assertThat(gameRows(competition.leagueId())).isEqualTo(gamesBefore);
+        assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
+    }
+
     // ============================================================================
     // Write in flight: the archive waits on its league-row update; the write lands first
     // ============================================================================
@@ -149,6 +200,26 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                         Boolean.class,
                         competition.gameId()))
                 .isTrue();
+        assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
+    }
+
+    @Test
+    void rescheduleInFlight_archiveWaits_newStartLands_thenArchived() throws Exception {
+        Competition competition = competition();
+        Instant twoDaysAgo = aDayAgo().minus(1, ChronoUnit.DAYS);
+
+        String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
+                "rescheduleGame " + competition.gameId(),
+                () -> leagueScheduleService.rescheduleGame(competition.gameId(), twoDaysAgo, principal(admin)),
+                LEAGUE_UPDATE,
+                () -> typename(admin, "archiveLeague(leagueId: \"%d\")".formatted(competition.leagueId())));
+
+        assertThat(answer).isEqualTo("ArchiveLeagueResponse");
+        assertThat(jdbcTemplate.queryForObject(
+                        "select start_date from game where id = ?", Timestamp.class, competition.gameId()))
+                .isEqualTo(Timestamp.from(twoDaysAgo));
         assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
     }
 
@@ -262,6 +333,14 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
 
     private int resultRows(Long gameId) {
         return jdbcTemplate.queryForObject("select count(*) from game_result where id = ?", Integer.class, gameId);
+    }
+
+    private int gameRows(Long leagueId) {
+        return jdbcTemplate.queryForObject("select count(*) from game where league_id = ?", Integer.class, leagueId);
+    }
+
+    private String gameStatus(Long gameId) {
+        return jdbcTemplate.queryForObject("select game_status from game where id = ?", String.class, gameId);
     }
 
     private String leagueStatus(Long leagueId) {

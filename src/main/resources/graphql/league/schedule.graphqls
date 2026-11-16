@@ -12,6 +12,7 @@ extend type Mutation {
   same League and (when `seasonId` is supplied) the same Season. Roster is
   snapshotted from each team's currently-active LeagueTeamRoster (real users
   only — placeholders are excluded). The caller must be a league admin.
+  Returns LeagueArchivedError once the League is archived.
   """
   createScheduledGame(input: CreateScheduledGameInput!): CreateScheduledGameResult!
 
@@ -22,12 +23,14 @@ extend type Mutation {
   returns) without aborting siblings. Empty input or > 50 rows returns
   `BatchCapExceededError`. Caller must be a league admin for every league
   referenced.
+  Returns LeagueArchivedError once the League is archived.
   """
   createScheduledGames(input: CreateScheduledGamesBatchInput!): CreateScheduledGamesBatchResult!
 
   """
   Moves a SCHEDULED Game to a new start instant. Other states reject — once
   a game starts, scheduling is no longer the right verb. League admins only.
+  Returns LeagueArchivedError once the League is archived.
   """
   rescheduleGame(input: RescheduleGameInput!): RescheduleGameResult!
 
@@ -37,6 +40,7 @@ extend type Mutation {
   participant report → confirm flow). The `winnerTeamInstanceId` must belong
   to the game; the losing side is the other TeamInstance. Already-forfeited
   or cancelled games cannot be forfeited again. League admins only.
+  Returns LeagueArchivedError once the League is archived.
   """
   forfeitGame(input: ForfeitGameInput!): ForfeitGameResult!
 
@@ -44,6 +48,7 @@ extend type Mutation {
   Re-copies the current LeagueTeam name + color + active roster onto a Game's
   TeamInstance. Use when a team renames mid-season so freshly-rendered Games
   reflect the change without rewriting historical Games. League admins only.
+  Returns LeagueArchivedError once the League is archived.
   """
   refreshTeamInstanceFromTeam(input: RefreshTeamInstanceInput!): RefreshTeamInstanceResult!
 }
@@ -157,6 +162,7 @@ union CreateScheduledGamesBatchResult =
 union RescheduleGameResult =
     RescheduleGameResponse
   | GameNotFoundError
+  | LeagueArchivedError
   | InvalidGameStatusTransitionError
   | InvalidScheduleInputError
   | InsufficientLeagueRoleError
@@ -164,6 +170,7 @@ union RescheduleGameResult =
 union ForfeitGameResult =
     ForfeitGameResponse
   | GameNotFoundError
+  | LeagueArchivedError
   | TeamInstanceNotFoundError
   | InvalidGameStatusTransitionError
   | InvalidScheduleInputError
@@ -173,5 +180,6 @@ union RefreshTeamInstanceResult =
     RefreshTeamInstanceResponse
   | TeamInstanceNotFoundError
   | LeagueTeamNotFoundError
+  | LeagueArchivedError
   | InvalidScheduleInputError
   | InsufficientLeagueRoleError

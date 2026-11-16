@@ -2,6 +2,7 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
@@ -225,6 +226,86 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     // ============================================================================
+    // Scheduling, rescheduling, forfeits and team-instance refreshes
+    // ============================================================================
+
+    /** Guard: createScheduledGame already refused an archived league, unlocked; it now decides under the lock. */
+    @Test
+    void createScheduledGame_archived_admin_returnsLeagueArchivedError_noNewGameRow() {
+        Competition competition = competition("UNLISTED");
+        archive(competition.leagueId());
+
+        assertLeagueArchived(answer(admin, createScheduledGame(competition), "createScheduledGame"), competition);
+        assertThat(gameRows(competition.leagueId())).isOne();
+    }
+
+    @Test
+    void rescheduleGame_archived_admin_returnsLeagueArchivedError_startUnchanged() {
+        Competition competition = competition("UNLISTED");
+        Timestamp start = startDate(competition.gameId());
+        archive(competition.leagueId());
+
+        assertLeagueArchived(
+                answer(
+                        admin,
+                        "rescheduleGame(input: { gameId: \"%d\", newStartDate: \"%s\" })"
+                                .formatted(competition.gameId(), Instant.now().truncatedTo(ChronoUnit.SECONDS)),
+                        "rescheduleGame"),
+                competition);
+        assertThat(startDate(competition.gameId())).isEqualTo(start);
+    }
+
+    @Test
+    void forfeitGame_archived_admin_returnsLeagueArchivedError_gameStaysScheduled_noResultRow() {
+        Competition competition = competition("UNLISTED");
+        archive(competition.leagueId());
+
+        assertLeagueArchived(answer(admin, forfeit(competition), "forfeitGame"), competition);
+        assertThat(gameStatus(competition.gameId())).isEqualTo("SCHEDULED");
+        assertThat(resultRows(competition.gameId())).isZero();
+    }
+
+    /** The team is renamed while the league is active, so a refresh that got through would rename the game's side. */
+    @Test
+    void refreshTeamInstance_archived_admin_returnsLeagueArchivedError() {
+        Competition competition = competition("UNLISTED");
+        assertThat(answer(
+                        admin,
+                        "updateLeagueTeam(input: { teamId: \"%d\", name: \"Renamed\" })"
+                                .formatted(competition.homeTeamId()),
+                        "updateLeagueTeam"))
+                .containsEntry("__typename", "UpdateLeagueTeamResponse");
+        archive(competition.leagueId());
+
+        assertLeagueArchived(
+                answer(
+                        admin,
+                        "refreshTeamInstanceFromTeam(input: { teamInstanceId: \"%d\" })"
+                                .formatted(competition.homeTeamInstanceId()),
+                        "refreshTeamInstanceFromTeam"),
+                competition);
+        assertThat(jdbcTemplate.queryForObject(
+                        "select name from team_instance where id = ?", String.class, competition.homeTeamInstanceId()))
+                .isEqualTo("Home");
+    }
+
+    /** Guard: forfeit needs league update, which is admin only, so a plain member never learns of the archive. */
+    @Test
+    void forfeitGame_member_sameAnswerForArchivedAndActiveLeague() {
+        Competition archived = competition("UNLISTED");
+        Competition active = competition("UNLISTED");
+        archive(archived.leagueId());
+
+        Map<String, Object> archivedAnswer = answer(member, forfeit(archived), "forfeitGame");
+        Map<String, Object> activeAnswer = answer(member, forfeit(active), "forfeitGame");
+
+        assertThat(activeAnswer).containsEntry("__typename", "InsufficientLeagueRoleError");
+        assertThat(withoutIds(archivedAnswer)).isEqualTo(withoutIds(activeAnswer));
+        assertThat(gameStatus(archived.gameId())).isEqualTo("SCHEDULED");
+        assertThat(resultRows(archived.gameId())).isZero();
+    }
+
+    // ============================================================================
     // What stays open
     // ============================================================================
 
@@ -357,8 +438,36 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
                 competition.gameId(), competition.homeTeamInstanceId(), home, competition.awayTeamInstanceId(), away);
     }
 
+    /** Another game between the competition's teams, starting in three days. */
+    private static String createScheduledGame(Competition competition) {
+        return """
+                createScheduledGame(input: {
+                  leagueId: "%d", seasonId: "%d", homeTeamId: "%d", awayTeamId: "%d",
+                  startDate: "%s", visibility: PUBLIC
+                })""".formatted(
+                        competition.leagueId(),
+                        competition.seasonId(),
+                        competition.homeTeamId(),
+                        competition.awayTeamId(),
+                        Instant.now().plus(3, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS));
+    }
+
+    /** A forfeit won by Home. */
+    private static String forfeit(Competition competition) {
+        return "forfeitGame(input: { gameId: \"%d\", winnerTeamInstanceId: \"%d\" })"
+                .formatted(competition.gameId(), competition.homeTeamInstanceId());
+    }
+
     private int resultRows(Long gameId) {
         return jdbcTemplate.queryForObject("select count(*) from game_result where id = ?", Integer.class, gameId);
+    }
+
+    private int gameRows(Long leagueId) {
+        return jdbcTemplate.queryForObject("select count(*) from game where league_id = ?", Integer.class, leagueId);
+    }
+
+    private Timestamp startDate(Long gameId) {
+        return jdbcTemplate.queryForObject("select start_date from game where id = ?", Timestamp.class, gameId);
     }
 
     private Map<String, Object> resultRow(Long gameId) {

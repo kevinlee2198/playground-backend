@@ -770,7 +770,11 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     "ReportGameResultWithScoreResult",
                     "ConfirmGameResultResult",
                     "DisputeGameResultResult",
-                    "VoidGameResultResult");
+                    "VoidGameResultResult",
+                    "RescheduleGameResult",
+                    "ForfeitGameResult",
+                    "RefreshTeamInstanceResult",
+                    "CreateScheduledGameResult");
 
             unions.forEach(unionName -> {
                 GraphQLUnionType union = (GraphQLUnionType) schema.getType(unionName);
