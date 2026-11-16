@@ -244,11 +244,10 @@ class GroupPlayerServiceImplTest {
     class ArchivedGroup {
 
         @Test
-        void create_archived_admin_throwsGroupArchived_nothingSaved() {
+        void createPlaceholderPlayer_archived_admin_throwsGroupArchived_nothingSaved() {
             stubArchivedGroup();
 
-            assertThatThrownBy(() -> service.createPlaceholderPlayer(
-                            new CreateGroupPlaceholderPlayerRequest(GROUP_ID, "Ringer"), principal()))
+            assertThatThrownBy(() -> service.createPlaceholderPlayer(createRequest(), principal()))
                     .isInstanceOfSatisfying(
                             GroupArchivedException.class,
                             e -> assertThat(e.getGroupId()).isEqualTo(GROUP_ID));
@@ -258,12 +257,11 @@ class GroupPlayerServiceImplTest {
         }
 
         @Test
-        void create_archived_nonAdmin_throwsInsufficientGroupRole_gateNeverCalled() {
+        void createPlaceholderPlayer_archived_nonAdmin_throwsInsufficientGroupRole_gateNeverCalled() {
             stubArchivedGroup();
             denyRole();
 
-            assertThatThrownBy(() -> service.createPlaceholderPlayer(
-                            new CreateGroupPlaceholderPlayerRequest(GROUP_ID, "Ringer"), principal()))
+            assertThatThrownBy(() -> service.createPlaceholderPlayer(createRequest(), principal()))
                     .isInstanceOf(InsufficientGroupRoleException.class);
 
             verifyNoInteractions(ownerArchiveGate);
@@ -272,12 +270,11 @@ class GroupPlayerServiceImplTest {
 
         /** Archived precedes the real-user check, which would otherwise answer IllegalArgument. */
         @Test
-        void update_archived_realUserPlayer_throwsGroupArchived_notIllegalArgument() {
+        void updatePlaceholderPlayer_archived_realUserPlayer_throwsGroupArchived_notIllegalArgument() {
             stubPlayer(realUserPlayer());
             stubArchivedGroup();
 
-            assertThatThrownBy(() -> service.updatePlaceholderPlayer(
-                            new UpdateGroupPlaceholderPlayerRequest(PLAYER_ID, "New Name"), principal()))
+            assertThatThrownBy(() -> service.updatePlaceholderPlayer(renameRequest(), principal()))
                     .isInstanceOfSatisfying(
                             GroupArchivedException.class,
                             e -> assertThat(e.getGroupId()).isEqualTo(GROUP_ID));
@@ -287,14 +284,13 @@ class GroupPlayerServiceImplTest {
         }
 
         @Test
-        void update_archived_nonAdmin_throwsInsufficientGroupRole_gateNeverCalled() {
+        void updatePlaceholderPlayer_archived_nonAdmin_throwsInsufficientGroupRole_gateNeverCalled() {
             GroupPlayer existing = placeholder();
             stubPlayer(existing);
             stubArchivedGroup();
             denyRole();
 
-            assertThatThrownBy(() -> service.updatePlaceholderPlayer(
-                            new UpdateGroupPlaceholderPlayerRequest(PLAYER_ID, "New Name"), principal()))
+            assertThatThrownBy(() -> service.updatePlaceholderPlayer(renameRequest(), principal()))
                     .isInstanceOf(InsufficientGroupRoleException.class);
 
             verifyNoInteractions(ownerArchiveGate);
@@ -303,7 +299,7 @@ class GroupPlayerServiceImplTest {
         }
 
         @Test
-        void delete_archived_throwsGroupArchived_nothingDeleted() {
+        void deletePlaceholderPlayer_archived_admin_throwsGroupArchived_nothingDeleted() {
             stubPlayer(placeholder());
             stubArchivedGroup();
 
@@ -318,7 +314,7 @@ class GroupPlayerServiceImplTest {
 
         /** Archived precedes the real-user check, the first state check of a delete. */
         @Test
-        void delete_archived_realUserPlayer_throwsGroupArchived_notIllegalArgument() {
+        void deletePlaceholderPlayer_archived_realUserPlayer_throwsGroupArchived_notIllegalArgument() {
             stubPlayer(realUserPlayer());
             stubArchivedGroup();
 
@@ -332,7 +328,7 @@ class GroupPlayerServiceImplTest {
         }
 
         @Test
-        void delete_archived_nonAdmin_throwsInsufficientGroupRole_gateNeverCalled() {
+        void deletePlaceholderPlayer_archived_nonAdmin_throwsInsufficientGroupRole_gateNeverCalled() {
             stubPlayer(placeholder());
             stubArchivedGroup();
             denyRole();
@@ -346,7 +342,7 @@ class GroupPlayerServiceImplTest {
 
         /** Archived precedes the already-removed no-op, which would otherwise return the player unchanged. */
         @Test
-        void remove_archived_alreadyRemoved_throwsGroupArchived_notNoOp() {
+        void removeGroupPlayer_archived_alreadyRemoved_throwsGroupArchived_notNoOp() {
             GroupPlayer already = realUserPlayer();
             already.setStatus(PlayerStatus.REMOVED);
             stubPlayer(already);
@@ -362,7 +358,7 @@ class GroupPlayerServiceImplTest {
         }
 
         @Test
-        void remove_archived_nonAdmin_throwsInsufficientGroupRole_gateNeverCalled() {
+        void removeGroupPlayer_archived_nonAdmin_throwsInsufficientGroupRole_gateNeverCalled() {
             GroupPlayer active = realUserPlayer();
             stubPlayer(active);
             stubArchivedGroup();
@@ -390,6 +386,14 @@ class GroupPlayerServiceImplTest {
             InOrder order = inOrder(permissionContext, ownerArchiveGate);
             order.verify(permissionContext).assertAllowed(any(), any(), eq(action));
             order.verify(ownerArchiveGate).requireNotArchived(OwnerType.GROUP, GROUP_ID);
+        }
+
+        private static CreateGroupPlaceholderPlayerRequest createRequest() {
+            return new CreateGroupPlaceholderPlayerRequest(GROUP_ID, "Ringer");
+        }
+
+        private static UpdateGroupPlaceholderPlayerRequest renameRequest() {
+            return new UpdateGroupPlaceholderPlayerRequest(PLAYER_ID, "New Name");
         }
     }
 
