@@ -23,7 +23,7 @@ extend type Mutation {
   returns) without aborting siblings. Empty input or > 50 rows returns
   `BatchCapExceededError`. Caller must be a league admin for every league
   referenced.
-  Returns LeagueArchivedError once the League is archived.
+  A row whose League is archived returns LeagueArchivedError in its `result`.
   """
   createScheduledGames(input: CreateScheduledGamesBatchInput!): CreateScheduledGamesBatchResult!
 

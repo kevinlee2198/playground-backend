@@ -12,6 +12,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -240,6 +241,36 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         archive(competition.leagueId());
 
         assertLeagueArchived(answer(admin, createScheduledGame(competition), "createScheduledGame"), competition);
+        assertThat(gameRows(competition.leagueId())).isOne();
+    }
+
+    /** Guard: the batch reaches the same gate through its per-row transaction and answers in the row's result. */
+    @Test
+    void createScheduledGames_archived_admin_rowReturnsLeagueArchivedError_noGameRow() {
+        Competition competition = competition("UNLISTED");
+        archive(competition.leagueId());
+
+        GraphQlTester.Response response =
+                admin.document("""
+                        mutation { createScheduledGames(input: { games: [%s] }) {
+                          __typename
+                          ... on CreateScheduledGamesBatchResponse {
+                            results { rowIndex result { __typename ... on Error { message } } }
+                          }
+                        } }""".formatted(scheduledGameInput(competition))).execute();
+
+        response.path("createScheduledGames.__typename")
+                .entity(String.class)
+                .isEqualTo("CreateScheduledGamesBatchResponse");
+        response.path("createScheduledGames.results").entityList(Object.class).hasSize(1);
+        response.path("createScheduledGames.results[0].rowIndex")
+                .entity(Integer.class)
+                .isEqualTo(0);
+        assertLeagueArchived(
+                response.path("createScheduledGames.results[0].result")
+                        .entity(new ParameterizedTypeReference<Map<String, Object>>() {})
+                        .get(),
+                competition);
         assertThat(gameRows(competition.leagueId())).isOne();
     }
 
@@ -785,11 +816,16 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
 
     /** Another game between the competition's teams, starting in three days. */
     private static String createScheduledGame(Competition competition) {
+        return "createScheduledGame(input: %s)".formatted(scheduledGameInput(competition));
+    }
+
+    /** The input of another game between the competition's teams, starting in three days. */
+    private static String scheduledGameInput(Competition competition) {
         return """
-                createScheduledGame(input: {
+                {
                   leagueId: "%d", seasonId: "%d", homeTeamId: "%d", awayTeamId: "%d",
                   startDate: "%s", visibility: PUBLIC
-                })""".formatted(
+                }""".formatted(
                         competition.leagueId(),
                         competition.seasonId(),
                         competition.homeTeamId(),

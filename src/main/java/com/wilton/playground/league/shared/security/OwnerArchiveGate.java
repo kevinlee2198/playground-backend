@@ -109,8 +109,9 @@ public class OwnerArchiveGate {
         public static final GameLeagueLock NONE = new GameLeagueLock(null, false);
 
         /**
-         * Fails unless the locked game belongs to the league locked for it. It cannot fail while
-         * {@code game.league_id} is written only at insert; if it does, nothing has been decided or written yet.
+         * Throws {@link IllegalStateException} when the locked game's league is not the one locked for it. Since
+         * {@code game.league_id} is written only at insert, that happens only for a game inserted between the
+         * pre-read and the game lock; the transaction then rolls back with nothing written.
          */
         public void requireLockedFor(Game game) {
             if (!Objects.equals(game.getLeagueId(), leagueId)) {
