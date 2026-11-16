@@ -229,7 +229,7 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
     // Scheduling, rescheduling, forfeits and team-instance refreshes
     // ============================================================================
 
-    /** Guard: createScheduledGame already refused an archived league, unlocked; it now decides under the lock. */
+    /** Guard: an unlocked status check gives the same answer; ArchiveCompetitionRaceIntegrationTest pins the lock. */
     @Test
     void createScheduledGame_archived_admin_returnsLeagueArchivedError_noNewGameRow() {
         Competition competition = competition("UNLISTED");

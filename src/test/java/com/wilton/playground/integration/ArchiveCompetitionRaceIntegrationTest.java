@@ -121,9 +121,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                         Boolean.class,
                         competition.gameId()))
                 .isTrue();
-        assertThat(jdbcTemplate.queryForObject(
-                        "select game_status from game where id = ?", String.class, competition.gameId()))
-                .isNotEqualTo("FINALIZED");
+        assertThat(gameStatus(competition.gameId())).isNotEqualTo("FINALIZED");
         assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
     }
 
