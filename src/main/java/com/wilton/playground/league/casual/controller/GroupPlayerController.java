@@ -12,6 +12,7 @@ import com.wilton.playground.league.casual.controller.dto.RemoveGroupPlayerInput
 import com.wilton.playground.league.casual.controller.dto.RemoveGroupPlayerResponseGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.UpdateGroupPlaceholderPlayerInputGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.UpdateGroupPlaceholderPlayerResponseGraphQLDto;
+import com.wilton.playground.league.casual.controller.dto.error.GroupArchivedError;
 import com.wilton.playground.league.casual.controller.dto.error.GroupNotFoundError;
 import com.wilton.playground.league.casual.controller.dto.error.GroupPlayerNotFoundError;
 import com.wilton.playground.league.casual.controller.dto.error.InsufficientGroupRoleError;
@@ -22,6 +23,7 @@ import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.casual.service.dto.CreateGroupPlaceholderPlayerRequest;
 import com.wilton.playground.league.casual.service.dto.UpdateGroupPlaceholderPlayerRequest;
 import com.wilton.playground.league.competition.controller.BatchUserResolver;
+import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.GroupPlayerNotFoundException;
 import com.wilton.playground.league.exception.InsufficientGroupRoleException;
@@ -83,6 +85,8 @@ public class GroupPlayerController {
             return new CreateGroupPlaceholderPlayerResponseGraphQLDto(toPlayerDto(player));
         } catch (GroupNotFoundException e) {
             return new GroupNotFoundError(e.getMessage(), input.groupId());
+        } catch (GroupArchivedException e) {
+            return new GroupArchivedError(e.getMessage(), e.getGroupId());
         } catch (InsufficientGroupRoleException e) {
             return new InsufficientGroupRoleError(e.getMessage(), e.getGroupId());
         }
@@ -99,6 +103,8 @@ public class GroupPlayerController {
             return new UpdateGroupPlaceholderPlayerResponseGraphQLDto(toPlayerDto(player));
         } catch (GroupPlayerNotFoundException e) {
             return new GroupPlayerNotFoundError(e.getMessage(), input.playerId());
+        } catch (GroupArchivedException e) {
+            return new GroupArchivedError(e.getMessage(), e.getGroupId());
         } catch (InsufficientGroupRoleException e) {
             return new InsufficientGroupRoleError(e.getMessage(), e.getGroupId());
         }
@@ -113,6 +119,8 @@ public class GroupPlayerController {
             return new DeleteGroupPlaceholderPlayerResponseGraphQLDto(playerId);
         } catch (GroupPlayerNotFoundException e) {
             return new GroupPlayerNotFoundError(e.getMessage(), playerId);
+        } catch (GroupArchivedException e) {
+            return new GroupArchivedError(e.getMessage(), e.getGroupId());
         } catch (InsufficientGroupRoleException e) {
             return new InsufficientGroupRoleError(e.getMessage(), e.getGroupId());
         }
@@ -127,6 +135,8 @@ public class GroupPlayerController {
             return new RemoveGroupPlayerResponseGraphQLDto(toPlayerDto(player));
         } catch (GroupPlayerNotFoundException e) {
             return new GroupPlayerNotFoundError(e.getMessage(), input.playerId());
+        } catch (GroupArchivedException e) {
+            return new GroupArchivedError(e.getMessage(), e.getGroupId());
         } catch (InsufficientGroupRoleException e) {
             return new InsufficientGroupRoleError(e.getMessage(), e.getGroupId());
         }

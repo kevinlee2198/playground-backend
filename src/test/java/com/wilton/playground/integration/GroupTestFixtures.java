@@ -44,6 +44,19 @@ final class GroupTestFixtures {
                 .get();
     }
 
+    /** A placeholder player in the group; returns its id. */
+    String createPlaceholderPlayer(String groupId, String displayName) {
+        return creator.document("""
+                        mutation { createGroupPlaceholderPlayer(input: { groupId: %s, displayName: "%s" }) {
+                          ... on CreateGroupPlaceholderPlayerResponse { player { id } }
+                        } }
+                        """.formatted(groupId, displayName))
+                .execute()
+                .path("createGroupPlaceholderPlayer.player.id")
+                .entity(String.class)
+                .get();
+    }
+
     void addGroupMember(String groupId, Long userId) {
         creator.document("""
                         mutation { addGroupMember(input: { groupId: %s, recipient: { userId: %d } }) { __typename } }

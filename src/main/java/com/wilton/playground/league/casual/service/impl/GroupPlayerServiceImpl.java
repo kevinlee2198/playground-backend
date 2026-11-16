@@ -15,8 +15,10 @@ import com.wilton.playground.league.casual.service.dto.UpdateGroupPlaceholderPla
 import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.GroupPlayerNotFoundException;
 import com.wilton.playground.league.exception.InsufficientGroupRoleException;
+import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.domain.PlayerStatus;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.security.ResourceKinds;
 import java.util.Map;
 import org.slf4j.Logger;
@@ -37,15 +39,18 @@ public class GroupPlayerServiceImpl implements GroupPlayerService {
     private final GroupPlayerRepository playerRepository;
     private final GroupRepository groupRepository;
     private final LeaguePermissionContext permissionContext;
+    private final OwnerArchiveGate ownerArchiveGate;
 
     @Autowired
     public GroupPlayerServiceImpl(
             GroupPlayerRepository playerRepository,
             GroupRepository groupRepository,
-            LeaguePermissionContext permissionContext) {
+            LeaguePermissionContext permissionContext,
+            OwnerArchiveGate ownerArchiveGate) {
         this.playerRepository = playerRepository;
         this.groupRepository = groupRepository;
         this.permissionContext = permissionContext;
+        this.ownerArchiveGate = ownerArchiveGate;
     }
 
     @Override
@@ -55,6 +60,7 @@ public class GroupPlayerServiceImpl implements GroupPlayerService {
         Group group = requireGroup(request.groupId());
         assertGroupAllowed(
                 principal, playerResource(null, attrsFor(group)), group.getId(), PlaygroundResourceAction.CREATE);
+        ownerArchiveGate.requireNotArchived(OwnerType.GROUP, group.getId());
 
         GroupPlayer player = new GroupPlayer();
         player.setGroupId(group.getId());
@@ -77,6 +83,7 @@ public class GroupPlayerServiceImpl implements GroupPlayerService {
                 playerResource(player.getId(), attrsFor(group)),
                 group.getId(),
                 PlaygroundResourceAction.UPDATE);
+        ownerArchiveGate.requireNotArchived(OwnerType.GROUP, group.getId());
 
         if (player.getUserId() != null) {
             // Real-user display names come from PlaygroundUser, not the player row.
@@ -99,6 +106,7 @@ public class GroupPlayerServiceImpl implements GroupPlayerService {
                 playerResource(player.getId(), attrsFor(group)),
                 group.getId(),
                 PlaygroundResourceAction.DELETE);
+        ownerArchiveGate.requireNotArchived(OwnerType.GROUP, group.getId());
 
         if (player.getUserId() != null) {
             throw new IllegalArgumentException(
@@ -117,6 +125,7 @@ public class GroupPlayerServiceImpl implements GroupPlayerService {
                 playerResource(player.getId(), attrsFor(group)),
                 group.getId(),
                 PlaygroundResourceAction.REMOVE);
+        ownerArchiveGate.requireNotArchived(OwnerType.GROUP, group.getId());
 
         if (player.getStatus() == PlayerStatus.REMOVED) {
             return player;

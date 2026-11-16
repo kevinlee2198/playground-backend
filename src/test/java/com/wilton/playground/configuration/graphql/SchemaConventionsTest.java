@@ -800,6 +800,23 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             });
         }
 
+        @Test
+        void groupPlayerWriteUnions_carryGroupArchivedError() {
+            GraphQLSchema schema = graphQlSource.schema();
+            List<String> unions = List.of(
+                    "CreateGroupPlaceholderPlayerResult",
+                    "UpdateGroupPlaceholderPlayerResult",
+                    "DeleteGroupPlaceholderPlayerResult",
+                    "RemoveGroupPlayerResult");
+
+            unions.forEach(unionName -> {
+                GraphQLUnionType union = (GraphQLUnionType) schema.getType(unionName);
+                assertThat(union.getTypes().stream().map(GraphQLNamedType::getName))
+                        .as(unionName)
+                        .contains("GroupArchivedError");
+            });
+        }
+
         /** Reporting an issue with a game stays open on an archived league or group. */
         @Test
         void reportGameIssueResult_staysOpen() {

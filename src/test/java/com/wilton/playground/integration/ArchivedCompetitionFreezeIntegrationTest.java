@@ -19,7 +19,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * An archived League's competition can't be changed, through the real controllers, services and Cerbos. A caller
  * authorized for the write gets {@code LeagueArchivedError} whatever the game's state, and nothing is written;
  * everyone else gets the answer an active League gives them. Reporting an issue with a game, leaving and removing a
- * member stay open.
+ * member stay open. An archived Group's player writes answer {@code GroupArchivedError} the same way.
  */
 class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
 
@@ -35,6 +35,7 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
     private Long awayCaptainId;
     private Long memberId;
     private LeagueTestFixtures leagues;
+    private GroupTestFixtures groups;
     private int competitions;
 
     @BeforeEach
@@ -48,6 +49,7 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         awayCaptainId = getCurrentUserId(awayCaptain);
         memberId = getCurrentUserId(member);
         leagues = new LeagueTestFixtures(admin);
+        groups = new GroupTestFixtures(admin);
     }
 
     // ============================================================================
@@ -569,6 +571,55 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     // ============================================================================
+    // Group players
+    // ============================================================================
+
+    @Test
+    void createGroupPlaceholderPlayer_archivedGroup_admin_returnsGroupArchivedError_noRow() {
+        String groupId = groups.createGroup("Pickup");
+        archiveGroup(groupId);
+
+        assertGroupArchived(answer(admin, createGroupPlaceholder(groupId), "createGroupPlaceholderPlayer"), groupId);
+        assertThat(groupPlayerRows(groupId)).isZero();
+    }
+
+    @Test
+    void removeGroupPlayer_archivedGroup_admin_returnsGroupArchivedError_playerStaysActive() {
+        String groupId = groups.createGroup("Pickup");
+        String playerId = groups.createPlaceholderPlayer(groupId, "Ringer");
+        archiveGroup(groupId);
+
+        assertGroupArchived(
+                answer(
+                        admin,
+                        "removeGroupPlayer(input: { playerId: \"%s\" })".formatted(playerId),
+                        "removeGroupPlayer"),
+                groupId);
+        assertThat(jdbcTemplate.queryForObject(
+                        "select status from group_player where id = ?", String.class, Long.parseLong(playerId)))
+                .isEqualTo("ACTIVE");
+    }
+
+    /** Guard: group player writes are admin only (group_player.yaml), so a plain member never learns of the archive. */
+    @Test
+    void createGroupPlaceholderPlayer_member_sameAnswerForArchivedAndActiveGroup() {
+        String archivedGroupId = groups.createGroup("Pickup");
+        String activeGroupId = groups.createGroup("Runs");
+        groups.addGroupMember(archivedGroupId, memberId);
+        groups.addGroupMember(activeGroupId, memberId);
+        archiveGroup(archivedGroupId);
+
+        Map<String, Object> archivedAnswer =
+                answer(member, createGroupPlaceholder(archivedGroupId), "createGroupPlaceholderPlayer");
+        Map<String, Object> activeAnswer =
+                answer(member, createGroupPlaceholder(activeGroupId), "createGroupPlaceholderPlayer");
+
+        assertThat(activeAnswer).containsEntry("__typename", "InsufficientGroupRoleError");
+        assertThat(withoutIds(archivedAnswer)).isEqualTo(withoutIds(activeAnswer));
+        assertThat(groupPlayerRows(archivedGroupId)).isZero();
+    }
+
+    // ============================================================================
     // What stays open
     // ============================================================================
 
@@ -765,6 +816,27 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
     /** A third team in the season, named Third. */
     private static String createTeam(Long seasonId) {
         return "createLeagueTeam(input: { seasonId: \"%d\", name: \"Third\" })".formatted(seasonId);
+    }
+
+    private void archiveGroup(String groupId) {
+        assertThat(answer(admin, "archiveGroup(groupId: \"%s\")".formatted(groupId), "archiveGroup"))
+                .containsEntry("__typename", "ArchiveGroupResponse");
+    }
+
+    private static void assertGroupArchived(Map<String, Object> answer, String groupId) {
+        assertThat(answer)
+                .containsEntry("__typename", "GroupArchivedError")
+                .containsEntry("message", "Group " + groupId + " is archived");
+    }
+
+    /** A placeholder player named Ringer in the group. */
+    private static String createGroupPlaceholder(String groupId) {
+        return "createGroupPlaceholderPlayer(input: { groupId: \"%s\", displayName: \"Ringer\" })".formatted(groupId);
+    }
+
+    private int groupPlayerRows(String groupId) {
+        return jdbcTemplate.queryForObject(
+                "select count(*) from group_player where group_id = ?", Integer.class, Long.parseLong(groupId));
     }
 
     /** A placeholder player named Ghost in the league. */

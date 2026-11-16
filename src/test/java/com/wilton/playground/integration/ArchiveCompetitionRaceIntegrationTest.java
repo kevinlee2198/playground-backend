@@ -1,5 +1,6 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.ArchiveRaceSupport.GROUP_SHARE_LOCK;
 import static com.wilton.playground.integration.ArchiveRaceSupport.LEAGUE_SHARE_LOCK;
 import static com.wilton.playground.integration.ArchiveRaceSupport.LEAGUE_UPDATE;
 import static com.wilton.playground.integration.ArchiveRaceSupport.assertGameRowFree;
@@ -12,6 +13,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
+import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.competition.service.GameResultService;
 import com.wilton.playground.league.competition.service.LeaguePlayerService;
 import com.wilton.playground.league.competition.service.LeagueScheduleService;
@@ -37,7 +39,8 @@ import org.springframework.transaction.PlatformTransactionManager;
  * league row, in both orders, and never deadlock. A game-targeted write takes the league's share lock before the
  * game lock: behind an archive it blocks on the league's {@code for share} while holding no game lock (the probe
  * takes the game row from a third transaction), and an archive behind it blocks on its own {@code update} of the
- * league row. Games start a day in the past.
+ * league row. Games start a day in the past. A group placeholder-player write behind a group archive blocks on the
+ * group's {@code for share} the same way.
  */
 class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
 
@@ -58,6 +61,9 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private LeagueService leagueService;
+
+    @Autowired
+    private GroupService groupService;
 
     @Autowired
     private GameRepository gameRepository;
@@ -237,6 +243,29 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
         assertThat(answer).isEqualTo("LeagueArchivedError");
         assertThat(activeRosterRows(competition.awayTeamId())).isEqualTo(rosterBefore);
         assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
+    }
+
+    @Test
+    void archiveGroupInFlight_createGroupPlaceholderPlayer_waitsThenGetsGroupArchived_noRow() throws Exception {
+        Long groupId = Long.parseLong(new GroupTestFixtures(admin.tester()).createGroup("Race Group"));
+
+        String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
+                "archiveGroup " + groupId,
+                () -> groupService.archiveGroup(groupId, principal(admin)),
+                GROUP_SHARE_LOCK,
+                () -> typename(
+                        admin,
+                        "createGroupPlaceholderPlayer(input: { groupId: \"%d\", displayName: \"Ringer\" })"
+                                .formatted(groupId)));
+
+        assertThat(answer).isEqualTo("GroupArchivedError");
+        assertThat(jdbcTemplate.queryForObject(
+                        "select count(*) from group_player where group_id = ?", Integer.class, groupId))
+                .isZero();
+        assertThat(jdbcTemplate.queryForObject("select status from casual_group where id = ?", String.class, groupId))
+                .isEqualTo("ARCHIVED");
     }
 
     // ============================================================================
