@@ -165,6 +165,34 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
             assertThat(selectString("SELECT status FROM season WHERE id = ?", seasonId))
                     .isEqualTo("ACTIVE");
         }
+
+        @Test
+        void pastEndDate_archivedLeague_staysActive_andNobodyIsNotified() {
+            HttpGraphQlTester admin = provisionedTester("j-archived-season-admin");
+            Long leagueId = createLeague(admin, "Archived Season Job League");
+            HttpGraphQlTester member = provisionedTester("j-archived-season-member");
+            acceptInvitation(member, sendInvitation(admin, leagueId, getCurrentUserId(member)));
+            Long seasonId =
+                    createSeason(admin, leagueId, LocalDate.now(NEW_YORK).minusDays(1));
+            admin.document("""
+                            mutation { archiveLeague(leagueId: "%d") { __typename } }
+                            """.formatted(leagueId))
+                    .execute()
+                    .path("archiveLeague.__typename")
+                    .entity(String.class)
+                    .isEqualTo("ArchiveLeagueResponse");
+
+            SeasonAutoTransitionJob job = new SeasonAutoTransitionJob(seasonService);
+            job.execute(null);
+            job.execute(null);
+            awaitNoIncompletePublications();
+
+            assertThat(selectString("SELECT status FROM season WHERE id = ?", seasonId))
+                    .isEqualTo("ACTIVE");
+            for (HttpGraphQlTester recipient : List.of(admin, member)) {
+                assertThat(typenames(notifications(recipient))).doesNotContain("SeasonStatusChangedNotification");
+            }
+        }
     }
 
     @Nested

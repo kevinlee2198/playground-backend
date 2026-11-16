@@ -306,6 +306,79 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     // ============================================================================
+    // Seasons
+    // ============================================================================
+
+    @Test
+    void createSeason_archived_admin_returnsLeagueArchivedError_noSeasonRow() {
+        Competition competition = competition("UNLISTED");
+        archive(competition.leagueId());
+
+        assertLeagueArchived(answer(admin, createSeason(competition.leagueId()), "createSeason"), competition);
+        assertThat(seasonRows(competition.leagueId())).isOne();
+    }
+
+    @Test
+    void updateSeason_archived_admin_returnsLeagueArchivedError_nameUnchanged() {
+        Competition competition = competition("UNLISTED");
+        archive(competition.leagueId());
+
+        assertLeagueArchived(
+                answer(
+                        admin,
+                        "updateSeason(input: { seasonId: \"%d\", name: \"Renamed\" })"
+                                .formatted(competition.seasonId()),
+                        "updateSeason"),
+                competition);
+        assertThat(seasonName(competition.seasonId())).isEqualTo("Spring");
+    }
+
+    @Test
+    void setSeasonStatus_archived_admin_returnsLeagueArchivedError_statusUnchanged() {
+        Competition competition = competition("UNLISTED");
+        archive(competition.leagueId());
+
+        assertLeagueArchived(
+                answer(
+                        admin,
+                        "setSeasonStatus(input: { seasonId: \"%d\", status: COMPLETED })"
+                                .formatted(competition.seasonId()),
+                        "setSeasonStatus"),
+                competition);
+        assertThat(seasonStatus(competition.seasonId())).isEqualTo("ACTIVE");
+    }
+
+    /** A delete that got through would remove the season and set its games' season to null. */
+    @Test
+    void deleteSeason_archived_admin_returnsLeagueArchivedError_gamesKeepTheirSeason() {
+        Competition competition = competition("UNLISTED");
+        archive(competition.leagueId());
+
+        assertLeagueArchived(
+                answer(admin, "deleteSeason(seasonId: \"%d\")".formatted(competition.seasonId()), "deleteSeason"),
+                competition);
+        assertThat(seasonRows(competition.leagueId())).isOne();
+        assertThat(jdbcTemplate.queryForObject(
+                        "select season_id from game where id = ?", Long.class, competition.gameId()))
+                .isEqualTo(competition.seasonId());
+    }
+
+    /** Guard: season writes are admin only (season.yaml), so a plain member never learns of the archive. */
+    @Test
+    void createSeason_member_sameAnswerForArchivedAndActiveLeague() {
+        Competition archived = competition("UNLISTED");
+        Competition active = competition("UNLISTED");
+        archive(archived.leagueId());
+
+        Map<String, Object> archivedAnswer = answer(member, createSeason(archived.leagueId()), "createSeason");
+        Map<String, Object> activeAnswer = answer(member, createSeason(active.leagueId()), "createSeason");
+
+        assertThat(activeAnswer).containsEntry("__typename", "InsufficientLeagueRoleError");
+        assertThat(withoutIds(archivedAnswer)).isEqualTo(withoutIds(activeAnswer));
+        assertThat(seasonRows(archived.leagueId())).isOne();
+    }
+
+    // ============================================================================
     // What stays open
     // ============================================================================
 
@@ -458,8 +531,25 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
                 .formatted(competition.gameId(), competition.homeTeamInstanceId());
     }
 
+    /** Another season of the league, named Autumn. */
+    private static String createSeason(Long leagueId) {
+        return "createSeason(input: { leagueId: \"%d\", name: \"Autumn\" })".formatted(leagueId);
+    }
+
     private int resultRows(Long gameId) {
         return jdbcTemplate.queryForObject("select count(*) from game_result where id = ?", Integer.class, gameId);
+    }
+
+    private int seasonRows(Long leagueId) {
+        return jdbcTemplate.queryForObject("select count(*) from season where league_id = ?", Integer.class, leagueId);
+    }
+
+    private String seasonName(Long seasonId) {
+        return jdbcTemplate.queryForObject("select name from season where id = ?", String.class, seasonId);
+    }
+
+    private String seasonStatus(Long seasonId) {
+        return jdbcTemplate.queryForObject("select status from season where id = ?", String.class, seasonId);
     }
 
     private int gameRows(Long leagueId) {

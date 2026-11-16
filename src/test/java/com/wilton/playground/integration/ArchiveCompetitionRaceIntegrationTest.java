@@ -175,6 +175,27 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
         assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
     }
 
+    @Test
+    void archiveInFlight_createSeason_waitsThenGetsLeagueArchived_noSeasonRow() throws Exception {
+        Competition competition = competition();
+        int seasonsBefore = seasonRows(competition.leagueId());
+
+        String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
+                "archiveLeague " + competition.leagueId(),
+                () -> leagueService.archiveLeague(competition.leagueId(), principal(admin)),
+                LEAGUE_SHARE_LOCK,
+                () -> typename(
+                        admin,
+                        "createSeason(input: { leagueId: \"%d\", name: \"Autumn\" })"
+                                .formatted(competition.leagueId())));
+
+        assertThat(answer).isEqualTo("LeagueArchivedError");
+        assertThat(seasonRows(competition.leagueId())).isEqualTo(seasonsBefore);
+        assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
+    }
+
     // ============================================================================
     // Write in flight: the archive waits on its league-row update; the write lands first
     // ============================================================================
@@ -335,6 +356,10 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
 
     private int gameRows(Long leagueId) {
         return jdbcTemplate.queryForObject("select count(*) from game where league_id = ?", Integer.class, leagueId);
+    }
+
+    private int seasonRows(Long leagueId) {
+        return jdbcTemplate.queryForObject("select count(*) from season where league_id = ?", Integer.class, leagueId);
     }
 
     private String gameStatus(Long gameId) {
