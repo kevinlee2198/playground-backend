@@ -345,7 +345,10 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo(BOOKS_PREVIEW);
     }
 
-    /** The stranger is asked on a PUBLIC league, which they can read, so the null is the preview's own. */
+    /**
+     * The stranger and an anonymous viewer are asked on a PUBLIC league, which they can read, so the null is the
+     * preview's own.
+     */
     @Test
     void archivePreview_memberCaptainAndStranger_null() {
         Books books = books();
@@ -355,6 +358,7 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
         assertNoArchivePreview(member, books.leagueId());
         assertNoArchivePreview(homeCaptain, books.leagueId());
         assertNoArchivePreview(stranger, publicLeagueId);
+        assertNoArchivePreview(graphQlTester, publicLeagueId);
     }
 
     @Test

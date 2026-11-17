@@ -984,6 +984,7 @@ class LeagueServiceImplTest {
                             1L, new LeagueArchivePreview(1, 0, 0, 0),
                             2L, new LeagueArchivePreview(0, 0, 0, 2),
                             3L, new LeagueArchivePreview(0, 0, 2, 0)));
+            verify(leagueRepository, times(1)).findByIdIn(ids);
             verify(permissionContext, times(1)).isAllowedMany(eq(principal), anyList());
             verify(gameResultRepository, times(1)).countArchivePreview(eq(ids), any());
             verify(seasonRepository, times(1)).findByLeagueIdInAndStatus(ids, SeasonStatus.ACTIVE);

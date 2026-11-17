@@ -366,7 +366,7 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
                 .filter(league -> league.getStatus() == LeagueStatus.ACTIVE)
                 .toList();
         Set<Long> allowed = allowedLeagueIds(activeLeagues, principal, PlaygroundResourceAction.ARCHIVE);
-        // Before either query: an empty native in () is not valid SQL.
+        // Nothing the viewer may archive: nothing to count, so both queries are skipped.
         if (allowed.isEmpty()) {
             return Map.of();
         }
