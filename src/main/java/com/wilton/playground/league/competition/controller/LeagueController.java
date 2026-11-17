@@ -42,6 +42,7 @@ import com.wilton.playground.league.competition.service.LeagueMembershipService;
 import com.wilton.playground.league.competition.service.LeagueMembershipService.MembershipState;
 import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.OrganizationService;
+import com.wilton.playground.league.competition.service.dto.ArchivedLeague;
 import com.wilton.playground.league.competition.service.dto.CreateLeagueRequest;
 import com.wilton.playground.league.competition.service.dto.UpdateLeagueRequest;
 import com.wilton.playground.league.exception.GameDefaultsRequiredException;
@@ -211,8 +212,8 @@ public class LeagueController {
     @MutationMapping
     public Object archiveLeague(@Argument Long leagueId, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
-            League league = leagueService.archiveLeague(leagueId, principal);
-            return new ArchiveLeagueResponseGraphQLDto(toLeagueDto(league));
+            ArchivedLeague archived = leagueService.archiveLeague(leagueId, principal);
+            return new ArchiveLeagueResponseGraphQLDto(toLeagueDto(archived.league()), archived.cancelledGameCount());
         } catch (LeagueNotFoundException e) {
             return new LeagueNotFoundError(e.getMessage(), leagueId);
         } catch (AccessDeniedException e) {

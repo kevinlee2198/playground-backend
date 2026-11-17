@@ -244,6 +244,11 @@ type UpdateLeagueResponse {
 
 type ArchiveLeagueResponse {
   league: League!
+  """
+  How many upcoming games this call cancelled. 0 when the League was already
+  archived.
+  """
+  cancelledGameCount: Int!
 }
 
 type AddLeagueMemberResponse {
@@ -417,7 +422,18 @@ extend type Mutation {
   """
   Soft-archive a League. Terminal write-freeze — status becomes `ARCHIVED`.
   Revokes every pending invitation and active invite link in the same
-  transaction; inviters are not notified. Afterwards nobody can be added:
+  transaction; inviters are not notified.
+  Cancels the League's upcoming games in the same transaction: every
+  SCHEDULED game starting after the archive, whether or not a result was
+  reported on it; an early report stays on the cancelled game, unconfirmed.
+  Their players get no message per game (members are told once). Games in
+  progress, played, already cancelled, and past games that never started are
+  left as they are; unconfirmed results stay unconfirmed and do not count in
+  standings. If one of those games stays locked by another write for longer
+  than the database lock timeout, the archive fails with a top-level error and
+  nothing changes. A second call on an archived League changes nothing and
+  returns cancelledGameCount 0.
+  Afterwards nobody can be added:
   addLeagueMember, sendInvitations, resendInvitation and createInviteLink
   return LeagueArchivedError; acceptInvitation and redeemInviteLink return
   InvitationOwnerArchivedError.

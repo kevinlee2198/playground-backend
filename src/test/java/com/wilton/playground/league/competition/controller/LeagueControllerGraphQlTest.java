@@ -17,6 +17,7 @@ import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.service.LeagueMembershipService;
 import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.OrganizationService;
+import com.wilton.playground.league.competition.service.dto.ArchivedLeague;
 import com.wilton.playground.league.competition.service.dto.CreateLeagueRequest;
 import com.wilton.playground.league.exception.GameDefaultsSportMismatchException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
@@ -244,6 +245,39 @@ class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("addLeagueMember.message")
                 .entity(String.class)
                 .isEqualTo("League 7 is archived");
+    }
+
+    @Test
+    void archiveLeague_returnsCancelledGameCount() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        League league = new League();
+        LeagueGraphQLDto dto = new LeagueGraphQLDto();
+        dto.setId(10L);
+        when(leagueService.archiveLeague(eq(10L), any(PlaygroundPrincipal.class)))
+                .thenReturn(new ArchivedLeague(league, 2));
+        when(conversionService.convert(league, LeagueGraphQLDto.class)).thenReturn(dto);
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          archiveLeague(leagueId: "10") {
+                            __typename
+                            ... on ArchiveLeagueResponse { league { id } cancelledGameCount }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("archiveLeague.__typename")
+                .entity(String.class)
+                .isEqualTo("ArchiveLeagueResponse")
+                .path("archiveLeague.league.id")
+                .entity(String.class)
+                .isEqualTo("10")
+                .path("archiveLeague.cancelledGameCount")
+                .entity(Integer.class)
+                .isEqualTo(2);
     }
 
     @Test

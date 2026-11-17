@@ -9,6 +9,7 @@ import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueMembership;
 import com.wilton.playground.league.competition.domain.LeagueRole;
@@ -19,10 +20,12 @@ import com.wilton.playground.league.competition.event.LeagueArchivedEvent;
 import com.wilton.playground.league.competition.event.LeagueCreatedEvent;
 import com.wilton.playground.league.competition.event.LeagueMembershipChangedEvent;
 import com.wilton.playground.league.competition.event.LeagueMembershipChangedEvent.MembershipAdded;
+import com.wilton.playground.league.competition.repository.GameResultRepository;
 import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.OrganizationRepository;
 import com.wilton.playground.league.competition.service.LeagueService;
+import com.wilton.playground.league.competition.service.dto.ArchivedLeague;
 import com.wilton.playground.league.competition.service.dto.CreateLeagueRequest;
 import com.wilton.playground.league.competition.service.dto.UpdateLeagueRequest;
 import com.wilton.playground.league.exception.InvalidTimezoneException;
@@ -84,6 +87,8 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     private final LeaguePermissionContext permissionContext;
     private final ChatRoomService chatRoomService;
     private final ApplicationEventPublisher eventPublisher;
+    private final GameResultRepository gameResultRepository;
+    private final GameLifecycleService gameLifecycleService;
 
     /**
      * Takes the invitation and invite link repositories, not their services: those would create a cycle through
@@ -99,7 +104,9 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
             SlugGenerationService slugGenerationService,
             LeaguePermissionContext permissionContext,
             ChatRoomService chatRoomService,
-            ApplicationEventPublisher eventPublisher) {
+            ApplicationEventPublisher eventPublisher,
+            GameResultRepository gameResultRepository,
+            GameLifecycleService gameLifecycleService) {
         this.leagueRepository = leagueRepository;
         this.organizationRepository = organizationRepository;
         this.membershipRepository = membershipRepository;
@@ -109,6 +116,8 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
         this.permissionContext = permissionContext;
         this.chatRoomService = chatRoomService;
         this.eventPublisher = eventPublisher;
+        this.gameResultRepository = gameResultRepository;
+        this.gameLifecycleService = gameLifecycleService;
     }
 
     @Override
@@ -222,25 +231,28 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
 
     @Override
     @Transactional
-    public League archiveLeague(Long leagueId, PlaygroundPrincipal principal) {
+    public ArchivedLeague archiveLeague(Long leagueId, PlaygroundPrincipal principal) {
         League league = requireById(leagueId);
         permissionContext.requireReadable(
                 principal, permissionContext.leagueResource(league), () -> new LeagueNotFoundException(leagueId));
         permissionContext.assertAllowed(
                 principal, permissionContext.leagueResource(league), PlaygroundResourceAction.ARCHIVE);
         if (league.getStatus() == LeagueStatus.ARCHIVED) {
-            return league;
+            return new ArchivedLeague(league, 0);
         }
         league.setStatus(LeagueStatus.ARCHIVED);
         // Flush first: the versioned UPDATE locks the owner row before the revokes touch child rows, and a stale
-        // instance fails here with ObjectOptimisticLockingFailureException.
+        // instance fails here with ObjectOptimisticLockingFailureException. The sweep comes after it: games are
+        // locked after the owner row, in id order, by core.
         League saved = leagueRepository.saveAndFlush(league);
         Instant now = Instant.now();
         invitationRepository.revokePendingForOwner(
                 OwnerType.LEAGUE, leagueId, InvitationStatus.SENT, InvitationStatus.REVOKED, now, principal.id());
         inviteLinkRepository.revokeActiveForOwner(OwnerType.LEAGUE, leagueId, now, principal.id());
+        List<Long> cancelled = gameLifecycleService.cancelForOwnerArchive(
+                gameResultRepository.findIdsToCancelAtArchive(leagueId, now), now, principal.id());
         eventPublisher.publishEvent(new LeagueArchivedEvent(saved.getId(), principal.id()));
-        return saved;
+        return new ArchivedLeague(saved, cancelled.size());
     }
 
     @Override

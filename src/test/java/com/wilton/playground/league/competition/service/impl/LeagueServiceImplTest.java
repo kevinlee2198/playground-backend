@@ -26,15 +26,18 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.domain.sport.TennisFormat;
+import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueMembership;
 import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.domain.Organization;
+import com.wilton.playground.league.competition.repository.GameResultRepository;
 import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.OrganizationRepository;
+import com.wilton.playground.league.competition.service.dto.ArchivedLeague;
 import com.wilton.playground.league.competition.service.dto.CreateLeagueRequest;
 import com.wilton.playground.league.competition.service.dto.UpdateLeagueRequest;
 import com.wilton.playground.league.exception.GameDefaultsRequiredException;
@@ -104,6 +107,12 @@ class LeagueServiceImplTest {
     @Mock
     private ApplicationEventPublisher eventPublisher;
 
+    @Mock
+    private GameResultRepository gameResultRepository;
+
+    @Mock
+    private GameLifecycleService gameLifecycleService;
+
     private LeagueServiceImpl service;
 
     @BeforeEach
@@ -118,7 +127,9 @@ class LeagueServiceImplTest {
                 slugGenerationService,
                 permissionContext,
                 chatRoomService,
-                eventPublisher);
+                eventPublisher,
+                gameResultRepository,
+                gameLifecycleService);
         when(leagueRepository.save(any(League.class))).thenAnswer(inv -> {
             League league = inv.getArgument(0);
             if (league.getId() == null) {
@@ -428,9 +439,10 @@ class LeagueServiceImplTest {
     }
 
     @Nested
-    class ArchiveRevokes {
+    class ArchiveClosesTheBooks {
 
         private static final Long LEAGUE_ID = 10L;
+        private static final List<Long> UPCOMING_IDS = List.of(3L, 4L);
 
         private League stubLeague(LeagueStatus status) {
             League league = league(LEAGUE_ID, LeagueVisibility.UNLISTED);
@@ -439,16 +451,27 @@ class LeagueServiceImplTest {
             return league;
         }
 
+        private void stubUpcomingIds() {
+            when(gameResultRepository.findIdsToCancelAtArchive(eq(LEAGUE_ID), any()))
+                    .thenReturn(UPCOMING_IDS);
+        }
+
         @Test
         void archive_flushesOwnerBeforeRevokes_withOneInstant() {
             League league = stubLeague(LeagueStatus.ACTIVE);
+            stubUpcomingIds();
             Instant before = Instant.now();
 
-            League result = service.archiveLeague(LEAGUE_ID, principal());
+            ArchivedLeague result = service.archiveLeague(LEAGUE_ID, principal());
 
-            assertThat(result.getStatus()).isEqualTo(LeagueStatus.ARCHIVED);
+            assertThat(result.league().getStatus()).isEqualTo(LeagueStatus.ARCHIVED);
             ArgumentCaptor<Instant> now = ArgumentCaptor.forClass(Instant.class);
-            InOrder order = inOrder(leagueRepository, invitationRepository, inviteLinkRepository);
+            InOrder order = inOrder(
+                    leagueRepository,
+                    invitationRepository,
+                    inviteLinkRepository,
+                    gameResultRepository,
+                    gameLifecycleService);
             order.verify(leagueRepository).saveAndFlush(league);
             order.verify(invitationRepository)
                     .revokePendingForOwner(
@@ -460,22 +483,80 @@ class LeagueServiceImplTest {
                             eq(CREATOR_ID));
             order.verify(inviteLinkRepository)
                     .revokeActiveForOwner(eq(OwnerType.LEAGUE), eq(LEAGUE_ID), now.capture(), eq(CREATOR_ID));
-            assertThat(now.getAllValues()).hasSize(2);
-            assertThat(now.getAllValues().get(1)).isEqualTo(now.getAllValues().get(0));
+            order.verify(gameResultRepository).findIdsToCancelAtArchive(eq(LEAGUE_ID), now.capture());
+            order.verify(gameLifecycleService).cancelForOwnerArchive(eq(UPCOMING_IDS), now.capture(), eq(CREATOR_ID));
+            assertThat(now.getAllValues()).hasSize(4).containsOnly(now.getValue());
             assertThat(now.getValue()).isAfterOrEqualTo(before);
             verify(leagueRepository, never()).save(any());
         }
 
         @Test
-        void archive_alreadyArchived_revokesNothing() {
+        void archive_cancelsTheUpcomingGames_andReportsTheirCount() {
+            stubLeague(LeagueStatus.ACTIVE);
+            stubUpcomingIds();
+            // Core skips a game that changed after the id query, so the count is what core cancelled.
+            when(gameLifecycleService.cancelForOwnerArchive(eq(UPCOMING_IDS), any(), eq(CREATOR_ID)))
+                    .thenReturn(List.of(3L));
+
+            ArchivedLeague result = service.archiveLeague(LEAGUE_ID, principal());
+
+            assertThat(result.cancelledGameCount()).isEqualTo(1);
+        }
+
+        /** LeagueServiceImpl has no GameRepository, so it cannot load a Game before core's locked load (F10). */
+        @Test
+        void archive_handsCoreExactlyTheIdsOfTheScalarQuery() {
+            stubLeague(LeagueStatus.ACTIVE);
+            stubUpcomingIds();
+
+            service.archiveLeague(LEAGUE_ID, principal());
+
+            ArgumentCaptor<Instant> now = ArgumentCaptor.forClass(Instant.class);
+            verify(gameResultRepository).findIdsToCancelAtArchive(eq(LEAGUE_ID), now.capture());
+            verify(gameLifecycleService).cancelForOwnerArchive(List.of(3L, 4L), now.getValue(), CREATOR_ID);
+        }
+
+        @Test
+        void archive_alreadyArchived_cancelsNothing_countZero() {
             stubLeague(LeagueStatus.ARCHIVED);
 
-            League result = service.archiveLeague(LEAGUE_ID, principal());
+            ArchivedLeague result = service.archiveLeague(LEAGUE_ID, principal());
 
-            assertThat(result.getStatus()).isEqualTo(LeagueStatus.ARCHIVED);
-            verifyNoInteractions(invitationRepository, inviteLinkRepository);
+            assertThat(result.league().getStatus()).isEqualTo(LeagueStatus.ARCHIVED);
+            assertThat(result.cancelledGameCount()).isZero();
+            verifyNoInteractions(
+                    invitationRepository, inviteLinkRepository, gameResultRepository, gameLifecycleService);
             verify(leagueRepository, never()).saveAndFlush(any());
             verify(eventPublisher, never()).publishEvent(any());
+        }
+
+        @Test
+        void archive_deniedCaller_cancelsNothing() {
+            stubLeague(LeagueStatus.ACTIVE);
+            doThrow(new AccessDeniedException("not a league admin"))
+                    .when(permissionContext)
+                    .assertAllowed(any(), any(), eq(PlaygroundResourceAction.ARCHIVE));
+
+            assertThatThrownBy(() -> service.archiveLeague(LEAGUE_ID, principal()))
+                    .isInstanceOf(AccessDeniedException.class);
+
+            verify(leagueRepository, never()).saveAndFlush(any());
+            verifyNoInteractions(
+                    invitationRepository,
+                    inviteLinkRepository,
+                    gameResultRepository,
+                    gameLifecycleService,
+                    eventPublisher);
+        }
+
+        @Test
+        void archive_neverCallsTheGatedCancel() {
+            stubLeague(LeagueStatus.ACTIVE);
+            stubUpcomingIds();
+
+            service.archiveLeague(LEAGUE_ID, principal());
+
+            verify(gameLifecycleService, never()).cancelGame(any(), any(), any());
         }
     }
 

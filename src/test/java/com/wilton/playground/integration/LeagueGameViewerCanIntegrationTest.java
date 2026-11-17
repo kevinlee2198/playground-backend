@@ -227,6 +227,7 @@ class LeagueGameViewerCanIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void archivedLeague_leagueAdmin_allSixFlagsFalse_onAScheduledGame() {
+        useAPastGame();
         archiveLeague();
 
         assertThat(flags(owner, gameId)).isEqualTo(NONE);
@@ -234,6 +235,7 @@ class LeagueGameViewerCanIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void archivedLeague_homeCaptain_reportFalse() {
+        useAPastGame();
         archiveLeague();
 
         assertThat(flags(homeCaptain, gameId).reportResult()).isFalse();
@@ -241,6 +243,7 @@ class LeagueGameViewerCanIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void archivedLeague_member_reportFalse() {
+        useAPastGame();
         HttpGraphQlTester plainMember = provisionedTester("vc-archived-member");
         fixtures.addMember(leagueId, plainMember, getCurrentUserId(plainMember));
         // Any member may report (F18), so the flag is true until the archive.
@@ -382,6 +385,7 @@ class LeagueGameViewerCanIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void parity_archivedLeague_reportResultFalse_andReportReturnsLeagueArchivedError() {
+        useAPastGame();
         archiveLeague();
 
         assertThat(flags(homeCaptain, gameId).reportResult()).isFalse();
@@ -442,6 +446,22 @@ class LeagueGameViewerCanIntegrationTest extends AbstractIntegrationTest {
                         """.formatted(gameId)).execute();
     }
 
+    /**
+     * Points {@code leagueId}, {@code seasonId} and {@code gameId} at a league of their own whose one game started a
+     * day ago. The archive cancels only upcoming games, so this game stays SCHEDULED: its flags are then false
+     * because the league is archived, not because the game was cancelled.
+     */
+    private void useAPastGame() {
+        leagueId = fixtures.createLeague(fixtures.createOrganization("Past Game Org"), "Past Game League", "PUBLIC");
+        seasonId = fixtures.createSeason(leagueId);
+        gameId = seedGame(
+                leagueId,
+                seasonId,
+                "PUBLIC",
+                Instant.now().minus(1, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS));
+    }
+
+    /** Archives {@code leagueId} and checks that {@code gameId} is still SCHEDULED afterwards. */
     private void archiveLeague() {
         owner.document("""
                         mutation { archiveLeague(leagueId: "%s") { __typename } }
@@ -450,6 +470,11 @@ class LeagueGameViewerCanIntegrationTest extends AbstractIntegrationTest {
                 .path("archiveLeague.__typename")
                 .entity(String.class)
                 .isEqualTo("ArchiveLeagueResponse");
+        owner.document("query { game(id: \"%s\") { gameStatus } }".formatted(gameId))
+                .execute()
+                .path("game.gameStatus")
+                .entity(String.class)
+                .isEqualTo("SCHEDULED");
     }
 
     private void startEndAndFinalize(String forGameId) {
@@ -487,6 +512,14 @@ class LeagueGameViewerCanIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String seedGame(String forLeagueId, String forSeasonId, String visibility) {
+        return seedGame(
+                forLeagueId,
+                forSeasonId,
+                visibility,
+                Instant.now().plus(3, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS));
+    }
+
+    private String seedGame(String forLeagueId, String forSeasonId, String visibility, Instant start) {
         Long homeId = getCurrentUserId(homeCaptain);
         Long awayId = getCurrentUserId(awayCaptain);
         String redsId = fixtures.createTeam(forSeasonId, "Reds");
@@ -495,7 +528,7 @@ class LeagueGameViewerCanIntegrationTest extends AbstractIntegrationTest {
         fixtures.addMember(forLeagueId, awayCaptain, awayId);
         fixtures.rosterAndCaptain(redsId, fixtures.leaguePlayerId(forLeagueId, homeId), homeId);
         fixtures.rosterAndCaptain(bluesId, fixtures.leaguePlayerId(forLeagueId, awayId), awayId);
-        String seeded = fixtures.scheduleGame(forLeagueId, forSeasonId, redsId, bluesId, visibility);
+        String seeded = fixtures.scheduleGame(forLeagueId, forSeasonId, redsId, bluesId, visibility, start);
         homeTi = fixtures.teamInstanceId(seeded, "Reds");
         awayTi = fixtures.teamInstanceId(seeded, "Blues");
         return seeded;
