@@ -278,25 +278,28 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
             leagueN = insertLeague(orgId);
             leagueP = insertLeague(orgId);
 
-            gameB = insertLeagueGame(leagueL, "SCHEDULED", tomorrow);
-            gameA = insertLeagueGame(leagueL, "SCHEDULED", tomorrow);
-            gameC = insertLeagueGame(leagueL, "SCHEDULED", tomorrow);
+            // League L, inserted in this order so ids ascend. Each game's comment names the bucket it lands in.
+            gameB = insertLeagueGame(leagueL, "SCHEDULED", tomorrow); // B: cancel
+            gameA = insertLeagueGame(leagueL, "SCHEDULED", tomorrow); // A: cancel
+            gameC = insertLeagueGame(leagueL, "SCHEDULED", tomorrow); // C: cancel, though reported early (PD-1)
             insertGameResult(gameC, false, null);
-            Long gameD = insertLeagueGame(leagueL, "FINALIZED", tomorrow);
+            Long gameD = insertLeagueGame(leagueL, "FINALIZED", tomorrow); // D: none, confirmed
             insertGameResult(gameD, true, null);
-            insertLeagueGame(leagueL, "SCHEDULED", yesterday); // E
-            Long gameF = insertLeagueGame(leagueL, "COMPLETE", yesterday);
+            insertLeagueGame(leagueL, "SCHEDULED", yesterday); // E: unreported past
+            Long gameF = insertLeagueGame(leagueL, "COMPLETE", yesterday); // F: unconfirmed
             insertGameResult(gameF, false, null);
-            insertLeagueGame(leagueL, "FINALIZED", yesterday); // G
-            Long gameK = insertLeagueGame(leagueL, "FINALIZED", yesterday);
+            insertLeagueGame(leagueL, "FINALIZED", yesterday); // G: unreported past (owner-finalized)
+            Long gameK = insertLeagueGame(leagueL, "FINALIZED", yesterday); // K: unconfirmed (finalized by core)
             insertGameResult(gameK, false, null);
-            insertLeagueGame(leagueL, "CANCELLED", tomorrow); // H
-            Long gameH2 = insertLeagueGame(leagueL, "CANCELLED", tomorrow);
+            insertLeagueGame(leagueL, "CANCELLED", tomorrow); // H: none
+            Long gameH2 = insertLeagueGame(leagueL, "CANCELLED", tomorrow); // H2: none, though reported
             insertGameResult(gameH2, false, null);
-            insertLeagueGame(leagueL, "IN_PROGRESS", now.minus(1, ChronoUnit.HOURS)); // I
-            Long gameJ = insertLeagueGame(leagueL, "FORFEITED", yesterday);
+            insertLeagueGame(leagueL, "IN_PROGRESS", now.minus(1, ChronoUnit.HOURS)); // I: unreported past
+            Long gameJ = insertLeagueGame(leagueL, "FORFEITED", yesterday); // J: none, confirmed forfeit
             insertGameResult(gameJ, true, insertTeamInstance(gameJ));
 
+            // Outside L: another league's game, a group game, and league P's one upcoming game with an unconfirmed
+            // report. League N has no games.
             leagueMGame = insertLeagueGame(leagueM, "SCHEDULED", tomorrow);
             groupGame = insertGroupGame(insertGroup(), tomorrow);
             Long leaguePGame = insertLeagueGame(leagueP, "SCHEDULED", tomorrow);
