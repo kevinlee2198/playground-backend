@@ -54,7 +54,10 @@ import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.LeagueTeamNotFoundException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
+import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.security.OwnerArchiveGate;
+import com.wilton.playground.league.shared.security.OwnerArchiveGate.GameLeagueLock;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.time.Instant;
@@ -136,6 +139,9 @@ class LeagueScheduleServiceImplTest {
     private GameEventPublisher gameEventPublisher;
 
     @Mock
+    private OwnerArchiveGate ownerArchiveGate;
+
+    @Mock
     private LeagueScheduleService self;
 
     private LeagueScheduleServiceImpl service;
@@ -159,8 +165,10 @@ class LeagueScheduleServiceImplTest {
                 leagueGameReadGate,
                 eventPublisher,
                 gameEventPublisher,
+                ownerArchiveGate,
                 self);
         doNothing().when(permissionContext).assertAllowed(any(), any(), any());
+        when(ownerArchiveGate.lockLeagueOfGame(any())).thenReturn(new GameLeagueLock(LEAGUE_ID, false));
         when(rosterRepository.findByTeamIdAndRemovedAtIsNull(any())).thenReturn(List.of());
         when(playerRepository.findByIdIn(any())).thenReturn(List.of());
     }
@@ -228,6 +236,16 @@ class LeagueScheduleServiceImplTest {
         g.setId(gameId);
         ti.setGame(g);
         return ti;
+    }
+
+    private void stubArchivedLeagueOfGame() {
+        when(ownerArchiveGate.lockLeagueOfGame(GAME_ID)).thenReturn(new GameLeagueLock(LEAGUE_ID, true));
+    }
+
+    private void stubArchivedLeague() {
+        doThrow(new LeagueArchivedException(LEAGUE_ID))
+                .when(ownerArchiveGate)
+                .requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
     }
 
     // -------------------------------------------------------------------------
@@ -317,6 +335,7 @@ class LeagueScheduleServiceImplTest {
                     .isInstanceOf(InvalidScheduleInputException.class);
 
             verify(leagueRepository, never()).findById(any());
+            verify(ownerArchiveGate, never()).requireNotArchived(any(), any());
             verify(eventPublisher, never()).publishEvent(any());
         }
 
@@ -328,23 +347,55 @@ class LeagueScheduleServiceImplTest {
                     .isInstanceOf(LeagueNotFoundException.class);
         }
 
+        /** The decision is the share-locked row's: the entity read before the lock says ACTIVE. */
         @Test
         void leagueArchived_throwsLeagueArchived() {
-            when(leagueRepository.findById(LEAGUE_ID))
-                    .thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ARCHIVED)));
+            stubLeagueAndSeason();
+            stubArchivedLeague();
 
             assertThatThrownBy(() -> service.createScheduledGame(request(HOME_TEAM_ID, AWAY_TEAM_ID), principal()))
-                    .isInstanceOf(LeagueArchivedException.class);
+                    .isInstanceOfSatisfying(
+                            LeagueArchivedException.class,
+                            e -> assertThat(e.getLeagueId()).isEqualTo(LEAGUE_ID));
+
+            InOrder order = inOrder(permissionContext, ownerArchiveGate);
+            order.verify(permissionContext).assertAllowed(any(), any(), any());
+            order.verify(ownerArchiveGate).requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
+            verify(seasonRepository, never()).findById(any());
+            verify(gameService, never()).createGame(any(), any());
+            verify(eventPublisher, never()).publishEvent(any());
+        }
+
+        /** An ARCHIVED entity read before the lock does not decide: the locked row (here ACTIVE) does. */
+        @Test
+        void archivedEntity_gatePasses_schedules() {
+            stubTeams();
+            when(leagueRepository.findById(LEAGUE_ID))
+                    .thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ARCHIVED)));
+            when(gameService.createGame(any(), any()))
+                    .thenReturn(game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED));
+
+            Game result = service.createScheduledGame(request(HOME_TEAM_ID, AWAY_TEAM_ID), principal());
+
+            assertThat(result.getId()).isEqualTo(GAME_ID);
+            InOrder order = inOrder(permissionContext, ownerArchiveGate, seasonRepository, gameService);
+            order.verify(permissionContext).assertAllowed(any(), any(), any());
+            order.verify(ownerArchiveGate).requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
+            order.verify(seasonRepository).findById(SEASON_ID);
+            order.verify(gameService).createGame(any(), any());
         }
 
         @Test
         void createScheduledGame_archived_nonAdmin_throwsInsufficientRole_notArchived() {
             when(leagueRepository.findById(LEAGUE_ID))
                     .thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ARCHIVED)));
+            stubArchivedLeague();
             doThrow(new AccessDeniedException("nope")).when(permissionContext).assertAllowed(any(), any(), any());
 
             assertThatThrownBy(() -> service.createScheduledGame(request(HOME_TEAM_ID, AWAY_TEAM_ID), principal()))
                     .isInstanceOf(InsufficientLeagueRoleException.class);
+
+            verify(ownerArchiveGate, never()).requireNotArchived(any(), any());
         }
 
         @Test
@@ -568,11 +619,60 @@ class LeagueScheduleServiceImplTest {
 
             service.rescheduleGame(GAME_ID, NEW_START_DATE, principal());
 
-            InOrder order = inOrder(gameRepository, leagueGameReadGate, permissionContext);
+            InOrder order = inOrder(ownerArchiveGate, gameRepository, leagueGameReadGate, permissionContext);
+            order.verify(ownerArchiveGate).lockLeagueOfGame(GAME_ID);
             order.verify(gameRepository).findWithLockById(GAME_ID);
             order.verify(leagueGameReadGate).requireReadableLeagueGame(eq(GAME_ID), any());
             order.verify(permissionContext).assertAllowed(any(), any(), any());
             verify(gameRepository, never()).findById(any());
+        }
+
+        /** Archived precedes the status check: a CANCELLED game would otherwise say it cannot be rescheduled. */
+        @Test
+        void archived_admin_throwsLeagueArchived_beforeStatusCheck() {
+            Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.CANCELLED);
+            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
+            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
+            stubArchivedLeagueOfGame();
+
+            assertThatThrownBy(() -> service.rescheduleGame(GAME_ID, NEW_START_DATE, principal()))
+                    .isInstanceOfSatisfying(
+                            LeagueArchivedException.class,
+                            e -> assertThat(e.getLeagueId()).isEqualTo(LEAGUE_ID));
+
+            assertThat(g.getStartDate()).isEqualTo(START_DATE);
+            verify(gameRepository, never()).save(any());
+            verify(eventPublisher, never()).publishEvent(any());
+        }
+
+        @Test
+        void archived_roleDenied_throwsInsufficientRole_notArchived() {
+            Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED);
+            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
+            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
+            stubArchivedLeagueOfGame();
+            doThrow(new AccessDeniedException("nope")).when(permissionContext).assertAllowed(any(), any(), any());
+
+            assertThatThrownBy(() -> service.rescheduleGame(GAME_ID, NEW_START_DATE, principal()))
+                    .isInstanceOf(InsufficientLeagueRoleException.class);
+
+            verify(gameRepository, never()).save(any());
+        }
+
+        @Test
+        void archived_unreadableGame_throwsGameNotFound_notArchived() {
+            Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED);
+            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
+            stubArchivedLeagueOfGame();
+            doThrow(new GameNotFoundException(GAME_ID))
+                    .when(leagueGameReadGate)
+                    .requireReadableLeagueGame(any(), any());
+
+            assertThatThrownBy(() -> service.rescheduleGame(GAME_ID, NEW_START_DATE, principal()))
+                    .isInstanceOf(GameNotFoundException.class);
+
+            verify(permissionContext, never()).assertAllowed(any(), any(), any());
+            verify(gameRepository, never()).save(any());
         }
 
         @Test
@@ -587,6 +687,8 @@ class LeagueScheduleServiceImplTest {
         void unreadableOrCasualGame_throwsGameNotFound_beforeAnyRoleCheck() {
             Game g = game(GAME_ID, null, null, GameStatus.SCHEDULED);
             when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
+            // A casual game has no league, so the gate locks nothing.
+            when(ownerArchiveGate.lockLeagueOfGame(GAME_ID)).thenReturn(GameLeagueLock.NONE);
             doThrow(new GameNotFoundException(GAME_ID))
                     .when(leagueGameReadGate)
                     .requireReadableLeagueGame(any(), any());
@@ -645,10 +747,65 @@ class LeagueScheduleServiceImplTest {
 
             service.forfeitGame(GAME_ID, HOME_TI_ID, principal());
 
-            InOrder order = inOrder(gameRepository, gameResultRepository);
+            InOrder order = inOrder(ownerArchiveGate, gameRepository, gameResultRepository);
+            order.verify(ownerArchiveGate).lockLeagueOfGame(GAME_ID);
             order.verify(gameRepository).findWithLockById(GAME_ID);
             order.verify(gameResultRepository).findWithLockById(GAME_ID);
             verify(gameRepository, never()).findById(any());
+        }
+
+        /** Archived precedes the state checks: a FINALIZED game would otherwise be an invalid transition. */
+        @Test
+        void archived_admin_throwsLeagueArchived_resultRowNeverLocked() {
+            Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.FINALIZED);
+            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
+            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
+            when(teamInstanceRepository.findById(HOME_TI_ID)).thenReturn(Optional.of(winnerTi()));
+            stubArchivedLeagueOfGame();
+
+            assertThatThrownBy(() -> service.forfeitGame(GAME_ID, HOME_TI_ID, principal()))
+                    .isInstanceOfSatisfying(
+                            LeagueArchivedException.class,
+                            e -> assertThat(e.getLeagueId()).isEqualTo(LEAGUE_ID));
+
+            assertThat(g.getGameStatus()).isEqualTo(GameStatus.FINALIZED);
+            verify(gameResultRepository, never()).findWithLockById(any());
+            verify(gameResultRepository, never()).save(any());
+            verify(gameRepository, never()).save(any());
+            verify(eventPublisher, never()).publishEvent(any());
+            verify(gameEventPublisher, never()).publishResultChanged(any());
+        }
+
+        @Test
+        void archived_roleDenied_throwsInsufficientRole_notArchived() {
+            Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED);
+            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
+            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
+            stubArchivedLeagueOfGame();
+            doThrow(new AccessDeniedException("nope")).when(permissionContext).assertAllowed(any(), any(), any());
+
+            assertThatThrownBy(() -> service.forfeitGame(GAME_ID, HOME_TI_ID, principal()))
+                    .isInstanceOf(InsufficientLeagueRoleException.class);
+
+            verify(gameResultRepository, never()).findWithLockById(any());
+            verify(gameRepository, never()).save(any());
+        }
+
+        @Test
+        void archived_unreadableGame_throwsGameNotFound_notArchived() {
+            Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED);
+            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
+            stubArchivedLeagueOfGame();
+            doThrow(new GameNotFoundException(GAME_ID))
+                    .when(leagueGameReadGate)
+                    .requireReadableLeagueGame(any(), any());
+
+            assertThatThrownBy(() -> service.forfeitGame(GAME_ID, HOME_TI_ID, principal()))
+                    .isInstanceOf(GameNotFoundException.class);
+
+            verify(permissionContext, never()).assertAllowed(any(), any(), any());
+            verify(gameResultRepository, never()).findWithLockById(any());
+            verify(gameRepository, never()).save(any());
         }
 
         @Test
@@ -777,6 +934,8 @@ class LeagueScheduleServiceImplTest {
         void unreadableOrCasualGame_throwsGameNotFound_beforeRoleCheckAndWrites() {
             Game g = game(GAME_ID, null, null, GameStatus.SCHEDULED);
             when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
+            // A casual game has no league, so the gate locks nothing.
+            when(ownerArchiveGate.lockLeagueOfGame(GAME_ID)).thenReturn(GameLeagueLock.NONE);
             doThrow(new GameNotFoundException(GAME_ID))
                     .when(leagueGameReadGate)
                     .requireReadableLeagueGame(any(), any());
@@ -950,6 +1109,57 @@ class LeagueScheduleServiceImplTest {
             assertThatThrownBy(() -> service.refreshTeamInstanceFromTeam(HOME_TI_ID, principal()))
                     .isInstanceOf(InsufficientLeagueRoleException.class);
 
+            verify(teamInstanceRepository, never()).save(any());
+        }
+
+        @Test
+        void archived_admin_throwsLeagueArchived_teamInstanceUnchanged() {
+            TeamInstance ti = tiWithSource(HOME_TI_ID, GAME_ID, HOME_TEAM_ID);
+            ti.setName("Team " + HOME_TEAM_ID);
+            when(teamInstanceRepository.findById(HOME_TI_ID)).thenReturn(Optional.of(ti));
+            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
+            stubArchivedLeague();
+
+            assertThatThrownBy(() -> service.refreshTeamInstanceFromTeam(HOME_TI_ID, principal()))
+                    .isInstanceOfSatisfying(
+                            LeagueArchivedException.class,
+                            e -> assertThat(e.getLeagueId()).isEqualTo(LEAGUE_ID));
+
+            InOrder order = inOrder(permissionContext, ownerArchiveGate);
+            order.verify(permissionContext).assertAllowed(any(), any(), any());
+            order.verify(ownerArchiveGate).requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
+            assertThat(ti.getName()).isEqualTo("Team " + HOME_TEAM_ID);
+            verify(teamRepository, never()).findById(any());
+            verify(teamInstanceRepository, never()).save(any());
+            verify(eventPublisher, never()).publishEvent(any());
+        }
+
+        @Test
+        void archived_roleDenied_throwsInsufficientRole_gateNeverCalled() {
+            TeamInstance ti = tiWithSource(HOME_TI_ID, GAME_ID, HOME_TEAM_ID);
+            when(teamInstanceRepository.findById(HOME_TI_ID)).thenReturn(Optional.of(ti));
+            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
+            stubArchivedLeague();
+            doThrow(new AccessDeniedException("nope")).when(permissionContext).assertAllowed(any(), any(), any());
+
+            assertThatThrownBy(() -> service.refreshTeamInstanceFromTeam(HOME_TI_ID, principal()))
+                    .isInstanceOf(InsufficientLeagueRoleException.class);
+
+            verify(ownerArchiveGate, never()).requireNotArchived(any(), any());
+            verify(teamInstanceRepository, never()).save(any());
+        }
+
+        /** The input checks that run before authorization still come first (O-A2b1-2). */
+        @Test
+        void archived_noSourceTeam_throwsInvalidScheduleInput_notArchived() {
+            TeamInstance ti = tiWithSource(HOME_TI_ID, GAME_ID, null);
+            when(teamInstanceRepository.findById(HOME_TI_ID)).thenReturn(Optional.of(ti));
+            stubArchivedLeague();
+
+            assertThatThrownBy(() -> service.refreshTeamInstanceFromTeam(HOME_TI_ID, principal()))
+                    .isInstanceOf(InvalidScheduleInputException.class);
+
+            verify(ownerArchiveGate, never()).requireNotArchived(any(), any());
             verify(teamInstanceRepository, never()).save(any());
         }
     }

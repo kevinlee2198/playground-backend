@@ -23,6 +23,7 @@ import com.wilton.playground.league.exception.GameResultAlreadyConfirmedExceptio
 import com.wilton.playground.league.exception.GameResultNotConfirmedException;
 import com.wilton.playground.league.exception.GameResultNotReportedException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
+import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.RateLimitException;
 import com.wilton.playground.league.exception.ScoreErrorCode;
 import com.wilton.playground.league.exception.ScoreNotEnteredException;
@@ -236,6 +237,35 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("reportGameResult.gameStatus")
                 .entity(String.class)
                 .isEqualTo("CANCELLED");
+    }
+
+    @Test
+    void reportGameResult_leagueArchived_returnsLeagueArchivedError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        when(gameResultService.report(eq(GAME_ID), any(PlaygroundPrincipal.class)))
+                .thenThrow(new LeagueArchivedException(7L));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          reportGameResult(input: { gameId: "200" }) {
+                            __typename
+                            ... on LeagueArchivedError { message leagueId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("reportGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("LeagueArchivedError")
+                .path("reportGameResult.leagueId")
+                .entity(String.class)
+                .isEqualTo("7")
+                .path("reportGameResult.message")
+                .entity(String.class)
+                .isEqualTo("League 7 is archived");
     }
 
     // =========================================================================
@@ -534,6 +564,43 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("200");
     }
 
+    @Test
+    void reportGameResultWithScore_leagueArchived_returnsLeagueArchivedError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        stubScoresConverter();
+        when(gameResultService.reportWithScore(
+                        eq(GAME_ID), any(ReportWithScoreInput.class), any(PlaygroundPrincipal.class)))
+                .thenThrow(new LeagueArchivedException(7L));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          reportGameResultWithScore(input: {
+                            gameId: "200",
+                            scores: { basketball: { teamScores: [
+                              { teamInstanceId: "300", value: 90 },
+                              { teamInstanceId: "301", value: 85 }
+                            ] } }
+                          }) {
+                            __typename
+                            ... on LeagueArchivedError { message leagueId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("reportGameResultWithScore.__typename")
+                .entity(String.class)
+                .isEqualTo("LeagueArchivedError")
+                .path("reportGameResultWithScore.leagueId")
+                .entity(String.class)
+                .isEqualTo("7")
+                .path("reportGameResultWithScore.message")
+                .entity(String.class)
+                .isEqualTo("League 7 is archived");
+    }
+
     // =========================================================================
     // confirmGameResult
     // =========================================================================
@@ -763,6 +830,35 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("100");
     }
 
+    @Test
+    void confirmGameResult_leagueArchived_returnsLeagueArchivedError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        when(gameResultService.confirm(eq(GAME_ID), any(PlaygroundPrincipal.class)))
+                .thenThrow(new LeagueArchivedException(7L));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          confirmGameResult(input: { gameId: "200" }) {
+                            __typename
+                            ... on LeagueArchivedError { message leagueId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("confirmGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("LeagueArchivedError")
+                .path("confirmGameResult.leagueId")
+                .entity(String.class)
+                .isEqualTo("7")
+                .path("confirmGameResult.message")
+                .entity(String.class)
+                .isEqualTo("League 7 is archived");
+    }
+
     // =========================================================================
     // disputeGameResult
     // =========================================================================
@@ -987,6 +1083,36 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("100");
     }
 
+    @Test
+    void disputeGameResult_leagueArchived_returnsLeagueArchivedError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        doThrow(new LeagueArchivedException(7L))
+                .when(gameResultService)
+                .dispute(eq(GAME_ID), any(), any(PlaygroundPrincipal.class));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          disputeGameResult(input: { gameId: "200" }) {
+                            __typename
+                            ... on LeagueArchivedError { message leagueId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("disputeGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("LeagueArchivedError")
+                .path("disputeGameResult.leagueId")
+                .entity(String.class)
+                .isEqualTo("7")
+                .path("disputeGameResult.message")
+                .entity(String.class)
+                .isEqualTo("League 7 is archived");
+    }
+
     // =========================================================================
     // voidGameResult
     // =========================================================================
@@ -1150,6 +1276,36 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("voidGameResult.leagueId")
                 .entity(String.class)
                 .isEqualTo("100");
+    }
+
+    @Test
+    void voidGameResult_leagueArchived_returnsLeagueArchivedError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        doThrow(new LeagueArchivedException(7L))
+                .when(gameResultService)
+                .voidResult(eq(GAME_ID), any(), any(PlaygroundPrincipal.class));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          voidGameResult(input: { gameId: "200", reason: "r" }) {
+                            __typename
+                            ... on LeagueArchivedError { message leagueId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("voidGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("LeagueArchivedError")
+                .path("voidGameResult.leagueId")
+                .entity(String.class)
+                .isEqualTo("7")
+                .path("voidGameResult.message")
+                .entity(String.class)
+                .isEqualTo("League 7 is archived");
     }
 
     @Test

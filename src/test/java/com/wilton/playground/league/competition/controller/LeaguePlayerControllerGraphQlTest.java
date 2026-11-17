@@ -2,6 +2,7 @@ package com.wilton.playground.league.competition.controller;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
@@ -18,6 +19,7 @@ import com.wilton.playground.league.competition.service.dto.SwapLeagueTeamPlayer
 import com.wilton.playground.league.competition.service.dto.UpdateLeaguePlaceholderPlayerRequest;
 import com.wilton.playground.league.exception.ArchivedLeagueTeamException;
 import com.wilton.playground.league.exception.CrossLeaguePlayerException;
+import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.PlaceholderHasReferencesException;
 import com.wilton.playground.league.shared.domain.PlayerStatus;
 import com.wilton.playground.user.service.PlaygroundUserService;
@@ -334,5 +336,108 @@ class LeaguePlayerControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("updateLeaguePlaceholderPlayer.player.displayName")
                 .entity(String.class)
                 .isEqualTo("Renamed");
+    }
+
+    // ============================================================================
+    // Archived league: the exception's league id is echoed, never an input id
+    // ============================================================================
+
+    @Test
+    void createLeaguePlaceholderPlayer_leagueArchived_returnsLeagueArchivedError() {
+        authenticate();
+        stubCreatePlaceholderConverter();
+        when(leaguePlayerService.createPlaceholder(
+                        any(CreateLeaguePlaceholderPlayerRequest.class), any(PlaygroundPrincipal.class)))
+                .thenThrow(new LeagueArchivedException(LEAGUE_ID));
+
+        assertLeagueArchived(
+                "createLeaguePlaceholderPlayer(input: { leagueId: \"100\", displayName: \"Ghost\" })",
+                "createLeaguePlaceholderPlayer");
+    }
+
+    @Test
+    void updateLeaguePlaceholderPlayer_leagueArchived_returnsLeagueArchivedError() {
+        authenticate();
+        stubUpdatePlaceholderConverter();
+        when(leaguePlayerService.updatePlaceholder(
+                        any(UpdateLeaguePlaceholderPlayerRequest.class), any(PlaygroundPrincipal.class)))
+                .thenThrow(new LeagueArchivedException(LEAGUE_ID));
+
+        assertLeagueArchived(
+                "updateLeaguePlaceholderPlayer(input: { playerId: \"300\", displayName: \"Renamed\" })",
+                "updateLeaguePlaceholderPlayer");
+    }
+
+    @Test
+    void deleteLeaguePlaceholderPlayer_leagueArchived_returnsLeagueArchivedError() {
+        authenticate();
+        doThrow(new LeagueArchivedException(LEAGUE_ID))
+                .when(leaguePlayerService)
+                .deletePlaceholder(eq(PLAYER_ID), any(PlaygroundPrincipal.class));
+
+        assertLeagueArchived("deleteLeaguePlaceholderPlayer(playerId: \"300\")", "deleteLeaguePlaceholderPlayer");
+    }
+
+    @Test
+    void addLeaguePlayerToTeam_leagueArchived_returnsLeagueArchivedError() {
+        authenticate();
+        when(leaguePlayerService.addPlayerToTeam(eq(TEAM_ID), eq(PLAYER_ID), any(PlaygroundPrincipal.class)))
+                .thenThrow(new LeagueArchivedException(LEAGUE_ID));
+
+        assertLeagueArchived(
+                "addLeaguePlayerToTeam(input: { teamId: \"50\", playerId: \"300\" })", "addLeaguePlayerToTeam");
+    }
+
+    @Test
+    void removeLeaguePlayerFromTeam_leagueArchived_returnsLeagueArchivedError() {
+        authenticate();
+        when(leaguePlayerService.removePlayerFromTeam(eq(TEAM_ID), eq(PLAYER_ID), any(PlaygroundPrincipal.class)))
+                .thenThrow(new LeagueArchivedException(LEAGUE_ID));
+
+        assertLeagueArchived(
+                "removeLeaguePlayerFromTeam(input: { teamId: \"50\", playerId: \"300\" })",
+                "removeLeaguePlayerFromTeam");
+    }
+
+    @Test
+    void swapLeagueTeamPlayer_leagueArchived_returnsLeagueArchivedError() {
+        authenticate();
+        when(leaguePlayerService.swapTeamPlayer(
+                        eq(TEAM_ID), eq(PLAYER_ID), eq(OTHER_PLAYER_ID), any(PlaygroundPrincipal.class)))
+                .thenThrow(new LeagueArchivedException(LEAGUE_ID));
+
+        assertLeagueArchived(
+                "swapLeagueTeamPlayer(input: { teamId: \"50\", fromPlayerId: \"300\", toPlayerId: \"301\" })",
+                "swapLeagueTeamPlayer");
+    }
+
+    @Test
+    void removeLeaguePlayer_leagueArchived_returnsLeagueArchivedError() {
+        authenticate();
+        when(leaguePlayerService.removePlayer(eq(PLAYER_ID), any(PlaygroundPrincipal.class)))
+                .thenThrow(new LeagueArchivedException(LEAGUE_ID));
+
+        assertLeagueArchived("removeLeaguePlayer(input: { playerId: \"300\" })", "removeLeaguePlayer");
+    }
+
+    private void authenticate() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+    }
+
+    private void assertLeagueArchived(String call, String field) {
+        graphQlTester
+                .document("mutation { " + call + " { __typename ... on LeagueArchivedError { message leagueId } } }")
+                .execute()
+                .path(field + ".__typename")
+                .entity(String.class)
+                .isEqualTo("LeagueArchivedError")
+                .path(field + ".leagueId")
+                .entity(String.class)
+                .isEqualTo("100")
+                .path(field + ".message")
+                .entity(String.class)
+                .isEqualTo("League 100 is archived");
     }
 }

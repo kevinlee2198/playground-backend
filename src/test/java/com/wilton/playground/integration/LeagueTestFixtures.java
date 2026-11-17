@@ -77,18 +77,29 @@ final class LeagueTestFixtures {
 
     /** Schedules a game three days out; each team's active roster is snapshotted onto its TeamInstance. */
     String scheduleGame(String leagueId, String seasonId, String homeTeamId, String awayTeamId, String visibility) {
+        return scheduleGame(
+                leagueId,
+                seasonId,
+                homeTeamId,
+                awayTeamId,
+                visibility,
+                Instant.now().plus(3, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS));
+    }
+
+    /** Like the five-argument overload, but the game starts at {@code startDate}, which may be in the past. */
+    String scheduleGame(
+            String leagueId,
+            String seasonId,
+            String homeTeamId,
+            String awayTeamId,
+            String visibility,
+            Instant startDate) {
         return admin.document("""
                         mutation { createScheduledGame(input: {
                           leagueId: "%s", seasonId: "%s", homeTeamId: "%s", awayTeamId: "%s",
                           startDate: "%s", visibility: %s
                         }) { ... on CreateScheduledGameResponse { game { id } } } }
-                        """.formatted(
-                                leagueId,
-                                seasonId,
-                                homeTeamId,
-                                awayTeamId,
-                                Instant.now().plus(3, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS),
-                                visibility))
+                        """.formatted(leagueId, seasonId, homeTeamId, awayTeamId, startDate, visibility))
                 .execute()
                 .path("createScheduledGame.game.id")
                 .entity(String.class)

@@ -33,7 +33,7 @@ import com.wilton.playground.league.exception.LastAdminException;
 import com.wilton.playground.league.shared.domain.DepartureReason;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
-import com.wilton.playground.league.shared.security.OwnerJoinGate;
+import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
@@ -75,7 +75,7 @@ class GroupMembershipServiceImplTest {
     private OccurrenceRsvpService occurrenceRsvpService;
 
     @Mock
-    private OwnerJoinGate ownerJoinGate;
+    private OwnerArchiveGate ownerArchiveGate;
 
     private GroupMembershipServiceImpl service;
 
@@ -87,7 +87,7 @@ class GroupMembershipServiceImplTest {
                 groupRepository,
                 permissionContext,
                 occurrenceRsvpService,
-                ownerJoinGate,
+                ownerArchiveGate,
                 eventPublisher);
         when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group()));
         when(membershipRepository.save(any(GroupMembership.class))).thenAnswer(inv -> {
@@ -175,16 +175,16 @@ class GroupMembershipServiceImplTest {
         @Test
         void archived_admin_throwsGroupArchived_afterAdd() {
             doThrow(new GroupArchivedException(GROUP_ID))
-                    .when(ownerJoinGate)
+                    .when(ownerArchiveGate)
                     .requireNotArchived(OwnerType.GROUP, GROUP_ID);
 
             assertThatThrownBy(() -> service.addMember(GROUP_ID, TARGET_USER_ID, GroupRole.MEMBER, principal()))
                     .isInstanceOf(GroupArchivedException.class)
                     .hasMessage("Group 99 is archived");
 
-            InOrder order = inOrder(permissionContext, ownerJoinGate);
+            InOrder order = inOrder(permissionContext, ownerArchiveGate);
             order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.ADD));
-            order.verify(ownerJoinGate).requireNotArchived(OwnerType.GROUP, GROUP_ID);
+            order.verify(ownerArchiveGate).requireNotArchived(OwnerType.GROUP, GROUP_ID);
             verify(membershipRepository, never()).save(any());
             verifyNoInteractions(eventPublisher);
         }
@@ -195,20 +195,20 @@ class GroupMembershipServiceImplTest {
                     .when(permissionContext)
                     .assertAllowed(any(), any(), eq(PlaygroundResourceAction.ADD));
             doThrow(new GroupArchivedException(GROUP_ID))
-                    .when(ownerJoinGate)
+                    .when(ownerArchiveGate)
                     .requireNotArchived(OwnerType.GROUP, GROUP_ID);
 
             assertThatThrownBy(() -> service.addMember(GROUP_ID, TARGET_USER_ID, GroupRole.MEMBER, principal()))
                     .isInstanceOf(AccessDeniedException.class);
 
-            verifyNoInteractions(ownerJoinGate);
+            verifyNoInteractions(ownerArchiveGate);
         }
 
         @Test
         void archived_existingMember_throwsGroupArchived() {
             stubActive(TARGET_USER_ID, GroupRole.MEMBER);
             doThrow(new GroupArchivedException(GROUP_ID))
-                    .when(ownerJoinGate)
+                    .when(ownerArchiveGate)
                     .requireNotArchived(OwnerType.GROUP, GROUP_ID);
 
             assertThatThrownBy(() -> service.addMember(GROUP_ID, TARGET_USER_ID, GroupRole.MEMBER, principal()))
@@ -226,8 +226,8 @@ class GroupMembershipServiceImplTest {
 
             service.createOrReactivate(GROUP_ID, TARGET_USER_ID, GroupRole.MEMBER, CALLER_ID);
 
-            InOrder order = inOrder(ownerJoinGate, membershipRepository);
-            order.verify(ownerJoinGate).requireNotArchived(OwnerType.GROUP, GROUP_ID);
+            InOrder order = inOrder(ownerArchiveGate, membershipRepository);
+            order.verify(ownerArchiveGate).requireNotArchived(OwnerType.GROUP, GROUP_ID);
             order.verify(membershipRepository).findByGroupIdAndUserIdAndDepartedAtIsNull(GROUP_ID, TARGET_USER_ID);
             order.verify(membershipRepository).save(any(GroupMembership.class));
         }

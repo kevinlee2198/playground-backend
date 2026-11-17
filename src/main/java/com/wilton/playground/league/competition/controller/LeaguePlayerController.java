@@ -22,6 +22,7 @@ import com.wilton.playground.league.competition.controller.dto.UpdateLeaguePlace
 import com.wilton.playground.league.competition.controller.dto.error.ArchivedLeagueTeamError;
 import com.wilton.playground.league.competition.controller.dto.error.CrossLeaguePlayerError;
 import com.wilton.playground.league.competition.controller.dto.error.InsufficientLeagueRoleError;
+import com.wilton.playground.league.competition.controller.dto.error.LeagueArchivedError;
 import com.wilton.playground.league.competition.controller.dto.error.LeagueNotFoundError;
 import com.wilton.playground.league.competition.controller.dto.error.LeaguePlayerNotFoundError;
 import com.wilton.playground.league.competition.controller.dto.error.LeagueTeamNotFoundError;
@@ -37,6 +38,7 @@ import com.wilton.playground.league.competition.service.dto.UpdateLeaguePlacehol
 import com.wilton.playground.league.exception.ArchivedLeagueTeamException;
 import com.wilton.playground.league.exception.CrossLeaguePlayerException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
+import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.LeaguePlayerNotFoundException;
 import com.wilton.playground.league.exception.LeagueTeamNotFoundException;
@@ -97,6 +99,8 @@ public class LeaguePlayerController {
             return new CreateLeaguePlaceholderPlayerResponseGraphQLDto(toPlayerDto(player));
         } catch (LeagueNotFoundException e) {
             return new LeagueNotFoundError(e.getMessage(), input.leagueId());
+        } catch (LeagueArchivedException e) {
+            return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
         } catch (InsufficientLeagueRoleException e) {
             return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
         }
@@ -113,6 +117,8 @@ public class LeaguePlayerController {
             return new UpdateLeaguePlaceholderPlayerResponseGraphQLDto(toPlayerDto(player));
         } catch (LeaguePlayerNotFoundException e) {
             return new LeaguePlayerNotFoundError(e.getMessage(), input.playerId());
+        } catch (LeagueArchivedException e) {
+            return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
         } catch (InsufficientLeagueRoleException e) {
             return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
         }
@@ -127,6 +133,8 @@ public class LeaguePlayerController {
             return new DeleteLeaguePlaceholderPlayerResponseGraphQLDto(playerId);
         } catch (LeaguePlayerNotFoundException e) {
             return new LeaguePlayerNotFoundError(e.getMessage(), playerId);
+        } catch (LeagueArchivedException e) {
+            return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
         } catch (InsufficientLeagueRoleException e) {
             return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
         } catch (PlaceholderHasReferencesException e) {
@@ -151,6 +159,8 @@ public class LeaguePlayerController {
             return new LeagueTeamNotFoundError(e.getMessage(), input.teamId());
         } catch (LeaguePlayerNotFoundException e) {
             return new LeaguePlayerNotFoundError(e.getMessage(), input.playerId());
+        } catch (LeagueArchivedException e) {
+            return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
         } catch (InsufficientLeagueRoleException e) {
             return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
         } catch (CrossLeaguePlayerException e) {
@@ -171,6 +181,8 @@ public class LeaguePlayerController {
             return new RemoveLeaguePlayerFromTeamResponseGraphQLDto(toRosterDto(entry));
         } catch (LeagueTeamNotFoundException e) {
             return new LeagueTeamNotFoundError(e.getMessage(), input.teamId());
+        } catch (LeagueArchivedException e) {
+            return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
         } catch (InsufficientLeagueRoleException e) {
             return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
         } catch (ArchivedLeagueTeamException e) {
@@ -192,6 +204,8 @@ public class LeaguePlayerController {
             return new LeagueTeamNotFoundError(e.getMessage(), input.teamId());
         } catch (LeaguePlayerNotFoundException e) {
             return new LeaguePlayerNotFoundError(e.getMessage(), input.toPlayerId());
+        } catch (LeagueArchivedException e) {
+            return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
         } catch (InsufficientLeagueRoleException e) {
             return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
         } catch (CrossLeaguePlayerException e) {
@@ -210,6 +224,8 @@ public class LeaguePlayerController {
             return new RemoveLeaguePlayerResponseGraphQLDto(toPlayerDto(player));
         } catch (LeaguePlayerNotFoundException e) {
             return new LeaguePlayerNotFoundError(e.getMessage(), input.playerId());
+        } catch (LeagueArchivedException e) {
+            return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
         } catch (InsufficientLeagueRoleException e) {
             return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
         }

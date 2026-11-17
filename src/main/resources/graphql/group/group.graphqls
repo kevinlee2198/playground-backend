@@ -349,21 +349,25 @@ union LeaveGroupResult =
 union CreateGroupPlaceholderPlayerResult =
     CreateGroupPlaceholderPlayerResponse
   | GroupNotFoundError
+  | GroupArchivedError
   | InsufficientGroupRoleError
 
 union UpdateGroupPlaceholderPlayerResult =
     UpdateGroupPlaceholderPlayerResponse
   | GroupPlayerNotFoundError
+  | GroupArchivedError
   | InsufficientGroupRoleError
 
 union DeleteGroupPlaceholderPlayerResult =
     DeleteGroupPlaceholderPlayerResponse
   | GroupPlayerNotFoundError
+  | GroupArchivedError
   | InsufficientGroupRoleError
 
 union RemoveGroupPlayerResult =
     RemoveGroupPlayerResponse
   | GroupPlayerNotFoundError
+  | GroupArchivedError
   | InsufficientGroupRoleError
 
 # ============================================================================
@@ -413,6 +417,7 @@ extend type Mutation {
   addGroupMember, sendInvitations, resendInvitation and createInviteLink
   return GroupArchivedError; acceptInvitation and redeemInviteLink return
   InvitationOwnerArchivedError.
+  Group placeholder-player writes then return GroupArchivedError.
   """
   archiveGroup(groupId: ID!): ArchiveGroupResult!
   """
@@ -428,17 +433,29 @@ extend type Mutation {
   removeGroupMember(input: GroupMemberTargetInput!): RemoveGroupMemberResult!
   """Self-initiated leave. `LastAdminError` when the caller is the sole remaining admin."""
   leaveGroup(groupId: ID!): LeaveGroupResult!
+  """
+  Creates a placeholder `GroupPlayer` in a Group. Group admins only.
+  Returns GroupArchivedError once the Group is archived.
+  """
   createGroupPlaceholderPlayer(
     input: CreateGroupPlaceholderPlayerInput!
   ): CreateGroupPlaceholderPlayerResult!
+  """
+  Renames a placeholder `GroupPlayer`. Group admins only.
+  Returns GroupArchivedError once the Group is archived.
+  """
   updateGroupPlaceholderPlayer(
     input: UpdateGroupPlaceholderPlayerInput!
   ): UpdateGroupPlaceholderPlayerResult!
   """
   Hard-delete a placeholder `GroupPlayer`. Real-user players use
   `removeGroupPlayer` (which flips status to REMOVED).
+  Returns GroupArchivedError once the Group is archived.
   """
   deleteGroupPlaceholderPlayer(playerId: ID!): DeleteGroupPlaceholderPlayerResult!
-  """Flip a `GroupPlayer` status to REMOVED. Idempotent."""
+  """
+  Flip a `GroupPlayer` status to REMOVED. Idempotent.
+  Returns GroupArchivedError once the Group is archived.
+  """
   removeGroupPlayer(input: RemoveGroupPlayerInput!): RemoveGroupPlayerResult!
 }

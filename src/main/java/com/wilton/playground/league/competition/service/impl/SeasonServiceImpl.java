@@ -9,6 +9,7 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.league.competition.domain.League;
+import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.domain.SeasonStatus;
 import com.wilton.playground.league.competition.event.SeasonCreatedEvent;
@@ -24,7 +25,9 @@ import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.SeasonEndDatePassedException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
 import com.wilton.playground.league.exception.StaleWriteException;
+import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.security.ResourceKinds;
 import java.time.Clock;
 import java.time.DateTimeException;
@@ -62,6 +65,7 @@ public class SeasonServiceImpl implements SeasonService {
     private final GameRepository gameRepository;
     private final LeaguePermissionContext permissionContext;
     private final ApplicationEventPublisher eventPublisher;
+    private final OwnerArchiveGate ownerArchiveGate;
     private final Clock clock;
 
     @Autowired
@@ -70,8 +74,16 @@ public class SeasonServiceImpl implements SeasonService {
             LeagueRepository leagueRepository,
             GameRepository gameRepository,
             LeaguePermissionContext permissionContext,
-            ApplicationEventPublisher eventPublisher) {
-        this(seasonRepository, leagueRepository, gameRepository, permissionContext, eventPublisher, Clock.systemUTC());
+            ApplicationEventPublisher eventPublisher,
+            OwnerArchiveGate ownerArchiveGate) {
+        this(
+                seasonRepository,
+                leagueRepository,
+                gameRepository,
+                permissionContext,
+                eventPublisher,
+                ownerArchiveGate,
+                Clock.systemUTC());
     }
 
     SeasonServiceImpl(
@@ -80,12 +92,14 @@ public class SeasonServiceImpl implements SeasonService {
             GameRepository gameRepository,
             LeaguePermissionContext permissionContext,
             ApplicationEventPublisher eventPublisher,
+            OwnerArchiveGate ownerArchiveGate,
             Clock clock) {
         this.seasonRepository = seasonRepository;
         this.leagueRepository = leagueRepository;
         this.gameRepository = gameRepository;
         this.permissionContext = permissionContext;
         this.eventPublisher = eventPublisher;
+        this.ownerArchiveGate = ownerArchiveGate;
         this.clock = clock;
     }
 
@@ -95,6 +109,7 @@ public class SeasonServiceImpl implements SeasonService {
         League league = requireLeague(request.leagueId());
         validateDates(request.startDate(), request.endDate());
         assertLeagueAllowed(principal, null, league, PlaygroundResourceAction.CREATE);
+        ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
 
         Season season = new Season();
         season.setLeagueId(league.getId());
@@ -114,6 +129,7 @@ public class SeasonServiceImpl implements SeasonService {
         Season season = requireById(request.seasonId());
         League league = requireLeague(season.getLeagueId());
         assertLeagueAllowed(principal, season.getId(), league, PlaygroundResourceAction.UPDATE);
+        ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
 
         if (request.expectedVersion() != null && !request.expectedVersion().equals(season.getVersion())) {
             throw new StaleWriteException("Season", season.getId());
@@ -145,6 +161,7 @@ public class SeasonServiceImpl implements SeasonService {
         Season season = requireById(seasonId);
         League league = requireLeague(season.getLeagueId());
         assertLeagueAllowed(principal, season.getId(), league, PlaygroundResourceAction.SET_STATUS);
+        ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
 
         SeasonStatus previous = season.getStatus();
         if (previous == newStatus) {
@@ -175,6 +192,10 @@ public class SeasonServiceImpl implements SeasonService {
         Map<Long, ZoneId> zoneByLeagueId = new HashMap<>();
         for (League league : leagueRepository.findAllById(
                 candidates.stream().map(Season::getLeagueId).collect(Collectors.toSet()))) {
+            // Archived leagues cost no transaction. This read is unlocked; autoCompleteSeason decides under the lock.
+            if (league.getStatus() == LeagueStatus.ARCHIVED) {
+                continue;
+            }
             try {
                 zoneByLeagueId.put(league.getId(), ZoneId.of(league.getTimezone()));
             } catch (DateTimeException e) {
@@ -202,6 +223,9 @@ public class SeasonServiceImpl implements SeasonService {
             return false;
         }
         League league = requireLeague(season.getLeagueId());
+        if (ownerArchiveGate.lockArchived(OwnerType.LEAGUE, league.getId())) {
+            return false;
+        }
         if (!endDatePassed(season, ZoneId.of(league.getTimezone()), now)) {
             return false;
         }
@@ -224,6 +248,7 @@ public class SeasonServiceImpl implements SeasonService {
         Season season = requireById(seasonId);
         League league = requireLeague(season.getLeagueId());
         assertLeagueAllowed(principal, season.getId(), league, PlaygroundResourceAction.DELETE);
+        ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
         seasonRepository.delete(season);
     }
 

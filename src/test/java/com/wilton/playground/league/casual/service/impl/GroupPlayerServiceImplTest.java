@@ -3,14 +3,18 @@ package com.wilton.playground.league.casual.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.domain.GroupPlayer;
 import com.wilton.playground.league.casual.domain.GroupStatus;
@@ -19,10 +23,13 @@ import com.wilton.playground.league.casual.repository.GroupPlayerRepository;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.casual.service.dto.CreateGroupPlaceholderPlayerRequest;
 import com.wilton.playground.league.casual.service.dto.UpdateGroupPlaceholderPlayerRequest;
+import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.GroupPlayerNotFoundException;
 import com.wilton.playground.league.exception.InsufficientGroupRoleException;
+import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.domain.PlayerStatus;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -31,6 +38,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.data.domain.ScrollPosition;
@@ -54,12 +62,15 @@ class GroupPlayerServiceImplTest {
     @Mock
     private LeaguePermissionContext permissionContext;
 
+    @Mock
+    private OwnerArchiveGate ownerArchiveGate;
+
     private GroupPlayerServiceImpl service;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        service = new GroupPlayerServiceImpl(playerRepository, groupRepository, permissionContext);
+        service = new GroupPlayerServiceImpl(playerRepository, groupRepository, permissionContext, ownerArchiveGate);
         when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group()));
         when(playerRepository.save(any(GroupPlayer.class))).thenAnswer(inv -> {
             GroupPlayer p = inv.getArgument(0);
@@ -222,6 +233,167 @@ class GroupPlayerServiceImplTest {
 
             assertThat(result.getStatus()).isEqualTo(PlayerStatus.REMOVED);
             verify(playerRepository, never()).save(any());
+        }
+    }
+
+    /**
+     * Player writes on an archived group: the role answer comes first, then the archived answer, before any state
+     * check, no-op or write (D4). The decision is the share-locked row's, so the group entity here stays ACTIVE.
+     */
+    @Nested
+    class ArchivedGroup {
+
+        @Test
+        void createPlaceholderPlayer_archived_admin_throwsGroupArchived_nothingSaved() {
+            stubArchivedGroup();
+
+            assertThatThrownBy(() -> service.createPlaceholderPlayer(createRequest(), principal()))
+                    .isInstanceOfSatisfying(
+                            GroupArchivedException.class,
+                            e -> assertThat(e.getGroupId()).isEqualTo(GROUP_ID));
+
+            verifyRoleThenGate(PlaygroundResourceAction.CREATE);
+            verify(playerRepository, never()).save(any());
+        }
+
+        @Test
+        void createPlaceholderPlayer_archived_nonAdmin_throwsInsufficientGroupRole_gateNeverCalled() {
+            stubArchivedGroup();
+            denyRole();
+
+            assertThatThrownBy(() -> service.createPlaceholderPlayer(createRequest(), principal()))
+                    .isInstanceOf(InsufficientGroupRoleException.class);
+
+            verifyNoInteractions(ownerArchiveGate);
+            verify(playerRepository, never()).save(any());
+        }
+
+        /** Archived precedes the real-user check, which would otherwise answer IllegalArgument. */
+        @Test
+        void updatePlaceholderPlayer_archived_realUserPlayer_throwsGroupArchived_notIllegalArgument() {
+            stubPlayer(realUserPlayer());
+            stubArchivedGroup();
+
+            assertThatThrownBy(() -> service.updatePlaceholderPlayer(renameRequest(), principal()))
+                    .isInstanceOfSatisfying(
+                            GroupArchivedException.class,
+                            e -> assertThat(e.getGroupId()).isEqualTo(GROUP_ID));
+
+            verifyRoleThenGate(PlaygroundResourceAction.UPDATE);
+            verify(playerRepository, never()).save(any());
+        }
+
+        @Test
+        void updatePlaceholderPlayer_archived_nonAdmin_throwsInsufficientGroupRole_gateNeverCalled() {
+            GroupPlayer existing = placeholder();
+            stubPlayer(existing);
+            stubArchivedGroup();
+            denyRole();
+
+            assertThatThrownBy(() -> service.updatePlaceholderPlayer(renameRequest(), principal()))
+                    .isInstanceOf(InsufficientGroupRoleException.class);
+
+            verifyNoInteractions(ownerArchiveGate);
+            assertThat(existing.getDisplayName()).isEqualTo("Ringer");
+            verify(playerRepository, never()).save(any());
+        }
+
+        @Test
+        void deletePlaceholderPlayer_archived_admin_throwsGroupArchived_nothingDeleted() {
+            stubPlayer(placeholder());
+            stubArchivedGroup();
+
+            assertThatThrownBy(() -> service.deletePlaceholderPlayer(PLAYER_ID, principal()))
+                    .isInstanceOfSatisfying(
+                            GroupArchivedException.class,
+                            e -> assertThat(e.getGroupId()).isEqualTo(GROUP_ID));
+
+            verifyRoleThenGate(PlaygroundResourceAction.DELETE);
+            verify(playerRepository, never()).delete(any(GroupPlayer.class));
+        }
+
+        /** Archived precedes the real-user check, the first state check of a delete. */
+        @Test
+        void deletePlaceholderPlayer_archived_realUserPlayer_throwsGroupArchived_notIllegalArgument() {
+            stubPlayer(realUserPlayer());
+            stubArchivedGroup();
+
+            assertThatThrownBy(() -> service.deletePlaceholderPlayer(PLAYER_ID, principal()))
+                    .isInstanceOfSatisfying(
+                            GroupArchivedException.class,
+                            e -> assertThat(e.getGroupId()).isEqualTo(GROUP_ID));
+
+            verifyRoleThenGate(PlaygroundResourceAction.DELETE);
+            verify(playerRepository, never()).delete(any(GroupPlayer.class));
+        }
+
+        @Test
+        void deletePlaceholderPlayer_archived_nonAdmin_throwsInsufficientGroupRole_gateNeverCalled() {
+            stubPlayer(placeholder());
+            stubArchivedGroup();
+            denyRole();
+
+            assertThatThrownBy(() -> service.deletePlaceholderPlayer(PLAYER_ID, principal()))
+                    .isInstanceOf(InsufficientGroupRoleException.class);
+
+            verifyNoInteractions(ownerArchiveGate);
+            verify(playerRepository, never()).delete(any(GroupPlayer.class));
+        }
+
+        /** Archived precedes the already-removed no-op, which would otherwise return the player unchanged. */
+        @Test
+        void removeGroupPlayer_archived_alreadyRemoved_throwsGroupArchived_notNoOp() {
+            GroupPlayer already = realUserPlayer();
+            already.setStatus(PlayerStatus.REMOVED);
+            stubPlayer(already);
+            stubArchivedGroup();
+
+            assertThatThrownBy(() -> service.removeGroupPlayer(PLAYER_ID, principal()))
+                    .isInstanceOfSatisfying(
+                            GroupArchivedException.class,
+                            e -> assertThat(e.getGroupId()).isEqualTo(GROUP_ID));
+
+            verifyRoleThenGate(PlaygroundResourceAction.REMOVE);
+            verify(playerRepository, never()).save(any());
+        }
+
+        @Test
+        void removeGroupPlayer_archived_nonAdmin_throwsInsufficientGroupRole_gateNeverCalled() {
+            GroupPlayer active = realUserPlayer();
+            stubPlayer(active);
+            stubArchivedGroup();
+            denyRole();
+
+            assertThatThrownBy(() -> service.removeGroupPlayer(PLAYER_ID, principal()))
+                    .isInstanceOf(InsufficientGroupRoleException.class);
+
+            verifyNoInteractions(ownerArchiveGate);
+            assertThat(active.getStatus()).isEqualTo(PlayerStatus.ACTIVE);
+            verify(playerRepository, never()).save(any());
+        }
+
+        private void stubArchivedGroup() {
+            doThrow(new GroupArchivedException(GROUP_ID))
+                    .when(ownerArchiveGate)
+                    .requireNotArchived(OwnerType.GROUP, GROUP_ID);
+        }
+
+        private void denyRole() {
+            doThrow(new AccessDeniedException("nope")).when(permissionContext).assertAllowed(any(), any(), any());
+        }
+
+        private void verifyRoleThenGate(PlaygroundResourceAction action) {
+            InOrder order = inOrder(permissionContext, ownerArchiveGate);
+            order.verify(permissionContext).assertAllowed(any(), any(), eq(action));
+            order.verify(ownerArchiveGate).requireNotArchived(OwnerType.GROUP, GROUP_ID);
+        }
+
+        private static CreateGroupPlaceholderPlayerRequest createRequest() {
+            return new CreateGroupPlaceholderPlayerRequest(GROUP_ID, "Ringer");
+        }
+
+        private static UpdateGroupPlaceholderPlayerRequest renameRequest() {
+            return new UpdateGroupPlaceholderPlayerRequest(PLAYER_ID, "New Name");
         }
     }
 

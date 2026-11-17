@@ -20,6 +20,7 @@ import com.wilton.playground.league.competition.controller.dto.UpdateSeasonInput
 import com.wilton.playground.league.competition.controller.dto.UpdateSeasonResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.error.InsufficientLeagueRoleError;
 import com.wilton.playground.league.competition.controller.dto.error.InvalidDateRangeError;
+import com.wilton.playground.league.competition.controller.dto.error.LeagueArchivedError;
 import com.wilton.playground.league.competition.controller.dto.error.LeagueNotFoundError;
 import com.wilton.playground.league.competition.controller.dto.error.SeasonEndDatePassedError;
 import com.wilton.playground.league.competition.controller.dto.error.SeasonNotFoundError;
@@ -35,6 +36,7 @@ import com.wilton.playground.league.competition.service.dto.CreateSeasonRequest;
 import com.wilton.playground.league.competition.service.dto.UpdateSeasonRequest;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.InvalidDateRangeException;
+import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.SeasonEndDatePassedException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
@@ -98,6 +100,8 @@ public class SeasonController {
             return new CreateSeasonResponseGraphQLDto(toSeasonDto(season));
         } catch (LeagueNotFoundException e) {
             return new LeagueNotFoundError(e.getMessage(), input.leagueId());
+        } catch (LeagueArchivedException e) {
+            return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
         } catch (InvalidDateRangeException e) {
             return new InvalidDateRangeError(e.getMessage());
         } catch (InsufficientLeagueRoleException e) {
@@ -115,6 +119,8 @@ public class SeasonController {
             return new UpdateSeasonResponseGraphQLDto(toSeasonDto(season));
         } catch (SeasonNotFoundException e) {
             return new SeasonNotFoundError(e.getMessage(), input.seasonId());
+        } catch (LeagueArchivedException e) {
+            return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
         } catch (InvalidDateRangeException e) {
             return new InvalidDateRangeError(e.getMessage());
         } catch (InsufficientLeagueRoleException e) {
@@ -133,6 +139,8 @@ public class SeasonController {
             return new SetSeasonStatusResponseGraphQLDto(toSeasonDto(season));
         } catch (SeasonNotFoundException e) {
             return new SeasonNotFoundError(e.getMessage(), input.seasonId());
+        } catch (LeagueArchivedException e) {
+            return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
         } catch (InsufficientLeagueRoleException e) {
             return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
         } catch (SeasonEndDatePassedException e) {
@@ -148,6 +156,8 @@ public class SeasonController {
             return new DeleteSeasonResponseGraphQLDto(seasonId);
         } catch (SeasonNotFoundException e) {
             return new SeasonNotFoundError(e.getMessage(), seasonId);
+        } catch (LeagueArchivedException e) {
+            return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
         } catch (InsufficientLeagueRoleException e) {
             return new InsufficientLeagueRoleError(e.getMessage(), e.getLeagueId());
         }

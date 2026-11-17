@@ -9,7 +9,7 @@ import com.wilton.playground.league.shared.domain.InvitationStatus;
 import com.wilton.playground.league.shared.domain.MembershipRole;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.InvitationOwnerReadGate;
-import com.wilton.playground.league.shared.security.OwnerJoinGate;
+import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -30,7 +30,7 @@ class InvitationFieldControllerTest {
     private InvitationOwnerReadGate ownerReadGate;
 
     @Mock
-    private OwnerJoinGate ownerJoinGate;
+    private OwnerArchiveGate ownerArchiveGate;
 
     @Mock
     private PlaygroundUserService playgroundUserService;
@@ -43,8 +43,8 @@ class InvitationFieldControllerTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        controller =
-                new InvitationFieldController(ownerReadGate, ownerJoinGate, playgroundUserService, conversionService);
+        controller = new InvitationFieldController(
+                ownerReadGate, ownerArchiveGate, playgroundUserService, conversionService);
     }
 
     /** A League and a Group can share an id: only the invitation whose own owner type is archived reads true. */
@@ -52,8 +52,8 @@ class InvitationFieldControllerTest {
     void ownerArchived_leagueAndGroupShareId_onlyTheArchivedOwnersInvitationIsTrue() {
         InvitationGraphQLDto leagueInvitation = invitation(1L, OwnerType.LEAGUE);
         InvitationGraphQLDto groupInvitation = invitation(2L, OwnerType.GROUP);
-        when(ownerJoinGate.archivedIds(OwnerType.LEAGUE, Set.of(SHARED_ID))).thenReturn(Set.of());
-        when(ownerJoinGate.archivedIds(OwnerType.GROUP, Set.of(SHARED_ID))).thenReturn(Set.of(SHARED_ID));
+        when(ownerArchiveGate.archivedIds(OwnerType.LEAGUE, Set.of(SHARED_ID))).thenReturn(Set.of());
+        when(ownerArchiveGate.archivedIds(OwnerType.GROUP, Set.of(SHARED_ID))).thenReturn(Set.of(SHARED_ID));
 
         Map<InvitationGraphQLDto, Boolean> result =
                 controller.ownerArchived(List.of(leagueInvitation, groupInvitation));
@@ -65,8 +65,8 @@ class InvitationFieldControllerTest {
     void ownerArchived_sharedIdArchivedAsLeagueOnly_groupInvitationStaysFalse() {
         InvitationGraphQLDto leagueInvitation = invitation(1L, OwnerType.LEAGUE);
         InvitationGraphQLDto groupInvitation = invitation(2L, OwnerType.GROUP);
-        when(ownerJoinGate.archivedIds(OwnerType.LEAGUE, Set.of(SHARED_ID))).thenReturn(Set.of(SHARED_ID));
-        when(ownerJoinGate.archivedIds(OwnerType.GROUP, Set.of(SHARED_ID))).thenReturn(Set.of());
+        when(ownerArchiveGate.archivedIds(OwnerType.LEAGUE, Set.of(SHARED_ID))).thenReturn(Set.of(SHARED_ID));
+        when(ownerArchiveGate.archivedIds(OwnerType.GROUP, Set.of(SHARED_ID))).thenReturn(Set.of());
 
         Map<InvitationGraphQLDto, Boolean> result =
                 controller.ownerArchived(List.of(leagueInvitation, groupInvitation));
@@ -94,8 +94,8 @@ class InvitationFieldControllerTest {
         Map<InvitationGraphQLDto, Boolean> result = controller.ownerArchived(List.of(expired));
 
         assertThat(result).containsEntry(expired, false);
-        verify(ownerJoinGate).archivedIds(OwnerType.LEAGUE, Set.of());
-        verify(ownerJoinGate).archivedIds(OwnerType.GROUP, Set.of());
+        verify(ownerArchiveGate).archivedIds(OwnerType.LEAGUE, Set.of());
+        verify(ownerArchiveGate).archivedIds(OwnerType.GROUP, Set.of());
     }
 
     private static InvitationGraphQLDto invitation(Long id, OwnerType ownerType) {

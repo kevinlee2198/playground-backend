@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -38,9 +39,13 @@ import com.wilton.playground.league.competition.service.dto.UpdateLeagueTeamRequ
 import com.wilton.playground.league.exception.CaptainNotRosteredException;
 import com.wilton.playground.league.exception.CrossLeaguePlayerException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
+import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
 import com.wilton.playground.league.exception.StaleWriteException;
+import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.security.OwnerArchiveGate;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -50,6 +55,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.context.ApplicationEventPublisher;
@@ -93,6 +99,9 @@ class LeagueTeamServiceImplTest {
     @Mock
     private ApplicationEventPublisher eventPublisher;
 
+    @Mock
+    private OwnerArchiveGate ownerArchiveGate;
+
     private LeagueTeamServiceImpl service;
 
     @BeforeEach
@@ -106,7 +115,8 @@ class LeagueTeamServiceImplTest {
                 teamInstanceRepository,
                 permissionContext,
                 leagueMembershipService,
-                eventPublisher);
+                eventPublisher,
+                ownerArchiveGate);
         when(teamRepository.save(any(LeagueTeam.class))).thenAnswer(inv -> {
             LeagueTeam team = inv.getArgument(0);
             if (team.getId() == null) {
@@ -524,6 +534,208 @@ class LeagueTeamServiceImplTest {
             List<CopyTeamsResult.Preview> previews = ((CopyTeamsResult.Planned) result).previews();
             assertThat(previews).hasSize(1);
             assertThat(previews.getFirst().sourceTeamId()).isEqualTo(TEAM_ID);
+        }
+    }
+
+    /**
+     * Team writes on an archived league: the role answer comes first, then the archived answer, before any state
+     * check, no-op or write (D4). The decision is the share-locked row's, so the league entity here stays ACTIVE.
+     */
+    @Nested
+    class ArchivedLeague {
+
+        @Test
+        void createTeam_archived_admin_throwsLeagueArchived_nothingSaved() {
+            stubSeasonAndLeague();
+            stubArchivedLeague();
+
+            assertThatThrownBy(() -> service.createTeam(createRequest(), principal()))
+                    .isInstanceOfSatisfying(
+                            LeagueArchivedException.class,
+                            e -> assertThat(e.getLeagueId()).isEqualTo(LEAGUE_ID));
+
+            verifyRoleThenGate(PlaygroundResourceAction.CREATE);
+            verify(teamRepository, never()).save(any());
+            verifyNoInteractions(eventPublisher);
+        }
+
+        @Test
+        void createTeam_archived_nonAdmin_throwsInsufficientRole_gateNeverCalled() {
+            stubSeasonAndLeague();
+            stubArchivedLeague();
+            denyRole();
+
+            assertThatThrownBy(() -> service.createTeam(createRequest(), principal()))
+                    .isInstanceOf(InsufficientLeagueRoleException.class);
+
+            verify(ownerArchiveGate, never()).requireNotArchived(any(), any());
+            verify(teamRepository, never()).save(any());
+        }
+
+        /** Archived precedes the version check, which would otherwise answer StaleWrite. */
+        @Test
+        void updateTeam_archived_staleVersion_throwsLeagueArchived_notStale() {
+            LeagueTeam existing = stubTeam();
+            existing.setVersion(3L);
+            stubArchivedLeague();
+
+            assertThatThrownBy(() -> service.updateTeam(renameRequest(2L), principal()))
+                    .isInstanceOfSatisfying(
+                            LeagueArchivedException.class,
+                            e -> assertThat(e.getLeagueId()).isEqualTo(LEAGUE_ID));
+
+            verifyRoleThenGate(PlaygroundResourceAction.UPDATE);
+            assertThat(existing.getName()).isEqualTo("Team " + TEAM_ID);
+            verify(teamRepository, never()).save(any());
+        }
+
+        @Test
+        void updateTeam_archived_nonAdmin_throwsInsufficientRole_gateNeverCalled() {
+            stubTeam();
+            stubArchivedLeague();
+            denyRole();
+
+            assertThatThrownBy(() -> service.updateTeam(renameRequest(null), principal()))
+                    .isInstanceOf(InsufficientLeagueRoleException.class);
+
+            verify(ownerArchiveGate, never()).requireNotArchived(any(), any());
+            verify(teamRepository, never()).save(any());
+        }
+
+        /** Archived precedes the roster check and the same-captain no-op, which would return the team unchanged. */
+        @Test
+        void setCaptain_archived_sameCaptain_throwsLeagueArchived_notNoOp() {
+            stubTeam().setCaptainUserId(CAPTAIN_USER_ID);
+            when(rosterRepository.existsActiveRosterByTeamIdAndUserId(TEAM_ID, CAPTAIN_USER_ID))
+                    .thenReturn(true);
+            stubArchivedLeague();
+
+            assertThatThrownBy(() -> service.setCaptain(TEAM_ID, CAPTAIN_USER_ID, principal()))
+                    .isInstanceOfSatisfying(
+                            LeagueArchivedException.class,
+                            e -> assertThat(e.getLeagueId()).isEqualTo(LEAGUE_ID));
+
+            verifyRoleThenGate(PlaygroundResourceAction.UPDATE);
+            verifyNoInteractions(rosterRepository);
+            verify(teamRepository, never()).save(any());
+            verifyNoInteractions(eventPublisher);
+        }
+
+        @Test
+        void setCaptain_archived_nonAdmin_throwsInsufficientRole_gateNeverCalled() {
+            stubTeam();
+            stubArchivedLeague();
+            denyRole();
+
+            assertThatThrownBy(() -> service.setCaptain(TEAM_ID, null, principal()))
+                    .isInstanceOf(InsufficientLeagueRoleException.class);
+
+            verify(ownerArchiveGate, never()).requireNotArchived(any(), any());
+            verify(teamRepository, never()).save(any());
+        }
+
+        /** Archived precedes the reference count and the already-archived team's idempotent repeat. */
+        @Test
+        void deleteTeam_archived_alreadyArchivedTeam_throwsLeagueArchived() {
+            stubTeam().setArchivedAt(Instant.parse("2026-01-01T00:00:00Z"));
+            when(teamInstanceRepository.countBySourceTeamId(TEAM_ID)).thenReturn(3L);
+            stubArchivedLeague();
+
+            assertThatThrownBy(() -> service.deleteTeam(TEAM_ID, principal()))
+                    .isInstanceOfSatisfying(
+                            LeagueArchivedException.class,
+                            e -> assertThat(e.getLeagueId()).isEqualTo(LEAGUE_ID));
+
+            verifyRoleThenGate(PlaygroundResourceAction.DELETE);
+            verify(teamInstanceRepository, never()).countBySourceTeamId(any());
+            verify(teamRepository, never()).delete(any(LeagueTeam.class));
+            verify(teamRepository, never()).save(any());
+        }
+
+        @Test
+        void deleteTeam_archived_nonAdmin_throwsInsufficientRole_gateNeverCalled() {
+            stubTeam();
+            stubArchivedLeague();
+            denyRole();
+
+            assertThatThrownBy(() -> service.deleteTeam(TEAM_ID, principal()))
+                    .isInstanceOf(InsufficientLeagueRoleException.class);
+
+            verify(ownerArchiveGate, never()).requireNotArchived(any(), any());
+            verify(teamRepository, never()).delete(any(LeagueTeam.class));
+        }
+
+        /** A dry run previews a copy that can no longer be applied, so it is refused too (D1). */
+        @Test
+        void copyTeams_archived_dryRun_throwsLeagueArchived() {
+            stubSeasonAndLeague();
+            when(seasonRepository.findById(SOURCE_SEASON_ID))
+                    .thenReturn(Optional.of(season(SOURCE_SEASON_ID, LEAGUE_ID)));
+            stubArchivedLeague();
+
+            assertThatThrownBy(() -> service.copyTeamsFromPreviousSeason(copyRequest(true), principal()))
+                    .isInstanceOfSatisfying(
+                            LeagueArchivedException.class,
+                            e -> assertThat(e.getLeagueId()).isEqualTo(LEAGUE_ID));
+
+            verifyRoleThenGate(PlaygroundResourceAction.CREATE);
+            verify(seasonRepository, never()).findById(SOURCE_SEASON_ID);
+            verifyNoInteractions(teamRepository, rosterRepository, eventPublisher);
+        }
+
+        @Test
+        void copyTeams_archived_nonAdmin_throwsInsufficientRole_gateNeverCalled() {
+            stubSeasonAndLeague();
+            stubArchivedLeague();
+            denyRole();
+
+            assertThatThrownBy(() -> service.copyTeamsFromPreviousSeason(copyRequest(false), principal()))
+                    .isInstanceOf(InsufficientLeagueRoleException.class);
+
+            verify(ownerArchiveGate, never()).requireNotArchived(any(), any());
+            verify(teamRepository, never()).save(any());
+        }
+
+        /** Season {@code SEASON_ID} in league {@code LEAGUE_ID}. */
+        private void stubSeasonAndLeague() {
+            when(seasonRepository.findById(SEASON_ID)).thenReturn(Optional.of(season(SEASON_ID, LEAGUE_ID)));
+            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID)));
+        }
+
+        /** Team {@code TEAM_ID} of season {@code SEASON_ID} in league {@code LEAGUE_ID}. */
+        private LeagueTeam stubTeam() {
+            LeagueTeam existing = team(TEAM_ID, SEASON_ID);
+            when(teamRepository.findById(TEAM_ID)).thenReturn(Optional.of(existing));
+            stubSeasonAndLeague();
+            return existing;
+        }
+
+        private void stubArchivedLeague() {
+            doThrow(new LeagueArchivedException(LEAGUE_ID))
+                    .when(ownerArchiveGate)
+                    .requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
+        }
+
+        private void denyRole() {
+            doThrow(new AccessDeniedException("nope")).when(permissionContext).assertAllowed(any(), any(), any());
+        }
+
+        private void verifyRoleThenGate(PlaygroundResourceAction action) {
+            InOrder order = inOrder(permissionContext, ownerArchiveGate);
+            order.verify(permissionContext).assertAllowed(any(), any(), eq(action));
+            order.verify(ownerArchiveGate).requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
+        }
+
+        private static CreateLeagueTeamRequest createRequest() {
+            return new CreateLeagueTeamRequest(SEASON_ID, "Reds", "red");
+        }
+
+        private static UpdateLeagueTeamRequest renameRequest(Long expectedVersion) {
+            return new UpdateLeagueTeamRequest(TEAM_ID, "Renamed", null, expectedVersion);
+        }
+
+        private static CopyTeamsRequest copyRequest(boolean dryRun) {
+            return new CopyTeamsRequest(SOURCE_SEASON_ID, SEASON_ID, null, true, dryRun);
         }
     }
 }

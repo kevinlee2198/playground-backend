@@ -35,14 +35,14 @@ public interface SeasonService {
     /**
      * Principal-free, for the auto-transition job: ids of {@code ACTIVE} seasons whose
      * {@code endDate} is before {@code now}'s date in their league's timezone. A league with an
-     * unparseable timezone is logged and skipped.
+     * unparseable timezone is logged and skipped, and seasons of an archived league are skipped.
      */
     List<Long> findSeasonIdsDueForCompletion(Instant now);
 
     /**
      * Principal-free, for the auto-transition job: completes the season when it is still
      * {@code ACTIVE} and due at {@code now}, publishing {@code SeasonStatusChangedEvent} with no
-     * actor. Returns false (no-op) otherwise.
+     * actor. Returns false (no-op) otherwise, including for a season of an archived league.
      */
     boolean autoCompleteSeason(Long seasonId, Instant now);
 

@@ -7,7 +7,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import com.wilton.playground.league.shared.domain.OwnerType;
-import com.wilton.playground.league.shared.security.OwnerJoinGate;
+import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -49,7 +49,7 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
 
     /** Spied to count the batched lookups behind {@code Invitation.ownerArchived}. */
     @MockitoSpyBean
-    private OwnerJoinGate ownerJoinGate;
+    private OwnerArchiveGate ownerArchiveGate;
 
     private HttpGraphQlTester admin;
     private HttpGraphQlTester member;
@@ -714,7 +714,7 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
                 .get();
         archive("archiveLeague(leagueId: \"%s\")".formatted(leagueOne));
         archive("archiveGroup(groupId: \"%s\")".formatted(groupId));
-        clearInvocations(ownerJoinGate);
+        clearInvocations(ownerArchiveGate);
 
         Map<Long, Map<String, Object>> invitations =
                 receivedInvitations(target, leagueOneInvitation, leagueTwoInvitation, groupInvitation);
@@ -722,10 +722,10 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
         assertThat(invitations.get(leagueOneInvitation)).containsEntry("ownerArchived", true);
         assertThat(invitations.get(leagueTwoInvitation)).containsEntry("ownerArchived", false);
         assertThat(invitations.get(groupInvitation)).containsEntry("ownerArchived", true);
-        verify(ownerJoinGate)
+        verify(ownerArchiveGate)
                 .archivedIds(OwnerType.LEAGUE, Set.of(Long.parseLong(leagueOne), Long.parseLong(leagueTwo)));
-        verify(ownerJoinGate).archivedIds(OwnerType.GROUP, Set.of(Long.parseLong(groupId)));
-        verify(ownerJoinGate, times(2)).archivedIds(any(), any());
+        verify(ownerArchiveGate).archivedIds(OwnerType.GROUP, Set.of(Long.parseLong(groupId)));
+        verify(ownerArchiveGate, times(2)).archivedIds(any(), any());
     }
 
     // ============================================================================

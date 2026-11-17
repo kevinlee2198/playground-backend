@@ -536,6 +536,35 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("InvalidGameStatusTransitionError");
     }
 
+    @Test
+    void rescheduleGame_leagueArchived_returnsLeagueArchivedError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        when(scheduleService.rescheduleGame(eq(GAME_ID), any(Instant.class), any(PlaygroundPrincipal.class)))
+                .thenThrow(new LeagueArchivedException(7L));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          rescheduleGame(input: { gameId: "200", newStartDate: "2026-06-01T18:00:00Z" }) {
+                            __typename
+                            ... on LeagueArchivedError { message leagueId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("rescheduleGame.__typename")
+                .entity(String.class)
+                .isEqualTo("LeagueArchivedError")
+                .path("rescheduleGame.leagueId")
+                .entity(String.class)
+                .isEqualTo("7")
+                .path("rescheduleGame.message")
+                .entity(String.class)
+                .isEqualTo("League 7 is archived");
+    }
+
     // =========================================================================
     // forfeitGame
     // =========================================================================
@@ -668,6 +697,35 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("InvalidGameStatusTransitionError");
     }
 
+    @Test
+    void forfeitGame_leagueArchived_returnsLeagueArchivedError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        when(scheduleService.forfeitGame(eq(GAME_ID), eq(TEAM_INSTANCE_ID), any(PlaygroundPrincipal.class)))
+                .thenThrow(new LeagueArchivedException(7L));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          forfeitGame(input: { gameId: "200", winnerTeamInstanceId: "300" }) {
+                            __typename
+                            ... on LeagueArchivedError { message leagueId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("forfeitGame.__typename")
+                .entity(String.class)
+                .isEqualTo("LeagueArchivedError")
+                .path("forfeitGame.leagueId")
+                .entity(String.class)
+                .isEqualTo("7")
+                .path("forfeitGame.message")
+                .entity(String.class)
+                .isEqualTo("League 7 is archived");
+    }
+
     // =========================================================================
     // refreshTeamInstanceFromTeam
     // =========================================================================
@@ -775,5 +833,34 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("refreshTeamInstanceFromTeam.teamInstanceId")
                 .entity(String.class)
                 .isEqualTo("300");
+    }
+
+    @Test
+    void refreshTeamInstanceFromTeam_leagueArchived_returnsLeagueArchivedError() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        when(scheduleService.refreshTeamInstanceFromTeam(eq(TEAM_INSTANCE_ID), any(PlaygroundPrincipal.class)))
+                .thenThrow(new LeagueArchivedException(7L));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          refreshTeamInstanceFromTeam(input: { teamInstanceId: "300" }) {
+                            __typename
+                            ... on LeagueArchivedError { message leagueId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("refreshTeamInstanceFromTeam.__typename")
+                .entity(String.class)
+                .isEqualTo("LeagueArchivedError")
+                .path("refreshTeamInstanceFromTeam.leagueId")
+                .entity(String.class)
+                .isEqualTo("7")
+                .path("refreshTeamInstanceFromTeam.message")
+                .entity(String.class)
+                .isEqualTo("League 7 is archived");
     }
 }

@@ -35,19 +35,19 @@ extend type Game {
   outcome: GameOutcome!
 }
 
-# League module's contribution to the core-owned GameViewerCan. All false when Game.league is null for the viewer.
+# League module's contribution to the core-owned GameViewerCan. All false when Game.league is null for the viewer or the League is archived.
 extend type GameViewerCan {
-  """game_result:report AND no result row AND status reportable."""
+  """game_result:report AND no result row AND status reportable. False once the League is archived."""
   reportResult: Boolean!
-  """game_result:confirm AND a reported, unconfirmed row (plus confirm()'s existing service checks)."""
+  """game_result:confirm AND a reported, unconfirmed row (plus confirm()'s existing service checks). False once the League is archived."""
   confirmResult: Boolean!
-  """game_result:dispute AND a reported, unconfirmed row."""
+  """game_result:dispute AND a reported, unconfirmed row. False once the League is archived."""
   disputeResult: Boolean!
-  """game_result:void AND a confirmed, non-forfeit row."""
+  """game_result:void AND a confirmed, non-forfeit row. False once the League is archived."""
   voidResult: Boolean!
-  """league schedule reschedule AND gameStatus = SCHEDULED."""
+  """league schedule reschedule AND gameStatus = SCHEDULED. False once the League is archived."""
   reschedule: Boolean!
-  """league forfeit AND status reportable AND no confirmed row."""
+  """league forfeit AND status reportable AND no confirmed row. False once the League is archived."""
   forfeit: Boolean!
 }
 
@@ -87,6 +87,7 @@ extend type Mutation {
   can be determined the call returns `ScoreNotEnteredError`. Re-report
   overwrites an unconfirmed result; once confirmed,
   `GameResultAlreadyConfirmedError` is returned.
+  Returns LeagueArchivedError once the League is archived.
   """
   reportGameResult(input: ReportGameResultInput!): ReportGameResultResult!
 
@@ -99,6 +100,7 @@ extend type Mutation {
   re-report-vs-confirmed guard, event publication). The two-step flow
   (`update*TeamMetadata` then `reportGameResult`) remains available for
   clients that enter scores incrementally.
+  Returns LeagueArchivedError once the League is archived.
   """
   reportGameResultWithScore(input: ReportGameResultWithScoreInput!): ReportGameResultWithScoreResult!
 
@@ -107,15 +109,20 @@ extend type Mutation {
   report (`SelfConfirmBlockedError`); league admins bypass that rule. The
   winner is derived from the current scores, so tied scores return
   `ScoreNotEnteredError`. Moves the game to FINALIZED.
+  Returns LeagueArchivedError once the League is archived.
   """
   confirmGameResult(input: ConfirmGameResultInput!): ConfirmGameResultResult!
 
   """
   Reject an UNCONFIRMED report. Captains of either team or league admins. Clears the report so it can be re-reported; notifies the reporter and admins with the note (≤ 1000 characters).
+  Returns LeagueArchivedError once the League is archived.
   """
   disputeGameResult(input: DisputeGameResultInput!): DisputeGameResultResult!
 
-  """League admin only. Voids a CONFIRMED, non-forfeit result: audit row, clears the result, moves the game FINALIZED → COMPLETE (scores become editable again), notifies both captains."""
+  """
+  League admin only. Voids a CONFIRMED, non-forfeit result: audit row, clears the result, moves the game FINALIZED → COMPLETE (scores become editable again), notifies both captains.
+  Returns LeagueArchivedError once the League is archived.
+  """
   voidGameResult(input: VoidGameResultInput!): VoidGameResultResult!
 }
 
@@ -293,6 +300,7 @@ type GameNotReportableError implements Error {
 union ReportGameResultResult =
     ReportGameResultResponse
   | GameNotFoundError
+  | LeagueArchivedError
   | ScoreNotEnteredError
   | GameResultAlreadyConfirmedError
   | GameNotReportableError
@@ -301,6 +309,7 @@ union ReportGameResultResult =
 union ReportGameResultWithScoreResult =
     ReportGameResultResponse
   | GameNotFoundError
+  | LeagueArchivedError
   | ScoreValidationError
   | TeamScoreError
   | ScoreNotEnteredError
@@ -311,6 +320,7 @@ union ReportGameResultWithScoreResult =
 union ConfirmGameResultResult =
     ConfirmGameResultResponse
   | GameNotFoundError
+  | LeagueArchivedError
   | GameResultNotReportedError
   | GameResultAlreadyConfirmedError
   | SelfConfirmBlockedError
@@ -321,6 +331,7 @@ union ConfirmGameResultResult =
 union DisputeGameResultResult =
     DisputeGameResultResponse
   | GameNotFoundError
+  | LeagueArchivedError
   | GameResultNotReportedError
   | GameResultAlreadyConfirmedError
   | GameNotReportableError
@@ -330,6 +341,7 @@ union DisputeGameResultResult =
 union VoidGameResultResult =
     VoidGameResultResponse
   | GameNotFoundError
+  | LeagueArchivedError
   | GameResultNotReportedError
   | GameResultNotConfirmedError
   | GameNotReportableError

@@ -132,6 +132,8 @@ public class LeagueScheduleController {
             return new RescheduleGameResponseGraphQLDto(toGameDto(game));
         } catch (GameNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), input.gameId());
+        } catch (LeagueArchivedException e) {
+            return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
         } catch (InvalidScheduleInputException | InvalidGameStatusTransitionException e) {
             return new InvalidGameStatusTransitionError(e.getMessage(), null);
         } catch (InsufficientLeagueRoleException e) {
@@ -148,6 +150,8 @@ public class LeagueScheduleController {
             return new ForfeitGameResponseGraphQLDto(toGameDto(game));
         } catch (GameNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), input.gameId());
+        } catch (LeagueArchivedException e) {
+            return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
         } catch (TeamInstanceNotFoundException e) {
             return new TeamInstanceNotFoundError(e.getMessage(), e.getTeamInstanceId());
         } catch (InvalidGameStatusTransitionException e) {
@@ -169,6 +173,8 @@ public class LeagueScheduleController {
             return new RefreshTeamInstanceResponseGraphQLDto(toTeamInstanceDto(teamInstance));
         } catch (TeamInstanceNotFoundException e) {
             return new TeamInstanceNotFoundError(e.getMessage(), e.getTeamInstanceId());
+        } catch (LeagueArchivedException e) {
+            return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
         } catch (InvalidScheduleInputException e) {
             return new TeamInstanceNotFoundError(e.getMessage(), input.teamInstanceId());
         } catch (LeagueTeamNotFoundException e) {

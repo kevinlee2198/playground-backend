@@ -13,7 +13,7 @@ import com.wilton.playground.league.shared.domain.InvitationStatus;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.InvitationOwnerReadGate;
 import com.wilton.playground.league.shared.security.InvitationOwnerReadGate.ReadableOwners;
-import com.wilton.playground.league.shared.security.OwnerJoinGate;
+import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.time.Instant;
@@ -41,18 +41,18 @@ import org.springframework.stereotype.Controller;
 public class InvitationFieldController {
 
     private final InvitationOwnerReadGate ownerReadGate;
-    private final OwnerJoinGate ownerJoinGate;
+    private final OwnerArchiveGate ownerArchiveGate;
     private final PlaygroundUserService playgroundUserService;
     private final ConversionService conversionService;
 
     @Autowired
     public InvitationFieldController(
             InvitationOwnerReadGate ownerReadGate,
-            OwnerJoinGate ownerJoinGate,
+            OwnerArchiveGate ownerArchiveGate,
             PlaygroundUserService playgroundUserService,
             ConversionService conversionService) {
         this.ownerReadGate = ownerReadGate;
-        this.ownerJoinGate = ownerJoinGate;
+        this.ownerArchiveGate = ownerArchiveGate;
         this.playgroundUserService = playgroundUserService;
         this.conversionService = conversionService;
     }
@@ -75,8 +75,8 @@ public class InvitationFieldController {
                 (invitation.ownerType() == OwnerType.LEAGUE ? leagueIds : groupIds).add(invitation.ownerId());
             }
         }
-        Set<Long> archivedLeagues = ownerJoinGate.archivedIds(OwnerType.LEAGUE, leagueIds);
-        Set<Long> archivedGroups = ownerJoinGate.archivedIds(OwnerType.GROUP, groupIds);
+        Set<Long> archivedLeagues = ownerArchiveGate.archivedIds(OwnerType.LEAGUE, leagueIds);
+        Set<Long> archivedGroups = ownerArchiveGate.archivedIds(OwnerType.GROUP, groupIds);
 
         Map<InvitationGraphQLDto, Boolean> result = new HashMap<>();
         for (InvitationGraphQLDto invitation : invitations) {

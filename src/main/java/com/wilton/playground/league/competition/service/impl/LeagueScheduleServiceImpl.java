@@ -21,7 +21,6 @@ import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.league.competition.domain.GameResult;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeaguePlayer;
-import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.LeagueTeamRoster;
 import com.wilton.playground.league.competition.domain.Season;
@@ -47,7 +46,10 @@ import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.LeagueTeamNotFoundException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
+import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.security.OwnerArchiveGate;
+import com.wilton.playground.league.shared.security.OwnerArchiveGate.GameLeagueLock;
 import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import com.wilton.playground.user.domain.PlaygroundUser;
@@ -92,6 +94,7 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
     private final LeagueGameReadGate leagueGameReadGate;
     private final ApplicationEventPublisher eventPublisher;
     private final GameEventPublisher gameEventPublisher;
+    private final OwnerArchiveGate ownerArchiveGate;
 
     // Self-reference resolved lazily so the per-row tx via REQUIRES_NEW on
     // createScheduledGame is interception-aware when called from createScheduledGames.
@@ -114,6 +117,7 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
             LeagueGameReadGate leagueGameReadGate,
             ApplicationEventPublisher eventPublisher,
             GameEventPublisher gameEventPublisher,
+            OwnerArchiveGate ownerArchiveGate,
             @Lazy LeagueScheduleService self) {
         this.leagueRepository = leagueRepository;
         this.seasonRepository = seasonRepository;
@@ -130,6 +134,7 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
         this.leagueGameReadGate = leagueGameReadGate;
         this.eventPublisher = eventPublisher;
         this.gameEventPublisher = gameEventPublisher;
+        this.ownerArchiveGate = ownerArchiveGate;
         this.self = self;
     }
 
@@ -144,9 +149,7 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
                 .findById(request.leagueId())
                 .orElseThrow(() -> new LeagueNotFoundException(request.leagueId()));
         assertLeagueAllowed(principal, league, PlaygroundResourceAction.UPDATE);
-        if (league.getStatus() == LeagueStatus.ARCHIVED) {
-            throw new LeagueArchivedException(league.getId());
-        }
+        ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
 
         Season season = null;
         if (request.seasonId() != null) {
@@ -220,12 +223,18 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
     @Override
     @Transactional
     public Game rescheduleGame(Long gameId, Instant newStartDate, PlaygroundPrincipal principal) {
+        // Lock order is league -> game; every check below runs under both locks.
+        GameLeagueLock leagueLock = ownerArchiveGate.lockLeagueOfGame(gameId);
         Game game = gameRepository.findWithLockById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
+        leagueLock.requireLockedFor(game);
         leagueGameReadGate.requireReadableLeagueGame(gameId, principal);
         League league = leagueRepository
                 .findById(game.getLeagueId())
                 .orElseThrow(() -> new LeagueNotFoundException(game.getLeagueId()));
         assertLeagueAllowed(principal, league, PlaygroundResourceAction.UPDATE);
+        if (leagueLock.archived()) {
+            throw new LeagueArchivedException(league.getId());
+        }
 
         if (!GameResultStateRules.canReschedule(game.getGameStatus())) {
             throw new InvalidScheduleInputException(
@@ -244,13 +253,18 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
     @Override
     @Transactional
     public Game forfeitGame(Long gameId, Long winnerTeamInstanceId, PlaygroundPrincipal principal) {
-        // Lock order is game -> game_result; every state check below runs after both rows are held.
+        // Lock order is league -> game -> game_result; every state check below runs after the rows are held.
+        GameLeagueLock leagueLock = ownerArchiveGate.lockLeagueOfGame(gameId);
         Game game = gameRepository.findWithLockById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
+        leagueLock.requireLockedFor(game);
         leagueGameReadGate.requireReadableLeagueGame(gameId, principal);
         League league = leagueRepository
                 .findById(game.getLeagueId())
                 .orElseThrow(() -> new LeagueNotFoundException(game.getLeagueId()));
         assertLeagueAllowed(principal, league, PlaygroundResourceAction.UPDATE);
+        if (leagueLock.archived()) {
+            throw new LeagueArchivedException(league.getId());
+        }
 
         // Upsert: pessimistic-lock the row if it already exists (e.g. someone reported but didn't
         // confirm) so the admin forfeit overwrites cleanly without a PK violation.
@@ -311,6 +325,7 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
         Long leagueId = teamInstance.getGame().getLeagueId();
         League league = leagueRepository.findById(leagueId).orElseThrow(() -> new LeagueNotFoundException(leagueId));
         assertLeagueAllowed(principal, league, PlaygroundResourceAction.UPDATE);
+        ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, leagueId);
 
         LeagueTeam sourceTeam = teamRepository
                 .findById(teamInstance.getSourceTeamId())

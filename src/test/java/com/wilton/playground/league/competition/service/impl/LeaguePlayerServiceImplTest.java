@@ -3,8 +3,10 @@ package com.wilton.playground.league.competition.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -12,6 +14,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeaguePlayer;
@@ -34,9 +37,12 @@ import com.wilton.playground.league.competition.service.dto.UpdateLeaguePlacehol
 import com.wilton.playground.league.exception.ArchivedLeagueTeamException;
 import com.wilton.playground.league.exception.CrossLeaguePlayerException;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
+import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.PlaceholderHasReferencesException;
+import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.domain.PlayerStatus;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
@@ -47,6 +53,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.context.ApplicationEventPublisher;
@@ -87,6 +94,9 @@ class LeaguePlayerServiceImplTest {
     @Mock
     private ApplicationEventPublisher eventPublisher;
 
+    @Mock
+    private OwnerArchiveGate ownerArchiveGate;
+
     private LeaguePlayerServiceImpl service;
 
     @BeforeEach
@@ -99,7 +109,8 @@ class LeaguePlayerServiceImplTest {
                 seasonRepository,
                 leagueRepository,
                 permissionContext,
-                eventPublisher);
+                eventPublisher,
+                ownerArchiveGate);
         when(playerRepository.save(any(LeaguePlayer.class))).thenAnswer(inv -> {
             LeaguePlayer p = inv.getArgument(0);
             if (p.getId() == null) {
@@ -568,6 +579,288 @@ class LeaguePlayerServiceImplTest {
             assertThat(result.getDisplayName()).isEqualTo("Fresh Name");
             verify(playerRepository).save(any(LeaguePlayer.class));
             verify(eventPublisher).publishEvent(any(LeaguePlayerAddedEvent.class));
+        }
+    }
+
+    /**
+     * Player writes on an archived league: the role answer comes first, then the archived answer, before any state
+     * check, no-op or write (D4). The decision is the share-locked row's, so the league entity here stays ACTIVE.
+     */
+    @Nested
+    class ArchivedLeague {
+
+        @Test
+        void createPlaceholder_archived_admin_throwsLeagueArchived_nothingSaved() {
+            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID)));
+            stubArchivedLeague();
+
+            assertThatThrownBy(() -> service.createPlaceholder(createRequest(), principal()))
+                    .isInstanceOfSatisfying(
+                            LeagueArchivedException.class,
+                            e -> assertThat(e.getLeagueId()).isEqualTo(LEAGUE_ID));
+
+            verifyRoleThenGate(PlaygroundResourceAction.CREATE);
+            verify(playerRepository, never()).save(any());
+            verifyNoInteractions(eventPublisher);
+        }
+
+        @Test
+        void createPlaceholder_archived_nonAdmin_throwsInsufficientRole_gateNeverCalled() {
+            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID)));
+            stubArchivedLeague();
+            denyRole();
+
+            assertThatThrownBy(() -> service.createPlaceholder(createRequest(), principal()))
+                    .isInstanceOf(InsufficientLeagueRoleException.class);
+
+            verifyNoInteractions(ownerArchiveGate);
+            verify(playerRepository, never()).save(any());
+        }
+
+        /** Archived precedes the real-user check, which would otherwise answer IllegalArgument. */
+        @Test
+        void updatePlaceholder_archived_realUserPlayer_throwsLeagueArchived_notIllegalArgument() {
+            stubPlayer(realUserPlayer(PLAYER_ID, LEAGUE_ID, USER_ID));
+            stubArchivedLeague();
+
+            assertThatThrownBy(() -> service.updatePlaceholder(renameRequest(), principal()))
+                    .isInstanceOfSatisfying(
+                            LeagueArchivedException.class,
+                            e -> assertThat(e.getLeagueId()).isEqualTo(LEAGUE_ID));
+
+            verifyRoleThenGate(PlaygroundResourceAction.UPDATE);
+            verify(playerRepository, never()).save(any());
+        }
+
+        @Test
+        void updatePlaceholder_archived_nonAdmin_throwsInsufficientRole_gateNeverCalled() {
+            LeaguePlayer existing = stubPlayer(placeholder(PLAYER_ID, LEAGUE_ID));
+            stubArchivedLeague();
+            denyRole();
+
+            assertThatThrownBy(() -> service.updatePlaceholder(renameRequest(), principal()))
+                    .isInstanceOf(InsufficientLeagueRoleException.class);
+
+            verifyNoInteractions(ownerArchiveGate);
+            assertThat(existing.getDisplayName()).isEqualTo("Ghost Player");
+            verify(playerRepository, never()).save(any());
+        }
+
+        /** Archived precedes the real-user check, the first state check of a delete. */
+        @Test
+        void deletePlaceholder_archived_realUserPlayer_throwsLeagueArchived_notIllegalArgument() {
+            stubPlayer(realUserPlayer(PLAYER_ID, LEAGUE_ID, USER_ID));
+            stubArchivedLeague();
+
+            assertThatThrownBy(() -> service.deletePlaceholder(PLAYER_ID, principal()))
+                    .isInstanceOfSatisfying(
+                            LeagueArchivedException.class,
+                            e -> assertThat(e.getLeagueId()).isEqualTo(LEAGUE_ID));
+
+            verifyRoleThenGate(PlaygroundResourceAction.DELETE);
+            verify(playerRepository, never()).delete(any(LeaguePlayer.class));
+        }
+
+        /** Archived precedes the reference count, which would otherwise answer PlaceholderHasReferences. */
+        @Test
+        void deletePlaceholder_archived_referencedPlaceholder_throwsLeagueArchived_notHasReferences() {
+            stubPlayer(placeholder(PLAYER_ID, LEAGUE_ID));
+            when(rosterRepository.countByPlayerIdAndRemovedAtIsNull(PLAYER_ID)).thenReturn(2L);
+            stubArchivedLeague();
+
+            assertThatThrownBy(() -> service.deletePlaceholder(PLAYER_ID, principal()))
+                    .isInstanceOfSatisfying(
+                            LeagueArchivedException.class,
+                            e -> assertThat(e.getLeagueId()).isEqualTo(LEAGUE_ID));
+
+            verifyRoleThenGate(PlaygroundResourceAction.DELETE);
+            verifyNoInteractions(rosterRepository);
+            verify(playerRepository, never()).delete(any(LeaguePlayer.class));
+        }
+
+        @Test
+        void deletePlaceholder_archived_nonAdmin_throwsInsufficientRole_gateNeverCalled() {
+            stubPlayer(placeholder(PLAYER_ID, LEAGUE_ID));
+            stubArchivedLeague();
+            denyRole();
+
+            assertThatThrownBy(() -> service.deletePlaceholder(PLAYER_ID, principal()))
+                    .isInstanceOf(InsufficientLeagueRoleException.class);
+
+            verifyNoInteractions(ownerArchiveGate);
+            verify(playerRepository, never()).delete(any(LeaguePlayer.class));
+        }
+
+        /** Archived precedes the team's own archived check, which would otherwise answer ArchivedLeagueTeam. */
+        @Test
+        void addPlayerToTeam_archived_archivedTeam_throwsLeagueArchived_notArchivedTeam() {
+            stubTeamChain(archivedTeam(TEAM_ID, SEASON_ID));
+            when(playerRepository.findById(PLAYER_ID)).thenReturn(Optional.of(placeholder(PLAYER_ID, LEAGUE_ID)));
+            stubArchivedLeague();
+
+            assertThatThrownBy(() -> service.addPlayerToTeam(TEAM_ID, PLAYER_ID, principal()))
+                    .isInstanceOfSatisfying(
+                            LeagueArchivedException.class,
+                            e -> assertThat(e.getLeagueId()).isEqualTo(LEAGUE_ID));
+
+            verifyRoleThenGate(PlaygroundResourceAction.UPDATE);
+            verify(playerRepository, never()).findById(any());
+            verifyNoInteractions(rosterRepository, eventPublisher);
+        }
+
+        @Test
+        void addPlayerToTeam_archived_nonAdmin_throwsInsufficientRole_gateNeverCalled() {
+            stubTeamChain(team(TEAM_ID, SEASON_ID));
+            stubArchivedLeague();
+            denyRole();
+
+            assertThatThrownBy(() -> service.addPlayerToTeam(TEAM_ID, PLAYER_ID, principal()))
+                    .isInstanceOf(InsufficientLeagueRoleException.class);
+
+            verifyNoInteractions(ownerArchiveGate);
+            verify(rosterRepository, never()).save(any());
+        }
+
+        /** The team is archived too, so the team's own archived check would otherwise answer first. */
+        @Test
+        void removePlayerFromTeam_archived_throwsLeagueArchived() {
+            stubTeamChain(archivedTeam(TEAM_ID, SEASON_ID));
+            stubArchivedLeague();
+
+            assertThatThrownBy(() -> service.removePlayerFromTeam(TEAM_ID, PLAYER_ID, principal()))
+                    .isInstanceOfSatisfying(
+                            LeagueArchivedException.class,
+                            e -> assertThat(e.getLeagueId()).isEqualTo(LEAGUE_ID));
+
+            verifyRoleThenGate(PlaygroundResourceAction.UPDATE);
+            verifyNoInteractions(rosterRepository, eventPublisher);
+        }
+
+        @Test
+        void removePlayerFromTeam_archived_nonAdmin_throwsInsufficientRole_gateNeverCalled() {
+            stubTeamChain(team(TEAM_ID, SEASON_ID));
+            stubArchivedLeague();
+            denyRole();
+
+            assertThatThrownBy(() -> service.removePlayerFromTeam(TEAM_ID, PLAYER_ID, principal()))
+                    .isInstanceOf(InsufficientLeagueRoleException.class);
+
+            verifyNoInteractions(ownerArchiveGate);
+            verify(rosterRepository, never()).save(any());
+        }
+
+        /** The team is archived too, so the team's own archived check would otherwise answer first. */
+        @Test
+        void swapTeamPlayer_archived_throwsLeagueArchived_noRosterWrite() {
+            stubTeamChain(archivedTeam(TEAM_ID, SEASON_ID));
+            when(playerRepository.findById(OTHER_PLAYER_ID))
+                    .thenReturn(Optional.of(placeholder(OTHER_PLAYER_ID, LEAGUE_ID)));
+            stubArchivedLeague();
+
+            assertThatThrownBy(() -> service.swapTeamPlayer(TEAM_ID, PLAYER_ID, OTHER_PLAYER_ID, principal()))
+                    .isInstanceOfSatisfying(
+                            LeagueArchivedException.class,
+                            e -> assertThat(e.getLeagueId()).isEqualTo(LEAGUE_ID));
+
+            verifyRoleThenGate(PlaygroundResourceAction.UPDATE);
+            verify(playerRepository, never()).findById(any());
+            verifyNoInteractions(rosterRepository, eventPublisher);
+        }
+
+        @Test
+        void swapTeamPlayer_archived_nonAdmin_throwsInsufficientRole_gateNeverCalled() {
+            stubTeamChain(team(TEAM_ID, SEASON_ID));
+            stubArchivedLeague();
+            denyRole();
+
+            assertThatThrownBy(() -> service.swapTeamPlayer(TEAM_ID, PLAYER_ID, OTHER_PLAYER_ID, principal()))
+                    .isInstanceOf(InsufficientLeagueRoleException.class);
+
+            verifyNoInteractions(ownerArchiveGate);
+            verify(rosterRepository, never()).save(any());
+        }
+
+        /** Archived precedes the already-removed no-op, which would otherwise return the player unchanged. */
+        @Test
+        void removePlayer_archived_alreadyRemoved_throwsLeagueArchived_notNoOp() {
+            LeaguePlayer already = realUserPlayer(PLAYER_ID, LEAGUE_ID, USER_ID);
+            already.setStatus(PlayerStatus.REMOVED);
+            stubPlayer(already);
+            stubArchivedLeague();
+
+            assertThatThrownBy(() -> service.removePlayer(PLAYER_ID, principal()))
+                    .isInstanceOfSatisfying(
+                            LeagueArchivedException.class,
+                            e -> assertThat(e.getLeagueId()).isEqualTo(LEAGUE_ID));
+
+            verifyRoleThenGate(PlaygroundResourceAction.REMOVE);
+            verify(playerRepository, never()).save(any());
+            verifyNoInteractions(rosterRepository, eventPublisher);
+        }
+
+        @Test
+        void removePlayer_archived_nonAdmin_throwsInsufficientRole_gateNeverCalled() {
+            LeaguePlayer active = stubPlayer(realUserPlayer(PLAYER_ID, LEAGUE_ID, USER_ID));
+            stubArchivedLeague();
+            denyRole();
+
+            assertThatThrownBy(() -> service.removePlayer(PLAYER_ID, principal()))
+                    .isInstanceOf(InsufficientLeagueRoleException.class);
+
+            verifyNoInteractions(ownerArchiveGate);
+            assertThat(active.getStatus()).isEqualTo(PlayerStatus.ACTIVE);
+            verify(playerRepository, never()).save(any());
+        }
+
+        /**
+         * Guard (R2): a join is refused upstream on an archived league, so the shared create-or-reactivate path
+         * never asks the gate, and a reactivation still writes.
+         */
+        @Test
+        void createOrReactivatePlayer_takesNoArchiveLock() {
+            LeaguePlayer removed = realUserPlayer(PLAYER_ID, LEAGUE_ID, USER_ID);
+            removed.setStatus(PlayerStatus.REMOVED);
+            when(playerRepository.findByLeagueIdAndUserId(LEAGUE_ID, USER_ID)).thenReturn(Optional.of(removed));
+            stubArchivedLeague();
+
+            service.createOrReactivatePlayer(LEAGUE_ID, USER_ID, "Rejoined");
+            removed.setStatus(PlayerStatus.REMOVED);
+            service.createOrReactivate(LEAGUE_ID, USER_ID, "Rejoined again");
+
+            verifyNoInteractions(ownerArchiveGate);
+            verify(playerRepository, times(2)).save(removed);
+            assertThat(removed.getStatus()).isEqualTo(PlayerStatus.ACTIVE);
+        }
+
+        /** Stubs the player's row and league {@code LEAGUE_ID}, and returns the player. */
+        private LeaguePlayer stubPlayer(LeaguePlayer player) {
+            when(playerRepository.findById(player.getId())).thenReturn(Optional.of(player));
+            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID)));
+            return player;
+        }
+
+        private void stubArchivedLeague() {
+            doThrow(new LeagueArchivedException(LEAGUE_ID))
+                    .when(ownerArchiveGate)
+                    .requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
+        }
+
+        private void denyRole() {
+            doThrow(new AccessDeniedException("nope")).when(permissionContext).assertAllowed(any(), any(), any());
+        }
+
+        private void verifyRoleThenGate(PlaygroundResourceAction action) {
+            InOrder order = inOrder(permissionContext, ownerArchiveGate);
+            order.verify(permissionContext).assertAllowed(any(), any(), eq(action));
+            order.verify(ownerArchiveGate).requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
+        }
+
+        private static CreateLeaguePlaceholderPlayerRequest createRequest() {
+            return new CreateLeaguePlaceholderPlayerRequest(LEAGUE_ID, "Ghost 42");
+        }
+
+        private static UpdateLeaguePlaceholderPlayerRequest renameRequest() {
+            return new UpdateLeaguePlaceholderPlayerRequest(PLAYER_ID, "New Name");
         }
     }
 }

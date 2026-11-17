@@ -32,7 +32,9 @@ import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.LeagueTeamNotFoundException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
 import com.wilton.playground.league.exception.StaleWriteException;
+import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.security.ResourceKinds;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -67,6 +69,7 @@ public class LeagueTeamServiceImpl implements LeagueTeamService {
     private final LeaguePermissionContext permissionContext;
     private final LeagueMembershipService leagueMembershipService;
     private final ApplicationEventPublisher eventPublisher;
+    private final OwnerArchiveGate ownerArchiveGate;
 
     @Autowired
     public LeagueTeamServiceImpl(
@@ -77,7 +80,8 @@ public class LeagueTeamServiceImpl implements LeagueTeamService {
             TeamInstanceRepository teamInstanceRepository,
             LeaguePermissionContext permissionContext,
             LeagueMembershipService leagueMembershipService,
-            ApplicationEventPublisher eventPublisher) {
+            ApplicationEventPublisher eventPublisher,
+            OwnerArchiveGate ownerArchiveGate) {
         this.teamRepository = teamRepository;
         this.rosterRepository = rosterRepository;
         this.seasonRepository = seasonRepository;
@@ -86,6 +90,7 @@ public class LeagueTeamServiceImpl implements LeagueTeamService {
         this.permissionContext = permissionContext;
         this.leagueMembershipService = leagueMembershipService;
         this.eventPublisher = eventPublisher;
+        this.ownerArchiveGate = ownerArchiveGate;
     }
 
     @Override
@@ -95,6 +100,7 @@ public class LeagueTeamServiceImpl implements LeagueTeamService {
         League league = requireLeague(season.getLeagueId());
         assertLeagueAllowed(
                 principal, resource(null, attrsFor(league)), league.getId(), PlaygroundResourceAction.CREATE);
+        ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
 
         LeagueTeam team = new LeagueTeam();
         team.setSeasonId(season.getId());
@@ -115,6 +121,7 @@ public class LeagueTeamServiceImpl implements LeagueTeamService {
         League league = requireLeague(season.getLeagueId());
         assertLeagueAllowed(
                 principal, resource(team.getId(), attrsFor(league)), league.getId(), PlaygroundResourceAction.UPDATE);
+        ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
 
         if (request.expectedVersion() != null && !request.expectedVersion().equals(team.getVersion())) {
             throw new StaleWriteException("LeagueTeam", team.getId());
@@ -141,6 +148,7 @@ public class LeagueTeamServiceImpl implements LeagueTeamService {
         League league = requireLeague(season.getLeagueId());
         assertLeagueAllowed(
                 principal, resource(team.getId(), attrsFor(league)), league.getId(), PlaygroundResourceAction.UPDATE);
+        ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
 
         if (captainUserId != null
                 && !rosterRepository.existsActiveRosterByTeamIdAndUserId(team.getId(), captainUserId)) {
@@ -166,6 +174,7 @@ public class LeagueTeamServiceImpl implements LeagueTeamService {
         League league = requireLeague(season.getLeagueId());
         assertLeagueAllowed(
                 principal, resource(team.getId(), attrsFor(league)), league.getId(), PlaygroundResourceAction.DELETE);
+        ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
 
         long gameRefs = teamInstanceRepository.countBySourceTeamId(team.getId());
         if (gameRefs == 0) {
@@ -194,6 +203,8 @@ public class LeagueTeamServiceImpl implements LeagueTeamService {
         League league = requireLeague(target.getLeagueId());
         assertLeagueAllowed(
                 principal, resource(null, attrsFor(league)), league.getId(), PlaygroundResourceAction.CREATE);
+        // Before the dry-run branch too: a preview of a copy that can no longer be applied is refused.
+        ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
 
         Season source = requireSeason(request.sourceSeasonId());
         if (!source.getLeagueId().equals(target.getLeagueId())) {

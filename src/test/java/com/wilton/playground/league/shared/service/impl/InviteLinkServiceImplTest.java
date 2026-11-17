@@ -44,7 +44,7 @@ import com.wilton.playground.league.shared.repository.InviteLinkRepository;
 import com.wilton.playground.league.shared.security.InvitationOwnerReadGate;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.LeagueRateLimiter;
-import com.wilton.playground.league.shared.security.OwnerJoinGate;
+import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.service.dto.CreateInviteLinkRequest;
 import com.wilton.playground.league.shared.service.dto.CreateInviteLinkResult;
 import com.wilton.playground.league.shared.service.dto.RedeemInviteLinkResult;
@@ -100,7 +100,7 @@ class InviteLinkServiceImplTest {
     private InvitationOwnerReadGate ownerReadGate;
 
     @Mock
-    private OwnerJoinGate ownerJoinGate;
+    private OwnerArchiveGate ownerArchiveGate;
 
     @Mock
     private LeagueMembershipRepository leagueMembershipRepository;
@@ -129,7 +129,7 @@ class InviteLinkServiceImplTest {
                 leaguePlayerFacade,
                 permissionContext,
                 ownerReadGate,
-                ownerJoinGate,
+                ownerArchiveGate,
                 leagueMembershipRepository,
                 groupMembershipRepository,
                 eventPublisher,
@@ -250,7 +250,7 @@ class InviteLinkServiceImplTest {
         @Test
         void archived_admin_throwsGroupArchived_beforeValidation() {
             CreateInviteLinkRequest request = new CreateInviteLinkRequest(OwnerType.GROUP, 11L, 0, null);
-            doThrow(new GroupArchivedException(11L)).when(ownerJoinGate).requireNotArchived(OwnerType.GROUP, 11L);
+            doThrow(new GroupArchivedException(11L)).when(ownerArchiveGate).requireNotArchived(OwnerType.GROUP, 11L);
 
             assertThatThrownBy(() -> service.createInviteLink(request, principal(CREATOR_ID)))
                     .isInstanceOf(GroupArchivedException.class);
@@ -267,7 +267,7 @@ class InviteLinkServiceImplTest {
 
             assertThatThrownBy(() -> service.createInviteLink(request, principal(CREATOR_ID)))
                     .isInstanceOf(InsufficientGroupRoleException.class);
-            verify(ownerJoinGate, never()).requireNotArchived(any(), any());
+            verify(ownerArchiveGate, never()).requireNotArchived(any(), any());
         }
 
         @Test
@@ -276,9 +276,9 @@ class InviteLinkServiceImplTest {
 
             service.createInviteLink(request, principal(CREATOR_ID));
 
-            InOrder order = inOrder(permissionContext, ownerJoinGate, inviteLinkRepository);
+            InOrder order = inOrder(permissionContext, ownerArchiveGate, inviteLinkRepository);
             order.verify(permissionContext).assertOwnerAdmin(any(), any(), any(), any(), any());
-            order.verify(ownerJoinGate).requireNotArchived(OwnerType.LEAGUE, 10L);
+            order.verify(ownerArchiveGate).requireNotArchived(OwnerType.LEAGUE, 10L);
             order.verify(inviteLinkRepository).save(any(InviteLink.class));
         }
     }
@@ -488,7 +488,7 @@ class InviteLinkServiceImplTest {
             assertThat(result.alreadyMember()).isTrue();
             assertThat(result.inviteLink().getUsesRemaining()).isEqualTo(2);
             assertThat(redeemer.attributes()).isEmpty();
-            verify(ownerJoinGate).requireNotArchived(OwnerType.LEAGUE, 10L);
+            verify(ownerArchiveGate).requireNotArchived(OwnerType.LEAGUE, 10L);
             verify(inviteLinkRepository, never()).decrementUsesRemaining(anyLong());
             verify(leagueMembershipFacade, never()).createOrReactivate(anyLong(), anyLong(), any(), anyLong());
             verify(leaguePlayerFacade, never()).createOrReactivate(anyLong(), anyLong(), any());
@@ -545,13 +545,13 @@ class InviteLinkServiceImplTest {
         void archiveRevokedLink_throwsGroupArchived_decrementNever() {
             InviteLink link = archiveRevokedGroupLink();
             when(inviteLinkRepository.findByToken("tok")).thenReturn(Optional.of(link));
-            doThrow(new GroupArchivedException(11L)).when(ownerJoinGate).requireNotArchived(OwnerType.GROUP, 11L);
+            doThrow(new GroupArchivedException(11L)).when(ownerArchiveGate).requireNotArchived(OwnerType.GROUP, 11L);
 
             assertThatThrownBy(() -> service.redeemInviteLink("tok", principal(REDEEMER_ID)))
                     .isInstanceOf(GroupArchivedException.class);
-            InOrder order = inOrder(permissionContext, ownerJoinGate);
+            InOrder order = inOrder(permissionContext, ownerArchiveGate);
             order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.REDEEM));
-            order.verify(ownerJoinGate).requireNotArchived(OwnerType.GROUP, 11L);
+            order.verify(ownerArchiveGate).requireNotArchived(OwnerType.GROUP, 11L);
             verify(inviteLinkRepository, never()).decrementUsesRemaining(anyLong());
             verify(inviteLinkRedemptionRepository, never()).insertIfAbsent(anyLong(), anyLong(), any());
             verify(groupMembershipFacade, never()).createOrReactivate(anyLong(), anyLong(), any(), anyLong());
@@ -564,11 +564,11 @@ class InviteLinkServiceImplTest {
             InviteLink link = archiveRevokedGroupLink();
             link.setRevokedById(9L);
             when(inviteLinkRepository.findByToken("tok")).thenReturn(Optional.of(link));
-            doThrow(new GroupArchivedException(11L)).when(ownerJoinGate).requireNotArchived(OwnerType.GROUP, 11L);
+            doThrow(new GroupArchivedException(11L)).when(ownerArchiveGate).requireNotArchived(OwnerType.GROUP, 11L);
 
             assertThatThrownBy(() -> service.redeemInviteLink("tok", principal(REDEEMER_ID)))
                     .isInstanceOf(InviteLinkRevokedException.class);
-            verifyNoInteractions(ownerJoinGate);
+            verifyNoInteractions(ownerArchiveGate);
         }
 
         /** Defensive: the archive marker on an owner the gate passes is still a revoked link, never a redemption. */
@@ -597,12 +597,12 @@ class InviteLinkServiceImplTest {
 
             InOrder order = inOrder(
                     permissionContext,
-                    ownerJoinGate,
+                    ownerArchiveGate,
                     inviteLinkRepository,
                     inviteLinkRedemptionRepository,
                     leagueMembershipFacade);
             order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.REDEEM));
-            order.verify(ownerJoinGate).requireNotArchived(OwnerType.LEAGUE, 10L);
+            order.verify(ownerArchiveGate).requireNotArchived(OwnerType.LEAGUE, 10L);
             order.verify(inviteLinkRedemptionRepository).insertIfAbsent(eq(5L), eq(REDEEMER_ID), any());
             order.verify(inviteLinkRepository).decrementUsesRemaining(5L);
             order.verify(leagueMembershipFacade).createOrReactivate(eq(10L), eq(REDEEMER_ID), any(), anyLong());
@@ -617,12 +617,12 @@ class InviteLinkServiceImplTest {
                     .thenReturn(true);
             when(leagueMembershipRepository.findByLeagueIdAndUserIdAndDepartedAtIsNull(10L, REDEEMER_ID))
                     .thenReturn(Optional.of(new LeagueMembership()));
-            doThrow(new LeagueArchivedException(10L)).when(ownerJoinGate).requireNotArchived(OwnerType.LEAGUE, 10L);
+            doThrow(new LeagueArchivedException(10L)).when(ownerArchiveGate).requireNotArchived(OwnerType.LEAGUE, 10L);
 
             RedeemInviteLinkResult result = service.redeemInviteLink("tok", principal(REDEEMER_ID));
 
             assertThat(result.alreadyMember()).isTrue();
-            verifyNoInteractions(ownerJoinGate);
+            verifyNoInteractions(ownerArchiveGate);
             verify(inviteLinkRepository, never()).decrementUsesRemaining(anyLong());
         }
 
@@ -637,7 +637,7 @@ class InviteLinkServiceImplTest {
                     .thenReturn(true);
             when(groupMembershipRepository.findByGroupIdAndUserIdAndDepartedAtIsNull(11L, REDEEMER_ID))
                     .thenReturn(Optional.empty());
-            doThrow(new GroupArchivedException(11L)).when(ownerJoinGate).requireNotArchived(OwnerType.GROUP, 11L);
+            doThrow(new GroupArchivedException(11L)).when(ownerArchiveGate).requireNotArchived(OwnerType.GROUP, 11L);
 
             assertThatThrownBy(() -> service.redeemInviteLink("tok", principal(REDEEMER_ID)))
                     .isInstanceOf(GroupArchivedException.class);
@@ -674,12 +674,12 @@ class InviteLinkServiceImplTest {
                     .thenReturn(true);
             when(groupMembershipRepository.findByGroupIdAndUserIdAndDepartedAtIsNull(11L, REDEEMER_ID))
                     .thenReturn(Optional.of(new GroupMembership()));
-            doThrow(new GroupArchivedException(11L)).when(ownerJoinGate).requireNotArchived(OwnerType.GROUP, 11L);
+            doThrow(new GroupArchivedException(11L)).when(ownerArchiveGate).requireNotArchived(OwnerType.GROUP, 11L);
 
             RedeemInviteLinkResult result = service.redeemInviteLink("tok", principal(REDEEMER_ID));
 
             assertThat(result.alreadyMember()).isTrue();
-            verifyNoInteractions(ownerJoinGate);
+            verifyNoInteractions(ownerArchiveGate);
             verify(inviteLinkRepository, never()).decrementUsesRemaining(anyLong());
             verify(inviteLinkRedemptionRepository, never()).insertIfAbsent(anyLong(), anyLong(), any());
         }
@@ -693,7 +693,7 @@ class InviteLinkServiceImplTest {
                     .thenReturn(true);
             when(groupMembershipRepository.findByGroupIdAndUserIdAndDepartedAtIsNull(11L, REDEEMER_ID))
                     .thenReturn(Optional.empty());
-            doThrow(new GroupArchivedException(11L)).when(ownerJoinGate).requireNotArchived(OwnerType.GROUP, 11L);
+            doThrow(new GroupArchivedException(11L)).when(ownerArchiveGate).requireNotArchived(OwnerType.GROUP, 11L);
 
             assertThatThrownBy(() -> service.redeemInviteLink("tok", principal(REDEEMER_ID)))
                     .isInstanceOf(GroupArchivedException.class);

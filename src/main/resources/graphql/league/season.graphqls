@@ -185,6 +185,7 @@ union CreateSeasonResult =
 union UpdateSeasonResult =
     UpdateSeasonResponse
   | SeasonNotFoundError
+  | LeagueArchivedError
   | SeasonNotMutableError
   | InsufficientLeagueRoleError
   | InvalidDateRangeError
@@ -193,12 +194,14 @@ union UpdateSeasonResult =
 union SetSeasonStatusResult =
     SetSeasonStatusResponse
   | SeasonNotFoundError
+  | LeagueArchivedError
   | InsufficientLeagueRoleError
   | SeasonEndDatePassedError
 
 union DeleteSeasonResult =
     DeleteSeasonResponse
   | SeasonNotFoundError
+  | LeagueArchivedError
   | SeasonHasReferencedGamesError
   | InsufficientLeagueRoleError
 
@@ -207,14 +210,27 @@ union DeleteSeasonResult =
 # ============================================================================
 
 extend type Mutation {
+  """
+  Creates an ACTIVE Season in a League. League admins only.
+  Returns LeagueArchivedError once the League is archived.
+  """
   createSeason(input: CreateSeasonInput!): CreateSeasonResult!
+  """
+  Changes a Season's name and dates. League admins only.
+  Returns LeagueArchivedError once the League is archived.
+  """
   updateSeason(input: UpdateSeasonInput!): UpdateSeasonResult!
+  """
+  Sets a Season's `SeasonStatus`. League admins only.
+  Returns LeagueArchivedError once the League is archived.
+  """
   setSeasonStatus(input: SetSeasonStatusInput!): SetSeasonStatusResult!
   """
   Hard delete a Season. Fails with `SeasonHasReferencedGamesError` when any
   Game references this Season via `Game.seasonId`. (That check becomes
   active once PR 7 wires `Game.seasonId` from the schedule service; until
   then `deleteSeason` succeeds unconditionally on authorized calls.)
+  Returns LeagueArchivedError once the League is archived.
   """
   deleteSeason(seasonId: ID!): DeleteSeasonResult!
 }

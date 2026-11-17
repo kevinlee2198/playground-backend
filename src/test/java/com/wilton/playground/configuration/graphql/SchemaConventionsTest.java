@@ -763,6 +763,71 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
         }
 
         @Test
+        void competitionWriteUnions_carryLeagueArchivedError() {
+            GraphQLSchema schema = graphQlSource.schema();
+            List<String> unions = List.of(
+                    "ReportGameResultResult",
+                    "ReportGameResultWithScoreResult",
+                    "ConfirmGameResultResult",
+                    "DisputeGameResultResult",
+                    "VoidGameResultResult",
+                    "RescheduleGameResult",
+                    "ForfeitGameResult",
+                    "RefreshTeamInstanceResult",
+                    "CreateScheduledGameResult",
+                    "CreateSeasonResult",
+                    "UpdateSeasonResult",
+                    "SetSeasonStatusResult",
+                    "DeleteSeasonResult",
+                    "CreateLeagueTeamResult",
+                    "UpdateLeagueTeamResult",
+                    "SetLeagueTeamCaptainResult",
+                    "DeleteLeagueTeamResult",
+                    "CopyTeamsFromPreviousSeasonResult",
+                    "CreateLeaguePlaceholderPlayerResult",
+                    "UpdateLeaguePlaceholderPlayerResult",
+                    "DeleteLeaguePlaceholderPlayerResult",
+                    "AddLeaguePlayerToTeamResult",
+                    "RemoveLeaguePlayerFromTeamResult",
+                    "SwapLeagueTeamPlayerResult",
+                    "RemoveLeaguePlayerResult");
+
+            unions.forEach(unionName -> {
+                GraphQLUnionType union = (GraphQLUnionType) schema.getType(unionName);
+                assertThat(union.getTypes().stream().map(GraphQLNamedType::getName))
+                        .as(unionName)
+                        .contains("LeagueArchivedError");
+            });
+        }
+
+        @Test
+        void groupPlayerWriteUnions_carryGroupArchivedError() {
+            GraphQLSchema schema = graphQlSource.schema();
+            List<String> unions = List.of(
+                    "CreateGroupPlaceholderPlayerResult",
+                    "UpdateGroupPlaceholderPlayerResult",
+                    "DeleteGroupPlaceholderPlayerResult",
+                    "RemoveGroupPlayerResult");
+
+            unions.forEach(unionName -> {
+                GraphQLUnionType union = (GraphQLUnionType) schema.getType(unionName);
+                assertThat(union.getTypes().stream().map(GraphQLNamedType::getName))
+                        .as(unionName)
+                        .contains("GroupArchivedError");
+            });
+        }
+
+        /** Reporting an issue with a game stays open on an archived league or group. */
+        @Test
+        void reportGameIssueResult_staysOpen() {
+            GraphQLUnionType union = (GraphQLUnionType) graphQlSource.schema().getType("ReportGameIssueResult");
+
+            assertThat(union.getTypes().stream().map(GraphQLNamedType::getName))
+                    .isNotEmpty()
+                    .doesNotContain("LeagueArchivedError", "GroupArchivedError");
+        }
+
+        @Test
         void archivedErrorDocs_areGeneric() {
             GraphQLSchema schema = graphQlSource.schema();
 
