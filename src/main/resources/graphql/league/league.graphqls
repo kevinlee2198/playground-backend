@@ -433,6 +433,8 @@ extend type Mutation {
   than the database lock timeout, the archive fails with a top-level error and
   nothing changes.
   Completes the League's ACTIVE seasons, without a season notification.
+  Every current member except the archiving admin gets one
+  LeagueArchivedNotification, after commit.
   A second call on an archived League changes nothing and returns
   cancelledGameCount 0.
   Afterwards nobody can be added:

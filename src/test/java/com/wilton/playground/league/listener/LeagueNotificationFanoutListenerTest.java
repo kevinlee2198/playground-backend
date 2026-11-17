@@ -21,6 +21,7 @@ import com.wilton.playground.league.competition.event.GameResultDisputedEvent;
 import com.wilton.playground.league.competition.event.GameResultReportedEvent;
 import com.wilton.playground.league.competition.event.GameResultVoidedEvent;
 import com.wilton.playground.league.competition.event.GameScheduledEvent;
+import com.wilton.playground.league.competition.event.LeagueArchivedEvent;
 import com.wilton.playground.league.competition.event.LeagueMembershipChangedEvent;
 import com.wilton.playground.league.competition.event.SeasonStatusChangedEvent;
 import com.wilton.playground.league.shared.domain.GameIssueConcernType;
@@ -212,6 +213,41 @@ class LeagueNotificationFanoutListenerTest {
 
             assertPublished(
                     NotificationTemplate.GROUP_MEMBER_REMOVED, Map.of(42L, Map.of("groupId", GROUP_ID, "actorId", 1L)));
+        }
+    }
+
+    @Nested
+    class LeagueArchive {
+
+        private static final Long ADMIN_ID = 1L;
+
+        @Test
+        void leagueArchived_notifiesEveryCurrentMemberButTheArchiver_once() {
+            when(recipients.leagueMembers(LEAGUE_ID)).thenReturn(Set.of(ADMIN_ID, 2L, 3L));
+
+            listener.on(new LeagueArchivedEvent(LEAGUE_ID, ADMIN_ID, 4));
+
+            Map<String, Object> tokens = Map.of("leagueId", LEAGUE_ID, "actorId", ADMIN_ID, "cancelledGameCount", 4);
+            assertPublished(NotificationTemplate.LEAGUE_ARCHIVED, Map.of(2L, tokens, 3L, tokens));
+        }
+
+        @Test
+        void leagueArchived_onlyTheArchiverIsAMember_publishesNothing() {
+            when(recipients.leagueMembers(LEAGUE_ID)).thenReturn(Set.of(ADMIN_ID));
+
+            listener.on(new LeagueArchivedEvent(LEAGUE_ID, ADMIN_ID, 4));
+
+            verifyNoInteractions(notificationPublisher);
+        }
+
+        @Test
+        void leagueArchived_usesLeagueMembersNotGameRosters() {
+            when(recipients.leagueMembers(LEAGUE_ID)).thenReturn(Set.of(ADMIN_ID, 2L));
+
+            listener.on(new LeagueArchivedEvent(LEAGUE_ID, ADMIN_ID, 4));
+
+            verify(recipients).leagueMembers(LEAGUE_ID);
+            verify(recipients, never()).gameRosters(any());
         }
     }
 

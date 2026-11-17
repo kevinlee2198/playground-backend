@@ -20,6 +20,7 @@ import com.wilton.playground.notification.controller.dto.InvitationAcceptedNotif
 import com.wilton.playground.notification.controller.dto.InvitationDeclinedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.InvitationReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.InviteLinkRedeemedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.LeagueArchivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.LeagueMemberAddedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.LeagueMemberRemovedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NotificationGraphQLDto;
@@ -119,6 +120,23 @@ class NotificationToNotificationGraphQLDtoTest {
                     convert(NotificationTemplate.GROUP_MEMBER_REMOVED, Map.of("groupId", 11));
             assertThat(dto.getGroupId()).isEqualTo(11L);
             assertThat(dto.getActorId()).isNull();
+        }
+
+        @Test
+        void leagueArchived_mapsLeagueActorAndCount() {
+            var dto = (LeagueArchivedNotificationGraphQLDto) convert(
+                    NotificationTemplate.LEAGUE_ARCHIVED,
+                    Map.of("leagueId", 10, "actorId", 1, "cancelledGameCount", 4));
+            assertThat(dto.getLeagueId()).isEqualTo(10L);
+            assertThat(dto.getActorId()).isEqualTo(1L);
+            assertThat(dto.getCancelledGameCount()).isEqualTo(4);
+        }
+
+        @Test
+        void leagueArchived_withoutCount_isZero() {
+            var dto = (LeagueArchivedNotificationGraphQLDto)
+                    convert(NotificationTemplate.LEAGUE_ARCHIVED, Map.of("leagueId", 10, "actorId", 1));
+            assertThat(dto.getCancelledGameCount()).isZero();
         }
     }
 

@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -135,6 +136,65 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
             assertThat(cancelledNotificationGameIds(captain))
                     .containsExactly(books.cancelledBefore().toString());
         }
+    }
+
+    /** Current members only, minus the archiving admin (PD-2): a user who joined and left is not told. */
+    @Test
+    void archive_everyMemberButTheArchiverGetsOneLeagueArchivedNotification() {
+        Books books = books();
+        HttpGraphQlTester departed = provisionedTester("acb-departed");
+        leagues.addMember(books.leagueId().toString(), departed, getCurrentUserId(departed));
+        departed.document("mutation { leaveLeague(leagueId: \"%d\") { __typename } }".formatted(books.leagueId()))
+                .execute()
+                .path("leaveLeague.__typename")
+                .entity(String.class)
+                .isEqualTo("LeaveLeagueResponse");
+
+        assertThat(archive(books.leagueId())).isEqualTo(2);
+        awaitNoIncompletePublications();
+
+        Map<String, Object> expected = Map.of(
+                "__typename",
+                "LeagueArchivedNotification",
+                "leagueName",
+                "Books",
+                "cancelledGameCount",
+                2,
+                "archivedBy",
+                Map.of("id", getCurrentUserId(admin).toString()));
+        for (HttpGraphQlTester recipient : List.of(member, homeCaptain, awayCaptain)) {
+            assertThat(leagueArchivedNotifications(recipient)).containsExactly(expected);
+        }
+        for (HttpGraphQlTester notTold : List.of(admin, departed)) {
+            assertThat(notificationTypenames(notTold)).doesNotContain("LeagueArchivedNotification");
+        }
+    }
+
+    /** The home captain reported the cancelled upcomingReported and the frozen pastReported: told once, nothing more. */
+    @Test
+    void archive_frozenResultCaptain_getsNothingElse() {
+        Books books = books();
+        awaitNoIncompletePublications();
+        List<String> expected = new ArrayList<>(notificationTypenames(homeCaptain));
+        expected.add("LeagueArchivedNotification");
+
+        assertThat(archive(books.leagueId())).isEqualTo(2);
+        awaitNoIncompletePublications();
+
+        assertThat(notificationTypenames(homeCaptain)).containsExactlyInAnyOrderElementsOf(expected);
+    }
+
+    /** A second archive returns early and publishes nothing, so nobody is told twice. */
+    @Test
+    void archive_twice_secondNotifiesNobody() {
+        Books books = books();
+        assertThat(archive(books.leagueId())).isEqualTo(2);
+        awaitNoIncompletePublications();
+
+        assertThat(archive(books.leagueId())).isZero();
+        awaitNoIncompletePublications();
+
+        assertThat(notificationTypenames(member)).containsOnlyOnce("LeagueArchivedNotification");
     }
 
     @Test
@@ -414,6 +474,21 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
                 .execute()
                 .path("notifications.edges[?(@.node.__typename == 'GameCancelledNotification')].node.game.id")
                 .entityList(String.class)
+                .get();
+    }
+
+    /** The recipient's LeagueArchivedNotifications, each with its leagueName, cancelledGameCount and archivedBy id. */
+    private List<Map<String, Object>> leagueArchivedNotifications(HttpGraphQlTester recipient) {
+        return recipient
+                .document("""
+                        query { notifications(first: 50) { edges { node {
+                          __typename
+                          ... on LeagueArchivedNotification { leagueName cancelledGameCount archivedBy { id } }
+                        } } } }
+                        """)
+                .execute()
+                .path("notifications.edges[?(@.node.__typename == 'LeagueArchivedNotification')].node")
+                .entityList(new ParameterizedTypeReference<Map<String, Object>>() {})
                 .get();
     }
 

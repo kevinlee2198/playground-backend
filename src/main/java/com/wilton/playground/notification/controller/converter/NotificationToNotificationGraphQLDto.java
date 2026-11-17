@@ -22,6 +22,7 @@ import com.wilton.playground.notification.controller.dto.InvitationAcceptedNotif
 import com.wilton.playground.notification.controller.dto.InvitationDeclinedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.InvitationReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.InviteLinkRedeemedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.LeagueArchivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.LeagueMemberAddedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.LeagueMemberRemovedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NewFollowerNotificationGraphQLDto;
@@ -129,6 +130,15 @@ public class NotificationToNotificationGraphQLDto implements Converter<Notificat
                 setCommonFields(dto, source);
                 dto.setGroupId(longOrNull(source, "groupId"));
                 dto.setActorId(longOrNull(source, "actorId"));
+                yield dto;
+            }
+            case LEAGUE_ARCHIVED -> {
+                LeagueArchivedNotificationGraphQLDto dto = new LeagueArchivedNotificationGraphQLDto();
+                setCommonFields(dto, source);
+                dto.setLeagueId(longOrNull(source, "leagueId"));
+                dto.setActorId(longOrNull(source, "actorId"));
+                Long cancelledGameCount = longOrNull(source, "cancelledGameCount");
+                dto.setCancelledGameCount(cancelledGameCount != null ? cancelledGameCount.intValue() : 0);
                 yield dto;
             }
             case SEASON_STATUS_CHANGED -> {

@@ -258,7 +258,7 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
         List<Long> cancelled = gameLifecycleService.cancelForOwnerArchive(
                 gameResultRepository.findIdsToCancelAtArchive(leagueId, now), now, principal.id());
         completeActiveSeasons(leagueId);
-        eventPublisher.publishEvent(new LeagueArchivedEvent(saved.getId(), principal.id()));
+        eventPublisher.publishEvent(new LeagueArchivedEvent(saved.getId(), principal.id(), cancelled.size()));
         return new ArchivedLeague(saved, cancelled.size());
     }
 

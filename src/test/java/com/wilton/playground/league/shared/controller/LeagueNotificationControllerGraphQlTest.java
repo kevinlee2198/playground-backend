@@ -51,6 +51,7 @@ import com.wilton.playground.notification.controller.dto.InvitationAcceptedNotif
 import com.wilton.playground.notification.controller.dto.InvitationDeclinedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.InvitationReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.InviteLinkRedeemedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.LeagueArchivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.LeagueMemberAddedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.LeagueMemberRemovedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.NotificationGraphQLDto;
@@ -639,6 +640,79 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("Group 11")
                 .path("notifications.edges[2].node.season")
                 .valueIsNull();
+    }
+
+    @Test
+    void leagueArchivedNotification_resolvesLeagueNameArchivedByAndCount() {
+        var archived = new LeagueArchivedNotificationGraphQLDto();
+        archived.setLeagueId(10L);
+        archived.setActorId(1L);
+        archived.setCancelledGameCount(4);
+        add(archived);
+
+        graphQlTester
+                .document("""
+                        query {
+                          notifications(first: 50) {
+                            edges { node {
+                              __typename
+                              ... on LeagueArchivedNotification {
+                                league { id } leagueName archivedBy { id } cancelledGameCount
+                              }
+                            } }
+                          }
+                        }
+                        """)
+                .execute()
+                .errors()
+                .verify()
+                .path("notifications.edges[0].node.__typename")
+                .entity(String.class)
+                .isEqualTo("LeagueArchivedNotification")
+                .path("notifications.edges[0].node.league.id")
+                .entity(String.class)
+                .isEqualTo("10")
+                .path("notifications.edges[0].node.leagueName")
+                .entity(String.class)
+                .isEqualTo("League 10")
+                .path("notifications.edges[0].node.archivedBy.id")
+                .entity(String.class)
+                .isEqualTo("1")
+                .path("notifications.edges[0].node.cancelledGameCount")
+                .entity(Integer.class)
+                .isEqualTo(4);
+    }
+
+    @Test
+    void leagueArchivedNotification_leagueNullWhenUnreadable_nameStillResolves() {
+        readableLeagueIds.clear();
+
+        var archived = new LeagueArchivedNotificationGraphQLDto();
+        archived.setLeagueId(10L);
+        archived.setActorId(1L);
+        add(archived);
+
+        graphQlTester
+                .document("""
+                        query {
+                          notifications(first: 50) {
+                            edges { node {
+                              ... on LeagueArchivedNotification { league { id } leagueName cancelledGameCount }
+                            } }
+                          }
+                        }
+                        """)
+                .execute()
+                .errors()
+                .verify()
+                .path("notifications.edges[0].node.league")
+                .valueIsNull()
+                .path("notifications.edges[0].node.leagueName")
+                .entity(String.class)
+                .isEqualTo("League 10")
+                .path("notifications.edges[0].node.cancelledGameCount")
+                .entity(Integer.class)
+                .isEqualTo(0);
     }
 
     @Test

@@ -91,6 +91,20 @@ type LeagueMemberRemovedNotification implements Notification & Node {
   removedBy: User
 }
 
+"""A league you are a member of was archived and is now read-only. cancelledGameCount says how many of its upcoming games the archive cancelled."""
+type LeagueArchivedNotification implements Notification & Node {
+  id: ID!
+  isRead: Boolean!
+  createdDate: DateTime!
+  """The league. Null once you can no longer read it (e.g. you left an UNLISTED league)."""
+  league: League
+  leagueName: String!
+  """The admin who archived it. Null when you can no longer see that user."""
+  archivedBy: User
+  """How many upcoming games the archive cancelled, league-wide. 0 when there were none."""
+  cancelledGameCount: Int!
+}
+
 """#6 — You were removed from a group."""
 type GroupMemberRemovedNotification implements Notification & Node {
   id: ID!

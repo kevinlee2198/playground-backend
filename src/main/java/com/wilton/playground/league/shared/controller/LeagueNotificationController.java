@@ -48,6 +48,7 @@ import com.wilton.playground.notification.controller.dto.InvitationAcceptedNotif
 import com.wilton.playground.notification.controller.dto.InvitationDeclinedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.InvitationReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.InviteLinkRedeemedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.LeagueArchivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.LeagueMemberAddedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.LeagueMemberRemovedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.RsvpWaitlistPromotedNotificationGraphQLDto;
@@ -265,6 +266,26 @@ public class LeagueNotificationController {
             List<GroupMemberRemovedNotificationGraphQLDto> notifications,
             @ContextValue(required = false) PlaygroundPrincipal principal) {
         return users(notifications, GroupMemberRemovedNotificationGraphQLDto::getActorId, principal);
+    }
+
+    @BatchMapping(typeName = "LeagueArchivedNotification", field = "league")
+    public Map<LeagueArchivedNotificationGraphQLDto, LeagueGraphQLDto> leagueArchivedLeague(
+            List<LeagueArchivedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return leagues(notifications, LeagueArchivedNotificationGraphQLDto::getLeagueId, principal);
+    }
+
+    @BatchMapping(typeName = "LeagueArchivedNotification", field = "leagueName")
+    public Map<LeagueArchivedNotificationGraphQLDto, String> leagueArchivedLeagueName(
+            List<LeagueArchivedNotificationGraphQLDto> notifications) {
+        return leagueNames(notifications, LeagueArchivedNotificationGraphQLDto::getLeagueId);
+    }
+
+    @BatchMapping(typeName = "LeagueArchivedNotification", field = "archivedBy")
+    public Map<LeagueArchivedNotificationGraphQLDto, UserGraphQLDto> leagueArchivedBy(
+            List<LeagueArchivedNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return users(notifications, LeagueArchivedNotificationGraphQLDto::getActorId, principal);
     }
 
     // --- #7 season ---------------------------------------------------------------------------

@@ -513,6 +513,18 @@ class LeagueServiceImplTest {
             assertThat(result.cancelledGameCount()).isEqualTo(1);
         }
 
+        @Test
+        void archive_publishesLeagueArchivedEventWithTheCancelledCount() {
+            stubLeague(LeagueStatus.ACTIVE);
+            stubUpcomingIds();
+            when(gameLifecycleService.cancelForOwnerArchive(eq(UPCOMING_IDS), any(), eq(CREATOR_ID)))
+                    .thenReturn(List.of(3L, 4L));
+
+            service.archiveLeague(LEAGUE_ID, principal());
+
+            verify(eventPublisher).publishEvent(new LeagueArchivedEvent(LEAGUE_ID, CREATOR_ID, 2));
+        }
+
         /** LeagueServiceImpl has no GameRepository, so it cannot load a Game before core's locked load (F10). */
         @Test
         void archive_handsCoreExactlyTheIdsOfTheScalarQuery() {

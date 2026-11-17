@@ -658,6 +658,9 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                         Integer.class,
                         LeagueArchivedEvent.class.getName()))
                 .isZero();
+        // Rolled back, so nobody is told.
+        awaitNoIncompletePublications();
+        assertThat(notificationTypenames(homeCaptain)).doesNotContain("LeagueArchivedNotification");
     }
 
     @Test

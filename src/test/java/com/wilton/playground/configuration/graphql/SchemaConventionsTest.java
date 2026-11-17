@@ -76,6 +76,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             Map.entry("Query.group", "GATED"),
             Map.entry("LeagueMemberAddedNotification.league", "GATED"),
             Map.entry("LeagueMemberRemovedNotification.league", "GATED"),
+            Map.entry("LeagueArchivedNotification.league", "GATED"),
             Map.entry("GroupMemberAddedNotification.group", "GATED"),
             Map.entry("GroupMemberRemovedNotification.group", "GATED"),
             Map.entry("Invitation.owner", "GATED"),
