@@ -371,6 +371,13 @@ class LeagueServiceImplTest {
         return league;
     }
 
+    private static Season activeSeason(Long leagueId) {
+        Season season = new Season();
+        season.setLeagueId(leagueId);
+        season.setStatus(SeasonStatus.ACTIVE);
+        return season;
+    }
+
     @Nested
     class UpdateLeague {
 
@@ -588,7 +595,7 @@ class LeagueServiceImplTest {
         void archive_completesActiveSeasonsAfterTheFlush_publishesNoSeasonEvent() {
             League league = stubLeague(LeagueStatus.ACTIVE);
             stubUpcomingIds();
-            List<Season> active = List.of(activeSeason(1L), activeSeason(2L));
+            List<Season> active = List.of(activeSeason(LEAGUE_ID), activeSeason(LEAGUE_ID));
             when(seasonRepository.findByLeagueIdAndStatus(LEAGUE_ID, SeasonStatus.ACTIVE))
                     .thenReturn(active);
 
@@ -613,14 +620,6 @@ class LeagueServiceImplTest {
             service.archiveLeague(LEAGUE_ID, principal());
 
             verifyNoInteractions(seasonRepository);
-        }
-
-        private Season activeSeason(Long id) {
-            Season season = new Season();
-            season.setId(id);
-            season.setLeagueId(LEAGUE_ID);
-            season.setStatus(SeasonStatus.ACTIVE);
-            return season;
         }
     }
 
@@ -917,7 +916,7 @@ class LeagueServiceImplTest {
             when(gameResultRepository.countArchivePreview(eq(Set.of(1L)), any()))
                     .thenReturn(List.of(countsRow(1L, 1, 2, 3)));
             when(seasonRepository.findByLeagueIdInAndStatus(Set.of(1L), SeasonStatus.ACTIVE))
-                    .thenReturn(List.of(activeSeasonOf(1L)));
+                    .thenReturn(List.of(activeSeason(1L)));
 
             assertThat(service.archivePreviews(Set.of(1L), principal))
                     .isEqualTo(Map.of(1L, new LeagueArchivePreview(1, 2, 3, 1)));
@@ -977,7 +976,7 @@ class LeagueServiceImplTest {
             when(gameResultRepository.countArchivePreview(eq(ids), any()))
                     .thenReturn(List.of(countsRow(1L, 1, 0, 0), countsRow(3L, 0, 0, 2)));
             when(seasonRepository.findByLeagueIdInAndStatus(ids, SeasonStatus.ACTIVE))
-                    .thenReturn(List.of(activeSeasonOf(2L), activeSeasonOf(2L)));
+                    .thenReturn(List.of(activeSeason(2L), activeSeason(2L)));
 
             assertThat(service.archivePreviews(ids, principal))
                     .isEqualTo(Map.of(
@@ -1017,13 +1016,6 @@ class LeagueServiceImplTest {
             League league = league(id, LeagueVisibility.UNLISTED);
             league.setStatus(status);
             return league;
-        }
-
-        private Season activeSeasonOf(Long leagueId) {
-            Season season = new Season();
-            season.setLeagueId(leagueId);
-            season.setStatus(SeasonStatus.ACTIVE);
-            return season;
         }
 
         private ArchivePreviewCountsRow countsRow(
