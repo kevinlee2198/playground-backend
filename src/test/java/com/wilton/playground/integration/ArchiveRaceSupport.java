@@ -23,7 +23,9 @@ import org.springframework.transaction.PlatformTransactionManager;
 /**
  * The harness the archive race tests share: a holder runs one real service call in a transaction the test keeps
  * open, a waiter goes through GraphQL, and {@link GameRowLockGate#awaitWaiterOn} proves the statement the waiter is
- * blocked on before the holder commits.
+ * blocked on before the holder commits. A call expected to wait for lock_timeout needs a tester with
+ * responseTimeout above 10 s: GraphQlTester's default is 5 s, and so is that of the WebTestClient under it, so both
+ * are raised.
  */
 final class ArchiveRaceSupport {
 
@@ -35,6 +37,15 @@ final class ArchiveRaceSupport {
     static final String ORGANIZATION_UPDATE = "update organization set";
     static final String LEAGUE_UPDATE = "update league set";
     static final String GROUP_UPDATE = "update casual_group set";
+
+    /**
+     * The ordered game lock ({@code findWithLockByIdInOrderByIdAsc}: {@code ... order by g1_0.id for no key update}).
+     * The single-row finder renders {@code id=$1 for no key update}, which this never matches.
+     */
+    static final String GAMES_IN_ID_ORDER_LOCK = "id for no key update";
+
+    /** A game insert, whose FK check on its season takes {@code for key share}. */
+    static final String GAME_INSERT = "insert into game (";
 
     /** How long a waiter may take once the holder has committed. */
     static final long WAITER_SECONDS = 10;
