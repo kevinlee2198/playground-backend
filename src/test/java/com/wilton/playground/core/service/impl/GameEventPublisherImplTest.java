@@ -176,5 +176,22 @@ class GameEventPublisherImplTest {
 
             verifyNoInteractions(applicationEventPublisher);
         }
+
+        @Test
+        void pushAfterCommit_rolledBack_pushesNothing() {
+            var event = new GameCancelledEvent(1L, 7L, null, 3L, null, Instant.now());
+            List<TransactionSynchronization> synchronizations = new ArrayList<>();
+
+            StepVerifier.create(publisher.subscribe(1L).take(Duration.ofMillis(200)))
+                    .then(() -> {
+                        publisher.pushAfterCommit(event);
+                        synchronizations.addAll(TransactionSynchronizationManager.getSynchronizations());
+                        synchronizations.forEach(s -> s.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
+                    })
+                    .expectNextCount(0)
+                    .verifyComplete();
+
+            assertThat(synchronizations).hasSize(1);
+        }
     }
 }

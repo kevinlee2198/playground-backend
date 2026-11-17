@@ -743,9 +743,10 @@ class GameLifecycleServiceImplTest {
 
             lifecycleService.cancelForOwnerArchive(List.of(1L), ARCHIVED_AT, ACTOR_ID);
 
-            verify(gameRepository, never()).findById(any());
-            verify(gameRepository, never()).findAllById(any());
-            verify(gameRepository, never()).findWithLockById(any());
+            // The ordered locked finder is the only read: an earlier unlocked load would leave a managed, stale Game.
+            verify(gameRepository).findWithLockByIdInOrderByIdAsc(List.of(1L));
+            verify(gameRepository).save(game);
+            verifyNoMoreInteractions(gameRepository);
         }
 
         @Test
