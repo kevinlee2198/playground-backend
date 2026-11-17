@@ -467,11 +467,12 @@ class LeagueNotificationFanoutListenerTest {
         }
     }
 
-    /** Captures the single publish call and checks template, exact recipients and each token map. */
+    /** Captures the single publish call and checks template, one request per recipient and each token map. */
     @SuppressWarnings("unchecked")
     private void assertPublished(NotificationTemplate template, Map<Long, Map<String, Object>> expected) {
         ArgumentCaptor<List<CreateNotificationRequest>> captor = ArgumentCaptor.forClass(List.class);
         verify(notificationPublisher).publish(captor.capture());
+        assertThat(captor.getValue()).hasSize(expected.size());
         Map<Long, Map<String, Object>> actual = new HashMap<>();
         for (CreateNotificationRequest request : captor.getValue()) {
             assertThat(request.getTemplate()).isEqualTo(template);

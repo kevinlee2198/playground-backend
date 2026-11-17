@@ -138,7 +138,10 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
-    /** Current members only, minus the archiving admin (PD-2): a user who joined and left is not told. */
+    /**
+     * Current members only, minus the archiving admin (PD-2): a user who joined and left is not told. Members can still
+     * read the archived league through real Cerbos, so the notification's league link resolves.
+     */
     @Test
     void archive_everyMemberButTheArchiverGetsOneLeagueArchivedNotification() {
         Books books = books();
@@ -156,6 +159,8 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
         Map<String, Object> expected = Map.of(
                 "__typename",
                 "LeagueArchivedNotification",
+                "league",
+                Map.of("id", books.leagueId().toString()),
                 "leagueName",
                 "Books",
                 "cancelledGameCount",
@@ -477,13 +482,15 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    /** The recipient's LeagueArchivedNotifications, each with its leagueName, cancelledGameCount and archivedBy id. */
+    /** The recipient's LeagueArchivedNotifications, each with its league id, leagueName, count and archivedBy id. */
     private List<Map<String, Object>> leagueArchivedNotifications(HttpGraphQlTester recipient) {
         return recipient
                 .document("""
                         query { notifications(first: 50) { edges { node {
                           __typename
-                          ... on LeagueArchivedNotification { leagueName cancelledGameCount archivedBy { id } }
+                          ... on LeagueArchivedNotification {
+                            league { id } leagueName cancelledGameCount archivedBy { id }
+                          }
                         } } } }
                         """)
                 .execute()
