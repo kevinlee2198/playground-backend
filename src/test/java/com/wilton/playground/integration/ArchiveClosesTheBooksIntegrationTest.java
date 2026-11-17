@@ -100,7 +100,7 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
     void archive_unconfirmedResultsStayUnconfirmed() {
         Books books = books();
 
-        archive(books.leagueId());
+        assertThat(archive(books.leagueId())).isEqualTo(2);
 
         assertThat(resultRow(books.pastReported()).get("confirmed_at")).isNull();
         assertThat(gameStatus(books.pastReported())).isEqualTo("SCHEDULED");
@@ -126,7 +126,7 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
     void archive_sendsNoGameCancelledNotificationForTheGamesItCancels() {
         Books books = books();
 
-        archive(books.leagueId());
+        assertThat(archive(books.leagueId())).isEqualTo(2);
         awaitNoIncompletePublications();
 
         for (HttpGraphQlTester captain : List.of(homeCaptain, awayCaptain)) {
@@ -204,7 +204,8 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
         reportAndConfirm(pastConfirmed, 1, 3);
         List<Map<String, Object>> before = standings(books);
 
-        archive(books.leagueId());
+        // The extra game is past and FINALIZED, so the archive cancels only the books' two upcoming games.
+        assertThat(archive(books.leagueId())).isEqualTo(2);
 
         List<Map<String, Object>> after = standings(books);
         assertThat(after).containsExactlyInAnyOrderElementsOf(before);
