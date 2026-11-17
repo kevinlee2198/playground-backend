@@ -12,9 +12,11 @@ in a `COMPLETED` Season, and late-confirmed results still count in standings.
 
 - `ACTIVE`: the Season is in progress.
 - `COMPLETED`: set by an admin call to `setSeasonStatus`, or automatically
-  within an hour after end-of-day on `endDate` in the league's timezone.
-  An admin can reopen it with `setSeasonStatus(ACTIVE)` while `endDate` is
-  unset or not yet passed; otherwise extend `endDate` first.
+  within an hour after end-of-day on `endDate` in the league's timezone, or
+  when its League is archived (no season notification then).
+  An admin can reopen it with `setSeasonStatus(ACTIVE)` (not once the League
+  is archived) while `endDate` is unset or not yet passed; otherwise extend
+  `endDate` first.
 """
 enum SeasonStatus {
   ACTIVE

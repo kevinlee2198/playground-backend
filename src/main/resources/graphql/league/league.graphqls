@@ -431,8 +431,10 @@ extend type Mutation {
   left as they are; unconfirmed results stay unconfirmed and do not count in
   standings. If one of those games stays locked by another write for longer
   than the database lock timeout, the archive fails with a top-level error and
-  nothing changes. A second call on an archived League changes nothing and
-  returns cancelledGameCount 0.
+  nothing changes.
+  Completes the League's ACTIVE seasons, without a season notification.
+  A second call on an archived League changes nothing and returns
+  cancelledGameCount 0.
   Afterwards nobody can be added:
   addLeagueMember, sendInvitations, resendInvitation and createInviteLink
   return LeagueArchivedError; acceptInvitation and redeemInviteLink return

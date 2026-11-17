@@ -16,6 +16,8 @@ import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.domain.Organization;
+import com.wilton.playground.league.competition.domain.Season;
+import com.wilton.playground.league.competition.domain.SeasonStatus;
 import com.wilton.playground.league.competition.event.LeagueArchivedEvent;
 import com.wilton.playground.league.competition.event.LeagueCreatedEvent;
 import com.wilton.playground.league.competition.event.LeagueMembershipChangedEvent;
@@ -24,6 +26,7 @@ import com.wilton.playground.league.competition.repository.GameResultRepository;
 import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.OrganizationRepository;
+import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.dto.ArchivedLeague;
 import com.wilton.playground.league.competition.service.dto.CreateLeagueRequest;
@@ -89,6 +92,7 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     private final ApplicationEventPublisher eventPublisher;
     private final GameResultRepository gameResultRepository;
     private final GameLifecycleService gameLifecycleService;
+    private final SeasonRepository seasonRepository;
 
     /**
      * Takes the invitation and invite link repositories, not their services: those would create a cycle through
@@ -106,7 +110,8 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
             ChatRoomService chatRoomService,
             ApplicationEventPublisher eventPublisher,
             GameResultRepository gameResultRepository,
-            GameLifecycleService gameLifecycleService) {
+            GameLifecycleService gameLifecycleService,
+            SeasonRepository seasonRepository) {
         this.leagueRepository = leagueRepository;
         this.organizationRepository = organizationRepository;
         this.membershipRepository = membershipRepository;
@@ -118,6 +123,7 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
         this.eventPublisher = eventPublisher;
         this.gameResultRepository = gameResultRepository;
         this.gameLifecycleService = gameLifecycleService;
+        this.seasonRepository = seasonRepository;
     }
 
     @Override
@@ -251,8 +257,21 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
         inviteLinkRepository.revokeActiveForOwner(OwnerType.LEAGUE, leagueId, now, principal.id());
         List<Long> cancelled = gameLifecycleService.cancelForOwnerArchive(
                 gameResultRepository.findIdsToCancelAtArchive(leagueId, now), now, principal.id());
+        completeActiveSeasons(leagueId);
         eventPublisher.publishEvent(new LeagueArchivedEvent(saved.getId(), principal.id()));
         return new ArchivedLeague(saved, cancelled.size());
+    }
+
+    /**
+     * Quietly: members hear once, from the archive notification (PD-3). Loaded after the league flush, so a season
+     * the auto-completion job finished first is already COMPLETED here.
+     */
+    private void completeActiveSeasons(Long leagueId) {
+        List<Season> activeSeasons = seasonRepository.findByLeagueIdAndStatus(leagueId, SeasonStatus.ACTIVE);
+        for (Season season : activeSeasons) {
+            season.setStatus(SeasonStatus.COMPLETED);
+        }
+        seasonRepository.saveAll(activeSeasons);
     }
 
     @Override

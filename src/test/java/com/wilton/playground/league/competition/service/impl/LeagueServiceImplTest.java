@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -33,10 +34,15 @@ import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.domain.Organization;
+import com.wilton.playground.league.competition.domain.Season;
+import com.wilton.playground.league.competition.domain.SeasonStatus;
+import com.wilton.playground.league.competition.event.LeagueArchivedEvent;
+import com.wilton.playground.league.competition.event.SeasonStatusChangedEvent;
 import com.wilton.playground.league.competition.repository.GameResultRepository;
 import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.OrganizationRepository;
+import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.competition.service.dto.ArchivedLeague;
 import com.wilton.playground.league.competition.service.dto.CreateLeagueRequest;
 import com.wilton.playground.league.competition.service.dto.UpdateLeagueRequest;
@@ -113,6 +119,9 @@ class LeagueServiceImplTest {
     @Mock
     private GameLifecycleService gameLifecycleService;
 
+    @Mock
+    private SeasonRepository seasonRepository;
+
     private LeagueServiceImpl service;
 
     @BeforeEach
@@ -129,7 +138,8 @@ class LeagueServiceImplTest {
                 chatRoomService,
                 eventPublisher,
                 gameResultRepository,
-                gameLifecycleService);
+                gameLifecycleService,
+                seasonRepository);
         when(leagueRepository.save(any(League.class))).thenAnswer(inv -> {
             League league = inv.getArgument(0);
             if (league.getId() == null) {
@@ -557,6 +567,45 @@ class LeagueServiceImplTest {
             service.archiveLeague(LEAGUE_ID, principal());
 
             verify(gameLifecycleService, never()).cancelGame(any(), any(), any());
+        }
+
+        @Test
+        void archive_completesActiveSeasonsAfterTheFlush_publishesNoSeasonEvent() {
+            League league = stubLeague(LeagueStatus.ACTIVE);
+            stubUpcomingIds();
+            List<Season> active = List.of(activeSeason(1L), activeSeason(2L));
+            when(seasonRepository.findByLeagueIdAndStatus(LEAGUE_ID, SeasonStatus.ACTIVE))
+                    .thenReturn(active);
+
+            service.archiveLeague(LEAGUE_ID, principal());
+
+            InOrder order = inOrder(leagueRepository, gameLifecycleService, seasonRepository, eventPublisher);
+            order.verify(leagueRepository).saveAndFlush(league);
+            order.verify(gameLifecycleService).cancelForOwnerArchive(eq(UPCOMING_IDS), any(), eq(CREATOR_ID));
+            order.verify(seasonRepository).findByLeagueIdAndStatus(LEAGUE_ID, SeasonStatus.ACTIVE);
+            order.verify(seasonRepository).saveAll(active);
+            order.verify(eventPublisher).publishEvent(any(LeagueArchivedEvent.class));
+            assertThat(active).extracting(Season::getStatus).containsOnly(SeasonStatus.COMPLETED);
+            ArgumentCaptor<Object> events = ArgumentCaptor.forClass(Object.class);
+            verify(eventPublisher, atLeastOnce()).publishEvent(events.capture());
+            assertThat(events.getAllValues()).noneMatch(SeasonStatusChangedEvent.class::isInstance);
+        }
+
+        @Test
+        void archive_alreadyArchived_touchesNoSeason() {
+            stubLeague(LeagueStatus.ARCHIVED);
+
+            service.archiveLeague(LEAGUE_ID, principal());
+
+            verifyNoInteractions(seasonRepository);
+        }
+
+        private Season activeSeason(Long id) {
+            Season season = new Season();
+            season.setId(id);
+            season.setLeagueId(LEAGUE_ID);
+            season.setStatus(SeasonStatus.ACTIVE);
+            return season;
         }
     }
 

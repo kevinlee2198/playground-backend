@@ -31,6 +31,8 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
@@ -38,6 +40,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -56,7 +59,8 @@ import org.springframework.transaction.PlatformTransactionManager;
  * same way. The sweep cancels only games starting after the archive. The A2b-1 rows start a day in the past, so a
  * holding archive never locks their game, and assertGameRowFree stays a valid probe. The sweep's own rows use
  * upcoming games: the archive locks them in id order after the league row, decides from the locked rows, and fails
- * whole when one is held past {@code lock_timeout}.
+ * whole when one is held past {@code lock_timeout}. The season auto-completion job serializes with the archive on the
+ * league row too, in both orders, and only one of them completes the season.
  */
 class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
 
@@ -543,6 +547,54 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     // ============================================================================
+    // Seasons: the auto-completion job and the archive serialize on the league row, in both orders
+    // ============================================================================
+
+    /** The archive loads seasons after its league flush, so it reads the job's COMPLETED season and leaves it. */
+    @Test
+    void seasonAutoCompleteInFlight_archiveWaits_thenSucceeds() throws Exception {
+        Competition competition = competition();
+        endSeasonTwoDaysAgo(competition);
+
+        String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
+                "autoCompleteSeason " + competition.seasonId(),
+                () -> seasonService.autoCompleteSeason(competition.seasonId(), Instant.now()),
+                LEAGUE_UPDATE,
+                () -> typename(admin, "archiveLeague(leagueId: \"%d\")".formatted(competition.leagueId())));
+
+        assertThat(answer).isEqualTo("ArchiveLeagueResponse");
+        assertThat(seasonStatus(competition.seasonId())).isEqualTo("COMPLETED");
+        assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
+    }
+
+    /**
+     * The job loads the season unlocked, waits on the league's share lock, then reads ARCHIVED and returns without
+     * writing, so its stale season is never flushed against the archive's.
+     */
+    @Test
+    void archiveInFlight_seasonAutoComplete_waitsOnTheLeague_thenSkips() throws Exception {
+        Competition competition = competition();
+        endSeasonTwoDaysAgo(competition);
+
+        String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
+                "archiveLeague " + competition.leagueId(),
+                () -> leagueService.archiveLeague(competition.leagueId(), principal(admin)),
+                LEAGUE_SHARE_LOCK,
+                () -> String.valueOf(seasonService.autoCompleteSeason(competition.seasonId(), Instant.now())));
+
+        assertThat(answer).isEqualTo("false");
+        assertThat(seasonStatus(competition.seasonId())).isEqualTo("COMPLETED");
+        awaitNoIncompletePublications();
+        for (Caller recipient : List.of(admin, homeCaptain)) {
+            assertThat(notificationTypenames(recipient)).doesNotContain("SeasonStatusChangedNotification");
+        }
+    }
+
+    // ============================================================================
     // The sweep: one game held past lock_timeout fails the whole archive (about 10 s each)
     // ============================================================================
 
@@ -718,6 +770,41 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 + response.path("archiveLeague.cancelledGameCount")
                         .entity(Integer.class)
                         .get();
+    }
+
+    /** Sets the competition's season to end two days ago, so the auto-completion job finds it due. */
+    private void endSeasonTwoDaysAgo(Competition competition) {
+        assertThat(typename(
+                        admin,
+                        "updateSeason(input: { seasonId: \"%d\", endDate: \"%s\" })"
+                                .formatted(
+                                        competition.seasonId(),
+                                        LocalDate.now(ZoneOffset.UTC).minusDays(2))))
+                .isEqualTo("UpdateSeasonResponse");
+    }
+
+    private String seasonStatus(Long seasonId) {
+        return jdbcTemplate.queryForObject("select status from season where id = ?", String.class, seasonId);
+    }
+
+    private List<String> notificationTypenames(Caller recipient) {
+        return recipient
+                .tester()
+                .document("query { notifications(first: 50) { edges { node { __typename } } } }")
+                .execute()
+                .path("notifications.edges[*].node.__typename")
+                .entityList(String.class)
+                .get();
+    }
+
+    /** Waits until every Spring Modulith event publication, the notification fan-out's included, has completed. */
+    private void awaitNoIncompletePublications() {
+        Awaitility.await()
+                .atMost(Duration.ofSeconds(5))
+                .pollInterval(Duration.ofMillis(100))
+                .until(() -> jdbcTemplate.queryForObject(
+                                "select count(*) from event_publication where completion_date is null", Long.class)
+                        == 0L);
     }
 
     /** Sends a league invitation to {@code inviteeId} as {@code admin}; it stays {@code SENT}. */

@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.wilton.playground.league.competition.service.LeagueGameReminderService;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 import reactor.test.StepVerifier;
@@ -185,6 +187,34 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
         archive(books.leagueId());
 
         assertThat(reminderService.findDueGameIds(Instant.now())).doesNotContain(soon);
+    }
+
+    // ============================================================================
+    // Seasons
+    // ============================================================================
+
+    /**
+     * Seasons have no draft state, so one that has not started yet is ACTIVE too, and the archive completes it with
+     * the running one (PD-3). Otherwise it would stay the league's current season for ever.
+     */
+    @Test
+    void archive_completesEveryActiveSeason_andNobodyGetsASeasonNotification() {
+        Books books = books();
+        Long nextSeason = createSeasonStarting(books.leagueId(), LocalDate.now().plusMonths(1));
+        currentSeason(books.leagueId())
+                .path("league.currentSeason.id")
+                .entity(String.class)
+                .isEqualTo(nextSeason.toString());
+
+        archive(books.leagueId());
+
+        assertThat(seasonStatus(books.seasonId())).isEqualTo("COMPLETED");
+        assertThat(seasonStatus(nextSeason)).isEqualTo("COMPLETED");
+        currentSeason(books.leagueId()).path("league.currentSeason").valueIsNull();
+        awaitNoIncompletePublications();
+        for (HttpGraphQlTester recipient : List.of(admin, homeCaptain, awayCaptain, member)) {
+            assertThat(notificationTypenames(recipient)).doesNotContain("SeasonStatusChangedNotification");
+        }
     }
 
     // ============================================================================
@@ -385,6 +415,39 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
                 .path("notifications.edges[?(@.node.__typename == 'GameCancelledNotification')].node.game.id")
                 .entityList(String.class)
                 .get();
+    }
+
+    /** The recipient's notifications' {@code __typename}s. */
+    private List<String> notificationTypenames(HttpGraphQlTester recipient) {
+        return recipient
+                .document("query { notifications(first: 50) { edges { node { __typename } } } }")
+                .execute()
+                .path("notifications.edges[*].node.__typename")
+                .entityList(String.class)
+                .get();
+    }
+
+    /** A new season, named Autumn, starting on {@code startDate}. */
+    private Long createSeasonStarting(Long leagueId, LocalDate startDate) {
+        return Long.parseLong(admin.document("""
+                        mutation { createSeason(input: { leagueId: %d, name: "Autumn", startDate: "%s" }) {
+                          ... on CreateSeasonResponse { season { id } }
+                        } }
+                        """.formatted(leagueId, startDate))
+                .execute()
+                .path("createSeason.season.id")
+                .entity(String.class)
+                .get());
+    }
+
+    /** The league's {@code currentSeason { id }}, as the admin sees it. */
+    private GraphQlTester.Response currentSeason(Long leagueId) {
+        return admin.document("query { league(idOrSlug: \"%d\") { currentSeason { id } } }".formatted(leagueId))
+                .execute();
+    }
+
+    private String seasonStatus(Long seasonId) {
+        return jdbcTemplate.queryForObject("select status from season where id = ?", String.class, seasonId);
     }
 
     private static String gameUid(Long gameId) {

@@ -368,6 +368,7 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(seasonName(competition.seasonId())).isEqualTo("Spring");
     }
 
+    /** The archive completed the season (PD-3), so the refused call is a reopen. */
     @Test
     void setSeasonStatus_archived_admin_returnsLeagueArchivedError_statusUnchanged() {
         Competition competition = competition("UNLISTED");
@@ -376,11 +377,11 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         assertLeagueArchived(
                 answer(
                         admin,
-                        "setSeasonStatus(input: { seasonId: \"%d\", status: COMPLETED })"
+                        "setSeasonStatus(input: { seasonId: \"%d\", status: ACTIVE })"
                                 .formatted(competition.seasonId()),
                         "setSeasonStatus"),
                 competition);
-        assertThat(seasonStatus(competition.seasonId())).isEqualTo("ACTIVE");
+        assertThat(seasonStatus(competition.seasonId())).isEqualTo("COMPLETED");
     }
 
     /** A delete that got through would remove the season and set its games' season to null. */
