@@ -141,11 +141,14 @@ type LeagueArchivePreview {
   """Upcoming games that archiving cancels (see archiveLeague)."""
   gamesToCancelCount: Int!
   """
-  Reported results not yet confirmed, on games archiving does not cancel. They stay
-  unconfirmed and do not count in standings.
+  Reported results not yet confirmed, on games that are not cancelled and that archiving
+  does not cancel. They stay unconfirmed and do not count in standings.
   """
   unconfirmedResultCount: Int!
-  """Games whose start time has passed with no result reported. They stay without a result."""
+  """
+  Games, not cancelled, whose start time has arrived with no result reported. They stay
+  without a result.
+  """
   unreportedPastGameCount: Int!
   """ACTIVE seasons. Archiving completes them."""
   activeSeasonCount: Int!

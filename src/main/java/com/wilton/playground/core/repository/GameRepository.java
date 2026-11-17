@@ -33,14 +33,15 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * without this lock, and season, league and group deletes update {@code game} rows through their
      * {@code ON DELETE SET NULL} foreign keys without it; two league paths take the league lock but not this one:
      * {@code deleteSeason} (league → season → games, by the FK action) and {@code refreshTeamInstanceFromTeam}
-     * (league → team_instance). An owner archive locks league → games (id order) → seasons, the inverse of
+     * (league → team_instance). A league archive locks league → games (id order) → seasons, the inverse of
      * {@code deleteSeason}'s season → games; that is safe because {@code deleteSeason} takes the league share lock
-     * first. Waits are bounded by
+     * first. A group archive locks group → series (id order) → games (id order). Waits are bounded by
      * {@code lock_timeout} (10 s, Hikari {@code connection-init-sql}) and fail with
      * {@code PessimisticLockingFailureException}. Never add a {@code jakarta.persistence.lock.timeout} hint
      * of 0: that renders {@code NOWAIT}, so a contended lock fails at once instead of waiting.
      *
-     * <p>Lock order: league (share, league-side writes) → game → game_result → team_instance.
+     * <p>Lock order: league (share, league-side writes) → game → game_result → team_instance; on the group side,
+     * game_series → game.
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Game> findWithLockById(Long id);

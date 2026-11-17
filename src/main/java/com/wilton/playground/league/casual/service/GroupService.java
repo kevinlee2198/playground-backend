@@ -30,8 +30,10 @@ public interface GroupService {
     Group updateGroup(UpdateGroupRequest request, PlaygroundPrincipal principal);
 
     /**
-     * Archives the group and cascades every {@code ACTIVE} {@code GameSeries} in it to
-     * {@code ENDED} in the same transaction (requirements §3.9). Idempotent.
+     * Archives the group and, in the same transaction, cascades every {@code ACTIVE} {@code GameSeries} in it to
+     * {@code ENDED} (requirements §3.9), revokes its pending invitations and active invite links and cancels its
+     * upcoming games: every SCHEDULED game starting after the archive's instant. The cancels notify nobody. An
+     * already archived group is returned unchanged, with nothing ended, revoked or cancelled.
      */
     Group archiveGroup(Long groupId, PlaygroundPrincipal principal);
 
