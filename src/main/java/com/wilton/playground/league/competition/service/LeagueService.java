@@ -33,8 +33,9 @@ public interface LeagueService {
     /**
      * Archives the league and, in the same transaction, revokes its pending invitations and active invite links and
      * cancels its upcoming games: every SCHEDULED game starting after the archive's instant, whether or not a result
-     * was reported on it ({@code GameResultRepository.ARCHIVE_CANCELS}). The cancels notify nobody per game. An
-     * already archived league is returned unchanged, with nothing revoked or cancelled and a count of 0.
+     * was reported on it ({@code GameResultRepository.ARCHIVE_CANCELS}), and completes its ACTIVE seasons, publishing
+     * no season event. The cancels notify nobody per game. An already archived league is returned unchanged, with
+     * nothing revoked, cancelled or completed and a count of 0.
      */
     ArchivedLeague archiveLeague(Long leagueId, PlaygroundPrincipal principal);
 

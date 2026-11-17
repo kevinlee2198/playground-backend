@@ -40,6 +40,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -555,18 +556,23 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     void seasonAutoCompleteInFlight_archiveWaits_thenSucceeds() throws Exception {
         Competition competition = competition();
         endSeasonTwoDaysAgo(competition);
+        AtomicBoolean jobCompleted = new AtomicBoolean();
 
         String answer = waiterBehind(
                 transactionManager,
                 jdbcTemplate,
                 "autoCompleteSeason " + competition.seasonId(),
-                () -> seasonService.autoCompleteSeason(competition.seasonId(), Instant.now()),
+                () -> jobCompleted.set(seasonService.autoCompleteSeason(competition.seasonId(), Instant.now())),
                 LEAGUE_UPDATE,
                 () -> typename(admin, "archiveLeague(leagueId: \"%d\")".formatted(competition.leagueId())));
 
+        assertThat(jobCompleted).isTrue();
         assertThat(answer).isEqualTo("ArchiveLeagueResponse");
         assertThat(seasonStatus(competition.seasonId())).isEqualTo("COMPLETED");
         assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
+        // In this order members do hear of the season, once, from the job.
+        awaitNoIncompletePublications();
+        assertThat(notificationTypenames(homeCaptain)).containsOnlyOnce("SeasonStatusChangedNotification");
     }
 
     /**
