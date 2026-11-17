@@ -333,7 +333,9 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
         Long adminId = getCurrentUserId(admin);
         Long leagueId = createLeague(admin, "Archive League");
         HttpGraphQlTester member = provisionedTester("n-archive-member");
-        acceptInvitation(member, sendInvitation(admin, leagueId, getCurrentUserId(member)));
+        // Subscribe before the member gets any notification, and let each setup push land before the next
+        // action: events published with no subscriber are replayed together on connect, and two events in
+        // flight on one subscription at once can be dropped or close the session.
         List<Map<String, Object>> pushes = new CopyOnWriteArrayList<>();
         Disposable subscription = authenticatedWsTester("n-archive-member")
                 .document("""
@@ -349,6 +351,10 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
                         .get())
                 .subscribe(pushes::add);
         Thread.sleep(SUBSCRIPTION_SETUP_MILLIS);
+        String invitationId = sendInvitation(admin, leagueId, getCurrentUserId(member));
+        awaitPush(pushes, "InvitationReceivedNotification");
+        acceptInvitation(member, invitationId);
+        awaitPush(pushes, "LeagueMemberAddedNotification");
 
         admin.document("mutation { archiveLeague(leagueId: \"%d\") { __typename } }".formatted(leagueId))
                 .execute()
