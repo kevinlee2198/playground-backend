@@ -278,9 +278,11 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
             leagueN = insertLeague(orgId);
             leagueP = insertLeague(orgId);
 
-            // League L, inserted in this order so ids ascend. Each game's comment names the bucket it lands in.
-            gameB = insertLeagueGame(leagueL, "SCHEDULED", tomorrow); // B: cancel
+            // League L, inserted in this order so ids ascend, except that B's id is taken before A's row is written
+            // and B's row after it: heap order is then not id order. Each game's comment names its bucket.
+            gameB = nextGameId();
             gameA = insertLeagueGame(leagueL, "SCHEDULED", tomorrow); // A: cancel
+            insertLeagueGame(gameB, leagueL, "SCHEDULED", tomorrow); // B: cancel
             gameC = insertLeagueGame(leagueL, "SCHEDULED", tomorrow); // C: cancel, though reported early (PD-1)
             insertGameResult(gameC, false, null);
             Long gameD = insertLeagueGame(leagueL, "FINALIZED", tomorrow); // D: none, confirmed
@@ -294,6 +296,7 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
             insertLeagueGame(leagueL, "CANCELLED", tomorrow); // H: none
             Long gameH2 = insertLeagueGame(leagueL, "CANCELLED", tomorrow); // H2: none, though reported
             insertGameResult(gameH2, false, null);
+            insertLeagueGame(leagueL, "CANCELLED", yesterday); // H3: none, cancelled before its start passed
             insertLeagueGame(leagueL, "IN_PROGRESS", now.minus(1, ChronoUnit.HOURS)); // I: unreported past
             Long gameJ = insertLeagueGame(leagueL, "FORFEITED", yesterday); // J: none, confirmed forfeit
             insertGameResult(gameJ, true, insertTeamInstance(gameJ));
@@ -327,6 +330,22 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
         }
 
         @Test
+        void countArchivePreview_startingExactlyNow_isPastNotUpcoming() {
+            insertLeagueGame(leagueL, "SCHEDULED", now);
+            entityManager.flush();
+
+            List<ArchivePreviewCountsRow> rows = gameResultRepository.countArchivePreview(List.of(leagueL), now);
+
+            // L's counts are (3, 2, 3) without the game starting now; it adds one to the unreported past games only.
+            assertThat(rows)
+                    .extracting(
+                            ArchivePreviewCountsRow::getGamesToCancel,
+                            ArchivePreviewCountsRow::getUnconfirmedResults,
+                            ArchivePreviewCountsRow::getUnreportedPastGames)
+                    .containsExactly(tuple(3L, 2L, 4L));
+        }
+
+        @Test
         void countArchivePreview_countsEachBucketPerLeague() {
             List<ArchivePreviewCountsRow> rows =
                     gameResultRepository.countArchivePreview(List.of(leagueL, leagueM, leagueN), now);
@@ -351,7 +370,7 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
                                             + row.getUnreportedPastGames()));
 
             // P's one game is upcoming with an unconfirmed report; L puts A, B, C, E, F, G, I, K in a bucket and
-            // D, H, H2, J in none.
+            // D, H, H2, H3, J in none.
             assertThat(bucketTotals).containsOnly(entry(leagueP, 1L), entry(leagueL, 8L));
         }
 
@@ -367,10 +386,22 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
                             .size());
         }
 
-        private Long insertLeagueGame(Long leagueId, String gameStatus, Instant startDate) {
+        private Long nextGameId() {
             return ((Number) entityManager
-                            .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date, league_id) "
-                                    + "VALUES ('BASKETBALL', :status, :startDate, :leagueId) RETURNING id")
+                            .createNativeQuery("SELECT nextval('game_seq')")
+                            .getSingleResult())
+                    .longValue();
+        }
+
+        private Long insertLeagueGame(Long leagueId, String gameStatus, Instant startDate) {
+            return insertLeagueGame(nextGameId(), leagueId, gameStatus, startDate);
+        }
+
+        private Long insertLeagueGame(Long id, Long leagueId, String gameStatus, Instant startDate) {
+            return ((Number) entityManager
+                            .createNativeQuery("INSERT INTO game (id, sport_type, game_status, start_date, league_id) "
+                                    + "VALUES (:id, 'BASKETBALL', :status, :startDate, :leagueId) RETURNING id")
+                            .setParameter("id", id)
                             .setParameter("status", gameStatus)
                             .setParameter("startDate", startDate)
                             .setParameter("leagueId", leagueId)
