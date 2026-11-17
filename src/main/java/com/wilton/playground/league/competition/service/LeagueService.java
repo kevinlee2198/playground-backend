@@ -7,9 +7,11 @@ import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.service.dto.ArchivedLeague;
 import com.wilton.playground.league.competition.service.dto.CreateLeagueRequest;
+import com.wilton.playground.league.competition.service.dto.LeagueArchivePreview;
 import com.wilton.playground.league.competition.service.dto.UpdateLeagueRequest;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.data.domain.Window;
@@ -70,6 +72,12 @@ public interface LeagueService {
      * get an empty set without a call.
      */
     Set<Long> administrableLeagueIds(Set<Long> leagueIds, PlaygroundPrincipal principal);
+
+    /**
+     * An entry for each ACTIVE league the principal may archive; none for an anonymous principal. Unlocked and
+     * advisory: archiveLeague decides again under its locks.
+     */
+    Map<Long, LeagueArchivePreview> archivePreviews(Set<Long> leagueIds, PlaygroundPrincipal principal);
 
     /** Discovery — PUBLIC + ACTIVE leagues, optionally filtered by name or sport. */
     Window<League> searchPublicLeagues(String nameContains, SportType sportType, Scrollable scrollable);

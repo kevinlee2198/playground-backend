@@ -38,6 +38,7 @@ import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.domain.SeasonStatus;
 import com.wilton.playground.league.competition.event.LeagueArchivedEvent;
 import com.wilton.playground.league.competition.event.SeasonStatusChangedEvent;
+import com.wilton.playground.league.competition.repository.ArchivePreviewCountsRow;
 import com.wilton.playground.league.competition.repository.GameResultRepository;
 import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
@@ -45,6 +46,7 @@ import com.wilton.playground.league.competition.repository.OrganizationRepositor
 import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.competition.service.dto.ArchivedLeague;
 import com.wilton.playground.league.competition.service.dto.CreateLeagueRequest;
+import com.wilton.playground.league.competition.service.dto.LeagueArchivePreview;
 import com.wilton.playground.league.competition.service.dto.UpdateLeagueRequest;
 import com.wilton.playground.league.exception.GameDefaultsRequiredException;
 import com.wilton.playground.league.exception.GameDefaultsSportMismatchException;
@@ -63,6 +65,7 @@ import com.wilton.playground.notification.domain.LeagueChatRoom;
 import com.wilton.playground.notification.service.ChatRoomService;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -893,6 +896,158 @@ class LeagueServiceImplTest {
             verify(permissionContext).isAllowedMany(eq(principal), captor.capture());
             assertThat(captor.getValue().getFirst().getResourceActions())
                     .isEqualTo(Set.of(PlaygroundResourceAction.UPDATE));
+        }
+    }
+
+    @Nested
+    class ArchivePreviews {
+
+        private PlaygroundPrincipal principal;
+
+        @BeforeEach
+        void stubResource() {
+            stubRealLeagueResource();
+            principal = principal();
+        }
+
+        @Test
+        void admin_activeLeague_returnsTheCounts() {
+            stubLeagues(leagueWithStatus(1L, LeagueStatus.ACTIVE));
+            when(permissionContext.isAllowedMany(eq(principal), anyList())).thenAnswer(allow(Set.of(1L)));
+            when(gameResultRepository.countArchivePreview(eq(Set.of(1L)), any()))
+                    .thenReturn(List.of(countsRow(1L, 1, 2, 3)));
+            when(seasonRepository.findByLeagueIdInAndStatus(Set.of(1L), SeasonStatus.ACTIVE))
+                    .thenReturn(List.of(activeSeasonOf(1L)));
+
+            assertThat(service.archivePreviews(Set.of(1L), principal))
+                    .isEqualTo(Map.of(1L, new LeagueArchivePreview(1, 2, 3, 1)));
+        }
+
+        @Test
+        void leagueWithNoGames_returnsZeros() {
+            stubLeagues(leagueWithStatus(1L, LeagueStatus.ACTIVE));
+            when(permissionContext.isAllowedMany(eq(principal), anyList())).thenAnswer(allow(Set.of(1L)));
+
+            assertThat(service.archivePreviews(Set.of(1L), principal))
+                    .isEqualTo(Map.of(1L, new LeagueArchivePreview(0, 0, 0, 0)));
+        }
+
+        /** The empty-set guard: a native {@code in ()} is not valid SQL. */
+        @Test
+        void notAllowedToArchive_returnsNothing_countsNeverQueried() {
+            stubLeagues(leagueWithStatus(1L, LeagueStatus.ACTIVE));
+            when(permissionContext.isAllowedMany(eq(principal), anyList())).thenAnswer(allow(Set.of()));
+
+            assertThat(service.archivePreviews(Set.of(1L), principal)).isEmpty();
+
+            verifyNoInteractions(gameResultRepository, seasonRepository);
+        }
+
+        @Test
+        void archivedLeague_returnsNothing_noCerbosRequestForIt() {
+            stubLeagues(leagueWithStatus(1L, LeagueStatus.ACTIVE), leagueWithStatus(2L, LeagueStatus.ARCHIVED));
+            when(permissionContext.isAllowedMany(eq(principal), anyList())).thenAnswer(allow(Set.of(1L, 2L)));
+
+            assertThat(service.archivePreviews(Set.of(1L, 2L), principal)).containsOnlyKeys(1L);
+
+            ArgumentCaptor<List<PermissionActionsOnResource>> captor = requestCaptor();
+            verify(permissionContext).isAllowedMany(eq(principal), captor.capture());
+            assertThat(captor.getValue())
+                    .extracting(request -> request.getResource().getId())
+                    .containsExactly("1");
+        }
+
+        @Test
+        void anonymous_returnsNothing_noCerbos() {
+            assertThat(service.archivePreviews(Set.of(1L), null)).isEmpty();
+            assertThat(service.archivePreviews(Set.of(1L), SecurityUtil.getAnonymousUser()))
+                    .isEmpty();
+
+            verifyNoInteractions(leagueRepository, permissionContext, gameResultRepository, seasonRepository);
+        }
+
+        @Test
+        void batch_oneCerbosCallOneCountQueryOneSeasonQuery() {
+            Set<Long> ids = Set.of(1L, 2L, 3L);
+            stubLeagues(
+                    leagueWithStatus(1L, LeagueStatus.ACTIVE),
+                    leagueWithStatus(2L, LeagueStatus.ACTIVE),
+                    leagueWithStatus(3L, LeagueStatus.ACTIVE));
+            when(permissionContext.isAllowedMany(eq(principal), anyList())).thenAnswer(allow(ids));
+            when(gameResultRepository.countArchivePreview(eq(ids), any()))
+                    .thenReturn(List.of(countsRow(1L, 1, 0, 0), countsRow(3L, 0, 0, 2)));
+            when(seasonRepository.findByLeagueIdInAndStatus(ids, SeasonStatus.ACTIVE))
+                    .thenReturn(List.of(activeSeasonOf(2L), activeSeasonOf(2L)));
+
+            assertThat(service.archivePreviews(ids, principal))
+                    .isEqualTo(Map.of(
+                            1L, new LeagueArchivePreview(1, 0, 0, 0),
+                            2L, new LeagueArchivePreview(0, 0, 0, 2),
+                            3L, new LeagueArchivePreview(0, 0, 2, 0)));
+            verify(permissionContext, times(1)).isAllowedMany(eq(principal), anyList());
+            verify(gameResultRepository, times(1)).countArchivePreview(eq(ids), any());
+            verify(seasonRepository, times(1)).findByLeagueIdInAndStatus(ids, SeasonStatus.ACTIVE);
+        }
+
+        @Test
+        void checksTheArchiveAction() {
+            stubLeagues(leagueWithStatus(1L, LeagueStatus.ACTIVE), leagueWithStatus(2L, LeagueStatus.ACTIVE));
+            when(permissionContext.isAllowedMany(eq(principal), anyList())).thenAnswer(allow(Set.of(1L)));
+
+            service.archivePreviews(Set.of(1L, 2L), principal);
+
+            ArgumentCaptor<List<PermissionActionsOnResource>> captor = requestCaptor();
+            verify(permissionContext).isAllowedMany(eq(principal), captor.capture());
+            assertThat(captor.getValue())
+                    .hasSize(2)
+                    .allSatisfy(request -> assertThat(request.getResourceActions())
+                            .isEqualTo(Set.of(PlaygroundResourceAction.ARCHIVE)));
+        }
+
+        private void stubLeagues(League... leagues) {
+            Set<Long> ids = new HashSet<>();
+            for (League league : leagues) {
+                ids.add(league.getId());
+            }
+            when(leagueRepository.findByIdIn(ids)).thenReturn(List.of(leagues));
+        }
+
+        private League leagueWithStatus(Long id, LeagueStatus status) {
+            League league = league(id, LeagueVisibility.UNLISTED);
+            league.setStatus(status);
+            return league;
+        }
+
+        private Season activeSeasonOf(Long leagueId) {
+            Season season = new Season();
+            season.setLeagueId(leagueId);
+            season.setStatus(SeasonStatus.ACTIVE);
+            return season;
+        }
+
+        private ArchivePreviewCountsRow countsRow(
+                Long leagueId, long gamesToCancel, long unconfirmedResults, long unreportedPastGames) {
+            return new ArchivePreviewCountsRow() {
+                @Override
+                public Long getLeagueId() {
+                    return leagueId;
+                }
+
+                @Override
+                public long getGamesToCancel() {
+                    return gamesToCancel;
+                }
+
+                @Override
+                public long getUnconfirmedResults() {
+                    return unconfirmedResults;
+                }
+
+                @Override
+                public long getUnreportedPastGames() {
+                    return unreportedPastGames;
+                }
+            };
         }
     }
 }

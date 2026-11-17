@@ -311,8 +311,75 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
     }
 
     // ============================================================================
+    // The preview
+    // ============================================================================
+
+    /**
+     * R5 parity: the preview counts the games the archive then cancels. In PO-A2b2-7's flip set: flipped, the counts
+     * are 1, 2, 1, 1.
+     */
+    @Test
+    void archivePreview_admin_reportsWhatTheArchiveThenDoes() {
+        Books books = books();
+
+        Map<String, Object> preview = archivePreview(admin, books.leagueId())
+                .path("league.archivePreview")
+                .entity(new ParameterizedTypeReference<Map<String, Object>>() {})
+                .get();
+
+        assertThat(preview).isEqualTo(BOOKS_PREVIEW);
+        assertThat(archive(books.leagueId())).isEqualTo(preview.get("gamesToCancelCount"));
+    }
+
+    @Test
+    void archivePreview_orgAdminWhoIsNotAMember_seesIt() {
+        Books books = books();
+        HttpGraphQlTester orgAdmin = provisionedTester("acb-org-admin");
+        String orgId = jdbcTemplate.queryForObject(
+                "select organization_id from league where id = ?", String.class, books.leagueId());
+        leagues.addOrgAdmin(orgId, getCurrentUserId(orgAdmin));
+
+        archivePreview(orgAdmin, books.leagueId())
+                .path("league.archivePreview")
+                .entity(new ParameterizedTypeReference<Map<String, Object>>() {})
+                .isEqualTo(BOOKS_PREVIEW);
+    }
+
+    /** The stranger is asked on a PUBLIC league, which they can read, so the null is the preview's own. */
+    @Test
+    void archivePreview_memberCaptainAndStranger_null() {
+        Books books = books();
+        Long publicLeagueId =
+                Long.parseLong(leagues.createLeague(leagues.createOrganization("Open Org"), "Open", "PUBLIC"));
+
+        assertNoArchivePreview(member, books.leagueId());
+        assertNoArchivePreview(homeCaptain, books.leagueId());
+        assertNoArchivePreview(stranger, publicLeagueId);
+    }
+
+    @Test
+    void archivePreview_afterArchive_null() {
+        Books books = books();
+
+        archive(books.leagueId());
+
+        assertNoArchivePreview(admin, books.leagueId());
+    }
+
+    // ============================================================================
     // Fixture
     // ============================================================================
+
+    /**
+     * The archive preview of {@link #books()}: it cancels {@code upcoming} and {@code upcomingReported}; the
+     * unconfirmed result is {@code pastReported}'s, the unreported past game {@code pastUnreported}, and the one
+     * season is ACTIVE. {@code upcomingConfirmed} (FINALIZED, confirmed) and {@code cancelledBefore} are in no count.
+     */
+    private static final Map<String, Object> BOOKS_PREVIEW = Map.of(
+            "gamesToCancelCount", 2,
+            "unconfirmedResultCount", 1,
+            "unreportedPastGameCount", 1,
+            "activeSeasonCount", 1);
 
     /**
      * The ids of {@link #books()}: a league, its season, teams Home and Away, and six PUBLIC games between them. The
@@ -526,6 +593,25 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
     private GraphQlTester.Response currentSeason(Long leagueId) {
         return admin.document("query { league(idOrSlug: \"%d\") { currentSeason { id } } }".formatted(leagueId))
                 .execute();
+    }
+
+    /** The league's {@code id} and {@code archivePreview}, as {@code viewer} sees them. */
+    private GraphQlTester.Response archivePreview(HttpGraphQlTester viewer, Long leagueId) {
+        return viewer.document("""
+                        query { league(idOrSlug: "%d") { id archivePreview {
+                          gamesToCancelCount unconfirmedResultCount unreportedPastGameCount activeSeasonCount
+                        } } }
+                        """.formatted(leagueId)).execute();
+    }
+
+    /** The viewer can read the league, and its archivePreview is null. */
+    private void assertNoArchivePreview(HttpGraphQlTester viewer, Long leagueId) {
+        archivePreview(viewer, leagueId)
+                .path("league.id")
+                .entity(String.class)
+                .isEqualTo(leagueId.toString())
+                .path("league.archivePreview")
+                .valueIsNull();
     }
 
     private String seasonStatus(Long seasonId) {

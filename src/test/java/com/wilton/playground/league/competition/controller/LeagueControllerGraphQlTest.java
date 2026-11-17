@@ -19,11 +19,13 @@ import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.OrganizationService;
 import com.wilton.playground.league.competition.service.dto.ArchivedLeague;
 import com.wilton.playground.league.competition.service.dto.CreateLeagueRequest;
+import com.wilton.playground.league.competition.service.dto.LeagueArchivePreview;
 import com.wilton.playground.league.exception.GameDefaultsSportMismatchException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.OrganizationArchivedException;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.user.service.PlaygroundUserService;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -41,6 +43,12 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
 
     private static final Long ORG_ID = 42L;
+
+    private static final String ARCHIVE_PREVIEW_QUERY = """
+            query { league(idOrSlug: "7") { id archivePreview {
+              gamesToCancelCount unconfirmedResultCount unreportedPastGameCount activeSeasonCount
+            } } }
+            """;
 
     @MockitoBean
     private LeagueService leagueService;
@@ -186,6 +194,58 @@ class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("league.viewerIsAdmin")
                 .entity(Boolean.class)
                 .isEqualTo(true);
+    }
+
+    @Test
+    void archivePreview_mapsTheCounts() {
+        stubLeague7();
+        when(leagueService.archivePreviews(eq(Set.of(7L)), any(PlaygroundPrincipal.class)))
+                .thenReturn(Map.of(7L, new LeagueArchivePreview(1, 2, 3, 4)));
+
+        graphQlTester
+                .document(ARCHIVE_PREVIEW_QUERY)
+                .execute()
+                .path("league.archivePreview.gamesToCancelCount")
+                .entity(Integer.class)
+                .isEqualTo(1)
+                .path("league.archivePreview.unconfirmedResultCount")
+                .entity(Integer.class)
+                .isEqualTo(2)
+                .path("league.archivePreview.unreportedPastGameCount")
+                .entity(Integer.class)
+                .isEqualTo(3)
+                .path("league.archivePreview.activeSeasonCount")
+                .entity(Integer.class)
+                .isEqualTo(4);
+    }
+
+    @Test
+    void archivePreview_nullWhenTheServiceOmitsTheLeague() {
+        stubLeague7();
+        when(leagueService.archivePreviews(eq(Set.of(7L)), any(PlaygroundPrincipal.class)))
+                .thenReturn(Map.of());
+
+        graphQlTester
+                .document(ARCHIVE_PREVIEW_QUERY)
+                .execute()
+                .path("league.id")
+                .entity(String.class)
+                .isEqualTo("7")
+                .path("league.archivePreview")
+                .valueIsNull();
+    }
+
+    /** An authenticated viewer who can read league 7. */
+    private void stubLeague7() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        LeagueGraphQLDto dto = new LeagueGraphQLDto();
+        dto.setId(7L);
+        when(leagueService.resolveByIdOrSlug(eq("7"), any(PlaygroundPrincipal.class)))
+                .thenReturn(Optional.of(new League()));
+        when(conversionService.convert(any(League.class), eq(LeagueGraphQLDto.class)))
+                .thenReturn(dto);
     }
 
     @Test

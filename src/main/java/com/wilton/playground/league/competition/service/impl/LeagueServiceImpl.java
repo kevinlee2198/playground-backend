@@ -22,6 +22,7 @@ import com.wilton.playground.league.competition.event.LeagueArchivedEvent;
 import com.wilton.playground.league.competition.event.LeagueCreatedEvent;
 import com.wilton.playground.league.competition.event.LeagueMembershipChangedEvent;
 import com.wilton.playground.league.competition.event.LeagueMembershipChangedEvent.MembershipAdded;
+import com.wilton.playground.league.competition.repository.ArchivePreviewCountsRow;
 import com.wilton.playground.league.competition.repository.GameResultRepository;
 import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
@@ -30,6 +31,7 @@ import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.dto.ArchivedLeague;
 import com.wilton.playground.league.competition.service.dto.CreateLeagueRequest;
+import com.wilton.playground.league.competition.service.dto.LeagueArchivePreview;
 import com.wilton.playground.league.competition.service.dto.UpdateLeagueRequest;
 import com.wilton.playground.league.exception.InvalidTimezoneException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
@@ -354,14 +356,60 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
         return allowedLeagueIds(leagueIds, principal, PlaygroundResourceAction.UPDATE);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, LeagueArchivePreview> archivePreviews(Set<Long> leagueIds, PlaygroundPrincipal principal) {
+        if (principal == null || SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id())) {
+            return Map.of();
+        }
+        List<League> activeLeagues = leagueRepository.findByIdIn(leagueIds).stream()
+                .filter(league -> league.getStatus() == LeagueStatus.ACTIVE)
+                .toList();
+        Set<Long> allowed = allowedLeagueIds(activeLeagues, principal, PlaygroundResourceAction.ARCHIVE);
+        // Before either query: an empty native in () is not valid SQL.
+        if (allowed.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, ArchivePreviewCountsRow> countsByLeagueId = new HashMap<>();
+        for (ArchivePreviewCountsRow row : gameResultRepository.countArchivePreview(allowed, Instant.now())) {
+            countsByLeagueId.put(row.getLeagueId(), row);
+        }
+        Map<Long, Integer> activeSeasonsByLeagueId = new HashMap<>();
+        for (Season season : seasonRepository.findByLeagueIdInAndStatus(allowed, SeasonStatus.ACTIVE)) {
+            activeSeasonsByLeagueId.merge(season.getLeagueId(), 1, Integer::sum);
+        }
+        Map<Long, LeagueArchivePreview> previews = new HashMap<>();
+        for (Long leagueId : allowed) {
+            // A league with no games has no count row.
+            ArchivePreviewCountsRow counts = countsByLeagueId.get(leagueId);
+            int activeSeasons = activeSeasonsByLeagueId.getOrDefault(leagueId, 0);
+            previews.put(
+                    leagueId,
+                    counts == null
+                            ? new LeagueArchivePreview(0, 0, 0, activeSeasons)
+                            : new LeagueArchivePreview(
+                                    Math.toIntExact(counts.getGamesToCancel()),
+                                    Math.toIntExact(counts.getUnconfirmedResults()),
+                                    Math.toIntExact(counts.getUnreportedPastGames()),
+                                    activeSeasons));
+        }
+        return previews;
+    }
+
     private Set<Long> allowedLeagueIds(
             Set<Long> leagueIds, PlaygroundPrincipal principal, PlaygroundResourceAction action) {
         if (leagueIds.isEmpty()) {
             return Set.of();
         }
+        return allowedLeagueIds(leagueRepository.findByIdIn(leagueIds), principal, action);
+    }
+
+    /** For leagues the caller has already loaded, so they are not loaded twice. */
+    private Set<Long> allowedLeagueIds(
+            List<League> leagues, PlaygroundPrincipal principal, PlaygroundResourceAction action) {
         List<PermissionActionsOnResource> requests = new ArrayList<>();
         Map<PermissionResource, Long> idByResource = new IdentityHashMap<>();
-        for (League league : leagueRepository.findByIdIn(leagueIds)) {
+        for (League league : leagues) {
             PermissionResource resource = permissionContext.leagueResource(league);
             requests.add(new PermissionActionsOnResource(resource, action));
             idByResource.put(resource, league.getId());
