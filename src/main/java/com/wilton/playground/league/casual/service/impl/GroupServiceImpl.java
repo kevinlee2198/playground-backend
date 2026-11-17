@@ -8,6 +8,7 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.casual.domain.Group;
@@ -74,6 +75,7 @@ public class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
     private final ChatRoomService chatRoomService;
     private final ApplicationEventPublisher eventPublisher;
     private final GameRepository gameRepository;
+    private final GameLifecycleService gameLifecycleService;
 
     /**
      * Takes the invitation and invite link repositories, not their services: those would create a cycle through
@@ -90,7 +92,8 @@ public class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
             LeaguePermissionContext permissionContext,
             ChatRoomService chatRoomService,
             ApplicationEventPublisher eventPublisher,
-            GameRepository gameRepository) {
+            GameRepository gameRepository,
+            GameLifecycleService gameLifecycleService) {
         this.groupRepository = groupRepository;
         this.membershipRepository = membershipRepository;
         this.gameSeriesRepository = gameSeriesRepository;
@@ -101,6 +104,7 @@ public class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
         this.chatRoomService = chatRoomService;
         this.eventPublisher = eventPublisher;
         this.gameRepository = gameRepository;
+        this.gameLifecycleService = gameLifecycleService;
     }
 
     @Override
@@ -206,7 +210,10 @@ public class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
 
         // Archive cascade (requirements §3.9): every ACTIVE GameSeries in the group is ended in
         // the same transaction so nothing keeps materializing occurrences for an archived group.
-        List<GameSeries> activeSeries = gameSeriesRepository.findByGroupIdAndStatus(groupId, GameSeriesStatus.ACTIVE);
+        // Series are locked in id order before the games, so a materialization in flight lands first and is cancelled
+        // with the rest.
+        List<GameSeries> activeSeries =
+                gameSeriesRepository.findByGroupIdAndStatusOrderByIdAsc(groupId, GameSeriesStatus.ACTIVE);
         for (GameSeries series : activeSeries) {
             series.setStatus(GameSeriesStatus.ENDED);
         }
@@ -217,6 +224,10 @@ public class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
         invitationRepository.revokePendingForOwner(
                 OwnerType.GROUP, groupId, InvitationStatus.SENT, InvitationStatus.REVOKED, now, principal.id());
         inviteLinkRepository.revokeActiveForOwner(OwnerType.GROUP, groupId, now, principal.id());
+        gameLifecycleService.cancelForOwnerArchive(
+                gameRepository.findIdsByGroupIdAndGameStatusAndStartDateAfter(groupId, GameStatus.SCHEDULED, now),
+                now,
+                principal.id());
 
         eventPublisher.publishEvent(new GroupArchivedEvent(saved.getId(), cascadedSeriesIds));
         return saved;

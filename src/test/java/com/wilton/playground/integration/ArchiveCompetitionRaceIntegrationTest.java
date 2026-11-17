@@ -5,6 +5,7 @@ import static com.wilton.playground.integration.ArchiveRaceSupport.GAME_INSERT;
 import static com.wilton.playground.integration.ArchiveRaceSupport.GROUP_SHARE_LOCK;
 import static com.wilton.playground.integration.ArchiveRaceSupport.LEAGUE_SHARE_LOCK;
 import static com.wilton.playground.integration.ArchiveRaceSupport.LEAGUE_UPDATE;
+import static com.wilton.playground.integration.ArchiveRaceSupport.SERIES_LOCK;
 import static com.wilton.playground.integration.ArchiveRaceSupport.WAITER_SECONDS;
 import static com.wilton.playground.integration.ArchiveRaceSupport.assertGameRowFree;
 import static com.wilton.playground.integration.ArchiveRaceSupport.principal;
@@ -18,6 +19,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
+import com.wilton.playground.league.casual.service.GameFromSeriesService;
 import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.competition.event.LeagueArchivedEvent;
 import com.wilton.playground.league.competition.service.GameResultService;
@@ -32,6 +34,7 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -61,9 +64,13 @@ import org.springframework.transaction.PlatformTransactionManager;
  * holding archive never locks their game, and assertGameRowFree stays a valid probe. The sweep's own rows use
  * upcoming games: the archive locks them in id order after the league row, decides from the locked rows, and fails
  * whole when one is held past {@code lock_timeout}. The season auto-completion job serializes with the archive on the
- * league row too, in both orders, and only one of them completes the season.
+ * league row too, in both orders, and only one of them completes the season. A group archive locks the group's series
+ * in id order before any game, so it serializes with a materialization on the series row, in both orders.
  */
 class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
+
+    /** The timezone {@link GroupTestFixtures#createGroup} gives every group. */
+    private static final ZoneId GROUP_ZONE = ZoneId.of("America/New_York");
 
     @Autowired
     private GameResultService gameResultService;
@@ -85,6 +92,9 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private GroupService groupService;
+
+    @Autowired
+    private GameFromSeriesService gameFromSeriesService;
 
     @Autowired
     private GameLifecycleService gameLifecycleService;
@@ -294,6 +304,53 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 .isZero();
         assertThat(jdbcTemplate.queryForObject("select status from casual_group where id = ?", String.class, groupId))
                 .isEqualTo("ARCHIVED");
+    }
+
+    // ============================================================================
+    // Group sweep: the archive locks the group's series in id order before any game, so the two serialize there
+    // ============================================================================
+
+    /** The materialization holds the series row; the archive's id query runs after the new game commits. */
+    @Test
+    void materializeInFlight_archiveGroupWaitsOnTheSeries_thenCancelsTheNewGame() throws Exception {
+        Caller member = provisioned("acr-group-member");
+        GroupSeries series = groupSeries(member);
+
+        String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
+                "createGameFromSeriesOccurrence " + series.seriesId(),
+                () -> gameFromSeriesService.createGameFromSeriesOccurrence(
+                        series.seriesId(), series.firstOccurrence(), principal(member)),
+                SERIES_LOCK,
+                () -> typename(admin, "archiveGroup(groupId: \"%d\")".formatted(series.groupId())));
+
+        assertThat(answer).isEqualTo("ArchiveGroupResponse");
+        assertThat(occurrenceGameStatuses(series)).containsExactly("CANCELLED");
+    }
+
+    /** The materialization waits on the series row the archive holds, then reads it ENDED and makes no game. */
+    @Test
+    void archiveGroupInFlight_materialize_waitsOnTheSeries_thenGetsSeriesEnded() throws Exception {
+        Caller member = provisioned("acr-group-member");
+        GroupSeries series = groupSeries(member);
+
+        String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
+                "archiveGroup " + series.groupId(),
+                () -> groupService.archiveGroup(series.groupId(), principal(admin)),
+                SERIES_LOCK,
+                () -> typename(
+                        member,
+                        "createGameFromSeriesOccurrence(input: { seriesId: \"%d\", occurrenceDate: \"%s\" })"
+                                .formatted(series.seriesId(), series.firstOccurrence())));
+
+        assertThat(answer).isEqualTo("GameSeriesEndedError");
+        assertThat(occurrenceGameStatuses(series)).isEmpty();
+        assertThat(jdbcTemplate.queryForObject(
+                        "select status from game_series where id = ?", String.class, series.seriesId()))
+                .isEqualTo("ENDED");
     }
 
     // ============================================================================
@@ -779,6 +836,32 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 + response.path("archiveLeague.cancelledGameCount")
                         .entity(Integer.class)
                         .get();
+    }
+
+    /** One group series: its group, the series, and the date of its first occurrence, which has no game yet. */
+    private record GroupSeries(Long groupId, Long seriesId, LocalDate firstOccurrence) {}
+
+    /** A group created by {@code admin}, with {@code member} added and one weekly series starting tomorrow. */
+    private GroupSeries groupSeries(Caller member) {
+        GroupTestFixtures groups = new GroupTestFixtures(admin.tester());
+        String groupId = groups.createGroup("Race Group");
+        groups.addGroupMember(groupId, member.id());
+        Long seriesId = Long.parseLong(groups.createGameSeries(groupId));
+        LocalDate firstOccurrence = jdbcTemplate
+                .queryForObject("select dtstart from game_series where id = ?", Timestamp.class, seriesId)
+                .toInstant()
+                .atZone(GROUP_ZONE)
+                .toLocalDate();
+        return new GroupSeries(Long.parseLong(groupId), seriesId, firstOccurrence);
+    }
+
+    /** The statuses of the games made from the series' first occurrence (at most one). */
+    private List<String> occurrenceGameStatuses(GroupSeries series) {
+        return jdbcTemplate.queryForList(
+                "select game_status from game where source_series_id = ? and source_occurrence_date = ?",
+                String.class,
+                series.seriesId(),
+                series.firstOccurrence());
     }
 
     /** Sets the competition's season to end two days ago, so the auto-completion job finds it due. */

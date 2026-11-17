@@ -47,6 +47,12 @@ final class ArchiveRaceSupport {
     /** A game insert, whose FK check on its season takes {@code for key share}. */
     static final String GAME_INSERT = "insert into game (";
 
+    /**
+     * Any read of a {@code game_series} row: the unlocked reads never wait, so use it only where one locked read is
+     * the only waiter.
+     */
+    static final String SERIES_LOCK = "from game_series";
+
     /** How long a waiter may take once the holder has committed. */
     static final long WAITER_SECONDS = 10;
 

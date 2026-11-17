@@ -4,9 +4,11 @@ import static com.wilton.playground.integration.CalendarFeedUrls.leagueFeedPath;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.league.competition.service.LeagueGameReminderService;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -26,13 +28,17 @@ import reactor.test.StepVerifier;
  * Archiving a League closes its books, through the real controllers, services and Cerbos. The archive cancels every
  * upcoming game, reported or not, with no message per game; open game pages, calendar feeds and reminders follow the
  * cancelled rows. Games in progress, played, already cancelled and past unstarted games are left as they are, and
- * unconfirmed results stay unconfirmed and out of the standings.
+ * unconfirmed results stay unconfirmed and out of the standings. Archiving a Group cancels its upcoming games the same
+ * way, and tells nobody.
  */
 class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN_SUB = "acb-admin";
 
     private static final Duration VERIFY_TIMEOUT = Duration.ofSeconds(10);
+
+    /** The timezone {@link GroupTestFixtures#createGroup} gives every group. */
+    private static final ZoneId GROUP_ZONE = ZoneId.of("America/New_York");
 
     /** Time for the WebSocket handshake, connection_init and subscription registration to complete. */
     private static final long SUBSCRIPTION_SETUP_MILLIS = 500;
@@ -368,6 +374,106 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
         archive(books.leagueId());
 
         assertNoArchivePreview(admin, books.leagueId());
+    }
+
+    // ============================================================================
+    // Groups: archiving a group cancels its upcoming games, and tells nobody
+    // ============================================================================
+
+    @Test
+    void archiveGroup_cancelsItsMaterializedUpcomingGame() {
+        GroupGame groupGame = groupGame();
+
+        archiveGroup(groupGame.groupId());
+
+        assertThat(gameStatus(groupGame.gameId())).isEqualTo("CANCELLED");
+    }
+
+    /** The cancelled game is no longer SCHEDULED, so a withdraw is refused (plan-A2b1 Later 9, for future games). */
+    @Test
+    void archiveGroup_afterwardsWithdrawIsRefusedAsNotScheduled() {
+        GroupGame groupGame = groupGame();
+
+        archiveGroup(groupGame.groupId());
+
+        member.document("""
+                        mutation { withdrawFromOccurrence(input: { seriesId: %d, occurrenceDate: "%s" }) {
+                          __typename
+                        } }
+                        """.formatted(groupGame.seriesId(), groupGame.occurrenceDate()))
+                .execute()
+                .path("withdrawFromOccurrence.__typename")
+                .entity(String.class)
+                .isEqualTo("GameNotScheduledError");
+    }
+
+    /** Guard: a casual cancel never notifies, and the group archive adds no notification of its own. */
+    @Test
+    void archiveGroup_noOneIsNotified() {
+        GroupGame groupGame = groupGame();
+        awaitNoIncompletePublications();
+        List<String> adminBefore = notificationTypenames(admin);
+        List<String> memberBefore = notificationTypenames(member);
+
+        archiveGroup(groupGame.groupId());
+        awaitNoIncompletePublications();
+
+        assertThat(notificationTypenames(admin))
+                .doesNotContain("GameCancelledNotification")
+                .containsExactlyInAnyOrderElementsOf(adminBefore);
+        assertThat(notificationTypenames(member))
+                .doesNotContain("GameCancelledNotification")
+                .containsExactlyInAnyOrderElementsOf(memberBefore);
+        // Not vacuous: the archive did cancel the member's game.
+        assertThat(gameStatus(groupGame.gameId())).isEqualTo("CANCELLED");
+    }
+
+    /** The ids of {@link #groupGame()}: a group, its series, the first occurrence's date and the game made from it. */
+    private record GroupGame(Long groupId, Long seriesId, LocalDate occurrenceDate, Long gameId) {}
+
+    /**
+     * A group created by {@code admin}, with {@code member} added and a weekly series starting tomorrow. {@code member}
+     * answers YES for the first occurrence and then materializes it, so the game is SCHEDULED and starts tomorrow.
+     */
+    private GroupGame groupGame() {
+        GroupTestFixtures groups = new GroupTestFixtures(admin);
+        String groupId = groups.createGroup("Pickup");
+        String seriesId = groups.createGameSeries(groupId);
+        groups.addGroupMember(groupId, memberId);
+        LocalDate occurrenceDate = jdbcTemplate
+                .queryForObject(
+                        "select dtstart from game_series where id = ?", Timestamp.class, Long.parseLong(seriesId))
+                .toInstant()
+                .atZone(GROUP_ZONE)
+                .toLocalDate();
+        member.document("""
+                        mutation { upsertOccurrenceRsvp(input: { seriesId: %s, occurrenceDate: "%s", answer: YES }) {
+                          ... on UpsertOccurrenceRsvpResponse { rsvp { status } }
+                        } }
+                        """.formatted(seriesId, occurrenceDate))
+                .execute()
+                .path("upsertOccurrenceRsvp.rsvp.status")
+                .entity(String.class)
+                .isEqualTo("YES");
+        String gameId = member.document("""
+                        mutation { createGameFromSeriesOccurrence(input: { seriesId: %s, occurrenceDate: "%s" }) {
+                          ... on CreateGameFromSeriesOccurrenceResponse { game { id } }
+                        } }
+                        """.formatted(seriesId, occurrenceDate))
+                .execute()
+                .path("createGameFromSeriesOccurrence.game.id")
+                .entity(String.class)
+                .get();
+        assertThat(gameStatus(Long.parseLong(gameId))).isEqualTo("SCHEDULED");
+        return new GroupGame(Long.parseLong(groupId), Long.parseLong(seriesId), occurrenceDate, Long.parseLong(gameId));
+    }
+
+    private void archiveGroup(Long groupId) {
+        admin.document("mutation { archiveGroup(groupId: \"%d\") { __typename } }".formatted(groupId))
+                .execute()
+                .path("archiveGroup.__typename")
+                .entity(String.class)
+                .isEqualTo("ArchiveGroupResponse");
     }
 
     // ============================================================================

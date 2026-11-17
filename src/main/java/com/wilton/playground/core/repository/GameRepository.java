@@ -60,6 +60,12 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
     @Query("select g.leagueId from Game g where g.id = :id")
     Optional<Long> findLeagueIdById(@Param("id") Long id);
 
+    /** Unlocked, scalar ids for a caller that locks the games next (an archive). */
+    @Query("select g.id from Game g where g.groupId = :groupId and g.gameStatus = :status and g.startDate > :after"
+            + " order by g.id")
+    List<Long> findIdsByGroupIdAndGameStatusAndStartDateAfter(
+            @Param("groupId") Long groupId, @Param("status") GameStatus status, @Param("after") Instant after);
+
     Window<Game> findByIdIn(Set<Long> ids, ScrollPosition position, Limit limit, Sort sort);
 
     Window<Game> findBySeasonId(Long seasonId, ScrollPosition position, Limit limit, Sort sort);
