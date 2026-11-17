@@ -1,12 +1,17 @@
 package com.wilton.playground.league.competition.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
 import com.wilton.playground.league.competition.domain.GameResult;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -245,6 +250,148 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
             long distinctGameCount =
                     rows.stream().map(StandingsRawRow::getGameId).distinct().count();
             assertThat(distinctGameCount).isEqualTo(2);
+        }
+    }
+
+    @Nested
+    class ArchiveBooks {
+
+        private final Instant now = Instant.parse("2026-06-01T12:00:00Z");
+        private final Instant tomorrow = now.plus(1, ChronoUnit.DAYS);
+        private final Instant yesterday = now.minus(1, ChronoUnit.DAYS);
+
+        private Long leagueL;
+        private Long leagueM;
+        private Long leagueN;
+        private Long leagueP;
+        private Long gameB;
+        private Long gameA;
+        private Long gameC;
+        private Long leagueMGame;
+        private Long groupGame;
+
+        @BeforeEach
+        void setUpBooks() {
+            Long orgId = insertOrganization();
+            leagueL = insertLeague(orgId);
+            leagueM = insertLeague(orgId);
+            leagueN = insertLeague(orgId);
+            leagueP = insertLeague(orgId);
+
+            gameB = insertLeagueGame(leagueL, "SCHEDULED", tomorrow);
+            gameA = insertLeagueGame(leagueL, "SCHEDULED", tomorrow);
+            gameC = insertLeagueGame(leagueL, "SCHEDULED", tomorrow);
+            insertGameResult(gameC, false, null);
+            Long gameD = insertLeagueGame(leagueL, "FINALIZED", tomorrow);
+            insertGameResult(gameD, true, null);
+            insertLeagueGame(leagueL, "SCHEDULED", yesterday); // E
+            Long gameF = insertLeagueGame(leagueL, "COMPLETE", yesterday);
+            insertGameResult(gameF, false, null);
+            insertLeagueGame(leagueL, "FINALIZED", yesterday); // G
+            Long gameK = insertLeagueGame(leagueL, "FINALIZED", yesterday);
+            insertGameResult(gameK, false, null);
+            insertLeagueGame(leagueL, "CANCELLED", tomorrow); // H
+            Long gameH2 = insertLeagueGame(leagueL, "CANCELLED", tomorrow);
+            insertGameResult(gameH2, false, null);
+            insertLeagueGame(leagueL, "IN_PROGRESS", now.minus(1, ChronoUnit.HOURS)); // I
+            Long gameJ = insertLeagueGame(leagueL, "FORFEITED", yesterday);
+            insertGameResult(gameJ, true, insertTeamInstance(gameJ));
+
+            leagueMGame = insertLeagueGame(leagueM, "SCHEDULED", tomorrow);
+            groupGame = insertGroupGame(insertGroup(), tomorrow);
+            Long leaguePGame = insertLeagueGame(leagueP, "SCHEDULED", tomorrow);
+            insertGameResult(leaguePGame, false, null);
+
+            entityManager.flush();
+            entityManager.clear();
+        }
+
+        @Test
+        void findIdsToCancelAtArchive_upcomingGames_reportedOrNot_inIdOrder() {
+            List<Long> ids = gameResultRepository.findIdsToCancelAtArchive(leagueL, now);
+
+            assertThat(ids).containsExactly(gameB, gameA, gameC).doesNotContain(leagueMGame, groupGame);
+        }
+
+        @Test
+        void findIdsToCancelAtArchive_startingExactlyNow_isNotUpcoming() {
+            Long startingNow = insertLeagueGame(leagueL, "SCHEDULED", now);
+            entityManager.flush();
+
+            List<Long> ids = gameResultRepository.findIdsToCancelAtArchive(leagueL, now);
+
+            assertThat(ids).doesNotContain(startingNow);
+        }
+
+        @Test
+        void countArchivePreview_countsEachBucketPerLeague() {
+            List<ArchivePreviewCountsRow> rows =
+                    gameResultRepository.countArchivePreview(List.of(leagueL, leagueM, leagueN), now);
+
+            assertThat(rows)
+                    .extracting(
+                            ArchivePreviewCountsRow::getLeagueId,
+                            ArchivePreviewCountsRow::getGamesToCancel,
+                            ArchivePreviewCountsRow::getUnconfirmedResults,
+                            ArchivePreviewCountsRow::getUnreportedPastGames)
+                    .containsExactlyInAnyOrder(tuple(leagueL, 3L, 2L, 3L), tuple(leagueM, 1L, 0L, 0L));
+        }
+
+        @Test
+        void countArchivePreview_bucketsAreDisjoint() {
+            Map<Long, Long> bucketTotals =
+                    gameResultRepository.countArchivePreview(List.of(leagueL, leagueP), now).stream()
+                            .collect(Collectors.toMap(
+                                    ArchivePreviewCountsRow::getLeagueId,
+                                    row -> row.getGamesToCancel()
+                                            + row.getUnconfirmedResults()
+                                            + row.getUnreportedPastGames()));
+
+            // P's one game is upcoming with an unconfirmed report; L puts A, B, C, E, F, G, I, K in a bucket and
+            // D, H, H2, J in none.
+            assertThat(bucketTotals).containsOnly(entry(leagueP, 1L), entry(leagueL, 8L));
+        }
+
+        @Test
+        void countArchivePreview_gamesToCancelEqualsTheIdsTheArchiveWouldCancel() {
+            ArchivePreviewCountsRow row = gameResultRepository
+                    .countArchivePreview(List.of(leagueL), now)
+                    .getFirst();
+
+            assertThat(row.getGamesToCancel())
+                    .isEqualTo(gameResultRepository
+                            .findIdsToCancelAtArchive(leagueL, now)
+                            .size());
+        }
+
+        private Long insertLeagueGame(Long leagueId, String gameStatus, Instant startDate) {
+            return ((Number) entityManager
+                            .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date, league_id) "
+                                    + "VALUES ('BASKETBALL', :status, :startDate, :leagueId) RETURNING id")
+                            .setParameter("status", gameStatus)
+                            .setParameter("startDate", startDate)
+                            .setParameter("leagueId", leagueId)
+                            .getSingleResult())
+                    .longValue();
+        }
+
+        private Long insertGroupGame(Long groupId, Instant startDate) {
+            return ((Number) entityManager
+                            .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date, group_id) "
+                                    + "VALUES ('BASKETBALL', 'SCHEDULED', :startDate, :groupId) RETURNING id")
+                            .setParameter("startDate", startDate)
+                            .setParameter("groupId", groupId)
+                            .getSingleResult())
+                    .longValue();
+        }
+
+        private Long insertGroup() {
+            return ((Number) entityManager
+                            .createNativeQuery("INSERT INTO casual_group (slug, name, timezone, created_by_id) "
+                                    + "VALUES (gen_random_uuid()::text, 'Test Group', 'UTC', :userId) RETURNING id")
+                            .setParameter("userId", REPORTER_ID)
+                            .getSingleResult())
+                    .longValue();
         }
     }
 
