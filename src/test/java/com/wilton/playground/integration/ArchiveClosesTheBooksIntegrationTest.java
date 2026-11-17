@@ -389,6 +389,18 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
         assertThat(gameStatus(groupGame.gameId())).isEqualTo("CANCELLED");
     }
 
+    /** Core does not re-check the owner of a game it cancels, so the id query's group scope is the only guard. */
+    @Test
+    void archiveGroup_leavesAnotherGroupsUpcomingGameScheduled() {
+        GroupGame archived = groupGame();
+        GroupGame other = groupGame();
+
+        archiveGroup(archived.groupId());
+
+        assertThat(gameStatus(archived.gameId())).isEqualTo("CANCELLED");
+        assertThat(gameStatus(other.gameId())).isEqualTo("SCHEDULED");
+    }
+
     /** The cancelled game is no longer SCHEDULED, so a withdraw is refused (plan-A2b1 Later 9, for future games). */
     @Test
     void archiveGroup_afterwardsWithdrawIsRefusedAsNotScheduled() {
