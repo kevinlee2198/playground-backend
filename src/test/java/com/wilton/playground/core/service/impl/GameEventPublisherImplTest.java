@@ -3,7 +3,9 @@ package com.wilton.playground.core.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
+import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
 import com.wilton.playground.core.service.dto.event.GameResultChangedEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
 import java.time.Duration;
@@ -118,6 +120,61 @@ class GameEventPublisherImplTest {
                     .then(() -> publisher.publishResultChanged(1L))
                     .expectNextCount(0)
                     .verifyComplete();
+        }
+
+        @Test
+        void publishAfterCommit_stillPublishesTheApplicationEvent_andPushesAfterCommit() {
+            var event = new GameCancelledEvent(1L, 7L, null, 3L, null, Instant.now());
+            List<TransactionSynchronization> synchronizations = new ArrayList<>();
+
+            StepVerifier.create(publisher.subscribe(1L).take(1))
+                    .expectSubscription()
+                    .then(() -> {
+                        publisher.publishAfterCommit(event);
+                        synchronizations.addAll(TransactionSynchronizationManager.getSynchronizations());
+                    })
+                    .expectNoEvent(Duration.ofMillis(100))
+                    .then(() -> synchronizations.forEach(TransactionSynchronization::afterCommit))
+                    .expectNext(event)
+                    .expectComplete()
+                    .verify(Duration.ofSeconds(5));
+
+            assertThat(synchronizations).hasSize(1);
+            verify(applicationEventPublisher, times(1)).publishEvent(event);
+        }
+    }
+
+    @Nested
+    class PushAfterCommit {
+        @BeforeEach
+        void setUp() {
+            TransactionSynchronizationManager.initSynchronization();
+        }
+
+        @AfterEach
+        void tearDown() {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        @Test
+        void pushAfterCommit_pushesOnlyAfterCommit_publishesNoApplicationEvent() {
+            var event = new GameCancelledEvent(1L, 7L, null, 3L, null, Instant.now());
+            List<TransactionSynchronization> synchronizations = new ArrayList<>();
+
+            StepVerifier.create(publisher.subscribe(1L).take(1))
+                    .expectSubscription()
+                    .then(() -> {
+                        publisher.pushAfterCommit(event);
+                        synchronizations.addAll(TransactionSynchronizationManager.getSynchronizations());
+                    })
+                    // Nothing reaches the sink before the commit callback runs.
+                    .expectNoEvent(Duration.ofMillis(100))
+                    .then(() -> synchronizations.forEach(TransactionSynchronization::afterCommit))
+                    .expectNext(event)
+                    .expectComplete()
+                    .verify(Duration.ofSeconds(5));
+
+            verifyNoInteractions(applicationEventPublisher);
         }
     }
 }
