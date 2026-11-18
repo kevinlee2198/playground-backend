@@ -6,6 +6,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import com.wilton.playground.common.test.OverlappingPublishes;
+import com.wilton.playground.common.test.OverlappingPublishes.Target;
 import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
 import com.wilton.playground.core.service.dto.event.GameResultChangedEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
@@ -14,14 +16,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -32,7 +26,6 @@ import org.mockito.MockitoAnnotations;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import reactor.core.Disposable;
 import reactor.test.StepVerifier;
 
 class GameEventPublisherImplTest {
@@ -208,76 +201,17 @@ class GameEventPublisherImplTest {
 
     @Nested
     class ConcurrentPublishes {
-        private static final int ROUNDS = 10;
-        private static final Duration WAIT = Duration.ofSeconds(5);
 
-        /**
-         * Each round holds A's emit open inside the subscriber until B has either returned from {@code publish} or is
-         * blocked waiting for A, so the two publishes always overlap.
-         */
         @Test
         void twoThreadsPublishingToOneGameAtOnce_subscriberReceivesEveryEvent() throws Exception {
-            ExecutorService executor = Executors.newFixedThreadPool(2);
-            try {
-                for (int round = 0; round < ROUNDS; round++) {
-                    int i = round;
-                    GameEventPublisherImpl publisher = new GameEventPublisherImpl(applicationEventPublisher);
-                    GameSubscriptionEvent eventA = new GameStartedEvent(GAME_1_ID, Instant.now());
-                    GameSubscriptionEvent eventB = new GameStartedEvent(GAME_1_ID, Instant.now());
-                    List<GameSubscriptionEvent> received = new CopyOnWriteArrayList<>();
-                    CountDownLatch aInsideEmit = new CountDownLatch(1);
-                    AtomicReference<Thread> bThread = new AtomicReference<>();
-                    AtomicBoolean bReturned = new AtomicBoolean();
-                    AtomicBoolean holdTimedOut = new AtomicBoolean();
-
-                    // Identity, not equals: the two records can be equal when Instant.now() repeats.
-                    Disposable sub = publisher.subscribe(GAME_1_ID).subscribe(event -> {
-                        received.add(event);
-                        if (event == eventA) {
-                            aInsideEmit.countDown();
-                            holdTimedOut.set(!awaitReturnedOrBlocked(bReturned, bThread));
-                        }
-                    });
-                    try {
-                        Future<?> a = executor.submit(() -> publisher.publish(eventA));
-                        Future<?> b = executor.submit(() -> {
-                            bThread.set(Thread.currentThread());
-                            assertThat(aInsideEmit.await(WAIT.toMillis(), TimeUnit.MILLISECONDS))
-                                    .as("round %d: A reached the subscriber", i)
-                                    .isTrue();
-                            publisher.publish(eventB);
-                            bReturned.set(true);
-                            return null;
-                        });
-                        a.get(WAIT.toMillis(), TimeUnit.MILLISECONDS);
-                        b.get(WAIT.toMillis(), TimeUnit.MILLISECONDS);
-                    } finally {
-                        sub.dispose();
-                    }
-
-                    assertThat(holdTimedOut)
-                            .as("round %d: B neither returned nor blocked while A was emitting", i)
-                            .isFalse();
-                    assertThat(received).as("round %d", i).containsExactlyInAnyOrder(eventA, eventB);
-                }
-            } finally {
-                executor.shutdownNow();
-            }
-        }
-
-        private static boolean awaitReturnedOrBlocked(AtomicBoolean returned, AtomicReference<Thread> thread) {
-            long deadline = System.nanoTime() + WAIT.toNanos();
-            while (!returned.get() && !isBlocked(thread.get())) {
-                if (System.nanoTime() - deadline > 0) {
-                    return false;
-                }
-                Thread.onSpinWait();
-            }
-            return true;
-        }
-
-        private static boolean isBlocked(Thread thread) {
-            return thread != null && thread.getState() == Thread.State.BLOCKED;
+            // Two distinct objects, possibly equal (Instant.now() can repeat); the harness tells them apart by
+            // identity.
+            GameSubscriptionEvent eventA = new GameStartedEvent(GAME_1_ID, Instant.now());
+            GameSubscriptionEvent eventB = new GameStartedEvent(GAME_1_ID, Instant.now());
+            OverlappingPublishes.assertBothArrive(eventA, eventB, () -> {
+                GameEventPublisherImpl publisher = new GameEventPublisherImpl(applicationEventPublisher);
+                return new Target<>(publisher.subscribe(GAME_1_ID), publisher::publish);
+            });
         }
     }
 }
