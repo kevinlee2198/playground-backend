@@ -5,10 +5,13 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueRole;
+import com.wilton.playground.league.competition.service.dto.ArchivedLeague;
 import com.wilton.playground.league.competition.service.dto.CreateLeagueRequest;
+import com.wilton.playground.league.competition.service.dto.LeagueArchivePreview;
 import com.wilton.playground.league.competition.service.dto.UpdateLeagueRequest;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.data.domain.Window;
@@ -29,7 +32,14 @@ public interface LeagueService {
      */
     League updateLeague(UpdateLeagueRequest request, PlaygroundPrincipal principal);
 
-    League archiveLeague(Long leagueId, PlaygroundPrincipal principal);
+    /**
+     * Archives the league and, in the same transaction, revokes its pending invitations and active invite links and
+     * cancels its upcoming games: every SCHEDULED game starting after the archive's instant, whether or not a result
+     * was reported on it ({@code GameResultRepository.ARCHIVE_CANCELS}), and completes its ACTIVE seasons, publishing
+     * no season event. The cancels notify nobody per game. An already archived league is returned unchanged, with
+     * nothing revoked, cancelled or completed and a count of 0.
+     */
+    ArchivedLeague archiveLeague(Long leagueId, PlaygroundPrincipal principal);
 
     /**
      * Resolves by numeric id or by {@code orgSlug/leagueSlug}. Empty unless Cerbos allows the
@@ -62,6 +72,12 @@ public interface LeagueService {
      * get an empty set without a call.
      */
     Set<Long> administrableLeagueIds(Set<Long> leagueIds, PlaygroundPrincipal principal);
+
+    /**
+     * An entry for each ACTIVE league the principal may archive; none for an anonymous principal. Unlocked and
+     * advisory: archiveLeague decides again under its locks.
+     */
+    Map<Long, LeagueArchivePreview> archivePreviews(Set<Long> leagueIds, PlaygroundPrincipal principal);
 
     /** Discovery — PUBLIC + ACTIVE leagues, optionally filtered by name or sport. */
     Window<League> searchPublicLeagues(String nameContains, SportType sportType, Scrollable scrollable);

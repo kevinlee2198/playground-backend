@@ -43,7 +43,10 @@ import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
 import com.wilton.playground.core.service.dto.event.GameResultsFinalizedEvent;
 import com.wilton.playground.core.service.dto.event.GameResultsUnfinalizedEvent;
+import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -56,6 +59,8 @@ import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 class GameLifecycleServiceImplTest {
     private GameLifecycleService lifecycleService;
@@ -650,6 +655,119 @@ class GameLifecycleServiceImplTest {
             when(gameService.isReadable(eq(game), any())).thenReturn(true);
             stubOwnershipResolve(game.getId(), 1L);
             stubPermissionAllowed(PlaygroundResourceAction.CANCEL);
+            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
+        }
+    }
+
+    @Nested
+    class CancelForOwnerArchive {
+        private static final Instant ARCHIVED_AT = Instant.parse("2026-03-01T12:00:00Z");
+        private static final Long ACTOR_ID = 5L;
+        private static final Long LEAGUE_ID = 7L;
+
+        @Test
+        void upcomingScheduledGames_cancelledInIdOrder_returnsTheirIds() {
+            Game g1 = leagueGame(1L, GameStatus.SCHEDULED, ARCHIVED_AT.plus(Duration.ofDays(1)));
+            Game g2 = leagueGame(2L, GameStatus.SCHEDULED, ARCHIVED_AT.plus(Duration.ofDays(2)));
+            stubLocked(List.of(1L, 2L), g1, g2);
+
+            List<Long> result = lifecycleService.cancelForOwnerArchive(List.of(1L, 2L), ARCHIVED_AT, ACTOR_ID);
+
+            assertThat(result).containsExactly(1L, 2L);
+            assertThat(g1.getGameStatus()).isEqualTo(GameStatus.CANCELLED);
+            assertThat(g2.getGameStatus()).isEqualTo(GameStatus.CANCELLED);
+            InOrder order = inOrder(gameRepository);
+            order.verify(gameRepository).findWithLockByIdInOrderByIdAsc(List.of(1L, 2L));
+            order.verify(gameRepository).save(g1);
+            order.verify(gameRepository).save(g2);
+        }
+
+        @Test
+        void decidesFromTheLockedRows_skipsStartedPastCancelledAndStartingAtTheArchive() {
+            Game started = leagueGame(1L, GameStatus.IN_PROGRESS, ARCHIVED_AT.plus(Duration.ofDays(1)));
+            Game past = leagueGame(2L, GameStatus.SCHEDULED, ARCHIVED_AT.minus(Duration.ofHours(1)));
+            Game cancelled = leagueGame(3L, GameStatus.CANCELLED, ARCHIVED_AT.plus(Duration.ofDays(1)));
+            Game atTheArchive = leagueGame(4L, GameStatus.SCHEDULED, ARCHIVED_AT);
+            List<Long> ids = List.of(1L, 2L, 3L, 4L);
+            stubLocked(ids, started, past, cancelled, atTheArchive);
+
+            List<Long> result = lifecycleService.cancelForOwnerArchive(ids, ARCHIVED_AT, ACTOR_ID);
+
+            assertThat(result).isEmpty();
+            assertThat(started.getGameStatus()).isEqualTo(GameStatus.IN_PROGRESS);
+            assertThat(past.getGameStatus()).isEqualTo(GameStatus.SCHEDULED);
+            assertThat(cancelled.getGameStatus()).isEqualTo(GameStatus.CANCELLED);
+            assertThat(atTheArchive.getGameStatus()).isEqualTo(GameStatus.SCHEDULED);
+            verify(gameRepository, never()).save(any());
+            verify(gameEventPublisher, never()).pushAfterCommit(any());
+        }
+
+        @Test
+        void pushesGameCancelledToSubscribers_publishesNoApplicationEvent() {
+            Game game = leagueGame(1L, GameStatus.SCHEDULED, ARCHIVED_AT.plus(Duration.ofDays(1)));
+            stubLocked(List.of(1L), game);
+            ArgumentCaptor<GameSubscriptionEvent> captor = ArgumentCaptor.forClass(GameSubscriptionEvent.class);
+
+            lifecycleService.cancelForOwnerArchive(List.of(1L), ARCHIVED_AT, ACTOR_ID);
+
+            verify(gameEventPublisher).pushAfterCommit(captor.capture());
+            assertThat(captor.getValue())
+                    .isEqualTo(new GameCancelledEvent(1L, LEAGUE_ID, null, ACTOR_ID, null, ARCHIVED_AT));
+            verify(gameEventPublisher, never()).publishAfterCommit(any());
+            verifyNoMoreInteractions(gameEventPublisher);
+        }
+
+        @Test
+        void noAuthorization_noReadCheck() {
+            Game game = leagueGame(1L, GameStatus.SCHEDULED, ARCHIVED_AT.plus(Duration.ofDays(1)));
+            stubLocked(List.of(1L), game);
+
+            lifecycleService.cancelForOwnerArchive(List.of(1L), ARCHIVED_AT, ACTOR_ID);
+
+            verifyNoInteractions(permissionService, gameService, gameOwnershipResolver);
+        }
+
+        @Test
+        void emptyIds_locksNothing() {
+            List<Long> result = lifecycleService.cancelForOwnerArchive(List.of(), ARCHIVED_AT, ACTOR_ID);
+
+            assertThat(result).isEmpty();
+            verify(gameRepository, never()).findWithLockByIdInOrderByIdAsc(any());
+            verifyNoInteractions(gameEventPublisher);
+        }
+
+        @Test
+        void neverLoadsAGameBeforeTheLock() {
+            Game game = leagueGame(1L, GameStatus.SCHEDULED, ARCHIVED_AT.plus(Duration.ofDays(1)));
+            stubLocked(List.of(1L), game);
+
+            lifecycleService.cancelForOwnerArchive(List.of(1L), ARCHIVED_AT, ACTOR_ID);
+
+            // The ordered locked finder is the only read: an earlier unlocked load would leave a managed, stale Game.
+            verify(gameRepository).findWithLockByIdInOrderByIdAsc(List.of(1L));
+            verify(gameRepository).save(game);
+            verifyNoMoreInteractions(gameRepository);
+        }
+
+        @Test
+        void joinsTheCallersTransactionOnly() throws NoSuchMethodException {
+            Transactional transactional = GameLifecycleServiceImpl.class
+                    .getMethod("cancelForOwnerArchive", Collection.class, Instant.class, Long.class)
+                    .getAnnotation(Transactional.class);
+
+            assertThat(transactional).isNotNull();
+            assertThat(transactional.propagation()).isEqualTo(Propagation.MANDATORY);
+        }
+
+        private Game leagueGame(Long id, GameStatus status, Instant startDate) {
+            Game game = createGame(id, 1L, status);
+            game.setLeagueId(LEAGUE_ID);
+            game.setStartDate(startDate);
+            return game;
+        }
+
+        private void stubLocked(List<Long> ids, Game... lockedRows) {
+            when(gameRepository.findWithLockByIdInOrderByIdAsc(ids)).thenReturn(List.of(lockedRows));
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
         }
     }

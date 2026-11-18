@@ -130,6 +130,26 @@ class GameRepositoryTest extends AbstractDataJpaTest {
     }
 
     @Nested
+    class GroupArchiveIds {
+
+        @Test
+        void upcomingScheduledGamesOfTheGroupOnly_inIdOrder() {
+            // B's id is taken before A's row is written and B's row after it, so heap order is not id order.
+            Long gameB = nextGameId();
+            Long gameA = insertGame("group_id", groupId, NOW.plus(Duration.ofDays(1)), "SCHEDULED");
+            insertGame(gameB, "group_id", groupId, NOW.plus(Duration.ofDays(2)), "SCHEDULED");
+            insertGame("group_id", groupId, NOW.minus(Duration.ofDays(1)), "SCHEDULED"); // past
+            insertGame("group_id", groupId, NOW, "SCHEDULED"); // starting exactly at `after`
+            insertGame("group_id", groupId, NOW.plus(Duration.ofDays(1)), "IN_PROGRESS"); // upcoming, not SCHEDULED
+            insertGame("group_id", insertGroup("game-repo-other"), NOW.plus(Duration.ofDays(1)), "SCHEDULED");
+
+            assertThat(gameRepository.findIdsByGroupIdAndGameStatusAndStartDateAfter(
+                            groupId, GameStatus.SCHEDULED, NOW))
+                    .containsExactly(gameB, gameA);
+        }
+    }
+
+    @Nested
     class LeagueIdLookup {
 
         @Test
@@ -144,9 +164,18 @@ class GameRepositoryTest extends AbstractDataJpaTest {
     }
 
     private Long insertGame(String ownerColumn, Long ownerId, Instant startDate, String status) {
+        return insertGame(nextGameId(), ownerColumn, ownerId, startDate, status);
+    }
+
+    private Long nextGameId() {
+        return id(entityManager.createNativeQuery("SELECT nextval('game_seq')"));
+    }
+
+    private Long insertGame(Long id, String ownerColumn, Long ownerId, Instant startDate, String status) {
         return id(entityManager
-                .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date, " + ownerColumn + ")"
-                        + " VALUES ('BASKETBALL', :status, :startDate, :ownerId) RETURNING id")
+                .createNativeQuery("INSERT INTO game (id, sport_type, game_status, start_date, " + ownerColumn + ")"
+                        + " VALUES (:id, 'BASKETBALL', :status, :startDate, :ownerId) RETURNING id")
+                .setParameter("id", id)
                 .setParameter("status", status)
                 .setParameter("startDate", Timestamp.from(startDate))
                 .setParameter("ownerId", ownerId));

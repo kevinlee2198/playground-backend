@@ -220,7 +220,7 @@ class LeagueChatRoomSyncListenerTest {
     void onLeagueArchived_marksRoomReadOnly() {
         when(leagueChatRoomLookup.getChatRoomId(LEAGUE_ID)).thenReturn(CHAT_ROOM_ID);
 
-        listener.on(new LeagueArchivedEvent(LEAGUE_ID, ACTOR_ID));
+        listener.on(new LeagueArchivedEvent(LEAGUE_ID, ACTOR_ID, 0));
 
         verify(chatRoomService).markReadOnly(CHAT_ROOM_ID);
         verifyNoMoreInteractions(chatRoomService);
@@ -240,7 +240,7 @@ class LeagueChatRoomSyncListenerTest {
     void onLeagueArchived_noRoom_logsAndSkips() {
         when(leagueChatRoomLookup.getChatRoomId(LEAGUE_ID)).thenReturn(null);
 
-        listener.on(new LeagueArchivedEvent(LEAGUE_ID, ACTOR_ID));
+        listener.on(new LeagueArchivedEvent(LEAGUE_ID, ACTOR_ID, 0));
 
         verifyNoInteractions(chatRoomService);
     }

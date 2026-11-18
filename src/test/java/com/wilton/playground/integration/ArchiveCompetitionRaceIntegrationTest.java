@@ -1,8 +1,12 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.ArchiveRaceSupport.GAMES_IN_ID_ORDER_LOCK;
+import static com.wilton.playground.integration.ArchiveRaceSupport.GAME_INSERT;
 import static com.wilton.playground.integration.ArchiveRaceSupport.GROUP_SHARE_LOCK;
 import static com.wilton.playground.integration.ArchiveRaceSupport.LEAGUE_SHARE_LOCK;
 import static com.wilton.playground.integration.ArchiveRaceSupport.LEAGUE_UPDATE;
+import static com.wilton.playground.integration.ArchiveRaceSupport.SERIES_LOCK;
+import static com.wilton.playground.integration.ArchiveRaceSupport.WAITER_SECONDS;
 import static com.wilton.playground.integration.ArchiveRaceSupport.assertGameRowFree;
 import static com.wilton.playground.integration.ArchiveRaceSupport.principal;
 import static com.wilton.playground.integration.ArchiveRaceSupport.typename;
@@ -10,10 +14,14 @@ import static com.wilton.playground.integration.ArchiveRaceSupport.waiterBehind;
 import static com.wilton.playground.integration.ArchiveRaceSupport.waiterBehindThenProbe;
 import static com.wilton.playground.integration.ArchiveRaceSupport.withoutWaiting;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
+import com.wilton.playground.league.casual.service.GameFromSeriesService;
 import com.wilton.playground.league.casual.service.GroupService;
+import com.wilton.playground.league.competition.event.LeagueArchivedEvent;
 import com.wilton.playground.league.competition.service.GameResultService;
 import com.wilton.playground.league.competition.service.LeaguePlayerService;
 import com.wilton.playground.league.competition.service.LeagueScheduleService;
@@ -21,15 +29,27 @@ import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.LeagueTeamService;
 import com.wilton.playground.league.competition.service.SeasonService;
 import com.wilton.playground.league.competition.service.dto.ReportWithScoreInput;
+import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -39,10 +59,18 @@ import org.springframework.transaction.PlatformTransactionManager;
  * league row, in both orders, and never deadlock. A game-targeted write takes the league's share lock before the
  * game lock: behind an archive it blocks on the league's {@code for share} while holding no game lock (the probe
  * takes the game row from a third transaction), and an archive behind it blocks on its own {@code update} of the
- * league row. Games start a day in the past. A group placeholder-player write behind a group archive blocks on the
- * group's {@code for share} the same way.
+ * league row. A group placeholder-player write behind a group archive blocks on the group's {@code for share} the
+ * same way. The sweep cancels only games starting after the archive. The A2b-1 rows start a day in the past, so a
+ * holding archive never locks their game, and assertGameRowFree stays a valid probe. The sweep's own rows use
+ * upcoming games: the archive locks them in id order after the league row, decides from the locked rows, and fails
+ * whole when one is held past {@code lock_timeout}. The season auto-completion job serializes with the archive on the
+ * league row too, in both orders, and only one of them completes the season. A group archive locks the group's series
+ * in id order before any game, so it serializes with a materialization on the series row, in both orders.
  */
 class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
+
+    /** The timezone {@link GroupTestFixtures#createGroup} gives every group. */
+    private static final ZoneId GROUP_ZONE = ZoneId.of("America/New_York");
 
     @Autowired
     private GameResultService gameResultService;
@@ -64,6 +92,12 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private GroupService groupService;
+
+    @Autowired
+    private GameFromSeriesService gameFromSeriesService;
+
+    @Autowired
+    private GameLifecycleService gameLifecycleService;
 
     @Autowired
     private GameRepository gameRepository;
@@ -273,6 +307,53 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     // ============================================================================
+    // Group sweep: the archive locks the group's series in id order before any game, so the two serialize there
+    // ============================================================================
+
+    /** The materialization holds the series row; the archive's id query runs after the new game commits. */
+    @Test
+    void materializeInFlight_archiveGroupWaitsOnTheSeries_thenCancelsTheNewGame() throws Exception {
+        Caller member = provisioned("acr-group-member");
+        GroupSeries series = groupSeries(member);
+
+        String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
+                "createGameFromSeriesOccurrence " + series.seriesId(),
+                () -> gameFromSeriesService.createGameFromSeriesOccurrence(
+                        series.seriesId(), series.firstOccurrence(), principal(member)),
+                SERIES_LOCK,
+                () -> typename(admin, "archiveGroup(groupId: \"%d\")".formatted(series.groupId())));
+
+        assertThat(answer).isEqualTo("ArchiveGroupResponse");
+        assertThat(occurrenceGameStatuses(series)).containsExactly("CANCELLED");
+    }
+
+    /** The materialization waits on the series row the archive holds, then reads it ENDED and makes no game. */
+    @Test
+    void archiveGroupInFlight_materialize_waitsOnTheSeries_thenGetsSeriesEnded() throws Exception {
+        Caller member = provisioned("acr-group-member");
+        GroupSeries series = groupSeries(member);
+
+        String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
+                "archiveGroup " + series.groupId(),
+                () -> groupService.archiveGroup(series.groupId(), principal(admin)),
+                SERIES_LOCK,
+                () -> typename(
+                        member,
+                        "createGameFromSeriesOccurrence(input: { seriesId: \"%d\", occurrenceDate: \"%s\" })"
+                                .formatted(series.seriesId(), series.firstOccurrence())));
+
+        assertThat(answer).isEqualTo("GameSeriesEndedError");
+        assertThat(occurrenceGameStatuses(series)).isEmpty();
+        assertThat(jdbcTemplate.queryForObject(
+                        "select status from game_series where id = ?", String.class, series.seriesId()))
+                .isEqualTo("ENDED");
+    }
+
+    // ============================================================================
     // Write in flight: the archive waits on its league-row update; the write lands first
     // ============================================================================
 
@@ -349,6 +430,320 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     // ============================================================================
+    // The sweep: a league-side write ahead of the archive lands first, and the archive then cancels the game
+    // ============================================================================
+
+    /**
+     * createScheduledGame runs in its own REQUIRES_NEW transaction, so it cannot be the holder: a third transaction
+     * holds the season row, which the new game's FK check needs. The schedule waits there holding the league's share
+     * lock, and the archive queues behind it on its league-row update, so its id query runs after the game commits.
+     */
+    @Test
+    void scheduleInFlight_archiveWaitsBehindItsShareLock_thenCancelsTheNewGame() throws Exception {
+        Competition competition = competition();
+        Instant start = threeDaysAhead();
+
+        String scheduled;
+        String archived;
+        try (ExecutorService pool = Executors.newFixedThreadPool(2);
+                GameRowLockGate season = GameRowLockGate.holding(
+                        transactionManager,
+                        jdbcTemplate,
+                        "season " + competition.seasonId(),
+                        () -> jdbcTemplate.queryForObject(
+                                "select id from season where id = ? for update", Long.class, competition.seasonId()))) {
+            season.hold();
+            Future<String> schedule = pool.submit(() -> typename(admin, """
+                    createScheduledGame(input: {
+                      leagueId: "%d", seasonId: "%d", homeTeamId: "%d", awayTeamId: "%d",
+                      startDate: "%s", visibility: PUBLIC
+                    })""".formatted(
+                            competition.leagueId(),
+                            competition.seasonId(),
+                            competition.homeTeamId(),
+                            competition.awayTeamId(),
+                            start)));
+            season.awaitWaiterOn(GAME_INSERT);
+            Future<String> archiving = pool.submit(() -> archive(competition.leagueId()));
+            season.awaitWaiterOn(LEAGUE_UPDATE);
+            season.release();
+            scheduled = schedule.get(WAITER_SECONDS, TimeUnit.SECONDS);
+            archived = archiving.get(WAITER_SECONDS, TimeUnit.SECONDS);
+        }
+
+        assertThat(scheduled).isEqualTo("CreateScheduledGameResponse");
+        assertThat(archived).isEqualTo("ArchiveLeagueResponse, cancelled 1");
+        assertThat(jdbcTemplate.queryForList(
+                        "select game_status from game where league_id = ? and start_date = ?",
+                        String.class,
+                        competition.leagueId(),
+                        Timestamp.from(start)))
+                .containsExactly("CANCELLED");
+    }
+
+    @Test
+    void rescheduleInFlight_intoTheFuture_archiveWaitsOnTheLeague_thenCancelsTheGame() throws Exception {
+        Competition competition = competition();
+        Instant newStart = threeDaysAhead();
+
+        String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
+                "rescheduleGame " + competition.gameId(),
+                () -> leagueScheduleService.rescheduleGame(competition.gameId(), newStart, principal(admin)),
+                LEAGUE_UPDATE,
+                () -> archive(competition.leagueId()));
+
+        assertThat(answer).isEqualTo("ArchiveLeagueResponse, cancelled 1");
+        assertThat(startDate(competition.gameId())).isEqualTo(Timestamp.from(newStart));
+        assertThat(gameStatus(competition.gameId())).isEqualTo("CANCELLED");
+    }
+
+    /** PD-1: an upcoming game is cancelled even with a reported result, which stays on it unconfirmed. */
+    @Test
+    void reportInFlight_onAnUpcomingGame_archiveWaitsOnTheLeague_thenCancelsIt() throws Exception {
+        Competition upcoming = upcomingGame(competition());
+
+        String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
+                "reportWithScore " + upcoming.gameId(),
+                () -> gameResultService.reportWithScore(upcoming.gameId(), scores(upcoming), principal(homeCaptain)),
+                LEAGUE_UPDATE,
+                () -> archive(upcoming.leagueId()));
+
+        assertThat(answer).isEqualTo("ArchiveLeagueResponse, cancelled 1");
+        assertThat(gameStatus(upcoming.gameId())).isEqualTo("CANCELLED");
+        assertThat(jdbcTemplate.queryForObject(
+                        "select reported_at is not null and confirmed_at is null from game_result where id = ?",
+                        Boolean.class,
+                        upcoming.gameId()))
+                .isTrue();
+    }
+
+    /** The holder itself holds the game, so there is no probe: the wait site alone shows the waiter never reached it. */
+    @Test
+    void archiveInFlight_rescheduleOfAGameItCancels_waitsOnTheLeague_thenGetsLeagueArchived() throws Exception {
+        Competition upcoming = upcomingGame(competition());
+        Timestamp startBefore = startDate(upcoming.gameId());
+
+        String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
+                "archiveLeague " + upcoming.leagueId(),
+                () -> leagueService.archiveLeague(upcoming.leagueId(), principal(admin)),
+                LEAGUE_SHARE_LOCK,
+                () -> typename(
+                        admin,
+                        "rescheduleGame(input: { gameId: \"%d\", newStartDate: \"%s\" })"
+                                .formatted(upcoming.gameId(), threeDaysAhead().plus(2, ChronoUnit.DAYS))));
+
+        assertThat(answer).isEqualTo("LeagueArchivedError");
+        assertThat(gameStatus(upcoming.gameId())).isEqualTo("CANCELLED");
+        assertThat(startDate(upcoming.gameId())).isEqualTo(startBefore);
+    }
+
+    // ============================================================================
+    // The sweep: a core game write takes no league lock, so the archive waits on the game and decides from the
+    // locked row
+    // ============================================================================
+
+    /** startGame is not gated until A2b-3 (O-A2b2-2): the archive skips the started game instead of failing. */
+    @Test
+    void startGameInFlight_onAnUpcomingGame_archiveWaitsOnTheGame_thenLeavesItInProgress() throws Exception {
+        Competition upcoming = upcomingGame(competition());
+
+        String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
+                "startGame " + upcoming.gameId(),
+                () -> gameLifecycleService.startGame(upcoming.gameId(), Instant.now(), principal(admin)),
+                GAMES_IN_ID_ORDER_LOCK,
+                () -> archive(upcoming.leagueId()));
+
+        assertThat(answer).isEqualTo("ArchiveLeagueResponse, cancelled 0");
+        assertThat(gameStatus(upcoming.gameId())).isEqualTo("IN_PROGRESS");
+        assertThat(leagueStatus(upcoming.leagueId())).isEqualTo("ARCHIVED");
+    }
+
+    /**
+     * The one row that depends on id order. A raw lock holds the lower game; the batch score edit and then the
+     * archive both wait on it in their ordered selects, so neither holds the higher game, which the probe takes.
+     */
+    @Test
+    void batchScoreEditInFlight_acrossTwoUpcomingGames_archiveWaitsHoldingNoGame() throws Exception {
+        Competition competition = competition();
+        Competition first = upcomingGame(competition);
+        Competition second = upcomingGame(competition);
+        Long lo = Math.min(first.gameId(), second.gameId());
+        Long hi = Math.max(first.gameId(), second.gameId());
+        String batchScoreEdit = """
+                updateGameParticipants(input: { teamInstances: { teamInstances: [
+                  { id: %d, metadata: { basketball: { score: 2 } } },
+                  { id: %d, metadata: { basketball: { score: 2 } } }
+                ] } })""".formatted(first.homeTeamInstanceId(), second.homeTeamInstanceId());
+
+        String edited;
+        String archived;
+        try (ExecutorService pool = Executors.newFixedThreadPool(2);
+                GameRowLockGate lower = new GameRowLockGate(transactionManager, gameRepository, jdbcTemplate, lo)) {
+            lower.hold();
+            Future<String> edit = pool.submit(() -> typename(admin, batchScoreEdit));
+            lower.awaitWaiterOn(GAMES_IN_ID_ORDER_LOCK);
+            Future<String> archiving = pool.submit(() -> archive(competition.leagueId()));
+            lower.awaitWaitersOn(GAMES_IN_ID_ORDER_LOCK, 2);
+            assertGameRowFree(transactionManager, gameRepository, jdbcTemplate, hi);
+            lower.release();
+            edited = edit.get(WAITER_SECONDS, TimeUnit.SECONDS);
+            archived = archiving.get(WAITER_SECONDS, TimeUnit.SECONDS);
+        }
+
+        assertThat(edited).isEqualTo("UpdateGameParticipantsResponse");
+        assertThat(archived).isEqualTo("ArchiveLeagueResponse, cancelled 2");
+        assertThat(gameStatus(lo)).isEqualTo("CANCELLED");
+        assertThat(gameStatus(hi)).isEqualTo("CANCELLED");
+    }
+
+    // ============================================================================
+    // Seasons: the auto-completion job and the archive serialize on the league row, in both orders
+    // ============================================================================
+
+    /** The archive loads seasons after its league flush, so it reads the job's COMPLETED season and leaves it. */
+    @Test
+    void seasonAutoCompleteInFlight_archiveWaits_thenSucceeds() throws Exception {
+        Competition competition = competition();
+        endSeasonTwoDaysAgo(competition);
+        AtomicBoolean jobCompleted = new AtomicBoolean();
+
+        String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
+                "autoCompleteSeason " + competition.seasonId(),
+                () -> jobCompleted.set(seasonService.autoCompleteSeason(competition.seasonId(), Instant.now())),
+                LEAGUE_UPDATE,
+                () -> typename(admin, "archiveLeague(leagueId: \"%d\")".formatted(competition.leagueId())));
+
+        assertThat(jobCompleted).isTrue();
+        assertThat(answer).isEqualTo("ArchiveLeagueResponse");
+        assertThat(seasonStatus(competition.seasonId())).isEqualTo("COMPLETED");
+        assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
+        // In this order members do hear of the season, once, from the job.
+        awaitNoIncompletePublications();
+        assertThat(notificationTypenames(homeCaptain)).containsOnlyOnce("SeasonStatusChangedNotification");
+    }
+
+    /**
+     * The job loads the season unlocked, waits on the league's share lock, then reads ARCHIVED and returns without
+     * writing, so its stale season is never flushed against the archive's.
+     */
+    @Test
+    void archiveInFlight_seasonAutoComplete_waitsOnTheLeague_thenSkips() throws Exception {
+        Competition competition = competition();
+        endSeasonTwoDaysAgo(competition);
+
+        String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
+                "archiveLeague " + competition.leagueId(),
+                () -> leagueService.archiveLeague(competition.leagueId(), principal(admin)),
+                LEAGUE_SHARE_LOCK,
+                () -> String.valueOf(seasonService.autoCompleteSeason(competition.seasonId(), Instant.now())));
+
+        assertThat(answer).isEqualTo("false");
+        assertThat(seasonStatus(competition.seasonId())).isEqualTo("COMPLETED");
+        awaitNoIncompletePublications();
+        for (Caller recipient : List.of(admin, homeCaptain)) {
+            assertThat(notificationTypenames(recipient)).doesNotContain("SeasonStatusChangedNotification");
+        }
+    }
+
+    // ============================================================================
+    // The sweep: one game held past lock_timeout fails the whole archive (about 10 s each)
+    // ============================================================================
+
+    @Test
+    void archive_upcomingGameLockedPastLockTimeout_failsWholly_nothingChanged() throws Exception {
+        Competition upcoming = upcomingGame(competition());
+        leagues.createInviteLinkToken("leagueId", upcoming.leagueId().toString());
+        Long invitation =
+                sendInvitation(upcoming.leagueId(), provisioned("acr-invitee").id());
+        // Both timeouts: the WebTestClient under the tester blocks on its own 5 s default.
+        HttpGraphQlTester patientAdmin = admin.tester()
+                .mutate()
+                .webTestClient(client -> client.responseTimeout(Duration.ofSeconds(20)))
+                .responseTimeout(Duration.ofSeconds(20))
+                .build();
+
+        GraphQlTester.Response response;
+        try (ExecutorService pool = Executors.newSingleThreadExecutor();
+                GameRowLockGate game =
+                        new GameRowLockGate(transactionManager, gameRepository, jdbcTemplate, upcoming.gameId())) {
+            game.hold();
+            Future<GraphQlTester.Response> archiving = pool.submit(() -> patientAdmin
+                    .document("mutation { archiveLeague(leagueId: \"%d\") { __typename } }"
+                            .formatted(upcoming.leagueId()))
+                    .execute());
+            game.awaitWaiterOn(GAMES_IN_ID_ORDER_LOCK);
+            // The game stays held until the archive has answered: it must time out, not get through late.
+            response = archiving.get(20, TimeUnit.SECONDS);
+            game.release();
+        }
+
+        // archiveLeague is non-null in the SDL, so its error nulls data itself: the field is absent, not null.
+        response.errors()
+                .satisfy(errors -> assertThat(errors)
+                        .singleElement()
+                        .extracting(error -> String.valueOf(error.getErrorType()))
+                        .isEqualTo("INTERNAL_ERROR"))
+                .path("archiveLeague")
+                .pathDoesNotExist();
+        assertThat(leagueStatus(upcoming.leagueId())).isEqualTo("ACTIVE");
+        assertThat(gameStatus(upcoming.gameId())).isEqualTo("SCHEDULED");
+        assertThat(jdbcTemplate.queryForObject(
+                        "select count(*) from invite_link where owner_type = 'LEAGUE' and owner_id = ?"
+                                + " and revoked_at is null",
+                        Integer.class,
+                        upcoming.leagueId()))
+                .isOne();
+        assertThat(jdbcTemplate.queryForObject("select status from invitation where id = ?", String.class, invitation))
+                .isEqualTo("SENT");
+        assertThat(jdbcTemplate.queryForObject(
+                        "select status from season where id = ?", String.class, upcoming.seasonId()))
+                .isEqualTo("ACTIVE");
+        assertThat(jdbcTemplate.queryForObject(
+                        "select count(*) from event_publication where event_type = ?",
+                        Integer.class,
+                        LeagueArchivedEvent.class.getName()))
+                .isZero();
+        // Rolled back, so nobody is told.
+        awaitNoIncompletePublications();
+        assertThat(notificationTypenames(homeCaptain)).doesNotContain("LeagueArchivedNotification");
+    }
+
+    @Test
+    void archive_upcomingGameLockedPastLockTimeout_serviceThrowsLockTimeout() throws Exception {
+        Competition upcoming = upcomingGame(competition());
+
+        try (ExecutorService pool = Executors.newSingleThreadExecutor();
+                GameRowLockGate game =
+                        new GameRowLockGate(transactionManager, gameRepository, jdbcTemplate, upcoming.gameId())) {
+            game.hold();
+            Future<?> archiving = pool.submit(() -> leagueService.archiveLeague(upcoming.leagueId(), principal(admin)));
+            game.awaitWaiterOn(GAMES_IN_ID_ORDER_LOCK);
+            assertThatThrownBy(() -> archiving.get(20, TimeUnit.SECONDS))
+                    .isInstanceOf(ExecutionException.class)
+                    .cause()
+                    .isInstanceOf(PessimisticLockingFailureException.class)
+                    .rootCause()
+                    .isInstanceOfSatisfying(
+                            SQLException.class, e -> assertThat(e.getSQLState()).isEqualTo("55P03"));
+            game.release();
+        }
+
+        assertThat(leagueStatus(upcoming.leagueId())).isEqualTo("ACTIVE");
+    }
+
+    // ============================================================================
     // Helpers
     // ============================================================================
 
@@ -386,13 +781,22 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
 
     /** A second game between the same teams, in the same league and season, also started a day ago. */
     private Competition anotherGame(Competition competition) {
+        return gameBetweenTheTeams(competition, aDayAgo());
+    }
+
+    /** Another game between the same teams, in the same league and season, starting three days ahead. */
+    private Competition upcomingGame(Competition competition) {
+        return gameBetweenTheTeams(competition, threeDaysAhead());
+    }
+
+    private Competition gameBetweenTheTeams(Competition competition, Instant start) {
         String gameId = leagues.scheduleGame(
                 competition.leagueId().toString(),
                 competition.seasonId().toString(),
                 competition.homeTeamId().toString(),
                 competition.awayTeamId().toString(),
                 "PUBLIC",
-                aDayAgo());
+                start);
         return new Competition(
                 competition.leagueId(),
                 competition.seasonId(),
@@ -405,6 +809,112 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
 
     private static Instant aDayAgo() {
         return Instant.now().minus(1, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
+    }
+
+    private static Instant threeDaysAhead() {
+        return Instant.now().plus(3, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
+    }
+
+    /**
+     * Archives the league as {@code admin} through GraphQL and returns its {@code __typename} and
+     * {@code cancelledGameCount}, e.g. {@code "ArchiveLeagueResponse, cancelled 2"}; any other answer's
+     * {@code __typename} alone.
+     */
+    private String archive(Long leagueId) {
+        GraphQlTester.Response response =
+                admin.tester().document("""
+                        mutation { archiveLeague(leagueId: "%d") {
+                          __typename ... on ArchiveLeagueResponse { cancelledGameCount }
+                        } }
+                        """.formatted(leagueId)).execute();
+        String typename =
+                response.path("archiveLeague.__typename").entity(String.class).get();
+        if (!typename.equals("ArchiveLeagueResponse")) {
+            return typename;
+        }
+        return typename + ", cancelled "
+                + response.path("archiveLeague.cancelledGameCount")
+                        .entity(Integer.class)
+                        .get();
+    }
+
+    /** One group series: its group, the series, and the date of its first occurrence, which has no game yet. */
+    private record GroupSeries(Long groupId, Long seriesId, LocalDate firstOccurrence) {}
+
+    /** A group created by {@code admin}, with {@code member} added and one weekly series starting tomorrow. */
+    private GroupSeries groupSeries(Caller member) {
+        GroupTestFixtures groups = new GroupTestFixtures(admin.tester());
+        String groupId = groups.createGroup("Race Group");
+        groups.addGroupMember(groupId, member.id());
+        Long seriesId = Long.parseLong(groups.createGameSeries(groupId));
+        LocalDate firstOccurrence = jdbcTemplate
+                .queryForObject("select dtstart from game_series where id = ?", Timestamp.class, seriesId)
+                .toInstant()
+                .atZone(GROUP_ZONE)
+                .toLocalDate();
+        return new GroupSeries(Long.parseLong(groupId), seriesId, firstOccurrence);
+    }
+
+    /** The statuses of the games made from the series' first occurrence (at most one). */
+    private List<String> occurrenceGameStatuses(GroupSeries series) {
+        return jdbcTemplate.queryForList(
+                "select game_status from game where source_series_id = ? and source_occurrence_date = ?",
+                String.class,
+                series.seriesId(),
+                series.firstOccurrence());
+    }
+
+    /** Sets the competition's season to end two days ago, so the auto-completion job finds it due. */
+    private void endSeasonTwoDaysAgo(Competition competition) {
+        assertThat(typename(
+                        admin,
+                        "updateSeason(input: { seasonId: \"%d\", endDate: \"%s\" })"
+                                .formatted(
+                                        competition.seasonId(),
+                                        LocalDate.now(ZoneOffset.UTC).minusDays(2))))
+                .isEqualTo("UpdateSeasonResponse");
+    }
+
+    private String seasonStatus(Long seasonId) {
+        return jdbcTemplate.queryForObject("select status from season where id = ?", String.class, seasonId);
+    }
+
+    private List<String> notificationTypenames(Caller recipient) {
+        return recipient
+                .tester()
+                .document("query { notifications(first: 50) { edges { node { __typename } } } }")
+                .execute()
+                .path("notifications.edges[*].node.__typename")
+                .entityList(String.class)
+                .get();
+    }
+
+    /** Waits until every Spring Modulith event publication, the notification fan-out's included, has completed. */
+    private void awaitNoIncompletePublications() {
+        Awaitility.await()
+                .atMost(Duration.ofSeconds(5))
+                .pollInterval(Duration.ofMillis(100))
+                .until(() -> jdbcTemplate.queryForObject(
+                                "select count(*) from event_publication where completion_date is null", Long.class)
+                        == 0L);
+    }
+
+    /** Sends a league invitation to {@code inviteeId} as {@code admin}; it stays {@code SENT}. */
+    private Long sendInvitation(Long leagueId, Long inviteeId) {
+        return Long.parseLong(admin.tester()
+                .document("""
+                        mutation { sendInvitations(input: {
+                          owner: { leagueId: %d }, recipients: [{ userId: %d }]
+                        }) { ... on SendInvitationsResponse { invitations { id } } } }
+                        """.formatted(leagueId, inviteeId))
+                .execute()
+                .path("sendInvitations.invitations[0].id")
+                .entity(String.class)
+                .get());
+    }
+
+    private Timestamp startDate(Long gameId) {
+        return jdbcTemplate.queryForObject("select start_date from game where id = ?", Timestamp.class, gameId);
     }
 
     /** Home 90, Away 80. */

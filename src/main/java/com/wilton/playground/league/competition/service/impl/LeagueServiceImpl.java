@@ -9,21 +9,29 @@ import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueMembership;
 import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.domain.Organization;
+import com.wilton.playground.league.competition.domain.Season;
+import com.wilton.playground.league.competition.domain.SeasonStatus;
 import com.wilton.playground.league.competition.event.LeagueArchivedEvent;
 import com.wilton.playground.league.competition.event.LeagueCreatedEvent;
 import com.wilton.playground.league.competition.event.LeagueMembershipChangedEvent;
 import com.wilton.playground.league.competition.event.LeagueMembershipChangedEvent.MembershipAdded;
+import com.wilton.playground.league.competition.repository.ArchivePreviewCountsRow;
+import com.wilton.playground.league.competition.repository.GameResultRepository;
 import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.OrganizationRepository;
+import com.wilton.playground.league.competition.repository.SeasonRepository;
 import com.wilton.playground.league.competition.service.LeagueService;
+import com.wilton.playground.league.competition.service.dto.ArchivedLeague;
 import com.wilton.playground.league.competition.service.dto.CreateLeagueRequest;
+import com.wilton.playground.league.competition.service.dto.LeagueArchivePreview;
 import com.wilton.playground.league.competition.service.dto.UpdateLeagueRequest;
 import com.wilton.playground.league.exception.InvalidTimezoneException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
@@ -84,6 +92,9 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     private final LeaguePermissionContext permissionContext;
     private final ChatRoomService chatRoomService;
     private final ApplicationEventPublisher eventPublisher;
+    private final GameResultRepository gameResultRepository;
+    private final GameLifecycleService gameLifecycleService;
+    private final SeasonRepository seasonRepository;
 
     /**
      * Takes the invitation and invite link repositories, not their services: those would create a cycle through
@@ -99,7 +110,10 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
             SlugGenerationService slugGenerationService,
             LeaguePermissionContext permissionContext,
             ChatRoomService chatRoomService,
-            ApplicationEventPublisher eventPublisher) {
+            ApplicationEventPublisher eventPublisher,
+            GameResultRepository gameResultRepository,
+            GameLifecycleService gameLifecycleService,
+            SeasonRepository seasonRepository) {
         this.leagueRepository = leagueRepository;
         this.organizationRepository = organizationRepository;
         this.membershipRepository = membershipRepository;
@@ -109,6 +123,9 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
         this.permissionContext = permissionContext;
         this.chatRoomService = chatRoomService;
         this.eventPublisher = eventPublisher;
+        this.gameResultRepository = gameResultRepository;
+        this.gameLifecycleService = gameLifecycleService;
+        this.seasonRepository = seasonRepository;
     }
 
     @Override
@@ -222,25 +239,41 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
 
     @Override
     @Transactional
-    public League archiveLeague(Long leagueId, PlaygroundPrincipal principal) {
+    public ArchivedLeague archiveLeague(Long leagueId, PlaygroundPrincipal principal) {
         League league = requireById(leagueId);
         permissionContext.requireReadable(
                 principal, permissionContext.leagueResource(league), () -> new LeagueNotFoundException(leagueId));
         permissionContext.assertAllowed(
                 principal, permissionContext.leagueResource(league), PlaygroundResourceAction.ARCHIVE);
         if (league.getStatus() == LeagueStatus.ARCHIVED) {
-            return league;
+            return new ArchivedLeague(league, 0);
         }
         league.setStatus(LeagueStatus.ARCHIVED);
         // Flush first: the versioned UPDATE locks the owner row before the revokes touch child rows, and a stale
-        // instance fails here with ObjectOptimisticLockingFailureException.
+        // instance fails here with ObjectOptimisticLockingFailureException. The sweep comes after it: games are
+        // locked after the owner row, in id order, by core.
         League saved = leagueRepository.saveAndFlush(league);
         Instant now = Instant.now();
         invitationRepository.revokePendingForOwner(
                 OwnerType.LEAGUE, leagueId, InvitationStatus.SENT, InvitationStatus.REVOKED, now, principal.id());
         inviteLinkRepository.revokeActiveForOwner(OwnerType.LEAGUE, leagueId, now, principal.id());
-        eventPublisher.publishEvent(new LeagueArchivedEvent(saved.getId(), principal.id()));
-        return saved;
+        List<Long> cancelled = gameLifecycleService.cancelForOwnerArchive(
+                gameResultRepository.findIdsToCancelAtArchive(leagueId, now), now, principal.id());
+        completeActiveSeasons(leagueId);
+        eventPublisher.publishEvent(new LeagueArchivedEvent(saved.getId(), principal.id(), cancelled.size()));
+        return new ArchivedLeague(saved, cancelled.size());
+    }
+
+    /**
+     * Quietly: members hear once, from the archive notification (PD-3). Loaded after the league flush, so a season
+     * the auto-completion job finished first is already COMPLETED here.
+     */
+    private void completeActiveSeasons(Long leagueId) {
+        List<Season> activeSeasons = seasonRepository.findByLeagueIdAndStatus(leagueId, SeasonStatus.ACTIVE);
+        for (Season season : activeSeasons) {
+            season.setStatus(SeasonStatus.COMPLETED);
+        }
+        seasonRepository.saveAll(activeSeasons);
     }
 
     @Override
@@ -323,14 +356,60 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
         return allowedLeagueIds(leagueIds, principal, PlaygroundResourceAction.UPDATE);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, LeagueArchivePreview> archivePreviews(Set<Long> leagueIds, PlaygroundPrincipal principal) {
+        if (principal == null || SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id())) {
+            return Map.of();
+        }
+        List<League> activeLeagues = leagueRepository.findByIdIn(leagueIds).stream()
+                .filter(league -> league.getStatus() == LeagueStatus.ACTIVE)
+                .toList();
+        Set<Long> allowed = allowedLeagueIds(activeLeagues, principal, PlaygroundResourceAction.ARCHIVE);
+        // Nothing the viewer may archive: nothing to count, so both queries are skipped.
+        if (allowed.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, ArchivePreviewCountsRow> countsByLeagueId = new HashMap<>();
+        for (ArchivePreviewCountsRow row : gameResultRepository.countArchivePreview(allowed, Instant.now())) {
+            countsByLeagueId.put(row.getLeagueId(), row);
+        }
+        Map<Long, Integer> activeSeasonsByLeagueId = new HashMap<>();
+        for (Season season : seasonRepository.findByLeagueIdInAndStatus(allowed, SeasonStatus.ACTIVE)) {
+            activeSeasonsByLeagueId.merge(season.getLeagueId(), 1, Integer::sum);
+        }
+        Map<Long, LeagueArchivePreview> previews = new HashMap<>();
+        for (Long leagueId : allowed) {
+            // A league with no games has no count row.
+            ArchivePreviewCountsRow counts = countsByLeagueId.get(leagueId);
+            int activeSeasons = activeSeasonsByLeagueId.getOrDefault(leagueId, 0);
+            previews.put(
+                    leagueId,
+                    counts == null
+                            ? new LeagueArchivePreview(0, 0, 0, activeSeasons)
+                            : new LeagueArchivePreview(
+                                    Math.toIntExact(counts.getGamesToCancel()),
+                                    Math.toIntExact(counts.getUnconfirmedResults()),
+                                    Math.toIntExact(counts.getUnreportedPastGames()),
+                                    activeSeasons));
+        }
+        return previews;
+    }
+
     private Set<Long> allowedLeagueIds(
             Set<Long> leagueIds, PlaygroundPrincipal principal, PlaygroundResourceAction action) {
         if (leagueIds.isEmpty()) {
             return Set.of();
         }
+        return allowedLeagueIds(leagueRepository.findByIdIn(leagueIds), principal, action);
+    }
+
+    /** For leagues the caller has already loaded, so they are not loaded twice. */
+    private Set<Long> allowedLeagueIds(
+            List<League> leagues, PlaygroundPrincipal principal, PlaygroundResourceAction action) {
         List<PermissionActionsOnResource> requests = new ArrayList<>();
         Map<PermissionResource, Long> idByResource = new IdentityHashMap<>();
-        for (League league : leagueRepository.findByIdIn(leagueIds)) {
+        for (League league : leagues) {
             PermissionResource resource = permissionContext.leagueResource(league);
             requests.add(new PermissionActionsOnResource(resource, action));
             idByResource.put(resource, league.getId());

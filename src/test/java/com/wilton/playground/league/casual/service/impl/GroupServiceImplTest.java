@@ -22,6 +22,7 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.domain.GameSeriesStatus;
 import com.wilton.playground.league.casual.domain.Group;
@@ -103,6 +104,9 @@ class GroupServiceImplTest {
     @Mock
     private GameRepository gameRepository;
 
+    @Mock
+    private GameLifecycleService gameLifecycleService;
+
     private GroupServiceImpl service;
 
     @BeforeEach
@@ -118,7 +122,8 @@ class GroupServiceImplTest {
                 permissionContext,
                 chatRoomService,
                 eventPublisher,
-                gameRepository);
+                gameRepository,
+                gameLifecycleService);
         when(groupRepository.save(any(Group.class))).thenAnswer(inv -> {
             Group group = inv.getArgument(0);
             if (group.getId() == null) {
@@ -359,7 +364,7 @@ class GroupServiceImplTest {
             GameSeries seriesB = new GameSeries();
             seriesB.setId(12L);
             seriesB.setStatus(GameSeriesStatus.ACTIVE);
-            when(gameSeriesRepository.findByGroupIdAndStatus(GROUP_ID, GameSeriesStatus.ACTIVE))
+            when(gameSeriesRepository.findByGroupIdAndStatusOrderByIdAsc(GROUP_ID, GameSeriesStatus.ACTIVE))
                     .thenReturn(List.of(seriesA, seriesB));
 
             Group result = service.archiveGroup(GROUP_ID, principal());
@@ -384,7 +389,52 @@ class GroupServiceImplTest {
 
             assertThat(result.getStatus()).isEqualTo(GroupStatus.ARCHIVED);
             verify(gameSeriesRepository, never()).findByGroupIdAndStatus(any(), any());
+            verify(gameSeriesRepository, never()).findByGroupIdAndStatusOrderByIdAsc(any(), any());
+            verifyNoInteractions(gameRepository, gameLifecycleService);
             verify(eventPublisher, never()).publishEvent(any());
+        }
+
+        /**
+         * The series are locked in id order before any game, so a materialization in flight commits first and its
+         * game is in the id query; the cancel uses the one instant the revokes use.
+         */
+        @Test
+        void archive_locksSeriesInIdOrder_thenCancelsUpcomingGames() {
+            Group group = group(GROUP_ID, GroupStatus.ACTIVE);
+            when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
+            List<Long> upcoming = List.of(31L, 32L);
+            when(gameRepository.findIdsByGroupIdAndGameStatusAndStartDateAfter(
+                            eq(GROUP_ID), eq(GameStatus.SCHEDULED), any()))
+                    .thenReturn(upcoming);
+
+            service.archiveGroup(GROUP_ID, principal());
+
+            ArgumentCaptor<Instant> now = ArgumentCaptor.forClass(Instant.class);
+            InOrder order = inOrder(
+                    groupRepository,
+                    gameSeriesRepository,
+                    invitationRepository,
+                    inviteLinkRepository,
+                    gameRepository,
+                    gameLifecycleService);
+            order.verify(groupRepository).saveAndFlush(group);
+            order.verify(gameSeriesRepository).findByGroupIdAndStatusOrderByIdAsc(GROUP_ID, GameSeriesStatus.ACTIVE);
+            order.verify(invitationRepository)
+                    .revokePendingForOwner(
+                            eq(OwnerType.GROUP),
+                            eq(GROUP_ID),
+                            eq(InvitationStatus.SENT),
+                            eq(InvitationStatus.REVOKED),
+                            now.capture(),
+                            eq(CREATOR_ID));
+            order.verify(inviteLinkRepository)
+                    .revokeActiveForOwner(eq(OwnerType.GROUP), eq(GROUP_ID), now.capture(), eq(CREATOR_ID));
+            order.verify(gameRepository)
+                    .findIdsByGroupIdAndGameStatusAndStartDateAfter(
+                            eq(GROUP_ID), eq(GameStatus.SCHEDULED), now.capture());
+            order.verify(gameLifecycleService).cancelForOwnerArchive(eq(upcoming), now.capture(), eq(CREATOR_ID));
+            assertThat(now.getAllValues()).hasSize(4).containsOnly(now.getValue());
+            verify(gameSeriesRepository, never()).findByGroupIdAndStatus(any(), any());
         }
     }
 
@@ -395,7 +445,7 @@ class GroupServiceImplTest {
         void archive_flushesOwnerBeforeRevokes_withOneInstant() {
             Group group = group(GROUP_ID, GroupStatus.ACTIVE);
             when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
-            when(gameSeriesRepository.findByGroupIdAndStatus(GROUP_ID, GameSeriesStatus.ACTIVE))
+            when(gameSeriesRepository.findByGroupIdAndStatusOrderByIdAsc(GROUP_ID, GameSeriesStatus.ACTIVE))
                     .thenReturn(List.of());
             Instant before = Instant.now();
 

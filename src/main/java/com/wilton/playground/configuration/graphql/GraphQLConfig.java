@@ -51,6 +51,7 @@ import com.wilton.playground.notification.controller.dto.InvitationAcceptedNotif
 import com.wilton.playground.notification.controller.dto.InvitationDeclinedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.InvitationReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.InviteLinkRedeemedNotificationGraphQLDto;
+import com.wilton.playground.notification.controller.dto.LeagueArchivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.LeagueMemberAddedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.LeagueMemberRemovedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.MediaChatMessageGraphQLDto;
@@ -306,6 +307,8 @@ public class GraphQLConfig {
                                     env.getSchema().getObjectType("LeagueMemberRemovedNotification");
                                 case GroupMemberRemovedNotificationGraphQLDto ignored ->
                                     env.getSchema().getObjectType("GroupMemberRemovedNotification");
+                                case LeagueArchivedNotificationGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("LeagueArchivedNotification");
                                 case SeasonStatusChangedNotificationGraphQLDto ignored ->
                                     env.getSchema().getObjectType("SeasonStatusChangedNotification");
                                 case GameScheduledNotificationGraphQLDto ignored ->

@@ -328,6 +328,48 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void notificationEventsSubscriber_receivesLeagueArchived_withResolvedTypename() throws InterruptedException {
+        HttpGraphQlTester admin = provisionedTester("n-archive-admin");
+        Long adminId = getCurrentUserId(admin);
+        Long leagueId = createLeague(admin, "Archive League");
+        HttpGraphQlTester member = provisionedTester("n-archive-member");
+        // Subscribe before the member gets any notification, and let each setup push land before the next
+        // action: events published with no subscriber are replayed together on connect, and two events in
+        // flight on one subscription at once can be dropped or close the session.
+        List<Map<String, Object>> pushes = new CopyOnWriteArrayList<>();
+        Disposable subscription = authenticatedWsTester("n-archive-member")
+                .document("""
+                        subscription { notificationEvents { notification {
+                          __typename
+                          ... on LeagueArchivedNotification { leagueName cancelledGameCount archivedBy { id } }
+                        } } }
+                        """)
+                .executeSubscription()
+                .toFlux()
+                .map(response -> response.path("notificationEvents.notification")
+                        .entity(new ParameterizedTypeReference<Map<String, Object>>() {})
+                        .get())
+                .subscribe(pushes::add);
+        Thread.sleep(SUBSCRIPTION_SETUP_MILLIS);
+        String invitationId = sendInvitation(admin, leagueId, getCurrentUserId(member));
+        awaitPush(pushes, "InvitationReceivedNotification");
+        acceptInvitation(member, invitationId);
+        awaitPush(pushes, "LeagueMemberAddedNotification");
+
+        admin.document("mutation { archiveLeague(leagueId: \"%d\") { __typename } }".formatted(leagueId))
+                .execute()
+                .path("archiveLeague.__typename")
+                .entity(String.class)
+                .isEqualTo("ArchiveLeagueResponse");
+        Map<String, Object> archived = awaitPush(pushes, "LeagueArchivedNotification");
+        subscription.dispose();
+
+        assertThat(archived.get("leagueName")).isEqualTo("Archive League");
+        assertThat(archived.get("cancelledGameCount")).isEqualTo(0);
+        assertThat(id(archived, "archivedBy")).isEqualTo(String.valueOf(adminId));
+    }
+
+    @Test
     void dispute_reporterBlockedDisputer_notificationDelivered_noteNull() {
         DisputeScenario s = disputeScenario("n-blk-a");
         blockUser(s.rick(), s.mortyId());

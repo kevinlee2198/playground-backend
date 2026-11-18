@@ -40,6 +40,11 @@ public class GameEventPublisherImpl implements GameEventPublisher {
     @Override
     public void publishAfterCommit(GameSubscriptionEvent event) {
         applicationEventPublisher.publishEvent(event);
+        pushAfterCommit(event);
+    }
+
+    @Override
+    public void pushAfterCommit(GameSubscriptionEvent event) {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {

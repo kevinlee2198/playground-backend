@@ -13,6 +13,7 @@ import com.wilton.playground.league.competition.controller.dto.ArchiveLeagueResp
 import com.wilton.playground.league.competition.controller.dto.CreateLeagueInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.CreateLeagueResponseGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.DemoteFromLeagueAdminResponseGraphQLDto;
+import com.wilton.playground.league.competition.controller.dto.LeagueArchivePreviewGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.LeagueFilterInputGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.LeagueGraphQLDto;
 import com.wilton.playground.league.competition.controller.dto.LeagueMemberTargetInputGraphQLDto;
@@ -42,7 +43,9 @@ import com.wilton.playground.league.competition.service.LeagueMembershipService;
 import com.wilton.playground.league.competition.service.LeagueMembershipService.MembershipState;
 import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.OrganizationService;
+import com.wilton.playground.league.competition.service.dto.ArchivedLeague;
 import com.wilton.playground.league.competition.service.dto.CreateLeagueRequest;
+import com.wilton.playground.league.competition.service.dto.LeagueArchivePreview;
 import com.wilton.playground.league.competition.service.dto.UpdateLeagueRequest;
 import com.wilton.playground.league.exception.GameDefaultsRequiredException;
 import com.wilton.playground.league.exception.GameDefaultsSportMismatchException;
@@ -211,8 +214,8 @@ public class LeagueController {
     @MutationMapping
     public Object archiveLeague(@Argument Long leagueId, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
-            League league = leagueService.archiveLeague(leagueId, principal);
-            return new ArchiveLeagueResponseGraphQLDto(toLeagueDto(league));
+            ArchivedLeague archived = leagueService.archiveLeague(leagueId, principal);
+            return new ArchiveLeagueResponseGraphQLDto(toLeagueDto(archived.league()), archived.cancelledGameCount());
         } catch (LeagueNotFoundException e) {
             return new LeagueNotFoundError(e.getMessage(), leagueId);
         } catch (AccessDeniedException e) {
@@ -403,6 +406,31 @@ public class LeagueController {
         Set<Long> administrable = leagueService.administrableLeagueIds(leagueIds, principal);
         for (LeagueGraphQLDto league : sources) {
             result.put(league, administrable.contains(league.getId()));
+        }
+        return result;
+    }
+
+    @BatchMapping(typeName = "League", field = "archivePreview")
+    public Map<LeagueGraphQLDto, LeagueArchivePreviewGraphQLDto> archivePreview(
+            List<LeagueGraphQLDto> sources, @ContextValue(required = false) PlaygroundPrincipal principal) {
+        Set<Long> leagueIds = new HashSet<>();
+        for (LeagueGraphQLDto league : sources) {
+            leagueIds.add(league.getId());
+        }
+        Map<Long, LeagueArchivePreview> previews = leagueService.archivePreviews(leagueIds, principal);
+        // HashMap, not toMap: a league the viewer may not archive maps to null.
+        Map<LeagueGraphQLDto, LeagueArchivePreviewGraphQLDto> result = new HashMap<>();
+        for (LeagueGraphQLDto league : sources) {
+            LeagueArchivePreview preview = previews.get(league.getId());
+            result.put(
+                    league,
+                    preview == null
+                            ? null
+                            : new LeagueArchivePreviewGraphQLDto(
+                                    preview.gamesToCancelCount(),
+                                    preview.unconfirmedResultCount(),
+                                    preview.unreportedPastGameCount(),
+                                    preview.activeSeasonCount()));
         }
         return result;
     }

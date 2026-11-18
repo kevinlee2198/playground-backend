@@ -10,6 +10,7 @@ import com.wilton.playground.league.competition.event.GameResultDisputedEvent;
 import com.wilton.playground.league.competition.event.GameResultReportedEvent;
 import com.wilton.playground.league.competition.event.GameResultVoidedEvent;
 import com.wilton.playground.league.competition.event.GameScheduledEvent;
+import com.wilton.playground.league.competition.event.LeagueArchivedEvent;
 import com.wilton.playground.league.competition.event.LeagueMembershipChangedEvent;
 import com.wilton.playground.league.competition.event.SeasonStatusChangedEvent;
 import com.wilton.playground.league.shared.event.GameIssueReportedEvent;
@@ -38,7 +39,7 @@ import org.springframework.stereotype.Component;
  * Maps league events to in-app notifications (requirements §8). Every handler resolves recipients,
  * removes the event's actor — the only suppression rule — and publishes one request per remaining
  * recipient. The token maps are the persisted contract read back by
- * {@code NotificationToNotificationGraphQLDto}: {@code Long} ids, enum names and ISO strings only.
+ * {@code NotificationToNotificationGraphQLDto}: {@code Long} ids, {@code int} counts, enum names and ISO strings only.
  *
  * <p>Runs after commit as the system. Handlers never throw for missing data: an empty recipient set
  * publishes nothing.
@@ -134,6 +135,20 @@ public class LeagueNotificationFanoutListener {
         requests.addAll(requests(
                 NotificationTemplate.GROUP_MEMBER_REMOVED, event.removedUserIds(), event.actorUserId(), tokens));
         publish("group " + event.groupId(), requests);
+    }
+
+    /** Current members minus the archiving admin (PD-2); members are told here, not per cancelled game. */
+    @ApplicationModuleListener
+    public void on(LeagueArchivedEvent event) {
+        Map<String, Object> tokens = withActor("leagueId", event.leagueId(), event.archivedById());
+        tokens.put("cancelledGameCount", event.cancelledGameCount());
+        publish(
+                "league " + event.leagueId(),
+                requests(
+                        NotificationTemplate.LEAGUE_ARCHIVED,
+                        recipients.leagueMembers(event.leagueId()),
+                        event.archivedById(),
+                        tokens));
     }
 
     @ApplicationModuleListener

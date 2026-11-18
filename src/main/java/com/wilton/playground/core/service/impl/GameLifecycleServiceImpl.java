@@ -28,11 +28,14 @@ import com.wilton.playground.core.service.dto.event.GameResultsFinalizedEvent;
 import com.wilton.playground.core.service.dto.event.GameResultsUnfinalizedEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -187,12 +190,37 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
             throw new InsufficientGameRoleException(gameId);
         }
 
-        game.setGameStatus(game.getGameStatus().next(GameLifecycleEvent.CANCEL));
-        Game saved = gameRepository.save(game);
+        Game saved = applyCancel(game);
         gameEventPublisher.publishAfterCommit(new GameCancelledEvent(
                 gameId, game.getLeagueId(), game.getGroupId(), principal.id(), reason, Instant.now()));
         log.info("Game {} cancelled", gameId);
         return saved;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<Long> cancelForOwnerArchive(Collection<Long> gameIds, Instant archivedAt, Long actorId) {
+        if (gameIds.isEmpty()) {
+            return List.of();
+        }
+        List<Long> ids = new ArrayList<>();
+        for (Game game : gameRepository.findWithLockByIdInOrderByIdAsc(gameIds)) {
+            if (game.getGameStatus() != GameStatus.SCHEDULED
+                    || !game.getStartDate().isAfter(archivedAt)) {
+                continue;
+            }
+            applyCancel(game);
+            gameEventPublisher.pushAfterCommit(new GameCancelledEvent(
+                    game.getId(), game.getLeagueId(), game.getGroupId(), actorId, null, archivedAt));
+            ids.add(game.getId());
+        }
+        log.info("Cancelling {} game(s) for an owner archive; this commits or rolls back with it", ids.size());
+        return ids;
+    }
+
+    private Game applyCancel(Game game) {
+        game.setGameStatus(game.getGameStatus().next(GameLifecycleEvent.CANCEL));
+        return gameRepository.save(game);
     }
 
     private void assertCanPerform(Game game, PlaygroundPrincipal principal, PlaygroundResourceAction action) {

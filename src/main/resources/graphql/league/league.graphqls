@@ -120,10 +120,38 @@ type League implements Owner & Node {
   """
   viewerIsAdmin: Boolean!
   """
+  What archiveLeague would do if it ran now. Null unless the viewer may archive this League
+  (a league admin or an admin of its Organization) and it is not archived. Advisory and read
+  without locks: the counts can change before archiveLeague runs, which decides again under
+  its own locks.
+  """
+  archivePreview: LeagueArchivePreview
+  """
   The viewer's active membership on this League, or null if none. Returns
   null for anonymous callers.
   """
   viewerMembership: LeagueMembership
+}
+
+"""
+What archiving a League would cancel now, and what it would leave unfinished. No game is
+counted twice.
+"""
+type LeagueArchivePreview {
+  """Upcoming games that archiving cancels (see archiveLeague)."""
+  gamesToCancelCount: Int!
+  """
+  Reported results not yet confirmed, on games that are not cancelled and that archiving
+  does not cancel. They stay unconfirmed and do not count in standings.
+  """
+  unconfirmedResultCount: Int!
+  """
+  Games, not cancelled, whose start time has arrived with no result reported. They stay
+  without a result.
+  """
+  unreportedPastGameCount: Int!
+  """ACTIVE seasons. Archiving completes them."""
+  activeSeasonCount: Int!
 }
 
 """
@@ -244,6 +272,11 @@ type UpdateLeagueResponse {
 
 type ArchiveLeagueResponse {
   league: League!
+  """
+  How many upcoming games this call cancelled. 0 when the League was already
+  archived.
+  """
+  cancelledGameCount: Int!
 }
 
 type AddLeagueMemberResponse {
@@ -417,7 +450,22 @@ extend type Mutation {
   """
   Soft-archive a League. Terminal write-freeze — status becomes `ARCHIVED`.
   Revokes every pending invitation and active invite link in the same
-  transaction; inviters are not notified. Afterwards nobody can be added:
+  transaction; inviters are not notified.
+  Cancels the League's upcoming games in the same transaction: every
+  SCHEDULED game starting after the archive, whether or not a result was
+  reported on it; an early report stays on the cancelled game, unconfirmed.
+  Their players get no message per game (members are told once). Games in
+  progress, played, already cancelled, and past games that never started are
+  left as they are; unconfirmed results stay unconfirmed and do not count in
+  standings. If one of those games stays locked by another write for longer
+  than the database lock timeout, the archive fails with a top-level error and
+  nothing changes.
+  Completes the League's ACTIVE seasons, without a season notification.
+  Every current member except the archiving admin gets one
+  LeagueArchivedNotification, after commit.
+  A second call on an archived League changes nothing and returns
+  cancelledGameCount 0.
+  Afterwards nobody can be added:
   addLeagueMember, sendInvitations, resendInvitation and createInviteLink
   return LeagueArchivedError; acceptInvitation and redeemInviteLink return
   InvitationOwnerArchivedError.
