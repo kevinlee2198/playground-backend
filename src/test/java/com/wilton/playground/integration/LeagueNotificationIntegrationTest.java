@@ -17,7 +17,6 @@ import java.util.TreeMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
-import java.util.stream.Collectors;
 import org.awaitility.Awaitility;
 import org.hibernate.SessionFactory;
 import org.hibernate.StatelessSession;
@@ -406,11 +405,9 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
         Awaitility.await()
                 .atMost(Duration.ofSeconds(10))
                 .pollInterval(Duration.ofMillis(100))
-                .untilAsserted(() -> assertThat(received.entrySet().stream()
-                                .filter(session -> session.getValue().size() < 2)
-                                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)))
+                .untilAsserted(() -> assertThat(received)
                         .as("sessions missing a push (index -> typenames received)")
-                        .isEmpty());
+                        .allSatisfy((index, typenames) -> assertThat(typenames).hasSizeGreaterThanOrEqualTo(2)));
         subscriptions.dispose();
         received.forEach((index, typenames) -> assertThat(typenames)
                 .as("session %d", index)

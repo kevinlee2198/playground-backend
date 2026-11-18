@@ -36,7 +36,7 @@ class OrderedSubscriptionEventsGraphQlInterceptorTest {
             interceptor.intercept(webSocketRequest(), capturingContext(context)).block();
 
             assertThat(context.get().<Boolean>get(SubscriptionExecutionStrategy.KEEP_SUBSCRIPTION_EVENTS_ORDERED))
-                    .isEqualTo(Boolean.TRUE);
+                    .isTrue();
         }
 
         @Test
@@ -53,7 +53,7 @@ class OrderedSubscriptionEventsGraphQlInterceptorTest {
             assertThat(context.get().<PlaygroundPrincipal>get(AuthenticationGraphQlInterceptor.PRINCIPAL_KEY))
                     .isSameAs(principal);
             assertThat(context.get().<Boolean>get(SubscriptionExecutionStrategy.KEEP_SUBSCRIPTION_EVENTS_ORDERED))
-                    .isEqualTo(Boolean.TRUE);
+                    .isTrue();
         }
 
         private WebGraphQlInterceptor.Chain capturingContext(AtomicReference<GraphQLContext> context) {
