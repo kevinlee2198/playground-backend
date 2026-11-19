@@ -1,5 +1,6 @@
 package com.wilton.playground.core.service.impl;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -989,6 +990,30 @@ class GameParticipantServiceImplTest {
             verify(teamInstanceRepository, never()).saveAll(any());
         }
 
+        /** The mirror of the case above: here the lowest read-only game carries SCORES, the higher one ROSTER. */
+        @Test
+        void updateTeamInstances_namesTheLowestReadOnlyGame_acrossKinds_lowestCarriesScores() {
+            stubTwoGames(leagueGame(9L, 7L), leagueGame(4L, 7L), Set.of(9L, 4L));
+
+            assertReadOnly(
+                    () -> service.updateTeamInstances(
+                            List.of(teamRenameRequest(10L), teamScoreRequest(20L)), TestConstants.principal(1L)),
+                    4L);
+            verify(teamInstanceRepository, never()).saveAll(any());
+        }
+
+        @Test
+        void updateTeamInstances_readOnly_permissionDenied_throwsAccessDenied_notReadOnly() {
+            stubTwoGames(leagueGame(1L, 7L), leagueGame(2L, 8L), Set.of(2L));
+            stubBatchPermissionDenied(PlaygroundResourceAction.UPDATE);
+
+            assertThrows(
+                    AccessDeniedException.class,
+                    () -> service.updateTeamInstances(
+                            List.of(teamScoreRequest(10L), teamScoreRequest(20L)), TestConstants.principal(3L)));
+            verify(teamInstanceRepository, never()).saveAll(any());
+        }
+
         @Test
         void updateTeamInstances_lockedGameNotCoveredByThePreRead_throwsMismatch() {
             Game game1 = createGame(1L, 1L);
@@ -1190,6 +1215,22 @@ class GameParticipantServiceImplTest {
         }
 
         @Test
+        void updateIndividualParticipant_readOnly_permissionDenied_throwsAccessDenied_notReadOnly() {
+            Game game = leagueGame(1L, 7L);
+            when(gameWriteGate.lockParentsOf(Set.of(1L))).thenReturn(parentLock(Set.of(1L), game));
+            when(individualParticipantRepository.findWithGameById(100L))
+                    .thenReturn(Optional.of(createIndividualParticipant(100L, game, 10L)));
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionDenied(PlaygroundResourceAction.UPDATE);
+
+            assertThrows(
+                    AccessDeniedException.class,
+                    () -> service.updateIndividualParticipant(
+                            individualScoreRequest(100L), TestConstants.principal(3L)));
+            verify(participantMetadataService, never()).updateIndividualMetadata(any(), any(), any());
+        }
+
+        @Test
         void updateIndividualParticipant_lockedGameNotCoveredByThePreRead_throwsMismatch() {
             when(gameWriteGate.lockParentsOf(Set.of(1L))).thenReturn(new GameParentLock(Map.of(), Set.of()));
             when(individualParticipantRepository.findWithGameById(100L))
@@ -1289,6 +1330,38 @@ class GameParticipantServiceImplTest {
                             List.of(individualScoreRequest(100L), individualScoreRequest(200L)),
                             TestConstants.principal(1L)),
                     2L);
+            verify(participantMetadataService, never()).updateIndividualMetadata(any(), any(), any());
+        }
+
+        @Test
+        void updateIndividualParticipants_readOnly_permissionDenied_throwsAccessDenied_notReadOnly() {
+            stubTwoGames(leagueGame(1L, 7L), leagueGame(2L, 8L), Set.of(2L));
+            stubBatchPermissionDenied(PlaygroundResourceAction.UPDATE);
+
+            assertThrows(
+                    AccessDeniedException.class,
+                    () -> service.updateIndividualParticipants(
+                            List.of(individualScoreRequest(100L), individualScoreRequest(200L)),
+                            TestConstants.principal(3L)));
+            verify(participantMetadataService, never()).updateIndividualMetadata(any(), any(), any());
+        }
+
+        /**
+         * The schema does not reject an empty individuals list, so it reaches the service: the pre-read finds no game,
+         * the lock covers nothing (the gate takes no query or lock for empty input), and the answer is still an empty
+         * list with nothing written.
+         */
+        @Test
+        void updateIndividualParticipants_emptyInput_emptyParentLock_returnsEmpty() {
+            when(individualParticipantRepository.findGameIdsByIdIn(Set.of())).thenReturn(Set.of());
+            when(individualParticipantRepository.findWithGameByIdIn(eq(Set.of()), any(), any(), any()))
+                    .thenReturn(Window.from(List.of(), p -> ScrollPosition.offset()));
+
+            List<IndividualParticipant> result =
+                    service.updateIndividualParticipants(List.of(), TestConstants.principal(1L));
+
+            assertThat(result).isEmpty();
+            verify(gameWriteGate).lockParentsOf(Set.of());
             verify(participantMetadataService, never()).updateIndividualMetadata(any(), any(), any());
         }
 

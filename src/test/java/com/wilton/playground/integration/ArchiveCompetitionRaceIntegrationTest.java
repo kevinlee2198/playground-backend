@@ -351,7 +351,10 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
 
     /**
      * A batch over a game of an active league and a game of a league being archived, whose id is the higher. The batch
-     * holds the lower league's share lock while it waits on the higher one, and holds neither game.
+     * waits on the archived league's share lock holding neither game, then is refused whole, naming the archived
+     * league's game. That the leagues are locked in ascending id order, so the lower one is already held during the
+     * wait, is pinned by OwnerArchiveGateTest's
+     * {@code gameParentLookup_lockArchived_locksEachLeagueInAscendingIdOrder_andReturnsTheArchivedOnes}.
      */
     @Test
     void archiveInFlight_batchScoreEditAcrossTwoLeagues_waitsOnTheArchivedOne_holdingNoGame() throws Exception {

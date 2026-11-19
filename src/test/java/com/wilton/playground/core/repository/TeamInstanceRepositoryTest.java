@@ -242,6 +242,18 @@ class TeamInstanceRepositoryTest extends AbstractDataJpaTest {
 
             assertThat(result).containsExactlyInAnyOrder(gameId, otherGameId);
         }
+
+        /** An empty individuals batch reaches this read: an empty IN list must answer empty, not fail. */
+        @Test
+        void individualParticipant_findGameIdsByIdIn_emptyInput_returnsEmpty() {
+            insertIndividualParticipant(gameId, user1Id);
+            entityManager.flush();
+            entityManager.clear();
+
+            Set<Long> result = individualParticipantRepository.findGameIdsByIdIn(Set.of());
+
+            assertThat(result).isEmpty();
+        }
     }
 
     private long insertIndividualParticipant(long gameId, long userId) {
