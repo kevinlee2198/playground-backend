@@ -1164,11 +1164,11 @@ type CancelGameResponse {
 union CreateGameResult = CreateGameResponse | InvalidSportConfigError
 union UpdateGameResult = UpdateGameResponse | GameNotFoundError | InvalidSportConfigError | InvalidDateRangeError
 union DeleteGameResult = DeleteGameResponse | GameNotFoundError
-union StartGameResult = StartGameResponse | GameNotFoundError | InvalidGameStatusTransitionError
-union EndGameResult = EndGameResponse | GameNotFoundError | InvalidGameStatusTransitionError
-union FinalizeGameResultsResult = FinalizeGameResultsResponse | GameNotFoundError | InvalidGameStatusTransitionError
-union UnfinalizeGameResultsResult = UnfinalizeGameResultsResponse | GameNotFoundError | InvalidGameStatusTransitionError
-union CancelGameResult = CancelGameResponse | GameNotFoundError | InvalidGameStatusTransitionError | InsufficientGameRoleError
+union StartGameResult = StartGameResponse | GameNotFoundError | InvalidGameStatusTransitionError | GameReadOnlyError
+union EndGameResult = EndGameResponse | GameNotFoundError | InvalidGameStatusTransitionError | GameReadOnlyError
+union FinalizeGameResultsResult = FinalizeGameResultsResponse | GameNotFoundError | InvalidGameStatusTransitionError | GameReadOnlyError
+union UnfinalizeGameResultsResult = UnfinalizeGameResultsResponse | GameNotFoundError | InvalidGameStatusTransitionError | GameReadOnlyError
+union CancelGameResult = CancelGameResponse | GameNotFoundError | InvalidGameStatusTransitionError | InsufficientGameRoleError | GameReadOnlyError
 union AddGameParticipantResult = AddGameParticipantResponse | GameNotFoundError | UserNotFoundError | InvalidParticipantTypeError
 union AddGameParticipantsResult = AddGameParticipantsResponse | GameNotFoundError | UserNotFoundError | InvalidParticipantTypeError
 union UpdateGameParticipantResult = UpdateGameParticipantResponse | GameNotFoundError | ParticipantNotFoundError

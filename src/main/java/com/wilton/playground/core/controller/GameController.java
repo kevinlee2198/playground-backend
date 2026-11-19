@@ -1,8 +1,10 @@
 package com.wilton.playground.core.controller;
 
 import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
+import com.wilton.playground.common.controller.dto.error.GameReadOnlyError;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.GameNotFoundException;
+import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
@@ -354,6 +356,8 @@ public class GameController {
             return new CancelGameResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
         } catch (GameNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), input.gameId());
+        } catch (GameReadOnlyException e) {
+            return new GameReadOnlyError(e.getMessage(), e.getGameId());
         } catch (InsufficientGameRoleException e) {
             return new InsufficientGameRoleError(e.getMessage(), e.getGameId());
         } catch (InvalidGameStatusTransitionException e) {
@@ -366,6 +370,8 @@ public class GameController {
             return action.get();
         } catch (ResourceNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
+        } catch (GameReadOnlyException e) {
+            return new GameReadOnlyError(e.getMessage(), e.getGameId());
         } catch (InvalidGameStatusTransitionException e) {
             return new InvalidGameStatusTransitionError(e.getMessage(), e.getCurrentStatus());
         }

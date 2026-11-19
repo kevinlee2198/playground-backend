@@ -544,13 +544,17 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     // ============================================================================
-    // The sweep: a core game write takes no league lock, so the archive waits on the game and decides from the
-    // locked row
+    // The sweep and core game writes: a gated core write takes the league's share lock first, so the archive waits
+    // on its own league update; a write that takes no league lock makes the archive wait on the game, and the
+    // archive decides from the locked row.
     // ============================================================================
 
-    /** startGame is not gated until A2b-3 (O-A2b2-2): the archive skips the started game instead of failing. */
+    /**
+     * startGame takes the league's share lock first, so the archive's id query runs after the start commits and no
+     * longer selects the game.
+     */
     @Test
-    void startGameInFlight_onAnUpcomingGame_archiveWaitsOnTheGame_thenLeavesItInProgress() throws Exception {
+    void startGameInFlight_onAnUpcomingGame_archiveWaitsOnTheLeague_thenLeavesItInProgress() throws Exception {
         Competition upcoming = upcomingGame(competition());
 
         String answer = waiterBehind(
@@ -558,7 +562,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 jdbcTemplate,
                 "startGame " + upcoming.gameId(),
                 () -> gameLifecycleService.startGame(upcoming.gameId(), Instant.now(), principal(admin)),
-                GAMES_IN_ID_ORDER_LOCK,
+                LEAGUE_UPDATE,
                 () -> archive(upcoming.leagueId()));
 
         assertThat(answer).isEqualTo("ArchiveLeagueResponse, cancelled 0");

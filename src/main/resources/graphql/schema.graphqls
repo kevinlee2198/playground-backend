@@ -391,24 +391,31 @@ type Mutation {
   """
   Start a game.
   Enables saving of statistics to the game.
+  Returns GameReadOnlyError once the Game's League is archived.
   """
   startGame(input: StartGameInput!): StartGameResult!
   """
   End a game.
+  Returns GameReadOnlyError once the Game's League is archived.
   """
   endGame(input: EndGameInput!): EndGameResult!
   """
   Finalize the game. Transitions status from COMPLETE to FINALIZED.
   When finalized, all scores, statistics, rosters, and participants are locked.
   Only the organizer (owner/editor) can modify data while finalized.
+  Returns GameReadOnlyError once the Game's League is archived.
   """
   finalizeGameResults(input: FinalizeGameResultsInput!): FinalizeGameResultsResult!
   """
   Reverse finalization. Transitions status from FINALIZED back to COMPLETE,
   allowing participants to edit scores and statistics again.
+  Returns GameReadOnlyError once the Game's League is archived.
   """
   unfinalizeGameResults(input: UnfinalizeGameResultsInput!): UnfinalizeGameResultsResult!
-  """Cancel a SCHEDULED game. Owner, editor, group admin (group games) or league admin (league games)."""
+  """
+  Cancel a SCHEDULED game. Owner, editor, group admin (group games) or league admin (league games).
+  Returns GameReadOnlyError once the Game's League is archived.
+  """
   cancelGame(input: CancelGameInput!): CancelGameResult!
   """
   Add a user as an editor to a game. Only the game owner can do this.

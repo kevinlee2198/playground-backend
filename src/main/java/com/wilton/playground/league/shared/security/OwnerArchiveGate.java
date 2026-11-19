@@ -2,6 +2,7 @@ package com.wilton.playground.league.shared.security;
 
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.service.GameParentArchiveLookup;
 import com.wilton.playground.league.casual.domain.GroupStatus;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.competition.domain.LeagueStatus;
@@ -10,19 +11,22 @@ import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
- * Refuses joins and competition writes on an archived League or Group. Share-locks the owner row and decides from
+ * Refuses joins and competition writes on an archived League or Group, and (through GameParentArchiveLookup) core
+ * game writes on an archived League. Share-locks the owner row and decides from
  * that query's result, so an archive that commits first is always seen and an archive that arrives
  * later waits for the caller's transaction. {@link #archivedIds} is the one unlocked status read here: a display
  * helper whose answer can be stale by the time it is used, so it is not a gate.
  */
 @Component
-public class OwnerArchiveGate {
+public class OwnerArchiveGate implements GameParentArchiveLookup {
 
     private final LeagueRepository leagueRepository;
     private final GroupRepository groupRepository;
@@ -61,6 +65,32 @@ public class OwnerArchiveGate {
             case LEAGUE -> leagueRepository.lockArchivedForShare(ownerId).orElse(false);
             case GROUP -> groupRepository.lockArchivedForShare(ownerId).orElse(false);
         };
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>A game of a group is never refused: groupIds are neither locked nor reported archived.
+     */
+    @Override
+    public ArchivedParents lockArchived(Set<Long> leagueIds, Set<Long> groupIds) {
+        Set<Long> archivedLeagueIds = new HashSet<>();
+        for (Long leagueId : new TreeSet<>(leagueIds)) {
+            if (lockArchived(OwnerType.LEAGUE, leagueId)) {
+                archivedLeagueIds.add(leagueId);
+            }
+        }
+        return new ArchivedParents(archivedLeagueIds, Set.of());
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>A game of a group is never refused: groupIds are neither locked nor reported archived.
+     */
+    @Override
+    public ArchivedParents archived(Set<Long> leagueIds, Set<Long> groupIds) {
+        return new ArchivedParents(archivedIds(OwnerType.LEAGUE, leagueIds), Set.of());
     }
 
     /**
