@@ -167,6 +167,73 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     // ============================================================================
+    // Editing and deleting a game
+    // ============================================================================
+
+    @Test
+    void updateGame_archived_admin_newStartDate_returnsGameReadOnlyError_startUnchanged() {
+        Competition competition = competition("UNLISTED");
+        Instant start = startDate(competition.gameId());
+        archive(competition.leagueId());
+
+        assertReadOnly(
+                answer(
+                        admin,
+                        updateGame(
+                                competition.gameId(), "startDate: \"%s\"".formatted(start.minus(1, ChronoUnit.HOURS))),
+                        "updateGame"),
+                competition.gameId());
+        assertThat(startDate(competition.gameId())).isEqualTo(start);
+    }
+
+    /** An archive leaves a past game SCHEDULED; moving it into the future would make it an upcoming game again. */
+    @Test
+    void updateGame_archived_pastGameIntoTheFuture_isRefused_soNoUpcomingGameReappears() {
+        Competition competition = competition("UNLISTED");
+        Instant start = startDate(competition.gameId());
+        archive(competition.leagueId());
+        Instant nextWeek = Instant.now().plus(7, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
+
+        assertReadOnly(
+                answer(admin, updateGame(competition.gameId(), "startDate: \"%s\"".formatted(nextWeek)), "updateGame"),
+                competition.gameId());
+        assertThat(startDate(competition.gameId())).isEqualTo(start).isBefore(Instant.now());
+        assertThat(gameStatus(competition.gameId())).isEqualTo("SCHEDULED");
+    }
+
+    /** The whole edit is refused, not only its time and place. */
+    @Test
+    void updateGame_archived_descriptionOnly_returnsGameReadOnlyError() {
+        Competition competition = competition("UNLISTED");
+        archive(competition.leagueId());
+
+        assertReadOnly(
+                answer(admin, updateGame(competition.gameId(), "description: \"Moved indoors\""), "updateGame"),
+                competition.gameId());
+        assertThat(description(competition.gameId())).isNull();
+    }
+
+    /** The admin who scheduled the game owns it, and only the owner may delete a game. */
+    @Test
+    void deleteGame_archived_owner_returnsGameReadOnlyError_gameStays() {
+        Competition competition = competition("UNLISTED");
+        archive(competition.leagueId());
+
+        assertReadOnly(answer(admin, deleteGame(competition.gameId()), "deleteGame"), competition.gameId());
+        assertThat(gameStatus(competition.gameId())).isEqualTo("SCHEDULED");
+    }
+
+    /** Guard: on an active league the admin's edit goes through. */
+    @Test
+    void updateGame_activeLeague_admin_stillUpdates() {
+        Competition competition = competition("UNLISTED");
+
+        assertThat(answer(admin, updateGame(competition.gameId(), "description: \"Moved indoors\""), "updateGame"))
+                .containsEntry("__typename", "UpdateGameResponse");
+        assertThat(description(competition.gameId())).isEqualTo("Moved indoors");
+    }
+
+    // ============================================================================
     // Helpers
     // ============================================================================
 
@@ -325,6 +392,15 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         return "cancelGame(input: { gameId: \"%d\" })".formatted(gameId);
     }
 
+    /** {@code fields} is the input's fields after the id, in GraphQL syntax. */
+    private static String updateGame(Long gameId, String fields) {
+        return "updateGame(input: { id: \"%d\", %s })".formatted(gameId, fields);
+    }
+
+    private static String deleteGame(Long gameId) {
+        return "deleteGame(input: { id: \"%d\" })".formatted(gameId);
+    }
+
     /**
      * Runs {@code call} as a mutation and returns its answer: the {@code __typename}, the {@code message} when it is
      * an error, and the {@code gameId} when it is a {@code GameReadOnlyError}. For a union that has that member.
@@ -376,6 +452,16 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
 
     private String gameStatus(Long gameId) {
         return jdbcTemplate.queryForObject("select game_status from game where id = ?", String.class, gameId);
+    }
+
+    private Instant startDate(Long gameId) {
+        return jdbcTemplate
+                .queryForObject("select start_date from game where id = ?", Timestamp.class, gameId)
+                .toInstant();
+    }
+
+    private String description(Long gameId) {
+        return jdbcTemplate.queryForObject("select description from game where id = ?", String.class, gameId);
     }
 
     private Map<String, Object> resultRow(Long gameId) {

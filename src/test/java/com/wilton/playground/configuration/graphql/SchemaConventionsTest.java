@@ -849,7 +849,9 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     "EndGameResult",
                     "FinalizeGameResultsResult",
                     "UnfinalizeGameResultsResult",
-                    "CancelGameResult");
+                    "CancelGameResult",
+                    "UpdateGameResult",
+                    "DeleteGameResult");
 
             assertThat(unions)
                     .as("unions without GameReadOnlyError")

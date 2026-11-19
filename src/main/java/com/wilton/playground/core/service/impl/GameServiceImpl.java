@@ -38,6 +38,9 @@ import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.GameWriteGate;
+import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
+import com.wilton.playground.core.service.GameWriteKind;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.GameSearchResult;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
@@ -154,6 +157,7 @@ public class GameServiceImpl implements GameService {
     private final GameParticipantUserIdResolver gameParticipantUserIdResolver;
     private final GameInviteeResolver gameInviteeResolver;
     private final GamePermissionPrincipals gamePermissionPrincipals;
+    private final GameWriteGate gameWriteGate;
 
     @Autowired
     public GameServiceImpl(
@@ -167,7 +171,8 @@ public class GameServiceImpl implements GameService {
             PlaygroundUserRepository playgroundUserRepository,
             GameParticipantUserIdResolver gameParticipantUserIdResolver,
             GameInviteeResolver gameInviteeResolver,
-            GamePermissionPrincipals gamePermissionPrincipals) {
+            GamePermissionPrincipals gamePermissionPrincipals,
+            GameWriteGate gameWriteGate) {
         this.entityManager = entityManager;
         this.gameRepository = gameRepository;
         this.permissionService = permissionService;
@@ -179,6 +184,7 @@ public class GameServiceImpl implements GameService {
         this.gameParticipantUserIdResolver = gameParticipantUserIdResolver;
         this.gameInviteeResolver = gameInviteeResolver;
         this.gamePermissionPrincipals = gamePermissionPrincipals;
+        this.gameWriteGate = gameWriteGate;
     }
 
     @Override
@@ -400,10 +406,12 @@ public class GameServiceImpl implements GameService {
     @Override
     @Transactional
     public Game updateGame(UpdateGameRequest request, PlaygroundPrincipal principal) {
-        // Lock first: the read check below then returns this same managed entity.
-        gameRepository
+        // Parent first, then the game: the read check below then returns this same managed entity.
+        GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(request.getId()));
+        Game locked = gameRepository
                 .findWithLockById(request.getId())
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", request.getId()));
+        parentLock.requireCovers(locked);
         Game game = getGameStrict(request.getId(), principal);
         var ownership = gameOwnershipResolver.resolve(game.getId());
         canUserPerformActionStrict(
@@ -416,6 +424,7 @@ public class GameServiceImpl implements GameService {
                         ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()),
                         game.getGroupId(),
                         game.getLeagueId()));
+        parentLock.requireWritable(game.getId(), GameWriteKind.EDIT);
 
         callIfNotOmittedRejectNull(
                 request.getStartDate(),
@@ -454,11 +463,14 @@ public class GameServiceImpl implements GameService {
     @Override
     @Transactional
     public Optional<Game> deleteGame(Long id, PlaygroundPrincipal principal) {
-        // Lock first: the cascade deletes team instances and metadata before the game row, so it must run
-        // while the game is already held, in the same game → children order as every other game writer.
-        if (gameRepository.findWithLockById(id).isEmpty()) {
+        // Parent first, then the game: the cascade deletes team instances and metadata before the game row, so it
+        // must run while the game is already held, in the same game → children order as every other game writer.
+        GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(id));
+        Optional<Game> locked = gameRepository.findWithLockById(id);
+        if (locked.isEmpty()) {
             return Optional.empty();
         }
+        parentLock.requireCovers(locked.get());
         Optional<Game> game = getGame(id, principal);
         game.ifPresent(foundGame -> {
             var ownership = gameOwnershipResolver.resolve(foundGame.getId());
@@ -469,6 +481,7 @@ public class GameServiceImpl implements GameService {
                     foundGame,
                     PlaygroundResourceAction.DELETE,
                     ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()));
+            parentLock.requireWritable(foundGame.getId(), GameWriteKind.DELETE);
             gameRepository.deleteById(id);
         });
         return game;

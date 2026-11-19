@@ -211,6 +211,8 @@ public class GameController {
             return new UpdateGameResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
         } catch (ResourceNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
+        } catch (GameReadOnlyException e) {
+            return new GameReadOnlyError(e.getMessage(), e.getGameId());
         } catch (IllegalArgumentException e) {
             return new InvalidSportConfigError(e.getMessage());
         } catch (IllegalStateException e) {
@@ -227,6 +229,8 @@ public class GameController {
             return new DeleteGameResponseGraphQLDto(input.id());
         } catch (ResourceNotFoundException e) {
             return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
+        } catch (GameReadOnlyException e) {
+            return new GameReadOnlyError(e.getMessage(), e.getGameId());
         }
     }
 

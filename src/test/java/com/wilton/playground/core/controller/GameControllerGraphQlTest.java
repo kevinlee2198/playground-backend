@@ -544,6 +544,17 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("99");
     }
 
+    @Test
+    void updateGame_readOnly_returnsGameReadOnlyError() {
+        var principal = TestConstants.principal(6L);
+        setAuthentication(principal);
+        when(conversionService.convert(any(), eq(UpdateGameRequest.class))).thenReturn(new UpdateGameRequest());
+        when(gameService.updateGame(any(UpdateGameRequest.class), eq(principal)))
+                .thenThrow(new GameReadOnlyException(7L));
+
+        assertGameReadOnlyError("updateGame(input: { id: 7 })", "updateGame");
+    }
+
     // =========================================================================
     // Mutation: deleteGame
     // =========================================================================
@@ -595,6 +606,15 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("deleteGame.gameId")
                 .entity(String.class)
                 .isEqualTo("99");
+    }
+
+    @Test
+    void deleteGame_readOnly_returnsGameReadOnlyError() {
+        var principal = TestConstants.principal(8L);
+        setAuthentication(principal);
+        when(gameService.deleteGame(eq(7L), eq(principal))).thenThrow(new GameReadOnlyException(7L));
+
+        assertGameReadOnlyError("deleteGame(input: { id: 7 })", "deleteGame");
     }
 
     // =========================================================================
