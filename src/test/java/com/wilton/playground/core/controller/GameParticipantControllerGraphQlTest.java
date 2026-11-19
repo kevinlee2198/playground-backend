@@ -574,6 +574,116 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 "updateGameParticipants");
     }
 
+    @Test
+    void addGameParticipant_readOnly_returnsGameReadOnlyError() {
+        var principal = TestConstants.principal(7L);
+        setAuthentication(principal);
+        when(conversionService.convert(any(), eq(CreateTeamInstanceRequest.class)))
+                .thenReturn(new CreateTeamInstanceRequest());
+        when(gameParticipantService.createTeamInstance(any(CreateTeamInstanceRequest.class), eq(principal)))
+                .thenThrow(new GameReadOnlyException(7L));
+
+        assertGameReadOnlyError(
+                "addGameParticipant(input: { teamInstance: { gameId: 7, name: \"Team A\" } })", "addGameParticipant");
+    }
+
+    @Test
+    void addGameParticipants_readOnly_returnsGameReadOnlyError() {
+        var principal = TestConstants.principal(7L);
+        setAuthentication(principal);
+        Game game = new Game();
+        game.setId(7L);
+        game.setSportType(SportType.BASKETBALL);
+        when(gameService.getGames(any(Set.class), any(Scrollable.class), eq(principal), any()))
+                .thenReturn(Window.from(List.of(game), ScrollPosition::offset, false));
+        when(conversionService.convert(any(), eq(CreateTeamInstanceRequest.class)))
+                .thenReturn(new CreateTeamInstanceRequest());
+        when(gameParticipantService.createTeamInstances(anyList(), eq(principal)))
+                .thenThrow(new GameReadOnlyException(7L));
+
+        assertGameReadOnlyError(
+                "addGameParticipants(input: { teamInstances: { gameId: 7, teamInstances: [ { name: \"Team A\" } ] } })",
+                "addGameParticipants");
+    }
+
+    @Test
+    void removeGameParticipant_readOnly_returnsGameReadOnlyError() {
+        var principal = TestConstants.principal(7L);
+        setAuthentication(principal);
+        when(gameParticipantService.deleteTeamInstance(eq(10L), eq(principal)))
+                .thenThrow(new GameReadOnlyException(7L));
+
+        assertGameReadOnlyError("removeGameParticipant(input: { teamInstance: { id: 10 } })", "removeGameParticipant");
+    }
+
+    @Test
+    void removeGameParticipants_readOnly_returnsGameReadOnlyError() {
+        var principal = TestConstants.principal(7L);
+        setAuthentication(principal);
+        when(gameParticipantService.deleteIndividualParticipants(eq(Set.of(100L, 101L)), eq(principal)))
+                .thenThrow(new GameReadOnlyException(7L));
+
+        assertGameReadOnlyError(
+                "removeGameParticipants(input: { individuals: { ids: [100, 101] } })", "removeGameParticipants");
+    }
+
+    @Test
+    void addUserToTeamInstance_readOnly_returnsGameReadOnlyError() {
+        var principal = TestConstants.principal(7L);
+        setAuthentication(principal);
+        when(gameParticipantService.addUserToTeamInstance(eq(10L), eq(7L), eq(principal)))
+                .thenThrow(new GameReadOnlyException(7L));
+
+        assertGameReadOnlyError(
+                "addUserToTeamInstance(input: { teamInstanceId: 10, userId: 7 })", "addUserToTeamInstance");
+    }
+
+    @Test
+    void addUsersToTeamInstance_readOnly_returnsGameReadOnlyError() {
+        var principal = TestConstants.principal(7L);
+        setAuthentication(principal);
+        when(gameParticipantService.addUsersToTeamInstance(eq(10L), eq(Set.of(1L, 2L)), eq(principal)))
+                .thenThrow(new GameReadOnlyException(7L));
+
+        assertGameReadOnlyError(
+                "addUsersToTeamInstance(input: { teamInstanceId: 10, userIds: [1, 2] })", "addUsersToTeamInstance");
+    }
+
+    @Test
+    void addGuestToTeamInstance_readOnly_returnsGameReadOnlyError() {
+        var principal = TestConstants.principal(7L);
+        setAuthentication(principal);
+        when(gameParticipantService.addGuestToTeamInstance(eq(10L), eq("Dave"), eq(principal)))
+                .thenThrow(new GameReadOnlyException(7L));
+
+        assertGameReadOnlyError(
+                "addGuestToTeamInstance(input: { teamInstanceId: 10, displayName: \"Dave\" })",
+                "addGuestToTeamInstance");
+    }
+
+    @Test
+    void removeUserFromTeamInstance_readOnly_returnsGameReadOnlyError() {
+        var principal = TestConstants.principal(7L);
+        setAuthentication(principal);
+        when(gameParticipantService.removeUserFromTeamInstance(eq(10L), eq(7L), eq(principal)))
+                .thenThrow(new GameReadOnlyException(7L));
+
+        assertGameReadOnlyError(
+                "removeUserFromTeamInstance(input: { teamInstanceId: 10, userId: 7 })", "removeUserFromTeamInstance");
+    }
+
+    @Test
+    void removeUsersFromTeamInstance_readOnly_returnsGameReadOnlyError() {
+        var principal = TestConstants.principal(7L);
+        setAuthentication(principal);
+        when(gameParticipantService.removeUsersFromTeamInstance(eq(10L), eq(Set.of(1L, 2L)), eq(principal)))
+                .thenThrow(new GameReadOnlyException(7L));
+
+        assertGameReadOnlyError(
+                "removeUsersFromTeamInstance(input: { teamInstanceId: 10, userIds: [1, 2] })",
+                "removeUsersFromTeamInstance");
+    }
+
     private void assertGameReadOnlyError(String call, String field) {
         graphQlTester
                 .document("mutation { " + call + " { __typename ... on GameReadOnlyError { message gameId } } }")

@@ -126,6 +126,28 @@ final class ArchiveRaceSupport {
                 .doesNotThrowAnyException();
     }
 
+    /**
+     * The probe for a team instance: takes its row lock ({@code for update}) from a third transaction and commits it
+     * again. It fails, as {@link #assertGameRowFree} does, if a blocked waiter already holds the team instance.
+     */
+    static void assertTeamInstanceRowFree(
+            PlatformTransactionManager transactionManager, JdbcTemplate jdbcTemplate, Long teamInstanceId) {
+        assertThatCode(() -> {
+                    try (GameRowLockGate teamInstance = GameRowLockGate.holding(
+                            transactionManager,
+                            jdbcTemplate,
+                            "TeamInstance " + teamInstanceId,
+                            () -> jdbcTemplate.queryForObject(
+                                    "select id from team_instance where id = ? for update",
+                                    Long.class,
+                                    teamInstanceId))) {
+                        teamInstance.hold();
+                    }
+                })
+                .as("the waiter holds the team instance row while it waits")
+                .doesNotThrowAnyException();
+    }
+
     /** The call's answer, failing clearly when it does not finish in {@link #NO_WAIT_SECONDS}: it waited for a lock. */
     static String withoutWaiting(Future<String> call, String what) throws Exception {
         try {

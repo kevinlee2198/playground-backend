@@ -1169,17 +1169,17 @@ union EndGameResult = EndGameResponse | GameNotFoundError | InvalidGameStatusTra
 union FinalizeGameResultsResult = FinalizeGameResultsResponse | GameNotFoundError | InvalidGameStatusTransitionError | GameReadOnlyError
 union UnfinalizeGameResultsResult = UnfinalizeGameResultsResponse | GameNotFoundError | InvalidGameStatusTransitionError | GameReadOnlyError
 union CancelGameResult = CancelGameResponse | GameNotFoundError | InvalidGameStatusTransitionError | InsufficientGameRoleError | GameReadOnlyError
-union AddGameParticipantResult = AddGameParticipantResponse | GameNotFoundError | UserNotFoundError | InvalidParticipantTypeError
-union AddGameParticipantsResult = AddGameParticipantsResponse | GameNotFoundError | UserNotFoundError | InvalidParticipantTypeError
+union AddGameParticipantResult = AddGameParticipantResponse | GameNotFoundError | UserNotFoundError | InvalidParticipantTypeError | GameReadOnlyError
+union AddGameParticipantsResult = AddGameParticipantsResponse | GameNotFoundError | UserNotFoundError | InvalidParticipantTypeError | GameReadOnlyError
 union UpdateGameParticipantResult = UpdateGameParticipantResponse | GameNotFoundError | ParticipantNotFoundError | GameReadOnlyError
 union UpdateGameParticipantsResult = UpdateGameParticipantsResponse | GameNotFoundError | ParticipantNotFoundError | GameReadOnlyError
-union RemoveGameParticipantResult = RemoveGameParticipantResponse | GameNotFoundError | ParticipantNotFoundError
-union RemoveGameParticipantsResult = RemoveGameParticipantsResponse | GameNotFoundError | ParticipantNotFoundError
-union AddUserToTeamInstanceResult = AddUserToTeamInstanceResponse | TeamInstanceNotFoundError | UserNotFoundError
-union AddUsersToTeamInstanceResult = AddUsersToTeamInstanceResponse | TeamInstanceNotFoundError | UserNotFoundError
-union AddGuestToTeamInstanceResult = AddGuestToTeamInstanceResponse | TeamInstanceNotFoundError
-union RemoveUserFromTeamInstanceResult = RemoveUserFromTeamInstanceResponse | TeamInstanceNotFoundError | UserNotFoundError
-union RemoveUsersFromTeamInstanceResult = RemoveUsersFromTeamInstanceResponse | TeamInstanceNotFoundError | UserNotFoundError
+union RemoveGameParticipantResult = RemoveGameParticipantResponse | GameNotFoundError | ParticipantNotFoundError | GameReadOnlyError
+union RemoveGameParticipantsResult = RemoveGameParticipantsResponse | GameNotFoundError | ParticipantNotFoundError | GameReadOnlyError
+union AddUserToTeamInstanceResult = AddUserToTeamInstanceResponse | TeamInstanceNotFoundError | UserNotFoundError | GameReadOnlyError
+union AddUsersToTeamInstanceResult = AddUsersToTeamInstanceResponse | TeamInstanceNotFoundError | UserNotFoundError | GameReadOnlyError
+union AddGuestToTeamInstanceResult = AddGuestToTeamInstanceResponse | TeamInstanceNotFoundError | GameReadOnlyError
+union RemoveUserFromTeamInstanceResult = RemoveUserFromTeamInstanceResponse | TeamInstanceNotFoundError | UserNotFoundError | GameReadOnlyError
+union RemoveUsersFromTeamInstanceResult = RemoveUsersFromTeamInstanceResponse | TeamInstanceNotFoundError | UserNotFoundError | GameReadOnlyError
 
 # ============================================================================
 # Game Editor Management

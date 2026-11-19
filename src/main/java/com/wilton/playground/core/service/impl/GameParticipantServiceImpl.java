@@ -185,7 +185,9 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Transactional
     public IndividualParticipant createIndividualParticipant(
             CreateIndividualParticipantRequest request, PlaygroundPrincipal principal) {
+        GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(request.getGameId()));
         Game game = requireIndividualParticipationGame(request.getGameId());
+        parentLock.requireCovers(game);
 
         Long userId = request.getUserId();
         if (!playgroundUserRepository.existsById(userId)) {
@@ -201,6 +203,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 null,
                 PlaygroundResourceAction.CREATE,
                 individualParticipantEnricher(game, ownership, userId, invitees));
+        parentLock.requireWritable(game.getId(), GameWriteKind.ROSTER);
 
         IndividualParticipant individualParticipant = new IndividualParticipant();
         individualParticipant.setUserId(userId);
@@ -250,11 +253,17 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional
     public TeamInstance addGuestToTeamInstance(Long teamInstanceId, String displayName, PlaygroundPrincipal principal) {
+        Long gameId = teamInstanceRepository
+                .findGameIdById(teamInstanceId)
+                .orElseThrow(() -> new ResourceNotFoundException(TEAM_INSTANCE_RESOURCE_NAME, "id", teamInstanceId));
+        GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(gameId));
         TeamInstance teamInstance = teamInstanceRepository
                 .findWithLockAndRosterById(teamInstanceId)
                 .orElseThrow(() -> new ResourceNotFoundException(TEAM_INSTANCE_RESOURCE_NAME, "id", teamInstanceId));
         Game game = teamInstance.getGame();
+        parentLock.requireCovers(game);
         assertCanManageGuests(game, principal);
+        parentLock.requireWritable(game.getId(), GameWriteKind.ROSTER);
 
         teamInstance.getGuests().add(guestParticipantRepository.save(newGuest(displayName, principal.id())));
         teamInstanceRepository.save(teamInstance);
@@ -312,9 +321,11 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional
     public TeamInstance createTeamInstance(CreateTeamInstanceRequest request, PlaygroundPrincipal principal) {
+        GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(request.getGameId()));
         Game game = gameRepository
                 .findById(request.getGameId())
                 .orElseThrow(() -> new ResourceNotFoundException("game", "id", request.getGameId()));
+        parentLock.requireCovers(game);
 
         var ownership = gameOwnershipResolver.resolve(game.getId());
         var invitees = gameInviteeResolver.resolve(game.getId());
@@ -325,6 +336,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 null,
                 PlaygroundResourceAction.CREATE,
                 teamInstanceEnricher(game, ownership, null, invitees));
+        parentLock.requireWritable(game.getId(), GameWriteKind.ROSTER);
 
         TeamInstance teamInstanceToSave = createTeamInstanceFromRequest(request, game);
         TeamInstance saved = teamInstanceRepository.save(teamInstanceToSave);
@@ -346,8 +358,10 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         if (!allSameGame) {
             throw new IllegalArgumentException("All team instance requests in a batch must target the same game");
         }
+        GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(gameId));
         Game game =
                 gameRepository.findById(gameId).orElseThrow(() -> new ResourceNotFoundException("game", "id", gameId));
+        parentLock.requireCovers(game);
 
         var ownership = gameOwnershipResolver.resolve(game.getId());
         var invitees = gameInviteeResolver.resolve(game.getId());
@@ -358,6 +372,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 null,
                 PlaygroundResourceAction.CREATE,
                 teamInstanceEnricher(game, ownership, null, invitees));
+        parentLock.requireWritable(gameId, GameWriteKind.ROSTER);
 
         List<TeamInstance> teamInstancesToSave = requests.stream()
                 .map(r -> createTeamInstanceFromRequest(r, game))
@@ -682,12 +697,15 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional
     public Optional<IndividualParticipant> deleteIndividualParticipant(Long id, PlaygroundPrincipal principal) {
+        GameParentLock parentLock =
+                gameWriteGate.lockParentsOf(individualParticipantRepository.findGameIdsByIdIn(List.of(id)));
         Optional<IndividualParticipant> participantOptional = individualParticipantRepository.findWithGameById(id);
         if (participantOptional.isEmpty()) {
             return participantOptional;
         }
         IndividualParticipant participant = participantOptional.get();
         Game game = participant.getGame();
+        parentLock.requireCovers(game);
         Long userId = participant.getUserId();
 
         var ownership = gameOwnershipResolver.resolve(game.getId());
@@ -699,6 +717,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 participant,
                 PlaygroundResourceAction.DELETE,
                 individualParticipantEnricher(game, ownership, userId, invitees));
+        parentLock.requireWritable(game.getId(), GameWriteKind.ROSTER);
 
         Long deletedParticipantId = participant.getId();
         individualParticipantRepository.delete(participant);
@@ -715,10 +734,12 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional
     public List<IndividualParticipant> deleteIndividualParticipants(Set<Long> ids, PlaygroundPrincipal principal) {
+        GameParentLock parentLock = gameWriteGate.lockParentsOf(individualParticipantRepository.findGameIdsByIdIn(ids));
         var s = Scrollable.ofSize(ids.size());
         List<IndividualParticipant> participants = individualParticipantRepository
                 .findWithGameByIdIn(ids, s.position(), s.limit(), s.sort())
                 .getContent();
+        participants.forEach(ip -> parentLock.requireCovers(ip.getGame()));
 
         var authCtx = buildBatchAuthContext(participants, ip -> ip.getGame().getId());
 
@@ -734,6 +755,10 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                         ip.getUserId(),
                         authCtx.inviteesByGameId().get(ip.getGame().getId())),
                 "User cannot delete all requested individual participants. Batch operations require authorization for every item.");
+
+        Map<Long, Set<GameWriteKind>> kindsByGameId = new HashMap<>();
+        participants.forEach(ip -> kindsByGameId.put(ip.getGame().getId(), Set.of(GameWriteKind.ROSTER)));
+        parentLock.requireWritable(kindsByGameId);
 
         participants.forEach(participant -> {
             Long userId = participant.getUserId();
@@ -754,12 +779,14 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional
     public Optional<TeamInstance> deleteTeamInstance(Long id, PlaygroundPrincipal principal) {
+        GameParentLock parentLock = gameWriteGate.lockParentsOf(teamInstanceRepository.findGameIdsByIdIn(List.of(id)));
         Optional<TeamInstance> teamInstanceOpt = teamInstanceRepository.findWithRosterById(id);
         if (teamInstanceOpt.isEmpty()) {
             return Optional.empty();
         }
         TeamInstance teamInstance = teamInstanceOpt.get();
         Game game = teamInstance.getGame();
+        parentLock.requireCovers(game);
 
         var ownership = gameOwnershipResolver.resolve(game.getId());
         var invitees = gameInviteeResolver.resolve(game.getId());
@@ -770,6 +797,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 teamInstance,
                 PlaygroundResourceAction.DELETE,
                 teamInstanceEnricher(game, ownership, null, invitees));
+        parentLock.requireWritable(game.getId(), GameWriteKind.ROSTER);
 
         teamInstance
                 .getRoster()
@@ -784,10 +812,12 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional
     public List<TeamInstance> deleteTeamInstances(Set<Long> ids, PlaygroundPrincipal principal) {
+        GameParentLock parentLock = gameWriteGate.lockParentsOf(teamInstanceRepository.findGameIdsByIdIn(ids));
         var s = Scrollable.ofSize(ids.size());
         List<TeamInstance> teamInstances = teamInstanceRepository
                 .findWithGameAndRosterByIdIn(ids, s.position(), s.limit(), s.sort())
                 .getContent();
+        teamInstances.forEach(ti -> parentLock.requireCovers(ti.getGame()));
 
         var authCtx = buildBatchAuthContext(teamInstances, ti -> ti.getGame().getId());
 
@@ -803,6 +833,10 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                         null,
                         authCtx.inviteesByGameId().get(ti.getGame().getId())),
                 "User cannot delete all requested team instances. Batch operations require authorization for every item.");
+
+        Map<Long, Set<GameWriteKind>> kindsByGameId = new HashMap<>();
+        teamInstances.forEach(ti -> kindsByGameId.put(ti.getGame().getId(), Set.of(GameWriteKind.ROSTER)));
+        parentLock.requireWritable(kindsByGameId);
 
         teamInstances.forEach(teamInstance -> {
             Long gameId = teamInstance.getGame().getId();
@@ -947,12 +981,18 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         }
     }
 
+    /** Locks the parents, then the team instance; authorizes {@code action}; refuses a read-only game. */
     private TeamInstance lockTeamInstanceForRosterAction(
             Long teamInstanceId, PlaygroundPrincipal principal, PlaygroundResourceAction action) {
+        Long gameId = teamInstanceRepository
+                .findGameIdById(teamInstanceId)
+                .orElseThrow(() -> new ResourceNotFoundException(TEAM_INSTANCE_RESOURCE_NAME, "id", teamInstanceId));
+        GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(gameId));
         TeamInstance teamInstance = teamInstanceRepository
                 .findWithLockAndRosterById(teamInstanceId)
                 .orElseThrow(() -> new ResourceNotFoundException(TEAM_INSTANCE_RESOURCE_NAME, "id", teamInstanceId));
         Game game = teamInstance.getGame();
+        parentLock.requireCovers(game);
 
         var ownership = gameOwnershipResolver.resolve(game.getId());
         var invitees = gameInviteeResolver.resolve(game.getId());
@@ -963,6 +1003,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 teamInstance,
                 action,
                 teamInstanceEnricher(game, ownership, teamInstance, invitees));
+        parentLock.requireWritable(game.getId(), GameWriteKind.ROSTER);
         return teamInstance;
     }
 

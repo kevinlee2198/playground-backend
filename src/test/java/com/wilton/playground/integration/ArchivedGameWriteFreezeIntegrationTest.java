@@ -354,6 +354,114 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     // ============================================================================
+    // Rosters
+    // ============================================================================
+
+    /**
+     * Anyone may join a PUBLIC game's team, so a stranger to the UNLISTED league learns that the game is read-only;
+     * the league itself stays hidden from them.
+     */
+    @Test
+    void joinTeam_archived_stranger_publicGame_returnsGameReadOnlyError_rosterUnchanged_andTheLeagueStaysHidden() {
+        Competition competition = competition("UNLISTED");
+        Long strangerId = getCurrentUserId(stranger);
+        List<Long> rosterBefore = roster(competition.homeTeamInstanceId());
+        archive(competition.leagueId());
+
+        assertReadOnly(
+                answer(
+                        stranger,
+                        addUserToTeamInstance(competition.homeTeamInstanceId(), strangerId),
+                        "addUserToTeamInstance"),
+                competition.gameId());
+        assertThat(roster(competition.homeTeamInstanceId()))
+                .isEqualTo(rosterBefore)
+                .doesNotContain(strangerId);
+        assertThat(gameSeenBy(stranger, competition.gameId()))
+                .containsEntry("id", competition.gameId().toString())
+                .containsEntry("league", null);
+    }
+
+    /** History is not rewritten: a player cannot take themself off a past game of an archived league. */
+    @Test
+    void leaveTeam_archived_rosteredCaptain_returnsGameReadOnlyError_stillRostered() {
+        Competition competition = competition("UNLISTED");
+        assertThat(roster(competition.homeTeamInstanceId())).contains(homeCaptainId);
+        archive(competition.leagueId());
+
+        assertReadOnly(
+                answer(
+                        homeCaptain,
+                        removeUserFromTeamInstance(competition.homeTeamInstanceId(), homeCaptainId),
+                        "removeUserFromTeamInstance"),
+                competition.gameId());
+        assertThat(roster(competition.homeTeamInstanceId())).contains(homeCaptainId);
+    }
+
+    @Test
+    void addGameParticipant_team_archived_admin_returnsGameReadOnlyError_noTeamInstanceRow() {
+        Competition competition = competition("UNLISTED");
+        archive(competition.leagueId());
+
+        assertReadOnly(
+                answer(
+                        admin,
+                        "addGameParticipant(input: { teamInstance: { gameId: \"%d\", name: \"Third\" } })"
+                                .formatted(competition.gameId()),
+                        "addGameParticipant"),
+                competition.gameId());
+        assertThat(teamInstanceNames(competition.gameId())).containsExactlyInAnyOrder("Home", "Away");
+    }
+
+    @Test
+    void removeGameParticipant_team_archived_admin_returnsGameReadOnlyError_teamInstanceStays() {
+        Competition competition = competition("UNLISTED");
+        archive(competition.leagueId());
+
+        assertReadOnly(
+                answer(
+                        admin,
+                        "removeGameParticipant(input: { teamInstance: { id: \"%d\" } })"
+                                .formatted(competition.awayTeamInstanceId()),
+                        "removeGameParticipant"),
+                competition.gameId());
+        assertThat(teamInstanceNames(competition.gameId())).containsExactlyInAnyOrder("Home", "Away");
+    }
+
+    /** Guard: nobody but an invitee or a manager may join a PRIVATE game, so the stranger learns nothing of the archive. */
+    @Test
+    void joinTeam_privateGame_stranger_sameAnswerForArchivedAndActiveLeague() {
+        Competition archived = competition("UNLISTED");
+        Competition active = competition("UNLISTED");
+        makePrivate(archived);
+        makePrivate(active);
+        Long strangerId = getCurrentUserId(stranger);
+        archive(archived.leagueId());
+
+        List<String> archivedAnswer = topLevelErrors(
+                stranger, addUserToTeamInstance(archived.homeTeamInstanceId(), strangerId), "addUserToTeamInstance");
+        List<String> activeAnswer = topLevelErrors(
+                stranger, addUserToTeamInstance(active.homeTeamInstanceId(), strangerId), "addUserToTeamInstance");
+
+        assertThat(activeAnswer).containsExactly("FORBIDDEN");
+        assertThat(archivedAnswer).isEqualTo(activeAnswer);
+        assertThat(roster(archived.homeTeamInstanceId())).doesNotContain(strangerId);
+    }
+
+    /**
+     * Guard: the schedule holds its league's share lock when it creates the game's two team instances, and their gate
+     * takes the same lock again without waiting; each team's roster is snapshotted onto its team instance.
+     */
+    @Test
+    void createScheduledGame_activeLeague_stillCreatesBothTeamInstances() {
+        Competition competition = competition("UNLISTED");
+
+        assertThat(teamInstanceNames(competition.gameId())).containsExactlyInAnyOrder("Home", "Away");
+        assertThat(roster(competition.homeTeamInstanceId())).containsExactly(homeCaptainId);
+        assertThat(roster(competition.awayTeamInstanceId())).containsExactly(awayCaptainId);
+    }
+
+    // ============================================================================
     // Helpers
     // ============================================================================
 
@@ -530,6 +638,25 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         return "metadata: { basketball: { score: %d } }".formatted(score);
     }
 
+    private static String addUserToTeamInstance(Long teamInstanceId, Long userId) {
+        return "addUserToTeamInstance(input: { teamInstanceId: \"%d\", userId: \"%d\" })"
+                .formatted(teamInstanceId, userId);
+    }
+
+    private static String removeUserFromTeamInstance(Long teamInstanceId, Long userId) {
+        return "removeUserFromTeamInstance(input: { teamInstanceId: \"%d\", userId: \"%d\" })"
+                .formatted(teamInstanceId, userId);
+    }
+
+    /** The game as {@code caller} reads it: its {@code id} and its {@code league}, null when hidden from them. */
+    private static Map<String, Object> gameSeenBy(HttpGraphQlTester caller, Long gameId) {
+        return caller.document("query { game(id: \"%d\") { id league { id } } }".formatted(gameId))
+                .execute()
+                .path("game")
+                .entity(new ParameterizedTypeReference<Map<String, Object>>() {})
+                .get();
+    }
+
     /** The competition's season standings as {@code name:rank:wins:losses}, in rank order. */
     private List<String> standings(Competition competition) {
         return admin
@@ -622,6 +749,18 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
 
     private String teamInstanceName(Long teamInstanceId) {
         return jdbcTemplate.queryForObject("select name from team_instance where id = ?", String.class, teamInstanceId);
+    }
+
+    private List<String> teamInstanceNames(Long gameId) {
+        return jdbcTemplate.queryForList("select name from team_instance where game_id = ?", String.class, gameId);
+    }
+
+    /** The team instance's roster, as user ids in ascending order. */
+    private List<Long> roster(Long teamInstanceId) {
+        return jdbcTemplate.queryForList(
+                "select user_id from team_instance_members where team_instance_id = ? order by user_id",
+                Long.class,
+                teamInstanceId);
     }
 
     private Map<String, Object> resultRow(Long gameId) {

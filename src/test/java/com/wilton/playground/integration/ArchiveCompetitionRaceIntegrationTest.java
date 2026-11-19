@@ -8,6 +8,7 @@ import static com.wilton.playground.integration.ArchiveRaceSupport.LEAGUE_UPDATE
 import static com.wilton.playground.integration.ArchiveRaceSupport.SERIES_LOCK;
 import static com.wilton.playground.integration.ArchiveRaceSupport.WAITER_SECONDS;
 import static com.wilton.playground.integration.ArchiveRaceSupport.assertGameRowFree;
+import static com.wilton.playground.integration.ArchiveRaceSupport.assertTeamInstanceRowFree;
 import static com.wilton.playground.integration.ArchiveRaceSupport.principal;
 import static com.wilton.playground.integration.ArchiveRaceSupport.typename;
 import static com.wilton.playground.integration.ArchiveRaceSupport.waiterBehind;
@@ -381,6 +382,30 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
         assertThat(leagueStatus(archiving.leagueId())).isEqualTo("ARCHIVED");
     }
 
+    /** A fresh user joins the past PUBLIC game's home team: the join takes the league's share lock before the team. */
+    @Test
+    void archiveInFlight_joinTeam_waitsOnTheLeagueWithoutHoldingTheTeamInstance() throws Exception {
+        Competition competition = competition();
+        Caller joiner = provisioned("acr-joiner");
+        List<Long> rosterBefore = roster(competition.homeTeamInstanceId());
+
+        String answer = waiterBehindThenProbe(
+                transactionManager,
+                jdbcTemplate,
+                "archiveLeague " + competition.leagueId(),
+                () -> leagueService.archiveLeague(competition.leagueId(), principal(admin)),
+                LEAGUE_SHARE_LOCK,
+                () -> typename(
+                        joiner,
+                        "addUserToTeamInstance(input: { teamInstanceId: \"%d\", userId: \"%d\" })"
+                                .formatted(competition.homeTeamInstanceId(), joiner.id())),
+                () -> assertTeamInstanceRowFree(transactionManager, jdbcTemplate, competition.homeTeamInstanceId()));
+
+        assertThat(answer).isEqualTo("GameReadOnlyError");
+        assertThat(roster(competition.homeTeamInstanceId())).isEqualTo(rosterBefore);
+        assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
+    }
+
     // ============================================================================
     // Group archive in flight: the group player write waits on the group's share lock, then refuses
     // ============================================================================
@@ -689,6 +714,26 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
         assertThat(answer).isEqualTo("ArchiveLeagueResponse");
         assertThat(gameStatus(competition.gameId())).isEqualTo("COMPLETE");
         assertThat(confirmedAtSet(competition.gameId())).isFalse();
+        assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
+    }
+
+    /** The join lands first; the archive's sweep never selects the past game, so the user stays on the roster. */
+    @Test
+    void joinTeamInFlight_archiveWaitsOnTheLeague_thenArchives() throws Exception {
+        Competition competition = competition();
+        Caller joiner = provisioned("acr-joiner");
+
+        String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
+                "addUserToTeamInstance " + competition.homeTeamInstanceId(),
+                () -> gameParticipantService.addUserToTeamInstance(
+                        competition.homeTeamInstanceId(), joiner.id(), principal(joiner)),
+                LEAGUE_UPDATE,
+                () -> typename(admin, "archiveLeague(leagueId: \"%d\")".formatted(competition.leagueId())));
+
+        assertThat(answer).isEqualTo("ArchiveLeagueResponse");
+        assertThat(roster(competition.homeTeamInstanceId())).contains(joiner.id());
         assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
     }
 
@@ -1208,6 +1253,14 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     private int score(Long teamInstanceId) {
         return jdbcTemplate.queryForObject(
                 "select score from basketball_team_metadata where team_instance_id = ?", Integer.class, teamInstanceId);
+    }
+
+    /** The team instance's roster, as user ids in ascending order. */
+    private List<Long> roster(Long teamInstanceId) {
+        return jdbcTemplate.queryForList(
+                "select user_id from team_instance_members where team_instance_id = ? order by user_id",
+                Long.class,
+                teamInstanceId);
     }
 
     private int resultRows(Long gameId) {
