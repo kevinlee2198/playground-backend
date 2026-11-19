@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.shared.GameStatus;
@@ -545,6 +546,47 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .entity(String.class)
                 .isEqualTo("UpdateGameParticipantsResponse");
         verify(gameParticipantService).updateTeamInstances(argThat(requests -> requests.size() == 20), eq(principal));
+    }
+
+    @Test
+    void updateGameParticipant_readOnly_returnsGameReadOnlyError() {
+        var principal = TestConstants.principal(7L);
+        setAuthentication(principal);
+        when(conversionService.convert(any(), eq(UpdateTeamInstanceRequest.class)))
+                .thenReturn(new UpdateTeamInstanceRequest());
+        when(gameParticipantService.updateTeamInstance(any(UpdateTeamInstanceRequest.class), eq(principal)))
+                .thenThrow(new GameReadOnlyException(7L));
+
+        assertGameReadOnlyError(
+                "updateGameParticipant(input: { teamInstance: { id: 10, name: \"Renamed\" } })",
+                "updateGameParticipant");
+    }
+
+    @Test
+    void updateGameParticipants_readOnly_returnsGameReadOnlyError() {
+        var principal = TestConstants.principal(7L);
+        setAuthentication(principal);
+        when(gameParticipantService.updateTeamInstances(anyList(), eq(principal)))
+                .thenThrow(new GameReadOnlyException(7L));
+
+        assertGameReadOnlyError(
+                "updateGameParticipants(input: { teamInstances: { teamInstances: [ { id: 10 }, { id: 11 } ] } })",
+                "updateGameParticipants");
+    }
+
+    private void assertGameReadOnlyError(String call, String field) {
+        graphQlTester
+                .document("mutation { " + call + " { __typename ... on GameReadOnlyError { message gameId } } }")
+                .execute()
+                .path(field + ".__typename")
+                .entity(String.class)
+                .isEqualTo("GameReadOnlyError")
+                .path(field + ".gameId")
+                .entity(String.class)
+                .isEqualTo("7")
+                .path(field + ".message")
+                .entity(String.class)
+                .isEqualTo("Game 7 is read-only: its league or group is archived");
     }
 
     private static String updateTeamInstancesMutation(int count) {

@@ -2,8 +2,10 @@ package com.wilton.playground.core.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
+import com.wilton.playground.common.controller.dto.error.GameReadOnlyError;
 import com.wilton.playground.common.controller.dto.error.UserNotFoundError;
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -258,6 +260,8 @@ public class GameParticipantController {
             return new UpdateGameParticipantResponseGraphQLDto(participant);
         } catch (ResourceNotFoundException e) {
             return mapUpdateParticipantResourceNotFound(e);
+        } catch (GameReadOnlyException e) {
+            return new GameReadOnlyError(e.getMessage(), e.getGameId());
         }
     }
 
@@ -305,6 +309,8 @@ public class GameParticipantController {
             return new UpdateGameParticipantsResponseGraphQLDto(participants);
         } catch (ResourceNotFoundException e) {
             return mapUpdateParticipantResourceNotFound(e);
+        } catch (GameReadOnlyException e) {
+            return new GameReadOnlyError(e.getMessage(), e.getGameId());
         }
     }
 

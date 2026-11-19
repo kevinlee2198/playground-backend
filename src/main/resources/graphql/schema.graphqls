@@ -352,10 +352,12 @@ type Mutation {
   """
   Update a participant in a game.
   Currently only team instances have updatable fields.
+  Returns GameReadOnlyError once the Game's League is archived.
   """
   updateGameParticipant(input: UpdateGameParticipantInput!): UpdateGameParticipantResult!
   """
   Update multiple participants in a game.
+  Returns GameReadOnlyError once the Game's League is archived.
   """
   updateGameParticipants(input: UpdateGameParticipantsInput!): UpdateGameParticipantsResult!
   """

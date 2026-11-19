@@ -16,8 +16,12 @@ import static com.wilton.playground.integration.ArchiveRaceSupport.withoutWaitin
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.wilton.playground.core.controller.dto.sport.ParticipantMetadataInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.sport.basketball.BasketballParticipantMetadataInputGraphQLDto;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameLifecycleService;
+import com.wilton.playground.core.service.GameParticipantService;
+import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
 import com.wilton.playground.league.casual.service.GameFromSeriesService;
 import com.wilton.playground.league.casual.service.GroupService;
@@ -49,6 +53,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.graphql.data.ArgumentValue;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -98,6 +103,9 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private GameLifecycleService gameLifecycleService;
+
+    @Autowired
+    private GameParticipantService gameParticipantService;
 
     @Autowired
     private GameRepository gameRepository;
@@ -315,6 +323,59 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
         assertThat(gameStatus(competition.gameId())).isEqualTo("FINALIZED");
         assertThat(confirmedAtSet(competition.gameId())).isTrue();
         assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
+    }
+
+    /** Two past games of the league: the batch takes the league's share lock before either game lock. */
+    @Test
+    void archiveInFlight_batchScoreEdit_waitsOnTheLeagueHoldingNoGame() throws Exception {
+        Competition first = competition();
+        Competition second = anotherGame(first);
+
+        String answer = waiterBehindThenProbe(
+                transactionManager,
+                jdbcTemplate,
+                "archiveLeague " + first.leagueId(),
+                () -> leagueService.archiveLeague(first.leagueId(), principal(admin)),
+                LEAGUE_SHARE_LOCK,
+                () -> batchScoreEdit(first.homeTeamInstanceId(), second.homeTeamInstanceId()),
+                () -> {
+                    assertGameRowFree(transactionManager, gameRepository, jdbcTemplate, first.gameId());
+                    assertGameRowFree(transactionManager, gameRepository, jdbcTemplate, second.gameId());
+                });
+
+        assertThat(answer).isEqualTo("GameReadOnlyError, game " + first.gameId());
+        assertThat(score(first.homeTeamInstanceId())).isZero();
+        assertThat(score(second.homeTeamInstanceId())).isZero();
+        assertThat(leagueStatus(first.leagueId())).isEqualTo("ARCHIVED");
+    }
+
+    /**
+     * A batch over a game of an active league and a game of a league being archived, whose id is the higher. The batch
+     * holds the lower league's share lock while it waits on the higher one, and holds neither game.
+     */
+    @Test
+    void archiveInFlight_batchScoreEditAcrossTwoLeagues_waitsOnTheArchivedOne_holdingNoGame() throws Exception {
+        Competition active = competition();
+        Competition archiving = secondLeague();
+        assertThat(archiving.leagueId()).isGreaterThan(active.leagueId());
+
+        String answer = waiterBehindThenProbe(
+                transactionManager,
+                jdbcTemplate,
+                "archiveLeague " + archiving.leagueId(),
+                () -> leagueService.archiveLeague(archiving.leagueId(), principal(admin)),
+                LEAGUE_SHARE_LOCK,
+                () -> batchScoreEdit(active.homeTeamInstanceId(), archiving.homeTeamInstanceId()),
+                () -> {
+                    assertGameRowFree(transactionManager, gameRepository, jdbcTemplate, active.gameId());
+                    assertGameRowFree(transactionManager, gameRepository, jdbcTemplate, archiving.gameId());
+                });
+
+        assertThat(answer).isEqualTo("GameReadOnlyError, game " + archiving.gameId());
+        assertThat(score(active.homeTeamInstanceId())).isZero();
+        assertThat(score(archiving.homeTeamInstanceId())).isZero();
+        assertThat(leagueStatus(active.leagueId())).isEqualTo("ACTIVE");
+        assertThat(leagueStatus(archiving.leagueId())).isEqualTo("ARCHIVED");
     }
 
     // ============================================================================
@@ -629,41 +690,30 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     /**
-     * The one row that depends on id order. A raw lock holds the lower game; the batch score edit and then the
-     * archive both wait on it in their ordered selects, so neither holds the higher game, which the probe takes.
+     * The batch score edit takes the league's share lock before the two games, so the archive waits on its own league
+     * update, then cancels both games with the new scores in place.
      */
     @Test
-    void batchScoreEditInFlight_acrossTwoUpcomingGames_archiveWaitsHoldingNoGame() throws Exception {
+    void batchScoreEditInFlight_acrossTwoUpcomingGames_archiveWaitsOnTheLeague_thenCancelsBoth() throws Exception {
         Competition competition = competition();
         Competition first = upcomingGame(competition);
         Competition second = upcomingGame(competition);
-        Long lo = Math.min(first.gameId(), second.gameId());
-        Long hi = Math.max(first.gameId(), second.gameId());
-        String batchScoreEdit = """
-                updateGameParticipants(input: { teamInstances: { teamInstances: [
-                  { id: %d, metadata: { basketball: { score: 2 } } },
-                  { id: %d, metadata: { basketball: { score: 2 } } }
-                ] } })""".formatted(first.homeTeamInstanceId(), second.homeTeamInstanceId());
 
-        String edited;
-        String archived;
-        try (ExecutorService pool = Executors.newFixedThreadPool(2);
-                GameRowLockGate lower = new GameRowLockGate(transactionManager, gameRepository, jdbcTemplate, lo)) {
-            lower.hold();
-            Future<String> edit = pool.submit(() -> typename(admin, batchScoreEdit));
-            lower.awaitWaiterOn(GAMES_IN_ID_ORDER_LOCK);
-            Future<String> archiving = pool.submit(() -> archive(competition.leagueId()));
-            lower.awaitWaitersOn(GAMES_IN_ID_ORDER_LOCK, 2);
-            assertGameRowFree(transactionManager, gameRepository, jdbcTemplate, hi);
-            lower.release();
-            edited = edit.get(WAITER_SECONDS, TimeUnit.SECONDS);
-            archived = archiving.get(WAITER_SECONDS, TimeUnit.SECONDS);
-        }
+        String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
+                "updateTeamInstances " + first.homeTeamInstanceId() + ", " + second.homeTeamInstanceId(),
+                () -> gameParticipantService.updateTeamInstances(
+                        List.of(scoreOf2(first.homeTeamInstanceId()), scoreOf2(second.homeTeamInstanceId())),
+                        principal(admin)),
+                LEAGUE_UPDATE,
+                () -> archive(competition.leagueId()));
 
-        assertThat(edited).isEqualTo("UpdateGameParticipantsResponse");
-        assertThat(archived).isEqualTo("ArchiveLeagueResponse, cancelled 2");
-        assertThat(gameStatus(lo)).isEqualTo("CANCELLED");
-        assertThat(gameStatus(hi)).isEqualTo("CANCELLED");
+        assertThat(answer).isEqualTo("ArchiveLeagueResponse, cancelled 2");
+        assertThat(score(first.homeTeamInstanceId())).isEqualTo(2);
+        assertThat(score(second.homeTeamInstanceId())).isEqualTo(2);
+        assertThat(gameStatus(first.gameId())).isEqualTo("CANCELLED");
+        assertThat(gameStatus(second.gameId())).isEqualTo("CANCELLED");
     }
 
     /** A raw lock holds the lower game; the archive waits on it in its ordered select, so it holds no higher game. */
@@ -938,6 +988,11 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 Long.parseLong(leagues.teamInstanceId(gameId, "Away")));
     }
 
+    /** A second {@link #competition()}, created later, so its league id is the higher. */
+    private Competition secondLeague() {
+        return competition();
+    }
+
     /** A second game between the same teams, in the same league and season, also started a day ago. */
     private Competition anotherGame(Competition competition) {
         return gameBetweenTheTeams(competition, aDayAgo());
@@ -1110,6 +1165,46 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
 
     private static String startGame(Long gameId) {
         return "startGame(input: { id: \"%d\" })".formatted(gameId);
+    }
+
+    /**
+     * Sets both team instances' scores to 2 in one {@code updateGameParticipants} batch, as {@code admin} through
+     * GraphQL, and returns its {@code __typename}, with the game for a {@code GameReadOnlyError}, e.g.
+     * {@code "GameReadOnlyError, game 7"}.
+     */
+    private String batchScoreEdit(Long firstTeamInstanceId, Long secondTeamInstanceId) {
+        GraphQlTester.Response response = admin.tester()
+                .document("""
+                        mutation { updateGameParticipants(input: { teamInstances: { teamInstances: [
+                          { id: "%d", metadata: { basketball: { score: 2 } } },
+                          { id: "%d", metadata: { basketball: { score: 2 } } }
+                        ] } }) { __typename ... on GameReadOnlyError { gameId } } }
+                        """.formatted(firstTeamInstanceId, secondTeamInstanceId))
+                .execute();
+        String typename = response.path("updateGameParticipants.__typename")
+                .entity(String.class)
+                .get();
+        if (!typename.equals("GameReadOnlyError")) {
+            return typename;
+        }
+        return typename + ", game "
+                + response.path("updateGameParticipants.gameId")
+                        .entity(String.class)
+                        .get();
+    }
+
+    /** The service request setting one team instance's basketball score to 2. */
+    private static UpdateTeamInstanceRequest scoreOf2(Long teamInstanceId) {
+        UpdateTeamInstanceRequest request = new UpdateTeamInstanceRequest();
+        request.setId(teamInstanceId);
+        request.setMetadata(ArgumentValue.ofNullable(new ParticipantMetadataInputGraphQLDto(
+                null, new BasketballParticipantMetadataInputGraphQLDto(2), null, null, null, null)));
+        return request;
+    }
+
+    private int score(Long teamInstanceId) {
+        return jdbcTemplate.queryForObject(
+                "select score from basketball_team_metadata where team_instance_id = ?", Integer.class, teamInstanceId);
     }
 
     private int resultRows(Long gameId) {

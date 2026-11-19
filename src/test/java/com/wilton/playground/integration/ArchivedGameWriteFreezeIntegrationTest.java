@@ -251,6 +251,109 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     // ============================================================================
+    // Scores and team details
+    // ============================================================================
+
+    @Test
+    void updateGameParticipant_archived_admin_scoreEdit_returnsGameReadOnlyError_scoreUnchanged() {
+        Competition competition = competition("UNLISTED");
+        archive(competition.leagueId());
+
+        assertReadOnly(
+                answer(
+                        admin,
+                        updateTeamInstance(competition.homeTeamInstanceId(), basketballScore(5)),
+                        "updateGameParticipant"),
+                competition.gameId());
+        assertThat(score(competition.homeTeamInstanceId())).isZero();
+    }
+
+    /** On an active league the owner's edit after the confirmation moves the standings; on an archived one, nothing. */
+    @Test
+    void scoreEdit_archived_confirmedGame_isRefused_standingsDoNotMove() {
+        Competition competition = competition("UNLISTED");
+        confirmed(competition);
+        archive(competition.leagueId());
+        List<String> standingsBefore = standings(competition);
+        assertThat(standingsBefore).containsExactly("Home:1:1:0", "Away:2:0:1");
+
+        assertReadOnly(
+                answer(
+                        admin,
+                        updateTeamInstance(competition.homeTeamInstanceId(), basketballScore(0)),
+                        "updateGameParticipant"),
+                competition.gameId());
+        assertThat(standings(competition)).isEqualTo(standingsBefore);
+        assertThat(score(competition.homeTeamInstanceId())).isEqualTo(90);
+    }
+
+    @Test
+    void updateGameParticipants_archived_admin_returnsGameReadOnlyError_noScoreChanged() {
+        Competition competition = competition("UNLISTED");
+        archive(competition.leagueId());
+
+        assertReadOnly(
+                answer(
+                        admin,
+                        """
+                        updateGameParticipants(input: { teamInstances: { teamInstances: [
+                          { id: "%d", %s }, { id: "%d", %s }
+                        ] } })""".formatted(
+                                        competition.homeTeamInstanceId(),
+                                        basketballScore(5),
+                                        competition.awayTeamInstanceId(),
+                                        basketballScore(3)),
+                        "updateGameParticipants"),
+                competition.gameId());
+        assertThat(score(competition.homeTeamInstanceId())).isZero();
+        assertThat(score(competition.awayTeamInstanceId())).isZero();
+    }
+
+    @Test
+    void renameTeamInstance_archived_admin_returnsGameReadOnlyError_nameUnchanged() {
+        Competition competition = competition("UNLISTED");
+        archive(competition.leagueId());
+
+        assertReadOnly(
+                answer(
+                        admin,
+                        updateTeamInstance(competition.homeTeamInstanceId(), "name: \"Renamed\""),
+                        "updateGameParticipant"),
+                competition.gameId());
+        assertThat(teamInstanceName(competition.homeTeamInstanceId())).isEqualTo("Home");
+    }
+
+    /** Guard: on an active league the admin's score edit goes through. */
+    @Test
+    void scoreEdit_activeLeague_admin_stillEdits() {
+        Competition competition = competition("UNLISTED");
+
+        assertThat(answer(
+                        admin,
+                        updateTeamInstance(competition.homeTeamInstanceId(), basketballScore(5)),
+                        "updateGameParticipant"))
+                .containsEntry("__typename", "UpdateGameParticipantResponse");
+        assertThat(score(competition.homeTeamInstanceId())).isEqualTo(5);
+    }
+
+    /** Guard: a member has no team-instance:update, so learns nothing of the archive. */
+    @Test
+    void updateGameParticipant_member_sameAnswerForArchivedAndActiveLeague() {
+        Competition archived = competition("UNLISTED");
+        Competition active = competition("UNLISTED");
+        archive(archived.leagueId());
+
+        List<String> archivedAnswer = topLevelErrors(
+                member, updateTeamInstance(archived.homeTeamInstanceId(), basketballScore(5)), "updateGameParticipant");
+        List<String> activeAnswer = topLevelErrors(
+                member, updateTeamInstance(active.homeTeamInstanceId(), basketballScore(5)), "updateGameParticipant");
+
+        assertThat(activeAnswer).containsExactly("FORBIDDEN");
+        assertThat(archivedAnswer).isEqualTo(activeAnswer);
+        assertThat(score(archived.homeTeamInstanceId())).isZero();
+    }
+
+    // ============================================================================
     // Helpers
     // ============================================================================
 
@@ -418,6 +521,37 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         return "deleteGame(input: { id: \"%d\" })".formatted(gameId);
     }
 
+    /** {@code fields} is the team instance input's fields after the id, in GraphQL syntax. */
+    private static String updateTeamInstance(Long teamInstanceId, String fields) {
+        return "updateGameParticipant(input: { teamInstance: { id: \"%d\", %s } })".formatted(teamInstanceId, fields);
+    }
+
+    private static String basketballScore(int score) {
+        return "metadata: { basketball: { score: %d } }".formatted(score);
+    }
+
+    /** The competition's season standings as {@code name:rank:wins:losses}, in rank order. */
+    private List<String> standings(Competition competition) {
+        return admin
+                .document("""
+                        query { league(idOrSlug: "%d") { season(id: "%d") { standings {
+                          rank team { name } wins losses
+                        } } } }
+                        """.formatted(competition.leagueId(), competition.seasonId()))
+                .execute()
+                .path("league.season.standings")
+                .entityList(Map.class)
+                .get()
+                .stream()
+                .map(row -> "%s:%s:%s:%s"
+                        .formatted(
+                                ((Map<?, ?>) row.get("team")).get("name"),
+                                row.get("rank"),
+                                row.get("wins"),
+                                row.get("losses")))
+                .toList();
+    }
+
     /**
      * Runs {@code call} as a mutation and returns its answer: the {@code __typename}, the {@code message} when it is
      * an error, and the {@code gameId} when it is a {@code GameReadOnlyError}. For a union that has that member.
@@ -479,6 +613,15 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
 
     private String description(Long gameId) {
         return jdbcTemplate.queryForObject("select description from game where id = ?", String.class, gameId);
+    }
+
+    private int score(Long teamInstanceId) {
+        return jdbcTemplate.queryForObject(
+                "select score from basketball_team_metadata where team_instance_id = ?", Integer.class, teamInstanceId);
+    }
+
+    private String teamInstanceName(Long teamInstanceId) {
+        return jdbcTemplate.queryForObject("select name from team_instance where id = ?", String.class, teamInstanceId);
     }
 
     private Map<String, Object> resultRow(Long gameId) {

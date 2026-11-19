@@ -107,9 +107,9 @@ final class ArchiveRaceSupport {
     }
 
     /**
-     * The probe: takes the game row lock from a third transaction and commits it again. It fails if a waiter blocked
-     * on the league already holds the game: {@code hold()} then cannot lock within 5 s, and {@code close()} may time
-     * out too. Both mean the same failure.
+     * The probe: takes the game row lock from a third transaction and commits it again. It fails if a blocked waiter
+     * already holds the game: {@code hold()} then cannot lock within 5 s, and {@code close()} may time out too. Both
+     * mean the same failure.
      */
     static void assertGameRowFree(
             PlatformTransactionManager transactionManager,
@@ -122,7 +122,7 @@ final class ArchiveRaceSupport {
                         game.hold();
                     }
                 })
-                .as("the waiter holds the game row while waiting on the league")
+                .as("the waiter holds the game row while it waits")
                 .doesNotThrowAnyException();
     }
 
