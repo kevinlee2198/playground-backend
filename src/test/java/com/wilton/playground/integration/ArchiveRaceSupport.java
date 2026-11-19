@@ -26,6 +26,10 @@ import org.springframework.transaction.PlatformTransactionManager;
  * blocked on before the holder commits. A call expected to wait for lock_timeout needs a tester with
  * responseTimeout above 10 s: GraphQlTester's default is 5 s, and so is that of the WebTestClient under it, so both
  * are raised.
+ *
+ * <p>Every gated core game write takes its league's share lock first, so a core write behind an archive blocks on
+ * LEAGUE_SHARE_LOCK, and an archive behind a core write blocks on LEAGUE_UPDATE. A two-party row cannot deadlock,
+ * because its holder runs to completion first.
  */
 final class ArchiveRaceSupport {
 

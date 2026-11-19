@@ -279,6 +279,44 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
         assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
     }
 
+    @Test
+    void archiveInFlight_startGame_waitsOnTheLeagueWithoutHoldingTheGame() throws Exception {
+        Competition competition = competition();
+
+        String answer = waiterBehindThenProbe(
+                transactionManager,
+                jdbcTemplate,
+                "archiveLeague " + competition.leagueId(),
+                () -> leagueService.archiveLeague(competition.leagueId(), principal(admin)),
+                LEAGUE_SHARE_LOCK,
+                () -> typename(admin, startGame(competition.gameId())),
+                () -> assertGameRowFree(transactionManager, gameRepository, jdbcTemplate, competition.gameId()));
+
+        assertThat(answer).isEqualTo("GameReadOnlyError");
+        assertThat(gameStatus(competition.gameId())).isEqualTo("SCHEDULED");
+        assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
+    }
+
+    @Test
+    void archiveInFlight_unfinalize_waitsOnTheLeagueWithoutHoldingTheGame_confirmationKept() throws Exception {
+        Competition competition = competition();
+        confirmed(competition);
+
+        String answer = waiterBehindThenProbe(
+                transactionManager,
+                jdbcTemplate,
+                "archiveLeague " + competition.leagueId(),
+                () -> leagueService.archiveLeague(competition.leagueId(), principal(admin)),
+                LEAGUE_SHARE_LOCK,
+                () -> typename(admin, "unfinalizeGameResults(input: { id: \"%d\" })".formatted(competition.gameId())),
+                () -> assertGameRowFree(transactionManager, gameRepository, jdbcTemplate, competition.gameId()));
+
+        assertThat(answer).isEqualTo("GameReadOnlyError");
+        assertThat(gameStatus(competition.gameId())).isEqualTo("FINALIZED");
+        assertThat(confirmedAtSet(competition.gameId())).isTrue();
+        assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
+    }
+
     // ============================================================================
     // Group archive in flight: the group player write waits on the group's share lock, then refuses
     // ============================================================================
@@ -570,6 +608,26 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
         assertThat(leagueStatus(upcoming.leagueId())).isEqualTo("ARCHIVED");
     }
 
+    /** The unfinalize lands first and clears the confirmation; the archive's sweep never selects the past game. */
+    @Test
+    void unfinalizeInFlight_archiveWaitsOnTheLeague_thenArchives_confirmationCleared() throws Exception {
+        Competition competition = competition();
+        confirmed(competition);
+
+        String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
+                "unfinalizeGameResults " + competition.gameId(),
+                () -> gameLifecycleService.unfinalizeGameResults(competition.gameId(), principal(admin)),
+                LEAGUE_UPDATE,
+                () -> typename(admin, "archiveLeague(leagueId: \"%d\")".formatted(competition.leagueId())));
+
+        assertThat(answer).isEqualTo("ArchiveLeagueResponse");
+        assertThat(gameStatus(competition.gameId())).isEqualTo("COMPLETE");
+        assertThat(confirmedAtSet(competition.gameId())).isFalse();
+        assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
+    }
+
     /**
      * The one row that depends on id order. A raw lock holds the lower game; the batch score edit and then the
      * archive both wait on it in their ordered selects, so neither holds the higher game, which the probe takes.
@@ -606,6 +664,59 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
         assertThat(archived).isEqualTo("ArchiveLeagueResponse, cancelled 2");
         assertThat(gameStatus(lo)).isEqualTo("CANCELLED");
         assertThat(gameStatus(hi)).isEqualTo("CANCELLED");
+    }
+
+    /** A raw lock holds the lower game; the archive waits on it in its ordered select, so it holds no higher game. */
+    @Test
+    void archive_lowerUpcomingGameHeldRaw_waitsOnIt_holdingNoHigherGame() throws Exception {
+        Competition competition = competition();
+        Long first = upcomingGame(competition).gameId();
+        Long second = upcomingGame(competition).gameId();
+        Long lo = Math.min(first, second);
+        Long hi = Math.max(first, second);
+
+        String archived;
+        try (ExecutorService pool = Executors.newSingleThreadExecutor();
+                GameRowLockGate lower = new GameRowLockGate(transactionManager, gameRepository, jdbcTemplate, lo)) {
+            lower.hold();
+            Future<String> archiving = pool.submit(() -> archive(competition.leagueId()));
+            lower.awaitWaiterOn(GAMES_IN_ID_ORDER_LOCK);
+            assertGameRowFree(transactionManager, gameRepository, jdbcTemplate, hi);
+            lower.release();
+            archived = archiving.get(WAITER_SECONDS, TimeUnit.SECONDS);
+        }
+
+        assertThat(archived).isEqualTo("ArchiveLeagueResponse, cancelled 2");
+        assertThat(gameStatus(lo)).isEqualTo("CANCELLED");
+        assertThat(gameStatus(hi)).isEqualTo("CANCELLED");
+    }
+
+    /**
+     * A raw update starts the upcoming game without the league lock. The archive's id query still selects it, its
+     * locked select waits on the update, re-reads the row after the commit, and skips the started game.
+     */
+    @Test
+    void archive_upcomingGameStartedByARawHolder_waitsOnIt_thenSkipsIt() throws Exception {
+        Competition upcoming = upcomingGame(competition());
+
+        String archived;
+        try (ExecutorService pool = Executors.newSingleThreadExecutor();
+                GameRowLockGate started = GameRowLockGate.holding(
+                        transactionManager,
+                        jdbcTemplate,
+                        "raw start " + upcoming.gameId(),
+                        () -> jdbcTemplate.update(
+                                "update game set game_status = 'IN_PROGRESS' where id = ?", upcoming.gameId()))) {
+            started.hold();
+            Future<String> archiving = pool.submit(() -> archive(upcoming.leagueId()));
+            started.awaitWaiterOn(GAMES_IN_ID_ORDER_LOCK);
+            started.release();
+            archived = archiving.get(WAITER_SECONDS, TimeUnit.SECONDS);
+        }
+
+        assertThat(archived).isEqualTo("ArchiveLeagueResponse, cancelled 0");
+        assertThat(gameStatus(upcoming.gameId())).isEqualTo("IN_PROGRESS");
+        assertThat(leagueStatus(upcoming.leagueId())).isEqualTo("ARCHIVED");
     }
 
     // ============================================================================
@@ -745,6 +856,50 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
         }
 
         assertThat(leagueStatus(upcoming.leagueId())).isEqualTo("ACTIVE");
+    }
+
+    // ============================================================================
+    // An archive held past lock_timeout: a gated core write behind it fails with a top-level error, changing nothing
+    // (about 10 s)
+    // ============================================================================
+
+    @Test
+    void archiveHeldPastLockTimeout_startGame_topLevelError_nothingChanged() throws Exception {
+        Competition competition = competition();
+        // Both timeouts: the WebTestClient under the tester blocks on its own 5 s default.
+        HttpGraphQlTester patientAdmin = admin.tester()
+                .mutate()
+                .webTestClient(client -> client.responseTimeout(Duration.ofSeconds(20)))
+                .responseTimeout(Duration.ofSeconds(20))
+                .build();
+
+        try (ExecutorService pool = Executors.newSingleThreadExecutor();
+                GameRowLockGate archiving = GameRowLockGate.holding(
+                        transactionManager,
+                        jdbcTemplate,
+                        "archiveLeague " + competition.leagueId(),
+                        () -> leagueService.archiveLeague(competition.leagueId(), principal(admin)))) {
+            archiving.hold();
+            Future<GraphQlTester.Response> starting = pool.submit(() -> patientAdmin
+                    .document("mutation { " + startGame(competition.gameId()) + " { __typename } }")
+                    .execute());
+            archiving.awaitWaiterOn(LEAGUE_SHARE_LOCK);
+            // The archive stays held until the start has answered: it must time out, not get through late.
+            GraphQlTester.Response response = starting.get(20, TimeUnit.SECONDS);
+
+            // startGame is non-null in the SDL, so its error nulls data itself: the field is absent, not null.
+            response.errors()
+                    .satisfy(errors -> assertThat(errors)
+                            .singleElement()
+                            .extracting(error -> String.valueOf(error.getErrorType()))
+                            .isEqualTo("INTERNAL_ERROR"))
+                    .path("startGame")
+                    .pathDoesNotExist();
+            assertThat(gameStatus(competition.gameId())).isEqualTo("SCHEDULED");
+            archiving.release();
+        }
+
+        assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
     }
 
     // ============================================================================
@@ -938,6 +1093,23 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                     { teamInstanceId: "%d", value: 80 }
                   ] } }
                 })""".formatted(competition.gameId(), competition.homeTeamInstanceId(), competition.awayTeamInstanceId());
+    }
+
+    /** Home 90, Away 80, reported by {@code homeCaptain} and confirmed by {@code admin} (FINALIZED). */
+    private void confirmed(Competition competition) {
+        assertThat(typename(homeCaptain, reportWithScore(competition))).isEqualTo("ReportGameResultResponse");
+        assertThat(typename(admin, "confirmGameResult(input: { gameId: \"%d\" })".formatted(competition.gameId())))
+                .isEqualTo("ConfirmGameResultResponse");
+        assertThat(gameStatus(competition.gameId())).isEqualTo("FINALIZED");
+    }
+
+    private boolean confirmedAtSet(Long gameId) {
+        return jdbcTemplate.queryForObject(
+                "select confirmed_at is not null from game_result where id = ?", Boolean.class, gameId);
+    }
+
+    private static String startGame(Long gameId) {
+        return "startGame(input: { id: \"%d\" })".formatted(gameId);
     }
 
     private int resultRows(Long gameId) {
