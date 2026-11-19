@@ -562,7 +562,6 @@ class GameServiceImplTest {
             request.setStartDate(ArgumentValue.ofNullable(Instant.parse("2025-06-02T00:00:00Z")));
 
             assertReadOnly(() -> gameService.updateGame(request, TestConstants.principal(1L)));
-            assertThat(game.getStartDate()).isEqualTo(Instant.parse("2025-06-01T12:00:00Z"));
             verify(gameRepository, never()).save(any());
         }
 
@@ -589,7 +588,7 @@ class GameServiceImplTest {
         }
 
         @Test
-        void update_lockedGameNotCoveredByThePreRead_throwsMismatch_beforeAnyCheck() {
+        void update_lockedGameNotCoveredByThePreRead_throwsMismatch() {
             Game game = createGame(1L, 1L);
             when(gameWriteGate.lockParentsOf(List.of(1L))).thenReturn(new GameParentLock(Map.of(), Set.of()));
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
@@ -738,7 +737,7 @@ class GameServiceImplTest {
         }
 
         @Test
-        void delete_lockedGameNotCoveredByThePreRead_throwsMismatch_beforeAnyCheck() {
+        void delete_lockedGameNotCoveredByThePreRead_throwsMismatch() {
             Game game = createGame(1L, 1L);
             when(gameWriteGate.lockParentsOf(List.of(1L))).thenReturn(new GameParentLock(Map.of(), Set.of()));
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));

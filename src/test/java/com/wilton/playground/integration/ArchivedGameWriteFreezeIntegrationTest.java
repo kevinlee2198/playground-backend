@@ -233,6 +233,23 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(description(competition.gameId())).isEqualTo("Moved indoors");
     }
 
+    /** Guard: a member can read the game but has no game:update, so learns nothing of the archive. */
+    @Test
+    void updateGame_member_sameAnswerForArchivedAndActiveLeague() {
+        Competition archived = competition("UNLISTED");
+        Competition active = competition("UNLISTED");
+        archive(archived.leagueId());
+
+        List<String> archivedAnswer =
+                topLevelErrors(member, updateGame(archived.gameId(), "description: \"Moved indoors\""), "updateGame");
+        List<String> activeAnswer =
+                topLevelErrors(member, updateGame(active.gameId(), "description: \"Moved indoors\""), "updateGame");
+
+        assertThat(activeAnswer).containsExactly("FORBIDDEN");
+        assertThat(archivedAnswer).isEqualTo(activeAnswer);
+        assertThat(description(archived.gameId())).isNull();
+    }
+
     // ============================================================================
     // Helpers
     // ============================================================================
