@@ -22,6 +22,7 @@ import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate.GameLeagueLock;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -170,7 +171,8 @@ class OwnerArchiveGateTest {
             when(leagueRepository.lockArchivedForShare(7L)).thenReturn(Optional.of(true));
             when(leagueRepository.lockArchivedForShare(9L)).thenReturn(Optional.of(false));
 
-            ArchivedParents archived = gate.lockArchived(Set.of(9L, 3L, 7L), Set.of());
+            // Iterates 9, 3, 7 on every run, so an unsorted loop always locks 9 first.
+            ArchivedParents archived = gate.lockArchived(new LinkedHashSet<>(List.of(9L, 3L, 7L)), Set.of());
 
             assertThat(archived.leagueIds()).containsExactly(7L);
             InOrder order = inOrder(leagueRepository);

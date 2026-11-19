@@ -8,6 +8,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.exception.GameReadOnlyException;
@@ -118,6 +119,15 @@ class GameWriteGateTest {
         }
 
         @Test
+        void parentLock_requireCovers_loadedGroupDiffersFromThePreRead_throwsMismatch() {
+            GameParentLock lock = new GameParentLock(Map.of(1L, new GameParent(null, 5L)), Set.of());
+
+            assertThatThrownBy(() -> lock.requireCovers(groupGame(1L, 6L)))
+                    .isInstanceOf(GameParentLockMismatchException.class);
+            assertThatCode(() -> lock.requireCovers(groupGame(1L, 5L))).doesNotThrowAnyException();
+        }
+
+        @Test
         void parentLock_requireWritable_readOnlyAndRefusedKind_throwsGameReadOnlyWithItsId_writablePasses() {
             GameParentLock lock = new GameParentLock(
                     Map.of(1L, new GameParent(10L, null), 2L, new GameParent(11L, null)), Set.of(1L));
@@ -172,6 +182,7 @@ class GameWriteGateTest {
 
             verify(lookup).archived(Set.of(10L, 11L), Set.of());
             verify(lookup, never()).lockArchived(any(), any());
+            verifyNoMoreInteractions(lookup);
             verifyNoInteractions(gameRepository);
         }
     }
@@ -180,6 +191,13 @@ class GameWriteGateTest {
         Game game = new Game();
         game.setId(id);
         game.setLeagueId(leagueId);
+        return game;
+    }
+
+    private static Game groupGame(Long id, Long groupId) {
+        Game game = new Game();
+        game.setId(id);
+        game.setGroupId(groupId);
         return game;
     }
 

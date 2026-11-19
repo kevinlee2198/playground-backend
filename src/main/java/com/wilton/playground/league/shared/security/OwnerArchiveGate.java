@@ -20,10 +20,10 @@ import org.springframework.stereotype.Component;
 
 /**
  * Refuses joins and competition writes on an archived League or Group, and (through GameParentArchiveLookup) core
- * game writes on an archived League. Share-locks the owner row and decides from
- * that query's result, so an archive that commits first is always seen and an archive that arrives
- * later waits for the caller's transaction. {@link #archivedIds} is the one unlocked status read here: a display
- * helper whose answer can be stale by the time it is used, so it is not a gate.
+ * game writes on an archived League. Share-locks the owner row and decides from that query's result, so an archive
+ * that commits first is always seen and an archive that arrives later waits for the caller's transaction.
+ * {@link #archivedIds} is the one unlocked status read here: a display helper whose answer can be stale by the time
+ * it is used, so it is not a gate.
  */
 @Component
 public class OwnerArchiveGate implements GameParentArchiveLookup {
