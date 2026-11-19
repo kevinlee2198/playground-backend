@@ -845,22 +845,24 @@ class GameParticipantServiceImplTest {
     @Nested
     class UpdateTeamInstance {
 
-        /** Team instance 10 of {@code game}, whose parent lock reports the game read-only. */
-        private void stubReadOnly(Game game) {
+        /** Team instance 10 of {@code game}, whose game is locked under {@code parentLock}. */
+        private void stubTeamInstance(Game game, GameParentLock parentLock) {
             when(teamInstanceRepository.findGameIdById(10L)).thenReturn(Optional.of(game.getId()));
-            when(gameWriteGate.lockParentsOf(List.of(game.getId()))).thenReturn(parentLock(Set.of(game.getId()), game));
+            when(gameWriteGate.lockParentsOf(List.of(game.getId()))).thenReturn(parentLock);
             when(gameRepository.findWithLockById(game.getId())).thenReturn(Optional.of(game));
             when(teamInstanceRepository.findById(10L)).thenReturn(Optional.of(createTeamInstance(10L, game)));
             stubOwnershipResolve(game.getId(), 1L);
         }
 
+        /** Team instance 10 of {@code game}, whose parent lock reports the game read-only. */
+        private void stubReadOnly(Game game) {
+            stubTeamInstance(game, parentLock(Set.of(game.getId()), game));
+        }
+
         @Test
         void updateTeamInstance_locksTheParentBetweenTheScalarReadAndTheGameLock() {
             Game game = createGame(1L, 1L);
-            when(teamInstanceRepository.findGameIdById(10L)).thenReturn(Optional.of(1L));
-            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
-            when(teamInstanceRepository.findById(10L)).thenReturn(Optional.of(createTeamInstance(10L, game)));
-            stubOwnershipResolve(1L, 1L);
+            stubTeamInstance(game, parentLock(Set.of(), game));
             stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
             when(teamInstanceRepository.save(any(TeamInstance.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -920,12 +922,7 @@ class GameParticipantServiceImplTest {
 
         @Test
         void updateTeamInstance_lockedGameNotCoveredByThePreRead_throwsMismatch() {
-            Game game = createGame(1L, 1L);
-            when(teamInstanceRepository.findGameIdById(10L)).thenReturn(Optional.of(1L));
-            when(gameWriteGate.lockParentsOf(List.of(1L))).thenReturn(new GameParentLock(Map.of(), Set.of()));
-            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
-            when(teamInstanceRepository.findById(10L)).thenReturn(Optional.of(createTeamInstance(10L, game)));
-            stubOwnershipResolve(1L, 1L);
+            stubTeamInstance(createGame(1L, 1L), new GameParentLock(Map.of(), Set.of()));
             stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
 
             assertThatThrownBy(() -> service.updateTeamInstance(teamScoreRequest(10L), TestConstants.principal(1L)))
