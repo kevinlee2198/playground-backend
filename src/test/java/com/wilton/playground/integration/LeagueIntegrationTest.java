@@ -1,9 +1,13 @@
 package com.wilton.playground.integration;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import jakarta.persistence.EntityManagerFactory;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.util.concurrent.atomic.AtomicReference;
+import org.awaitility.Awaitility;
 import org.hibernate.SessionFactory;
 import org.hibernate.StatelessSession;
 import org.junit.jupiter.api.Test;
@@ -118,6 +122,14 @@ class LeagueIntegrationTest extends AbstractIntegrationTest {
     @Test
     void member_getsChatRoom() {
         LeagueMember seeded = leagueMemberOf("PUBLIC", "member-chat");
+        Long chatRoomId = queryLeagueChatRoomId(Long.parseLong(seeded.leagueId()));
+        Long memberId = getCurrentUserId(seeded.member());
+        // The member's chat row is written by LeagueChatRoomSyncListener after the accept commits.
+        Awaitility.await()
+                .atMost(Duration.ofSeconds(5))
+                .pollInterval(Duration.ofMillis(100))
+                .untilAsserted(() -> assertThat(queryChatRoomMemberRole(chatRoomId, memberId))
+                        .isEqualTo("MEMBER"));
 
         seeded.member()
                 .document("""
@@ -128,7 +140,7 @@ class LeagueIntegrationTest extends AbstractIntegrationTest {
                 .verify()
                 .path("league.chatRoom.id")
                 .entity(String.class)
-                .isEqualTo(String.valueOf(queryLeagueChatRoomId(Long.parseLong(seeded.leagueId()))));
+                .isEqualTo(String.valueOf(chatRoomId));
     }
 
     @Test
