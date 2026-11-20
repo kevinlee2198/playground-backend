@@ -582,6 +582,19 @@ class GameInvitationServiceImplTest {
             verifyNoInteractions(applicationEventPublisher);
         }
 
+        /** A FINALIZED game would be GameCompleteError; read-only answers first, as for a single invitation. */
+        @Test
+        void sendMany_readOnly_finalizedGame_throwsGameReadOnly_notGameComplete() {
+            Game game = readOnlyLeagueGame(1L);
+            game.setGameStatus(GameStatus.FINALIZED);
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.SEND_INVITATION);
+
+            assertReadOnly(() -> gameInvitationService.sendInvitations(1L, List.of(2L), TestConstants.principal(1L)));
+            verify(gameInvitationRepository, never()).save(any());
+            verifyNoInteractions(applicationEventPublisher);
+        }
+
         @Test
         void sendMany_readOnly_notAnOrganizer_throwsAccessDenied_notReadOnly() {
             readOnlyLeagueGame(1L);

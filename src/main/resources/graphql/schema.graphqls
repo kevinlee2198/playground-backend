@@ -694,7 +694,8 @@ type Mutation {
   """
   sendGameInvitation(input: SendGameInvitationInput!): SendGameInvitationResult!
   """
-  Send game invitations to multiple users. Partial-failure semantics.
+  Send game invitations to multiple users. Partial-failure semantics per invitee;
+  GameNotFoundError, GameCompleteError and GameReadOnlyError refuse the whole call and send nothing.
   Returns GameReadOnlyError once the Game's League is archived.
   """
   sendGameInvitations(input: SendGameInvitationsInput!): SendGameInvitationsResult!
