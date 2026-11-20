@@ -59,6 +59,22 @@ public interface GameRepository extends JpaRepository<GameEntity, Long> {
 }
 ```
 
+**Derived query names** are camelCase. Every property expression in a name must resolve exactly one way on the entity model; `_` is the escape hatch for a name that would resolve two ways, and when used it goes at every boundary of that path. `RepositoryQueryNamingConventionsTest` enforces this.
+
+```java
+// Association traversal: concatenate (game.id, user.id)
+// ✅
+Optional<GameMember> findByGameIdAndUserId(Long gameId, Long userId);
+// ❌ `_` that nothing needs (older methods still do this; they are being renamed)
+Optional<GameMember> findByGame_IdAndUser_Id(Long gameId, Long userId);
+
+// Escape hatch: an entity with both a `game` association and a scalar `gameId` reads `GameId` two ways
+// ✅ `_` at every boundary selects game.id
+List<Ticket> findByGame_Id(Long gameId);
+// ❌ `_` mixed with a camel-case compound: Members|Id has no `_` (Spring Data 4.1.1 silently read it as members.user.id)
+Window<ChatRoom> findByMembersId_UserId(Long userId, ScrollPosition position, Limit limit, Sort sort);
+```
+
 ## Cursor-Based Window Pagination
 
 This project uses `Window<T>` with `ScrollPosition` for cursor-based Relay pagination, not `Page<T>`.
