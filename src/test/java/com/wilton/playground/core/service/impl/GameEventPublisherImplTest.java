@@ -1,13 +1,17 @@
 package com.wilton.playground.core.service.impl;
 
+import static com.wilton.playground.common.test.TestConstants.GAME_1_ID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import com.wilton.playground.common.test.OverlappingPublishes;
+import com.wilton.playground.common.test.OverlappingPublishes.Target;
 import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
 import com.wilton.playground.core.service.dto.event.GameResultChangedEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
+import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -192,6 +196,22 @@ class GameEventPublisherImplTest {
                     .verifyComplete();
 
             assertThat(synchronizations).hasSize(1);
+        }
+    }
+
+    @Nested
+    class ConcurrentPublishes {
+
+        @Test
+        void twoThreadsPublishingToOneGameAtOnce_subscriberReceivesEveryEvent() throws Exception {
+            // Two distinct objects, possibly equal (Instant.now() can repeat); the harness tells them apart by
+            // identity.
+            GameSubscriptionEvent eventA = new GameStartedEvent(GAME_1_ID, Instant.now());
+            GameSubscriptionEvent eventB = new GameStartedEvent(GAME_1_ID, Instant.now());
+            OverlappingPublishes.assertBothArrive(eventA, eventB, () -> {
+                GameEventPublisherImpl publisher = new GameEventPublisherImpl(applicationEventPublisher);
+                return new Target<>(publisher.subscribe(GAME_1_ID), publisher::publish);
+            });
         }
     }
 }

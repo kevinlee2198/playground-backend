@@ -20,7 +20,12 @@ public class NotificationEventPublisherImpl implements NotificationEventPublishe
 
     @Override
     public void publish(NotificationEvent event) {
-        sink(event.getUserId()).tryEmitNext(event);
+        Sinks.Many<NotificationEvent> sink = sink(event.getUserId());
+        // A Sinks.many() sink refuses an emit from a second thread while one is in progress (FAIL_NON_SERIALIZED),
+        // losing the event; publishes arrive from separate after-commit threads, so they take turns.
+        synchronized (sink) {
+            sink.tryEmitNext(event);
+        }
     }
 
     private Sinks.Many<NotificationEvent> sink(Long userId) {

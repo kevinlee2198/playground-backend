@@ -33,7 +33,11 @@ public class GameEventPublisherImpl implements GameEventPublisher {
     public void publish(GameSubscriptionEvent event) {
         Sinks.Many<GameSubscriptionEvent> sink = sinks.get(event.gameId());
         if (sink != null) {
-            sink.tryEmitNext(event);
+            // A Sinks.many() sink refuses an emit from a second thread while one is in progress (FAIL_NON_SERIALIZED),
+            // losing the event; publishes arrive from separate after-commit threads, so they take turns.
+            synchronized (sink) {
+                sink.tryEmitNext(event);
+            }
         }
     }
 

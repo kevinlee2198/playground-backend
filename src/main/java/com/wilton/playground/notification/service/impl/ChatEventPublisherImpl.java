@@ -35,7 +35,15 @@ public class ChatEventPublisherImpl implements ChatEventPublisher {
     public void publish(ChatEvent event) {
         Optional<ChatRoom> chatRoomOptional = chatRoomRepository.findById(event.getChatRoomId());
         chatRoomOptional.ifPresent(chatRoom -> chatRoom.getMembers()
-                .forEach(member -> sink(member.getUser().getId()).tryEmitNext(event)));
+                .forEach(member -> emit(sink(member.getUser().getId()), event)));
+    }
+
+    private void emit(Sinks.Many<ChatEvent> sink, ChatEvent event) {
+        // A Sinks.many() sink refuses an emit from a second thread while one is in progress (FAIL_NON_SERIALIZED),
+        // losing the event; publishes arrive from separate after-commit threads, so they take turns.
+        synchronized (sink) {
+            sink.tryEmitNext(event);
+        }
     }
 
     private Sinks.Many<ChatEvent> sink(Long userId) {

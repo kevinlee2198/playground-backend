@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
@@ -25,6 +26,7 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.graphql.test.tester.WebSocketGraphQlTester;
 import reactor.core.Disposable;
+import reactor.core.Disposables;
 
 /**
  * PR 11 notification fan-out end to end: league events → {@code LeagueNotificationFanoutListener} →
@@ -56,6 +58,9 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
 
     /** Time for the WebSocket handshake, connection_init and subscription registration to complete. */
     private static final long SUBSCRIPTION_SETUP_MILLIS = 500;
+
+    /** Subscribers that each start with two buffered notifications replayed at once. */
+    private static final int SESSIONS = 20;
 
     @Autowired
     private EntityManagerFactory emf;
@@ -367,6 +372,46 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
         assertThat(archived.get("leagueName")).isEqualTo("Archive League");
         assertThat(archived.get("cancelledGameCount")).isEqualTo(0);
         assertThat(id(archived, "archivedBy")).isEqualTo(String.valueOf(adminId));
+    }
+
+    @Test
+    void notificationEventsSubscribers_eachWithTwoBufferedNotifications_allReceiveBoth() {
+        // Every member is notified twice before subscribing; both are replayed together on connect, so
+        // each subscription starts with two events in flight at once.
+        HttpGraphQlTester admin = provisionedTester("n-burst-admin");
+        for (int i = 0; i < SESSIONS; i++) {
+            // A league each: sendInvitations allows only 10 per inviter and league per hour.
+            Long leagueId = createLeague(admin, "Burst League " + i);
+            HttpGraphQlTester member = provisionedTester("n-burst-member-" + i);
+            acceptInvitation(member, sendInvitation(admin, leagueId, getCurrentUserId(member)));
+        }
+        awaitNoIncompletePublications();
+
+        Map<Integer, List<String>> received = new TreeMap<>();
+        Disposable.Composite subscriptions = Disposables.composite();
+        for (int i = 0; i < SESSIONS; i++) {
+            List<String> typenames = new CopyOnWriteArrayList<>();
+            received.put(i, typenames);
+            subscriptions.add(authenticatedWsTester("n-burst-member-" + i)
+                    .document("subscription { notificationEvents { notification { __typename } } }")
+                    .executeSubscription()
+                    .toFlux()
+                    .map(response -> response.path("notificationEvents.notification.__typename")
+                            .entity(String.class)
+                            .get())
+                    .subscribe(typenames::add));
+        }
+
+        Awaitility.await()
+                .atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(100))
+                .untilAsserted(() -> assertThat(received)
+                        .as("sessions missing a push (index -> typenames received)")
+                        .allSatisfy((index, typenames) -> assertThat(typenames).hasSizeGreaterThanOrEqualTo(2)));
+        subscriptions.dispose();
+        received.forEach((index, typenames) -> assertThat(typenames)
+                .as("session %d", index)
+                .containsExactlyInAnyOrder("InvitationReceivedNotification", "LeagueMemberAddedNotification"));
     }
 
     @Test
