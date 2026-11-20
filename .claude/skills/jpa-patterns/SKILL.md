@@ -71,6 +71,7 @@ Optional<GameMember> findByGame_IdAndUser_Id(Long gameId, Long userId);
 // Escape hatch: an entity with both a `game` association and a scalar `gameId` reads `GameId` two ways
 // ✅ `_` at every boundary selects game.id
 List<Ticket> findByGame_Id(Long gameId);
+// The scalar gameId has no `_` form: rename a property or write that query with @Query
 // ❌ `_` mixed with a camel-case compound: Members|Id has no `_` (Spring Data 4.1.1 silently read it as members.user.id)
 Window<ChatRoom> findByMembersId_UserId(Long userId, ScrollPosition position, Limit limit, Sort sort);
 ```

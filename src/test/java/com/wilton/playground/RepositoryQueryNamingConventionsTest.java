@@ -126,7 +126,7 @@ class RepositoryQueryNamingConventionsTest {
             assertThat(violationsOf(AmbiguousTicketRepository.class))
                     .anySatisfy(violation -> assertThat(violation)
                             .startsWith("AmbiguousTicketRepository.findByGameId: \"GameId\" [one reading]")
-                            .contains("game.id", "gameId", "Game_Id"));
+                            .contains("game.id", "gameId", "Game_Id", "@Query"));
         }
 
         @Test
@@ -263,7 +263,11 @@ class RepositoryQueryNamingConventionsTest {
                 .toList();
     }
 
-    /** A redeclared CRUD method ({@code save}, {@code findById}) is served by the base class, as Spring Data does. */
+    /**
+     * Spring Data sends a redeclared CRUD method ({@code save}, {@code findById}) to the repository base class instead
+     * of parsing its name. The class that decides this ({@code DefaultRepositoryInformation}) is package-private, so
+     * this repeats its rule against {@link SimpleJpaRepository}.
+     */
     private static boolean isBaseClassMethod(Method method) {
         return Arrays.stream(SimpleJpaRepository.class.getMethods())
                 .anyMatch(base -> base.getName().equals(method.getName()) && accepts(base, method));
@@ -288,28 +292,32 @@ class RepositoryQueryNamingConventionsTest {
         Class<?> domainType = AbstractRepositoryMetadata.getMetadata(repository).getDomainType();
         List<String> violations = new ArrayList<>();
         for (Method method : derivedQueries(repository)) {
-            violations.addAll(
-                    violationsOf(repository.getSimpleName() + "." + method.getName(), method.getName(), domainType));
+            violations.addAll(methodViolations(
+                    repository.getSimpleName() + "." + method.getName(), method.getName(), domainType));
         }
         return violations;
     }
 
-    private static List<String> violationsOf(String label, String methodName, Class<?> domainType) {
+    /**
+     * The checks on every property expression of one method name. When Spring Data rejects the name, that is
+     * reported and checks 1 and 3 still run on the text, so the message can say which readings exist.
+     */
+    private static List<String> methodViolations(String label, String methodName, Class<?> domainType) {
         List<String> expressions = propertyExpressions(methodName);
         List<String> violations = new ArrayList<>();
-        List<String> parsedPaths = List.of();
+        List<String> parsedPaths = null;
         try {
             parsedPaths = parsedPaths(methodName, domainType);
-            if (parsedPaths.size() != expressions.size()) {
-                return List.of(label + ": this test reads " + expressions + " but Spring Data parses " + parsedPaths
-                        + "; update propertyExpressions() to match PartTree");
-            }
         } catch (RuntimeException e) {
             violations.add(label + " [parser agrees]: Spring Data rejects the name: " + e.getMessage());
         }
+        if (parsedPaths != null && parsedPaths.size() != expressions.size()) {
+            return List.of(label + ": this test reads " + expressions + " but Spring Data parses " + parsedPaths
+                    + "; update propertyExpressions() to match PartTree");
+        }
         for (int i = 0; i < expressions.size(); i++) {
-            String parsedPath = parsedPaths.isEmpty() ? null : parsedPaths.get(i);
-            violations.addAll(violationsOf(label, expressions.get(i), parsedPath, domainType));
+            String parsedPath = parsedPaths == null ? null : parsedPaths.get(i);
+            violations.addAll(expressionViolations(label, expressions.get(i), parsedPath, domainType));
         }
         return violations;
     }
@@ -331,7 +339,7 @@ class RepositoryQueryNamingConventionsTest {
      * The three checks on one property expression. {@code parsedPath} is what Spring Data resolved it to, or null
      * when Spring Data rejected the whole name (already reported).
      */
-    private static List<String> violationsOf(
+    private static List<String> expressionViolations(
             String label, String expression, @Nullable String parsedPath, Class<?> domainType) {
         String subject = label + ": \"" + expression + "\"";
         String entity = domainType.getSimpleName();
@@ -348,7 +356,8 @@ class RepositoryQueryNamingConventionsTest {
                     .collect(Collectors.joining(", "));
             return List.of(subject + " [one reading]: it reads " + readings.size() + " ways on " + entity + ": " + found
                     + parsed + ". Write the path you mean with \"_\" at every boundary, or rename a property so only"
-                    + " one reading is left.");
+                    + " one reading is left. A single property (no \"_\" form) can only be queried after a rename or"
+                    + " with @Query.");
         }
         Reading reading = readings.getFirst();
         List<String> violations = new ArrayList<>();
@@ -405,18 +414,8 @@ class RepositoryQueryNamingConventionsTest {
      * alternatives, so this enumeration is the one piece of the check this test owns.
      */
     static List<Reading> readings(String expression, Class<?> domainType) {
-        List<List<String>> cuts = List.of(List.of());
-        for (String piece : expression.split("_", -1)) {
-            List<List<String>> longer = new ArrayList<>();
-            for (List<String> head : cuts) {
-                for (List<String> tail : camelCaseCuts(piece)) {
-                    longer.add(Stream.concat(head.stream(), tail.stream()).toList());
-                }
-            }
-            cuts = longer;
-        }
         List<Reading> readings = new ArrayList<>();
-        for (List<String> segments : cuts) {
+        for (List<String> segments : cuts(expression)) {
             Reading reading = resolve(segments, domainType);
             if (reading != null) {
                 readings.add(reading);
@@ -425,26 +424,34 @@ class RepositoryQueryNamingConventionsTest {
         return readings;
     }
 
-    /** Every way of cutting {@code piece} at its camel-case word boundaries, the uncut piece included. */
-    private static List<List<String>> camelCaseCuts(String piece) {
-        List<String> words =
-                CAMEL_CASE_WORD.matcher(piece).results().map(MatchResult::group).toList();
-        if (words.isEmpty()) {
-            return List.of();
-        }
-        List<List<String>> cuts = new ArrayList<>();
-        for (int mask = 0; mask < 1 << (words.size() - 1); mask++) {
-            List<String> segments = new ArrayList<>();
-            StringBuilder segment = new StringBuilder(words.getFirst());
-            for (int i = 1; i < words.size(); i++) {
-                if ((mask & 1 << (i - 1)) != 0) {
-                    segments.add(segment.toString());
-                    segment.setLength(0);
-                }
-                segment.append(words.get(i));
+    /**
+     * Every way of cutting {@code expression} into segments, built word by word: the first word after the start or a
+     * {@code _} begins a new segment; any other word either joins the segment before it or begins a new one.
+     */
+    private static List<List<String>> cuts(String expression) {
+        List<List<String>> cuts = List.of(List.of());
+        for (String piece : expression.split("_", -1)) {
+            List<String> words = CAMEL_CASE_WORD
+                    .matcher(piece)
+                    .results()
+                    .map(MatchResult::group)
+                    .toList();
+            if (words.isEmpty()) {
+                return List.of();
             }
-            segments.add(segment.toString());
-            cuts.add(segments);
+            for (int i = 0; i < words.size(); i++) {
+                String word = words.get(i);
+                List<List<String>> longer = new ArrayList<>();
+                for (List<String> cut : cuts) {
+                    if (i > 0) {
+                        List<String> joined = new ArrayList<>(cut);
+                        joined.set(joined.size() - 1, joined.getLast() + word);
+                        longer.add(joined);
+                    }
+                    longer.add(Stream.concat(cut.stream(), Stream.of(word)).toList());
+                }
+                cuts = longer;
+            }
         }
         return cuts;
     }
