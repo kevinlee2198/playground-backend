@@ -462,6 +462,87 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     // ============================================================================
+    // Invitations, editors and media
+    // ============================================================================
+
+    @Test
+    void sendGameInvitations_archived_owner_returnsGameReadOnlyError_noInvitationRow() {
+        Competition competition = competition("UNLISTED");
+        Long strangerId = getCurrentUserId(stranger);
+        archive(competition.leagueId());
+
+        assertReadOnly(
+                answer(
+                        admin,
+                        "sendGameInvitations(input: { gameId: \"%d\", userIds: [\"%d\"] })"
+                                .formatted(competition.gameId(), strangerId),
+                        "sendGameInvitations"),
+                competition.gameId());
+        assertThat(invitationStatuses(competition.gameId())).isEmpty();
+    }
+
+    /** Guard: answering an invitation already held stays open; this one was sent before the archive. */
+    @Test
+    void acceptGameInvitation_archived_invitee_stillAccepts() {
+        Competition competition = competition("UNLISTED");
+        Long invitationId = invite(competition, getCurrentUserId(stranger));
+        archive(competition.leagueId());
+
+        assertThat(typename(
+                        stranger,
+                        "acceptGameInvitation(input: { invitationId: \"%d\" })".formatted(invitationId),
+                        "acceptGameInvitation"))
+                .isEqualTo("AcceptGameInvitationResponse");
+        assertThat(invitationStatuses(competition.gameId())).containsExactly("ACCEPTED");
+    }
+
+    /** Guard: an organizer may still withdraw an invitation sent before the archive. */
+    @Test
+    void cancelGameInvitation_archived_owner_stillCancels() {
+        Competition competition = competition("UNLISTED");
+        Long invitationId = invite(competition, getCurrentUserId(stranger));
+        archive(competition.leagueId());
+
+        assertThat(typename(
+                        admin,
+                        "cancelGameInvitation(input: { invitationId: \"%d\" })".formatted(invitationId),
+                        "cancelGameInvitation"))
+                .isEqualTo("CancelGameInvitationResponse");
+        assertThat(invitationStatuses(competition.gameId())).containsExactly("CANCELLED");
+    }
+
+    /** Guard: managing a game's editors stays open, so an editor can still add or remove its media. */
+    @Test
+    void addGameEditor_archived_owner_stillAdds() {
+        Competition competition = competition("UNLISTED");
+        archive(competition.leagueId());
+
+        assertThat(typename(
+                        admin,
+                        "addGameEditor(input: { gameId: \"%d\", userId: \"%d\" })"
+                                .formatted(competition.gameId(), memberId),
+                        "addGameEditor"))
+                .isEqualTo("AddGameEditorResponse");
+        assertThat(gameRole(competition.gameId(), memberId)).isEqualTo("EDITOR");
+    }
+
+    /** Guard: media stays open; the game was started before the archive, so a rostered player may stream it. */
+    @Test
+    void startLivestream_archived_inProgressGame_participant_stillStarts() {
+        Competition competition = competition("UNLISTED");
+        inProgress(competition);
+        archive(competition.leagueId());
+
+        assertThat(typename(homeCaptain, """
+                        startLivestream(input: {
+                          gameId: "%d", source: YOUTUBE, title: "Final",
+                          url: "https://www.youtube.com/live/final", embedUrl: "https://www.youtube.com/embed/final"
+                        })""".formatted(competition.gameId()), "startLivestream"))
+                .isEqualTo("StartLivestreamResponse");
+        assertThat(mediaTypes(competition.gameId())).containsExactly("LIVESTREAM");
+    }
+
+    // ============================================================================
     // Helpers
     // ============================================================================
 
@@ -548,6 +629,19 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     private void archive(Long leagueId) {
         assertThat(typename(admin, "archiveLeague(leagueId: \"%d\")".formatted(leagueId), "archiveLeague"))
                 .isEqualTo("ArchiveLeagueResponse");
+    }
+
+    /** The admin, the game's owner, invites {@code inviteeId} to the competition's game; returns the invitation id. */
+    private Long invite(Competition competition, Long inviteeId) {
+        return Long.parseLong(admin.document("""
+                        mutation { sendGameInvitation(input: { gameId: "%d", userId: "%d" }) {
+                          ... on SendGameInvitationResponse { invitation { id } }
+                        } }
+                        """.formatted(competition.gameId(), inviteeId))
+                .execute()
+                .path("sendGameInvitation.invitation.id")
+                .entity(String.class)
+                .get());
     }
 
     /** The ids of {@link #groupGame()}: a group, its series, the first occurrence's date and the game made from it. */
@@ -761,6 +855,19 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                 "select user_id from team_instance_members where team_instance_id = ? order by user_id",
                 Long.class,
                 teamInstanceId);
+    }
+
+    private List<String> invitationStatuses(Long gameId) {
+        return jdbcTemplate.queryForList("select status from game_invitation where game_id = ?", String.class, gameId);
+    }
+
+    private String gameRole(Long gameId, Long userId) {
+        return jdbcTemplate.queryForObject(
+                "select role from game_member where game_id = ? and user_id = ?", String.class, gameId, userId);
+    }
+
+    private List<String> mediaTypes(Long gameId) {
+        return jdbcTemplate.queryForList("select media_type from game_media where game_id = ?", String.class, gameId);
     }
 
     private Map<String, Object> resultRow(Long gameId) {

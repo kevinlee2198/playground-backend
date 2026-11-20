@@ -1429,8 +1429,8 @@ type GameCompleteError implements Error {
 
 # --- Invitation Result Unions ---
 
-union SendGameInvitationResult = SendGameInvitationResponse | GameNotFoundError | UserNotFoundError | AlreadyInvitedError | AlreadyParticipantError | UserBlockedError | GameCompleteError
-union SendGameInvitationsResult = SendGameInvitationsResponse | GameNotFoundError | GameCompleteError
+union SendGameInvitationResult = SendGameInvitationResponse | GameNotFoundError | UserNotFoundError | AlreadyInvitedError | AlreadyParticipantError | UserBlockedError | GameCompleteError | GameReadOnlyError
+union SendGameInvitationsResult = SendGameInvitationsResponse | GameNotFoundError | GameCompleteError | GameReadOnlyError
 union AcceptGameInvitationResult = AcceptGameInvitationResponse | InvitationNotFoundError | InvalidInvitationStatusError
 union DeclineGameInvitationResult = DeclineGameInvitationResponse | InvitationNotFoundError | InvalidInvitationStatusError
 union CancelGameInvitationResult = CancelGameInvitationResponse | InvitationNotFoundError | InvalidInvitationStatusError

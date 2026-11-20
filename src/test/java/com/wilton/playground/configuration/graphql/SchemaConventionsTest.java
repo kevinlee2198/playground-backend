@@ -862,7 +862,9 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     "AddUsersToTeamInstanceResult",
                     "AddGuestToTeamInstanceResult",
                     "RemoveUserFromTeamInstanceResult",
-                    "RemoveUsersFromTeamInstanceResult");
+                    "RemoveUsersFromTeamInstanceResult",
+                    "SendGameInvitationResult",
+                    "SendGameInvitationsResult");
 
             assertThat(unions)
                     .as("unions without GameReadOnlyError")

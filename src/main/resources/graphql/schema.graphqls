@@ -690,10 +690,12 @@ type Mutation {
   ): SaveVolleyballStatsBulkResult!
   """
   Send a game invitation to a user. Only managers (owner/editor) can send.
+  Returns GameReadOnlyError once the Game's League is archived.
   """
   sendGameInvitation(input: SendGameInvitationInput!): SendGameInvitationResult!
   """
   Send game invitations to multiple users. Partial-failure semantics.
+  Returns GameReadOnlyError once the Game's League is archived.
   """
   sendGameInvitations(input: SendGameInvitationsInput!): SendGameInvitationsResult!
   """

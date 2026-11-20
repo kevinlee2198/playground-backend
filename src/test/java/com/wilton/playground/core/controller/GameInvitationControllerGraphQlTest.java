@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -242,6 +243,43 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("sendGameInvitation.__typename")
                 .entity(String.class)
                 .isEqualTo("AlreadyInvitedError");
+    }
+
+    @Test
+    void sendGameInvitation_readOnly_returnsGameReadOnlyError() {
+        var principal = TestConstants.principal(1L);
+        setAuthentication(principal);
+        stubNoBlockedUsers(principal.id());
+        when(gameInvitationService.sendInvitation(eq(7L), eq(2L), eq(principal)))
+                .thenThrow(new GameReadOnlyException(7L));
+
+        assertGameReadOnlyError("sendGameInvitation(input: { gameId: 7, userId: 2 })", "sendGameInvitation");
+    }
+
+    @Test
+    void sendGameInvitations_readOnly_returnsGameReadOnlyError() {
+        var principal = TestConstants.principal(1L);
+        setAuthentication(principal);
+        stubNoBlockedUsers(principal.id());
+        when(gameInvitationService.sendInvitations(eq(7L), eq(List.of(2L, 3L)), eq(principal)))
+                .thenThrow(new GameReadOnlyException(7L));
+
+        assertGameReadOnlyError("sendGameInvitations(input: { gameId: 7, userIds: [2, 3] })", "sendGameInvitations");
+    }
+
+    private void assertGameReadOnlyError(String call, String field) {
+        graphQlTester
+                .document("mutation { " + call + " { __typename ... on GameReadOnlyError { message gameId } } }")
+                .execute()
+                .path(field + ".__typename")
+                .entity(String.class)
+                .isEqualTo("GameReadOnlyError")
+                .path(field + ".gameId")
+                .entity(String.class)
+                .isEqualTo("7")
+                .path(field + ".message")
+                .entity(String.class)
+                .isEqualTo("Game 7 is read-only: its league or group is archived");
     }
 
     // =========================================================================
