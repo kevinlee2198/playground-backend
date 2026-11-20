@@ -124,7 +124,8 @@ class LeagueIntegrationTest extends AbstractIntegrationTest {
         LeagueMember seeded = leagueMemberOf("PUBLIC", "member-chat");
         Long chatRoomId = queryLeagueChatRoomId(Long.parseLong(seeded.leagueId()));
         Long memberId = getCurrentUserId(seeded.member());
-        // The member's chat row is written by LeagueChatRoomSyncListener after the accept commits.
+        // league.chatRoom resolves only for chat-room members, and LeagueChatRoomSyncListener
+        // adds the member's chat row asynchronously after the accept commits.
         Awaitility.await()
                 .atMost(Duration.ofSeconds(5))
                 .pollInterval(Duration.ofMillis(100))
