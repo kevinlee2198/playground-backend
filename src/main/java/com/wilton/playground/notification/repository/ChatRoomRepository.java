@@ -16,8 +16,6 @@ import org.springframework.data.repository.query.Param;
 public interface ChatRoomRepository extends JpaRepository<ChatRoom, Long>, JpaSpecificationExecutor<ChatRoom> {
     Window<ChatRoom> findByIdIn(Collection<Long> ids, ScrollPosition position, Limit limit, Sort sort);
 
-    Window<ChatRoom> findByMembersId_UserId(Long userId, ScrollPosition position, Limit limit, Sort sort);
-
     /**
      * Sets {@code readOnlyAt} on a room that is not yet read-only. A bulk update, so the audit columns
      * ({@code lastModifiedDate}) stay untouched and the room keeps its place in members' chat lists.
