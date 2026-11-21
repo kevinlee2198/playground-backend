@@ -782,6 +782,37 @@ class GameCapabilityServiceImplTest {
             assertThat(viewerMayLeave()).isFalse();
         }
 
+        /**
+         * The server lets a player leave a cancelled or forfeited game (the self rule checks only FINALIZED, and the
+         * removal has no status check), so leave carries no terminal-status term of its own.
+         */
+        @ParameterizedTest
+        @EnumSource(
+                value = GameStatus.class,
+                names = {"CANCELLED", "FORFEITED"})
+        void leave_terminalTeamGame_viewerOnATeam_true(GameStatus terminal) {
+            game(GAME_ID, terminal);
+            when(gameParticipantUserIdResolver.resolveParticipantUserIds(anyLong()))
+                    .thenReturn(Set.of(OWNER_ID, VIEWER_ID));
+
+            assertThat(viewerMayLeave()).isTrue();
+        }
+
+        /**
+         * Cerbos, not Java, refuses a plain player on a FINALIZED game; an owner, editor or admin who is on it may still
+         * leave, so leave is true whenever Cerbos allows the action.
+         */
+        @Test
+        void leave_finalizedGame_trueWhenCerbosAllows() {
+            game(GAME_ID, GameStatus.FINALIZED);
+            when(gameParticipantUserIdResolver.resolveParticipantUserIds(anyLong()))
+                    .thenReturn(Set.of(OWNER_ID, VIEWER_ID));
+            assertThat(viewerMayLeave()).isTrue();
+
+            stubParticipation(ParticipationType.INDIVIDUAL);
+            assertThat(viewerMayLeave()).isTrue();
+        }
+
         @Test
         void leave_viewerNotOnTheGame_false() {
             game(GAME_ID, GameStatus.SCHEDULED);

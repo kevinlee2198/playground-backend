@@ -366,6 +366,44 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
         assertThat(viewerCan(player, individualGameId).get("join")).isFalse();
     }
 
+    /** On an active League, a rostered player who sees leave takes themself off their team. */
+    @Test
+    void parity_leave_teamGame() {
+        LeagueGame league = scheduledLeagueGame();
+        assertThat(viewerCan(player, league.gameId()).get("leave")).isTrue();
+
+        String redsInstanceId = league.fixtures().teamInstanceId(league.gameId(), "Reds");
+        assertTypename(
+                player,
+                "removeUserFromTeamInstance(input: { teamInstanceId: %s, userId: %d })"
+                        .formatted(redsInstanceId, playerId),
+                "RemoveUserFromTeamInstanceResponse");
+        assertThat(viewerCan(player, league.gameId()).get("leave")).isFalse();
+    }
+
+    @Test
+    void parity_leave_individualGame() {
+        String gameId = createTennisSinglesGameAndGetId(owner);
+        String participantId = player.document("""
+                        mutation {
+                          addGameParticipant(input: { individual: { gameId: %s, userId: %d } }) {
+                            ... on AddGameParticipantResponse { participant { id } }
+                          }
+                        }
+                        """.formatted(gameId, playerId))
+                .execute()
+                .path("addGameParticipant.participant.id")
+                .entity(String.class)
+                .get();
+        assertThat(viewerCan(player, gameId).get("leave")).isTrue();
+
+        assertTypename(
+                player,
+                "removeGameParticipant(input: { individual: { id: %s } })".formatted(participantId),
+                "RemoveGameParticipantResponse");
+        assertThat(viewerCan(player, gameId).get("leave")).isFalse();
+    }
+
     @Test
     void parity_addParticipants() {
         String gameId = createBasketballGame(owner, "PUBLIC", "OPEN");
