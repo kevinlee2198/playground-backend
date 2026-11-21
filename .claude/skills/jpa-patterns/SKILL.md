@@ -59,7 +59,7 @@ public interface GameRepository extends JpaRepository<GameEntity, Long> {
 }
 ```
 
-**Derived query names** are camelCase. Every property expression in a name must resolve exactly one way on the entity model; `_` is the escape hatch for a name that would resolve two ways, and when used it goes at every boundary of that path. `RepositoryQueryNamingConventionsTest` enforces this and rejects an unneeded `_`; the only exceptions are the older methods in its `LEGACY_UNNEEDED_UNDERSCORE` list, which only shrinks.
+**Derived query names** are camelCase. Every property expression in a name must resolve exactly one way on the entity model; `_` is the escape hatch for a name that would resolve two ways or that Spring Data cannot read in camelCase, and when used it goes at every boundary of that path. `RepositoryQueryNamingConventionsTest` enforces this and rejects an unneeded `_`; the only exceptions are the older methods in its `LEGACY_UNNEEDED_UNDERSCORE` list, which only shrinks.
 
 ```java
 // Association traversal: concatenate (game.id, user.id)

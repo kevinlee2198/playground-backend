@@ -55,10 +55,13 @@ import org.springframework.util.StringUtils;
  *       is how an ambiguous name is fixed;
  *   <li><b>be read that way by Spring Data</b>: {@link PartTree} resolves it to that same path;
  *   <li><b>not mix {@code _} with camel case</b>: a path written with {@code _} has one at every boundary;
- *   <li><b>use {@code _} only where it is needed</b>: a path written with {@code _} would not resolve to that same
- *       path, one way only, if written in camelCase. {@link #LEGACY_UNNEEDED_UNDERSCORE} lists the methods that
+ *   <li><b>use {@code _} only where it is needed</b>: written in camelCase, the same path would have another reading
+ *       or Spring Data would not read it as that path. {@link #LEGACY_UNNEEDED_UNDERSCORE} lists the methods that
  *       predate this rule.
  * </ol>
+ *
+ * <p>Each failure is one line, {@code Repository.method: "Expression" [check]: what is wrong. What to write
+ * instead.}, and every failure of every method is reported together.
  *
  * <p>The checks read the entity classes only: no application context, no database.
  *
@@ -85,8 +88,8 @@ class RepositoryQueryNamingConventionsTest {
     private static final int MIN_DERIVED_QUERIES = 200;
 
     /**
-     * Methods whose {@code _} is not needed (check 4). These predate the rule; rename and delete, never add. The test
-     * fails when an entry no longer has an unneeded {@code _} or no longer exists.
+     * Methods exempt from check 4 because they predate it. The list only shrinks: rename a method and delete its
+     * entry, never add one. When the test reports an entry as stale (renamed, fixed or removed), delete the entry.
      */
     static final Set<String> LEGACY_UNNEEDED_UNDERSCORE = Set.of(
             "GameMediaRepository.findByAddedBy_IdAndGame_IdAndType",
@@ -164,7 +167,7 @@ class RepositoryQueryNamingConventionsTest {
 
         @Test
         void aNeededUnderscorePathPassesIncludingThreeSegmentsThroughACollection() {
-            assertThat(violationsOf(ExplicitTeamRepository.class)).isEmpty();
+            assertThat(violationsOf(NeededUnderscoreTeamRepository.class)).isEmpty();
         }
 
         @Test
@@ -405,8 +408,8 @@ class RepositoryQueryNamingConventionsTest {
     private static boolean isApplicationRepositoryMethod(Method method, Class<?> repository) {
         Class<?> declaring = method.getDeclaringClass();
         return declaring == repository
-                || Repository.class.isAssignableFrom(declaring)
-                        && !declaring.getName().startsWith("org.springframework.");
+                || (Repository.class.isAssignableFrom(declaring)
+                        && !declaring.getName().startsWith("org.springframework."));
     }
 
     /**
@@ -541,14 +544,13 @@ class RepositoryQueryNamingConventionsTest {
         Reading reading = readings.getFirst();
         String path = reading.dotPath();
         String camelCase = String.join("", reading.segments());
-        String onEntity = " on " + domainType.getSimpleName() + " is " + path + ". Write it as ";
         List<String> violations = new ArrayList<>();
-        if (parse.rejection() != null) {
-            violations.add(subject + " [parser agrees]: Spring Data rejects it (" + parse.rejection()
-                    + "), but its only reading" + onEntity + reading.explicit() + ".");
-        } else if (!path.equals(parse.path())) {
-            violations.add(subject + " [parser agrees]: Spring Data resolves it to " + parse.path()
-                    + ", but its only reading" + onEntity + reading.explicit() + ".");
+        if (!path.equals(parse.path())) {
+            String springData = parse.rejection() != null
+                    ? "rejects it (" + parse.rejection() + ")"
+                    : "resolves it to " + parse.path();
+            violations.add(subject + " [parser agrees]: Spring Data " + springData + ", but its only reading on "
+                    + domainType.getSimpleName() + " is " + path + ". Write it as " + reading.explicit() + ".");
         }
         int underscores = StringUtils.countOccurrencesOf(expression, "_");
         if (underscores > 0 && underscores < reading.segments().size() - 1) {
@@ -573,14 +575,18 @@ class RepositoryQueryNamingConventionsTest {
                     + ". Name a path that exists, camelCase or with \"_\" at every boundary.";
         }
         String found = readings.stream()
-                .map(reading -> reading.dotPath()
-                        + (readings(reading.explicit(), domainType).size() == 1
-                                ? " (write " + reading.explicit() + ")"
-                                : " (no spelling of its own)"))
+                .map(reading -> reading.dotPath() + " (" + spelling(reading, domainType) + ")")
                 .collect(Collectors.joining(", "));
         return "it reads " + readings.size() + " ways on " + entity + ": " + found + parsed
                 + ". Write the path you mean as shown, or rename a property so only one reading is left; a path with no"
                 + " spelling of its own can only be queried after a rename or with @Query.";
+    }
+
+    /** How to write {@code reading} so that it is the only reading: its {@code _} form, if that reads one way. */
+    private static String spelling(Reading reading, Class<?> domainType) {
+        return readings(reading.explicit(), domainType).size() == 1
+                ? "write " + reading.explicit()
+                : "no spelling of its own";
     }
 
     /** Whether {@code camelCase} has {@code path} as its only reading and Spring Data resolves it to that path. */
@@ -825,7 +831,7 @@ class RepositoryQueryNamingConventionsTest {
         List<Room> findByGameHostId(Long hostId);
     }
 
-    interface ExplicitTeamRepository extends Repository<Team, Long> {
+    interface NeededUnderscoreTeamRepository extends Repository<Team, Long> {
 
         List<Team> findBySeats_Player_Id(Long playerId);
     }
