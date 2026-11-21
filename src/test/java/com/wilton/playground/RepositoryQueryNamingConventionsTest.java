@@ -73,6 +73,10 @@ import org.springframework.util.StringUtils;
  *   <li>{@code @Procedure} methods and methods backed by a JPA {@code @NamedQuery} are checked as derived queries,
  *       and fail.
  *   <li>A custom {@code repositoryBaseClass} would need its own base-class rule in {@link #isBaseClassMethod}.
+ *   <li>Value types outside {@code java.*} that JPA cannot traverse either (a JTS {@code Point}, a JSON-mapped
+ *       record) are still traversed here. That can only raise a false second reading, never hide one.
+ *   <li>A method on an application super-interface that does not extend {@code Repository} and has no
+ *       implementation is parsed by Spring Data as a derived query, but skipped here as a fragment method.
  * </ul>
  */
 class RepositoryQueryNamingConventionsTest {
@@ -128,6 +132,9 @@ class RepositoryQueryNamingConventionsTest {
 
     /** A camel-case word, the unit {@code SimplePropertyPath} cuts at. */
     private static final Pattern CAMEL_CASE_WORD = Pattern.compile("\\p{Lu}[\\p{Ll}\\p{Nd}]*|[\\p{Ll}\\p{Nd}]+");
+
+    /** A spelling a failure suggests: {@code Write it as X.}, or {@code (write X)} for one of several readings. */
+    private static final Pattern SUGGESTED_SPELLING = Pattern.compile("Write it as (\\w+)\\.|\\(write (\\w+)\\)");
 
     @Nested
     class ApplicationRepositories {
@@ -217,7 +224,69 @@ class RepositoryQueryNamingConventionsTest {
                     .anySatisfy(violation -> assertThat(violation)
                             .startsWith("MixedRoomRepository.findByMembersId_UserId: \"MembersId_UserId\""
                                     + " [no mixed names]")
-                            .contains("members.id.userId", "Members_Id_UserId"));
+                            .contains("members.id.userId"));
+        }
+
+        /**
+         * A mixed name is told one spelling, the same in every message about it (check 3, and check 2 on 4.1.1): the
+         * camelCase form when that reads one way, else the {@code _} form.
+         */
+        @Test
+        void aMixedNameIsToldTheOneSpellingThatPasses() {
+            assertThat(violationsOf(MixedMembersUserRoomRepository.class))
+                    .isNotEmpty()
+                    .allSatisfy(violation -> assertThat(violation).endsWith("Write it as MembersUserId."))
+                    .anySatisfy(violation -> assertThat(violation).contains("[no mixed names]"));
+            assertThat(violationsOf(MixedSeatsPlayerTeamRepository.class))
+                    .isNotEmpty()
+                    .allSatisfy(violation -> assertThat(violation).endsWith("Write it as Seats_Player_Id."))
+                    .anySatisfy(violation -> assertThat(violation).contains("[no mixed names]"));
+        }
+
+        /** Every spelling a fixture's failure suggests, checked on its own, passes all four checks. */
+        @Test
+        void everySuggestedSpellingPassesAllFourChecks() {
+            List<String> suggestions = new ArrayList<>();
+            List<String> failures = new ArrayList<>();
+            for (Class<?> repository : fixtureRepositories()) {
+                Class<?> domainType =
+                        AbstractRepositoryMetadata.getMetadata(repository).getDomainType();
+                for (String violation : violationsOf(repository)) {
+                    Matcher suggested = SUGGESTED_SPELLING.matcher(violation);
+                    while (suggested.find()) {
+                        String spelling = suggested.group(1) != null ? suggested.group(1) : suggested.group(2);
+                        suggestions.add(spelling);
+                        failures.addAll(expressionViolations(
+                                repository.getSimpleName() + " suggests " + spelling,
+                                spelling,
+                                parseAlone(spelling, domainType),
+                                domainType));
+                    }
+                }
+            }
+            assertThat(suggestions)
+                    .as("spellings suggested by the fixtures' failures")
+                    .hasSizeGreaterThan(5);
+            assertThat(failures).isEmpty();
+        }
+
+        @Test
+        void aCustomFragmentsMethodsAreNotDerivedQueries() {
+            assertThat(derivedQueries(FragmentRoomRepository.class))
+                    .extracting(Method::getName)
+                    .containsExactly("findByGameId");
+            assertThat(violationsOf(FragmentRoomRepository.class)).isEmpty();
+        }
+
+        @Test
+        void aRejectionNoSingleExpressionExplainsIsReportedForTheName() {
+            assertThat(violationsOf(DoubleOrderByTicketRepository.class))
+                    .singleElement()
+                    .satisfies(
+                            violation -> assertThat(violation)
+                                    .startsWith(
+                                            "DoubleOrderByTicketRepository.findByTitleOrderByIdOrderByTitle [parser agrees]:"
+                                                    + " Spring Data rejects the name: OrderBy must not be used more than once"));
         }
 
         @Test
@@ -388,6 +457,16 @@ class RepositoryQueryNamingConventionsTest {
         return repositories;
     }
 
+    /** The fixture repositories nested in this class, by name. */
+    private static List<Class<?>> fixtureRepositories() {
+        return Arrays.stream(RepositoryQueryNamingConventionsTest.class.getDeclaredClasses())
+                .filter(type -> type.isInterface()
+                        && Repository.class.isAssignableFrom(type)
+                        && !type.isAnnotationPresent(NoRepositoryBean.class))
+                .sorted(Comparator.comparing(Class::getName))
+                .toList();
+    }
+
     /**
      * The name-parsed query methods of {@code repository}: declared on it or on an application base interface (a
      * {@code @NoRepositoryBean} parent, checked here against this repository's entity), abstract (not {@code default},
@@ -544,22 +623,23 @@ class RepositoryQueryNamingConventionsTest {
         Reading reading = readings.getFirst();
         String path = reading.dotPath();
         String camelCase = String.join("", reading.segments());
+        // Never null here: the "_" form of an expression's only reading has that reading only.
+        String writeIt = " Write it as " + suggestedSpelling(reading, domainType) + ".";
         List<String> violations = new ArrayList<>();
         if (!path.equals(parse.path())) {
             String springData = parse.rejection() != null
                     ? "rejects it (" + parse.rejection() + ")"
                     : "resolves it to " + parse.path();
             violations.add(subject + " [parser agrees]: Spring Data " + springData + ", but its only reading on "
-                    + domainType.getSimpleName() + " is " + path + ". Write it as " + reading.explicit() + ".");
+                    + domainType.getSimpleName() + " is " + path + "." + writeIt);
         }
         int underscores = StringUtils.countOccurrencesOf(expression, "_");
         if (underscores > 0 && underscores < reading.segments().size() - 1) {
             violations.add(subject + " [no mixed names]: it uses \"_\", but its reading " + path
-                    + " has a boundary without one. Write \"_\" at every boundary (" + reading.explicit()
-                    + "), or at none (" + camelCase + ") if that reads one way.");
+                    + " has a boundary without one." + writeIt);
         } else if (underscores > 0 && readsOnlyAs(camelCase, path, domainType)) {
             violations.add(subject + " " + UNNEEDED_UNDERSCORE + ": " + camelCase + " already reads only as " + path
-                    + ", and Spring Data reads it so too, so the \"_\" is not needed. Write it as " + camelCase + ".");
+                    + ", and Spring Data reads it so too, so the \"_\" is not needed." + writeIt);
         }
         return violations;
     }
@@ -575,18 +655,28 @@ class RepositoryQueryNamingConventionsTest {
                     + ". Name a path that exists, camelCase or with \"_\" at every boundary.";
         }
         String found = readings.stream()
-                .map(reading -> reading.dotPath() + " (" + spelling(reading, domainType) + ")")
+                .map(reading -> {
+                    String spelling = suggestedSpelling(reading, domainType);
+                    return reading.dotPath()
+                            + (spelling == null ? " (no spelling of its own)" : " (write " + spelling + ")");
+                })
                 .collect(Collectors.joining(", "));
         return "it reads " + readings.size() + " ways on " + entity + ": " + found + parsed
                 + ". Write the path you mean as shown, or rename a property so only one reading is left; a path with no"
                 + " spelling of its own can only be queried after a rename or with @Query.";
     }
 
-    /** How to write {@code reading} so that it is the only reading: its {@code _} form, if that reads one way. */
-    private static String spelling(Reading reading, Class<?> domainType) {
-        return readings(reading.explicit(), domainType).size() == 1
-                ? "write " + reading.explicit()
-                : "no spelling of its own";
+    /**
+     * The one spelling every message suggests for {@code reading}, chosen so that it passes all four checks: the
+     * camelCase form when it has this reading only and Spring Data reads it so, else the {@code _} form when that has
+     * this reading only, else none.
+     */
+    private static @Nullable String suggestedSpelling(Reading reading, Class<?> domainType) {
+        String camelCase = String.join("", reading.segments());
+        if (readsOnlyAs(camelCase, reading.dotPath(), domainType)) {
+            return camelCase;
+        }
+        return readings(reading.explicit(), domainType).size() == 1 ? reading.explicit() : null;
     }
 
     /** Whether {@code camelCase} has {@code path} as its only reading and Spring Data resolves it to that path. */
@@ -856,6 +946,36 @@ class RepositoryQueryNamingConventionsTest {
     interface MixedRoomRepository extends Repository<Room, Long> {
 
         List<Room> findByMembersId_UserId(Long userId);
+    }
+
+    /** Its camelCase form {@code MembersUserId} reads one way, so that is the spelling to suggest. */
+    interface MixedMembersUserRoomRepository extends Repository<Room, Long> {
+
+        List<Room> findByMembersUser_Id(Long userId);
+    }
+
+    /** Its camelCase form {@code SeatsPlayerId} reads two ways, so the {@code _} form is the spelling to suggest. */
+    interface MixedSeatsPlayerTeamRepository extends Repository<Team, Long> {
+
+        List<Team> findBySeatsPlayer_Id(Long playerId);
+    }
+
+    /** A custom fragment: it does not extend {@link Repository}, and its implementation, not the parser, serves it. */
+    interface RoomSearchFragment {
+
+        /** Not a property path, so it would fail if it were parsed. */
+        List<Room> findByNoSuchProperty();
+    }
+
+    interface FragmentRoomRepository extends Repository<Room, Long>, RoomSearchFragment {
+
+        List<Room> findByGameId(Long gameId);
+    }
+
+    /** Each expression parses alone; only the whole name breaks a rule ({@code OrderBy} twice). */
+    interface DoubleOrderByTicketRepository extends Repository<Ticket, Long> {
+
+        List<Ticket> findByTitleOrderByIdOrderByTitle(String title);
     }
 
     interface ZipCodePersonRepository extends Repository<Person, Long> {
