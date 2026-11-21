@@ -723,16 +723,19 @@ class GameCapabilityServiceImplTest {
     @Nested
     class Leave {
 
+        private boolean viewerMayLeave() {
+            return service.capabilitiesFor(List.of(GAME_ID), viewer)
+                    .get(GAME_ID)
+                    .leave();
+        }
+
         @Test
         void leave_teamGame_viewerOnATeam_trueWhenRemoveUserAllowed_falseWhenReadOnly() {
             game(GAME_ID, GameStatus.SCHEDULED);
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(anyLong()))
                     .thenReturn(Set.of(OWNER_ID, VIEWER_ID));
 
-            assertThat(service.capabilitiesFor(List.of(GAME_ID), viewer)
-                            .get(GAME_ID)
-                            .leave())
-                    .isTrue();
+            assertThat(viewerMayLeave()).isTrue();
             PermissionActionsOnResource self = requestsOfKind("team-instance").stream()
                     .filter(r -> r.getResource().getId().equals("team-instance:game-" + GAME_ID + ":self"))
                     .findFirst()
@@ -752,17 +755,11 @@ class GameCapabilityServiceImplTest {
                     .containsExactly(VIEWER_ID.toString());
 
             denied.add("team-instance:game-" + GAME_ID + ":self:REMOVE_USER");
-            assertThat(service.capabilitiesFor(List.of(GAME_ID), viewer)
-                            .get(GAME_ID)
-                            .leave())
-                    .isFalse();
+            assertThat(viewerMayLeave()).isFalse();
 
             denied.clear();
             when(gameWriteGate.readOnlyGameIds(any())).thenReturn(Set.of(GAME_ID));
-            assertThat(service.capabilitiesFor(List.of(GAME_ID), viewer)
-                            .get(GAME_ID)
-                            .leave())
-                    .isFalse();
+            assertThat(viewerMayLeave()).isFalse();
         }
 
         @Test
@@ -772,10 +769,7 @@ class GameCapabilityServiceImplTest {
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(anyLong()))
                     .thenReturn(Set.of(OWNER_ID, VIEWER_ID));
 
-            assertThat(service.capabilitiesFor(List.of(GAME_ID), viewer)
-                            .get(GAME_ID)
-                            .leave())
-                    .isTrue();
+            assertThat(viewerMayLeave()).isTrue();
             PermissionActionsOnResource individual =
                     requestsOfKind("individual-participant").get(0);
             assertThat(individual.getResourceActions())
@@ -785,25 +779,16 @@ class GameCapabilityServiceImplTest {
             assertThat(requestsOfKind("team-instance")).hasSize(1);
 
             denied.add("individual-participant:DELETE");
-            assertThat(service.capabilitiesFor(List.of(GAME_ID), viewer)
-                            .get(GAME_ID)
-                            .leave())
-                    .isFalse();
+            assertThat(viewerMayLeave()).isFalse();
         }
 
         @Test
         void leave_viewerNotOnTheGame_false() {
             game(GAME_ID, GameStatus.SCHEDULED);
-            assertThat(service.capabilitiesFor(List.of(GAME_ID), viewer)
-                            .get(GAME_ID)
-                            .leave())
-                    .isFalse();
+            assertThat(viewerMayLeave()).isFalse();
 
             stubParticipation(ParticipationType.INDIVIDUAL);
-            assertThat(service.capabilitiesFor(List.of(GAME_ID), viewer)
-                            .get(GAME_ID)
-                            .leave())
-                    .isFalse();
+            assertThat(viewerMayLeave()).isFalse();
         }
     }
 

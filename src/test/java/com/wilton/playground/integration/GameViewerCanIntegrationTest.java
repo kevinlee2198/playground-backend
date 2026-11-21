@@ -689,7 +689,7 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
         return leagueGame(Instant.now().plus(3, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS));
     }
 
-    /** Like {@link #scheduledLeagueGame()}, but the game started a day ago, so an archive leaves it SCHEDULED. */
+    /** Like {@link #scheduledLeagueGame()}, but its start date was a day ago, so an archive leaves it SCHEDULED. */
     private LeagueGame pastLeagueGame() {
         return leagueGame(Instant.now().minus(1, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS));
     }
