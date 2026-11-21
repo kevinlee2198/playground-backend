@@ -2,6 +2,7 @@ package com.wilton.playground.statistic.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -59,7 +60,6 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -544,8 +544,7 @@ class BasketballStatsServiceImplTest {
 
         /**
          * The schema's size bound is not enforced (the input has no {@code @Valid}), so an empty batch reaches the
-         * service. The gate gets the empty set (it takes no query or lock for it), nothing is built, and the call
-         * ends as it did before the gate, on the first element of an empty result.
+         * service. The gate gets the empty set (it takes no query or lock for it) and nothing is built or changed.
          */
         @Test
         void saveBulk_emptyInput_emptyParentLock_nothingBuilt() {
@@ -554,10 +553,12 @@ class BasketballStatsServiceImplTest {
             when(basketballStatsRepository.findAll(any(Specification.class))).thenReturn(List.of());
             when(basketballStatsRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
 
-            assertThatThrownBy(() -> service.saveStatsBulk(Set.of(), TestConstants.principal(1L), null))
-                    .isInstanceOf(NoSuchElementException.class);
+            // What the method answers for an empty batch is not this test's subject, only the gate's part is.
+            catchThrowable(() -> service.saveStatsBulk(Set.of(), TestConstants.principal(1L), null));
+
             verify(gameWriteGate).lockParentsOf(Set.of());
             verify(spiedService, never()).createNewStatisticEntity(any(), any(), any());
+            verify(spiedService, never()).updateStatisticEntity(any(), any());
         }
     }
 

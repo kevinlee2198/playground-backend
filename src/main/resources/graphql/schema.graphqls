@@ -550,7 +550,7 @@ type Mutation {
   deleteChatMessage(input: DeleteChatMessageInput!): DeleteChatMessageResult!
   """
   Save stats for a basketball game.
-  Only available for games that are IN_PROGRESS or COMPLETE
+  Only available for games that are IN_PROGRESS or COMPLETE.
   Returns GameReadOnlyError once the Game's League is archived.
   """
   saveBasketballStats(
@@ -558,7 +558,7 @@ type Mutation {
   ): SaveBasketballStatsResult!
   """
   Save stats for multiple users in a basketball game.
-  Only available for games that are IN_PROGRESS or COMPLETE
+  Only available for games that are IN_PROGRESS or COMPLETE.
   Returns GameReadOnlyError once the Game's League is archived.
   """
   saveBasketballStatsBulk(
@@ -566,7 +566,7 @@ type Mutation {
   ): SaveBasketballStatsBulkResult!
   """
   Save offensive stats for a football game.
-  Only available for games that are IN_PROGRESS or COMPLETE
+  Only available for games that are IN_PROGRESS or COMPLETE.
   Returns GameReadOnlyError once the Game's League is archived.
   """
   saveFootballOffensiveStats(
@@ -574,7 +574,7 @@ type Mutation {
   ): SaveFootballOffensiveStatsResult!
   """
   Save offensive stats for multiple users in a football game.
-  Only available for games that are IN_PROGRESS or COMPLETE
+  Only available for games that are IN_PROGRESS or COMPLETE.
   Returns GameReadOnlyError once the Game's League is archived.
   """
   saveFootballOffensiveStatsBulk(
@@ -582,7 +582,7 @@ type Mutation {
   ): SaveFootballOffensiveStatsBulkResult!
   """
   Save defensive stats for a football game.
-  Only available for games that are IN_PROGRESS or COMPLETE
+  Only available for games that are IN_PROGRESS or COMPLETE.
   Returns GameReadOnlyError once the Game's League is archived.
   """
   saveFootballDefensiveStats(
@@ -590,7 +590,7 @@ type Mutation {
   ): SaveFootballDefensiveStatsResult!
   """
   Save defensive stats for multiple users in a football game.
-  Only available for games that are IN_PROGRESS or COMPLETE
+  Only available for games that are IN_PROGRESS or COMPLETE.
   Returns GameReadOnlyError once the Game's League is archived.
   """
   saveFootballDefensiveStatsBulk(
@@ -598,7 +598,7 @@ type Mutation {
   ): SaveFootballDefensiveStatsBulkResult!
   """
   Save special teams stats for a football game.
-  Only available for games that are IN_PROGRESS or COMPLETE
+  Only available for games that are IN_PROGRESS or COMPLETE.
   Returns GameReadOnlyError once the Game's League is archived.
   """
   saveFootballSpecialTeamsStats(
@@ -606,7 +606,7 @@ type Mutation {
   ): SaveFootballSpecialTeamsStatsResult!
   """
   Save special teams stats for multiple users in a football game.
-  Only available for games that are IN_PROGRESS or COMPLETE
+  Only available for games that are IN_PROGRESS or COMPLETE.
   Returns GameReadOnlyError once the Game's League is archived.
   """
   saveFootballSpecialTeamsStatsBulk(
@@ -614,7 +614,7 @@ type Mutation {
   ): SaveFootballSpecialTeamsStatsBulkResult!
   """
   Save stats for a pickleball game.
-  Only available for games that are IN_PROGRESS or COMPLETE
+  Only available for games that are IN_PROGRESS or COMPLETE.
   Returns GameReadOnlyError once the Game's League is archived.
   """
   savePickleballStats(
@@ -622,7 +622,7 @@ type Mutation {
   ): SavePickleballStatsResult!
   """
   Save stats for multiple users in a pickleball game.
-  Only available for games that are IN_PROGRESS or COMPLETE
+  Only available for games that are IN_PROGRESS or COMPLETE.
   Returns GameReadOnlyError once the Game's League is archived.
   """
   savePickleballStatsBulk(
@@ -630,7 +630,7 @@ type Mutation {
   ): SavePickleballStatsBulkResult!
   """
   Save stats for a tennis match.
-  Only available for games that are IN_PROGRESS or COMPLETE
+  Only available for games that are IN_PROGRESS or COMPLETE.
   Returns GameReadOnlyError once the Game's League is archived.
   """
   saveTennisStats(
@@ -638,7 +638,7 @@ type Mutation {
   ): SaveTennisStatsResult!
   """
   Save stats for multiple users in a tennis match.
-  Only available for games that are IN_PROGRESS or COMPLETE
+  Only available for games that are IN_PROGRESS or COMPLETE.
   Returns GameReadOnlyError once the Game's League is archived.
   """
   saveTennisStatsBulk(
@@ -646,7 +646,7 @@ type Mutation {
   ): SaveTennisStatsBulkResult!
   """
   Save batting stats for a baseball game.
-  Only available for games that are IN_PROGRESS or COMPLETE
+  Only available for games that are IN_PROGRESS or COMPLETE.
   Returns GameReadOnlyError once the Game's League is archived.
   """
   saveBaseballBattingStats(
@@ -654,7 +654,7 @@ type Mutation {
   ): SaveBaseballBattingStatsResult!
   """
   Save batting stats for multiple users in a baseball game.
-  Only available for games that are IN_PROGRESS or COMPLETE
+  Only available for games that are IN_PROGRESS or COMPLETE.
   Returns GameReadOnlyError once the Game's League is archived.
   """
   saveBaseballBattingStatsBulk(
@@ -662,7 +662,7 @@ type Mutation {
   ): SaveBaseballBattingStatsBulkResult!
   """
   Save pitching stats for a baseball game.
-  Only available for games that are IN_PROGRESS or COMPLETE
+  Only available for games that are IN_PROGRESS or COMPLETE.
   Returns GameReadOnlyError once the Game's League is archived.
   """
   saveBaseballPitchingStats(
@@ -670,7 +670,7 @@ type Mutation {
   ): SaveBaseballPitchingStatsResult!
   """
   Save pitching stats for multiple users in a baseball game.
-  Only available for games that are IN_PROGRESS or COMPLETE
+  Only available for games that are IN_PROGRESS or COMPLETE.
   Returns GameReadOnlyError once the Game's League is archived.
   """
   saveBaseballPitchingStatsBulk(
@@ -678,7 +678,7 @@ type Mutation {
   ): SaveBaseballPitchingStatsBulkResult!
   """
   Save fielding stats for a baseball game.
-  Only available for games that are IN_PROGRESS or COMPLETE
+  Only available for games that are IN_PROGRESS or COMPLETE.
   Returns GameReadOnlyError once the Game's League is archived.
   """
   saveBaseballFieldingStats(
@@ -686,7 +686,7 @@ type Mutation {
   ): SaveBaseballFieldingStatsResult!
   """
   Save fielding stats for multiple users in a baseball game.
-  Only available for games that are IN_PROGRESS or COMPLETE
+  Only available for games that are IN_PROGRESS or COMPLETE.
   Returns GameReadOnlyError once the Game's League is archived.
   """
   saveBaseballFieldingStatsBulk(
@@ -694,7 +694,7 @@ type Mutation {
   ): SaveBaseballFieldingStatsBulkResult!
   """
   Save stats for a volleyball game.
-  Only available for games that are IN_PROGRESS or COMPLETE
+  Only available for games that are IN_PROGRESS or COMPLETE.
   Returns GameReadOnlyError once the Game's League is archived.
   """
   saveVolleyballStats(
@@ -702,7 +702,7 @@ type Mutation {
   ): SaveVolleyballStatsResult!
   """
   Save stats for multiple users in a volleyball game.
-  Only available for games that are IN_PROGRESS or COMPLETE
+  Only available for games that are IN_PROGRESS or COMPLETE.
   Returns GameReadOnlyError once the Game's League is archived.
   """
   saveVolleyballStatsBulk(
