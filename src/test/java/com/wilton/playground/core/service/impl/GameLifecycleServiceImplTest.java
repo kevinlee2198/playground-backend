@@ -594,6 +594,7 @@ class GameLifecycleServiceImplTest {
             when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
             stubOwnershipResolve(1L, 1L);
             stubPermissionAllowed(PlaygroundResourceAction.END);
+            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
 
             assertThatThrownBy(() -> lifecycleService.endGame(
                             1L, Instant.parse("2025-06-01T14:00:00Z"), TestConstants.principal(1L)))
@@ -701,6 +702,7 @@ class GameLifecycleServiceImplTest {
             when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
             stubOwnershipResolve(1L, 1L);
             stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
 
             assertThatThrownBy(() -> lifecycleService.finalizeGameResults(1L, TestConstants.principal(1L)))
                     .isInstanceOf(GameParentLockMismatchException.class);
@@ -811,6 +813,7 @@ class GameLifecycleServiceImplTest {
             when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
             stubOwnershipResolve(1L, 1L);
             stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
 
             assertThatThrownBy(() -> lifecycleService.unfinalizeGameResults(1L, TestConstants.principal(1L)))
                     .isInstanceOf(GameParentLockMismatchException.class);
