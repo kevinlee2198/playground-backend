@@ -208,8 +208,7 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
         // Carries groupAdminIds / leagueAdminIds so the game_group_admin / game_league_admin roles can match.
         PermissionPrincipal permPrincipal = gamePermissionPrincipals.build(principal);
 
-        // Every request is authorized first; then the whole batch is refused, before any entity is built.
-        Map<Long, Set<GameWriteKind>> kindsByGameId = new HashMap<>();
+        // Every request is authorized before the read-only check, so a permission failure answers first.
         for (S req : saveRequests) {
             T existingEntity = existingEntities.get(new StatisticEntityId(req.getUserId(), req.getGameId()));
             PlaygroundResourceAction requiredAction =
@@ -224,8 +223,11 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
 
             canUserPerformActionStrict(
                     permissionService, permPrincipal, resourceName, existingEntity, requiredAction, enricher);
-            kindsByGameId.put(req.getGameId(), Set.of(GameWriteKind.STATS));
         }
+
+        // The whole batch is refused before any entity is built or changed.
+        Map<Long, Set<GameWriteKind>> kindsByGameId = new HashMap<>();
+        gameIds.forEach(gameId -> kindsByGameId.put(gameId, Set.of(GameWriteKind.STATS)));
         parentLock.requireWritable(kindsByGameId);
 
         List<T> toSave = new ArrayList<>();
