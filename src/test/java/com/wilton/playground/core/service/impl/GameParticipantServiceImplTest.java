@@ -607,14 +607,17 @@ class GameParticipantServiceImplTest {
             verify(guestParticipantRepository, never()).save(any());
         }
 
+        /** An unknown id is refused by the team instance → game pre-read, before any lock. */
         @Test
         void unknownTeamInstance_throwsResourceNotFound() {
-            when(teamInstanceRepository.findWithLockAndRosterById(10L)).thenReturn(Optional.empty());
+            when(teamInstanceRepository.findGameIdById(10L)).thenReturn(Optional.empty());
 
             ResourceNotFoundException e = assertThrows(
                     ResourceNotFoundException.class,
                     () -> service.addGuestToTeamInstance(10L, "Dave", TestConstants.principal(1L)));
             assertEquals("team-instance", e.getResourceName());
+            verifyNoInteractions(gameWriteGate);
+            verify(teamInstanceRepository, never()).findWithLockAndRosterById(any());
         }
 
         @Test
@@ -1150,6 +1153,18 @@ class GameParticipantServiceImplTest {
             verify(teamInstanceRepository, never()).save(any());
         }
 
+        /** Every field omitted: on a read-only game the read-only answer beats a no-op success. */
+        @Test
+        void updateTeamInstance_readOnly_emptyEdit_throwsGameReadOnly_notNoOp() {
+            stubReadOnly(leagueGame(1L, 7L));
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+            when(teamInstanceRepository.save(any(TeamInstance.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            assertReadOnly(
+                    () -> service.updateTeamInstance(omittedTeamInstanceRequest(10L), TestConstants.principal(1L)), 1L);
+            verify(teamInstanceRepository, never()).save(any());
+        }
+
         /** Cerbos allows the caller, but a MANAGER_ONLY game would refuse a non-manager's score: read-only first. */
         @Test
         void updateTeamInstance_readOnly_managerOnlyModeNonManager_throwsGameReadOnly_notAccessDenied() {
@@ -1582,6 +1597,19 @@ class GameParticipantServiceImplTest {
                             List.of(individualScoreRequest(100L), individualScoreRequest(200L)),
                             TestConstants.principal(1L)),
                     2L);
+            verify(participantMetadataService, never()).updateIndividualMetadata(any(), any(), any());
+        }
+
+        /** The higher read-only game is loaded first; the answer still names the lowest. */
+        @Test
+        void updateIndividualParticipants_namesTheLowestReadOnlyGame() {
+            stubTwoGames(leagueGame(9L, 7L), leagueGame(4L, 7L), Set.of(9L, 4L));
+
+            assertReadOnly(
+                    () -> service.updateIndividualParticipants(
+                            List.of(individualScoreRequest(100L), individualScoreRequest(200L)),
+                            TestConstants.principal(1L)),
+                    4L);
             verify(participantMetadataService, never()).updateIndividualMetadata(any(), any(), any());
         }
 

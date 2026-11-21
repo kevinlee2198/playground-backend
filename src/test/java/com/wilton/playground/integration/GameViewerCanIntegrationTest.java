@@ -558,6 +558,9 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
     @Test
     void parity_archivedLeague_startFalse_andStartGameReturnsGameReadOnlyError() {
         LeagueGame league = pastLeagueGame();
+        assertThat(viewerCan(league.leagueOwner(), league.gameId()).get("start"))
+                .isTrue();
+
         archive(league);
 
         assertThat(viewerCan(league.leagueOwner(), league.gameId()).get("start"))

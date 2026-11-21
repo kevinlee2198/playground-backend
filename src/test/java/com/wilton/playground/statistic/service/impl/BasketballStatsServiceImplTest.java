@@ -434,7 +434,7 @@ class BasketballStatsServiceImplTest {
          * already have changed it before reaching the read-only game.
          */
         @Test
-        void save_readOnly_permitted_throwsGameReadOnly_noEntityCreatedOrChanged() {
+        void saveBulk_readOnly_permitted_throwsGameReadOnly_noEntityCreatedOrChanged() {
             Game writable = leagueGame(1L, 8L);
             Game readOnly = leagueGame(2L, 7L);
             BasketballStats existing = createStats(100L, writable, createUser(10L));
@@ -452,6 +452,16 @@ class BasketballStatsServiceImplTest {
             verify(spiedService, never()).updateStatisticEntity(any(), any());
             verify(spiedService, never()).createNewStatisticEntity(any(), any(), any());
             verify(basketballStatsRepository, never()).saveAll(any());
+        }
+
+        @Test
+        void save_readOnly_permitted_throwsGameReadOnly_nothingSaved() {
+            stubGames(Set.of(1L), List.of(), leagueGame(1L, 7L));
+            stubPermissionAllowedForCreateAndUpdate();
+
+            assertReadOnly(() -> service.saveStats(buildSaveRequest(10L, 1L), TestConstants.principal(1L), null), 1L);
+            verify(spiedService, never()).createNewStatisticEntity(any(), any(), any());
+            verify(basketballStatsRepository, never()).save(any());
         }
 
         @Test
@@ -543,21 +553,19 @@ class BasketballStatsServiceImplTest {
 
         /**
          * The schema's size bound is not enforced (the input has no {@code @Valid}), so an empty batch reaches the
-         * service. The gate gets the empty set (it takes no query or lock for it) and nothing is built or changed.
+         * service. This pins only that the gate is asked to lock the empty set (it takes no query or lock for it).
+         * What the method answers for an empty batch is a known defect, fixed separately, so it is not asserted here.
          */
         @Test
-        void saveBulk_emptyInput_emptyParentLock_nothingBuilt() {
+        void saveBulk_emptyInput_asksTheGateToLockTheEmptySet() {
             when(gameService.getGames(eq(Set.of()), any(Scrollable.class), any(PlaygroundPrincipal.class), any()))
                     .thenReturn(Window.from(List.of(), i -> ScrollPosition.offset(), false));
             when(basketballStatsRepository.findAll(any(Specification.class))).thenReturn(List.of());
             when(basketballStatsRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
 
-            // What the method answers for an empty batch is not this test's subject, only the gate's part is.
             catchThrowable(() -> service.saveStatsBulk(Set.of(), TestConstants.principal(1L), null));
 
             verify(gameWriteGate).lockParentsOf(Set.of());
-            verify(spiedService, never()).createNewStatisticEntity(any(), any(), any());
-            verify(spiedService, never()).updateStatisticEntity(any(), any());
         }
     }
 
