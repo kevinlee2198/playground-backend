@@ -16,6 +16,9 @@ class TeamInstanceRepositoryTest extends AbstractDataJpaTest {
     private TeamInstanceRepository teamInstanceRepository;
 
     @Autowired
+    private IndividualParticipantRepository individualParticipantRepository;
+
+    @Autowired
     private EntityManager entityManager;
 
     private Long user1Id;
@@ -219,6 +222,49 @@ class TeamInstanceRepositoryTest extends AbstractDataJpaTest {
 
             assertThat(result).isEmpty();
         }
+    }
+
+    /** The individual-participant pre-read, beside the team-instance one it mirrors. */
+    @Nested
+    class IndividualParticipantGameIds {
+
+        @Test
+        void individualParticipant_findGameIdsByIdIn_distinctGames_missingIdsIgnored() {
+            Long otherGameId = insertGame();
+            Long first = insertIndividualParticipant(gameId, user1Id);
+            Long second = insertIndividualParticipant(gameId, user2Id);
+            Long third = insertIndividualParticipant(otherGameId, user3Id);
+            entityManager.flush();
+            entityManager.clear();
+
+            Set<Long> result =
+                    individualParticipantRepository.findGameIdsByIdIn(Set.of(first, second, third, 999_999L));
+
+            assertThat(result).containsExactlyInAnyOrder(gameId, otherGameId);
+        }
+
+        /** An empty individuals batch reaches this read: an empty IN list must answer empty, not fail. */
+        @Test
+        void individualParticipant_findGameIdsByIdIn_emptyInput_returnsEmpty() {
+            insertIndividualParticipant(gameId, user1Id);
+            entityManager.flush();
+            entityManager.clear();
+
+            Set<Long> result = individualParticipantRepository.findGameIdsByIdIn(Set.of());
+
+            assertThat(result).isEmpty();
+        }
+    }
+
+    private long insertIndividualParticipant(long gameId, long userId) {
+        return ((Number) entityManager
+                        .createNativeQuery(
+                                "INSERT INTO individual_participant (game_id, user_id) VALUES (:gameId, :userId)"
+                                        + " RETURNING id")
+                        .setParameter("gameId", gameId)
+                        .setParameter("userId", userId)
+                        .getSingleResult())
+                .longValue();
     }
 
     private long insertUser(Long id, String username, String firstName, String lastName) {

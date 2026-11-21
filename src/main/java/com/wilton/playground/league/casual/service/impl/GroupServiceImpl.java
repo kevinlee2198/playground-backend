@@ -210,8 +210,8 @@ public class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
 
         // Archive cascade (requirements §3.9): every ACTIVE GameSeries in the group is ended in
         // the same transaction so nothing keeps materializing occurrences for an archived group.
-        // Series are locked in id order before the games, so a materialization in flight lands first and is cancelled
-        // with the rest.
+        // Series are locked in id order before the games. A materialization in flight holds the group's share lock,
+        // so the update above waited for it, and its game is cancelled below with the rest.
         List<GameSeries> activeSeries =
                 gameSeriesRepository.findByGroupIdAndStatusOrderByIdAsc(groupId, GameSeriesStatus.ACTIVE);
         for (GameSeries series : activeSeries) {

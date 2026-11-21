@@ -2,12 +2,15 @@ package com.wilton.playground.integration;
 
 import static com.wilton.playground.integration.ArchiveRaceSupport.GAMES_IN_ID_ORDER_LOCK;
 import static com.wilton.playground.integration.ArchiveRaceSupport.GAME_INSERT;
+import static com.wilton.playground.integration.ArchiveRaceSupport.GROUP_ROW_LOCK;
 import static com.wilton.playground.integration.ArchiveRaceSupport.GROUP_SHARE_LOCK;
+import static com.wilton.playground.integration.ArchiveRaceSupport.GROUP_UPDATE;
 import static com.wilton.playground.integration.ArchiveRaceSupport.LEAGUE_SHARE_LOCK;
 import static com.wilton.playground.integration.ArchiveRaceSupport.LEAGUE_UPDATE;
-import static com.wilton.playground.integration.ArchiveRaceSupport.SERIES_LOCK;
 import static com.wilton.playground.integration.ArchiveRaceSupport.WAITER_SECONDS;
 import static com.wilton.playground.integration.ArchiveRaceSupport.assertGameRowFree;
+import static com.wilton.playground.integration.ArchiveRaceSupport.assertSeriesRowFree;
+import static com.wilton.playground.integration.ArchiveRaceSupport.assertTeamInstanceRowFree;
 import static com.wilton.playground.integration.ArchiveRaceSupport.principal;
 import static com.wilton.playground.integration.ArchiveRaceSupport.typename;
 import static com.wilton.playground.integration.ArchiveRaceSupport.waiterBehind;
@@ -16,11 +19,22 @@ import static com.wilton.playground.integration.ArchiveRaceSupport.withoutWaitin
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.core.controller.dto.sport.ParticipantMetadataInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.sport.basketball.BasketballParticipantMetadataInputGraphQLDto;
+import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameLifecycleService;
+import com.wilton.playground.core.service.GameParticipantService;
+import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
+import com.wilton.playground.league.casual.rrule.WeeklyRecurrence;
 import com.wilton.playground.league.casual.service.GameFromSeriesService;
+import com.wilton.playground.league.casual.service.GameSeriesService;
+import com.wilton.playground.league.casual.service.GroupMembershipService;
 import com.wilton.playground.league.casual.service.GroupService;
+import com.wilton.playground.league.casual.service.OccurrenceRsvpService;
+import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
 import com.wilton.playground.league.competition.event.LeagueArchivedEvent;
 import com.wilton.playground.league.competition.service.GameResultService;
 import com.wilton.playground.league.competition.service.LeaguePlayerService;
@@ -29,6 +43,7 @@ import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.LeagueTeamService;
 import com.wilton.playground.league.competition.service.SeasonService;
 import com.wilton.playground.league.competition.service.dto.ReportWithScoreInput;
+import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -38,6 +53,8 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -49,6 +66,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.graphql.data.ArgumentValue;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -64,8 +82,10 @@ import org.springframework.transaction.PlatformTransactionManager;
  * holding archive never locks their game, and assertGameRowFree stays a valid probe. The sweep's own rows use
  * upcoming games: the archive locks them in id order after the league row, decides from the locked rows, and fails
  * whole when one is held past {@code lock_timeout}. The season auto-completion job serializes with the archive on the
- * league row too, in both orders, and only one of them completes the season. A group archive locks the group's series
- * in id order before any game, so it serializes with a materialization on the series row, in both orders.
+ * league row too, in both orders, and only one of them completes the season. The group paths that reach a gated core
+ * game write (materializing, withdrawing, leaving, a core write on a group game), and creating a series, take the
+ * group's share lock before any series or game lock, so they serialize with a group archive on the group row, in both
+ * orders; the three-party rows show that a writer waiting there holds no series.
  */
 class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
 
@@ -97,7 +117,19 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     private GameFromSeriesService gameFromSeriesService;
 
     @Autowired
+    private GameSeriesService gameSeriesService;
+
+    @Autowired
+    private OccurrenceRsvpService occurrenceRsvpService;
+
+    @Autowired
+    private GroupMembershipService groupMembershipService;
+
+    @Autowired
     private GameLifecycleService gameLifecycleService;
+
+    @Autowired
+    private GameParticipantService gameParticipantService;
 
     @Autowired
     private GameRepository gameRepository;
@@ -279,6 +311,147 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
         assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
     }
 
+    @Test
+    void archiveInFlight_startGame_waitsOnTheLeagueWithoutHoldingTheGame() throws Exception {
+        Competition competition = competition();
+
+        String answer = waiterBehindThenProbe(
+                transactionManager,
+                jdbcTemplate,
+                "archiveLeague " + competition.leagueId(),
+                () -> leagueService.archiveLeague(competition.leagueId(), principal(admin)),
+                LEAGUE_SHARE_LOCK,
+                () -> typename(admin, startGame(competition.gameId())),
+                () -> assertGameRowFree(transactionManager, gameRepository, jdbcTemplate, competition.gameId()));
+
+        assertThat(answer).isEqualTo("GameReadOnlyError");
+        assertThat(gameStatus(competition.gameId())).isEqualTo("SCHEDULED");
+        assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
+    }
+
+    @Test
+    void archiveInFlight_unfinalize_waitsOnTheLeagueWithoutHoldingTheGame_confirmationKept() throws Exception {
+        Competition competition = competition();
+        confirmed(competition);
+
+        String answer = waiterBehindThenProbe(
+                transactionManager,
+                jdbcTemplate,
+                "archiveLeague " + competition.leagueId(),
+                () -> leagueService.archiveLeague(competition.leagueId(), principal(admin)),
+                LEAGUE_SHARE_LOCK,
+                () -> typename(admin, "unfinalizeGameResults(input: { id: \"%d\" })".formatted(competition.gameId())),
+                () -> assertGameRowFree(transactionManager, gameRepository, jdbcTemplate, competition.gameId()));
+
+        assertThat(answer).isEqualTo("GameReadOnlyError");
+        assertThat(gameStatus(competition.gameId())).isEqualTo("FINALIZED");
+        assertThat(confirmedAtSet(competition.gameId())).isTrue();
+        assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
+    }
+
+    /** Two past games of the league: the batch takes the league's share lock before either game lock. */
+    @Test
+    void archiveInFlight_batchScoreEdit_waitsOnTheLeagueHoldingNoGame() throws Exception {
+        Competition first = competition();
+        Competition second = anotherGame(first);
+
+        String answer = waiterBehindThenProbe(
+                transactionManager,
+                jdbcTemplate,
+                "archiveLeague " + first.leagueId(),
+                () -> leagueService.archiveLeague(first.leagueId(), principal(admin)),
+                LEAGUE_SHARE_LOCK,
+                () -> batchScoreEdit(first.homeTeamInstanceId(), second.homeTeamInstanceId()),
+                () -> {
+                    assertGameRowFree(transactionManager, gameRepository, jdbcTemplate, first.gameId());
+                    assertGameRowFree(transactionManager, gameRepository, jdbcTemplate, second.gameId());
+                });
+
+        assertThat(answer).isEqualTo("GameReadOnlyError, game " + first.gameId());
+        assertThat(score(first.homeTeamInstanceId())).isZero();
+        assertThat(score(second.homeTeamInstanceId())).isZero();
+        assertThat(leagueStatus(first.leagueId())).isEqualTo("ARCHIVED");
+    }
+
+    /**
+     * A batch over a game of an active league and a game of a league being archived, whose id is the higher. The batch
+     * waits on the archived league's share lock holding neither game, then is refused whole, naming the archived
+     * league's game. That the leagues are locked in ascending id order, so the lower one is already held during the
+     * wait, is pinned by OwnerArchiveGateTest's
+     * {@code gameParentLookup_lockArchived_locksEachLeagueInAscendingIdOrder_andReturnsTheArchivedOnes}.
+     */
+    @Test
+    void archiveInFlight_batchScoreEditAcrossTwoLeagues_waitsOnTheArchivedOne_holdingNoGame() throws Exception {
+        Competition active = competition();
+        Competition archiving = secondLeague();
+        assertThat(archiving.leagueId()).isGreaterThan(active.leagueId());
+
+        String answer = waiterBehindThenProbe(
+                transactionManager,
+                jdbcTemplate,
+                "archiveLeague " + archiving.leagueId(),
+                () -> leagueService.archiveLeague(archiving.leagueId(), principal(admin)),
+                LEAGUE_SHARE_LOCK,
+                () -> batchScoreEdit(active.homeTeamInstanceId(), archiving.homeTeamInstanceId()),
+                () -> {
+                    assertGameRowFree(transactionManager, gameRepository, jdbcTemplate, active.gameId());
+                    assertGameRowFree(transactionManager, gameRepository, jdbcTemplate, archiving.gameId());
+                });
+
+        assertThat(answer).isEqualTo("GameReadOnlyError, game " + archiving.gameId());
+        assertThat(score(active.homeTeamInstanceId())).isZero();
+        assertThat(score(archiving.homeTeamInstanceId())).isZero();
+        assertThat(leagueStatus(active.leagueId())).isEqualTo("ACTIVE");
+        assertThat(leagueStatus(archiving.leagueId())).isEqualTo("ARCHIVED");
+    }
+
+    /** A fresh user joins the past PUBLIC game's home team: the join takes the league's share lock before the team. */
+    @Test
+    void archiveInFlight_joinTeam_waitsOnTheLeagueWithoutHoldingTheTeamInstance() throws Exception {
+        Competition competition = competition();
+        Caller joiner = provisioned("acr-joiner");
+        List<Long> rosterBefore = roster(competition.homeTeamInstanceId());
+
+        String answer = waiterBehindThenProbe(
+                transactionManager,
+                jdbcTemplate,
+                "archiveLeague " + competition.leagueId(),
+                () -> leagueService.archiveLeague(competition.leagueId(), principal(admin)),
+                LEAGUE_SHARE_LOCK,
+                () -> typename(
+                        joiner,
+                        "addUserToTeamInstance(input: { teamInstanceId: \"%d\", userId: \"%d\" })"
+                                .formatted(competition.homeTeamInstanceId(), joiner.id())),
+                () -> assertTeamInstanceRowFree(transactionManager, jdbcTemplate, competition.homeTeamInstanceId()));
+
+        assertThat(answer).isEqualTo("GameReadOnlyError");
+        assertThat(roster(competition.homeTeamInstanceId())).isEqualTo(rosterBefore);
+        assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
+    }
+
+    /** A stat save locks no game row, so the only wait to pin is on the league's share lock. */
+    @Test
+    void archiveInFlight_saveStats_waitsOnTheLeague_thenGetsGameReadOnly_noStatsRow() throws Exception {
+        Competition competition = competition();
+
+        String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
+                "archiveLeague " + competition.leagueId(),
+                () -> leagueService.archiveLeague(competition.leagueId(), principal(admin)),
+                LEAGUE_SHARE_LOCK,
+                () -> typename(
+                        admin,
+                        "saveBasketballStats(input: { gameId: \"%d\", userId: \"%d\", assists: 5 })"
+                                .formatted(competition.gameId(), homeCaptain.id())));
+
+        assertThat(answer).isEqualTo("GameReadOnlyError");
+        assertThat(jdbcTemplate.queryForObject(
+                        "select count(*) from basketball_stats where game_id = ?", Integer.class, competition.gameId()))
+                .isZero();
+        assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
+    }
+
     // ============================================================================
     // Group archive in flight: the group player write waits on the group's share lock, then refuses
     // ============================================================================
@@ -307,12 +480,16 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     // ============================================================================
-    // Group sweep: the archive locks the group's series in id order before any game, so the two serialize there
+    // Groups: every group path that reaches a gated core game write takes the group's share lock before any series
+    // or game lock, so it serializes with the group archive on the group row, in both orders
     // ============================================================================
 
-    /** The materialization holds the series row; the archive's id query runs after the new game commits. */
+    /**
+     * The materialization holds the group's share lock, then the series, and its participant write (a gated core
+     * write) takes the group lock again without waiting. The archive waits on its group update, then cancels the game.
+     */
     @Test
-    void materializeInFlight_archiveGroupWaitsOnTheSeries_thenCancelsTheNewGame() throws Exception {
+    void materializeInFlight_archiveGroupWaitsOnTheGroup_thenCancelsTheNewGame() throws Exception {
         Caller member = provisioned("acr-group-member");
         GroupSeries series = groupSeries(member);
 
@@ -322,16 +499,22 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 "createGameFromSeriesOccurrence " + series.seriesId(),
                 () -> gameFromSeriesService.createGameFromSeriesOccurrence(
                         series.seriesId(), series.firstOccurrence(), principal(member)),
-                SERIES_LOCK,
-                () -> typename(admin, "archiveGroup(groupId: \"%d\")".formatted(series.groupId())));
+                GROUP_UPDATE,
+                () -> archiveGroup(series.groupId()));
 
         assertThat(answer).isEqualTo("ArchiveGroupResponse");
         assertThat(occurrenceGameStatuses(series)).containsExactly("CANCELLED");
     }
 
-    /** The materialization waits on the series row the archive holds, then reads it ENDED and makes no game. */
+    /**
+     * The materialization waits on the group the archive holds, before the series, then makes no game. No series probe
+     * here: the holding archive itself has locked the series it ended, so the probe could not tell. Reaching the
+     * group's share lock is the proof: a waiter that locked the series first would block on that series instead. The
+     * three-party rows carry the probe.
+     */
     @Test
-    void archiveGroupInFlight_materialize_waitsOnTheSeries_thenGetsSeriesEnded() throws Exception {
+    void archiveGroupInFlight_materialize_waitsOnTheGroupWithoutHoldingTheSeries_thenGetsGroupArchived()
+            throws Exception {
         Caller member = provisioned("acr-group-member");
         GroupSeries series = groupSeries(member);
 
@@ -340,17 +523,215 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 jdbcTemplate,
                 "archiveGroup " + series.groupId(),
                 () -> groupService.archiveGroup(series.groupId(), principal(admin)),
-                SERIES_LOCK,
-                () -> typename(
-                        member,
-                        "createGameFromSeriesOccurrence(input: { seriesId: \"%d\", occurrenceDate: \"%s\" })"
-                                .formatted(series.seriesId(), series.firstOccurrence())));
+                GROUP_SHARE_LOCK,
+                () -> typename(member, materialize(series)));
 
-        assertThat(answer).isEqualTo("GameSeriesEndedError");
+        assertThat(answer).isEqualTo("GroupArchivedError");
         assertThat(occurrenceGameStatuses(series)).isEmpty();
+        assertThat(seriesStatus(series.seriesId())).isEqualTo("ENDED");
+    }
+
+    @Test
+    void createGameSeriesInFlight_archiveGroupWaitsOnTheGroup_thenEndsTheNewSeries() throws Exception {
+        Long groupId = Long.parseLong(new GroupTestFixtures(admin.tester()).createGroup("Race Group"));
+
+        String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
+                "createGameSeries " + groupId,
+                () -> gameSeriesService.createGameSeries(seriesRequest(groupId), principal(admin)),
+                GROUP_UPDATE,
+                () -> archiveGroup(groupId));
+
+        assertThat(answer).isEqualTo("ArchiveGroupResponse");
+        assertThat(jdbcTemplate.queryForList(
+                        "select status from game_series where group_id = ?", String.class, groupId))
+                .containsExactly("ENDED");
+    }
+
+    @Test
+    void archiveGroupInFlight_createGameSeries_waitsThenGetsGroupArchived_noSeriesRow() throws Exception {
+        Long groupId = Long.parseLong(new GroupTestFixtures(admin.tester()).createGroup("Race Group"));
+
+        String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
+                "archiveGroup " + groupId,
+                () -> groupService.archiveGroup(groupId, principal(admin)),
+                GROUP_SHARE_LOCK,
+                () -> typename(admin, """
+                        createGameSeries(input: {
+                          groupId: %d, name: "Weekly Run", recurrence: {}, dtstart: "%s",
+                          durationMinutes: 90, sportType: BASKETBALL,
+                          gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
+                        })""".formatted(groupId, threeDaysAhead())));
+
+        assertThat(answer).isEqualTo("GroupArchivedError");
         assertThat(jdbcTemplate.queryForObject(
-                        "select status from game_series where id = ?", String.class, series.seriesId()))
-                .isEqualTo("ENDED");
+                        "select count(*) from game_series where group_id = ?", Integer.class, groupId))
+                .isZero();
+    }
+
+    /** The member withdraws from a future game: the withdrawal lands first, then the archive cancels the game. */
+    @Test
+    void withdrawInFlight_archiveGroupWaitsOnTheGroup_thenArchives() throws Exception {
+        Caller member = provisioned("acr-group-member");
+        GroupSeries series = groupSeries(member);
+        Long gameId = materialized(member, series);
+
+        String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
+                "withdrawFromOccurrence " + series.seriesId(),
+                () -> occurrenceRsvpService.withdrawFromOccurrence(
+                        series.seriesId(), series.firstOccurrence(), principal(member)),
+                GROUP_UPDATE,
+                () -> archiveGroup(series.groupId()));
+
+        assertThat(answer).isEqualTo("ArchiveGroupResponse");
+        assertThat(participantRows(gameId, member.id())).isZero();
+        assertThat(gameStatus(gameId)).isEqualTo("CANCELLED");
+    }
+
+    /** As for the materialization: reaching the group's share lock proves the withdrawal holds no series. */
+    @Test
+    void archiveGroupInFlight_withdraw_waitsOnTheGroupWithoutHoldingTheSeries() throws Exception {
+        Caller member = provisioned("acr-group-member");
+        GroupSeries series = groupSeries(member);
+        Long gameId = materialized(member, series);
+
+        String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
+                "archiveGroup " + series.groupId(),
+                () -> groupService.archiveGroup(series.groupId(), principal(admin)),
+                GROUP_SHARE_LOCK,
+                () -> typename(member, withdraw(series)));
+
+        assertThat(answer).isEqualTo("GroupArchivedError");
+        assertThat(participantRows(gameId, member.id())).isOne();
+        assertThat(rsvpStatus(series, member.id())).isEqualTo("YES");
+    }
+
+    /**
+     * The member leaves while holding a YES on a future game. The departure takes the group's share lock before the
+     * series, withdraws the member from the game, and only then does the archive update the group and cancel it.
+     */
+    @Test
+    void leaveGroupInFlight_withAFrozenYes_archiveGroupWaitsOnTheGroup_thenCancelsTheGame() throws Exception {
+        Caller member = provisioned("acr-group-member");
+        GroupSeries series = groupSeries(member);
+        Long gameId = materialized(member, series);
+
+        String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
+                "leaveGroup " + series.groupId(),
+                () -> groupMembershipService.leaveGroup(series.groupId(), principal(member)),
+                GROUP_UPDATE,
+                () -> archiveGroup(series.groupId()));
+
+        assertThat(answer).isEqualTo("ArchiveGroupResponse");
+        assertThat(participantRows(gameId, member.id())).isZero();
+        assertThat(gameStatus(gameId)).isEqualTo("CANCELLED");
+    }
+
+    /**
+     * Leaving stays open on an archived group: the departure locks the group without refusing. As for the
+     * materialization, reaching the group's share lock proves the departure holds no series.
+     */
+    @Test
+    void archiveGroupInFlight_leaveGroup_waitsOnTheGroupWithoutHoldingTheSeries_thenLeaves() throws Exception {
+        Caller member = provisioned("acr-group-member");
+        GroupSeries series = groupSeries(member);
+        materialized(member, series);
+
+        String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
+                "archiveGroup " + series.groupId(),
+                () -> groupService.archiveGroup(series.groupId(), principal(admin)),
+                GROUP_SHARE_LOCK,
+                () -> typename(member, leaveGroup(series)));
+
+        assertThat(answer).isEqualTo("LeaveGroupResponse");
+        assertThat(departed(series.groupId(), member.id())).isTrue();
+    }
+
+    @Test
+    void startGameInFlight_onAGroupGame_archiveGroupWaitsOnTheGroup() throws Exception {
+        Caller member = provisioned("acr-group-member");
+        GroupSeries series = groupSeries(member);
+        Long gameId = pastGame(materialized(member, series));
+
+        String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
+                "startGame " + gameId,
+                () -> gameLifecycleService.startGame(gameId, Instant.now(), principal(member)),
+                GROUP_UPDATE,
+                () -> archiveGroup(series.groupId()));
+
+        assertThat(answer).isEqualTo("ArchiveGroupResponse");
+        assertThat(gameStatus(gameId)).isEqualTo("IN_PROGRESS");
+    }
+
+    /** The game started a day ago, so the holding archive never locks it and the probe stays valid. */
+    @Test
+    void archiveGroupInFlight_startGame_waitsOnTheGroupWithoutHoldingTheGame() throws Exception {
+        Caller member = provisioned("acr-group-member");
+        GroupSeries series = groupSeries(member);
+        Long gameId = pastGame(materialized(member, series));
+
+        String answer = waiterBehindThenProbe(
+                transactionManager,
+                jdbcTemplate,
+                "archiveGroup " + series.groupId(),
+                () -> groupService.archiveGroup(series.groupId(), principal(admin)),
+                GROUP_SHARE_LOCK,
+                () -> typename(member, startGame(gameId)),
+                () -> assertGameRowFree(transactionManager, gameRepository, jdbcTemplate, gameId));
+
+        assertThat(answer).isEqualTo("GameReadOnlyError");
+        assertThat(gameStatus(gameId)).isEqualTo("SCHEDULED");
+    }
+
+    // ============================================================================
+    // Groups, three parties: a raw holder of the group row makes the archive queue on its update first, holding
+    // nothing, then the group writer queues behind it. The writer must hold no series while it waits, or the archive,
+    // once it has the group, would wait on that series while the writer waits on the group.
+    // ============================================================================
+
+    /**
+     * The archive, queued first, takes the group first once the raw holder commits (the row's lock queue order): it
+     * ends the series and commits, and the materialization then answers GroupArchivedError and makes no game.
+     */
+    @Test
+    void groupHeldRaw_archiveQueuesFirst_thenMaterialize_waitsOnTheGroupHoldingNoSeries() throws Exception {
+        Caller member = provisioned("acr-group-member");
+        GroupSeries series = groupSeries(member);
+
+        List<String> answers =
+                archiveThenWriterBehindARawGroupHolder(series, () -> typename(member, materialize(series)));
+
+        assertThat(answers).containsExactly("ArchiveGroupResponse", "GroupArchivedError");
+        assertThat(occurrenceGameStatuses(series)).isEmpty();
+        assertThat(seriesStatus(series.seriesId())).isEqualTo("ENDED");
+    }
+
+    /** Either queue order ends the same way: the leave succeeds and the game ends CANCELLED. */
+    @Test
+    void groupHeldRaw_archiveQueuesFirst_thenLeaveGroup_waitsOnTheGroupHoldingNoSeries() throws Exception {
+        Caller member = provisioned("acr-group-member");
+        GroupSeries series = groupSeries(member);
+        Long gameId = materialized(member, series);
+
+        List<String> answers =
+                archiveThenWriterBehindARawGroupHolder(series, () -> typename(member, leaveGroup(series)));
+
+        assertThat(answers).containsExactly("ArchiveGroupResponse", "LeaveGroupResponse");
+        assertThat(departed(series.groupId(), member.id())).isTrue();
+        assertThat(gameStatus(gameId)).isEqualTo("CANCELLED");
     }
 
     // ============================================================================
@@ -544,13 +925,17 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     // ============================================================================
-    // The sweep: a core game write takes no league lock, so the archive waits on the game and decides from the
-    // locked row
+    // The sweep and core game writes: a gated core write takes the league's share lock first, so the archive waits
+    // on its own league update; a write that takes no league lock makes the archive wait on the game, and the
+    // archive decides from the locked row.
     // ============================================================================
 
-    /** startGame is not gated until A2b-3 (O-A2b2-2): the archive skips the started game instead of failing. */
+    /**
+     * startGame takes the league's share lock first, so the archive's id query runs after the start commits and no
+     * longer selects the game.
+     */
     @Test
-    void startGameInFlight_onAnUpcomingGame_archiveWaitsOnTheGame_thenLeavesItInProgress() throws Exception {
+    void startGameInFlight_onAnUpcomingGame_archiveWaitsOnTheLeague_thenLeavesItInProgress() throws Exception {
         Competition upcoming = upcomingGame(competition());
 
         String answer = waiterBehind(
@@ -558,7 +943,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 jdbcTemplate,
                 "startGame " + upcoming.gameId(),
                 () -> gameLifecycleService.startGame(upcoming.gameId(), Instant.now(), principal(admin)),
-                GAMES_IN_ID_ORDER_LOCK,
+                LEAGUE_UPDATE,
                 () -> archive(upcoming.leagueId()));
 
         assertThat(answer).isEqualTo("ArchiveLeagueResponse, cancelled 0");
@@ -566,42 +951,124 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
         assertThat(leagueStatus(upcoming.leagueId())).isEqualTo("ARCHIVED");
     }
 
+    /** The unfinalize lands first and clears the confirmation; the archive's sweep never selects the past game. */
+    @Test
+    void unfinalizeInFlight_archiveWaitsOnTheLeague_thenArchives_confirmationCleared() throws Exception {
+        Competition competition = competition();
+        confirmed(competition);
+
+        String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
+                "unfinalizeGameResults " + competition.gameId(),
+                () -> gameLifecycleService.unfinalizeGameResults(competition.gameId(), principal(admin)),
+                LEAGUE_UPDATE,
+                () -> typename(admin, "archiveLeague(leagueId: \"%d\")".formatted(competition.leagueId())));
+
+        assertThat(answer).isEqualTo("ArchiveLeagueResponse");
+        assertThat(gameStatus(competition.gameId())).isEqualTo("COMPLETE");
+        assertThat(confirmedAtSet(competition.gameId())).isFalse();
+        assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
+    }
+
+    /** The join lands first; the archive's sweep never selects the past game, so the user stays on the roster. */
+    @Test
+    void joinTeamInFlight_archiveWaitsOnTheLeague_thenArchives() throws Exception {
+        Competition competition = competition();
+        Caller joiner = provisioned("acr-joiner");
+
+        String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
+                "addUserToTeamInstance " + competition.homeTeamInstanceId(),
+                () -> gameParticipantService.addUserToTeamInstance(
+                        competition.homeTeamInstanceId(), joiner.id(), principal(joiner)),
+                LEAGUE_UPDATE,
+                () -> typename(admin, "archiveLeague(leagueId: \"%d\")".formatted(competition.leagueId())));
+
+        assertThat(answer).isEqualTo("ArchiveLeagueResponse");
+        assertThat(roster(competition.homeTeamInstanceId())).contains(joiner.id());
+        assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
+    }
+
     /**
-     * The one row that depends on id order. A raw lock holds the lower game; the batch score edit and then the
-     * archive both wait on it in their ordered selects, so neither holds the higher game, which the probe takes.
+     * The batch score edit takes the league's share lock before the two games, so the archive waits on its own league
+     * update, then cancels both games with the new scores in place.
      */
     @Test
-    void batchScoreEditInFlight_acrossTwoUpcomingGames_archiveWaitsHoldingNoGame() throws Exception {
+    void batchScoreEditInFlight_acrossTwoUpcomingGames_archiveWaitsOnTheLeague_thenCancelsBoth() throws Exception {
         Competition competition = competition();
         Competition first = upcomingGame(competition);
         Competition second = upcomingGame(competition);
-        Long lo = Math.min(first.gameId(), second.gameId());
-        Long hi = Math.max(first.gameId(), second.gameId());
-        String batchScoreEdit = """
-                updateGameParticipants(input: { teamInstances: { teamInstances: [
-                  { id: %d, metadata: { basketball: { score: 2 } } },
-                  { id: %d, metadata: { basketball: { score: 2 } } }
-                ] } })""".formatted(first.homeTeamInstanceId(), second.homeTeamInstanceId());
 
-        String edited;
+        String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
+                "updateTeamInstances " + first.homeTeamInstanceId() + ", " + second.homeTeamInstanceId(),
+                () -> gameParticipantService.updateTeamInstances(
+                        List.of(scoreOf2(first.homeTeamInstanceId()), scoreOf2(second.homeTeamInstanceId())),
+                        principal(admin)),
+                LEAGUE_UPDATE,
+                () -> archive(competition.leagueId()));
+
+        assertThat(answer).isEqualTo("ArchiveLeagueResponse, cancelled 2");
+        assertThat(score(first.homeTeamInstanceId())).isEqualTo(2);
+        assertThat(score(second.homeTeamInstanceId())).isEqualTo(2);
+        assertThat(gameStatus(first.gameId())).isEqualTo("CANCELLED");
+        assertThat(gameStatus(second.gameId())).isEqualTo("CANCELLED");
+    }
+
+    /** A raw lock holds the lower game; the archive waits on it in its ordered select, so it holds no higher game. */
+    @Test
+    void archive_lowerUpcomingGameHeldRaw_waitsOnIt_holdingNoHigherGame() throws Exception {
+        Competition competition = competition();
+        Long first = upcomingGame(competition).gameId();
+        Long second = upcomingGame(competition).gameId();
+        Long lo = Math.min(first, second);
+        Long hi = Math.max(first, second);
+
         String archived;
-        try (ExecutorService pool = Executors.newFixedThreadPool(2);
+        try (ExecutorService pool = Executors.newSingleThreadExecutor();
                 GameRowLockGate lower = new GameRowLockGate(transactionManager, gameRepository, jdbcTemplate, lo)) {
             lower.hold();
-            Future<String> edit = pool.submit(() -> typename(admin, batchScoreEdit));
-            lower.awaitWaiterOn(GAMES_IN_ID_ORDER_LOCK);
             Future<String> archiving = pool.submit(() -> archive(competition.leagueId()));
-            lower.awaitWaitersOn(GAMES_IN_ID_ORDER_LOCK, 2);
+            lower.awaitWaiterOn(GAMES_IN_ID_ORDER_LOCK);
             assertGameRowFree(transactionManager, gameRepository, jdbcTemplate, hi);
             lower.release();
-            edited = edit.get(WAITER_SECONDS, TimeUnit.SECONDS);
             archived = archiving.get(WAITER_SECONDS, TimeUnit.SECONDS);
         }
 
-        assertThat(edited).isEqualTo("UpdateGameParticipantsResponse");
         assertThat(archived).isEqualTo("ArchiveLeagueResponse, cancelled 2");
         assertThat(gameStatus(lo)).isEqualTo("CANCELLED");
         assertThat(gameStatus(hi)).isEqualTo("CANCELLED");
+    }
+
+    /**
+     * A raw update starts the upcoming game without the league lock. The archive's id query still selects it, its
+     * locked select waits on the update, re-reads the row after the commit, and skips the started game.
+     */
+    @Test
+    void archive_upcomingGameStartedByARawHolder_waitsOnIt_thenSkipsIt() throws Exception {
+        Competition upcoming = upcomingGame(competition());
+
+        String archived;
+        try (ExecutorService pool = Executors.newSingleThreadExecutor();
+                GameRowLockGate started = GameRowLockGate.holding(
+                        transactionManager,
+                        jdbcTemplate,
+                        "raw start " + upcoming.gameId(),
+                        () -> jdbcTemplate.update(
+                                "update game set game_status = 'IN_PROGRESS' where id = ?", upcoming.gameId()))) {
+            started.hold();
+            Future<String> archiving = pool.submit(() -> archive(upcoming.leagueId()));
+            started.awaitWaiterOn(GAMES_IN_ID_ORDER_LOCK);
+            started.release();
+            archived = archiving.get(WAITER_SECONDS, TimeUnit.SECONDS);
+        }
+
+        assertThat(archived).isEqualTo("ArchiveLeagueResponse, cancelled 0");
+        assertThat(gameStatus(upcoming.gameId())).isEqualTo("IN_PROGRESS");
+        assertThat(leagueStatus(upcoming.leagueId())).isEqualTo("ARCHIVED");
     }
 
     // ============================================================================
@@ -744,6 +1211,50 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     // ============================================================================
+    // An archive held past lock_timeout: a gated core write behind it fails with a top-level error, changing nothing
+    // (about 10 s)
+    // ============================================================================
+
+    @Test
+    void archiveHeldPastLockTimeout_startGame_topLevelError_nothingChanged() throws Exception {
+        Competition competition = competition();
+        // Both timeouts: the WebTestClient under the tester blocks on its own 5 s default.
+        HttpGraphQlTester patientAdmin = admin.tester()
+                .mutate()
+                .webTestClient(client -> client.responseTimeout(Duration.ofSeconds(20)))
+                .responseTimeout(Duration.ofSeconds(20))
+                .build();
+
+        try (ExecutorService pool = Executors.newSingleThreadExecutor();
+                GameRowLockGate archiving = GameRowLockGate.holding(
+                        transactionManager,
+                        jdbcTemplate,
+                        "archiveLeague " + competition.leagueId(),
+                        () -> leagueService.archiveLeague(competition.leagueId(), principal(admin)))) {
+            archiving.hold();
+            Future<GraphQlTester.Response> starting = pool.submit(() -> patientAdmin
+                    .document("mutation { " + startGame(competition.gameId()) + " { __typename } }")
+                    .execute());
+            archiving.awaitWaiterOn(LEAGUE_SHARE_LOCK);
+            // The archive stays held until the start has answered: it must time out, not get through late.
+            GraphQlTester.Response response = starting.get(20, TimeUnit.SECONDS);
+
+            // startGame is non-null in the SDL, so its error nulls data itself: the field is absent, not null.
+            response.errors()
+                    .satisfy(errors -> assertThat(errors)
+                            .singleElement()
+                            .extracting(error -> String.valueOf(error.getErrorType()))
+                            .isEqualTo("INTERNAL_ERROR"))
+                    .path("startGame")
+                    .pathDoesNotExist();
+            assertThat(gameStatus(competition.gameId())).isEqualTo("SCHEDULED");
+            archiving.release();
+        }
+
+        assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
+    }
+
+    // ============================================================================
     // Helpers
     // ============================================================================
 
@@ -777,6 +1288,11 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 Long.parseLong(gameId),
                 Long.parseLong(leagues.teamInstanceId(gameId, "Home")),
                 Long.parseLong(leagues.teamInstanceId(gameId, "Away")));
+    }
+
+    /** A second {@link #competition()}, created later, so its league id is the higher. */
+    private Competition secondLeague() {
+        return competition();
     }
 
     /** A second game between the same teams, in the same league and season, also started a day ago. */
@@ -841,18 +1357,130 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     /** One group series: its group, the series, and the date of its first occurrence, which has no game yet. */
     private record GroupSeries(Long groupId, Long seriesId, LocalDate firstOccurrence) {}
 
-    /** A group created by {@code admin}, with {@code member} added and one weekly series starting tomorrow. */
+    /**
+     * A group created by {@code admin}, with {@code member} added, one weekly singles series starting tomorrow, and
+     * {@code member}'s YES for its first occurrence: materializing it adds {@code member} through a gated core write.
+     */
     private GroupSeries groupSeries(Caller member) {
         GroupTestFixtures groups = new GroupTestFixtures(admin.tester());
         String groupId = groups.createGroup("Race Group");
         groups.addGroupMember(groupId, member.id());
-        Long seriesId = Long.parseLong(groups.createGameSeries(groupId));
+        Long seriesId = Long.parseLong(groups.createSinglesSeries(groupId));
         LocalDate firstOccurrence = jdbcTemplate
                 .queryForObject("select dtstart from game_series where id = ?", Timestamp.class, seriesId)
                 .toInstant()
                 .atZone(GROUP_ZONE)
                 .toLocalDate();
+        assertThat(typename(
+                        member,
+                        "upsertOccurrenceRsvp(input: { seriesId: \"%d\", occurrenceDate: \"%s\", answer: YES })"
+                                .formatted(seriesId, firstOccurrence)))
+                .isEqualTo("UpsertOccurrenceRsvpResponse");
         return new GroupSeries(Long.parseLong(groupId), seriesId, firstOccurrence);
+    }
+
+    /** The series' first occurrence materialized by {@code member}, who is then its owner and its one participant. */
+    private Long materialized(Caller member, GroupSeries series) {
+        assertThat(typename(member, materialize(series))).isEqualTo("CreateGameFromSeriesOccurrenceResponse");
+        return jdbcTemplate.queryForObject(
+                "select id from game where source_series_id = ? and source_occurrence_date = ?",
+                Long.class,
+                series.seriesId(),
+                series.firstOccurrence());
+    }
+
+    /** Moves the game's start a day into the past, so a group archive leaves it SCHEDULED and never locks it. */
+    private Long pastGame(Long gameId) {
+        jdbcTemplate.update("update game set start_date = ? where id = ?", Timestamp.from(aDayAgo()), gameId);
+        return gameId;
+    }
+
+    private static String materialize(GroupSeries series) {
+        return "createGameFromSeriesOccurrence(input: { seriesId: \"%d\", occurrenceDate: \"%s\" })"
+                .formatted(series.seriesId(), series.firstOccurrence());
+    }
+
+    private static String withdraw(GroupSeries series) {
+        return "withdrawFromOccurrence(input: { seriesId: \"%d\", occurrenceDate: \"%s\" })"
+                .formatted(series.seriesId(), series.firstOccurrence());
+    }
+
+    private static String leaveGroup(GroupSeries series) {
+        return "leaveGroup(groupId: \"%d\")".formatted(series.groupId());
+    }
+
+    /** Archives the group as {@code admin} through GraphQL and returns its {@code __typename}. */
+    private String archiveGroup(Long groupId) {
+        return typename(admin, "archiveGroup(groupId: \"%d\")".formatted(groupId));
+    }
+
+    /** A weekly BASKETBALL series in the group, starting three days ahead. */
+    private static CreateGameSeriesRequest seriesRequest(Long groupId) {
+        return new CreateGameSeriesRequest(
+                groupId,
+                "Race Run",
+                new WeeklyRecurrence(1, Set.of(), null, null),
+                threeDaysAhead(),
+                90,
+                null,
+                null,
+                SportType.BASKETBALL,
+                new GameDefaults.Basketball(BasketballFormat.FIVE_ON_FIVE, 4),
+                null);
+    }
+
+    /**
+     * Holds the group row with a raw lock, queues the archive on its group update, then {@code writer} on the group's
+     * share lock behind it, proves the waiting writer holds no series, releases, and returns the archive's answer and
+     * the writer's, in that order.
+     */
+    private List<String> archiveThenWriterBehindARawGroupHolder(GroupSeries series, Callable<String> writer)
+            throws Exception {
+        try (ExecutorService pool = Executors.newFixedThreadPool(2);
+                GameRowLockGate group = GameRowLockGate.holding(
+                        transactionManager,
+                        jdbcTemplate,
+                        "group " + series.groupId(),
+                        () -> jdbcTemplate.queryForObject(GROUP_ROW_LOCK, Long.class, series.groupId()))) {
+            group.hold();
+            Future<String> archiving = pool.submit(() -> archiveGroup(series.groupId()));
+            group.awaitWaiterOn(GROUP_UPDATE);
+            Future<String> writing = pool.submit(writer);
+            group.awaitWaitersOn(GROUP_SHARE_LOCK, 1);
+            assertSeriesRowFree(transactionManager, jdbcTemplate, series.seriesId());
+            group.release();
+            return List.of(
+                    archiving.get(WAITER_SECONDS, TimeUnit.SECONDS), writing.get(WAITER_SECONDS, TimeUnit.SECONDS));
+        }
+    }
+
+    private int participantRows(Long gameId, Long userId) {
+        return jdbcTemplate.queryForObject(
+                "select count(*) from individual_participant where game_id = ? and user_id = ?",
+                Integer.class,
+                gameId,
+                userId);
+    }
+
+    private String rsvpStatus(GroupSeries series, Long userId) {
+        return jdbcTemplate.queryForObject(
+                "select status from occurrence_rsvp where series_id = ? and local_occurrence_date = ? and user_id = ?",
+                String.class,
+                series.seriesId(),
+                series.firstOccurrence(),
+                userId);
+    }
+
+    private boolean departed(Long groupId, Long userId) {
+        return jdbcTemplate.queryForObject(
+                "select departed_at is not null from group_membership where group_id = ? and user_id = ?",
+                Boolean.class,
+                groupId,
+                userId);
+    }
+
+    private String seriesStatus(Long seriesId) {
+        return jdbcTemplate.queryForObject("select status from game_series where id = ?", String.class, seriesId);
     }
 
     /** The statuses of the games made from the series' first occurrence (at most one). */
@@ -934,6 +1562,71 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                     { teamInstanceId: "%d", value: 80 }
                   ] } }
                 })""".formatted(competition.gameId(), competition.homeTeamInstanceId(), competition.awayTeamInstanceId());
+    }
+
+    /** Home 90, Away 80, reported by {@code homeCaptain} and confirmed by {@code admin} (FINALIZED). */
+    private void confirmed(Competition competition) {
+        assertThat(typename(homeCaptain, reportWithScore(competition))).isEqualTo("ReportGameResultResponse");
+        assertThat(typename(admin, "confirmGameResult(input: { gameId: \"%d\" })".formatted(competition.gameId())))
+                .isEqualTo("ConfirmGameResultResponse");
+        assertThat(gameStatus(competition.gameId())).isEqualTo("FINALIZED");
+    }
+
+    private boolean confirmedAtSet(Long gameId) {
+        return jdbcTemplate.queryForObject(
+                "select confirmed_at is not null from game_result where id = ?", Boolean.class, gameId);
+    }
+
+    private static String startGame(Long gameId) {
+        return "startGame(input: { id: \"%d\" })".formatted(gameId);
+    }
+
+    /**
+     * Sets both team instances' scores to 2 in one {@code updateGameParticipants} batch, as {@code admin} through
+     * GraphQL, and returns its {@code __typename}, with the game for a {@code GameReadOnlyError}, e.g.
+     * {@code "GameReadOnlyError, game 7"}.
+     */
+    private String batchScoreEdit(Long firstTeamInstanceId, Long secondTeamInstanceId) {
+        GraphQlTester.Response response = admin.tester()
+                .document("""
+                        mutation { updateGameParticipants(input: { teamInstances: { teamInstances: [
+                          { id: "%d", metadata: { basketball: { score: 2 } } },
+                          { id: "%d", metadata: { basketball: { score: 2 } } }
+                        ] } }) { __typename ... on GameReadOnlyError { gameId } } }
+                        """.formatted(firstTeamInstanceId, secondTeamInstanceId))
+                .execute();
+        String typename = response.path("updateGameParticipants.__typename")
+                .entity(String.class)
+                .get();
+        if (!typename.equals("GameReadOnlyError")) {
+            return typename;
+        }
+        return typename + ", game "
+                + response.path("updateGameParticipants.gameId")
+                        .entity(String.class)
+                        .get();
+    }
+
+    /** The service request setting one team instance's basketball score to 2. */
+    private static UpdateTeamInstanceRequest scoreOf2(Long teamInstanceId) {
+        UpdateTeamInstanceRequest request = new UpdateTeamInstanceRequest();
+        request.setId(teamInstanceId);
+        request.setMetadata(ArgumentValue.ofNullable(new ParticipantMetadataInputGraphQLDto(
+                null, new BasketballParticipantMetadataInputGraphQLDto(2), null, null, null, null)));
+        return request;
+    }
+
+    private int score(Long teamInstanceId) {
+        return jdbcTemplate.queryForObject(
+                "select score from basketball_team_metadata where team_instance_id = ?", Integer.class, teamInstanceId);
+    }
+
+    /** The team instance's roster, as user ids in ascending order. */
+    private List<Long> roster(Long teamInstanceId) {
+        return jdbcTemplate.queryForList(
+                "select user_id from team_instance_members where team_instance_id = ? order by user_id",
+                Long.class,
+                teamInstanceId);
     }
 
     private int resultRows(Long gameId) {

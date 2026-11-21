@@ -1,18 +1,26 @@
 package com.wilton.playground.statistic.service.impl;
 
+import static com.wilton.playground.core.service.GameParentLocks.parentLock;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
@@ -26,13 +34,16 @@ import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.StatEntryMode;
+import com.wilton.playground.core.exception.GameParentLockMismatchException;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameGroupAccessLookup.GroupAccess;
 import com.wilton.playground.core.service.GameOwnershipResolver;
+import com.wilton.playground.core.service.GameParentLocks;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.statistic.domain.basketball.BasketballStats;
 import com.wilton.playground.statistic.repository.BasketballStatsRepository;
 import com.wilton.playground.statistic.service.BasketballStatsService;
@@ -43,14 +54,19 @@ import dev.cerbos.sdk.PlanResourcesResult;
 import jakarta.persistence.EntityManager;
 import java.lang.reflect.Field;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.data.domain.Limit;
@@ -58,11 +74,15 @@ import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.graphql.data.ArgumentValue;
 import org.springframework.security.access.AccessDeniedException;
 
 class BasketballStatsServiceImplTest {
 
     private BasketballStatsService service;
+
+    /** The same service, spied, to verify that no statistic entity is built. */
+    private BasketballStatsServiceImpl spiedService;
 
     @Mock
     private BasketballStatsRepository basketballStatsRepository;
@@ -97,9 +117,14 @@ class BasketballStatsServiceImplTest {
     @Mock
     private PlanResourcesResult plan;
 
+    @Mock
+    private GameWriteGate gameWriteGate;
+
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
+        when(gameWriteGate.lockParentsOf(anyCollection()))
+                .thenAnswer(inv -> GameParentLocks.writable(inv.getArgument(0)));
         BasketballStatsServiceImpl impl = new BasketballStatsServiceImpl(
                 basketballStatsRepository,
                 gameService,
@@ -109,11 +134,13 @@ class BasketballStatsServiceImplTest {
                 permissionService,
                 gameParticipantUserIdResolver,
                 gameOwnershipResolver,
-                new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of()));
+                new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of()),
+                gameWriteGate);
         Field emField = BasketballStatsServiceImpl.class.getDeclaredField("entityManager");
         emField.setAccessible(true);
         emField.set(impl, entityManager);
-        service = impl;
+        spiedService = spy(impl);
+        service = spiedService;
     }
 
     @Nested
@@ -367,6 +394,182 @@ class BasketballStatsServiceImplTest {
     }
 
     @Nested
+    class ArchivedLeague {
+
+        @Test
+        void save_locksTheParentsBeforeTheGamesAreRead() {
+            Game game = createGame(1L, StatEntryMode.OPEN, false);
+            PlaygroundUser user = createUser(10L);
+            setupGameAndUserMocks(game, user, Set.of(10L));
+            stubPermissionAllowed(PlaygroundResourceAction.CREATE);
+            mockSave(game, user);
+
+            service.saveStats(buildSaveRequest(10L, 1L), TestConstants.principal(1L), null);
+
+            InOrder order = inOrder(gameWriteGate, gameService, basketballStatsRepository);
+            order.verify(gameWriteGate).lockParentsOf(Set.of(1L));
+            order.verify(gameService).getGames(eq(Set.of(1L)), any(), any(), any());
+            order.verify(basketballStatsRepository).save(any(BasketballStats.class));
+        }
+
+        @Test
+        void saveBulk_locksTheParentsBeforeTheGamesAreRead() {
+            stubGames(Set.of(), List.of(), leagueGame(1L, 7L), leagueGame(2L, 8L));
+            stubPermissionAllowedForCreateAndUpdate();
+            when(basketballStatsRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
+
+            service.saveStatsBulk(
+                    requestsInOrder(buildSaveRequest(10L, 1L), buildSaveRequest(10L, 2L)),
+                    TestConstants.principal(1L),
+                    null);
+
+            InOrder order = inOrder(gameWriteGate, gameService, basketballStatsRepository);
+            order.verify(gameWriteGate).lockParentsOf(Set.of(1L, 2L));
+            order.verify(gameService).getGames(eq(Set.of(1L, 2L)), any(), any(), any());
+            order.verify(basketballStatsRepository).saveAll(any());
+        }
+
+        /**
+         * The writable game's request comes first and updates a statistic that exists, so a per-request check would
+         * already have changed it before reaching the read-only game.
+         */
+        @Test
+        void saveBulk_readOnly_permitted_throwsGameReadOnly_noEntityCreatedOrChanged() {
+            Game writable = leagueGame(1L, 8L);
+            Game readOnly = leagueGame(2L, 7L);
+            BasketballStats existing = createStats(100L, writable, createUser(10L));
+            existing.setAssists(3);
+            stubGames(Set.of(2L), List.of(existing), writable, readOnly);
+            stubPermissionAllowedForCreateAndUpdate();
+
+            assertReadOnly(
+                    () -> service.saveStatsBulk(
+                            requestsInOrder(assists(10L, 1L, 5), assists(10L, 2L, 5)),
+                            TestConstants.principal(1L),
+                            null),
+                    2L);
+            assertThat(existing.getAssists()).isEqualTo(3);
+            verify(spiedService, never()).updateStatisticEntity(any(), any());
+            verify(spiedService, never()).createNewStatisticEntity(any(), any(), any());
+            verify(basketballStatsRepository, never()).saveAll(any());
+        }
+
+        @Test
+        void save_readOnly_permitted_throwsGameReadOnly_nothingSaved() {
+            stubGames(Set.of(1L), List.of(), leagueGame(1L, 7L));
+            stubPermissionAllowedForCreateAndUpdate();
+
+            assertReadOnly(() -> service.saveStats(buildSaveRequest(10L, 1L), TestConstants.principal(1L), null), 1L);
+            verify(spiedService, never()).createNewStatisticEntity(any(), any(), any());
+            verify(basketballStatsRepository, never()).save(any());
+        }
+
+        @Test
+        void save_readOnly_permissionDenied_throwsAccessDenied_notReadOnly() {
+            stubGames(Set.of(1L), List.of(), leagueGame(1L, 7L));
+            stubPermissionDenied(PlaygroundResourceAction.CREATE);
+
+            assertThrows(
+                    AccessDeniedException.class,
+                    () -> service.saveStats(buildSaveRequest(10L, 1L), TestConstants.principal(3L), null));
+            verify(basketballStatsRepository, never()).save(any());
+        }
+
+        /** The user-in-game input check answers first, as for an active league, before any permission check. */
+        @Test
+        void save_readOnly_userNotInGame_inputCheckFirst() {
+            stubGames(Set.of(1L), List.of(), leagueGame(1L, 7L));
+            when(gameParticipantService.areUsersInGame(any(), eq(1L), any(PlaygroundPrincipal.class)))
+                    .thenReturn(Map.of(10L, false));
+
+            assertThatThrownBy(() -> service.saveStats(buildSaveRequest(10L, 1L), TestConstants.principal(1L), null))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("User 10 is not in Game 1");
+            verify(permissionService, never())
+                    .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));
+            verify(basketballStatsRepository, never()).save(any());
+        }
+
+        /** The service accepts several games (the controller sends one): game 9's request comes first. */
+        @Test
+        void saveBulk_twoGames_namesTheLowestReadOnlyGame() {
+            stubGames(Set.of(9L, 3L), List.of(), leagueGame(9L, 7L), leagueGame(3L, 7L));
+            stubPermissionAllowedForCreateAndUpdate();
+
+            assertReadOnly(
+                    () -> service.saveStatsBulk(
+                            requestsInOrder(buildSaveRequest(10L, 9L), buildSaveRequest(10L, 3L)),
+                            TestConstants.principal(1L),
+                            null),
+                    3L);
+            verify(spiedService, never()).createNewStatisticEntity(any(), any(), any());
+            verify(basketballStatsRepository, never()).saveAll(any());
+        }
+
+        /** The mirror of the case above: the lowest read-only game's request comes first. */
+        @Test
+        void saveBulk_twoGames_namesTheLowestReadOnlyGame_lowestFirst() {
+            stubGames(Set.of(9L, 3L), List.of(), leagueGame(9L, 7L), leagueGame(3L, 7L));
+            stubPermissionAllowedForCreateAndUpdate();
+
+            assertReadOnly(
+                    () -> service.saveStatsBulk(
+                            requestsInOrder(buildSaveRequest(10L, 3L), buildSaveRequest(10L, 9L)),
+                            TestConstants.principal(1L),
+                            null),
+                    3L);
+            verify(basketballStatsRepository, never()).saveAll(any());
+        }
+
+        @Test
+        void save_lockedGameNotCoveredByThePreRead_throwsMismatch() {
+            Game game = leagueGame(1L, 7L);
+            stubGames(Set.of(), List.of(), game);
+            when(gameWriteGate.lockParentsOf(Set.of(1L))).thenReturn(parentLock(Set.of()));
+
+            assertThatThrownBy(() -> service.saveStats(buildSaveRequest(10L, 1L), TestConstants.principal(1L), null))
+                    .isInstanceOf(GameParentLockMismatchException.class);
+            verify(permissionService, never())
+                    .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));
+            verify(basketballStatsRepository, never()).save(any());
+        }
+
+        @Test
+        void saveBulk_lockedGameNotCoveredByThePreRead_throwsMismatch() {
+            Game game1 = leagueGame(1L, 7L);
+            Game game2 = leagueGame(2L, 7L);
+            stubGames(Set.of(), List.of(), game1, game2);
+            when(gameWriteGate.lockParentsOf(Set.of(1L, 2L))).thenReturn(parentLock(Set.of(), game1));
+
+            assertThatThrownBy(() -> service.saveStatsBulk(
+                            requestsInOrder(buildSaveRequest(10L, 1L), buildSaveRequest(10L, 2L)),
+                            TestConstants.principal(1L),
+                            null))
+                    .isInstanceOf(GameParentLockMismatchException.class);
+            verify(permissionService, never())
+                    .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));
+            verify(basketballStatsRepository, never()).saveAll(any());
+        }
+
+        /**
+         * The schema's size bound is not enforced (the input has no {@code @Valid}), so an empty batch reaches the
+         * service. This pins only that the gate is asked to lock the empty set (it takes no query or lock for it).
+         * What the method answers for an empty batch is a known defect, fixed separately, so it is not asserted here.
+         */
+        @Test
+        void saveBulk_emptyInput_asksTheGateToLockTheEmptySet() {
+            when(gameService.getGames(eq(Set.of()), any(Scrollable.class), any(PlaygroundPrincipal.class), any()))
+                    .thenReturn(Window.from(List.of(), i -> ScrollPosition.offset(), false));
+            when(basketballStatsRepository.findAll(any(Specification.class))).thenReturn(List.of());
+            when(basketballStatsRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
+
+            catchThrowable(() -> service.saveStatsBulk(Set.of(), TestConstants.principal(1L), null));
+
+            verify(gameWriteGate).lockParentsOf(Set.of());
+        }
+    }
+
+    @Nested
     class DeleteStats {
 
         @Test
@@ -431,6 +634,59 @@ class BasketballStatsServiceImplTest {
         when(playgroundUserRepository.getReferenceById(user.getId())).thenReturn(user);
         when(basketballStatsRepository.findAll(any(org.springframework.data.jpa.domain.Specification.class)))
                 .thenReturn(List.of());
+    }
+
+    /**
+     * Stubs {@code games} as loaded, with user 10 in each and {@code existing} as the statistics already saved, and
+     * the parent lock over them with {@code readOnlyGameIds} read-only.
+     */
+    private void stubGames(Set<Long> readOnlyGameIds, List<BasketballStats> existing, Game... games) {
+        Set<Long> gameIds = Arrays.stream(games).map(Game::getId).collect(Collectors.toSet());
+        when(gameWriteGate.lockParentsOf(gameIds)).thenReturn(parentLock(readOnlyGameIds, games));
+        when(gameService.getGames(eq(gameIds), any(Scrollable.class), any(PlaygroundPrincipal.class), any()))
+                .thenReturn(Window.from(List.of(games), i -> ScrollPosition.offset(), false));
+        for (Game game : games) {
+            when(gameParticipantService.areUsersInGame(any(), eq(game.getId()), any(PlaygroundPrincipal.class)))
+                    .thenReturn(Map.of(10L, true));
+            when(gameParticipantUserIdResolver.resolveParticipantUserIds(game.getId()))
+                    .thenReturn(Set.of(10L));
+            when(gameOwnershipResolver.resolve(game.getId()))
+                    .thenReturn(new GameOwnershipResolver.GameOwnership(1L, List.of()));
+        }
+        when(playgroundUserRepository.getReferenceById(10L)).thenReturn(createUser(10L));
+        when(basketballStatsRepository.findAll(any(Specification.class))).thenReturn(existing);
+    }
+
+    /** A basketball game of {@code leagueId}, in progress, open stat entry. */
+    private Game leagueGame(Long id, Long leagueId) {
+        Game game = createGame(id, StatEntryMode.OPEN, false);
+        game.setLeagueId(leagueId);
+        return game;
+    }
+
+    /** The requests in the given order: the service iterates its input set as given. */
+    private static Set<BasketballStatsSaveRequest> requestsInOrder(BasketballStatsSaveRequest... requests) {
+        return new LinkedHashSet<>(List.of(requests));
+    }
+
+    private static BasketballStatsSaveRequest assists(Long userId, Long gameId, int assists) {
+        return BasketballStatsSaveRequest.builder()
+                .userId(userId)
+                .gameId(gameId)
+                .assists(ArgumentValue.ofNullable(assists))
+                .build();
+    }
+
+    private static void assertReadOnly(ThrowingCallable call, Long gameId) {
+        assertThatThrownBy(call)
+                .isInstanceOf(GameReadOnlyException.class)
+                .extracting(e -> ((GameReadOnlyException) e).getGameId())
+                .isEqualTo(gameId);
+    }
+
+    private void stubPermissionAllowedForCreateAndUpdate() {
+        when(permissionService.hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
+                .thenReturn(Map.of(PlaygroundResourceAction.CREATE, true, PlaygroundResourceAction.UPDATE, true));
     }
 
     private void mockSave(Game game, PlaygroundUser user) {

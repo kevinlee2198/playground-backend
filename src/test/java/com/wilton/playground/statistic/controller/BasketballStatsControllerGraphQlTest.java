@@ -4,6 +4,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
+import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.test.TestConstants;
@@ -206,6 +207,36 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("99");
     }
 
+    @Test
+    void saveBasketballStats_readOnly_returnsGameReadOnlyError() {
+        var principal = TestConstants.principal(3L);
+        setAuthentication(principal);
+
+        when(conversionService.convert(any(), eq(BasketballStatsSaveRequest.class)))
+                .thenReturn(null);
+        when(basketballStatsService.saveStats(any(), eq(principal), any())).thenThrow(new GameReadOnlyException(1L));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          saveBasketballStats(input: { gameId: 1, userId: 1, assists: 5 }) {
+                            __typename
+                            ... on GameReadOnlyError { message gameId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("saveBasketballStats.__typename")
+                .entity(String.class)
+                .isEqualTo("GameReadOnlyError")
+                .path("saveBasketballStats.message")
+                .entity(String.class)
+                .isEqualTo("Game 1 is read-only: its league or group is archived")
+                .path("saveBasketballStats.gameId")
+                .entity(String.class)
+                .isEqualTo("1");
+    }
+
     // =========================================================================
     // Mutation: saveBasketballStatsBulk
     // =========================================================================
@@ -314,5 +345,38 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("saveBasketballStatsBulk.gameId")
                 .entity(String.class)
                 .isEqualTo("99");
+    }
+
+    @Test
+    void saveBasketballStatsBulk_readOnly_returnsGameReadOnlyError() {
+        var principal = TestConstants.principal(5L);
+        setAuthentication(principal);
+
+        BasketballStatsSaveRequest saveRequest =
+                BasketballStatsSaveRequest.builder().userId(1L).build();
+        when(conversionService.convert(any(), eq(BasketballStatsSaveRequest.class)))
+                .thenReturn(saveRequest);
+        when(basketballStatsService.saveStatsBulk(any(), eq(principal), any()))
+                .thenThrow(new GameReadOnlyException(1L));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          saveBasketballStatsBulk(input: { gameId: 1, stats: [{ userId: 1, assists: 5 }] }) {
+                            __typename
+                            ... on GameReadOnlyError { message gameId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("saveBasketballStatsBulk.__typename")
+                .entity(String.class)
+                .isEqualTo("GameReadOnlyError")
+                .path("saveBasketballStatsBulk.message")
+                .entity(String.class)
+                .isEqualTo("Game 1 is read-only: its league or group is archived")
+                .path("saveBasketballStatsBulk.gameId")
+                .entity(String.class)
+                .isEqualTo("1");
     }
 }

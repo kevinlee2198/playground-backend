@@ -332,56 +332,69 @@ type Mutation {
   createGame(input: CreateGameInput!): CreateGameResult!
   """
   Update a game.
+  Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   updateGame(input: UpdateGameInput!): UpdateGameResult!
   """
   Delete a game.
+  Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   deleteGame(input: DeleteGameInput!): DeleteGameResult!
   """
   Add a participant to a game.
   Use teamInstance for team sports, individual for individual competition formats.
+  Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   addGameParticipant(input: AddGameParticipantInput!): AddGameParticipantResult!
   """
   Add multiple participants to a game.
+  Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   addGameParticipants(input: AddGameParticipantsInput!): AddGameParticipantsResult!
   """
   Update a participant in a game.
   Currently only team instances have updatable fields.
+  Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   updateGameParticipant(input: UpdateGameParticipantInput!): UpdateGameParticipantResult!
   """
   Update multiple participants in a game.
+  Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   updateGameParticipants(input: UpdateGameParticipantsInput!): UpdateGameParticipantsResult!
   """
   Remove a participant from a game.
+  Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   removeGameParticipant(input: RemoveGameParticipantInput!): RemoveGameParticipantResult!
   """
   Remove multiple participants from a game.
+  Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   removeGameParticipants(input: RemoveGameParticipantsInput!): RemoveGameParticipantsResult!
   """
   Add a user to an existing team instance.
+  Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   addUserToTeamInstance(input: AddUserToTeamInstanceInput!): AddUserToTeamInstanceResult!
   """
   Add multiple users to an existing team instance.
+  Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   addUsersToTeamInstance(input: AddUsersToTeamInstanceInput!): AddUsersToTeamInstanceResult!
   """
   Add a named guest (no account) to an existing team instance. Game managers only.
+  Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   addGuestToTeamInstance(input: AddGuestToTeamInstanceInput!): AddGuestToTeamInstanceResult!
   """
   Remove a user from a team instance.
+  Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   removeUserFromTeamInstance(input: RemoveUserFromTeamInstanceInput!): RemoveUserFromTeamInstanceResult!
   """
   Remove multiple users from a team instance.
+  Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   removeUsersFromTeamInstance(input: RemoveUsersFromTeamInstanceInput!): RemoveUsersFromTeamInstanceResult!
   """
@@ -391,24 +404,31 @@ type Mutation {
   """
   Start a game.
   Enables saving of statistics to the game.
+  Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   startGame(input: StartGameInput!): StartGameResult!
   """
   End a game.
+  Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   endGame(input: EndGameInput!): EndGameResult!
   """
   Finalize the game. Transitions status from COMPLETE to FINALIZED.
   When finalized, all scores, statistics, rosters, and participants are locked.
   Only the organizer (owner/editor) can modify data while finalized.
+  Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   finalizeGameResults(input: FinalizeGameResultsInput!): FinalizeGameResultsResult!
   """
   Reverse finalization. Transitions status from FINALIZED back to COMPLETE,
   allowing participants to edit scores and statistics again.
+  Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   unfinalizeGameResults(input: UnfinalizeGameResultsInput!): UnfinalizeGameResultsResult!
-  """Cancel a SCHEDULED game. Owner, editor, group admin (group games) or league admin (league games)."""
+  """
+  Cancel a SCHEDULED game. Owner, editor, group admin (group games) or league admin (league games).
+  Returns GameReadOnlyError once the Game's League or Group is archived.
+  """
   cancelGame(input: CancelGameInput!): CancelGameResult!
   """
   Add a user as an editor to a game. Only the game owner can do this.
@@ -530,150 +550,173 @@ type Mutation {
   deleteChatMessage(input: DeleteChatMessageInput!): DeleteChatMessageResult!
   """
   Save stats for a basketball game.
-  Only available for games that are IN_PROGRESS or COMPLETE
+  Only available for games that are IN_PROGRESS or COMPLETE.
+  Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   saveBasketballStats(
     input: SaveBasketballStatsInput!
   ): SaveBasketballStatsResult!
   """
   Save stats for multiple users in a basketball game.
-  Only available for games that are IN_PROGRESS or COMPLETE
+  Only available for games that are IN_PROGRESS or COMPLETE.
+  Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   saveBasketballStatsBulk(
     input: SaveBasketballStatsBulkInput!
   ): SaveBasketballStatsBulkResult!
   """
   Save offensive stats for a football game.
-  Only available for games that are IN_PROGRESS or COMPLETE
+  Only available for games that are IN_PROGRESS or COMPLETE.
+  Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   saveFootballOffensiveStats(
     input: SaveFootballOffensiveStatsInput!
   ): SaveFootballOffensiveStatsResult!
   """
   Save offensive stats for multiple users in a football game.
-  Only available for games that are IN_PROGRESS or COMPLETE
+  Only available for games that are IN_PROGRESS or COMPLETE.
+  Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   saveFootballOffensiveStatsBulk(
     input: SaveFootballOffensiveStatsBulkInput!
   ): SaveFootballOffensiveStatsBulkResult!
   """
   Save defensive stats for a football game.
-  Only available for games that are IN_PROGRESS or COMPLETE
+  Only available for games that are IN_PROGRESS or COMPLETE.
+  Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   saveFootballDefensiveStats(
     input: SaveFootballDefensiveStatsInput!
   ): SaveFootballDefensiveStatsResult!
   """
   Save defensive stats for multiple users in a football game.
-  Only available for games that are IN_PROGRESS or COMPLETE
+  Only available for games that are IN_PROGRESS or COMPLETE.
+  Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   saveFootballDefensiveStatsBulk(
     input: SaveFootballDefensiveStatsBulkInput!
   ): SaveFootballDefensiveStatsBulkResult!
   """
   Save special teams stats for a football game.
-  Only available for games that are IN_PROGRESS or COMPLETE
+  Only available for games that are IN_PROGRESS or COMPLETE.
+  Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   saveFootballSpecialTeamsStats(
     input: SaveFootballSpecialTeamsStatsInput!
   ): SaveFootballSpecialTeamsStatsResult!
   """
   Save special teams stats for multiple users in a football game.
-  Only available for games that are IN_PROGRESS or COMPLETE
+  Only available for games that are IN_PROGRESS or COMPLETE.
+  Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   saveFootballSpecialTeamsStatsBulk(
     input: SaveFootballSpecialTeamsStatsBulkInput!
   ): SaveFootballSpecialTeamsStatsBulkResult!
   """
   Save stats for a pickleball game.
-  Only available for games that are IN_PROGRESS or COMPLETE
+  Only available for games that are IN_PROGRESS or COMPLETE.
+  Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   savePickleballStats(
     input: SavePickleballStatsInput!
   ): SavePickleballStatsResult!
   """
   Save stats for multiple users in a pickleball game.
-  Only available for games that are IN_PROGRESS or COMPLETE
+  Only available for games that are IN_PROGRESS or COMPLETE.
+  Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   savePickleballStatsBulk(
     input: SavePickleballStatsBulkInput!
   ): SavePickleballStatsBulkResult!
   """
   Save stats for a tennis match.
-  Only available for games that are IN_PROGRESS or COMPLETE
+  Only available for games that are IN_PROGRESS or COMPLETE.
+  Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   saveTennisStats(
     input: SaveTennisStatsInput!
   ): SaveTennisStatsResult!
   """
   Save stats for multiple users in a tennis match.
-  Only available for games that are IN_PROGRESS or COMPLETE
+  Only available for games that are IN_PROGRESS or COMPLETE.
+  Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   saveTennisStatsBulk(
     input: SaveTennisStatsBulkInput!
   ): SaveTennisStatsBulkResult!
   """
   Save batting stats for a baseball game.
-  Only available for games that are IN_PROGRESS or COMPLETE
+  Only available for games that are IN_PROGRESS or COMPLETE.
+  Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   saveBaseballBattingStats(
     input: SaveBaseballBattingStatsInput!
   ): SaveBaseballBattingStatsResult!
   """
   Save batting stats for multiple users in a baseball game.
-  Only available for games that are IN_PROGRESS or COMPLETE
+  Only available for games that are IN_PROGRESS or COMPLETE.
+  Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   saveBaseballBattingStatsBulk(
     input: SaveBaseballBattingStatsBulkInput!
   ): SaveBaseballBattingStatsBulkResult!
   """
   Save pitching stats for a baseball game.
-  Only available for games that are IN_PROGRESS or COMPLETE
+  Only available for games that are IN_PROGRESS or COMPLETE.
+  Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   saveBaseballPitchingStats(
     input: SaveBaseballPitchingStatsInput!
   ): SaveBaseballPitchingStatsResult!
   """
   Save pitching stats for multiple users in a baseball game.
-  Only available for games that are IN_PROGRESS or COMPLETE
+  Only available for games that are IN_PROGRESS or COMPLETE.
+  Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   saveBaseballPitchingStatsBulk(
     input: SaveBaseballPitchingStatsBulkInput!
   ): SaveBaseballPitchingStatsBulkResult!
   """
   Save fielding stats for a baseball game.
-  Only available for games that are IN_PROGRESS or COMPLETE
+  Only available for games that are IN_PROGRESS or COMPLETE.
+  Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   saveBaseballFieldingStats(
     input: SaveBaseballFieldingStatsInput!
   ): SaveBaseballFieldingStatsResult!
   """
   Save fielding stats for multiple users in a baseball game.
-  Only available for games that are IN_PROGRESS or COMPLETE
+  Only available for games that are IN_PROGRESS or COMPLETE.
+  Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   saveBaseballFieldingStatsBulk(
     input: SaveBaseballFieldingStatsBulkInput!
   ): SaveBaseballFieldingStatsBulkResult!
   """
   Save stats for a volleyball game.
-  Only available for games that are IN_PROGRESS or COMPLETE
+  Only available for games that are IN_PROGRESS or COMPLETE.
+  Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   saveVolleyballStats(
     input: SaveVolleyballStatsInput!
   ): SaveVolleyballStatsResult!
   """
   Save stats for multiple users in a volleyball game.
-  Only available for games that are IN_PROGRESS or COMPLETE
+  Only available for games that are IN_PROGRESS or COMPLETE.
+  Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   saveVolleyballStatsBulk(
     input: SaveVolleyballStatsBulkInput!
   ): SaveVolleyballStatsBulkResult!
   """
   Send a game invitation to a user. Only managers (owner/editor) can send.
+  Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   sendGameInvitation(input: SendGameInvitationInput!): SendGameInvitationResult!
   """
-  Send game invitations to multiple users. Partial-failure semantics.
+  Send game invitations to multiple users. Partial-failure semantics per invitee;
+  GameNotFoundError, GameCompleteError and GameReadOnlyError refuse the whole call and send nothing.
+  Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   sendGameInvitations(input: SendGameInvitationsInput!): SendGameInvitationsResult!
   """

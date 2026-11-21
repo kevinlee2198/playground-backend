@@ -1,20 +1,25 @@
 package com.wilton.playground.core.service.impl;
 
+import static com.wilton.playground.core.service.GameParentLocks.parentLock;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.geo.Location;
+import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.service.PermissionService;
@@ -31,6 +36,7 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
+import com.wilton.playground.core.exception.GameParentLockMismatchException;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
@@ -38,8 +44,11 @@ import com.wilton.playground.core.service.GameGroupAccessLookup.GroupAccess;
 import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
+import com.wilton.playground.core.service.GameParentLocks;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.GameWriteGate;
+import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.GameSearchResult;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
@@ -54,6 +63,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -105,9 +115,14 @@ class GameServiceImplTest {
     @Mock
     private PlanResourcesResult plan;
 
+    @Mock
+    private GameWriteGate gameWriteGate;
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
+        when(gameWriteGate.lockParentsOf(anyCollection()))
+                .thenAnswer(inv -> GameParentLocks.writable(inv.getArgument(0)));
         gameService = new GameServiceImpl(
                 entityManager,
                 gameRepository,
@@ -119,7 +134,8 @@ class GameServiceImplTest {
                 playgroundUserRepository,
                 gameParticipantUserIdResolver,
                 gameInviteeResolver,
-                new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of()));
+                new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of()),
+                gameWriteGate);
 
         // Default stub: resolveParticipantUserIds returns empty set for any game
         when(gameParticipantUserIdResolver.resolveParticipantUserIds(any())).thenReturn(Set.of());
@@ -519,6 +535,72 @@ class GameServiceImplTest {
 
             assertEquals(GameVisibility.PUBLIC, result.getVisibility());
         }
+
+        @Test
+        void update_locksTheParentBeforeTheGame() {
+            Game game = createGame(1L, 1L);
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            gameService.updateGame(createOmittedUpdateRequest(1L), TestConstants.principal(1L));
+
+            InOrder order = inOrder(gameWriteGate, gameRepository);
+            order.verify(gameWriteGate).lockParentsOf(List.of(1L));
+            order.verify(gameRepository).findWithLockById(1L);
+        }
+
+        /** A start after the end would be InvalidDateRangeError; read-only answers first. */
+        @Test
+        void update_readOnly_invalidDates_throwsGameReadOnly_notInvalidDateRange() {
+            Game game = readOnlyLeagueGame(1L);
+            game.setEndDate(Instant.parse("2025-01-01T00:00:00Z"));
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+            UpdateGameRequest request = createOmittedUpdateRequest(1L);
+            request.setStartDate(ArgumentValue.ofNullable(Instant.parse("2025-06-02T00:00:00Z")));
+
+            assertReadOnly(() -> gameService.updateGame(request, TestConstants.principal(1L)));
+            verify(gameRepository, never()).save(any());
+        }
+
+        @Test
+        void update_readOnly_emptyInput_throwsGameReadOnly_notNoOp() {
+            readOnlyLeagueGame(1L);
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+
+            assertReadOnly(() -> gameService.updateGame(createOmittedUpdateRequest(1L), TestConstants.principal(1L)));
+            verify(gameRepository, never()).save(any());
+        }
+
+        @Test
+        void update_readOnly_permissionDenied_throwsAccessDenied_notReadOnly() {
+            readOnlyLeagueGame(1L);
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionDenied(PlaygroundResourceAction.UPDATE);
+
+            assertThrows(
+                    AccessDeniedException.class,
+                    () -> gameService.updateGame(createOmittedUpdateRequest(1L), TestConstants.principal(3L)));
+            verify(gameRepository, never()).save(any());
+        }
+
+        @Test
+        void update_lockedGameNotCoveredByThePreRead_throwsMismatch() {
+            Game game = createGame(1L, 1L);
+            when(gameWriteGate.lockParentsOf(List.of(1L))).thenReturn(new GameParentLock(Map.of(), Set.of()));
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+
+            assertThatThrownBy(
+                            () -> gameService.updateGame(createOmittedUpdateRequest(1L), TestConstants.principal(1L)))
+                    .isInstanceOf(GameParentLockMismatchException.class);
+            verifyNoInteractions(permissionService);
+            verify(gameRepository, never()).save(any());
+        }
     }
 
     @Nested
@@ -605,6 +687,68 @@ class GameServiceImplTest {
             verify(gameRepository).findWithLockById(999L);
             verify(gameRepository, never()).deleteById(any());
         }
+
+        @Test
+        void delete_locksTheParentBeforeTheGame() {
+            Game game = createGame(1L, 1L);
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.DELETE);
+
+            gameService.deleteGame(1L, TestConstants.principal(1L));
+
+            InOrder order = inOrder(gameWriteGate, gameRepository);
+            order.verify(gameWriteGate).lockParentsOf(List.of(1L));
+            order.verify(gameRepository).findWithLockById(1L);
+            order.verify(gameRepository).deleteById(1L);
+        }
+
+        @Test
+        void delete_readOnly_owner_throwsGameReadOnly_nothingDeleted() {
+            readOnlyLeagueGame(1L);
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.DELETE);
+
+            assertReadOnly(() -> gameService.deleteGame(1L, TestConstants.principal(1L)));
+            verify(gameRepository, never()).deleteById(any());
+        }
+
+        /** Guard: the pre-read finds no game, so the lock is empty, and a missing game is still not found. */
+        @Test
+        void delete_missingGame_returnsEmpty() {
+            when(gameWriteGate.lockParentsOf(List.of(999L))).thenReturn(new GameParentLock(Map.of(), Set.of()));
+            when(gameRepository.findById(999L)).thenReturn(Optional.empty());
+
+            Optional<Game> result = gameService.deleteGame(999L, TestConstants.principal(1L));
+
+            assertThat(result).isEmpty();
+            verifyNoInteractions(permissionService);
+            verify(gameRepository, never()).deleteById(any());
+        }
+
+        @Test
+        void delete_readOnly_notTheOwner_throwsAccessDenied_notReadOnly() {
+            readOnlyLeagueGame(1L);
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionDenied(PlaygroundResourceAction.DELETE);
+
+            assertThrows(AccessDeniedException.class, () -> gameService.deleteGame(1L, TestConstants.principal(3L)));
+            verify(gameRepository, never()).deleteById(any());
+        }
+
+        @Test
+        void delete_lockedGameNotCoveredByThePreRead_throwsMismatch() {
+            Game game = createGame(1L, 1L);
+            when(gameWriteGate.lockParentsOf(List.of(1L))).thenReturn(new GameParentLock(Map.of(), Set.of()));
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.DELETE);
+
+            assertThatThrownBy(() -> gameService.deleteGame(1L, TestConstants.principal(1L)))
+                    .isInstanceOf(GameParentLockMismatchException.class);
+            verifyNoInteractions(permissionService);
+            verify(gameRepository, never()).deleteById(any());
+        }
     }
 
     private Game createGame(Long id, Long createdBy) {
@@ -617,6 +761,22 @@ class GameServiceImplTest {
         game.setStartDate(Instant.parse("2025-06-01T12:00:00Z"));
         game.setCreatedBy(createdBy);
         return game;
+    }
+
+    /** A game of league 7, found by findById (and so by the locked load), whose parent lock reports it read-only. */
+    private Game readOnlyLeagueGame(Long id) {
+        Game game = createGame(id, 1L);
+        game.setLeagueId(7L);
+        when(gameRepository.findById(id)).thenReturn(Optional.of(game));
+        when(gameWriteGate.lockParentsOf(List.of(id))).thenReturn(parentLock(Set.of(id), game));
+        return game;
+    }
+
+    private static void assertReadOnly(ThrowingCallable call) {
+        assertThatThrownBy(call)
+                .isInstanceOf(GameReadOnlyException.class)
+                .extracting(e -> ((GameReadOnlyException) e).getGameId())
+                .isEqualTo(1L);
     }
 
     private CreateGameRequest createGameRequest() {

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -12,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.service.GameParentArchiveLookup.ArchivedParents;
 import com.wilton.playground.league.casual.domain.GroupStatus;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.competition.domain.LeagueStatus;
@@ -20,11 +22,14 @@ import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate.GameLeagueLock;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
@@ -155,6 +160,74 @@ class OwnerArchiveGateTest {
         verify(leagueRepository).findIdsByIdInAndStatus(ids, LeagueStatus.ARCHIVED);
         verify(groupRepository).findIdsByIdInAndStatus(ids, GroupStatus.ARCHIVED);
         verifyNoMoreInteractions(leagueRepository, groupRepository);
+    }
+
+    @Nested
+    class GameParentLookup {
+
+        @Test
+        void gameParentLookup_lockArchived_locksEachLeagueInAscendingIdOrder_andReturnsTheArchivedOnes() {
+            when(leagueRepository.lockArchivedForShare(3L)).thenReturn(Optional.of(false));
+            when(leagueRepository.lockArchivedForShare(7L)).thenReturn(Optional.of(true));
+            when(leagueRepository.lockArchivedForShare(9L)).thenReturn(Optional.of(false));
+
+            // Iterates 9, 3, 7 on every run, so an unsorted loop always locks 9 first.
+            ArchivedParents archived = gate.lockArchived(new LinkedHashSet<>(List.of(9L, 3L, 7L)), Set.of());
+
+            assertThat(archived.leagueIds()).containsExactly(7L);
+            InOrder order = inOrder(leagueRepository);
+            order.verify(leagueRepository).lockArchivedForShare(3L);
+            order.verify(leagueRepository).lockArchivedForShare(7L);
+            order.verify(leagueRepository).lockArchivedForShare(9L);
+        }
+
+        @Test
+        void gameParentLookup_lockArchived_locksLeaguesThenGroups_eachInAscendingIdOrder() {
+            when(leagueRepository.lockArchivedForShare(3L)).thenReturn(Optional.of(false));
+            when(leagueRepository.lockArchivedForShare(7L)).thenReturn(Optional.of(true));
+            when(groupRepository.lockArchivedForShare(2L)).thenReturn(Optional.of(true));
+            when(groupRepository.lockArchivedForShare(5L)).thenReturn(Optional.of(false));
+
+            // Iterates 7, 3 and 5, 2 on every run, so an unsorted loop always locks the higher id first.
+            ArchivedParents archived =
+                    gate.lockArchived(new LinkedHashSet<>(List.of(7L, 3L)), new LinkedHashSet<>(List.of(5L, 2L)));
+
+            assertThat(archived.leagueIds()).containsExactly(7L);
+            assertThat(archived.groupIds()).containsExactly(2L);
+            InOrder order = inOrder(leagueRepository, groupRepository);
+            order.verify(leagueRepository).lockArchivedForShare(3L);
+            order.verify(leagueRepository).lockArchivedForShare(7L);
+            order.verify(groupRepository).lockArchivedForShare(2L);
+            order.verify(groupRepository).lockArchivedForShare(5L);
+        }
+
+        @Test
+        void gameParentLookup_archived_readsGroupsWithoutALock() {
+            Set<Long> groupIds = Set.of(4L, 5L);
+            when(groupRepository.findIdsByIdInAndStatus(groupIds, GroupStatus.ARCHIVED))
+                    .thenReturn(Set.of(5L));
+
+            ArchivedParents archived = gate.archived(Set.of(), groupIds);
+
+            assertThat(archived.groupIds()).containsExactly(5L);
+            assertThat(archived.leagueIds()).isEmpty();
+            verify(groupRepository, never()).lockArchivedForShare(any());
+            verifyNoInteractions(leagueRepository);
+        }
+
+        @Test
+        void gameParentLookup_archived_readsLeaguesWithoutALock() {
+            Set<Long> leagueIds = Set.of(1L, 2L);
+            when(leagueRepository.findIdsByIdInAndStatus(leagueIds, LeagueStatus.ARCHIVED))
+                    .thenReturn(Set.of(2L));
+
+            ArchivedParents archived = gate.archived(leagueIds, Set.of());
+
+            assertThat(archived.leagueIds()).containsExactly(2L);
+            assertThat(archived.groupIds()).isEmpty();
+            verify(leagueRepository, never()).lockArchivedForShare(any());
+            verifyNoInteractions(groupRepository);
+        }
     }
 
     @Test

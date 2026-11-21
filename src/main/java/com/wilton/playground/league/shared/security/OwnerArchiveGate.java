@@ -2,6 +2,7 @@ package com.wilton.playground.league.shared.security;
 
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.service.GameParentArchiveLookup;
 import com.wilton.playground.league.casual.domain.GroupStatus;
 import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.competition.domain.LeagueStatus;
@@ -10,19 +11,23 @@ import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
- * Refuses joins and competition writes on an archived League or Group. Share-locks the owner row and decides from
- * that query's result, so an archive that commits first is always seen and an archive that arrives
- * later waits for the caller's transaction. {@link #archivedIds} is the one unlocked status read here: a display
- * helper whose answer can be stale by the time it is used, so it is not a gate.
+ * Refuses joins and competition writes on an archived League or Group. As core's GameParentArchiveLookup, it also
+ * share-locks the parents of a core game write and reports which are archived; core's GameWriteGate refuses the
+ * write. Share-locks the owner row and decides from that query's result, so an archive that commits first is always
+ * seen and an archive that arrives later waits for the caller's transaction. {@link #archivedIds}, and
+ * {@link #archived} which delegates to it, are the unlocked status reads here: display helpers whose answer can be
+ * stale by the time it is used, so they are not gates.
  */
 @Component
-public class OwnerArchiveGate {
+public class OwnerArchiveGate implements GameParentArchiveLookup {
 
     private final LeagueRepository leagueRepository;
     private final GroupRepository groupRepository;
@@ -61,6 +66,28 @@ public class OwnerArchiveGate {
             case LEAGUE -> leagueRepository.lockArchivedForShare(ownerId).orElse(false);
             case GROUP -> groupRepository.lockArchivedForShare(ownerId).orElse(false);
         };
+    }
+
+    @Override
+    public ArchivedParents lockArchived(Set<Long> leagueIds, Set<Long> groupIds) {
+        Set<Long> archivedLeagueIds = lockArchivedInIdOrder(OwnerType.LEAGUE, leagueIds);
+        Set<Long> archivedGroupIds = lockArchivedInIdOrder(OwnerType.GROUP, groupIds);
+        return new ArchivedParents(archivedLeagueIds, archivedGroupIds);
+    }
+
+    @Override
+    public ArchivedParents archived(Set<Long> leagueIds, Set<Long> groupIds) {
+        return new ArchivedParents(archivedIds(OwnerType.LEAGUE, leagueIds), archivedIds(OwnerType.GROUP, groupIds));
+    }
+
+    private Set<Long> lockArchivedInIdOrder(OwnerType ownerType, Set<Long> ownerIds) {
+        Set<Long> archivedIds = new HashSet<>();
+        for (Long ownerId : new TreeSet<>(ownerIds)) {
+            if (lockArchived(ownerType, ownerId)) {
+                archivedIds.add(ownerId);
+            }
+        }
+        return archivedIds;
     }
 
     /**

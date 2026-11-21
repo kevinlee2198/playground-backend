@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -43,10 +44,13 @@ import com.wilton.playground.league.casual.rrule.WeeklyRruleExpander;
 import com.wilton.playground.league.casual.service.dto.MaterializationResult;
 import com.wilton.playground.league.exception.GameSeriesEndedException;
 import com.wilton.playground.league.exception.GameSeriesNotFoundException;
+import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.InvalidOccurrenceDateException;
 import com.wilton.playground.league.exception.OccurrenceOutsideMaterializationWindowException;
 import com.wilton.playground.league.exception.OccurrenceSkippedException;
+import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import java.time.Clock;
 import java.time.Instant;
@@ -99,6 +103,9 @@ class GameFromSeriesServiceImplTest {
     @Mock
     private OccurrenceRsvpRepository occurrenceRsvpRepository;
 
+    @Mock
+    private OwnerArchiveGate ownerArchiveGate;
+
     private GameFromSeriesServiceImpl service;
     private GameSeries series;
 
@@ -106,7 +113,7 @@ class GameFromSeriesServiceImplTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new GameFromSeriesServiceImpl(
-                new SeriesAccess(gameSeriesRepository, permissionContext, membershipRepository),
+                new SeriesAccess(gameSeriesRepository, permissionContext, membershipRepository, ownerArchiveGate),
                 groupRepository,
                 new SeriesOccurrenceCalculator(new RruleValidator(), new WeeklyRruleExpander()),
                 gameService,
@@ -192,7 +199,7 @@ class GameFromSeriesServiceImplTest {
             series.setDtstart(Instant.parse("2026-11-02T23:00:00Z"));
             Clock december = Clock.fixed(Instant.parse("2026-12-07T15:00:00Z"), ZoneOffset.UTC);
             service = new GameFromSeriesServiceImpl(
-                    new SeriesAccess(gameSeriesRepository, permissionContext, membershipRepository),
+                    new SeriesAccess(gameSeriesRepository, permissionContext, membershipRepository, ownerArchiveGate),
                     groupRepository,
                     new SeriesOccurrenceCalculator(new RruleValidator(), new WeeklyRruleExpander()),
                     gameService,
@@ -306,6 +313,20 @@ class GameFromSeriesServiceImplTest {
                     .isInstanceOf(GameSeriesNotFoundException.class);
             verify(gameSeriesRepository, never()).findByIdForUpdate(any());
             verify(gameService, never()).createGame(any(), any());
+        }
+
+        @Test
+        void materialize_archivedGroup_throwsGroupArchived_noGameCreated() {
+            doThrow(new GroupArchivedException(GROUP_ID))
+                    .when(ownerArchiveGate)
+                    .requireNotArchived(OwnerType.GROUP, GROUP_ID);
+
+            assertThatThrownBy(() -> service.createGameFromSeriesOccurrence(SERIES_ID, TODAY_NY, principal()))
+                    .isInstanceOf(GroupArchivedException.class);
+            verify(gameSeriesRepository, never()).findByIdForUpdate(any());
+            verify(gameService, never()).createGame(any(), any());
+            verify(gameParticipantService, never()).createIndividualParticipant(any(), any());
+            verify(occurrenceRsvpRepository, never()).markResolvedToGame(any(), any(), any());
         }
 
         @Test

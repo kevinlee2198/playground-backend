@@ -13,6 +13,7 @@ import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.statistic.domain.volleyball.VolleyballStats;
 import com.wilton.playground.statistic.repository.VolleyballStatsRepository;
 import com.wilton.playground.statistic.service.VolleyballStatsService;
@@ -50,7 +51,8 @@ public class VolleyballStatsServiceImpl extends AbstractStatisticService<Volleyb
             PermissionService permissionService,
             GameParticipantUserIdResolver gameParticipantUserIdResolver,
             GameOwnershipResolver gameOwnershipResolver,
-            GamePermissionPrincipals gamePermissionPrincipals) {
+            GamePermissionPrincipals gamePermissionPrincipals,
+            GameWriteGate gameWriteGate) {
         super(
                 VOLLEYBALL_STATS_RESOURCE_NAME,
                 SportType.VOLLEYBALL,
@@ -60,7 +62,8 @@ public class VolleyballStatsServiceImpl extends AbstractStatisticService<Volleyb
                 permissionService,
                 gameParticipantUserIdResolver,
                 gameOwnershipResolver,
-                gamePermissionPrincipals);
+                gamePermissionPrincipals,
+                gameWriteGate);
         this.volleyballStatsRepository = volleyballStatsRepository;
     }
 

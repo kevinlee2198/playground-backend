@@ -539,7 +539,7 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo("ENDED");
 
-        materializeExpecting(member, seriesId, "GameSeriesEndedError");
+        materializeExpecting(member, seriesId, "GroupArchivedError");
         createBasketballSeries(admin, "GroupArchivedError");
         admin.document("""
                         mutation {

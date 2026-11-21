@@ -818,6 +818,18 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             });
         }
 
+        /** Opening a series or a game from one, and withdrawing from its occurrence, answer with the group's error. */
+        @Test
+        void groupGameWriteUnions_carryGroupArchivedError() {
+            List<String> unions = List.of(
+                    "CreateGameFromSeriesOccurrenceResult", "WithdrawFromOccurrenceResult", "CreateGameSeriesResult");
+
+            assertThat(unions)
+                    .as("unions without GroupArchivedError")
+                    .filteredOn(unionName -> !memberNames(unionName).contains("GroupArchivedError"))
+                    .isEmpty();
+        }
+
         /** Reporting an issue with a game stays open on an archived league or group. */
         @Test
         void reportGameIssueResult_staysOpen() {
@@ -839,6 +851,105 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                         .isNotNull()
                         .endsWith("is archived and cannot accept the requested mutation.");
             }
+        }
+
+        /** The game writes refused on a game of an archived League or Group. */
+        @Test
+        void gameWriteUnions_carryGameReadOnlyError() {
+            List<String> unions = List.of(
+                    "StartGameResult",
+                    "EndGameResult",
+                    "FinalizeGameResultsResult",
+                    "UnfinalizeGameResultsResult",
+                    "CancelGameResult",
+                    "UpdateGameResult",
+                    "DeleteGameResult",
+                    "UpdateGameParticipantResult",
+                    "UpdateGameParticipantsResult",
+                    "AddGameParticipantResult",
+                    "AddGameParticipantsResult",
+                    "RemoveGameParticipantResult",
+                    "RemoveGameParticipantsResult",
+                    "AddUserToTeamInstanceResult",
+                    "AddUsersToTeamInstanceResult",
+                    "AddGuestToTeamInstanceResult",
+                    "RemoveUserFromTeamInstanceResult",
+                    "RemoveUsersFromTeamInstanceResult",
+                    "SendGameInvitationResult",
+                    "SendGameInvitationsResult",
+                    "SaveBasketballStatsResult",
+                    "SaveBasketballStatsBulkResult",
+                    "SaveFootballOffensiveStatsResult",
+                    "SaveFootballOffensiveStatsBulkResult",
+                    "SaveFootballDefensiveStatsResult",
+                    "SaveFootballDefensiveStatsBulkResult",
+                    "SaveFootballSpecialTeamsStatsResult",
+                    "SaveFootballSpecialTeamsStatsBulkResult",
+                    "SavePickleballStatsResult",
+                    "SavePickleballStatsBulkResult",
+                    "SaveTennisStatsResult",
+                    "SaveTennisStatsBulkResult",
+                    "SaveBaseballBattingStatsResult",
+                    "SaveBaseballBattingStatsBulkResult",
+                    "SaveBaseballPitchingStatsResult",
+                    "SaveBaseballPitchingStatsBulkResult",
+                    "SaveBaseballFieldingStatsResult",
+                    "SaveBaseballFieldingStatsBulkResult",
+                    "SaveVolleyballStatsResult",
+                    "SaveVolleyballStatsBulkResult");
+
+            assertThat(unions)
+                    .as("unions without GameReadOnlyError")
+                    .filteredOn(unionName -> !memberNames(unionName).contains("GameReadOnlyError"))
+                    .isEmpty();
+        }
+
+        /**
+         * A caller who can read the game may not be able to read its League or Group, so the answer names only the
+         * game.
+         */
+        @Test
+        void gameReadOnlyError_namesOnlyTheGame() {
+            GraphQLObjectType error = graphQlSource.schema().getObjectType("GameReadOnlyError");
+
+            assertThat(error).isNotNull();
+            assertThat(error.getFieldDefinitions().stream().map(GraphQLFieldDefinition::getName))
+                    .containsExactlyInAnyOrder("message", "gameId");
+            assertThat(error.getDescription()).startsWith("This Game is read-only");
+        }
+
+        /**
+         * The game writes that stay open on an archived League or Group: create, editors, invitation answers, media.
+         */
+        @Test
+        void openGameWriteUnions_stayWithoutGameReadOnlyError() {
+            List<String> unions = List.of(
+                    "CreateGameResult",
+                    "AddGameEditorResult",
+                    "RemoveGameEditorResult",
+                    "TransferGameOwnershipResult",
+                    "AcceptGameInvitationResult",
+                    "DeclineGameInvitationResult",
+                    "CancelGameInvitationResult",
+                    "AddGameMediaLinkResult",
+                    "DeleteGameMediaResult",
+                    "StartLivestreamResult",
+                    "EndLivestreamResult",
+                    "UpdateLivestreamResult",
+                    "LivestreamHeartbeatResult",
+                    "ConfirmGameMediaUploadResult",
+                    "ReportGameIssueResult");
+
+            unions.forEach(unionName -> assertThat(memberNames(unionName))
+                    .as(unionName)
+                    .isNotEmpty()
+                    .doesNotContain("GameReadOnlyError"));
+        }
+
+        private List<String> memberNames(String unionName) {
+            GraphQLUnionType union = (GraphQLUnionType) graphQlSource.schema().getType(unionName);
+            assertThat(union).as(unionName).isNotNull();
+            return union.getTypes().stream().map(GraphQLNamedType::getName).toList();
         }
     }
 

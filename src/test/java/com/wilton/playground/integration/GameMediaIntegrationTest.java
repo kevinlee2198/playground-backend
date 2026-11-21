@@ -7,6 +7,8 @@ import com.wilton.playground.core.domain.MediaSource;
 import com.wilton.playground.core.domain.MediaType;
 import com.wilton.playground.core.service.UrlResolutionService;
 import com.wilton.playground.core.service.dto.UrlResolutionResult;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -881,6 +883,88 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
                     .path("startLivestream.__typename")
                     .entity(String.class)
                     .isEqualTo("GameNotInProgressError");
+        }
+    }
+
+    /**
+     * Guards: adding and removing media stay open on a game of an archived league. Media needs a game in progress,
+     * complete or finalized, so the game is started before the archive.
+     */
+    @Nested
+    class ArchivedLeagueGame {
+
+        private HttpGraphQlTester admin;
+        private HttpGraphQlTester player;
+        private String leagueId;
+        private String gameId;
+
+        /** A league game, PUBLIC and in progress, with {@code player} rostered on its home team. */
+        @BeforeEach
+        void inProgressLeagueGame() {
+            admin = authenticatedTester("integ-gm-league-admin");
+            provisionUser(admin);
+            player = authenticatedTester("integ-gm-league-player");
+            provisionUser(player);
+            Long playerId = getCurrentUserId(player);
+            LeagueTestFixtures leagues = new LeagueTestFixtures(admin);
+            leagueId = leagues.createLeague(leagues.createOrganization("Media Org"), "Media League", "UNLISTED");
+            String seasonId = leagues.createSeason(leagueId);
+            String homeTeamId = leagues.createTeam(seasonId, "Home");
+            String awayTeamId = leagues.createTeam(seasonId, "Away");
+            leagues.addMember(leagueId, player, playerId);
+            leagues.addPlayerToTeam(homeTeamId, leagues.leaguePlayerId(leagueId, playerId));
+            gameId = leagues.scheduleGame(
+                    leagueId,
+                    seasonId,
+                    homeTeamId,
+                    awayTeamId,
+                    "PUBLIC",
+                    Instant.now().minus(1, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS));
+            startGame(admin, gameId);
+        }
+
+        @Test
+        void addGameMediaLink_archivedLeagueGame_participant_stillAdds() {
+            archiveLeague();
+
+            player.document("""
+                            mutation {
+                              addGameMediaLink(input: { gameId: %s, url: "%s" }) { __typename }
+                            }
+                            """.formatted(gameId, YOUTUBE_URL))
+                    .execute()
+                    .path("addGameMediaLink.__typename")
+                    .entity(String.class)
+                    .isEqualTo("AddGameMediaLinkResponse");
+        }
+
+        @Test
+        void deleteGameMedia_archivedLeagueGame_adder_stillDeletes() {
+            String mediaId = addGameMediaLinkAndGetId(player, gameId, YOUTUBE_URL);
+            archiveLeague();
+
+            player.document("""
+                            mutation {
+                              deleteGameMedia(input: { id: %s }) { __typename }
+                            }
+                            """.formatted(mediaId))
+                    .execute()
+                    .path("deleteGameMedia.__typename")
+                    .entity(String.class)
+                    .isEqualTo("DeleteGameMediaResponse");
+            player.document("query { game(id: %s) { media(first: 10) { edges { node { id } } } } }".formatted(gameId))
+                    .execute()
+                    .path("game.media.edges")
+                    .entityList(Object.class)
+                    .hasSize(0);
+        }
+
+        private void archiveLeague() {
+            admin.document("mutation { archiveLeague(leagueId: \"%s\") { __typename } }".formatted(leagueId))
+                    .execute()
+                    .path("archiveLeague.__typename")
+                    .entity(String.class)
+                    .isEqualTo("ArchiveLeagueResponse");
         }
     }
 }

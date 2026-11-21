@@ -4,9 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -18,8 +20,11 @@ import com.wilton.playground.league.casual.domain.GroupMembership;
 import com.wilton.playground.league.casual.repository.GameSeriesRepository;
 import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
 import com.wilton.playground.league.exception.GameSeriesNotFoundException;
+import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.InsufficientGroupRoleException;
+import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -43,13 +48,17 @@ class SeriesAccessTest {
     @Mock
     private GroupMembershipRepository membershipRepository;
 
+    @Mock
+    private OwnerArchiveGate ownerArchiveGate;
+
     private SeriesAccess seriesAccess;
     private GameSeries series;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        seriesAccess = new SeriesAccess(gameSeriesRepository, permissionContext, membershipRepository);
+        seriesAccess =
+                new SeriesAccess(gameSeriesRepository, permissionContext, membershipRepository, ownerArchiveGate);
         series = new GameSeries();
         series.setId(SERIES_ID);
         series.setGroupId(GROUP_ID);
@@ -128,6 +137,86 @@ class SeriesAccessTest {
 
             assertThat(seriesAccess.lockAsActiveMember(SERIES_ID, PlaygroundResourceAction.RSVP, principal()))
                     .isSameAs(series);
+        }
+    }
+
+    @Nested
+    class LockAsMemberOfActiveGroup {
+
+        @Test
+        void lockAsMemberOfActiveGroup_authorizesThenLocksTheGroupThenTheSeries() {
+            when(permissionContext.isAllowed(any(), any(), eq(PlaygroundResourceAction.MATERIALIZE)))
+                    .thenReturn(true);
+
+            GameSeries locked = seriesAccess.lockAsMemberOfActiveGroup(
+                    SERIES_ID, PlaygroundResourceAction.MATERIALIZE, principal());
+
+            assertThat(locked).isSameAs(series);
+            InOrder order = inOrder(permissionContext, ownerArchiveGate, gameSeriesRepository);
+            order.verify(permissionContext).isAllowed(any(), any(), eq(PlaygroundResourceAction.MATERIALIZE));
+            order.verify(ownerArchiveGate).requireNotArchived(OwnerType.GROUP, GROUP_ID);
+            order.verify(gameSeriesRepository).findByIdForUpdate(SERIES_ID);
+        }
+
+        @Test
+        void lockAsMemberOfActiveGroup_nonMember_notFound_noGroupLock() {
+            when(permissionContext.isAllowed(any(), any(), any())).thenReturn(false);
+
+            assertThatThrownBy(() -> seriesAccess.lockAsMemberOfActiveGroup(
+                            SERIES_ID, PlaygroundResourceAction.MATERIALIZE, principal()))
+                    .isInstanceOf(GameSeriesNotFoundException.class);
+            verifyNoInteractions(ownerArchiveGate);
+            verify(gameSeriesRepository, never()).findByIdForUpdate(any());
+        }
+
+        @Test
+        void lockAsMemberOfActiveGroup_archivedGroup_throwsGroupArchived_seriesNeverLocked() {
+            when(permissionContext.isAllowed(any(), any(), any())).thenReturn(true);
+            doThrow(new GroupArchivedException(GROUP_ID))
+                    .when(ownerArchiveGate)
+                    .requireNotArchived(OwnerType.GROUP, GROUP_ID);
+
+            assertThatThrownBy(() -> seriesAccess.lockAsMemberOfActiveGroup(
+                            SERIES_ID, PlaygroundResourceAction.MATERIALIZE, principal()))
+                    .isInstanceOf(GroupArchivedException.class);
+            verify(gameSeriesRepository, never()).findByIdForUpdate(any());
+        }
+
+        @Test
+        void lockAsActiveMemberOfActiveGroup_locksTheGroupBeforeTheSeries_thenRechecksMembership() {
+            when(permissionContext.isAllowed(any(), any(), any())).thenReturn(true);
+            when(membershipRepository.findByGroupIdAndUserIdAndDepartedAtIsNull(GROUP_ID, 7L))
+                    .thenReturn(Optional.of(new GroupMembership()));
+
+            assertThat(seriesAccess.lockAsActiveMemberOfActiveGroup(
+                            SERIES_ID, PlaygroundResourceAction.WITHDRAW_RSVP, principal()))
+                    .isSameAs(series);
+            InOrder order = inOrder(ownerArchiveGate, gameSeriesRepository, membershipRepository);
+            order.verify(ownerArchiveGate).requireNotArchived(OwnerType.GROUP, GROUP_ID);
+            order.verify(gameSeriesRepository).findByIdForUpdate(SERIES_ID);
+            order.verify(membershipRepository).findByGroupIdAndUserIdAndDepartedAtIsNull(GROUP_ID, 7L);
+        }
+
+        @Test
+        void lockAsActiveMemberOfActiveGroup_archivedGroup_throwsGroupArchived_seriesNeverLocked() {
+            when(permissionContext.isAllowed(any(), any(), any())).thenReturn(true);
+            doThrow(new GroupArchivedException(GROUP_ID))
+                    .when(ownerArchiveGate)
+                    .requireNotArchived(OwnerType.GROUP, GROUP_ID);
+
+            assertThatThrownBy(() -> seriesAccess.lockAsActiveMemberOfActiveGroup(
+                            SERIES_ID, PlaygroundResourceAction.WITHDRAW_RSVP, principal()))
+                    .isInstanceOf(GroupArchivedException.class);
+            verify(gameSeriesRepository, never()).findByIdForUpdate(any());
+        }
+
+        @Test
+        void lockAsMember_takesNoGroupLock() {
+            when(permissionContext.isAllowed(any(), any(), any())).thenReturn(true);
+
+            seriesAccess.lockAsMember(SERIES_ID, PlaygroundResourceAction.RSVP, principal());
+
+            verifyNoInteractions(ownerArchiveGate);
         }
     }
 

@@ -355,34 +355,36 @@ type ViewerFollowingUsers {
 }
 
 """
-What the viewer may do to a game right now. Every flag is false for an anonymous viewer. A true flag means the matching mutation will not be refused on permission or game-status grounds.
+What the viewer may do to a game right now. Every flag is false for an anonymous viewer. A true flag means the matching mutation will not be refused on permission or game-status grounds, or because the Game's League or Group is archived.
 """
 type GameViewerCan {
-  """game:update AND gameStatus not CANCELLED/FORFEITED."""
+  """game:update AND gameStatus not CANCELLED/FORFEITED. False when the Game's League or Group is archived."""
   update: Boolean!
-  """game:delete AND gameStatus not CANCELLED/FORFEITED."""
+  """game:delete AND gameStatus not CANCELLED/FORFEITED. False when the Game's League or Group is archived."""
   delete: Boolean!
-  """game:start AND gameStatus = SCHEDULED."""
+  """game:start AND gameStatus = SCHEDULED. False when the Game's League or Group is archived."""
   start: Boolean!
-  """game:end AND gameStatus = IN_PROGRESS."""
+  """game:end AND gameStatus = IN_PROGRESS. False when the Game's League or Group is archived."""
   end: Boolean!
-  """game:cancel AND gameStatus = SCHEDULED."""
+  """game:cancel AND gameStatus = SCHEDULED. False when the Game's League or Group is archived."""
   cancel: Boolean!
-  """game:update AND gameStatus = COMPLETE."""
+  """game:update AND gameStatus = COMPLETE. False when the Game's League or Group is archived."""
   finalizeResults: Boolean!
-  """game:update AND gameStatus = FINALIZED. On a league game with a confirmed result, unfinalizing reopens confirmation."""
+  """game:update AND gameStatus = FINALIZED. On a league game with a confirmed result, unfinalizing reopens confirmation. False when the Game's League or Group is archived."""
   unfinalizeResults: Boolean!
   """game:add_editor (owner only)."""
   manageEditors: Boolean!
-  """game:send_invitation AND the game accepts invitations (not COMPLETE, FINALIZED, CANCELLED or FORFEITED)."""
+  """game:send_invitation AND the game accepts invitations (not COMPLETE, FINALIZED, CANCELLED or FORFEITED). False when the Game's League or Group is archived."""
   invite: Boolean!
-  """May enter or edit stats for ANY player (per-sport *_stats:create without a target: owner, editor, group admin or league admin in any state, or a participant in OPEN mode while not FINALIZED). False on CANCELLED/FORFEITED."""
+  """May enter or edit stats for ANY player (per-sport *_stats:create without a target: owner, editor, group admin or league admin in any state, or a participant in OPEN mode while not FINALIZED). False on CANCELLED/FORFEITED. False when the Game's League or Group is archived."""
   enterStats: Boolean!
-  """May enter or edit the viewer's OWN stats row (per-sport *_stats:create targeting the viewer, viewer is a participant: SELF_REPORT or OPEN mode while not FINALIZED). False on CANCELLED/FORFEITED. A row for user U is editable iff enterStats || (enterOwnStats && U is the viewer)."""
+  """May enter or edit the viewer's OWN stats row (per-sport *_stats:create targeting the viewer, viewer is a participant: SELF_REPORT or OPEN mode while not FINALIZED). False on CANCELLED/FORFEITED. A row for user U is editable iff enterStats || (enterOwnStats && U is the viewer). False when the Game's League or Group is archived."""
   enterOwnStats: Boolean!
-  """individual_participant:create / team_instance:add_user for the viewer themself; not FINALIZED, CANCELLED or FORFEITED; false when already a participant, and on team games false unless some team still has room."""
+  """individual_participant:create / team_instance:add_user for the viewer themself; not FINALIZED, CANCELLED or FORFEITED; false when already a participant, and on team games false unless some team still has room. False when the Game's League or Group is archived."""
   join: Boolean!
-  """team_instance:create for others (owner, editor, group/league admin) AND gameStatus not CANCELLED/FORFEITED."""
+  """team_instance:remove_user / individual_participant:delete for the viewer themself, when the viewer is on the game. False when the Game's League or Group is archived."""
+  leave: Boolean!
+  """team_instance:create for others (owner, editor, group/league admin) AND gameStatus not CANCELLED/FORFEITED. False when the Game's League or Group is archived."""
   addParticipants: Boolean!
   """game_media:create AND gameStatus is IN_PROGRESS, COMPLETE or FINALIZED."""
   addMedia: Boolean!
@@ -1162,24 +1164,24 @@ type CancelGameResponse {
 # ============================================================================
 
 union CreateGameResult = CreateGameResponse | InvalidSportConfigError
-union UpdateGameResult = UpdateGameResponse | GameNotFoundError | InvalidSportConfigError | InvalidDateRangeError
-union DeleteGameResult = DeleteGameResponse | GameNotFoundError
-union StartGameResult = StartGameResponse | GameNotFoundError | InvalidGameStatusTransitionError
-union EndGameResult = EndGameResponse | GameNotFoundError | InvalidGameStatusTransitionError
-union FinalizeGameResultsResult = FinalizeGameResultsResponse | GameNotFoundError | InvalidGameStatusTransitionError
-union UnfinalizeGameResultsResult = UnfinalizeGameResultsResponse | GameNotFoundError | InvalidGameStatusTransitionError
-union CancelGameResult = CancelGameResponse | GameNotFoundError | InvalidGameStatusTransitionError | InsufficientGameRoleError
-union AddGameParticipantResult = AddGameParticipantResponse | GameNotFoundError | UserNotFoundError | InvalidParticipantTypeError
-union AddGameParticipantsResult = AddGameParticipantsResponse | GameNotFoundError | UserNotFoundError | InvalidParticipantTypeError
-union UpdateGameParticipantResult = UpdateGameParticipantResponse | GameNotFoundError | ParticipantNotFoundError
-union UpdateGameParticipantsResult = UpdateGameParticipantsResponse | GameNotFoundError | ParticipantNotFoundError
-union RemoveGameParticipantResult = RemoveGameParticipantResponse | GameNotFoundError | ParticipantNotFoundError
-union RemoveGameParticipantsResult = RemoveGameParticipantsResponse | GameNotFoundError | ParticipantNotFoundError
-union AddUserToTeamInstanceResult = AddUserToTeamInstanceResponse | TeamInstanceNotFoundError | UserNotFoundError
-union AddUsersToTeamInstanceResult = AddUsersToTeamInstanceResponse | TeamInstanceNotFoundError | UserNotFoundError
-union AddGuestToTeamInstanceResult = AddGuestToTeamInstanceResponse | TeamInstanceNotFoundError
-union RemoveUserFromTeamInstanceResult = RemoveUserFromTeamInstanceResponse | TeamInstanceNotFoundError | UserNotFoundError
-union RemoveUsersFromTeamInstanceResult = RemoveUsersFromTeamInstanceResponse | TeamInstanceNotFoundError | UserNotFoundError
+union UpdateGameResult = UpdateGameResponse | GameNotFoundError | InvalidSportConfigError | InvalidDateRangeError | GameReadOnlyError
+union DeleteGameResult = DeleteGameResponse | GameNotFoundError | GameReadOnlyError
+union StartGameResult = StartGameResponse | GameNotFoundError | InvalidGameStatusTransitionError | GameReadOnlyError
+union EndGameResult = EndGameResponse | GameNotFoundError | InvalidGameStatusTransitionError | GameReadOnlyError
+union FinalizeGameResultsResult = FinalizeGameResultsResponse | GameNotFoundError | InvalidGameStatusTransitionError | GameReadOnlyError
+union UnfinalizeGameResultsResult = UnfinalizeGameResultsResponse | GameNotFoundError | InvalidGameStatusTransitionError | GameReadOnlyError
+union CancelGameResult = CancelGameResponse | GameNotFoundError | InvalidGameStatusTransitionError | InsufficientGameRoleError | GameReadOnlyError
+union AddGameParticipantResult = AddGameParticipantResponse | GameNotFoundError | UserNotFoundError | InvalidParticipantTypeError | GameReadOnlyError
+union AddGameParticipantsResult = AddGameParticipantsResponse | GameNotFoundError | UserNotFoundError | InvalidParticipantTypeError | GameReadOnlyError
+union UpdateGameParticipantResult = UpdateGameParticipantResponse | GameNotFoundError | ParticipantNotFoundError | GameReadOnlyError
+union UpdateGameParticipantsResult = UpdateGameParticipantsResponse | GameNotFoundError | ParticipantNotFoundError | GameReadOnlyError
+union RemoveGameParticipantResult = RemoveGameParticipantResponse | GameNotFoundError | ParticipantNotFoundError | GameReadOnlyError
+union RemoveGameParticipantsResult = RemoveGameParticipantsResponse | GameNotFoundError | ParticipantNotFoundError | GameReadOnlyError
+union AddUserToTeamInstanceResult = AddUserToTeamInstanceResponse | TeamInstanceNotFoundError | UserNotFoundError | GameReadOnlyError
+union AddUsersToTeamInstanceResult = AddUsersToTeamInstanceResponse | TeamInstanceNotFoundError | UserNotFoundError | GameReadOnlyError
+union AddGuestToTeamInstanceResult = AddGuestToTeamInstanceResponse | TeamInstanceNotFoundError | GameReadOnlyError
+union RemoveUserFromTeamInstanceResult = RemoveUserFromTeamInstanceResponse | TeamInstanceNotFoundError | UserNotFoundError | GameReadOnlyError
+union RemoveUsersFromTeamInstanceResult = RemoveUsersFromTeamInstanceResponse | TeamInstanceNotFoundError | UserNotFoundError | GameReadOnlyError
 
 # ============================================================================
 # Game Editor Management
@@ -1429,8 +1431,8 @@ type GameCompleteError implements Error {
 
 # --- Invitation Result Unions ---
 
-union SendGameInvitationResult = SendGameInvitationResponse | GameNotFoundError | UserNotFoundError | AlreadyInvitedError | AlreadyParticipantError | UserBlockedError | GameCompleteError
-union SendGameInvitationsResult = SendGameInvitationsResponse | GameNotFoundError | GameCompleteError
+union SendGameInvitationResult = SendGameInvitationResponse | GameNotFoundError | UserNotFoundError | AlreadyInvitedError | AlreadyParticipantError | UserBlockedError | GameCompleteError | GameReadOnlyError
+union SendGameInvitationsResult = SendGameInvitationsResponse | GameNotFoundError | GameCompleteError | GameReadOnlyError
 union AcceptGameInvitationResult = AcceptGameInvitationResponse | InvitationNotFoundError | InvalidInvitationStatusError
 union DeclineGameInvitationResult = DeclineGameInvitationResponse | InvitationNotFoundError | InvalidInvitationStatusError
 union CancelGameInvitationResult = CancelGameInvitationResponse | InvitationNotFoundError | InvalidInvitationStatusError

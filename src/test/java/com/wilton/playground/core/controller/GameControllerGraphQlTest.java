@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.GameNotFoundException;
+import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
@@ -543,6 +544,17 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("99");
     }
 
+    @Test
+    void updateGame_readOnly_returnsGameReadOnlyError() {
+        var principal = TestConstants.principal(6L);
+        setAuthentication(principal);
+        when(conversionService.convert(any(), eq(UpdateGameRequest.class))).thenReturn(new UpdateGameRequest());
+        when(gameService.updateGame(any(UpdateGameRequest.class), eq(principal)))
+                .thenThrow(new GameReadOnlyException(7L));
+
+        assertGameReadOnlyError("updateGame(input: { id: 7 })", "updateGame");
+    }
+
     // =========================================================================
     // Mutation: deleteGame
     // =========================================================================
@@ -594,6 +606,15 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("deleteGame.gameId")
                 .entity(String.class)
                 .isEqualTo("99");
+    }
+
+    @Test
+    void deleteGame_readOnly_returnsGameReadOnlyError() {
+        var principal = TestConstants.principal(8L);
+        setAuthentication(principal);
+        when(gameService.deleteGame(eq(7L), eq(principal))).thenThrow(new GameReadOnlyException(7L));
+
+        assertGameReadOnlyError("deleteGame(input: { id: 7 })", "deleteGame");
     }
 
     // =========================================================================
@@ -826,6 +847,66 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("unfinalizeGameResults.game.gameStatus")
                 .entity(String.class)
                 .isEqualTo("COMPLETE");
+    }
+
+    // =========================================================================
+    // Lifecycle mutations on a read-only game (its league or group is archived)
+    // =========================================================================
+
+    @Test
+    void startGame_readOnly_returnsGameReadOnlyError() {
+        setAuthentication(TestConstants.principal(15L));
+        when(gameLifecycleService.startGame(eq(7L), any(Instant.class), any()))
+                .thenThrow(new GameReadOnlyException(7L));
+
+        assertGameReadOnlyError("startGame(input: { id: 7 })", "startGame");
+    }
+
+    @Test
+    void endGame_readOnly_returnsGameReadOnlyError() {
+        setAuthentication(TestConstants.principal(15L));
+        when(gameLifecycleService.endGame(eq(7L), any(Instant.class), any())).thenThrow(new GameReadOnlyException(7L));
+
+        assertGameReadOnlyError("endGame(input: { id: 7 })", "endGame");
+    }
+
+    @Test
+    void finalizeGameResults_readOnly_returnsGameReadOnlyError() {
+        setAuthentication(TestConstants.principal(15L));
+        when(gameLifecycleService.finalizeGameResults(eq(7L), any())).thenThrow(new GameReadOnlyException(7L));
+
+        assertGameReadOnlyError("finalizeGameResults(input: { id: 7 })", "finalizeGameResults");
+    }
+
+    @Test
+    void unfinalizeGameResults_readOnly_returnsGameReadOnlyError() {
+        setAuthentication(TestConstants.principal(15L));
+        when(gameLifecycleService.unfinalizeGameResults(eq(7L), any())).thenThrow(new GameReadOnlyException(7L));
+
+        assertGameReadOnlyError("unfinalizeGameResults(input: { id: 7 })", "unfinalizeGameResults");
+    }
+
+    @Test
+    void cancelGame_readOnly_returnsGameReadOnlyError() {
+        setAuthentication(TestConstants.principal(15L));
+        when(gameLifecycleService.cancelGame(eq(7L), any(), any())).thenThrow(new GameReadOnlyException(7L));
+
+        assertGameReadOnlyError("cancelGame(input: { gameId: \"7\" })", "cancelGame");
+    }
+
+    private void assertGameReadOnlyError(String call, String field) {
+        graphQlTester
+                .document("mutation { " + call + " { __typename ... on GameReadOnlyError { message gameId } } }")
+                .execute()
+                .path(field + ".__typename")
+                .entity(String.class)
+                .isEqualTo("GameReadOnlyError")
+                .path(field + ".gameId")
+                .entity(String.class)
+                .isEqualTo("7")
+                .path(field + ".message")
+                .entity(String.class)
+                .isEqualTo("Game 7 is read-only: its league or group is archived");
     }
 
     // =========================================================================

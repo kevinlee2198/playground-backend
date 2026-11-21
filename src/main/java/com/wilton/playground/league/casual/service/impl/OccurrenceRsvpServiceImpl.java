@@ -39,6 +39,8 @@ import com.wilton.playground.league.exception.OccurrenceAlreadyStartedException;
 import com.wilton.playground.league.exception.OccurrenceNotMaterializedException;
 import com.wilton.playground.league.exception.OccurrenceRsvpNotFoundException;
 import com.wilton.playground.league.exception.OccurrenceSkippedException;
+import com.wilton.playground.league.shared.domain.OwnerType;
+import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import java.time.Clock;
 import java.time.Instant;
@@ -83,6 +85,7 @@ public class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
     private final GameMetadataService gameMetadataService;
     private final GameParticipantService gameParticipantService;
     private final IndividualParticipantRepository individualParticipantRepository;
+    private final OwnerArchiveGate ownerArchiveGate;
     private final Clock clock;
 
     @Autowired
@@ -97,7 +100,8 @@ public class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
             GameRepository gameRepository,
             GameMetadataService gameMetadataService,
             GameParticipantService gameParticipantService,
-            IndividualParticipantRepository individualParticipantRepository) {
+            IndividualParticipantRepository individualParticipantRepository,
+            OwnerArchiveGate ownerArchiveGate) {
         this(
                 rsvpRepository,
                 standingRsvpRepository,
@@ -110,6 +114,7 @@ public class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
                 gameMetadataService,
                 gameParticipantService,
                 individualParticipantRepository,
+                ownerArchiveGate,
                 Clock.systemUTC());
     }
 
@@ -125,6 +130,7 @@ public class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
             GameMetadataService gameMetadataService,
             GameParticipantService gameParticipantService,
             IndividualParticipantRepository individualParticipantRepository,
+            OwnerArchiveGate ownerArchiveGate,
             Clock clock) {
         this.rsvpRepository = rsvpRepository;
         this.standingRsvpRepository = standingRsvpRepository;
@@ -137,6 +143,7 @@ public class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
         this.gameMetadataService = gameMetadataService;
         this.gameParticipantService = gameParticipantService;
         this.individualParticipantRepository = individualParticipantRepository;
+        this.ownerArchiveGate = ownerArchiveGate;
         this.clock = clock;
     }
 
@@ -203,8 +210,8 @@ public class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
     @Override
     @Transactional
     public WithdrawalResult withdrawFromOccurrence(Long seriesId, LocalDate date, PlaygroundPrincipal principal) {
-        GameSeries series =
-                seriesAccess.lockAsActiveMember(seriesId, PlaygroundResourceAction.WITHDRAW_RSVP, principal);
+        GameSeries series = seriesAccess.lockAsActiveMemberOfActiveGroup(
+                seriesId, PlaygroundResourceAction.WITHDRAW_RSVP, principal);
         Game game = gameRepository
                 .findBySourceSeriesIdAndSourceOccurrenceDate(seriesId, date)
                 .orElseThrow(() -> new OccurrenceNotMaterializedException(seriesId, date));
@@ -258,6 +265,9 @@ public class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
     @Override
     @Transactional
     public void dropRsvpsForDepartedMember(Long groupId, Long userId) {
+        // Lock only, never refuse: leaving and removing members stay open on an archived group (PM decision 2).
+        // Taken before the series locks, because withdraw below reaches core game writes that lock the group too.
+        ownerArchiveGate.lockArchived(OwnerType.GROUP, groupId);
         List<GameSeries> seriesList =
                 gameSeriesRepository.findByGroupIdAndStatusOrderByIdAsc(groupId, GameSeriesStatus.ACTIVE);
         if (seriesList.isEmpty()) {
