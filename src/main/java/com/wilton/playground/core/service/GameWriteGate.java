@@ -40,20 +40,20 @@ public class GameWriteGate {
 
     /**
      * The kinds refused on a game whose parent is archived: the one server-side switch point for each default.
-     * PO marks a product-owner decision; "controller default" marks a default the product owner may override.
+     * "decided" marks a product decision; "default" marks a default the product owner may still override.
      */
     public static final Set<GameWriteKind> REFUSED_WHEN_PARENT_ARCHIVED = Collections.unmodifiableSet(EnumSet.of(
-            EDIT, // PO (time, place)
-            DELETE, // PO
-            START, // PO
-            END, // PO
-            CANCEL, // PO
-            FINALIZE, // controller default: marking results final changes the record
-            UNFINALIZE, // controller default: reopening results changes the record (a void in effect)
-            SCORES, // controller default: score edits change the record
-            STATS, // controller default: stat edits change the record
-            ROSTER, // PO
-            INVITE)); // controller default: a new invitation brings someone into the game
+            EDIT, // decided (time, place)
+            DELETE, // decided
+            START, // decided
+            END, // decided
+            CANCEL, // decided
+            FINALIZE, // default: marking results final changes the record
+            UNFINALIZE, // default: reopening results changes the record (a void in effect)
+            SCORES, // default: score edits change the record
+            STATS, // default: stat edits change the record
+            ROSTER, // decided
+            INVITE)); // default: a new invitation brings someone into the game
 
     private final GameRepository gameRepository;
     private final GameParentArchiveLookup lookup;
