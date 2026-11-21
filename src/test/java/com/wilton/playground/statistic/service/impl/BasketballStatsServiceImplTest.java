@@ -1,5 +1,6 @@
 package com.wilton.playground.statistic.service.impl;
 
+import static com.wilton.playground.core.service.GameParentLocks.parentLock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
@@ -43,8 +44,6 @@ import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameWriteGate;
-import com.wilton.playground.core.service.GameWriteGate.GameParent;
-import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
 import com.wilton.playground.statistic.domain.basketball.BasketballStats;
 import com.wilton.playground.statistic.repository.BasketballStatsRepository;
 import com.wilton.playground.statistic.service.BasketballStatsService;
@@ -655,14 +654,6 @@ class BasketballStatsServiceImplTest {
         Game game = createGame(id, StatEntryMode.OPEN, false);
         game.setLeagueId(leagueId);
         return game;
-    }
-
-    private static GameParentLock parentLock(Set<Long> readOnlyGameIds, Game... games) {
-        Map<Long, GameParent> parents = new HashMap<>();
-        for (Game game : games) {
-            parents.put(game.getId(), new GameParent(game.getLeagueId(), game.getGroupId()));
-        }
-        return new GameParentLock(parents, readOnlyGameIds);
     }
 
     /** The requests in the given order: the service iterates its input set as given. */

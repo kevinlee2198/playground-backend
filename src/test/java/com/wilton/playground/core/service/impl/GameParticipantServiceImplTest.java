@@ -1,5 +1,6 @@
 package com.wilton.playground.core.service.impl;
 
+import static com.wilton.playground.core.service.GameParentLocks.parentLock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -57,7 +58,6 @@ import com.wilton.playground.core.service.GameParentLocks;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameScoreEditHook;
 import com.wilton.playground.core.service.GameWriteGate;
-import com.wilton.playground.core.service.GameWriteGate.GameParent;
 import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
 import com.wilton.playground.core.service.ParticipantMetadataService;
 import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
@@ -2511,15 +2511,6 @@ class GameParticipantServiceImplTest {
         request.setGameId(gameId);
         request.setName(name);
         return request;
-    }
-
-    /** A parent lock covering {@code games} with the parents they have, {@code readOnlyGameIds} read-only. */
-    private static GameParentLock parentLock(Set<Long> readOnlyGameIds, Game... games) {
-        Map<Long, GameParent> parents = new HashMap<>();
-        for (Game game : games) {
-            parents.put(game.getId(), new GameParent(game.getLeagueId(), game.getGroupId()));
-        }
-        return new GameParentLock(parents, readOnlyGameIds);
     }
 
     /** A game of {@code leagueId}, scheduled, open stat entry. */

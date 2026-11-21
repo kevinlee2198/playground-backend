@@ -1,5 +1,6 @@
 package com.wilton.playground.core.service.impl;
 
+import static com.wilton.playground.core.service.GameParentLocks.parentLock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -45,7 +46,6 @@ import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParentLocks;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameWriteGate;
-import com.wilton.playground.core.service.GameWriteGate.GameParent;
 import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
 import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
 import com.wilton.playground.core.service.dto.event.GameResultsFinalizedEvent;
@@ -1028,9 +1028,7 @@ class GameLifecycleServiceImplTest {
     /** The parent lock of a fixture game with a league or group: covers its parent, read-only when asked. */
     private void stubParentLock(Game game, boolean readOnly) {
         when(gameWriteGate.lockParentsOf(List.of(game.getId())))
-                .thenReturn(new GameParentLock(
-                        Map.of(game.getId(), new GameParent(game.getLeagueId(), game.getGroupId())),
-                        readOnly ? Set.of(game.getId()) : Set.of()));
+                .thenReturn(parentLock(readOnly ? Set.of(game.getId()) : Set.of(), game));
     }
 
     private static void assertReadOnly(ThrowingCallable call) {

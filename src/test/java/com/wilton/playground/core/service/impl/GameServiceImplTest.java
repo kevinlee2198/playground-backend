@@ -1,5 +1,6 @@
 package com.wilton.playground.core.service.impl;
 
+import static com.wilton.playground.core.service.GameParentLocks.parentLock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -47,7 +48,6 @@ import com.wilton.playground.core.service.GameParentLocks;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameWriteGate;
-import com.wilton.playground.core.service.GameWriteGate.GameParent;
 import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.GameSearchResult;
@@ -768,8 +768,7 @@ class GameServiceImplTest {
         Game game = createGame(id, 1L);
         game.setLeagueId(7L);
         when(gameRepository.findById(id)).thenReturn(Optional.of(game));
-        when(gameWriteGate.lockParentsOf(List.of(id)))
-                .thenReturn(new GameParentLock(Map.of(id, new GameParent(7L, null)), Set.of(id)));
+        when(gameWriteGate.lockParentsOf(List.of(id))).thenReturn(parentLock(Set.of(id), game));
         return game;
     }
 

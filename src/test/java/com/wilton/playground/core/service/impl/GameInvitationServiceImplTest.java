@@ -1,5 +1,6 @@
 package com.wilton.playground.core.service.impl;
 
+import static com.wilton.playground.core.service.GameParentLocks.parentLock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -39,7 +40,6 @@ import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParentLocks;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.GameWriteGate;
-import com.wilton.playground.core.service.GameWriteGate.GameParent;
 import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
 import com.wilton.playground.core.service.dto.SendGameInvitationsServiceResult;
 import com.wilton.playground.core.service.dto.event.GameInvitationNotificationEvent;
@@ -1027,8 +1027,7 @@ class GameInvitationServiceImplTest {
         Game game = createGame(id);
         game.setLeagueId(7L);
         when(gameRepository.findById(id)).thenReturn(Optional.of(game));
-        when(gameWriteGate.lockParentsOf(List.of(id)))
-                .thenReturn(new GameParentLock(Map.of(id, new GameParent(7L, null)), Set.of(id)));
+        when(gameWriteGate.lockParentsOf(List.of(id))).thenReturn(parentLock(Set.of(id), game));
         return game;
     }
 
