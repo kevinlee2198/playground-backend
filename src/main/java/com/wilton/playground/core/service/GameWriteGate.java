@@ -40,7 +40,7 @@ public class GameWriteGate {
 
     /**
      * The kinds refused on a game whose parent is archived: the one server-side switch point for each default.
-     * PO marks a product-owner decision; PD-1 and PD-5 mark defaults the product owner may override.
+     * PO marks a product-owner decision; "controller default" marks a default the product owner may override.
      */
     public static final Set<GameWriteKind> REFUSED_WHEN_PARENT_ARCHIVED = Collections.unmodifiableSet(EnumSet.of(
             EDIT, // PO (time, place)
@@ -48,12 +48,12 @@ public class GameWriteGate {
             START, // PO
             END, // PO
             CANCEL, // PO
-            FINALIZE, // PD-1
-            UNFINALIZE, // PD-1
-            SCORES, // PD-1
-            STATS, // PD-1
+            FINALIZE, // controller default: marking results final changes the record
+            UNFINALIZE, // controller default: reopening results changes the record (a void in effect)
+            SCORES, // controller default: score edits change the record
+            STATS, // controller default: stat edits change the record
             ROSTER, // PO
-            INVITE)); // PD-5
+            INVITE)); // controller default: a new invitation brings someone into the game
 
     private final GameRepository gameRepository;
     private final GameParentArchiveLookup lookup;
@@ -135,10 +135,10 @@ public class GameWriteGate {
         }
 
         /**
-         * Throws {@link GameParentLockMismatchException} unless the pre-read covered the locked {@code game} with the
-         * parent it has now. Call right after the game's locked load. Parent columns are written only at insert, so
-         * this fires only for a game inserted between the pre-read and the load; the transaction then rolls back
-         * with nothing written.
+         * Throws {@link GameParentLockMismatchException} unless the pre-read covered the loaded {@code game} with the
+         * parent it has now. Call right after the game is loaded (locked or not). Parent columns are written only at
+         * insert, so this fires only for a game inserted between the pre-read and the load; the transaction then
+         * rolls back with nothing written.
          */
         public void requireCovers(Game game) {
             GameParent parent = parentsByGameId.get(game.getId());

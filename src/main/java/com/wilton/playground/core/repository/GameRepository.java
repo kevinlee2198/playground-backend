@@ -40,8 +40,8 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * {@code PessimisticLockingFailureException}. Never add a {@code jakarta.persistence.lock.timeout} hint
      * of 0: that renders {@code NOWAIT}, so a contended lock fails at once instead of waiting.
      *
-     * <p>Lock order: parent: league or group (share; league-side and core game writes) → game → game_result →
-     * team_instance; on the group side, game_series → game.
+     * <p>Lock order: parent (league or group, share; league-side and core game writes) → game_series (group side) →
+     * game → game_result → team_instance.
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Game> findWithLockById(Long id);

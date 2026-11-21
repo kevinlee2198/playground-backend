@@ -19,11 +19,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
- * Refuses joins and competition writes on an archived League or Group, and (through GameParentArchiveLookup) core
- * game writes on an archived League or Group. Share-locks the owner row and decides from that query's result, so an
- * archive that commits first is always seen and an archive that arrives later waits for the caller's transaction.
- * {@link #archivedIds} is the one unlocked status read here: a display helper whose answer can be stale by the time
- * it is used, so it is not a gate.
+ * Refuses joins and competition writes on an archived League or Group. As core's GameParentArchiveLookup, it also
+ * share-locks the parents of a core game write and reports which are archived; core's GameWriteGate refuses the
+ * write. Share-locks the owner row and decides from that query's result, so an archive that commits first is always
+ * seen and an archive that arrives later waits for the caller's transaction. {@link #archivedIds}, and
+ * {@link #archived} which delegates to it, are the unlocked status reads here: display helpers whose answer can be
+ * stale by the time it is used, so they are not gates.
  */
 @Component
 public class OwnerArchiveGate implements GameParentArchiveLookup {
