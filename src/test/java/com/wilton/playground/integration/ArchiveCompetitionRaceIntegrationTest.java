@@ -406,6 +406,29 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
         assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
     }
 
+    /** A stat save locks no game row, so the only wait to pin is on the league's share lock. */
+    @Test
+    void archiveInFlight_saveStats_waitsOnTheLeague_thenGetsGameReadOnly_noStatsRow() throws Exception {
+        Competition competition = competition();
+
+        String answer = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
+                "archiveLeague " + competition.leagueId(),
+                () -> leagueService.archiveLeague(competition.leagueId(), principal(admin)),
+                LEAGUE_SHARE_LOCK,
+                () -> typename(
+                        admin,
+                        "saveBasketballStats(input: { gameId: \"%d\", userId: \"%d\", assists: 5 })"
+                                .formatted(competition.gameId(), homeCaptain.id())));
+
+        assertThat(answer).isEqualTo("GameReadOnlyError");
+        assertThat(jdbcTemplate.queryForObject(
+                        "select count(*) from basketball_stats where game_id = ?", Integer.class, competition.gameId()))
+                .isZero();
+        assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
+    }
+
     // ============================================================================
     // Group archive in flight: the group player write waits on the group's share lock, then refuses
     // ============================================================================

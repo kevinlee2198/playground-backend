@@ -462,6 +462,48 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     // ============================================================================
+    // Stats
+    // ============================================================================
+
+    @Test
+    void saveBasketballStats_archived_admin_returnsGameReadOnlyError_noStatsRow() {
+        Competition competition = competition("UNLISTED");
+        archive(competition.leagueId());
+
+        assertReadOnly(
+                answer(admin, saveBasketballStats(competition.gameId(), homeCaptainId), "saveBasketballStats"),
+                competition.gameId());
+        assertThat(statsRows(competition.gameId())).isZero();
+    }
+
+    @Test
+    void saveBasketballStatsBulk_archived_admin_returnsGameReadOnlyError_noStatsRow() {
+        Competition competition = competition("UNLISTED");
+        archive(competition.leagueId());
+
+        assertReadOnly(
+                answer(
+                        admin,
+                        """
+                        saveBasketballStatsBulk(input: { gameId: "%d", stats: [
+                          { userId: "%d", assists: 5 }, { userId: "%d", assists: 3 }
+                        ] })""".formatted(competition.gameId(), homeCaptainId, awayCaptainId),
+                        "saveBasketballStatsBulk"),
+                competition.gameId());
+        assertThat(statsRows(competition.gameId())).isZero();
+    }
+
+    /** Guard: on an active league the admin's stat save goes through. */
+    @Test
+    void saveBasketballStats_activeLeague_admin_stillSaves() {
+        Competition competition = competition("UNLISTED");
+
+        assertThat(typename(admin, saveBasketballStats(competition.gameId(), homeCaptainId), "saveBasketballStats"))
+                .isEqualTo("SaveBasketballStatsResponse");
+        assertThat(statsRows(competition.gameId())).isEqualTo(1);
+    }
+
+    // ============================================================================
     // Invitations, editors and media
     // ============================================================================
 
@@ -742,6 +784,11 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                 .formatted(teamInstanceId, userId);
     }
 
+    /** Five assists for {@code userId} on the game. */
+    private static String saveBasketballStats(Long gameId, Long userId) {
+        return "saveBasketballStats(input: { gameId: \"%d\", userId: \"%d\", assists: 5 })".formatted(gameId, userId);
+    }
+
     /** The game as {@code caller} reads it: its {@code id} and its {@code league}, null when hidden from them. */
     private static Map<String, Object> gameSeenBy(HttpGraphQlTester caller, Long gameId) {
         return caller.document("query { game(id: \"%d\") { id league { id } } }".formatted(gameId))
@@ -855,6 +902,11 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                 "select user_id from team_instance_members where team_instance_id = ? order by user_id",
                 Long.class,
                 teamInstanceId);
+    }
+
+    private int statsRows(Long gameId) {
+        return jdbcTemplate.queryForObject(
+                "select count(*) from basketball_stats where game_id = ?", Integer.class, gameId);
     }
 
     private List<String> invitationStatuses(Long gameId) {

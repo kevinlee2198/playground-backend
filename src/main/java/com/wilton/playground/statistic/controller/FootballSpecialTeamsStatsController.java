@@ -2,8 +2,10 @@ package com.wilton.playground.statistic.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
+import com.wilton.playground.common.controller.dto.error.GameReadOnlyError;
 import com.wilton.playground.common.controller.dto.error.InvalidSportTypeError;
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -116,6 +118,8 @@ public class FootballSpecialTeamsStatsController extends AbstractStatisticContro
             return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
         } catch (InvalidSportTypeException e) {
             return new InvalidSportTypeError(e.getMessage(), e.getExpectedSportType(), e.getActualSportType());
+        } catch (GameReadOnlyException e) {
+            return new GameReadOnlyError(e.getMessage(), e.getGameId());
         }
     }
 
@@ -140,6 +144,8 @@ public class FootballSpecialTeamsStatsController extends AbstractStatisticContro
             return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
         } catch (InvalidSportTypeException e) {
             return new InvalidSportTypeError(e.getMessage(), e.getExpectedSportType(), e.getActualSportType());
+        } catch (GameReadOnlyException e) {
+            return new GameReadOnlyError(e.getMessage(), e.getGameId());
         }
     }
 }

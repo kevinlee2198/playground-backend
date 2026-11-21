@@ -24,6 +24,9 @@ import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.GameWriteGate;
+import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
+import com.wilton.playground.core.service.GameWriteKind;
 import com.wilton.playground.statistic.domain.AbstractStatistic;
 import com.wilton.playground.statistic.exception.InvalidSportTypeException;
 import com.wilton.playground.statistic.service.dto.AbstractStatisticSaveRequest;
@@ -60,6 +63,7 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
     protected final GameParticipantUserIdResolver gameParticipantUserIdResolver;
     protected final GameOwnershipResolver gameOwnershipResolver;
     protected final GamePermissionPrincipals gamePermissionPrincipals;
+    private final GameWriteGate gameWriteGate;
 
     protected AbstractStatisticService(
             String resourceName,
@@ -70,7 +74,8 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
             PermissionService permissionService,
             GameParticipantUserIdResolver gameParticipantUserIdResolver,
             GameOwnershipResolver gameOwnershipResolver,
-            GamePermissionPrincipals gamePermissionPrincipals) {
+            GamePermissionPrincipals gamePermissionPrincipals,
+            GameWriteGate gameWriteGate) {
         this.resourceName = resourceName;
         this.sportType = sportType;
         this.gameService = gameService;
@@ -80,6 +85,7 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
         this.gameParticipantUserIdResolver = gameParticipantUserIdResolver;
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gamePermissionPrincipals = gamePermissionPrincipals;
+        this.gameWriteGate = gameWriteGate;
     }
 
     protected Window<T> getStatistics(
@@ -167,7 +173,10 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
                     .computeIfAbsent(saveRequest.getGameId(), _ -> new HashSet<>())
                     .add(saveRequest.getUserId());
         }
+        // The games' parents are share-locked before any game is read: an archive locks its league row first.
+        GameParentLock parentLock = gameWriteGate.lockParentsOf(gameIds);
         Map<Long, Game> gameMap = getGamesAndValidateType(gameIds, sportType, principal, blockedUserContext);
+        gameMap.values().forEach(parentLock::requireCovers);
 
         Map<StatisticEntityId, T> existingEntities = findAllByGameAndUserIdPairs(idsToFind).stream()
                 .collect(Collectors.toMap(
@@ -196,16 +205,15 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
             }
         }
 
-        List<T> toSave = new ArrayList<>();
         // Carries groupAdminIds / leagueAdminIds so the game_group_admin / game_league_admin roles can match.
         PermissionPrincipal permPrincipal = gamePermissionPrincipals.build(principal);
 
+        // Every request is authorized first; then the whole batch is refused, before any entity is built.
+        Map<Long, Set<GameWriteKind>> kindsByGameId = new HashMap<>();
         for (S req : saveRequests) {
-            StatisticEntityId id = new StatisticEntityId(req.getUserId(), req.getGameId());
-            T existingEntity = existingEntities.get(id);
-            boolean isUpdate = existingEntity != null;
+            T existingEntity = existingEntities.get(new StatisticEntityId(req.getUserId(), req.getGameId()));
             PlaygroundResourceAction requiredAction =
-                    isUpdate ? PlaygroundResourceAction.UPDATE : PlaygroundResourceAction.CREATE;
+                    existingEntity != null ? PlaygroundResourceAction.UPDATE : PlaygroundResourceAction.CREATE;
 
             Game game = gameMap.get(req.getGameId());
             Set<Long> participantUserIds = gameIdToParticipantUserIds.get(req.getGameId());
@@ -216,8 +224,14 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
 
             canUserPerformActionStrict(
                     permissionService, permPrincipal, resourceName, existingEntity, requiredAction, enricher);
+            kindsByGameId.put(req.getGameId(), Set.of(GameWriteKind.STATS));
+        }
+        parentLock.requireWritable(kindsByGameId);
 
-            T entity = isUpdate
+        List<T> toSave = new ArrayList<>();
+        for (S req : saveRequests) {
+            T existingEntity = existingEntities.get(new StatisticEntityId(req.getUserId(), req.getGameId()));
+            T entity = existingEntity != null
                     ? updateStatisticEntity(existingEntity, req)
                     : createNewStatisticEntity(req, gameMap.get(req.getGameId()), userProxyMap.get(req.getUserId()));
             toSave.add(entity);
