@@ -26,6 +26,7 @@ public class GameViewerCanGraphQLDto {
     private boolean enterStats;
     private boolean enterOwnStats;
     private boolean join;
+    private boolean leave;
     private boolean addParticipants;
     private boolean addMedia;
     private boolean moderateMedia;
@@ -164,6 +165,14 @@ public class GameViewerCanGraphQLDto {
 
     public void setJoin(boolean join) {
         this.join = join;
+    }
+
+    public boolean isLeave() {
+        return leave;
+    }
+
+    public void setLeave(boolean leave) {
+        this.leave = leave;
     }
 
     public boolean isAddParticipants() {

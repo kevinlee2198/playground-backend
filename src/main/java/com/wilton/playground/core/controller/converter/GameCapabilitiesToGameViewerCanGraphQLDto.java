@@ -26,6 +26,7 @@ public class GameCapabilitiesToGameViewerCanGraphQLDto implements Converter<Game
         destination.setEnterStats(source.enterStats());
         destination.setEnterOwnStats(source.enterOwnStats());
         destination.setJoin(source.join());
+        destination.setLeave(source.leave());
         destination.setAddParticipants(source.addParticipants());
         destination.setAddMedia(source.addMedia());
         destination.setModerateMedia(source.moderateMedia());

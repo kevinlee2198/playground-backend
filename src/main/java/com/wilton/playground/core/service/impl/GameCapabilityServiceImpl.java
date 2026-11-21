@@ -24,6 +24,8 @@ import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameOwnershipResolver.GameOwnership;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
+import com.wilton.playground.core.service.GameWriteGate;
+import com.wilton.playground.core.service.GameWriteKind;
 import com.wilton.playground.core.service.dto.GameCapabilities;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -33,6 +35,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -64,6 +67,26 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
     private static final Set<GameStatus> INVITATION_BLOCKED_STATUSES =
             EnumSet.of(GameStatus.COMPLETE, GameStatus.FINALIZED);
 
+    /**
+     * Each flag a read-only game turns off, by the kind of write it offers. {@code manageEditors}, {@code addMedia}
+     * and {@code moderateMedia} are absent: those writes stay open. No flag offers SCORES of its own: the score
+     * editor follows {@code update}.
+     */
+    static final Map<String, GameWriteKind> FLAG_KINDS = Map.ofEntries(
+            Map.entry("update", GameWriteKind.EDIT),
+            Map.entry("delete", GameWriteKind.DELETE),
+            Map.entry("start", GameWriteKind.START),
+            Map.entry("end", GameWriteKind.END),
+            Map.entry("cancel", GameWriteKind.CANCEL),
+            Map.entry("finalizeResults", GameWriteKind.FINALIZE),
+            Map.entry("unfinalizeResults", GameWriteKind.UNFINALIZE),
+            Map.entry("invite", GameWriteKind.INVITE),
+            Map.entry("enterStats", GameWriteKind.STATS),
+            Map.entry("enterOwnStats", GameWriteKind.STATS),
+            Map.entry("join", GameWriteKind.ROSTER),
+            Map.entry("addParticipants", GameWriteKind.ROSTER),
+            Map.entry("leave", GameWriteKind.ROSTER));
+
     private final GameRepository gameRepository;
     private final TeamInstanceRepository teamInstanceRepository;
     private final GameOwnershipResolver gameOwnershipResolver;
@@ -72,6 +95,7 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
     private final GameMetadataService gameMetadataService;
     private final GamePermissionPrincipals gamePermissionPrincipals;
     private final PermissionService permissionService;
+    private final GameWriteGate gameWriteGate;
 
     @Autowired
     public GameCapabilityServiceImpl(
@@ -82,7 +106,8 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
             GameInviteeResolver gameInviteeResolver,
             GameMetadataService gameMetadataService,
             GamePermissionPrincipals gamePermissionPrincipals,
-            PermissionService permissionService) {
+            PermissionService permissionService,
+            GameWriteGate gameWriteGate) {
         this.gameRepository = gameRepository;
         this.teamInstanceRepository = teamInstanceRepository;
         this.gameOwnershipResolver = gameOwnershipResolver;
@@ -91,16 +116,21 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
         this.gameMetadataService = gameMetadataService;
         this.gamePermissionPrincipals = gamePermissionPrincipals;
         this.permissionService = permissionService;
+        this.gameWriteGate = gameWriteGate;
     }
 
-    /** The resources checked for one game; a null resource means the sport has no such check. */
-    private record GameChecks(
+    /**
+     * The resources checked for one game; a null resource means the game has no such check.
+     * {@code selfTeamInstanceResource} is the viewer's own team on a team game, for {@code leave}.
+     */
+    record GameChecks(
             Game game,
             boolean viewerParticipates,
             ParticipationType participationType,
             boolean joinableTeamExists,
             PermissionResource gameResource,
             PermissionResource teamInstanceResource,
+            PermissionResource selfTeamInstanceResource,
             PermissionResource individualResource,
             PermissionResource statAnyResource,
             PermissionResource statOwnResource,
@@ -120,6 +150,8 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
             }
             return result;
         }
+        // Read without locks, for display only: each mutation decides again under its parent lock.
+        Set<Long> readOnly = gameWriteGate.readOnlyGameIds(games);
 
         Map<Long, List<TeamInstance>> teamsByGame = new HashMap<>();
         for (TeamInstance team : teamInstanceRepository.findWithRosterByGame_IdIn(
@@ -141,7 +173,14 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
                 permissionService.hasPermission(gamePermissionPrincipals.build(principal), requests);
 
         for (GameChecks gameChecks : checks) {
-            result.put(gameChecks.game().getId(), toCapabilities(gameChecks, allowed));
+            Long gameId = gameChecks.game().getId();
+            result.put(
+                    gameId,
+                    toCapabilities(
+                            gameChecks,
+                            allowed,
+                            readOnly.contains(gameId),
+                            GameWriteGate.REFUSED_WHEN_PARENT_ARCHIVED));
         }
         return result;
     }
@@ -205,6 +244,27 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
                         }
                         : new PlaygroundResourceAction[] {PlaygroundResourceAction.CREATE});
 
+        // leave on a team game is team-instance:remove_user with the viewer on the team, as removeUserFromTeamInstance
+        // checks it for a player taking themself off.
+        PermissionResource selfTeamInstanceResource = null;
+        if (participationType == ParticipationType.TEAM) {
+            selfTeamInstanceResource = add(
+                    out,
+                    TEAM_INSTANCE,
+                    "team-instance:game-" + gameId + ":self",
+                    scoped(
+                            game,
+                            ResourceAttributeEnrichers.teamInstanceContext(
+                                    ownership.ownerId(),
+                                    ownership.editorIds(),
+                                    game.getVisibility(),
+                                    List.of(viewerId),
+                                    invitees.pendingInviteeIds(),
+                                    invitees.acceptedInviteeIds(),
+                                    status)),
+                    PlaygroundResourceAction.REMOVE_USER);
+        }
+
         PermissionResource individualResource = null;
         if (participationType == ParticipationType.INDIVIDUAL) {
             individualResource = add(
@@ -221,7 +281,8 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
                                     invitees.pendingInviteeIds(),
                                     invitees.acceptedInviteeIds(),
                                     status)),
-                    PlaygroundResourceAction.CREATE);
+                    PlaygroundResourceAction.CREATE,
+                    PlaygroundResourceAction.DELETE);
         }
 
         PermissionResource statAnyResource = null;
@@ -257,6 +318,7 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
                 joinableTeamExists,
                 gameResource,
                 teamInstanceResource,
+                selfTeamInstanceResource,
                 individualResource,
                 statAnyResource,
                 statOwnResource,
@@ -295,8 +357,11 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
         return resource;
     }
 
-    private static GameCapabilities toCapabilities(
-            GameChecks c, Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> allowed) {
+    static GameCapabilities toCapabilities(
+            GameChecks c,
+            Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> allowed,
+            boolean readOnly,
+            Set<GameWriteKind> refused) {
         Game game = c.game();
         GameStatus status = game.getGameStatus();
         if (!can(allowed, c.gameResource(), PlaygroundResourceAction.READ)) {
@@ -304,11 +369,17 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
             return GameCapabilities.none(game);
         }
         boolean terminal = TERMINAL_STATUSES.contains(status);
+        // A mapped flag stays on unless the game is read-only and its kind is refused.
+        Predicate<String> open = flag -> !(readOnly && refused.contains(FLAG_KINDS.get(flag)));
 
-        boolean update = can(allowed, c.gameResource(), PlaygroundResourceAction.UPDATE) && !terminal;
+        // finalizeResults and unfinalizeResults follow this, not the EDIT-gated update flag.
+        boolean updateAllowed = can(allowed, c.gameResource(), PlaygroundResourceAction.UPDATE) && !terminal;
         boolean joinAllowed = c.participationType() == ParticipationType.TEAM
                 ? c.joinableTeamExists() && can(allowed, c.teamInstanceResource(), PlaygroundResourceAction.ADD_USER)
                 : can(allowed, c.individualResource(), PlaygroundResourceAction.CREATE);
+        boolean leaveAllowed = c.participationType() == ParticipationType.TEAM
+                ? can(allowed, c.selfTeamInstanceResource(), PlaygroundResourceAction.REMOVE_USER)
+                : can(allowed, c.individualResource(), PlaygroundResourceAction.DELETE);
 
         return new GameCapabilities(
                 game.getId(),
@@ -316,23 +387,40 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
                 game.getGroupId(),
                 status,
                 true,
-                update,
-                can(allowed, c.gameResource(), PlaygroundResourceAction.DELETE) && !terminal,
-                can(allowed, c.gameResource(), PlaygroundResourceAction.START) && status == GameStatus.SCHEDULED,
-                can(allowed, c.gameResource(), PlaygroundResourceAction.END) && status == GameStatus.IN_PROGRESS,
-                can(allowed, c.gameResource(), PlaygroundResourceAction.CANCEL) && status == GameStatus.SCHEDULED,
-                update && status == GameStatus.COMPLETE,
-                update && status == GameStatus.FINALIZED,
+                updateAllowed && open.test("update"),
+                can(allowed, c.gameResource(), PlaygroundResourceAction.DELETE) && !terminal && open.test("delete"),
+                can(allowed, c.gameResource(), PlaygroundResourceAction.START)
+                        && status == GameStatus.SCHEDULED
+                        && open.test("start"),
+                can(allowed, c.gameResource(), PlaygroundResourceAction.END)
+                        && status == GameStatus.IN_PROGRESS
+                        && open.test("end"),
+                can(allowed, c.gameResource(), PlaygroundResourceAction.CANCEL)
+                        && status == GameStatus.SCHEDULED
+                        && open.test("cancel"),
+                updateAllowed && status == GameStatus.COMPLETE && open.test("finalizeResults"),
+                updateAllowed && status == GameStatus.FINALIZED && open.test("unfinalizeResults"),
                 can(allowed, c.gameResource(), PlaygroundResourceAction.ADD_EDITOR),
                 can(allowed, c.gameResource(), PlaygroundResourceAction.SEND_INVITATION)
                         && !terminal
-                        && !INVITATION_BLOCKED_STATUSES.contains(status),
-                can(allowed, c.statAnyResource(), PlaygroundResourceAction.CREATE) && !terminal,
+                        && !INVITATION_BLOCKED_STATUSES.contains(status)
+                        && open.test("invite"),
+                can(allowed, c.statAnyResource(), PlaygroundResourceAction.CREATE)
+                        && !terminal
+                        && open.test("enterStats"),
                 can(allowed, c.statOwnResource(), PlaygroundResourceAction.CREATE)
                         && c.viewerParticipates()
-                        && !terminal,
-                joinAllowed && !terminal && status != GameStatus.FINALIZED && !c.viewerParticipates(),
-                can(allowed, c.teamInstanceResource(), PlaygroundResourceAction.CREATE) && !terminal,
+                        && !terminal
+                        && open.test("enterOwnStats"),
+                joinAllowed
+                        && !terminal
+                        && status != GameStatus.FINALIZED
+                        && !c.viewerParticipates()
+                        && open.test("join"),
+                leaveAllowed && c.viewerParticipates() && open.test("leave"),
+                can(allowed, c.teamInstanceResource(), PlaygroundResourceAction.CREATE)
+                        && !terminal
+                        && open.test("addParticipants"),
                 can(allowed, c.mediaResource(), PlaygroundResourceAction.CREATE)
                         && GameMediaService.MEDIA_ADD_STATUSES.contains(status),
                 can(allowed, c.mediaResource(), PlaygroundResourceAction.DELETE));

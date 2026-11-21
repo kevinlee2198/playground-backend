@@ -2,19 +2,24 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * {@code Game.viewerCan} core capability flags. Every case runs through the real batch permission path and
@@ -38,9 +43,13 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
             "enterStats",
             "enterOwnStats",
             "join",
+            "leave",
             "addParticipants",
             "addMedia",
             "moderateMedia");
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     private HttpGraphQlTester owner;
     private HttpGraphQlTester stranger;
@@ -456,13 +465,120 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
     }
 
     // -------------------------------------------------------------------------
+    // A read-only game: its League is archived
+    // -------------------------------------------------------------------------
+
+    /** The game was started before the archive, so the archive leaves it IN_PROGRESS. */
+    @Test
+    void archivedLeague_owner_inProgressGame_refusedFlagsFalse_addMediaStillTrue() {
+        LeagueGame league = scheduledLeagueGame();
+        startGame(league.leagueOwner(), league.gameId());
+        archive(league);
+
+        assertOnlyTrue(viewerCan(league.leagueOwner(), league.gameId()), "manageEditors", "addMedia", "moderateMedia");
+    }
+
+    @Test
+    void archivedLeague_rosteredPlayer_leaveFalse_activeLeague_leaveTrue() {
+        LeagueGame league = pastLeagueGame();
+        assertThat(viewerCan(player, league.gameId()).get("leave")).isTrue();
+
+        archive(league);
+
+        assertThat(viewerCan(player, league.gameId()).get("leave")).isFalse();
+    }
+
+    /** Mirrors the server's remove_user rule (D6): no player takes themself off a FINALIZED game. */
+    @Test
+    void finalizedGame_activeLeague_rosteredPlayer_leaveFalse() {
+        LeagueGame league = scheduledLeagueGame();
+        assertThat(viewerCan(player, league.gameId()).get("leave")).isTrue();
+
+        startEndFinalize(league.leagueOwner(), league.gameId());
+
+        assertThat(viewerCan(player, league.gameId()).get("leave")).isFalse();
+        String redsInstanceId = league.fixtures().teamInstanceId(league.gameId(), "Reds");
+        player.document(
+                        "mutation { removeUserFromTeamInstance(input: { teamInstanceId: %s, userId: %d }) { __typename } }"
+                                .formatted(redsInstanceId, playerId))
+                .execute()
+                .errors()
+                .expect(error -> "FORBIDDEN".equals(error.getExtensions().get("classification")))
+                .verify();
+    }
+
+    @Test
+    void archivedLeague_stranger_publicGame_joinFalse() {
+        LeagueGame league = pastLeagueGame();
+        assertThat(viewerCan(stranger, league.gameId()).get("join")).isTrue();
+
+        archive(league);
+
+        assertOnlyTrue(viewerCan(stranger, league.gameId()));
+    }
+
+    @Test
+    void parity_archivedLeague_startFalse_andStartGameReturnsGameReadOnlyError() {
+        LeagueGame league = pastLeagueGame();
+        archive(league);
+
+        assertThat(viewerCan(league.leagueOwner(), league.gameId()).get("start"))
+                .isFalse();
+        assertTypename(
+                league.leagueOwner(), "startGame(input: { id: %s })".formatted(league.gameId()), "GameReadOnlyError");
+    }
+
+    /** Guard: the game and viewer of the archived case above, on an active League. */
+    @Test
+    void activeLeague_flagsUnchanged() {
+        LeagueGame league = scheduledLeagueGame();
+        startGame(league.leagueOwner(), league.gameId());
+
+        assertOnlyTrue(
+                viewerCan(league.leagueOwner(), league.gameId()),
+                "update",
+                "delete",
+                "end",
+                "manageEditors",
+                "invite",
+                "enterStats",
+                "join",
+                "addParticipants",
+                "addMedia",
+                "moderateMedia");
+    }
+
+    /** Guard: a Group's archive does not make its games read-only yet, so the owner's flags stay as they were. */
+    @Test
+    void archivedGroup_groupGame_flagsUnchanged() {
+        PastGroupGame group = groupGame();
+        Map<String, Boolean> active = viewerCan(group.gameOwner(), group.gameId());
+        assertThat(active).containsEntry("start", true).containsEntry("update", true);
+
+        assertTypename(
+                group.groupCreator(), "archiveGroup(groupId: %s)".formatted(group.groupId()), "ArchiveGroupResponse");
+
+        Map<String, Boolean> archived = viewerCan(group.gameOwner(), group.gameId());
+        for (String flag : List.of("start", "update", "join")) {
+            assertThat(archived.get(flag)).as(flag).isEqualTo(active.get(flag));
+        }
+    }
+
+    // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
 
     private record GroupGame(HttpGraphQlTester groupAdmin, String gameId) {}
 
+    private record PastGroupGame(
+            HttpGraphQlTester groupCreator, HttpGraphQlTester gameOwner, String groupId, String gameId) {}
+
     private record LeagueGame(
-            HttpGraphQlTester leagueOwner, HttpGraphQlTester orgAdmin, LeagueTestFixtures fixtures, String gameId) {}
+            HttpGraphQlTester leagueOwner,
+            HttpGraphQlTester orgAdmin,
+            LeagueTestFixtures fixtures,
+            String leagueId,
+            String gameId) {}
 
     private Map<String, Boolean> viewerCan(GraphQlTester viewer, String gameId) {
         return viewer.document("query { game(id: %s) { viewerCan { %s } } }".formatted(gameId, String.join(" ", FLAGS)))
@@ -570,6 +686,16 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
 
     /** A scheduled league game owned by the league creator; {@code orgAdmin} administers the league. */
     private LeagueGame scheduledLeagueGame() {
+        return leagueGame(Instant.now().plus(3, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS));
+    }
+
+    /** Like {@link #scheduledLeagueGame()}, but the game started a day ago, so an archive leaves it SCHEDULED. */
+    private LeagueGame pastLeagueGame() {
+        return leagueGame(Instant.now().minus(1, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS));
+    }
+
+    /** {@code player} is rostered on Reds, and so on the game's Reds team instance. */
+    private LeagueGame leagueGame(Instant startDate) {
         HttpGraphQlTester leagueOwner = provisionedTester("vc-league-owner");
         HttpGraphQlTester orgAdmin = provisionedTester("vc-org-admin");
         LeagueTestFixtures fixtures = new LeagueTestFixtures(leagueOwner);
@@ -581,8 +707,57 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
         String bluesId = fixtures.createTeam(seasonId, "Blues");
         fixtures.addMember(leagueId, player, playerId);
         fixtures.rosterAndCaptain(redsId, fixtures.leaguePlayerId(leagueId, playerId), null);
-        String gameId = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC");
-        return new LeagueGame(leagueOwner, orgAdmin, fixtures, gameId);
+        String gameId = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC", startDate);
+        return new LeagueGame(leagueOwner, orgAdmin, fixtures, leagueId, gameId);
+    }
+
+    private void archive(LeagueGame league) {
+        assertTypename(
+                league.leagueOwner(),
+                "archiveLeague(leagueId: %s)".formatted(league.leagueId()),
+                "ArchiveLeagueResponse");
+    }
+
+    /**
+     * The recipe of {@code ArchivedGameWriteFreezeIntegrationTest.groupGame()}: a group with one weekly BASKETBALL
+     * series and {@code player} added; {@code player} answers YES for the first occurrence and materializes it, so
+     * owns the game. The game is then moved a day into the past, so an archive of the group leaves it SCHEDULED.
+     */
+    private PastGroupGame groupGame() {
+        HttpGraphQlTester creator = provisionedTester("vc-past-group-creator");
+        GroupTestFixtures groups = new GroupTestFixtures(creator);
+        String groupId = groups.createGroup("Past Pickup");
+        String seriesId = groups.createGameSeries(groupId);
+        groups.addGroupMember(groupId, playerId);
+        LocalDate occurrenceDate = jdbcTemplate
+                .queryForObject(
+                        "select dtstart from game_series where id = ?", Timestamp.class, Long.parseLong(seriesId))
+                .toInstant()
+                .atZone(NEW_YORK)
+                .toLocalDate();
+        player.document("""
+                        mutation { upsertOccurrenceRsvp(input: { seriesId: %s, occurrenceDate: "%s", answer: YES }) {
+                          ... on UpsertOccurrenceRsvpResponse { rsvp { status } }
+                        } }
+                        """.formatted(seriesId, occurrenceDate))
+                .execute()
+                .path("upsertOccurrenceRsvp.rsvp.status")
+                .entity(String.class)
+                .isEqualTo("YES");
+        String gameId = player.document("""
+                        mutation { createGameFromSeriesOccurrence(input: { seriesId: %s, occurrenceDate: "%s" }) {
+                          ... on CreateGameFromSeriesOccurrenceResponse { game { id } }
+                        } }
+                        """.formatted(seriesId, occurrenceDate))
+                .execute()
+                .path("createGameFromSeriesOccurrence.game.id")
+                .entity(String.class)
+                .get();
+        jdbcTemplate.update(
+                "update game set start_date = ? where id = ?",
+                Timestamp.from(Instant.now().minus(1, ChronoUnit.DAYS)),
+                Long.parseLong(gameId));
+        return new PastGroupGame(creator, player, groupId, gameId);
     }
 
     /** A scheduled casual-group game materialized by a plain member; a second member is a group admin. */

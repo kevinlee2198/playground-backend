@@ -33,7 +33,10 @@ import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameOwnershipResolver.GameOwnership;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
+import com.wilton.playground.core.service.GameWriteGate;
+import com.wilton.playground.core.service.GameWriteKind;
 import com.wilton.playground.core.service.dto.GameCapabilities;
+import com.wilton.playground.core.service.impl.GameCapabilityServiceImpl.GameChecks;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -45,10 +48,12 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -60,6 +65,28 @@ class GameCapabilityServiceImplTest {
     private static final Long VIEWER_ID = 7L;
     private static final Long OWNER_ID = 1L;
     private static final Long GAME_ID = 100L;
+
+    /** Every flag the schema exposes, by its schema name. */
+    private static final Map<String, Predicate<GameCapabilities>> FLAGS = Map.ofEntries(
+            Map.entry("update", GameCapabilities::update),
+            Map.entry("delete", GameCapabilities::delete),
+            Map.entry("start", GameCapabilities::start),
+            Map.entry("end", GameCapabilities::end),
+            Map.entry("cancel", GameCapabilities::cancel),
+            Map.entry("finalizeResults", GameCapabilities::finalizeResults),
+            Map.entry("unfinalizeResults", GameCapabilities::unfinalizeResults),
+            Map.entry("manageEditors", GameCapabilities::manageEditors),
+            Map.entry("invite", GameCapabilities::invite),
+            Map.entry("enterStats", GameCapabilities::enterStats),
+            Map.entry("enterOwnStats", GameCapabilities::enterOwnStats),
+            Map.entry("join", GameCapabilities::join),
+            Map.entry("leave", GameCapabilities::leave),
+            Map.entry("addParticipants", GameCapabilities::addParticipants),
+            Map.entry("addMedia", GameCapabilities::addMedia),
+            Map.entry("moderateMedia", GameCapabilities::moderateMedia));
+
+    /** The flags a read-only game leaves as Cerbos and the game's status set them. */
+    private static final List<String> OPEN_FLAGS = List.of("manageEditors", "addMedia", "moderateMedia");
 
     @Mock
     private GameRepository gameRepository;
@@ -85,6 +112,9 @@ class GameCapabilityServiceImplTest {
     @Mock
     private PermissionService permissionService;
 
+    @Mock
+    private GameWriteGate gameWriteGate;
+
     private GameCapabilityServiceImpl service;
     private PlaygroundPrincipal viewer;
 
@@ -106,7 +136,8 @@ class GameCapabilityServiceImplTest {
                 gameInviteeResolver,
                 gameMetadataService,
                 gamePermissionPrincipals,
-                permissionService);
+                permissionService,
+                gameWriteGate);
         viewer = TestConstants.principal(VIEWER_ID);
 
         when(gamePermissionPrincipals.build(any(PlaygroundPrincipal.class)))
@@ -537,5 +568,291 @@ class GameCapabilityServiceImplTest {
         }
 
         assertThat(policyResources).containsAll(GameCapabilityServiceImpl.STAT_RESOURCE_BY_SPORT.values());
+    }
+
+    @Nested
+    class ReadOnlyGames {
+
+        /**
+         * The production path: the gate reports every game read-only and capabilitiesFor passes the real refused
+         * set. The four games together make every mapped flag true while writable: GAME_ID is SCHEDULED with a
+         * team to join, 101 is IN_PROGRESS with the viewer on it, 102 is COMPLETE and 103 FINALIZED.
+         */
+        @Test
+        void capabilitiesFor_readOnlyGame_turnsOffEveryMappedFlag() {
+            List<Long> ids = List.of(GAME_ID, 101L, 102L, 103L);
+            game(GAME_ID, GameStatus.SCHEDULED);
+            game(101L, GameStatus.IN_PROGRESS);
+            game(102L, GameStatus.COMPLETE);
+            game(103L, GameStatus.FINALIZED);
+            when(gameParticipantUserIdResolver.resolveParticipantUserIds(101L)).thenReturn(Set.of(OWNER_ID, VIEWER_ID));
+            Map<Long, GameCapabilities> writable = service.capabilitiesFor(ids, viewer);
+            when(gameWriteGate.readOnlyGameIds(any())).thenReturn(Set.copyOf(ids));
+
+            Map<Long, GameCapabilities> readOnly = service.capabilitiesFor(ids, viewer);
+
+            for (String flag : GameCapabilityServiceImpl.FLAG_KINDS.keySet()) {
+                assertThat(writable.values().stream().anyMatch(FLAGS.get(flag)))
+                        .as("%s while writable", flag)
+                        .isTrue();
+                assertThat(readOnly.values().stream().noneMatch(FLAGS.get(flag)))
+                        .as("%s while read-only", flag)
+                        .isTrue();
+            }
+            for (Long id : ids) {
+                for (String flag : OPEN_FLAGS) {
+                    assertThat(FLAGS.get(flag).test(readOnly.get(id)))
+                            .as("%s on game %d", flag, id)
+                            .isEqualTo(FLAGS.get(flag).test(writable.get(id)));
+                }
+            }
+            assertThat(readOnly.get(101L).addMedia()).isTrue();
+            assertThat(readOnly.get(101L).manageEditors()).isTrue();
+            assertThat(readOnly.get(101L).moderateMedia()).isTrue();
+        }
+
+        /** Through the pure function, so each kind can be refused alone: only the flags that kind offers turn off. */
+        @Test
+        void toCapabilities_eachMappedFlagFollowsItsOwnKind() {
+            assertThat(GameCapabilityServiceImpl.FLAG_KINDS)
+                    .containsExactlyInAnyOrderEntriesOf(Map.ofEntries(
+                            Map.entry("update", GameWriteKind.EDIT),
+                            Map.entry("delete", GameWriteKind.DELETE),
+                            Map.entry("start", GameWriteKind.START),
+                            Map.entry("end", GameWriteKind.END),
+                            Map.entry("cancel", GameWriteKind.CANCEL),
+                            Map.entry("finalizeResults", GameWriteKind.FINALIZE),
+                            Map.entry("unfinalizeResults", GameWriteKind.UNFINALIZE),
+                            Map.entry("invite", GameWriteKind.INVITE),
+                            Map.entry("enterStats", GameWriteKind.STATS),
+                            Map.entry("enterOwnStats", GameWriteKind.STATS),
+                            Map.entry("join", GameWriteKind.ROSTER),
+                            Map.entry("addParticipants", GameWriteKind.ROSTER),
+                            Map.entry("leave", GameWriteKind.ROSTER)));
+            assertThat(GameCapabilityServiceImpl.FLAG_KINDS.values()).doesNotContain(GameWriteKind.SCORES);
+            List<GameChecks> states = List.of(
+                    teamChecks(1L, GameStatus.SCHEDULED, false),
+                    teamChecks(2L, GameStatus.IN_PROGRESS, true),
+                    teamChecks(3L, GameStatus.COMPLETE, true),
+                    teamChecks(4L, GameStatus.FINALIZED, true));
+            Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> allowed = allowEverything(states);
+            for (String flag : GameCapabilityServiceImpl.FLAG_KINDS.keySet()) {
+                assertThat(states.stream()
+                                .map(state -> GameCapabilityServiceImpl.toCapabilities(state, allowed, false, Set.of()))
+                                .anyMatch(FLAGS.get(flag)))
+                        .as("%s while writable", flag)
+                        .isTrue();
+            }
+
+            for (GameChecks state : states) {
+                GameCapabilities writable = GameCapabilityServiceImpl.toCapabilities(state, allowed, false, Set.of());
+                for (GameWriteKind kind : GameWriteKind.values()) {
+                    GameCapabilities frozen =
+                            GameCapabilityServiceImpl.toCapabilities(state, allowed, true, EnumSet.of(kind));
+                    for (Map.Entry<String, Predicate<GameCapabilities>> flag : FLAGS.entrySet()) {
+                        boolean offeredByKind = GameCapabilityServiceImpl.FLAG_KINDS.get(flag.getKey()) == kind;
+                        assertThat(flag.getValue().test(frozen))
+                                .as(
+                                        "%s on a %s game with only %s refused",
+                                        flag.getKey(), state.game().getGameStatus(), kind)
+                                .isEqualTo(!offeredByKind && flag.getValue().test(writable));
+                    }
+                }
+            }
+        }
+
+        @Test
+        void finalizeAndUnfinalize_doNotDependOnTheEditKind() {
+            GameChecks complete = teamChecks(1L, GameStatus.COMPLETE, false);
+            GameChecks finalized = teamChecks(2L, GameStatus.FINALIZED, false);
+            Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> allowed =
+                    allowEverything(List.of(complete, finalized));
+
+            GameCapabilities completeEditRefused =
+                    GameCapabilityServiceImpl.toCapabilities(complete, allowed, true, EnumSet.of(GameWriteKind.EDIT));
+            GameCapabilities finalizedEditRefused =
+                    GameCapabilityServiceImpl.toCapabilities(finalized, allowed, true, EnumSet.of(GameWriteKind.EDIT));
+            GameCapabilities completeFinalizeRefused = GameCapabilityServiceImpl.toCapabilities(
+                    complete, allowed, true, EnumSet.of(GameWriteKind.FINALIZE));
+
+            assertThat(completeEditRefused.update()).isFalse();
+            assertThat(completeEditRefused.finalizeResults()).isTrue();
+            assertThat(finalizedEditRefused.update()).isFalse();
+            assertThat(finalizedEditRefused.unfinalizeResults()).isTrue();
+            assertThat(completeFinalizeRefused.update()).isTrue();
+            assertThat(completeFinalizeRefused.finalizeResults()).isFalse();
+        }
+
+        @Test
+        void readOnly_stillOneCerbosBatch() {
+            game(1L, GameStatus.SCHEDULED);
+            game(2L, GameStatus.SCHEDULED);
+            when(gameWriteGate.readOnlyGameIds(any())).thenReturn(Set.of(1L));
+
+            service.capabilitiesFor(List.of(1L, 2L), viewer);
+
+            verify(permissionService, times(1)).hasPermission(any(PermissionPrincipal.class), anyList());
+            verify(gameWriteGate, times(1)).readOnlyGameIds(any());
+        }
+
+        @Test
+        void anonymous_noReadOnlyLookup() {
+            game(GAME_ID, GameStatus.SCHEDULED);
+
+            service.capabilitiesFor(List.of(GAME_ID), null);
+
+            verifyNoInteractions(gameWriteGate);
+        }
+
+        @Test
+        void mixedBatch_onlyTheReadOnlyGameIsFrozen() {
+            game(1L, GameStatus.SCHEDULED);
+            game(2L, GameStatus.SCHEDULED);
+            when(gameWriteGate.readOnlyGameIds(any())).thenReturn(Set.of(1L));
+
+            Map<Long, GameCapabilities> result = service.capabilitiesFor(List.of(1L, 2L), viewer);
+
+            assertThat(result.get(1L).update()).isFalse();
+            assertThat(result.get(1L).start()).isFalse();
+            assertThat(result.get(1L).manageEditors()).isTrue();
+            assertThat(result.get(2L).update()).isTrue();
+            assertThat(result.get(2L).start()).isTrue();
+        }
+    }
+
+    @Nested
+    class Leave {
+
+        @Test
+        void leave_teamGame_viewerOnATeam_trueWhenRemoveUserAllowed_falseWhenReadOnly() {
+            game(GAME_ID, GameStatus.SCHEDULED);
+            when(gameParticipantUserIdResolver.resolveParticipantUserIds(anyLong()))
+                    .thenReturn(Set.of(OWNER_ID, VIEWER_ID));
+
+            assertThat(service.capabilitiesFor(List.of(GAME_ID), viewer)
+                            .get(GAME_ID)
+                            .leave())
+                    .isTrue();
+            PermissionActionsOnResource self = requestsOfKind("team-instance").stream()
+                    .filter(r -> r.getResource().getId().equals("team-instance:game-" + GAME_ID + ":self"))
+                    .findFirst()
+                    .orElseThrow();
+            assertThat(self.getResourceActions()).containsExactly(PlaygroundResourceAction.REMOVE_USER);
+            assertThat(self
+                            .getResource()
+                            .getAttributes()
+                            .get("team_member_ids")
+                            .getAttributeValue()
+                            .toValue()
+                            .getListValue()
+                            .getValuesList()
+                            .stream()
+                            .map(value -> value.getStringValue())
+                            .toList())
+                    .containsExactly(VIEWER_ID.toString());
+
+            denied.add("team-instance:game-" + GAME_ID + ":self:REMOVE_USER");
+            assertThat(service.capabilitiesFor(List.of(GAME_ID), viewer)
+                            .get(GAME_ID)
+                            .leave())
+                    .isFalse();
+
+            denied.clear();
+            when(gameWriteGate.readOnlyGameIds(any())).thenReturn(Set.of(GAME_ID));
+            assertThat(service.capabilitiesFor(List.of(GAME_ID), viewer)
+                            .get(GAME_ID)
+                            .leave())
+                    .isFalse();
+        }
+
+        @Test
+        void leave_individualGame_viewerParticipant_trueWhenDeleteAllowed() {
+            stubParticipation(ParticipationType.INDIVIDUAL);
+            game(GAME_ID, GameStatus.SCHEDULED);
+            when(gameParticipantUserIdResolver.resolveParticipantUserIds(anyLong()))
+                    .thenReturn(Set.of(OWNER_ID, VIEWER_ID));
+
+            assertThat(service.capabilitiesFor(List.of(GAME_ID), viewer)
+                            .get(GAME_ID)
+                            .leave())
+                    .isTrue();
+            PermissionActionsOnResource individual =
+                    requestsOfKind("individual-participant").get(0);
+            assertThat(individual.getResourceActions())
+                    .containsExactlyInAnyOrder(PlaygroundResourceAction.CREATE, PlaygroundResourceAction.DELETE);
+            assertThat(stringAttribute(individual.getResource(), "participant_user_id"))
+                    .isEqualTo(VIEWER_ID.toString());
+            assertThat(requestsOfKind("team-instance")).hasSize(1);
+
+            denied.add("individual-participant:DELETE");
+            assertThat(service.capabilitiesFor(List.of(GAME_ID), viewer)
+                            .get(GAME_ID)
+                            .leave())
+                    .isFalse();
+        }
+
+        @Test
+        void leave_viewerNotOnTheGame_false() {
+            game(GAME_ID, GameStatus.SCHEDULED);
+            assertThat(service.capabilitiesFor(List.of(GAME_ID), viewer)
+                            .get(GAME_ID)
+                            .leave())
+                    .isFalse();
+
+            stubParticipation(ParticipationType.INDIVIDUAL);
+            assertThat(service.capabilitiesFor(List.of(GAME_ID), viewer)
+                            .get(GAME_ID)
+                            .leave())
+                    .isFalse();
+        }
+    }
+
+    /** A team game's checks in {@code status} with every resource present; the viewer is on it when they participate. */
+    private static GameChecks teamChecks(long gameId, GameStatus status, boolean viewerParticipates) {
+        Game game = new Game();
+        game.setId(gameId);
+        game.setSportType(SportType.BASKETBALL);
+        game.setGameStatus(status);
+        return new GameChecks(
+                game,
+                viewerParticipates,
+                ParticipationType.TEAM,
+                true,
+                resource("game", gameId),
+                resource("team-instance", gameId),
+                resource("team-instance-self", gameId),
+                null,
+                resource("stats-any", gameId),
+                resource("stats-own", gameId),
+                resource("game-media", gameId));
+    }
+
+    private static PermissionResource resource(String kind, long gameId) {
+        return PermissionResource.builder()
+                .kind(kind)
+                .id(kind + ":" + gameId)
+                .attributes(Map.of())
+                .build();
+    }
+
+    /** Cerbos's answer allowing every action on every resource of {@code checks}. */
+    private static Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> allowEverything(
+            List<GameChecks> checks) {
+        Map<PlaygroundResourceAction, Boolean> everyAction = new HashMap<>();
+        for (PlaygroundResourceAction action : PlaygroundResourceAction.values()) {
+            everyAction.put(action, true);
+        }
+        Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> allowed = new HashMap<>();
+        for (GameChecks c : checks) {
+            Stream.of(
+                            c.gameResource(),
+                            c.teamInstanceResource(),
+                            c.selfTeamInstanceResource(),
+                            c.statAnyResource(),
+                            c.statOwnResource(),
+                            c.mediaResource())
+                    .forEach(resource -> allowed.put(resource, everyAction));
+        }
+        return allowed;
     }
 }
