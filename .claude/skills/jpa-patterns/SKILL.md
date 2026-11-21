@@ -59,21 +59,24 @@ public interface GameRepository extends JpaRepository<GameEntity, Long> {
 }
 ```
 
-**Derived query names** are camelCase. Every property expression in a name must resolve exactly one way on the entity model; `_` is the escape hatch for a name that would resolve two ways, and when used it goes at every boundary of that path. `RepositoryQueryNamingConventionsTest` enforces this.
+**Derived query names** are camelCase. Every property expression in a name must resolve exactly one way on the entity model; `_` is the escape hatch for a name that would resolve two ways, and when used it goes at every boundary of that path. `RepositoryQueryNamingConventionsTest` enforces this and rejects an unneeded `_`; the only exceptions are the older methods in its `LEGACY_UNNEEDED_UNDERSCORE` list, which only shrinks.
 
 ```java
 // Association traversal: concatenate (game.id, user.id)
 // ✅
 Optional<GameMember> findByGameIdAndUserId(Long gameId, Long userId);
-// ❌ `_` that nothing needs (older methods still do this; they are being renamed)
+// ❌ `_` that nothing needs: the test rejects it
 Optional<GameMember> findByGame_IdAndUser_Id(Long gameId, Long userId);
 
 // Escape hatch: an entity with both a `game` association and a scalar `gameId` reads `GameId` two ways
 // ✅ `_` at every boundary selects game.id
 List<Ticket> findByGame_Id(Long gameId);
 // The scalar gameId has no `_` form: rename a property or write that query with @Query
-// ❌ `_` mixed with a camel-case compound: Members|Id has no `_` (Spring Data 4.1.1 silently read it as members.user.id)
+// ❌ `_` mixed with a camel-case compound. On today's model it has no reading at all (a member's `id` is a Long,
+//    so members.id.userId does not exist); Spring Data 4.1.1 silently read it as members.user.id and 4.1.2 rejects it
 Window<ChatRoom> findByMembersId_UserId(Long userId, ScrollPosition position, Limit limit, Sort sort);
+// ✅ members.user.id, read one way
+Window<ChatRoom> findByMembersUserId(Long userId, ScrollPosition position, Limit limit, Sort sort);
 ```
 
 ## Cursor-Based Window Pagination

@@ -6,6 +6,8 @@ import java.beans.Introspector;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.net.URL;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -27,6 +29,7 @@ import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
 import org.springframework.core.type.filter.AssignableTypeFilter;
 import org.springframework.data.annotation.QueryAnnotation;
+import org.springframework.data.core.PropertyPath;
 import org.springframework.data.core.TypeInformation;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.repository.Query;
@@ -42,34 +45,73 @@ import org.springframework.util.ClassUtils;
 import org.springframework.util.StringUtils;
 
 /**
- * Derived query names must resolve one way (CLAUDE.md, "Repository queries"). For every name-parsed query method
- * declared on a repository interface in {@code src/main}, each property expression in its name (each predicate part
- * and each {@code OrderBy} property) must:
+ * Derived query names must resolve one way (CLAUDE.md, "Repository queries"). For every name-parsed query method of a
+ * repository interface in {@code src/main}, each property expression in its name (each predicate part and each
+ * {@code OrderBy} property) must:
  *
  * <ol>
  *   <li><b>have one reading</b>: exactly one way of cutting it into a property path of the entity resolves. It may
  *       be cut at any camel-case word boundary and must be cut at every {@code _}, so writing a path with {@code _}
  *       is how an ambiguous name is fixed;
  *   <li><b>be read that way by Spring Data</b>: {@link PartTree} resolves it to that same path;
- *   <li><b>not mix {@code _} with camel case</b>: a path written with {@code _} has one at every boundary.
+ *   <li><b>not mix {@code _} with camel case</b>: a path written with {@code _} has one at every boundary;
+ *   <li><b>use {@code _} only where it is needed</b>: a path written with {@code _} would not resolve to that same
+ *       path, one way only, if written in camelCase. {@link #LEGACY_UNNEEDED_UNDERSCORE} lists the methods that
+ *       predate this rule.
  * </ol>
  *
  * <p>The checks read the entity classes only: no application context, no database.
+ *
+ * <p>Known limits (none of these exists in this codebase today):
+ *
+ * <ul>
+ *   <li>A derived query whose name and erased parameter types match a {@link SimpleJpaRepository} method, such as
+ *       {@code findById(UUID)} on a {@code Long}-id repository, is taken for a base-class method and not checked.
+ *   <li>{@code @Procedure} methods and methods backed by a JPA {@code @NamedQuery} are checked as derived queries,
+ *       and fail.
+ *   <li>A custom {@code repositoryBaseClass} would need its own base-class rule in {@link #isBaseClassMethod}.
+ * </ul>
  */
 class RepositoryQueryNamingConventionsTest {
 
     /**
-     * Floors against a vacuous pass: a scanner that finds nothing, or an exclusion that drops every method, would
-     * leave nothing to check and the test green. They sit well under the counts of 2026-11-20 (67 repositories, 231
-     * derived queries) so that deleting repositories or methods never trips them.
+     * Floors against discovery silently losing a module: a scanner or filter change, or repositories compiled
+     * somewhere the scan no longer sees, would leave fewer methods checked and the test still green. They sit just
+     * under the counts of 2026-11-20 (67 repositories, 231 derived queries); lower them deliberately when repositories
+     * or queries are really removed.
      */
-    private static final int MIN_REPOSITORIES = 50;
+    private static final int MIN_REPOSITORIES = 60;
 
-    private static final int MIN_DERIVED_QUERIES = 150;
+    private static final int MIN_DERIVED_QUERIES = 200;
 
-    /** Where {@code src/main} classes load from; leaves this test's fixtures and any test-only repository out. */
-    private static final URL MAIN_CLASSES =
-            PlaygroundApplication.class.getProtectionDomain().getCodeSource().getLocation();
+    /**
+     * Methods whose {@code _} is not needed (check 4). These predate the rule; rename and delete, never add. The test
+     * fails when an entry no longer has an unneeded {@code _} or no longer exists.
+     */
+    static final Set<String> LEGACY_UNNEEDED_UNDERSCORE = Set.of(
+            "GameMediaRepository.findByAddedBy_IdAndGame_IdAndType",
+            "GameMediaRepository.findByGame_Id",
+            "GameMediaRepository.findByGame_IdAndType",
+            "GameMediaRepository.findByResource_Id",
+            "GameMediaRepository.findByUrlAndGame_Id",
+            "IndividualParticipantRepository.findByGame_Id",
+            "IndividualParticipantRepository.findByGame_IdAndUserId",
+            "NotificationRepository.findByIdInAndUser_Id",
+            "NotificationRepository.findByUser_Id",
+            "TeamInstanceRepository.existsByGame_IdAndRoster_Id",
+            "TeamInstanceRepository.existsByIdAndRoster_Id",
+            "TeamInstanceRepository.findByGame_Id",
+            "TeamInstanceRepository.findByGame_IdIn",
+            "TeamInstanceRepository.findWithRosterByGame_IdIn");
+
+    /** The tag of a check-4 violation, the only kind {@link #LEGACY_UNNEEDED_UNDERSCORE} exempts. */
+    private static final String UNNEEDED_UNDERSCORE = "[_ only where needed]";
+
+    /** Where this test's own classes load from; its fixtures and any other test-only repository are left out. */
+    private static final URL TEST_CLASSES = RepositoryQueryNamingConventionsTest.class
+            .getProtectionDomain()
+            .getCodeSource()
+            .getLocation();
 
     /** {@code PartTree}'s subject, everything up to the first {@code By} (copied from {@code PartTree} 4.1). */
     private static final Pattern SUBJECT =
@@ -101,8 +143,12 @@ class RepositoryQueryNamingConventionsTest {
                     .as("repository interfaces found under com.wilton.playground")
                     .hasSizeGreaterThanOrEqualTo(MIN_REPOSITORIES);
             assertThat(derivedQueries).as("derived query methods found").isGreaterThanOrEqualTo(MIN_DERIVED_QUERIES);
-            assertThat(violations)
+            assertThat(withoutLegacy(violations, LEGACY_UNNEEDED_UNDERSCORE))
                     .as("Derived query names must resolve one way (CLAUDE.md, \"Repository queries\")")
+                    .isEmpty();
+            assertThat(staleEntries(LEGACY_UNNEEDED_UNDERSCORE, violations))
+                    .as("These LEGACY_UNNEEDED_UNDERSCORE entries no longer have an unneeded \"_\" (renamed, fixed or"
+                            + " removed): delete them")
                     .isEmpty();
         }
     }
@@ -117,8 +163,8 @@ class RepositoryQueryNamingConventionsTest {
         }
 
         @Test
-        void explicitUnderscoreNamesPassIncludingThreeSegmentsThroughACollection() {
-            assertThat(violationsOf(ExplicitRoomRepository.class)).isEmpty();
+        void aNeededUnderscorePathPassesIncludingThreeSegmentsThroughACollection() {
+            assertThat(violationsOf(ExplicitTeamRepository.class)).isEmpty();
         }
 
         @Test
@@ -126,7 +172,7 @@ class RepositoryQueryNamingConventionsTest {
             assertThat(violationsOf(AmbiguousTicketRepository.class))
                     .anySatisfy(violation -> assertThat(violation)
                             .startsWith("AmbiguousTicketRepository.findByGameId: \"GameId\" [one reading]")
-                            .contains("game.id", "gameId", "Game_Id", "@Query"));
+                            .contains("game.id (write Game_Id)", "gameId (no spelling of its own)", "@Query"));
         }
 
         @Test
@@ -148,6 +194,14 @@ class RepositoryQueryNamingConventionsTest {
             assertThat(violationsOf(EscapedTicketRepository.class)).isEmpty();
         }
 
+        @Test
+        void aNameWithNoReadingFails() {
+            assertThat(violationsOf(SurrogateRoomRepository.class))
+                    .anySatisfy(violation -> assertThat(violation)
+                            .startsWith("SurrogateRoomRepository.findByMembersId_UserId: \"MembersId_UserId\""
+                                    + " [one reading]: no cut"));
+        }
+
         /**
          * {@code MembersId_UserId} has one reading, {@code members.id.userId}, so check 1 passes; it fails check 3
          * because {@code Members|Id} is a boundary without {@code _}. Spring Data 4.1.1 also reads it as
@@ -164,6 +218,67 @@ class RepositoryQueryNamingConventionsTest {
         }
 
         @Test
+        void aNameSpringDataRejectsFailsWithItsSpelling() {
+            assertThat(violationsOf(ZipCodePersonRepository.class))
+                    .anySatisfy(violation -> assertThat(violation)
+                            .startsWith("ZipCodePersonRepository.findByAddressZipCode: \"AddressZipCode\""
+                                    + " [parser agrees]: Spring Data rejects it")
+                            .endsWith("Write it as Address_ZipCode."));
+        }
+
+        @Test
+        void anUnderscoreSpringDataNeedsPasses() {
+            assertThat(violationsOf(EscapedZipCodePersonRepository.class)).isEmpty();
+        }
+
+        @Test
+        void anUnneededUnderscoreFails() {
+            assertThat(violationsOf(UnneededUnderscoreRoomRepository.class))
+                    .singleElement()
+                    .satisfies(violation -> assertThat(violation)
+                            .startsWith("UnneededUnderscoreRoomRepository.findByGame_Host_Id: \"Game_Host_Id\" "
+                                    + UNNEEDED_UNDERSCORE)
+                            .endsWith("Write it as GameHostId."));
+        }
+
+        @Test
+        void aLegacyEntryExemptsOnlyItsUnneededUnderscore() {
+            List<String> unneeded = violationsOf(UnneededUnderscoreRoomRepository.class);
+            Set<String> legacy = Set.of("UnneededUnderscoreRoomRepository.findByGame_Host_Id");
+            assertThat(withoutLegacy(unneeded, legacy)).isEmpty();
+            assertThat(staleEntries(legacy, unneeded)).isEmpty();
+
+            List<String> ambiguous = violationsOf(AmbiguousTicketRepository.class);
+            assertThat(withoutLegacy(ambiguous, Set.of("AmbiguousTicketRepository.findByGameId")))
+                    .hasSize(2);
+        }
+
+        @Test
+        void aLegacyEntryThatNoLongerViolatesOrNoLongerExistsIsStale() {
+            assertThat(staleEntries(
+                            Set.of("EscapedTicketRepository.findByGame_Id", "EscapedTicketRepository.findByGone_Id"),
+                            violationsOf(EscapedTicketRepository.class)))
+                    .containsExactly("EscapedTicketRepository.findByGame_Id", "EscapedTicketRepository.findByGone_Id");
+        }
+
+        @Test
+        void enumAndJdkTypesAreNotTraversed() {
+            assertThat(violationsOf(JdkTypedBookingRepository.class)).isEmpty();
+        }
+
+        @Test
+        void derivedQueriesOfAnApplicationBaseInterfaceAreCheckedForEachRepository() {
+            assertThat(derivedQueries(RoomGameLinkedRepository.class))
+                    .extracting(Method::getName)
+                    .containsExactly("findByGameId");
+            assertThat(violationsOf(RoomGameLinkedRepository.class)).isEmpty();
+            assertThat(violationsOf(TicketGameLinkedRepository.class))
+                    .singleElement()
+                    .satisfies(violation -> assertThat(violation)
+                            .startsWith("TicketGameLinkedRepository.findByGameId: \"GameId\" [one reading]"));
+        }
+
+        @Test
         void aNestedOrderByPropertyPasses() {
             assertThat(violationsOf(OrderedRoomRepository.class)).isEmpty();
         }
@@ -174,6 +289,28 @@ class RepositoryQueryNamingConventionsTest {
                     .extracting(Method::getName)
                     .containsExactly("findByGameId");
             assertThat(violationsOf(IgnoredRoomRepository.class)).isEmpty();
+        }
+
+        /** No fixture name reaches this on Spring Data 4.1.2, where the parser reads every one-reading path right. */
+        @Test
+        void aPathSpringDataResolvesDifferentlyFails() {
+            assertThat(expressionViolations("X.findByGameId", "GameId", new Parse("game.title", null), Room.class))
+                    .singleElement()
+                    .satisfies(violation -> assertThat(violation)
+                            .startsWith("X.findByGameId: \"GameId\" [parser agrees]: Spring Data resolves it to"
+                                    + " game.title"));
+        }
+
+        /** Defensive: fires only if {@link #propertyExpressions} stops matching {@code PartTree}. */
+        @Test
+        void aPartCountDifferentFromPartTreesIsReported() {
+            assertThat(checkExpressions(
+                            "X.findByGameIdAndId",
+                            List.of("GameId", "Id"),
+                            List.of(new Parse("game.id", null)),
+                            Room.class))
+                    .singleElement()
+                    .satisfies(violation -> assertThat(violation).contains("update propertyExpressions()"));
         }
 
         @Test
@@ -222,9 +359,9 @@ class RepositoryQueryNamingConventionsTest {
         }
     }
 
-    // ---- the guard ----
+    // ---- discovery ----
 
-    /** Every top-level or nested repository interface compiled from {@code src/main}, by name. */
+    /** Every repository interface under {@code com.wilton.playground} outside this test's own output, by name. */
     private static List<Class<?>> mainRepositories() {
         ClassPathScanningCandidateComponentProvider scanner = new ClassPathScanningCandidateComponentProvider(false) {
             @Override
@@ -239,7 +376,7 @@ class RepositoryQueryNamingConventionsTest {
         for (BeanDefinition candidate : scanner.findCandidateComponents("com.wilton.playground")) {
             Class<?> repository =
                     ClassUtils.resolveClassName(candidate.getBeanClassName(), ClassUtils.getDefaultClassLoader());
-            if (MAIN_CLASSES.equals(
+            if (!TEST_CLASSES.equals(
                     repository.getProtectionDomain().getCodeSource().getLocation())) {
                 repositories.add(repository);
             }
@@ -249,18 +386,27 @@ class RepositoryQueryNamingConventionsTest {
     }
 
     /**
-     * The name-parsed query methods {@code repository} declares itself: abstract (not {@code default}, {@code static}
-     * or private), without a query annotation ({@code @Query}, {@code @NativeQuery}), and not a redeclared method of
-     * the base class. Methods inherited from Spring Data's interfaces are not declared here, and a custom fragment's
-     * methods are declared on the fragment interface, so neither is included.
+     * The name-parsed query methods of {@code repository}: declared on it or on an application base interface (a
+     * {@code @NoRepositoryBean} parent, checked here against this repository's entity), abstract (not {@code default},
+     * {@code static} or private), without a query annotation ({@code @Query}, {@code @NativeQuery}), and not a
+     * redeclared method of the base class. Spring Data's own interfaces are skipped, and so is a custom fragment
+     * interface, which does not extend {@link Repository}.
      */
     static List<Method> derivedQueries(Class<?> repository) {
-        return Arrays.stream(repository.getDeclaredMethods())
+        return Arrays.stream(repository.getMethods())
+                .filter(method -> isApplicationRepositoryMethod(method, repository))
                 .filter(method -> Modifier.isAbstract(method.getModifiers()))
                 .filter(method -> !AnnotatedElementUtils.hasAnnotation(method, QueryAnnotation.class))
                 .filter(method -> !isBaseClassMethod(method))
                 .sorted(Comparator.comparing(Method::getName))
                 .toList();
+    }
+
+    private static boolean isApplicationRepositoryMethod(Method method, Class<?> repository) {
+        Class<?> declaring = method.getDeclaringClass();
+        return declaring == repository
+                || Repository.class.isAssignableFrom(declaring)
+                        && !declaring.getName().startsWith("org.springframework.");
     }
 
     /**
@@ -287,7 +433,30 @@ class RepositoryQueryNamingConventionsTest {
         return true;
     }
 
-    /** Every rule violation in the derived queries {@code repository} declares, each naming its method. */
+    // ---- the legacy list ----
+
+    /** {@code violations} without the check-4 reports of the methods listed in {@code legacy}. */
+    static List<String> withoutLegacy(List<String> violations, Set<String> legacy) {
+        return violations.stream()
+                .filter(violation -> legacy.stream().noneMatch(entry -> isUnneededUnderscoreOf(violation, entry)))
+                .toList();
+    }
+
+    /** The entries of {@code legacy} that no check-4 report in {@code violations} matches any more, sorted. */
+    static List<String> staleEntries(Set<String> legacy, List<String> violations) {
+        return legacy.stream()
+                .filter(entry -> violations.stream().noneMatch(violation -> isUnneededUnderscoreOf(violation, entry)))
+                .sorted()
+                .toList();
+    }
+
+    private static boolean isUnneededUnderscoreOf(String violation, String method) {
+        return violation.startsWith(method + ": ") && violation.contains(UNNEEDED_UNDERSCORE);
+    }
+
+    // ---- the checks ----
+
+    /** Every rule violation in the derived queries of {@code repository}, each naming the repository and method. */
     static List<String> violationsOf(Class<?> repository) {
         Class<?> domainType = AbstractRepositoryMetadata.getMetadata(repository).getDomainType();
         List<String> violations = new ArrayList<>();
@@ -298,28 +467,41 @@ class RepositoryQueryNamingConventionsTest {
         return violations;
     }
 
+    /** What Spring Data made of one property expression: the path it resolved, or why it rejected it. */
+    record Parse(@Nullable String path, @Nullable String rejection) {}
+
     /**
-     * The checks on every property expression of one method name. When Spring Data rejects the name, that is
-     * reported and checks 1 and 3 still run on the text, so the message can say which readings exist.
+     * The checks on every property expression of one method name. {@link PartTree} does not say which part it
+     * rejected, so when it rejects the name each expression is parsed alone to find the one Spring Data cannot read.
      */
     private static List<String> methodViolations(String label, String methodName, Class<?> domainType) {
         List<String> expressions = propertyExpressions(methodName);
-        List<String> violations = new ArrayList<>();
-        List<String> parsedPaths = null;
+        List<Parse> parses;
+        String nameRejection = null;
         try {
-            parsedPaths = parsedPaths(methodName, domainType);
+            parses = parsedPaths(methodName, domainType).stream()
+                    .map(path -> new Parse(path, null))
+                    .toList();
         } catch (RuntimeException e) {
-            violations.add(label + " [parser agrees]: Spring Data rejects the name: " + e.getMessage());
+            nameRejection = e.getMessage();
+            parses = expressions.stream()
+                    .map(expression -> parseAlone(expression, domainType))
+                    .toList();
         }
-        if (parsedPaths != null && parsedPaths.size() != expressions.size()) {
-            return List.of(label + ": this test reads " + expressions + " but Spring Data parses " + parsedPaths
-                    + "; update propertyExpressions() to match PartTree");
-        }
-        for (int i = 0; i < expressions.size(); i++) {
-            String parsedPath = parsedPaths == null ? null : parsedPaths.get(i);
-            violations.addAll(expressionViolations(label, expressions.get(i), parsedPath, domainType));
+        List<String> violations = new ArrayList<>(checkExpressions(label, expressions, parses, domainType));
+        if (nameRejection != null && parses.stream().allMatch(parse -> parse.rejection() == null)) {
+            violations.add(label + " [parser agrees]: Spring Data rejects the name: " + nameRejection);
         }
         return violations;
+    }
+
+    /** What Spring Data makes of {@code expression} on its own, the way {@link Part} resolves one part. */
+    private static Parse parseAlone(String expression, Class<?> domainType) {
+        try {
+            return new Parse(PropertyPath.from(expression, domainType).toDotPath(), null);
+        } catch (RuntimeException e) {
+            return new Parse(null, e.getMessage());
+        }
     }
 
     /** The property paths {@link PartTree} resolves, predicate parts first, then {@code OrderBy} properties. */
@@ -335,44 +517,78 @@ class RepositoryQueryNamingConventionsTest {
         return paths;
     }
 
-    /**
-     * The three checks on one property expression. {@code parsedPath} is what Spring Data resolved it to, or null
-     * when Spring Data rejected the whole name (already reported).
-     */
-    private static List<String> expressionViolations(
-            String label, String expression, @Nullable String parsedPath, Class<?> domainType) {
+    /** Checks each expression against what Spring Data made of it; the two lists must line up one to one. */
+    static List<String> checkExpressions(
+            String label, List<String> expressions, List<Parse> parses, Class<?> domainType) {
+        if (parses.size() != expressions.size()) {
+            return List.of(label + ": this test reads " + expressions + " but Spring Data parses "
+                    + parses.stream().map(Parse::path).toList() + "; update propertyExpressions() to match PartTree");
+        }
+        List<String> violations = new ArrayList<>();
+        for (int i = 0; i < expressions.size(); i++) {
+            violations.addAll(expressionViolations(label, expressions.get(i), parses.get(i), domainType));
+        }
+        return violations;
+    }
+
+    /** The four checks on one property expression, given what Spring Data made of it. */
+    static List<String> expressionViolations(String label, String expression, Parse parse, Class<?> domainType) {
         String subject = label + ": \"" + expression + "\"";
-        String entity = domainType.getSimpleName();
         List<Reading> readings = readings(expression, domainType);
         if (readings.size() != 1) {
-            String parsed = parsedPath == null ? "" : "; Spring Data picks " + parsedPath;
-            if (readings.isEmpty()) {
-                return List.of(subject
-                        + " [one reading]: no cut at its camel-case words and \"_\" is a property path of " + entity
-                        + parsed + ". Name a path that exists, camelCase or with \"_\" at every boundary.");
-            }
-            String found = readings.stream()
-                    .map(reading -> reading.dotPath() + " (" + reading.explicit() + ")")
-                    .collect(Collectors.joining(", "));
-            return List.of(subject + " [one reading]: it reads " + readings.size() + " ways on " + entity + ": " + found
-                    + parsed + ". Write the path you mean with \"_\" at every boundary, or rename a property so only"
-                    + " one reading is left. A single property (no \"_\" form) can only be queried after a rename or"
-                    + " with @Query.");
+            return List.of(subject + " [one reading]: " + readingsProblem(readings, parse, domainType));
         }
         Reading reading = readings.getFirst();
+        String path = reading.dotPath();
+        String camelCase = String.join("", reading.segments());
+        String onEntity = " on " + domainType.getSimpleName() + " is " + path + ". Write it as ";
         List<String> violations = new ArrayList<>();
-        if (parsedPath != null && !parsedPath.equals(reading.dotPath())) {
-            violations.add(subject + " [parser agrees]: Spring Data resolves it to " + parsedPath
-                    + ", but its only reading on " + entity + " is " + reading.dotPath() + ". Write it as "
-                    + reading.explicit() + ".");
+        if (parse.rejection() != null) {
+            violations.add(subject + " [parser agrees]: Spring Data rejects it (" + parse.rejection()
+                    + "), but its only reading" + onEntity + reading.explicit() + ".");
+        } else if (!path.equals(parse.path())) {
+            violations.add(subject + " [parser agrees]: Spring Data resolves it to " + parse.path()
+                    + ", but its only reading" + onEntity + reading.explicit() + ".");
         }
         int underscores = StringUtils.countOccurrencesOf(expression, "_");
         if (underscores > 0 && underscores < reading.segments().size() - 1) {
-            violations.add(subject + " [no mixed names]: it uses \"_\", but its reading " + reading.dotPath()
+            violations.add(subject + " [no mixed names]: it uses \"_\", but its reading " + path
                     + " has a boundary without one. Write \"_\" at every boundary (" + reading.explicit()
-                    + "), or at none (" + String.join("", reading.segments()) + ") if that reads one way.");
+                    + "), or at none (" + camelCase + ") if that reads one way.");
+        } else if (underscores > 0 && readsOnlyAs(camelCase, path, domainType)) {
+            violations.add(subject + " " + UNNEEDED_UNDERSCORE + ": " + camelCase + " already reads only as " + path
+                    + ", and Spring Data reads it so too, so the \"_\" is not needed. Write it as " + camelCase + ".");
         }
         return violations;
+    }
+
+    /** Check 1's report for an expression with no reading or with several. */
+    private static String readingsProblem(List<Reading> readings, Parse parse, Class<?> domainType) {
+        String entity = domainType.getSimpleName();
+        String parsed = parse.path() != null
+                ? "; Spring Data picks " + parse.path()
+                : "; Spring Data rejects it (" + parse.rejection() + ")";
+        if (readings.isEmpty()) {
+            return "no cut at its camel-case words and \"_\" is a property path of " + entity + parsed
+                    + ". Name a path that exists, camelCase or with \"_\" at every boundary.";
+        }
+        String found = readings.stream()
+                .map(reading -> reading.dotPath()
+                        + (readings(reading.explicit(), domainType).size() == 1
+                                ? " (write " + reading.explicit() + ")"
+                                : " (no spelling of its own)"))
+                .collect(Collectors.joining(", "));
+        return "it reads " + readings.size() + " ways on " + entity + ": " + found + parsed
+                + ". Write the path you mean as shown, or rename a property so only one reading is left; a path with no"
+                + " spelling of its own can only be queried after a rename or with @Query.";
+    }
+
+    /** Whether {@code camelCase} has {@code path} as its only reading and Spring Data resolves it to that path. */
+    private static boolean readsOnlyAs(String camelCase, String path, Class<?> domainType) {
+        List<Reading> readings = readings(camelCase, domainType);
+        return readings.size() == 1
+                && readings.getFirst().dotPath().equals(path)
+                && path.equals(parseAlone(camelCase, domainType).path());
     }
 
     /**
@@ -407,6 +623,8 @@ class RepositoryQueryNamingConventionsTest {
     private static String[] split(String text, String keyword) {
         return Pattern.compile(KEYWORD_SPLIT.formatted(keyword)).split(text);
     }
+
+    // ---- readings ----
 
     /**
      * Every way of cutting {@code expression} into a property path of {@code domainType}: at any camel-case word
@@ -456,11 +674,18 @@ class RepositoryQueryNamingConventionsTest {
         return cuts;
     }
 
-    /** The reading {@code segments} name on {@code domainType}, or null if one of them is not a property. */
+    /**
+     * The reading {@code segments} name on {@code domainType}, or null if one of them is not a property. A path ends at
+     * an enum or JDK type: their private fields ({@code String.value}, {@code Enum.name}, {@code LocalDateTime.time})
+     * look like properties, but JPA cannot traverse them.
+     */
     private static @Nullable Reading resolve(List<String> segments, Class<?> domainType) {
         TypeInformation<?> owner = TypeInformation.of(domainType);
         List<String> properties = new ArrayList<>();
         for (String segment : segments) {
+            if (!properties.isEmpty() && isLeafType(owner.getType())) {
+                return null;
+            }
             String name = propertyName(owner, segment);
             if (name == null) {
                 return null;
@@ -469,6 +694,10 @@ class RepositoryQueryNamingConventionsTest {
             owner = owner.getRequiredProperty(name).getRequiredActualType();
         }
         return new Reading(segments, properties);
+    }
+
+    private static boolean isLeafType(Class<?> type) {
+        return type.isEnum() || type.getName().startsWith("java.");
     }
 
     /** The property {@code segment} names on {@code owner}, looked up as {@code SimplePropertyPath} does. */
@@ -534,6 +763,61 @@ class RepositoryQueryNamingConventionsTest {
         Long gameId;
     }
 
+    /** Has both a {@code player} association and a scalar {@code playerId}. */
+    static class Seat {
+        Long id;
+        Player player;
+        Long playerId;
+    }
+
+    /** Reaches {@link Seat} through a collection, so {@code SeatsPlayerId} reads two ways. */
+    static class Team {
+        Long id;
+        Set<Seat> seats;
+    }
+
+    static class SurrogateMember {
+        Long id;
+        Player user;
+    }
+
+    /** Its members have a surrogate {@code Long} id, the shape of today's {@code ChatRoom}. */
+    static class SurrogateRoom {
+        Long id;
+        Set<SurrogateMember> members;
+    }
+
+    static class Address {
+        String zipCode;
+    }
+
+    /**
+     * The reference documentation's example: {@code addressZip} captures {@code AddressZipCode}, and Spring Data
+     * does not back off once a head resolves, so it rejects the name although {@code address.zipCode} exists.
+     */
+    static class Person {
+        Long id;
+        Address address;
+        String addressZip;
+    }
+
+    enum Status {
+        OPEN,
+        CLOSED
+    }
+
+    /**
+     * An enum and {@code java.time} properties next to scalars named after them: the JDK types' private fields
+     * ({@code Enum.name}, {@code LocalDateTime.time}) look like properties but JPA cannot traverse them.
+     */
+    static class Booking {
+        Long id;
+        Status status;
+        String statusName;
+        LocalDateTime start;
+        LocalTime startTime;
+    }
+
     interface CamelCaseRoomRepository extends Repository<Room, Long> {
 
         List<Room> findByGameIdAndMembersUserId(Long gameId, Long userId);
@@ -541,11 +825,9 @@ class RepositoryQueryNamingConventionsTest {
         List<Room> findByGameHostId(Long hostId);
     }
 
-    interface ExplicitRoomRepository extends Repository<Room, Long> {
+    interface ExplicitTeamRepository extends Repository<Team, Long> {
 
-        List<Room> findByMembers_User_Id(Long userId);
-
-        List<Room> findByGame_Host_IdAndGame_Title(Long hostId, String title);
+        List<Team> findBySeats_Player_Id(Long playerId);
     }
 
     interface AmbiguousTicketRepository extends Repository<Ticket, Long> {
@@ -560,10 +842,47 @@ class RepositoryQueryNamingConventionsTest {
         List<Ticket> findByGame_Id(Long gameId);
     }
 
+    interface SurrogateRoomRepository extends Repository<SurrogateRoom, Long> {
+
+        List<SurrogateRoom> findByMembersId_UserId(Long userId);
+    }
+
     interface MixedRoomRepository extends Repository<Room, Long> {
 
         List<Room> findByMembersId_UserId(Long userId);
     }
+
+    interface ZipCodePersonRepository extends Repository<Person, Long> {
+
+        List<Person> findByAddressZipCode(String zipCode);
+    }
+
+    interface EscapedZipCodePersonRepository extends Repository<Person, Long> {
+
+        List<Person> findByAddress_ZipCode(String zipCode);
+    }
+
+    interface UnneededUnderscoreRoomRepository extends Repository<Room, Long> {
+
+        List<Room> findByGame_Host_Id(Long hostId);
+    }
+
+    interface JdkTypedBookingRepository extends Repository<Booking, Long> {
+
+        List<Booking> findByStatusName(String statusName);
+
+        List<Booking> findByStartTime(LocalTime startTime);
+    }
+
+    @NoRepositoryBean
+    interface GameLinkedRepository<T> extends Repository<T, Long> {
+
+        List<T> findByGameId(Long gameId);
+    }
+
+    interface RoomGameLinkedRepository extends GameLinkedRepository<Room> {}
+
+    interface TicketGameLinkedRepository extends GameLinkedRepository<Ticket> {}
 
     interface OrderedRoomRepository extends Repository<Room, Long> {
 
