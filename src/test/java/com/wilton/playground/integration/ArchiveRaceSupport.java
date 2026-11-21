@@ -27,9 +27,10 @@ import org.springframework.transaction.PlatformTransactionManager;
  * responseTimeout above 10 s: GraphQlTester's default is 5 s, and so is that of the WebTestClient under it, so both
  * are raised.
  *
- * <p>Every gated core game write takes its league's share lock first, so a core write behind an archive blocks on
- * LEAGUE_SHARE_LOCK, and an archive behind a core write blocks on LEAGUE_UPDATE. A two-party row cannot deadlock,
- * because its holder runs to completion first.
+ * <p>Every gated core game write takes its parent's share lock first, so a core write behind an archive blocks on
+ * LEAGUE_SHARE_LOCK or GROUP_SHARE_LOCK, and an archive behind a core write blocks on LEAGUE_UPDATE or GROUP_UPDATE. A
+ * two-party row cannot deadlock, because its holder runs to completion first; the cycle needs a third party (the group
+ * three-party rows).
  */
 final class ArchiveRaceSupport {
 
@@ -51,11 +52,8 @@ final class ArchiveRaceSupport {
     /** A game insert, whose FK check on its season takes {@code for key share}. */
     static final String GAME_INSERT = "insert into game (";
 
-    /**
-     * Any read of a {@code game_series} row: the unlocked reads never wait, so use it only where one locked read is
-     * the only waiter.
-     */
-    static final String SERIES_LOCK = "from game_series";
+    /** A raw holder of the group row, in the mode of the archive's own update, for the three-party rows. */
+    static final String GROUP_ROW_LOCK = "select id from casual_group where id = ? for no key update";
 
     /** How long a waiter may take once the holder has committed. */
     static final long WAITER_SECONDS = 10;
@@ -145,6 +143,26 @@ final class ArchiveRaceSupport {
                     }
                 })
                 .as("the waiter holds the team instance row while it waits")
+                .doesNotThrowAnyException();
+    }
+
+    /**
+     * The probe for a series: takes its row lock ({@code for update}) from a third transaction and commits it again. It
+     * fails, as {@link #assertGameRowFree} does, if a blocked waiter already holds the series.
+     */
+    static void assertSeriesRowFree(
+            PlatformTransactionManager transactionManager, JdbcTemplate jdbcTemplate, Long seriesId) {
+        assertThatCode(() -> {
+                    try (GameRowLockGate series = GameRowLockGate.holding(
+                            transactionManager,
+                            jdbcTemplate,
+                            "GameSeries " + seriesId,
+                            () -> jdbcTemplate.queryForObject(
+                                    "select id from game_series where id = ? for update", Long.class, seriesId))) {
+                        series.hold();
+                    }
+                })
+                .as("the waiter holds the series row while it waits")
                 .doesNotThrowAnyException();
     }
 

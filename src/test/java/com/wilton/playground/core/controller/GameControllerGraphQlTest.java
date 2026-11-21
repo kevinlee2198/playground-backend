@@ -850,7 +850,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     // =========================================================================
-    // Lifecycle mutations on a read-only game (its league is archived)
+    // Lifecycle mutations on a read-only game (its league or group is archived)
     // =========================================================================
 
     @Test

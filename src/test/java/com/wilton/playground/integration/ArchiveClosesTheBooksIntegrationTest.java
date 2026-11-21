@@ -401,9 +401,9 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
         assertThat(gameStatus(other.gameId())).isEqualTo("SCHEDULED");
     }
 
-    /** The cancelled game is no longer SCHEDULED, so a withdraw is refused (plan-A2b1 Later 9, for future games). */
+    /** A withdraw changes the game's roster, so it is refused on the archived Group before the game is read. */
     @Test
-    void archiveGroup_afterwardsWithdrawIsRefusedAsNotScheduled() {
+    void archiveGroup_afterwardsWithdrawIsRefusedAsGroupArchived() {
         GroupGame groupGame = groupGame();
 
         archiveGroup(groupGame.groupId());
@@ -416,7 +416,7 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
                 .execute()
                 .path("withdrawFromOccurrence.__typename")
                 .entity(String.class)
-                .isEqualTo("GameNotScheduledError");
+                .isEqualTo("GroupArchivedError");
     }
 
     /** Guard: a casual cancel never notifies, and the group archive adds no notification of its own. */

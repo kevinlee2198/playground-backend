@@ -182,13 +182,37 @@ class OwnerArchiveGateTest {
         }
 
         @Test
-        void gameParentLookup_lockArchived_locksNoGroup() {
-            when(groupRepository.lockArchivedForShare(any())).thenReturn(Optional.of(true));
+        void gameParentLookup_lockArchived_locksLeaguesThenGroups_eachInAscendingIdOrder() {
+            when(leagueRepository.lockArchivedForShare(3L)).thenReturn(Optional.of(false));
+            when(leagueRepository.lockArchivedForShare(7L)).thenReturn(Optional.of(true));
+            when(groupRepository.lockArchivedForShare(2L)).thenReturn(Optional.of(true));
+            when(groupRepository.lockArchivedForShare(5L)).thenReturn(Optional.of(false));
 
-            ArchivedParents archived = gate.lockArchived(Set.of(), Set.of(4L));
+            // Iterates 7, 3 and 5, 2 on every run, so an unsorted loop always locks the higher id first.
+            ArchivedParents archived =
+                    gate.lockArchived(new LinkedHashSet<>(List.of(7L, 3L)), new LinkedHashSet<>(List.of(5L, 2L)));
 
+            assertThat(archived.leagueIds()).containsExactly(7L);
+            assertThat(archived.groupIds()).containsExactly(2L);
+            InOrder order = inOrder(leagueRepository, groupRepository);
+            order.verify(leagueRepository).lockArchivedForShare(3L);
+            order.verify(leagueRepository).lockArchivedForShare(7L);
+            order.verify(groupRepository).lockArchivedForShare(2L);
+            order.verify(groupRepository).lockArchivedForShare(5L);
+        }
+
+        @Test
+        void gameParentLookup_archived_readsGroupsWithoutALock() {
+            Set<Long> groupIds = Set.of(4L, 5L);
+            when(groupRepository.findIdsByIdInAndStatus(groupIds, GroupStatus.ARCHIVED))
+                    .thenReturn(Set.of(5L));
+
+            ArchivedParents archived = gate.archived(Set.of(), groupIds);
+
+            assertThat(archived.groupIds()).containsExactly(5L);
+            assertThat(archived.leagueIds()).isEmpty();
             verify(groupRepository, never()).lockArchivedForShare(any());
-            assertThat(archived.groupIds()).isEmpty();
+            verifyNoInteractions(leagueRepository);
         }
 
         @Test
@@ -197,7 +221,7 @@ class OwnerArchiveGateTest {
             when(leagueRepository.findIdsByIdInAndStatus(leagueIds, LeagueStatus.ARCHIVED))
                     .thenReturn(Set.of(2L));
 
-            ArchivedParents archived = gate.archived(leagueIds, Set.of(4L));
+            ArchivedParents archived = gate.archived(leagueIds, Set.of());
 
             assertThat(archived.leagueIds()).containsExactly(2L);
             assertThat(archived.groupIds()).isEmpty();

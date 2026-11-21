@@ -40,8 +40,8 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * {@code PessimisticLockingFailureException}. Never add a {@code jakarta.persistence.lock.timeout} hint
      * of 0: that renders {@code NOWAIT}, so a contended lock fails at once instead of waiting.
      *
-     * <p>Lock order: league (share; league-side and core game writes) → game → game_result → team_instance; on the
-     * group side, game_series → game.
+     * <p>Lock order: parent: league or group (share; league-side and core game writes) → game → game_result →
+     * team_instance; on the group side, game_series → game.
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Game> findWithLockById(Long id);
@@ -62,8 +62,8 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
     Optional<Long> findLeagueIdById(@Param("id") Long id);
 
     /**
-     * Unlocked, scalar: each game's league_id and group_id, read without loading the entity so a caller can lock the
-     * league before the game. Both columns are written only at insert.
+     * Unlocked, scalar: each game's league_id and group_id, read without loading the entity so a caller can lock its
+     * league or group before the game. Both columns are written only at insert.
      */
     @Query("select g.id as id, g.leagueId as leagueId, g.groupId as groupId from Game g where g.id in :ids")
     List<GameParentRow> findParentsByIdIn(@Param("ids") Collection<Long> ids);

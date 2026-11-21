@@ -503,7 +503,7 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
     }
 
     // -------------------------------------------------------------------------
-    // A read-only game: its League is archived
+    // A read-only game: its League or Group is archived
     // -------------------------------------------------------------------------
 
     /** The game was started before the archive, so the archive leaves it IN_PROGRESS. */
@@ -586,9 +586,9 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
                 "moderateMedia");
     }
 
-    /** Guard: a Group's archive does not make its games read-only yet, so the owner's flags stay as they were. */
+    /** The past game stays SCHEDULED through the archive, so only the archive turns its owner's flags off. */
     @Test
-    void archivedGroup_groupGame_flagsUnchanged() {
+    void archivedGroup_groupGame_refusedFlagsFalse() {
         PastGroupGame group = groupGame();
         Map<String, Boolean> active = viewerCan(group.gameOwner(), group.gameId());
         assertThat(active).containsEntry("start", true).containsEntry("update", true);
@@ -596,10 +596,7 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
         assertTypename(
                 group.groupCreator(), "archiveGroup(groupId: %s)".formatted(group.groupId()), "ArchiveGroupResponse");
 
-        Map<String, Boolean> archived = viewerCan(group.gameOwner(), group.gameId());
-        for (String flag : List.of("start", "update", "join")) {
-            assertThat(archived.get(flag)).as(flag).isEqualTo(active.get(flag));
-        }
+        assertOnlyTrue(viewerCan(group.gameOwner(), group.gameId()), "manageEditors", "moderateMedia");
     }
 
     // -------------------------------------------------------------------------

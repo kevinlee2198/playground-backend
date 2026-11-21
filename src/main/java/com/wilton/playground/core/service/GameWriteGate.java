@@ -31,9 +31,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
- * Every gated core game write calls lockParentsOf first, before any game or team-instance row lock: an archive
- * locks its league row first and its games after. An internal caller that already holds another row lock must take
- * the league lock before it, or must not call a gated method.
+ * Every gated core game write calls lockParentsOf first, before any game, team-instance or series row lock: an archive
+ * locks its parent (league or group) row first, then its series (a group) and its games. An internal caller that
+ * already holds another row lock must take the parent lock before it, or must not call a gated method.
  */
 @Component
 public class GameWriteGate {

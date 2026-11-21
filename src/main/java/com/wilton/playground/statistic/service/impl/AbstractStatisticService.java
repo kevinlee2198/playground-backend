@@ -173,7 +173,7 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
                     .computeIfAbsent(saveRequest.getGameId(), _ -> new HashSet<>())
                     .add(saveRequest.getUserId());
         }
-        // The games' parents are share-locked before any game is read: an archive locks its league row first.
+        // The games' parents are share-locked before any game is read: an archive locks its parent row first.
         GameParentLock parentLock = gameWriteGate.lockParentsOf(gameIds);
         Map<Long, Game> gameMap = getGamesAndValidateType(gameIds, sportType, principal, blockedUserContext);
         gameMap.values().forEach(parentLock::requireCovers);

@@ -103,8 +103,10 @@ public class GameFromSeriesServiceImpl implements GameFromSeriesService {
         // (§3.1). Every group member may materialize, so a denial means a non-member — answered as
         // not-found. Concurrent materializers then serialize on the series row; the loser finds the
         // winner's game below. No constraint-violation catch: every writer of game.source_series_id
-        // takes this lock, so game_series_occurrence_uidx is a backstop only (§3.4).
-        GameSeries series = seriesAccess.lockAsMember(seriesId, PlaygroundResourceAction.MATERIALIZE, principal);
+        // takes this lock, so game_series_occurrence_uidx is a backstop only (§3.4). The group's share lock comes
+        // first: the participant writes below are gated core writes, which lock the group too.
+        GameSeries series =
+                seriesAccess.lockAsMemberOfActiveGroup(seriesId, PlaygroundResourceAction.MATERIALIZE, principal);
         if (series.getStatus() != GameSeriesStatus.ACTIVE) {
             throw new GameSeriesEndedException(seriesId);
         }

@@ -219,6 +219,7 @@ union RemoveOccurrenceRsvpResult =
 union WithdrawFromOccurrenceResult =
     WithdrawFromOccurrenceResponse
   | GameSeriesNotFoundError
+  | GroupArchivedError
   | OccurrenceNotMaterializedError
   | GameNotScheduledError
   | OccurrenceAlreadyStartedError
@@ -254,6 +255,7 @@ extend type Mutation {
   has not started. The caller's YES/WAITLIST becomes NO, the waitlist is
   drained, and on singles games the roster follows (the caller's party leaves,
   promoted parties join); on team games the caller leaves their team.
+  Returns GroupArchivedError once the Group is archived.
   """
   withdrawFromOccurrence(input: OccurrenceRsvpTargetInput!): WithdrawFromOccurrenceResult!
   """Set the caller's default answer for a series; applied to the next two weeks immediately."""

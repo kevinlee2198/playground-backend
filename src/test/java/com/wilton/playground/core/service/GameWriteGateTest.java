@@ -162,7 +162,7 @@ class GameWriteGateTest {
 
     /**
      * The flip-set marker (a ruling: kept on purpose). Every product default is refused today; removing a kind from
-     * the set lets that write through on an archived League, and this test is in every such flip set.
+     * the set lets that write through on an archived League or Group, and this test is in every such flip set.
      */
     @Test
     void refusedWhenParentArchived_holdsEveryKind() {

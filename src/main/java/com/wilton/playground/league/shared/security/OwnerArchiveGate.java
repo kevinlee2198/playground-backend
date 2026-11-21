@@ -20,8 +20,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Refuses joins and competition writes on an archived League or Group, and (through GameParentArchiveLookup) core
- * game writes on an archived League. Share-locks the owner row and decides from that query's result, so an archive
- * that commits first is always seen and an archive that arrives later waits for the caller's transaction.
+ * game writes on an archived League or Group. Share-locks the owner row and decides from that query's result, so an
+ * archive that commits first is always seen and an archive that arrives later waits for the caller's transaction.
  * {@link #archivedIds} is the one unlocked status read here: a display helper whose answer can be stale by the time
  * it is used, so it is not a gate.
  */
@@ -67,30 +67,26 @@ public class OwnerArchiveGate implements GameParentArchiveLookup {
         };
     }
 
-    /**
-     * {@inheritDoc}
-     *
-     * <p>A game of a group is never refused: groupIds are neither locked nor reported archived.
-     */
     @Override
     public ArchivedParents lockArchived(Set<Long> leagueIds, Set<Long> groupIds) {
-        Set<Long> archivedLeagueIds = new HashSet<>();
-        for (Long leagueId : new TreeSet<>(leagueIds)) {
-            if (lockArchived(OwnerType.LEAGUE, leagueId)) {
-                archivedLeagueIds.add(leagueId);
-            }
-        }
-        return new ArchivedParents(archivedLeagueIds, Set.of());
+        Set<Long> archivedLeagueIds = lockArchivedInIdOrder(OwnerType.LEAGUE, leagueIds);
+        Set<Long> archivedGroupIds = lockArchivedInIdOrder(OwnerType.GROUP, groupIds);
+        return new ArchivedParents(archivedLeagueIds, archivedGroupIds);
     }
 
-    /**
-     * {@inheritDoc}
-     *
-     * <p>A game of a group is never refused: groupIds are neither locked nor reported archived.
-     */
     @Override
     public ArchivedParents archived(Set<Long> leagueIds, Set<Long> groupIds) {
-        return new ArchivedParents(archivedIds(OwnerType.LEAGUE, leagueIds), Set.of());
+        return new ArchivedParents(archivedIds(OwnerType.LEAGUE, leagueIds), archivedIds(OwnerType.GROUP, groupIds));
+    }
+
+    private Set<Long> lockArchivedInIdOrder(OwnerType ownerType, Set<Long> ownerIds) {
+        Set<Long> archivedIds = new HashSet<>();
+        for (Long ownerId : new TreeSet<>(ownerIds)) {
+            if (lockArchived(ownerType, ownerId)) {
+                archivedIds.add(ownerId);
+            }
+        }
+        return archivedIds;
     }
 
     /**

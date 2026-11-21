@@ -420,6 +420,13 @@ extend type Mutation {
   return GroupArchivedError; acceptInvitation and redeemInviteLink return
   InvitationOwnerArchivedError.
   Group placeholder-player writes then return GroupArchivedError.
+  Afterwards the core game mutations return GameReadOnlyError on its games:
+  editing, deleting, starting, ending, cancelling, finalizing and reopening
+  them, score and stat edits, roster changes and new game invitations. Adding
+  and removing game media, answering a game invitation and managing a game's
+  editors stay open. createGameSeries, createGameFromSeriesOccurrence and
+  withdrawFromOccurrence return GroupArchivedError; leaving the Group and
+  removing a member stay open.
   """
   archiveGroup(groupId: ID!): ArchiveGroupResult!
   """

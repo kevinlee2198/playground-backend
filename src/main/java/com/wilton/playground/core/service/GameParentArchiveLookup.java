@@ -3,17 +3,17 @@ package com.wilton.playground.core.service;
 import java.util.Set;
 
 /**
- * Lets core refuse writes on a game whose League (its parent) is archived without depending on the module that
- * owns leagues. Implemented by the league module (OwnerArchiveGate).
+ * Lets core refuse writes on a game whose League or Group (its parent) is archived without depending on the module
+ * that owns leagues and groups. Implemented by the league module (OwnerArchiveGate).
  */
 public interface GameParentArchiveLookup {
 
     /**
-     * Share-locks every League row in leagueIds, in ascending id order, until the caller's transaction ends, and
-     * returns the archived ones, read from the locked rows. A missing row is not archived. A game of a group is
-     * never refused: groupIds are not locked and none is reported archived. Call inside a transaction and before
-     * the first game or team-instance row lock: an archive locks its league row first and its games after.
-     * Re-locking a row this transaction already holds is a no-op.
+     * Share-locks every League row in leagueIds, then every Group row in groupIds, each in ascending id order, until
+     * the caller's transaction ends, and returns the archived ones, read from the locked rows. A missing row is not
+     * archived. Call inside a transaction and before the first game, team-instance or series row lock: an archive
+     * locks its parent row first, then its series (a group) and its games. Re-locking a row this transaction already
+     * holds is a no-op.
      */
     ArchivedParents lockArchived(Set<Long> leagueIds, Set<Long> groupIds);
 

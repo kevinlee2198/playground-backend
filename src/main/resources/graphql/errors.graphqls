@@ -109,8 +109,8 @@ type ChatRoomReadOnlyError implements Error {
 }
 
 """
-This Game is read-only because its League is archived. The error names the League nowhere: read Game.league,
-which is null for a viewer who cannot read it.
+This Game is read-only because its League or Group is archived. The error names the League or Group nowhere: read
+Game.league or Game.group, which are null for a viewer who cannot read them.
 """
 type GameReadOnlyError implements Error {
   message: String!

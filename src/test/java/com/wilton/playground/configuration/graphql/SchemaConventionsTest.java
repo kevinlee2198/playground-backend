@@ -818,6 +818,18 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             });
         }
 
+        /** Opening a series or a game from one, and withdrawing from its occurrence, answer with the group's error. */
+        @Test
+        void groupGameWriteUnions_carryGroupArchivedError() {
+            List<String> unions = List.of(
+                    "CreateGameFromSeriesOccurrenceResult", "WithdrawFromOccurrenceResult", "CreateGameSeriesResult");
+
+            assertThat(unions)
+                    .as("unions without GroupArchivedError")
+                    .filteredOn(unionName -> !memberNames(unionName).contains("GroupArchivedError"))
+                    .isEmpty();
+        }
+
         /** Reporting an issue with a game stays open on an archived league or group. */
         @Test
         void reportGameIssueResult_staysOpen() {
@@ -841,7 +853,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             }
         }
 
-        /** The game writes refused on a game of an archived League. */
+        /** The game writes refused on a game of an archived League or Group. */
         @Test
         void gameWriteUnions_carryGameReadOnlyError() {
             List<String> unions = List.of(
@@ -892,7 +904,10 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     .isEmpty();
         }
 
-        /** A caller who can read the game may not be able to read its League, so the answer names only the game. */
+        /**
+         * A caller who can read the game may not be able to read its League or Group, so the answer names only the
+         * game.
+         */
         @Test
         void gameReadOnlyError_namesOnlyTheGame() {
             GraphQLObjectType error = graphQlSource.schema().getObjectType("GameReadOnlyError");
@@ -903,7 +918,9 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             assertThat(error.getDescription()).startsWith("This Game is read-only");
         }
 
-        /** The game writes that stay open on an archived League: create, editors, invitation answers, media. */
+        /**
+         * The game writes that stay open on an archived League or Group: create, editors, invitation answers, media.
+         */
         @Test
         void openGameWriteUnions_stayWithoutGameReadOnlyError() {
             List<String> unions = List.of(

@@ -336,6 +336,7 @@ union RemoveGameSeriesSkipDateResult =
 union CreateGameFromSeriesOccurrenceResult =
     CreateGameFromSeriesOccurrenceResponse
   | GameSeriesNotFoundError
+  | GroupArchivedError
   | GameSeriesEndedError
   | OccurrenceOutsideMaterializationWindowError
   | OccurrenceSkippedError
@@ -346,7 +347,10 @@ union CreateGameFromSeriesOccurrenceResult =
 # ============================================================================
 
 extend type Mutation {
-  """Create a weekly series in a group (group admin only)."""
+  """
+  Create a weekly series in a group (group admin only).
+  Returns GroupArchivedError once the Group is archived.
+  """
   createGameSeries(input: CreateGameSeriesInput!): CreateGameSeriesResult!
   """
   Update a series (group admin only). Optimistic concurrency via `expectedVersion`.
@@ -373,6 +377,7 @@ extend type Mutation {
   a repeat call returns the existing game with `created: false`. Singles
   formats promote YES RSVPs (and their guests) to participants; team formats
   start participant-less and teams are formed on game day.
+  Returns GroupArchivedError once the Group is archived.
   """
   createGameFromSeriesOccurrence(
     input: CreateGameFromSeriesOccurrenceInput!

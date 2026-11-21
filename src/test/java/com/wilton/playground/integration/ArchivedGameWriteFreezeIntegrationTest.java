@@ -19,9 +19,10 @@ import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
- * An archived League's games can't be changed, through the real controllers, services and Cerbos. A caller
+ * An archived League's or Group's games can't be changed, through the real controllers, services and Cerbos. A caller
  * authorized for the write gets {@code GameReadOnlyError} whatever the game's state, and nothing is written;
- * everyone else gets the answer an active League gives them.
+ * everyone else gets the answer an active League gives them. Nobody opens a game or a series in an archived Group,
+ * and leaving it stays open.
  */
 class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
 
@@ -154,16 +155,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(answer(admin, startGame(competition.gameId()), "startGame"))
                 .containsEntry("__typename", "StartGameResponse");
         assertThat(gameStatus(competition.gameId())).isEqualTo("IN_PROGRESS");
-    }
-
-    @Test
-    void startGame_groupGame_archivedGroup_stillStarts() {
-        GroupGame groupGame = groupGame();
-        archiveGroup(groupGame.groupId());
-
-        assertThat(answer(member, startGame(groupGame.gameId()), "startGame"))
-                .containsEntry("__typename", "StartGameResponse");
-        assertThat(gameStatus(groupGame.gameId())).isEqualTo("IN_PROGRESS");
     }
 
     // ============================================================================
@@ -585,6 +576,96 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     // ============================================================================
+    // An archived Group: its games are read-only, and nobody opens a game or a series in it
+    // ============================================================================
+
+    @Test
+    void startGame_groupGame_archivedGroup_returnsGameReadOnlyError() {
+        GroupGame groupGame = groupGame();
+        archiveGroup(groupGame.groupId());
+
+        assertReadOnly(answer(member, startGame(groupGame.gameId()), "startGame"), groupGame.gameId());
+        assertThat(gameStatus(groupGame.gameId())).isEqualTo("SCHEDULED");
+    }
+
+    /** {@code member} owns the game, so may add themself to its team while the Group is active. */
+    @Test
+    void joinTeam_groupGame_archivedGroup_returnsGameReadOnlyError() {
+        GroupGame groupGame = groupGame();
+        Long teamInstanceId = addTeam(member, groupGame.gameId(), "Home");
+        archiveGroup(groupGame.groupId());
+
+        assertReadOnly(
+                answer(member, addUserToTeamInstance(teamInstanceId, memberId), "addUserToTeamInstance"),
+                groupGame.gameId());
+        assertThat(roster(teamInstanceId)).isEmpty();
+    }
+
+    @Test
+    void createGameFromSeriesOccurrence_archivedGroup_returnsGroupArchivedError_noGame() {
+        GroupSeries series = groupSeries();
+        archiveGroup(series.groupId());
+
+        assertThat(typename(
+                        member,
+                        "createGameFromSeriesOccurrence(input: { seriesId: \"%d\", occurrenceDate: \"%s\" })"
+                                .formatted(series.seriesId(), series.occurrenceDate()),
+                        "createGameFromSeriesOccurrence"))
+                .isEqualTo("GroupArchivedError");
+        assertThat(jdbcTemplate.queryForObject(
+                        "select count(*) from game where source_series_id = ?", Integer.class, series.seriesId()))
+                .isZero();
+    }
+
+    /** Guard of the answer: the race rows pin that it is decided under the group's share lock. */
+    @Test
+    void createGameSeries_archivedGroup_returnsGroupArchivedError_noSeriesRow() {
+        Long groupId = Long.parseLong(new GroupTestFixtures(admin).createGroup("Pickup"));
+        archiveGroup(groupId);
+
+        assertThat(typename(
+                        admin,
+                        """
+                        createGameSeries(input: {
+                          groupId: %d, name: "Weekly Run", recurrence: {}, dtstart: "%s",
+                          durationMinutes: 90, sportType: BASKETBALL,
+                          gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
+                        })""".formatted(
+                                groupId, Instant.now().plus(1, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS)),
+                        "createGameSeries"))
+                .isEqualTo("GroupArchivedError");
+        assertThat(jdbcTemplate.queryForObject(
+                        "select count(*) from game_series where group_id = ?", Integer.class, groupId))
+                .isZero();
+    }
+
+    /** Guard: leaving stays open on an archived Group; the departure locks the Group without refusing. */
+    @Test
+    void leaveGroup_archivedGroup_stillSucceeds() {
+        GroupGame groupGame = groupGame();
+        archiveGroup(groupGame.groupId());
+
+        assertThat(typename(member, "leaveGroup(groupId: \"%d\")".formatted(groupGame.groupId()), "leaveGroup"))
+                .isEqualTo("LeaveGroupResponse");
+        assertThat(departed(groupGame.groupId(), memberId)).isTrue();
+    }
+
+    /** Guard: an admin may still remove a member of an archived Group. */
+    @Test
+    void removeGroupMember_archivedGroup_stillSucceeds() {
+        GroupGame groupGame = groupGame();
+        archiveGroup(groupGame.groupId());
+
+        assertThat(typename(
+                        admin,
+                        "removeGroupMember(input: { groupId: \"%d\", userId: \"%d\" })"
+                                .formatted(groupGame.groupId(), memberId),
+                        "removeGroupMember"))
+                .isEqualTo("RemoveGroupMemberResponse");
+        assertThat(departed(groupGame.groupId(), memberId)).isTrue();
+    }
+
+    // ============================================================================
     // Helpers
     // ============================================================================
 
@@ -689,12 +770,14 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     /** The ids of {@link #groupGame()}: a group, its series, the first occurrence's date and the game made from it. */
     private record GroupGame(Long groupId, Long seriesId, LocalDate occurrenceDate, Long gameId) {}
 
+    /** The ids of {@link #groupSeries()}: a group, its series and the date of its first occurrence. */
+    private record GroupSeries(Long groupId, Long seriesId, LocalDate occurrenceDate) {}
+
     /**
-     * A group created by {@code admin} with one weekly BASKETBALL series and {@code member} added. {@code member}
-     * answers YES for the first occurrence and then materializes it, so {@code member} owns the game. The game is
-     * then moved a day into the past, so an archive of the group leaves it SCHEDULED.
+     * A group created by {@code admin} with one weekly BASKETBALL series starting tomorrow and {@code member} added;
+     * no occurrence is materialized.
      */
-    private GroupGame groupGame() {
+    private GroupSeries groupSeries() {
         GroupTestFixtures groups = new GroupTestFixtures(admin);
         String groupId = groups.createGroup("Pickup");
         String seriesId = groups.createGameSeries(groupId);
@@ -705,11 +788,21 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                 .toInstant()
                 .atZone(GROUP_ZONE)
                 .toLocalDate();
+        return new GroupSeries(Long.parseLong(groupId), Long.parseLong(seriesId), occurrenceDate);
+    }
+
+    /**
+     * A {@link #groupSeries()} whose first occurrence {@code member} answers YES for and then materializes, so
+     * {@code member} owns the game. The game is then moved a day into the past, so an archive of the group leaves it
+     * SCHEDULED.
+     */
+    private GroupGame groupGame() {
+        GroupSeries series = groupSeries();
         member.document("""
                         mutation { upsertOccurrenceRsvp(input: { seriesId: %s, occurrenceDate: "%s", answer: YES }) {
                           ... on UpsertOccurrenceRsvpResponse { rsvp { status } }
                         } }
-                        """.formatted(seriesId, occurrenceDate))
+                        """.formatted(series.seriesId(), series.occurrenceDate()))
                 .execute()
                 .path("upsertOccurrenceRsvp.rsvp.status")
                 .entity(String.class)
@@ -718,7 +811,7 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                         mutation { createGameFromSeriesOccurrence(input: { seriesId: %s, occurrenceDate: "%s" }) {
                           ... on CreateGameFromSeriesOccurrenceResponse { game { id } }
                         } }
-                        """.formatted(seriesId, occurrenceDate))
+                        """.formatted(series.seriesId(), series.occurrenceDate()))
                 .execute()
                 .path("createGameFromSeriesOccurrence.game.id")
                 .entity(String.class)
@@ -728,7 +821,28 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                 Timestamp.from(Instant.now().minus(1, ChronoUnit.DAYS)),
                 Long.parseLong(gameId));
         assertThat(gameStatus(Long.parseLong(gameId))).isEqualTo("SCHEDULED");
-        return new GroupGame(Long.parseLong(groupId), Long.parseLong(seriesId), occurrenceDate, Long.parseLong(gameId));
+        return new GroupGame(series.groupId(), series.seriesId(), series.occurrenceDate(), Long.parseLong(gameId));
+    }
+
+    /** A team named {@code name} added to the game by {@code caller}; returns its team instance id. */
+    private static Long addTeam(HttpGraphQlTester caller, Long gameId, String name) {
+        return Long.parseLong(caller.document("""
+                        mutation { addGameParticipant(input: { teamInstance: { gameId: "%d", name: "%s" } }) {
+                          ... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }
+                        } }
+                        """.formatted(gameId, name))
+                .execute()
+                .path("addGameParticipant.participant.id")
+                .entity(String.class)
+                .get());
+    }
+
+    private boolean departed(Long groupId, Long userId) {
+        return jdbcTemplate.queryForObject(
+                "select departed_at is not null from group_membership where group_id = ? and user_id = ?",
+                Boolean.class,
+                groupId,
+                userId);
     }
 
     private void archiveGroup(Long groupId) {

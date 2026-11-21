@@ -14,6 +14,7 @@ import com.wilton.playground.league.casual.service.GameFromSeriesService;
 import com.wilton.playground.league.casual.service.dto.MaterializationResult;
 import com.wilton.playground.league.exception.GameSeriesEndedException;
 import com.wilton.playground.league.exception.GameSeriesNotFoundException;
+import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.InvalidOccurrenceDateException;
 import com.wilton.playground.league.exception.OccurrenceOutsideMaterializationWindowException;
 import com.wilton.playground.league.exception.OccurrenceSkippedException;
@@ -121,6 +122,28 @@ class GameFromSeriesControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("createGameFromSeriesOccurrence.__typename")
                 .entity(String.class)
                 .isEqualTo("GameSeriesEndedError");
+    }
+
+    @Test
+    void createGameFromSeriesOccurrence_groupArchived_returnsGroupArchivedError() {
+        stubThrows(new GroupArchivedException(99L));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          createGameFromSeriesOccurrence(input: { seriesId: 300, occurrenceDate: "2026-05-11" }) {
+                            __typename
+                            ... on GroupArchivedError { groupId }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("createGameFromSeriesOccurrence.__typename")
+                .entity(String.class)
+                .isEqualTo("GroupArchivedError")
+                .path("createGameFromSeriesOccurrence.groupId")
+                .entity(String.class)
+                .isEqualTo("99");
     }
 
     @Test
