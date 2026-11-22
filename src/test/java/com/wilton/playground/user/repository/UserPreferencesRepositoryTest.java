@@ -48,7 +48,7 @@ class UserPreferencesRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void withExistingUser_returnsPreferences() {
-            Optional<UserPreferences> result = userPreferencesRepository.findByPlaygroundUserId(TEST_USER_ID);
+            Optional<UserPreferences> result = userPreferencesRepository.findByPlaygroundUser_Id(TEST_USER_ID);
 
             assertThat(result).isPresent();
             assertThat(result.get().getId()).isEqualTo(preferencesId);
@@ -56,7 +56,7 @@ class UserPreferencesRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void withNonExistentUser_returnsEmpty() {
-            Optional<UserPreferences> result = userPreferencesRepository.findByPlaygroundUserId(999L);
+            Optional<UserPreferences> result = userPreferencesRepository.findByPlaygroundUser_Id(999L);
 
             assertThat(result).isEmpty();
         }
@@ -68,7 +68,7 @@ class UserPreferencesRepositoryTest extends AbstractDataJpaTest {
         @Test
         void withSavedSports_persistsAndReloadsCorrectly() {
             UserPreferences prefs = userPreferencesRepository
-                    .findByPlaygroundUserId(TEST_USER_ID)
+                    .findByPlaygroundUser_Id(TEST_USER_ID)
                     .orElseThrow();
             prefs.getPreferredSports().add(SportType.BASKETBALL);
             prefs.getPreferredSports().add(SportType.TENNIS);
@@ -78,7 +78,7 @@ class UserPreferencesRepositoryTest extends AbstractDataJpaTest {
             entityManager.clear();
 
             UserPreferences reloaded = userPreferencesRepository
-                    .findByPlaygroundUserId(TEST_USER_ID)
+                    .findByPlaygroundUser_Id(TEST_USER_ID)
                     .orElseThrow();
 
             assertThat(reloaded.getPreferredSports()).containsExactlyInAnyOrder(SportType.BASKETBALL, SportType.TENNIS);
@@ -87,7 +87,7 @@ class UserPreferencesRepositoryTest extends AbstractDataJpaTest {
         @Test
         void withNoSports_returnsEmptySet() {
             UserPreferences prefs = userPreferencesRepository
-                    .findByPlaygroundUserId(TEST_USER_ID)
+                    .findByPlaygroundUser_Id(TEST_USER_ID)
                     .orElseThrow();
 
             assertThat(prefs.getPreferredSports()).isEmpty();

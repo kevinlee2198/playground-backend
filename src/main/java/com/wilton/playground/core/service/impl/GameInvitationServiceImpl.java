@@ -180,7 +180,8 @@ public class GameInvitationServiceImpl implements GameInvitationService {
             throw new AlreadyParticipantException(inviteeUserId, gameId);
         }
 
-        Optional<GameInvitation> existingOpt = gameInvitationRepository.findByGameIdAndInviteeId(gameId, inviteeUserId);
+        Optional<GameInvitation> existingOpt =
+                gameInvitationRepository.findByGame_IdAndInvitee_Id(gameId, inviteeUserId);
         if (existingOpt.isPresent()) {
             GameInvitation existing = existingOpt.get();
             if (existing.getStatus() == GameInvitationStatus.PENDING) {
@@ -278,10 +279,10 @@ public class GameInvitationServiceImpl implements GameInvitationService {
     @Transactional(readOnly = true)
     public Window<GameInvitation> getGameInvitations(Long gameId, GameInvitationStatus status, Scrollable scrollable) {
         if (status != null) {
-            return gameInvitationRepository.findByGameIdAndStatus(
+            return gameInvitationRepository.findByGame_IdAndStatus(
                     gameId, status, scrollable.position(), scrollable.limit(), scrollable.sort());
         }
-        return gameInvitationRepository.findByGameId(
+        return gameInvitationRepository.findByGame_Id(
                 gameId, scrollable.position(), scrollable.limit(), scrollable.sort());
     }
 
@@ -293,7 +294,7 @@ public class GameInvitationServiceImpl implements GameInvitationService {
         }
         var scrollable = Scrollable.ofSize(gameIds.size());
         List<GameInvitationStatus> statuses = List.of(GameInvitationStatus.PENDING, GameInvitationStatus.ACCEPTED);
-        Window<GameInvitation> window = gameInvitationRepository.findByGameIdInAndInviteeIdAndStatusIn(
+        Window<GameInvitation> window = gameInvitationRepository.findByGame_IdInAndInvitee_IdAndStatusIn(
                 gameIds, userId, statuses, scrollable.position(), scrollable.limit(), scrollable.sort());
 
         return window.stream().collect(Collectors.toMap(inv -> inv.getGame().getId(), inv -> inv, (a, b) -> {

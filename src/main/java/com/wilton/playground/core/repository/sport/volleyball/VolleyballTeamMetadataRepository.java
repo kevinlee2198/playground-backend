@@ -11,7 +11,7 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface VolleyballTeamMetadataRepository extends JpaRepository<VolleyballTeamMetadata, Long> {
-    Optional<VolleyballTeamMetadata> findByTeamInstanceId(Long teamInstanceId);
+    Optional<VolleyballTeamMetadata> findByTeamInstance_Id(Long teamInstanceId);
 
     @EntityGraph(attributePaths = "sets")
     Window<VolleyballTeamMetadata> findByIdIn(Collection<Long> ids, ScrollPosition position, Limit limit, Sort sort);

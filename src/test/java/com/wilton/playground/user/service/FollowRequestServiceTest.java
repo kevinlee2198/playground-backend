@@ -168,7 +168,7 @@ class FollowRequestServiceTest {
 
             when(followRequestRepository.findById(10L)).thenReturn(Optional.of(request));
             when(followRepository.save(any(Follow.class))).thenReturn(savedFollow);
-            when(userBlockRepository.existsByBlockerIdAndBlockedIdOrBlockerIdAndBlockedId(
+            when(userBlockRepository.existsByBlocker_IdAndBlocked_IdOrBlocker_IdAndBlocked_Id(
                             REQUESTER_ID, TARGET_ID, TARGET_ID, REQUESTER_ID))
                     .thenReturn(false);
 
@@ -218,7 +218,7 @@ class FollowRequestServiceTest {
 
             when(followRequestRepository.findById(10L)).thenReturn(Optional.of(request));
             when(followRepository.save(any(Follow.class))).thenReturn(savedFollow);
-            when(userBlockRepository.existsByBlockerIdAndBlockedIdOrBlockerIdAndBlockedId(
+            when(userBlockRepository.existsByBlocker_IdAndBlocked_IdOrBlocker_IdAndBlocked_Id(
                             REQUESTER_ID, TARGET_ID, TARGET_ID, REQUESTER_ID))
                     .thenReturn(true);
 
@@ -321,7 +321,7 @@ class FollowRequestServiceTest {
 
         @Test
         void noPendingRequests_doesNothing() {
-            when(followRequestRepository.findByTargetId(TARGET_ID)).thenReturn(List.of());
+            when(followRequestRepository.findByTarget_Id(TARGET_ID)).thenReturn(List.of());
 
             followRequestService.bulkApprove(TARGET_ID);
 
@@ -339,7 +339,7 @@ class FollowRequestServiceTest {
             FollowRequest request2 = createFollowRequest(2L, requester2, target);
             List<FollowRequest> requests = List.of(request1, request2);
 
-            when(followRequestRepository.findByTargetId(TARGET_ID)).thenReturn(requests);
+            when(followRequestRepository.findByTarget_Id(TARGET_ID)).thenReturn(requests);
             when(followRepository.insertIgnoreDuplicate(REQUESTER_ID, TARGET_ID))
                     .thenReturn(1);
             when(followRepository.insertIgnoreDuplicate(OTHER_ID, TARGET_ID)).thenReturn(1);
@@ -364,7 +364,7 @@ class FollowRequestServiceTest {
             FollowRequest request = createFollowRequest(1L, requester, target);
             List<FollowRequest> requests = List.of(request);
 
-            when(followRequestRepository.findByTargetId(TARGET_ID)).thenReturn(requests);
+            when(followRequestRepository.findByTarget_Id(TARGET_ID)).thenReturn(requests);
             when(followRepository.insertIgnoreDuplicate(REQUESTER_ID, TARGET_ID))
                     .thenReturn(0);
 

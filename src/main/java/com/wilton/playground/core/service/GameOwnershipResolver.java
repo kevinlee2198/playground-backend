@@ -25,7 +25,7 @@ public class GameOwnershipResolver {
     public GameOwnership resolve(Long gameId) {
         var s = Scrollable.unbounded();
         Window<GameMember> members =
-                gameMemberRepository.findWithUserByGameId(gameId, s.position(), s.limit(), s.sort());
+                gameMemberRepository.findWithUserByGame_Id(gameId, s.position(), s.limit(), s.sort());
         Long ownerId = null;
         List<Long> editorIds = new ArrayList<>();
         for (GameMember m : members) {

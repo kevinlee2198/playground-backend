@@ -98,7 +98,7 @@ public class NotificationRecipients {
 
     /** The game's OWNER and EDITOR members (the "scorekeeper" of requirements §8 #15). */
     public Set<Long> gameManagers(Long gameId) {
-        return gameMemberRepository.findByGameId(gameId).stream()
+        return gameMemberRepository.findByGame_Id(gameId).stream()
                 .map(member -> member.getUser().getId())
                 .collect(Collectors.toSet());
     }

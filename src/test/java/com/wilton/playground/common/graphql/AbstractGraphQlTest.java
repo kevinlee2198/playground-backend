@@ -69,7 +69,7 @@ public abstract class AbstractGraphQlTest {
      * Stubs the userBlockRepository to return no blocked users for the given principal.
      */
     protected void stubNoBlockedUsers(Long principalId) {
-        when(userBlockRepository.findByBlockerIdOrBlockedId(
+        when(userBlockRepository.findByBlocker_IdOrBlocked_Id(
                         eq(principalId), eq(principalId), any(ScrollPosition.class), any(Limit.class), any(Sort.class)))
                 .thenReturn(Window.from(List.of(), ScrollPosition::offset, false));
     }
@@ -87,7 +87,7 @@ public abstract class AbstractGraphQlTest {
         UserBlock block = new UserBlock();
         block.setBlocker(blocker);
         block.setBlocked(blocked);
-        when(userBlockRepository.findByBlockerIdOrBlockedId(
+        when(userBlockRepository.findByBlocker_IdOrBlocked_Id(
                         eq(principalId), eq(principalId), any(ScrollPosition.class), any(Limit.class), any(Sort.class)))
                 .thenReturn(Window.from(List.of(block), ScrollPosition::offset, false));
     }

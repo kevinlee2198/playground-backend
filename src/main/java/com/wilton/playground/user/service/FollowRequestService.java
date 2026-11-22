@@ -103,7 +103,7 @@ public class FollowRequestService {
         Follow saved = followRepository.save(follow);
         followRequestRepository.delete(request);
         // TOCTOU block re-check
-        boolean blocked = userBlockRepository.existsByBlockerIdAndBlockedIdOrBlockerIdAndBlockedId(
+        boolean blocked = userBlockRepository.existsByBlocker_IdAndBlocked_IdOrBlocker_IdAndBlocked_Id(
                 request.getRequester().getId(),
                 principal.id(),
                 principal.id(),
@@ -150,7 +150,7 @@ public class FollowRequestService {
 
     @Transactional
     public void bulkApprove(Long targetUserId) {
-        List<FollowRequest> requests = followRequestRepository.findByTargetId(targetUserId);
+        List<FollowRequest> requests = followRequestRepository.findByTarget_Id(targetUserId);
         if (requests.isEmpty()) {
             return;
         }

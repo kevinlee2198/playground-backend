@@ -78,7 +78,7 @@ public class GameMemberController {
             gameIds.add(game.getId());
         }
         Map<Long, GameRole> roleByGameId = new HashMap<>();
-        for (GameMember member : gameMemberRepository.findByGameIdInAndUserId(gameIds, principal.id())) {
+        for (GameMember member : gameMemberRepository.findByGame_IdInAndUser_Id(gameIds, principal.id())) {
             roleByGameId.put(member.getGame().getId(), member.getRole());
         }
         for (GameGraphQLDto game : games) {

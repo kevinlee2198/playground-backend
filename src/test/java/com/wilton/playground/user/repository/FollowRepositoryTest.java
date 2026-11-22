@@ -53,7 +53,7 @@ class FollowRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void whenFollowExists_returnsFollow() {
-            Optional<Follow> result = followRepository.findByFollowerIdAndFollowingId(ALICE_ID, BOB_ID);
+            Optional<Follow> result = followRepository.findByFollower_IdAndFollowing_Id(ALICE_ID, BOB_ID);
 
             assertThat(result).isPresent();
             assertThat(result.get().getFollower().getId()).isEqualTo(ALICE_ID);
@@ -62,7 +62,7 @@ class FollowRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void whenFollowDoesNotExist_returnsEmpty() {
-            Optional<Follow> result = followRepository.findByFollowerIdAndFollowingId(BOB_ID, ALICE_ID);
+            Optional<Follow> result = followRepository.findByFollower_IdAndFollowing_Id(BOB_ID, ALICE_ID);
 
             assertThat(result).isEmpty();
         }
@@ -73,14 +73,14 @@ class FollowRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void whenFollowExists_returnsTrue() {
-            boolean result = followRepository.existsByFollowerIdAndFollowingId(ALICE_ID, BOB_ID);
+            boolean result = followRepository.existsByFollower_IdAndFollowing_Id(ALICE_ID, BOB_ID);
 
             assertThat(result).isTrue();
         }
 
         @Test
         void whenFollowDoesNotExist_returnsFalse() {
-            boolean result = followRepository.existsByFollowerIdAndFollowingId(BOB_ID, ALICE_ID);
+            boolean result = followRepository.existsByFollower_IdAndFollowing_Id(BOB_ID, ALICE_ID);
 
             assertThat(result).isFalse();
         }
@@ -91,7 +91,7 @@ class FollowRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void withMultipleFollowers_returnsAllFollowers() {
-            Window<Follow> result = followRepository.findByFollowingId(
+            Window<Follow> result = followRepository.findByFollowing_Id(
                     BOB_ID, ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.DESC, "id"));
 
             assertThat(result.getContent()).hasSize(2);
@@ -102,7 +102,7 @@ class FollowRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void withNoFollowers_returnsEmpty() {
-            Window<Follow> result = followRepository.findByFollowingId(
+            Window<Follow> result = followRepository.findByFollowing_Id(
                     CAROL_ID, ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.DESC, "id"));
 
             // carol is followed by alice only — wait, alice follows carol, so carol has 1 follower
@@ -112,7 +112,7 @@ class FollowRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void withLimit_returnsPaginatedResults() {
-            Window<Follow> result = followRepository.findByFollowingId(
+            Window<Follow> result = followRepository.findByFollowing_Id(
                     BOB_ID, ScrollPosition.offset(), Limit.of(1), Sort.by(Sort.Direction.DESC, "id"));
 
             assertThat(result.getContent()).hasSize(1);
@@ -121,7 +121,7 @@ class FollowRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void withDescOrdering_returnsNewestFirst() {
-            Window<Follow> firstPage = followRepository.findByFollowingId(
+            Window<Follow> firstPage = followRepository.findByFollowing_Id(
                     BOB_ID, ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.DESC, "id"));
 
             List<Follow> follows = firstPage.getContent();
@@ -135,7 +135,7 @@ class FollowRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void withMultipleFollowing_returnsAll() {
-            Window<Follow> result = followRepository.findByFollowerId(
+            Window<Follow> result = followRepository.findByFollower_Id(
                     ALICE_ID, ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.DESC, "id"));
 
             assertThat(result.getContent()).hasSize(2);
@@ -146,7 +146,7 @@ class FollowRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void withNoFollowing_returnsEmpty() {
-            Window<Follow> result = followRepository.findByFollowerId(
+            Window<Follow> result = followRepository.findByFollower_Id(
                     CAROL_ID, ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.DESC, "id"));
 
             assertThat(result.getContent()).isEmpty();
@@ -154,7 +154,7 @@ class FollowRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void withLimit_returnsPaginatedResults() {
-            Window<Follow> result = followRepository.findByFollowerId(
+            Window<Follow> result = followRepository.findByFollower_Id(
                     ALICE_ID, ScrollPosition.offset(), Limit.of(1), Sort.by(Sort.Direction.DESC, "id"));
 
             assertThat(result.getContent()).hasSize(1);
@@ -163,7 +163,7 @@ class FollowRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void withDescOrdering_returnsNewestFirst() {
-            Window<Follow> firstPage = followRepository.findByFollowerId(
+            Window<Follow> firstPage = followRepository.findByFollower_Id(
                     ALICE_ID, ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.DESC, "id"));
 
             List<Follow> follows = firstPage.getContent();
@@ -240,7 +240,7 @@ class FollowRepositoryTest extends AbstractDataJpaTest {
         @Test
         void withSomeFollowed_returnsOnlyMatchingFollows() {
             List<Follow> result =
-                    followRepository.findByFollowerIdAndFollowingIdIn(ALICE_ID, Set.of(BOB_ID, CAROL_ID, DAVE_ID));
+                    followRepository.findByFollower_IdAndFollowing_IdIn(ALICE_ID, Set.of(BOB_ID, CAROL_ID, DAVE_ID));
 
             assertThat(result).hasSize(2);
             assertThat(result).extracting(f -> f.getFollowing().getId()).containsExactlyInAnyOrder(BOB_ID, CAROL_ID);
@@ -249,7 +249,7 @@ class FollowRepositoryTest extends AbstractDataJpaTest {
         @Test
         void withNoneFollowed_returnsEmpty() {
             List<Follow> result =
-                    followRepository.findByFollowerIdAndFollowingIdIn(BOB_ID, Set.of(ALICE_ID, CAROL_ID, DAVE_ID));
+                    followRepository.findByFollower_IdAndFollowing_IdIn(BOB_ID, Set.of(ALICE_ID, CAROL_ID, DAVE_ID));
 
             assertThat(result).isEmpty();
         }
@@ -261,7 +261,7 @@ class FollowRepositoryTest extends AbstractDataJpaTest {
         @Test
         void withSomeFollowers_returnsOnlyMatchingFollows() {
             List<Follow> result =
-                    followRepository.findByFollowingIdAndFollowerIdIn(BOB_ID, Set.of(ALICE_ID, CAROL_ID, DAVE_ID));
+                    followRepository.findByFollowing_IdAndFollower_IdIn(BOB_ID, Set.of(ALICE_ID, CAROL_ID, DAVE_ID));
 
             assertThat(result).hasSize(2);
             assertThat(result).extracting(f -> f.getFollower().getId()).containsExactlyInAnyOrder(ALICE_ID, DAVE_ID);
@@ -269,7 +269,8 @@ class FollowRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void withNoMatchingFollowers_returnsEmpty() {
-            List<Follow> result = followRepository.findByFollowingIdAndFollowerIdIn(CAROL_ID, Set.of(BOB_ID, DAVE_ID));
+            List<Follow> result =
+                    followRepository.findByFollowing_IdAndFollower_IdIn(CAROL_ID, Set.of(BOB_ID, DAVE_ID));
 
             // bob and dave do not follow carol
             assertThat(result).isEmpty();

@@ -130,7 +130,7 @@ class FollowServiceImplTest {
                     .thenReturn(principalUser);
             when(playgroundUserService.getUserStrict(eq(2L), any(PlaygroundPrincipal.class)))
                     .thenReturn(targetUser);
-            when(userBlockRepository.existsByBlockerIdAndBlockedIdOrBlockerIdAndBlockedId(1L, 2L, 2L, 1L))
+            when(userBlockRepository.existsByBlocker_IdAndBlocked_IdOrBlocker_IdAndBlocked_Id(1L, 2L, 2L, 1L))
                     .thenReturn(true);
 
             assertThatThrownBy(() -> followService.followUser(2L, principal))
@@ -151,9 +151,9 @@ class FollowServiceImplTest {
                     .thenReturn(principalUser);
             when(playgroundUserService.getUserStrict(eq(2L), any(PlaygroundPrincipal.class)))
                     .thenReturn(targetUser);
-            when(userBlockRepository.existsByBlockerIdAndBlockedIdOrBlockerIdAndBlockedId(1L, 2L, 2L, 1L))
+            when(userBlockRepository.existsByBlocker_IdAndBlocked_IdOrBlocker_IdAndBlocked_Id(1L, 2L, 2L, 1L))
                     .thenReturn(false);
-            when(followRepository.findByFollowerIdAndFollowingId(1L, 2L)).thenReturn(Optional.of(existingFollow));
+            when(followRepository.findByFollower_IdAndFollowing_Id(1L, 2L)).thenReturn(Optional.of(existingFollow));
 
             FollowUserResult result = followService.followUser(2L, principal);
 
@@ -174,9 +174,9 @@ class FollowServiceImplTest {
                     .thenReturn(targetUser);
             when(playgroundUserService.getUserStrict(eq(1L), any(PlaygroundPrincipal.class)))
                     .thenReturn(followerUser);
-            when(userBlockRepository.existsByBlockerIdAndBlockedIdOrBlockerIdAndBlockedId(1L, 2L, 2L, 1L))
+            when(userBlockRepository.existsByBlocker_IdAndBlocked_IdOrBlocker_IdAndBlocked_Id(1L, 2L, 2L, 1L))
                     .thenReturn(false);
-            when(followRepository.findByFollowerIdAndFollowingId(1L, 2L)).thenReturn(Optional.empty());
+            when(followRepository.findByFollower_IdAndFollowing_Id(1L, 2L)).thenReturn(Optional.empty());
             when(userPreferencesService.getByUserId(2L)).thenReturn(createPublicPrefs());
             when(followRepository.save(any(Follow.class))).thenReturn(savedFollow);
 
@@ -204,12 +204,12 @@ class FollowServiceImplTest {
                     .thenReturn(targetUser);
             when(playgroundUserService.getUserStrict(eq(1L), any(PlaygroundPrincipal.class)))
                     .thenReturn(followerUser);
-            when(followRepository.findByFollowerIdAndFollowingId(1L, 2L)).thenReturn(Optional.empty());
+            when(followRepository.findByFollower_IdAndFollowing_Id(1L, 2L)).thenReturn(Optional.empty());
             when(userPreferencesService.getByUserId(2L)).thenReturn(createPublicPrefs());
             when(followRepository.save(any(Follow.class))).thenReturn(savedFollow);
 
             // First check (pre-save) returns false, second check (post-save) returns true
-            when(userBlockRepository.existsByBlockerIdAndBlockedIdOrBlockerIdAndBlockedId(1L, 2L, 2L, 1L))
+            when(userBlockRepository.existsByBlocker_IdAndBlocked_IdOrBlocker_IdAndBlocked_Id(1L, 2L, 2L, 1L))
                     .thenReturn(false)
                     .thenReturn(true);
 
@@ -230,11 +230,11 @@ class FollowServiceImplTest {
 
             when(playgroundUserService.getUserStrict(eq(1L), any())).thenReturn(principalUser);
             when(playgroundUserService.getUserStrict(eq(2L), any())).thenReturn(targetUser);
-            when(userBlockRepository.existsByBlockerIdAndBlockedIdOrBlockerIdAndBlockedId(1L, 2L, 2L, 1L))
+            when(userBlockRepository.existsByBlocker_IdAndBlocked_IdOrBlocker_IdAndBlocked_Id(1L, 2L, 2L, 1L))
                     .thenReturn(false);
-            when(followRepository.findByFollowerIdAndFollowingId(1L, 2L)).thenReturn(Optional.empty());
+            when(followRepository.findByFollower_IdAndFollowing_Id(1L, 2L)).thenReturn(Optional.empty());
             when(userPreferencesService.getByUserId(2L)).thenReturn(createPrivatePrefs());
-            when(followRequestRepository.findByRequesterIdAndTargetId(1L, 2L)).thenReturn(Optional.empty());
+            when(followRequestRepository.findByRequester_IdAndTarget_Id(1L, 2L)).thenReturn(Optional.empty());
             when(followRequestService.create(principalUser, targetUser))
                     .thenReturn(new FollowRequestService.CreateFollowRequestResult.RequestCreated(savedRequest));
 
@@ -253,11 +253,12 @@ class FollowServiceImplTest {
 
             when(playgroundUserService.getUserStrict(eq(1L), any())).thenReturn(principalUser);
             when(playgroundUserService.getUserStrict(eq(2L), any())).thenReturn(targetUser);
-            when(userBlockRepository.existsByBlockerIdAndBlockedIdOrBlockerIdAndBlockedId(1L, 2L, 2L, 1L))
+            when(userBlockRepository.existsByBlocker_IdAndBlocked_IdOrBlocker_IdAndBlocked_Id(1L, 2L, 2L, 1L))
                     .thenReturn(false);
-            when(followRepository.findByFollowerIdAndFollowingId(1L, 2L)).thenReturn(Optional.empty());
+            when(followRepository.findByFollower_IdAndFollowing_Id(1L, 2L)).thenReturn(Optional.empty());
             when(userPreferencesService.getByUserId(2L)).thenReturn(createPrivatePrefs());
-            when(followRequestRepository.findByRequesterIdAndTargetId(1L, 2L)).thenReturn(Optional.of(existingRequest));
+            when(followRequestRepository.findByRequester_IdAndTarget_Id(1L, 2L))
+                    .thenReturn(Optional.of(existingRequest));
 
             FollowUserResult result = followService.followUser(2L, principal);
 
@@ -301,7 +302,7 @@ class FollowServiceImplTest {
 
             when(playgroundUserService.getUserStrict(eq(2L), any(PlaygroundPrincipal.class)))
                     .thenReturn(targetUser);
-            when(followRepository.findByFollowerIdAndFollowingId(1L, 2L)).thenReturn(Optional.empty());
+            when(followRepository.findByFollower_IdAndFollowing_Id(1L, 2L)).thenReturn(Optional.empty());
 
             Optional<UnfollowResult> result = followService.unfollowUser(2L, principal);
 
@@ -317,8 +318,8 @@ class FollowServiceImplTest {
 
             when(playgroundUserService.getUserStrict(eq(2L), any(PlaygroundPrincipal.class)))
                     .thenReturn(targetUser);
-            when(followRepository.findByFollowerIdAndFollowingId(1L, 2L)).thenReturn(Optional.of(follow));
-            when(followRepository.existsByFollowerIdAndFollowingId(2L, 1L)).thenReturn(false);
+            when(followRepository.findByFollower_IdAndFollowing_Id(1L, 2L)).thenReturn(Optional.of(follow));
+            when(followRepository.existsByFollower_IdAndFollowing_Id(2L, 1L)).thenReturn(false);
 
             Optional<UnfollowResult> result = followService.unfollowUser(2L, principal);
 
@@ -336,8 +337,8 @@ class FollowServiceImplTest {
 
             when(playgroundUserService.getUserStrict(eq(2L), any(PlaygroundPrincipal.class)))
                     .thenReturn(targetUser);
-            when(followRepository.findByFollowerIdAndFollowingId(1L, 2L)).thenReturn(Optional.of(follow));
-            when(followRepository.existsByFollowerIdAndFollowingId(2L, 1L)).thenReturn(true);
+            when(followRepository.findByFollower_IdAndFollowing_Id(1L, 2L)).thenReturn(Optional.of(follow));
+            when(followRepository.existsByFollower_IdAndFollowing_Id(2L, 1L)).thenReturn(true);
 
             Optional<UnfollowResult> result = followService.unfollowUser(2L, principal);
 
@@ -368,7 +369,7 @@ class FollowServiceImplTest {
         void notFollower_returnsEmpty() {
             PlaygroundPrincipal principal = TestConstants.principal(1L);
 
-            when(followRepository.findByFollowerIdAndFollowingId(2L, 1L)).thenReturn(Optional.empty());
+            when(followRepository.findByFollower_IdAndFollowing_Id(2L, 1L)).thenReturn(Optional.empty());
 
             Optional<Follow> result = followService.removeFollower(2L, principal);
 
@@ -381,7 +382,7 @@ class FollowServiceImplTest {
             PlaygroundPrincipal principal = TestConstants.principal(1L);
             Follow follow = createFollow(2L, 1L);
 
-            when(followRepository.findByFollowerIdAndFollowingId(2L, 1L)).thenReturn(Optional.of(follow));
+            when(followRepository.findByFollower_IdAndFollowing_Id(2L, 1L)).thenReturn(Optional.of(follow));
 
             Optional<Follow> result = followService.removeFollower(2L, principal);
 
@@ -420,13 +421,13 @@ class FollowServiceImplTest {
                     .thenReturn(targetUser);
             when(playgroundUserService.getUserStrict(eq(1L), any(PlaygroundPrincipal.class)))
                     .thenReturn(principalUser);
-            when(userBlockRepository.findByBlockerIdAndBlockedId(1L, 2L)).thenReturn(Optional.empty());
+            when(userBlockRepository.findByBlocker_IdAndBlocked_Id(1L, 2L)).thenReturn(Optional.empty());
             when(userBlockRepository.save(any(UserBlock.class))).thenReturn(savedBlock);
 
             UserBlock result = followService.blockUser(2L, principal);
 
             assertThat(result).isSameAs(savedBlock);
-            verify(followRepository).deleteByFollowerIdAndFollowingIdOrFollowerIdAndFollowingId(1L, 2L, 2L, 1L);
+            verify(followRepository).deleteByFollower_IdAndFollowing_IdOrFollower_IdAndFollowing_Id(1L, 2L, 2L, 1L);
             verify(userBlockRepository).save(any(UserBlock.class));
         }
 
@@ -438,7 +439,7 @@ class FollowServiceImplTest {
 
             when(playgroundUserService.getUserStrict(eq(2L), any(PlaygroundPrincipal.class)))
                     .thenReturn(targetUser);
-            when(userBlockRepository.findByBlockerIdAndBlockedId(1L, 2L)).thenReturn(Optional.of(existingBlock));
+            when(userBlockRepository.findByBlocker_IdAndBlocked_Id(1L, 2L)).thenReturn(Optional.of(existingBlock));
 
             UserBlock result = followService.blockUser(2L, principal);
 
@@ -458,7 +459,7 @@ class FollowServiceImplTest {
             when(playgroundUserService.getUserStrict(eq(1L), any(PlaygroundPrincipal.class)))
                     .thenReturn(principalUser);
             // target has already blocked principal, but we do NOT check this
-            when(userBlockRepository.findByBlockerIdAndBlockedId(1L, 2L)).thenReturn(Optional.empty());
+            when(userBlockRepository.findByBlocker_IdAndBlocked_Id(1L, 2L)).thenReturn(Optional.empty());
             when(userBlockRepository.save(any(UserBlock.class))).thenReturn(savedBlock);
 
             UserBlock result = followService.blockUser(2L, principal);
@@ -476,12 +477,12 @@ class FollowServiceImplTest {
 
             when(playgroundUserService.getUserStrict(eq(2L), any())).thenReturn(targetUser);
             when(playgroundUserService.getUserStrict(eq(1L), any())).thenReturn(principalUser);
-            when(userBlockRepository.findByBlockerIdAndBlockedId(1L, 2L)).thenReturn(Optional.empty());
+            when(userBlockRepository.findByBlocker_IdAndBlocked_Id(1L, 2L)).thenReturn(Optional.empty());
             when(userBlockRepository.save(any(UserBlock.class))).thenReturn(savedBlock);
 
             followService.blockUser(2L, principal);
 
-            verify(followRequestRepository).deleteByRequesterIdAndTargetIdOrRequesterIdAndTargetId(1L, 2L, 2L, 1L);
+            verify(followRequestRepository).deleteByRequester_IdAndTarget_IdOrRequester_IdAndTarget_Id(1L, 2L, 2L, 1L);
         }
     }
 
@@ -496,7 +497,7 @@ class FollowServiceImplTest {
         void blockNotFound_throwsResourceNotFoundException() {
             PlaygroundPrincipal principal = TestConstants.principal(1L);
 
-            when(userBlockRepository.findByBlockerIdAndBlockedId(1L, 2L)).thenReturn(Optional.empty());
+            when(userBlockRepository.findByBlocker_IdAndBlocked_Id(1L, 2L)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> followService.unblockUser(2L, principal))
                     .isInstanceOf(ResourceNotFoundException.class);
@@ -509,7 +510,7 @@ class FollowServiceImplTest {
             PlaygroundPrincipal principal = TestConstants.principal(1L);
             UserBlock existingBlock = createUserBlock(1L, 2L);
 
-            when(userBlockRepository.findByBlockerIdAndBlockedId(1L, 2L)).thenReturn(Optional.of(existingBlock));
+            when(userBlockRepository.findByBlocker_IdAndBlocked_Id(1L, 2L)).thenReturn(Optional.of(existingBlock));
 
             followService.unblockUser(2L, principal);
 
@@ -530,7 +531,7 @@ class FollowServiceImplTest {
             Follow followB = createFollow(40L, 30L);
             Window<Follow> window = Window.from(List.of(followA, followB), i -> ScrollPosition.offset(i), false);
 
-            when(followRepository.findByFollowingId(eq(30L), any(), any(), any()))
+            when(followRepository.findByFollowing_Id(eq(30L), any(), any(), any()))
                     .thenReturn(window);
             when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of(20L));
 
@@ -580,7 +581,7 @@ class FollowServiceImplTest {
         void filterFollowing_returnsCorrectIds() {
             Follow follow1 = createFollow(10L, 1L);
             Follow follow2 = createFollow(10L, 2L);
-            when(followRepository.findByFollowerIdAndFollowingIdIn(10L, Set.of(1L, 2L, 3L)))
+            when(followRepository.findByFollower_IdAndFollowing_IdIn(10L, Set.of(1L, 2L, 3L)))
                     .thenReturn(List.of(follow1, follow2));
 
             Set<Long> result = followService.filterFollowing(10L, Set.of(1L, 2L, 3L));
@@ -592,7 +593,7 @@ class FollowServiceImplTest {
         void filterFollowers_returnsCorrectIds() {
             Follow follow1 = createFollow(11L, 10L);
             Follow follow2 = createFollow(12L, 10L);
-            when(followRepository.findByFollowingIdAndFollowerIdIn(10L, Set.of(11L, 12L, 13L)))
+            when(followRepository.findByFollowing_IdAndFollower_IdIn(10L, Set.of(11L, 12L, 13L)))
                     .thenReturn(List.of(follow1, follow2));
 
             Set<Long> result = followService.filterFollowers(10L, Set.of(11L, 12L, 13L));
@@ -602,16 +603,16 @@ class FollowServiceImplTest {
 
         @Test
         void areMutualFollows_bothDirections() {
-            when(followRepository.existsByFollowerIdAndFollowingId(1L, 2L)).thenReturn(true);
-            when(followRepository.existsByFollowerIdAndFollowingId(2L, 1L)).thenReturn(true);
+            when(followRepository.existsByFollower_IdAndFollowing_Id(1L, 2L)).thenReturn(true);
+            when(followRepository.existsByFollower_IdAndFollowing_Id(2L, 1L)).thenReturn(true);
 
             assertThat(followService.areMutualFollows(1L, 2L)).isTrue();
         }
 
         @Test
         void areMutualFollows_oneDirection_returnsFalse() {
-            when(followRepository.existsByFollowerIdAndFollowingId(1L, 2L)).thenReturn(true);
-            when(followRepository.existsByFollowerIdAndFollowingId(2L, 1L)).thenReturn(false);
+            when(followRepository.existsByFollower_IdAndFollowing_Id(1L, 2L)).thenReturn(true);
+            when(followRepository.existsByFollower_IdAndFollowing_Id(2L, 1L)).thenReturn(false);
 
             assertThat(followService.areMutualFollows(1L, 2L)).isFalse();
         }

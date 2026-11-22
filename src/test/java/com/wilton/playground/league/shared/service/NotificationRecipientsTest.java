@@ -146,7 +146,7 @@ class NotificationRecipientsTest {
 
         @Test
         void gameManagers_areOwnerAndEditors() {
-            when(gameMemberRepository.findByGameId(GAME_ID)).thenReturn(List.of(gameMember(5L), gameMember(6L)));
+            when(gameMemberRepository.findByGame_Id(GAME_ID)).thenReturn(List.of(gameMember(5L), gameMember(6L)));
 
             assertThat(recipients.gameManagers(GAME_ID)).containsExactlyInAnyOrder(5L, 6L);
         }

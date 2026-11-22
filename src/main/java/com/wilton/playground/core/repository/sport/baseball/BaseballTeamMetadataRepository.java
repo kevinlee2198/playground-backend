@@ -10,7 +10,7 @@ import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface BaseballTeamMetadataRepository extends JpaRepository<BaseballTeamMetadata, Long> {
-    Optional<BaseballTeamMetadata> findByTeamInstanceId(Long teamInstanceId);
+    Optional<BaseballTeamMetadata> findByTeamInstance_Id(Long teamInstanceId);
 
     Window<BaseballTeamMetadata> findByIdIn(Collection<Long> ids, ScrollPosition position, Limit limit, Sort sort);
 }

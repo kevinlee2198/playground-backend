@@ -48,7 +48,7 @@ public class BlockedUserContextImpl implements BlockedUserContext {
         boolean hasMore = true;
 
         while (hasMore) {
-            Window<UserBlock> window = userBlockRepository.findByBlockerIdOrBlockedId(
+            Window<UserBlock> window = userBlockRepository.findByBlocker_IdOrBlocked_Id(
                     principalId, principalId, position, Limit.of(PAGE_SIZE), Sort.by("id"));
 
             window.forEach(block -> {

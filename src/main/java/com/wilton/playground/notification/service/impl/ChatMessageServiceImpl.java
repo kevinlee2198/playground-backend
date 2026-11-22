@@ -115,7 +115,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
         return () -> {
             var s = Scrollable.unbounded();
             var members = chatRoomMemberRepository
-                    .findByChatRoomId(chatRoomId, s.position(), s.limit(), s.sort())
+                    .findByChatRoom_Id(chatRoomId, s.position(), s.limit(), s.sort())
                     .getContent();
             return ResourceAttributeEnrichers.chatRoomMemberList(
                             members, m -> m.getUser().getId(), ChatRoomMember::getRole)
@@ -157,7 +157,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
                 chatRoomEnricher(chatRoom.getId()));
 
         return chatMessageRepository
-                .findByRoomId(chatRoom.getId(), scrollable.position(), scrollable.limit(), scrollable.sort())
+                .findByRoom_Id(chatRoom.getId(), scrollable.position(), scrollable.limit(), scrollable.sort())
                 .map(this::removeDeletedContent);
     }
 
@@ -226,7 +226,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
             var s = Scrollable.unbounded();
             Long otherUserId =
                     chatRoomMemberRepository
-                            .findByChatRoomId(chatRoom.getId(), s.position(), s.limit(), s.sort())
+                            .findByChatRoom_Id(chatRoom.getId(), s.position(), s.limit(), s.sort())
                             .getContent()
                             .stream()
                             .map(m -> m.getUser().getId())

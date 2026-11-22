@@ -7,5 +7,5 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 public interface BaseballBattingStatsRepository
         extends JpaRepository<BaseballBattingStats, Long>, JpaSpecificationExecutor<BaseballBattingStats> {
-    Optional<BaseballBattingStats> findByGameIdAndUserId(Long gameId, Long userId);
+    Optional<BaseballBattingStats> findByGame_IdAndUser_Id(Long gameId, Long userId);
 }

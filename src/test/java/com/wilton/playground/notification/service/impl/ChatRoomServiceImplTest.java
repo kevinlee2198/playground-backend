@@ -181,11 +181,11 @@ class ChatRoomServiceImplTest {
             SystemChatMessage sysMsg = createSystemMessage(100L);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
-            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ownerMember, adminMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
-            when(chatRoomMemberRepository.findByChatRoomIdAndUserId(1L, 20L)).thenReturn(Optional.of(adminMember));
-            when(chatRoomMemberRepository.findByChatRoomIdAndUserId(1L, 10L)).thenReturn(Optional.of(ownerMember));
+            when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 20L)).thenReturn(Optional.of(adminMember));
+            when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 10L)).thenReturn(Optional.of(ownerMember));
             when(chatRoomRepository.getReferenceById(1L)).thenReturn(chatRoom);
             when(chatMessageRepository.save(any())).thenReturn(sysMsg);
 
@@ -203,12 +203,12 @@ class ChatRoomServiceImplTest {
             SystemChatMessage sysMsg = createSystemMessage(100L);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
-            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(
                             List.of(ownerMember, adminMember, regularMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
-            when(chatRoomMemberRepository.findByChatRoomIdAndUserId(1L, 30L)).thenReturn(Optional.of(regularMember));
-            when(chatRoomMemberRepository.findByChatRoomIdAndUserId(1L, 20L)).thenReturn(Optional.of(adminMember));
+            when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 30L)).thenReturn(Optional.of(regularMember));
+            when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 20L)).thenReturn(Optional.of(adminMember));
             when(chatRoomRepository.getReferenceById(1L)).thenReturn(chatRoom);
             when(chatMessageRepository.save(any())).thenReturn(sysMsg);
 
@@ -225,12 +225,12 @@ class ChatRoomServiceImplTest {
             ChatRoomMember adminMember2 = createMember(21L, 21L, ChatRoomRole.ADMIN);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
-            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(
                             List.of(ownerMember, adminMember1, adminMember2), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
-            when(chatRoomMemberRepository.findByChatRoomIdAndUserId(1L, 21L)).thenReturn(Optional.of(adminMember2));
-            when(chatRoomMemberRepository.findByChatRoomIdAndUserId(1L, 20L)).thenReturn(Optional.of(adminMember1));
+            when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 21L)).thenReturn(Optional.of(adminMember2));
+            when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 20L)).thenReturn(Optional.of(adminMember1));
 
             assertThrows(
                     AccessDeniedException.class,
@@ -246,11 +246,11 @@ class ChatRoomServiceImplTest {
             ChatRoomMember adminMember = createMember(20L, 20L, ChatRoomRole.ADMIN);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
-            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ownerMember, adminMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
-            when(chatRoomMemberRepository.findByChatRoomIdAndUserId(1L, 10L)).thenReturn(Optional.of(ownerMember));
-            when(chatRoomMemberRepository.findByChatRoomIdAndUserId(1L, 20L)).thenReturn(Optional.of(adminMember));
+            when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 10L)).thenReturn(Optional.of(ownerMember));
+            when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 20L)).thenReturn(Optional.of(adminMember));
 
             assertThrows(
                     AccessDeniedException.class,
@@ -265,10 +265,10 @@ class ChatRoomServiceImplTest {
             ChatRoomMember ownerMember = createMember(10L, 10L, ChatRoomRole.OWNER);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
-            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ownerMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
-            when(chatRoomMemberRepository.findByChatRoomIdAndUserId(1L, 10L)).thenReturn(Optional.of(ownerMember));
+            when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 10L)).thenReturn(Optional.of(ownerMember));
 
             assertThrows(
                     IllegalArgumentException.class,
@@ -283,7 +283,7 @@ class ChatRoomServiceImplTest {
             ChatRoomMember targetMember = createMember(20L, 20L, ChatRoomRole.MEMBER);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
-            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(targetMember), p -> ScrollPosition.offset()));
             stubPermissionDenied(PlaygroundResourceAction.REMOVE);
 
@@ -300,10 +300,10 @@ class ChatRoomServiceImplTest {
             ChatRoomMember ownerMember = createMember(10L, 10L, ChatRoomRole.OWNER);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
-            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ownerMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
-            when(chatRoomMemberRepository.findByChatRoomIdAndUserId(1L, 99L)).thenReturn(Optional.empty());
+            when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 99L)).thenReturn(Optional.empty());
 
             assertThrows(
                     ResourceNotFoundException.class,
@@ -328,11 +328,11 @@ class ChatRoomServiceImplTest {
             ChatRoomMember saved = createMember(30L, 40L, ChatRoomRole.MEMBER);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
-            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ownerMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
             when(followService.areMutualFollows(10L, 40L)).thenReturn(true);
-            when(chatRoomMemberRepository.findByChatRoomIdAndUserId(1L, 40L)).thenReturn(Optional.empty());
+            when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 40L)).thenReturn(Optional.empty());
             when(chatRoomMemberRepository.save(any(ChatRoomMember.class))).thenReturn(saved);
             when(playgroundUserRepository.getReferenceById(40L)).thenReturn(createUser(40L));
             when(chatRoomRepository.getReferenceById(1L)).thenReturn(chatRoom);
@@ -353,11 +353,11 @@ class ChatRoomServiceImplTest {
             ChatRoomMember saved = createMember(30L, 40L, ChatRoomRole.MEMBER);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
-            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ownerMember, adminMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
             when(followService.areMutualFollows(20L, 40L)).thenReturn(true);
-            when(chatRoomMemberRepository.findByChatRoomIdAndUserId(1L, 40L)).thenReturn(Optional.empty());
+            when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 40L)).thenReturn(Optional.empty());
             when(chatRoomMemberRepository.save(any(ChatRoomMember.class))).thenReturn(saved);
             when(playgroundUserRepository.getReferenceById(40L)).thenReturn(createUser(40L));
             when(chatRoomRepository.getReferenceById(1L)).thenReturn(chatRoom);
@@ -375,7 +375,7 @@ class ChatRoomServiceImplTest {
             ChatRoomMember regularMember = createMember(30L, 30L, ChatRoomRole.MEMBER);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
-            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ownerMember, regularMember), p -> ScrollPosition.offset()));
             stubPermissionDenied(PlaygroundResourceAction.ADD);
 
@@ -390,7 +390,7 @@ class ChatRoomServiceImplTest {
             ChatRoomMember ownerMember = createMember(10L, 10L, ChatRoomRole.OWNER);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(dmRoom));
-            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ownerMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
 
@@ -415,10 +415,10 @@ class ChatRoomServiceImplTest {
             SystemChatMessage sysMsg = createSystemMessage(100L);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
-            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ownerMember, regularMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
-            when(chatRoomMemberRepository.findByChatRoomIdAndUserId(1L, 30L)).thenReturn(Optional.of(regularMember));
+            when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 30L)).thenReturn(Optional.of(regularMember));
             when(chatRoomRepository.getReferenceById(1L)).thenReturn(chatRoom);
             when(chatMessageRepository.save(any())).thenReturn(sysMsg);
 
@@ -435,10 +435,10 @@ class ChatRoomServiceImplTest {
             SystemChatMessage sysMsg = createSystemMessage(100L);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
-            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ownerMember, adminMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
-            when(chatRoomMemberRepository.findByChatRoomIdAndUserId(1L, 20L)).thenReturn(Optional.of(adminMember));
+            when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 20L)).thenReturn(Optional.of(adminMember));
             when(chatRoomRepository.getReferenceById(1L)).thenReturn(chatRoom);
             when(chatMessageRepository.save(any())).thenReturn(sysMsg);
 
@@ -453,10 +453,10 @@ class ChatRoomServiceImplTest {
             ChatRoomMember ownerMember = createMember(10L, 10L, ChatRoomRole.OWNER);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
-            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ownerMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
-            when(chatRoomMemberRepository.findByChatRoomIdAndUserId(1L, 10L)).thenReturn(Optional.of(ownerMember));
+            when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 10L)).thenReturn(Optional.of(ownerMember));
 
             assertThrows(
                     OwnerCannotLeaveException.class,
@@ -473,10 +473,10 @@ class ChatRoomServiceImplTest {
             ChatRoomMember ownerMember = createMember(10L, 10L, ChatRoomRole.OWNER);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
-            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ownerMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
-            when(chatRoomMemberRepository.findByChatRoomIdAndUserId(1L, 99L)).thenReturn(Optional.empty());
+            when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 99L)).thenReturn(Optional.empty());
 
             assertThrows(
                     ResourceNotFoundException.class,
@@ -489,7 +489,7 @@ class ChatRoomServiceImplTest {
             ChatRoomMember ownerMember = createMember(10L, 10L, ChatRoomRole.OWNER);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(dmRoom));
-            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ownerMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
 
@@ -512,7 +512,7 @@ class ChatRoomServiceImplTest {
             ChatRoomMember ownerMember = createMember(10L, 10L, ChatRoomRole.OWNER);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
-            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ownerMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
             when(chatRoomRepository.save(chatRoom)).thenReturn(chatRoom);
@@ -530,7 +530,7 @@ class ChatRoomServiceImplTest {
             ChatRoomMember adminMember = createMember(20L, 20L, ChatRoomRole.ADMIN);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
-            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ownerMember, adminMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
             when(chatRoomRepository.save(chatRoom)).thenReturn(chatRoom);
@@ -547,7 +547,7 @@ class ChatRoomServiceImplTest {
             ChatRoomMember regularMember = createMember(30L, 30L, ChatRoomRole.MEMBER);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
-            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ownerMember, regularMember), p -> ScrollPosition.offset()));
             stubPermissionDenied(PlaygroundResourceAction.UPDATE);
 
@@ -562,7 +562,7 @@ class ChatRoomServiceImplTest {
             ChatRoomMember ownerMember = createMember(10L, 10L, ChatRoomRole.OWNER);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(dmRoom));
-            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ownerMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
 
@@ -586,10 +586,10 @@ class ChatRoomServiceImplTest {
             ChatRoomMember regularMember = createMember(30L, 30L, ChatRoomRole.MEMBER);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
-            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ownerMember, regularMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
-            when(chatRoomMemberRepository.findByChatRoomIdAndUserId(1L, 30L)).thenReturn(Optional.of(regularMember));
+            when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 30L)).thenReturn(Optional.of(regularMember));
             when(chatRoomMemberRepository.save(regularMember)).thenReturn(regularMember);
 
             UpdateChatRoomMemberRoleResult result =
@@ -606,10 +606,10 @@ class ChatRoomServiceImplTest {
             ChatRoomMember adminMember = createMember(20L, 20L, ChatRoomRole.ADMIN);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
-            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ownerMember, adminMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
-            when(chatRoomMemberRepository.findByChatRoomIdAndUserId(1L, 20L)).thenReturn(Optional.of(adminMember));
+            when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 20L)).thenReturn(Optional.of(adminMember));
             when(chatRoomMemberRepository.save(adminMember)).thenReturn(adminMember);
 
             UpdateChatRoomMemberRoleResult result = chatRoomService.updateChatRoomMemberRole(
@@ -626,11 +626,11 @@ class ChatRoomServiceImplTest {
             ChatRoomMember regularMember = createMember(30L, 30L, ChatRoomRole.MEMBER);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
-            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ownerMember, regularMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
-            when(chatRoomMemberRepository.findByChatRoomIdAndUserId(1L, 30L)).thenReturn(Optional.of(regularMember));
-            when(chatRoomMemberRepository.findByChatRoomIdAndUserId(1L, 10L)).thenReturn(Optional.of(ownerMember));
+            when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 30L)).thenReturn(Optional.of(regularMember));
+            when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 10L)).thenReturn(Optional.of(ownerMember));
             when(chatRoomMemberRepository.save(ownerMember)).thenReturn(ownerMember);
             when(chatRoomMemberRepository.save(regularMember)).thenReturn(regularMember);
 
@@ -650,11 +650,11 @@ class ChatRoomServiceImplTest {
             ChatRoomMember adminMember = createMember(20L, 20L, ChatRoomRole.ADMIN);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
-            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ownerMember, adminMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
-            when(chatRoomMemberRepository.findByChatRoomIdAndUserId(1L, 20L)).thenReturn(Optional.of(adminMember));
-            when(chatRoomMemberRepository.findByChatRoomIdAndUserId(1L, 10L)).thenReturn(Optional.of(ownerMember));
+            when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 20L)).thenReturn(Optional.of(adminMember));
+            when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 10L)).thenReturn(Optional.of(ownerMember));
             when(chatRoomMemberRepository.save(ownerMember)).thenReturn(ownerMember);
             when(chatRoomMemberRepository.save(adminMember)).thenReturn(adminMember);
 
@@ -674,10 +674,10 @@ class ChatRoomServiceImplTest {
             ChatRoomMember adminMember = createMember(20L, 20L, ChatRoomRole.ADMIN);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
-            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ownerMember, adminMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
-            when(chatRoomMemberRepository.findByChatRoomIdAndUserId(1L, 20L)).thenReturn(Optional.of(adminMember));
+            when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 20L)).thenReturn(Optional.of(adminMember));
 
             assertThrows(
                     InvalidRoleTransitionException.class,
@@ -692,10 +692,10 @@ class ChatRoomServiceImplTest {
             ChatRoomMember regularMember = createMember(30L, 30L, ChatRoomRole.MEMBER);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
-            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ownerMember, regularMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
-            when(chatRoomMemberRepository.findByChatRoomIdAndUserId(1L, 30L)).thenReturn(Optional.of(regularMember));
+            when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 30L)).thenReturn(Optional.of(regularMember));
 
             assertThrows(
                     InvalidRoleTransitionException.class,
@@ -709,10 +709,10 @@ class ChatRoomServiceImplTest {
             ChatRoomMember ownerMember = createMember(10L, 10L, ChatRoomRole.OWNER);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
-            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ownerMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
-            when(chatRoomMemberRepository.findByChatRoomIdAndUserId(1L, 10L)).thenReturn(Optional.of(ownerMember));
+            when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 10L)).thenReturn(Optional.of(ownerMember));
 
             assertThrows(
                     InvalidRoleTransitionException.class,
@@ -726,10 +726,10 @@ class ChatRoomServiceImplTest {
             ChatRoomMember ownerMember = createMember(10L, 10L, ChatRoomRole.OWNER);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
-            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ownerMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
-            when(chatRoomMemberRepository.findByChatRoomIdAndUserId(1L, 99L)).thenReturn(Optional.empty());
+            when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 99L)).thenReturn(Optional.empty());
 
             assertThrows(
                     ResourceNotFoundException.class,
@@ -745,11 +745,11 @@ class ChatRoomServiceImplTest {
             ChatRoomMember regularMember = createMember(30L, 30L, ChatRoomRole.MEMBER);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
-            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(
                             List.of(ownerMember, adminMember, regularMember), p -> ScrollPosition.offset()));
             stubPermissionDenied(PlaygroundResourceAction.PROMOTE);
-            when(chatRoomMemberRepository.findByChatRoomIdAndUserId(1L, 30L)).thenReturn(Optional.of(regularMember));
+            when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 30L)).thenReturn(Optional.of(regularMember));
 
             assertThrows(
                     AccessDeniedException.class,
@@ -763,7 +763,7 @@ class ChatRoomServiceImplTest {
             ChatRoomMember ownerMember = createMember(10L, 10L, ChatRoomRole.OWNER);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(dmRoom));
-            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ownerMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
 
@@ -780,10 +780,10 @@ class ChatRoomServiceImplTest {
             ChatRoomMember adminMember = createMember(20L, 20L, ChatRoomRole.ADMIN);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
-            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ownerMember, adminMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
-            when(chatRoomMemberRepository.findByChatRoomIdAndUserId(1L, 20L)).thenReturn(Optional.of(adminMember));
+            when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 20L)).thenReturn(Optional.of(adminMember));
 
             assertThrows(
                     InvalidRoleTransitionException.class,
@@ -805,7 +805,7 @@ class ChatRoomServiceImplTest {
             ChatRoom room =
                     roomKind.equals("LeagueChatRoom") ? createLeagueChatRoom(1L) : createCasualGroupChatRoom(1L);
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(room));
-            when(chatRoomMemberRepository.findByChatRoomId(eq(1L), any(), any(), any()))
+            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(
                             List.of(createMember(10L, 10L, ChatRoomRole.OWNER)), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
@@ -856,7 +856,7 @@ class ChatRoomServiceImplTest {
             stubPermissionAlwaysAllowed();
             when(followService.isEitherUserBlocked(1L, 2L)).thenReturn(false);
             when(followService.areMutualFollows(1L, 2L)).thenReturn(true);
-            when(directMessageChatRoomRepository.findByMembersUserId(eq(1L), any(), any(), any()))
+            when(directMessageChatRoomRepository.findByMembers_User_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(), p -> ScrollPosition.offset()));
             when(chatRoomRepository.save(any(DirectMessageChatRoom.class))).thenReturn(savedRoom);
             when(playgroundUserRepository.getReferenceById(1L)).thenReturn(createUser(1L));
@@ -914,7 +914,7 @@ class ChatRoomServiceImplTest {
 
             stubPermissionAlwaysAllowed();
             when(followService.isEitherUserBlocked(1L, 2L)).thenReturn(false);
-            when(directMessageChatRoomRepository.findByMembersUserId(eq(1L), any(), any(), any()))
+            when(directMessageChatRoomRepository.findByMembers_User_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(existingRoom), p -> ScrollPosition.offset()));
 
             CreateDirectMessageRequest request = new CreateDirectMessageRequest();
@@ -937,7 +937,7 @@ class ChatRoomServiceImplTest {
             stubPermissionAlwaysAllowed();
             when(followService.isEitherUserBlocked(1L, 2L)).thenReturn(false);
             when(followService.areMutualFollows(1L, 2L)).thenReturn(true);
-            when(directMessageChatRoomRepository.findByMembersUserId(eq(1L), any(), any(), any()))
+            when(directMessageChatRoomRepository.findByMembers_User_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(), p -> ScrollPosition.offset()));
             when(chatRoomRepository.save(any(DirectMessageChatRoom.class))).thenReturn(savedRoom);
             when(playgroundUserRepository.getReferenceById(1L)).thenReturn(createUser(1L));
@@ -1085,7 +1085,7 @@ class ChatRoomServiceImplTest {
             SystemChatMessage sysMsg = createSystemMessage(100L);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(room));
-            when(chatRoomMemberRepository.findByChatRoomIdAndUserId(1L, 40L)).thenReturn(Optional.empty());
+            when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 40L)).thenReturn(Optional.empty());
             when(chatRoomMemberRepository.save(any(ChatRoomMember.class)))
                     .thenAnswer(invocation -> invocation.getArgument(0));
             when(playgroundUserRepository.getReferenceById(40L)).thenReturn(createUser(40L));
@@ -1106,7 +1106,7 @@ class ChatRoomServiceImplTest {
             ChatRoomMember existing = createMember(30L, 40L, ChatRoomRole.MEMBER);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(room));
-            when(chatRoomMemberRepository.findByChatRoomIdAndUserId(1L, 40L)).thenReturn(Optional.of(existing));
+            when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 40L)).thenReturn(Optional.of(existing));
 
             ChatRoomMember result = chatRoomService.syncMember(1L, 40L, ChatRoomRole.MEMBER);
 
@@ -1122,7 +1122,7 @@ class ChatRoomServiceImplTest {
             ChatRoomMember existing = createMember(30L, 40L, ChatRoomRole.MEMBER);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(room));
-            when(chatRoomMemberRepository.findByChatRoomIdAndUserId(1L, 40L)).thenReturn(Optional.of(existing));
+            when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 40L)).thenReturn(Optional.of(existing));
             when(chatRoomMemberRepository.save(any(ChatRoomMember.class)))
                     .thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -1163,7 +1163,7 @@ class ChatRoomServiceImplTest {
             SystemChatMessage sysMsg = createSystemMessage(100L);
 
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(room));
-            when(chatRoomMemberRepository.findByChatRoomIdAndUserId(1L, 40L)).thenReturn(Optional.of(existing));
+            when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 40L)).thenReturn(Optional.of(existing));
             when(chatRoomRepository.getReferenceById(1L)).thenReturn(room);
             when(chatMessageRepository.save(any())).thenReturn(sysMsg);
 
@@ -1178,7 +1178,7 @@ class ChatRoomServiceImplTest {
         void absentMember_isNoOp() {
             LeagueChatRoom room = createLeagueChatRoom(1L);
             when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(room));
-            when(chatRoomMemberRepository.findByChatRoomIdAndUserId(1L, 40L)).thenReturn(Optional.empty());
+            when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 40L)).thenReturn(Optional.empty());
 
             chatRoomService.removeSyncedMember(1L, 40L);
 
@@ -1225,7 +1225,7 @@ class ChatRoomServiceImplTest {
             LeagueChatRoom room = createLeagueChatRoom(1L);
             ChatRoomMember member = createMember(10L, 10L, ChatRoomRole.MEMBER);
             member.setChatRoom(room);
-            when(chatRoomMemberRepository.findByChatRoomIdInAndUserId(Set.of(1L, 2L), 10L))
+            when(chatRoomMemberRepository.findByChatRoom_IdInAndUser_Id(Set.of(1L, 2L), 10L))
                     .thenReturn(List.of(member));
 
             Map<Long, ChatRoom> result = chatRoomService.findRoomsWhereMember(Set.of(1L, 2L), 10L);
@@ -1360,7 +1360,7 @@ class ChatRoomServiceImplTest {
             chatRoomService.capabilitiesFor(Set.of(1L, 2L), TestConstants.principal(10L));
 
             verify(chatRoomRepository, times(1)).findAllById(any());
-            verify(chatRoomMemberRepository, times(1)).findByChatRoomIdIn(any());
+            verify(chatRoomMemberRepository, times(1)).findByChatRoom_IdIn(any());
             verify(permissionService, times(1)).hasPermission(any(PermissionPrincipal.class), anyList());
         }
 
@@ -1369,7 +1369,7 @@ class ChatRoomServiceImplTest {
         }
 
         private void stubMembers(ChatRoomMember... members) {
-            when(chatRoomMemberRepository.findByChatRoomIdIn(any())).thenReturn(List.of(members));
+            when(chatRoomMemberRepository.findByChatRoom_IdIn(any())).thenReturn(List.of(members));
         }
 
         private void stubCerbosAllowing(Set<PlaygroundResourceAction> allowed) {
