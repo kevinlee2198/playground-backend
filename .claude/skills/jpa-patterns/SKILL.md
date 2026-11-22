@@ -59,24 +59,39 @@ public interface GameRepository extends JpaRepository<GameEntity, Long> {
 }
 ```
 
-**Derived query names** are camelCase. Every property expression in a name must resolve exactly one way on the entity model; `_` is the escape hatch for a name that would resolve two ways or that Spring Data cannot read in camelCase, and when used it goes at every boundary of that path. `RepositoryQueryNamingConventionsTest` enforces this and rejects an unneeded `_`; the only exceptions are the older methods in its `LEGACY_UNNEEDED_UNDERSCORE` list, which only shrinks.
+**Derived query names** put `_` at every step into a nested object (a relation of any kind, an embedded value or an embedded id) and nowhere else. Cut a property expression at its `_`s and each piece is exactly one property of the type it is read on; camelCase never steps into another object. The name then shows which conditions reach into another table, and because Spring Data cuts at `_` first and tries each piece as one whole property, a field added later cannot change how the name reads. `RepositoryQueryNamingConventionsTest` enforces this for every predicate part and `OrderBy` property, with no exemptions, and each failure names the spelling to write.
 
 ```java
-// Association traversal: concatenate (game.id, user.id)
+// Relation hop: `_` at each step (game.id and user.id through the game and user relations)
 // ✅
-Optional<GameMember> findByGameIdAndUserId(Long gameId, Long userId);
-// ❌ `_` that nothing needs: the test rejects it
 Optional<GameMember> findByGame_IdAndUser_Id(Long gameId, Long userId);
+// ❌ camelCase steps into the relations: the test rejects it and suggests the name above
+Optional<GameMember> findByGameIdAndUserId(Long gameId, Long userId);
 
-// Escape hatch: an entity with both a `game` association and a scalar `gameId` reads `GameId` two ways
-// ✅ `_` at every boundary selects game.id
+// Plain scalar FK field: LeaguePlayer maps leagueId and userId as columns, not relations
+// ✅ each piece is one property, so no `_`
+Optional<LeaguePlayer> findByLeagueIdAndUserId(Long leagueId, Long userId);
+// ❌ `_` inside one field's name: there is no `league` to step into
+Optional<LeaguePlayer> findByLeague_IdAndUser_Id(Long leagueId, Long userId);
+
+// Three-step path through a collection: one `_` per step (members.user.id)
+// ✅
+Window<DirectMessageChatRoom> findByMembers_User_Id(Long userId, ScrollPosition position, Limit limit, Sort sort);
+// ❌ camelCase all the way
+Window<DirectMessageChatRoom> findByMembersUserId(Long userId, ScrollPosition position, Limit limit, Sort sort);
+// ❌ mixed: `_` at one step, camelCase at the other. Mixed names are what Spring Data 4.1.2's parser change
+//    re-read: 4.1.1 silently took findByMembersId_UserId as members.user.id, 4.1.2 rejects it
+Window<DirectMessageChatRoom> findByMembers_UserId(Long userId, ScrollPosition position, Limit limit, Sort sort);
+Window<DirectMessageChatRoom> findByMembersId_UserId(Long userId, ScrollPosition position, Limit limit, Sort sort);
+
+// OrderBy properties follow the same rule
+List<GameMember> findByGame_IdOrderByUser_UsernameAsc(Long gameId);
+
+// An entity with both a `game` relation and a plain `gameId` field: each spelling reads one way
+// ✅ the plain field
+List<Ticket> findByGameId(Long gameId);
+// ✅ the relation's id
 List<Ticket> findByGame_Id(Long gameId);
-// The scalar gameId has no `_` form: rename a property or write that query with @Query
-// ❌ `_` mixed with a camel-case compound. On today's model it has no reading at all (a member's `id` is a Long,
-//    so members.id.userId does not exist); Spring Data 4.1.1 silently read it as members.user.id and 4.1.2 rejects it
-Window<ChatRoom> findByMembersId_UserId(Long userId, ScrollPosition position, Limit limit, Sort sort);
-// ✅ members.user.id, read one way
-Window<ChatRoom> findByMembersUserId(Long userId, ScrollPosition position, Limit limit, Sort sort);
 ```
 
 ## Cursor-Based Window Pagination
