@@ -59,7 +59,7 @@ public interface GameRepository extends JpaRepository<GameEntity, Long> {
 }
 ```
 
-**Derived query names** put `_` at every step into a nested object (a relation of any kind, an embedded value or an embedded id) and nowhere else. Cut a property expression at its `_`s and each piece is exactly one property of the type it is read on; camelCase never steps into another object. The name then shows which conditions reach into another table, and because Spring Data cuts at `_` first and tries each piece as one whole property, a field added later cannot change how the name reads. `RepositoryQueryNamingConventionsTest` enforces this for every predicate part and `OrderBy` property, with no exemptions; each failure says what is wrong and, where Spring Data can read the name, the one spelling to write instead.
+**Derived query names** put `_` at every step into a nested object (a relation of any kind, an embedded value or an embedded id) and nowhere else. Cut a property expression at its `_`s and each piece is exactly one property of the type it is read on; camelCase never steps into another object. The name then shows which conditions reach into another table, and because Spring Data cuts at `_` first and tries each piece as one whole property, a field added later cannot change how the name reads. `RepositoryQueryNamingConventionsTest` enforces this for every predicate part and `OrderBy` property, with no exemptions; each failure says what is wrong and, where a name breaks the rule but Spring Data can read it, the one spelling to write instead.
 
 ```java
 // Relation hop: `_` at each step (game.id and user.id through the game and user relations)
