@@ -52,8 +52,9 @@ import org.springframework.util.StringUtils;
  *       {@code id}, and {@code GameId} passes only where {@code gameId} is a plain field. A piece that is only a path
  *       when split at a camel-case word ({@code GameId} for {@code game.id}) fails, and so does a {@code _} inside one
  *       property's name ({@code League_Id} for a plain {@code leagueId});
- *   <li><b>be read that way by Spring Data</b>: {@link PartTree} resolves it to that path, the pieces joined with
- *       {@code .}.
+ *   <li><b>be read that way by Spring Data</b> (reported as {@code parser agrees}): {@link PartTree} resolves it to
+ *       that path, the pieces joined with {@code .}. A name Spring Data rejects as a whole, though each expression
+ *       parses alone ({@code OrderBy} twice), fails this check too.
  * </ol>
  *
  * <p>Why this convention: the name shows which conditions reach into another table. Spring Data cuts at {@code _}
@@ -596,6 +597,8 @@ class RepositoryQueryNamingConventionsTest {
         return Arrays.stream(path.split("\\.")).map(StringUtils::capitalize).collect(Collectors.joining("_"));
     }
 
+    // ---- property expressions ----
+
     /**
      * The source text of each property expression in a derived query name: predicate parts first, then
      * {@code OrderBy} properties, in the order {@link PartTree} reports their resolved paths. Spring Data exposes only
@@ -684,11 +687,7 @@ class RepositoryQueryNamingConventionsTest {
         Address address;
     }
 
-    /**
-     * Property names whose second letter is upper case, where the two ways of lower-casing a piece differ: only
-     * {@code uncapitalize} finds {@code qCode} and {@code aGame}, and {@code URL} is found by {@code decapitalize}
-     * first, ahead of {@code uRL}.
-     */
+    /** Property names whose second letter is upper case, where the two ways of lower-casing a piece differ. */
     static class Coded {
         Long id;
         String qCode;
