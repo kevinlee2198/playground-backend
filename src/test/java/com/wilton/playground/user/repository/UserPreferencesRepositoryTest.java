@@ -44,7 +44,7 @@ class UserPreferencesRepositoryTest extends AbstractDataJpaTest {
     }
 
     @Nested
-    class FindByPlaygroundUserId {
+    class FindByPlaygroundUser_Id {
 
         @Test
         void withExistingUser_returnsPreferences() {

@@ -850,7 +850,7 @@ class GameInvitationServiceImplTest {
     class GetGameInvitations {
 
         @Test
-        void withStatusFilter_delegatesToFindByGameIdAndStatus() {
+        void withStatusFilter_delegatesToFindByGame_IdAndStatus() {
             Long gameId = 1L;
             GameInvitationStatus status = GameInvitationStatus.PENDING;
             Scrollable scrollable = Scrollable.ofSize(10);
@@ -870,7 +870,7 @@ class GameInvitationServiceImplTest {
         }
 
         @Test
-        void withoutStatusFilter_delegatesToFindByGameId() {
+        void withoutStatusFilter_delegatesToFindByGame_Id() {
             Long gameId = 1L;
             Scrollable scrollable = Scrollable.ofSize(10);
             Window<GameInvitation> expectedWindow = Window.from(List.of(), p -> ScrollPosition.offset());

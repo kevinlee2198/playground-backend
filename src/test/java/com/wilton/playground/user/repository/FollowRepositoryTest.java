@@ -49,7 +49,7 @@ class FollowRepositoryTest extends AbstractDataJpaTest {
     }
 
     @Nested
-    class FindByFollowerIdAndFollowingId {
+    class FindByFollower_IdAndFollowing_Id {
 
         @Test
         void whenFollowExists_returnsFollow() {
@@ -69,7 +69,7 @@ class FollowRepositoryTest extends AbstractDataJpaTest {
     }
 
     @Nested
-    class ExistsByFollowerIdAndFollowingId {
+    class ExistsByFollower_IdAndFollowing_Id {
 
         @Test
         void whenFollowExists_returnsTrue() {
@@ -87,7 +87,7 @@ class FollowRepositoryTest extends AbstractDataJpaTest {
     }
 
     @Nested
-    class FindByFollowingId {
+    class FindByFollowing_Id {
 
         @Test
         void withMultipleFollowers_returnsAllFollowers() {
@@ -131,7 +131,7 @@ class FollowRepositoryTest extends AbstractDataJpaTest {
     }
 
     @Nested
-    class FindByFollowerId {
+    class FindByFollower_Id {
 
         @Test
         void withMultipleFollowing_returnsAll() {
@@ -235,7 +235,7 @@ class FollowRepositoryTest extends AbstractDataJpaTest {
     }
 
     @Nested
-    class FindByFollowerIdAndFollowingIdIn {
+    class FindByFollower_IdAndFollowing_IdIn {
 
         @Test
         void withSomeFollowed_returnsOnlyMatchingFollows() {
@@ -256,7 +256,7 @@ class FollowRepositoryTest extends AbstractDataJpaTest {
     }
 
     @Nested
-    class FindByFollowingIdAndFollowerIdIn {
+    class FindByFollowing_IdAndFollower_IdIn {
 
         @Test
         void withSomeFollowers_returnsOnlyMatchingFollows() {
