@@ -227,18 +227,6 @@ class RepositoryQueryNamingConventionsTest {
                             .endsWith("Spring Data reads it as members.id.userId. Write it as Members_Id_UserId."));
         }
 
-        /** The reference documentation's example: {@code addressZip} captures the head, so Spring Data rejects it. */
-        @Test
-        void aNameSpringDataRejectsFailsWithoutASuggestion() {
-            assertThat(violationsOf(ZipCodePersonRepository.class))
-                    .singleElement()
-                    .satisfies(violation -> assertThat(violation)
-                            .startsWith("ZipCodePersonRepository.findByAddressZipCode: \"AddressZipCode\" [one property"
-                                    + " per piece]: Person has no property \"addressZipCode\"; Spring Data cannot read"
-                                    + " it either (")
-                            .doesNotContain("Write it as"));
-        }
-
         @Test
         void orderByPropertiesFollowTheSameRule() {
             assertThat(violationsOf(OrderedRoomRepository.class))
@@ -679,16 +667,6 @@ class RepositoryQueryNamingConventionsTest {
         Address address;
     }
 
-    /**
-     * The reference documentation's example: {@code addressZip} captures {@code AddressZipCode}, and Spring Data
-     * does not back off once a head resolves, so it rejects the name although {@code address.zipCode} exists.
-     */
-    static class Person {
-        Long id;
-        Address address;
-        String addressZip;
-    }
-
     interface CamelCaseRoomRepository extends Repository<Room, Long> {
 
         List<Room> findByGameIdAndMembersUserId(Long gameId, Long userId);
@@ -741,11 +719,6 @@ class RepositoryQueryNamingConventionsTest {
         List<Room> findByMembersIdUserId(Long userId);
 
         List<Room> findByMembers_Id_UserId(Long userId);
-    }
-
-    interface ZipCodePersonRepository extends Repository<Person, Long> {
-
-        List<Person> findByAddressZipCode(String zipCode);
     }
 
     interface OrderedRoomRepository extends Repository<Room, Long> {

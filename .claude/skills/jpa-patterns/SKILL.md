@@ -85,6 +85,7 @@ Window<DirectMessageChatRoom> findByMembers_UserId(Long userId, ScrollPosition p
 Window<DirectMessageChatRoom> findByMembersId_UserId(Long userId, ScrollPosition position, Limit limit, Sort sort);
 
 // OrderBy properties follow the same rule
+// ✅
 List<GameMember> findByGame_IdOrderByUser_UsernameAsc(Long gameId);
 
 // An entity with both a `game` relation and a plain `gameId` field: each spelling reads one way
