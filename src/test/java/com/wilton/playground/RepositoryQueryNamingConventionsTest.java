@@ -65,7 +65,8 @@ import org.springframework.util.StringUtils;
  * <p>A check-1 failure names the one spelling to write: the path Spring Data resolves the expression to today, with
  * {@code _} at every step, so the rename keeps the query as it is. If Spring Data cannot read the expression either,
  * the failure says so and suggests nothing. Each failure is one line, {@code Repository.method: "Expression" [check]:
- * what is wrong. What to write instead.}, and every failure of every method is reported together.
+ * what is wrong.}, followed, where Spring Data can read the name, by the one spelling to write instead; every failure
+ * of every method is reported together.
  *
  * <p>The checks read the entity classes only: no application context, no database.
  *
