@@ -1,6 +1,7 @@
 package com.wilton.playground.league.casual.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -9,6 +10,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
@@ -55,12 +57,15 @@ import com.wilton.playground.league.casual.service.dto.WithdrawalResult;
 import com.wilton.playground.league.exception.GameNotScheduledException;
 import com.wilton.playground.league.exception.GameSeriesEndedException;
 import com.wilton.playground.league.exception.GameSeriesNotFoundException;
+import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.InvalidOccurrenceDateException;
 import com.wilton.playground.league.exception.OccurrenceAlreadyMaterializedException;
 import com.wilton.playground.league.exception.OccurrenceAlreadyStartedException;
 import com.wilton.playground.league.exception.OccurrenceNotMaterializedException;
 import com.wilton.playground.league.exception.OccurrenceRsvpNotFoundException;
 import com.wilton.playground.league.exception.OccurrenceSkippedException;
+import com.wilton.playground.league.shared.domain.OwnerType;
+import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import java.time.Clock;
@@ -132,6 +137,9 @@ class OccurrenceRsvpServiceImplTest {
     @Mock
     private IndividualParticipantRepository individualParticipantRepository;
 
+    @Mock
+    private OwnerArchiveGate ownerArchiveGate;
+
     private OccurrenceRsvpServiceImpl service;
     private GameSeries series;
     private List<OccurrenceRsvp> rows;
@@ -152,6 +160,7 @@ class OccurrenceRsvpServiceImplTest {
                 gameMetadataService,
                 gameParticipantService,
                 individualParticipantRepository,
+                ownerArchiveGate,
                 CLOCK);
 
         series = new GameSeries();
@@ -165,6 +174,8 @@ class OccurrenceRsvpServiceImplTest {
         series.setMaxParticipants(2);
         series.setStatus(GameSeriesStatus.ACTIVE);
         when(seriesAccess.lockAsActiveMember(eq(SERIES_ID), any(), any())).thenReturn(series);
+        when(seriesAccess.lockAsActiveMemberOfActiveGroup(eq(SERIES_ID), any(), any()))
+                .thenReturn(series);
 
         Group group = new Group();
         group.setId(GROUP_ID);
@@ -548,7 +559,24 @@ class OccurrenceRsvpServiceImplTest {
         void notMaterialized_isRejected() {
             assertThatThrownBy(() -> service.withdrawFromOccurrence(SERIES_ID, DATE, caller()))
                     .isInstanceOf(OccurrenceNotMaterializedException.class);
-            verify(seriesAccess).lockAsActiveMember(eq(SERIES_ID), eq(PlaygroundResourceAction.WITHDRAW_RSVP), any());
+            verify(seriesAccess)
+                    .lockAsActiveMemberOfActiveGroup(eq(SERIES_ID), eq(PlaygroundResourceAction.WITHDRAW_RSVP), any());
+        }
+
+        @Test
+        void withdraw_archivedGroup_throwsGroupArchived_noRsvpOrRosterChange() {
+            Game game = scheduledGame(Instant.parse("2026-05-18T22:00:00Z"));
+            singlesGame(game);
+            OccurrenceRsvp mine = yes(CALLER_ID);
+            when(seriesAccess.lockAsActiveMemberOfActiveGroup(eq(SERIES_ID), any(), any()))
+                    .thenThrow(new GroupArchivedException(GROUP_ID));
+
+            assertThatThrownBy(() -> service.withdrawFromOccurrence(SERIES_ID, DATE, caller()))
+                    .isInstanceOf(GroupArchivedException.class);
+            assertThat(mine.getStatus()).isEqualTo(RsvpStatus.YES);
+            verify(rsvpRepository, never()).findBySeriesIdAndLocalOccurrenceDateForUpdate(any(), any());
+            verify(rsvpRepository, never()).save(any());
+            verifyNoInteractions(gameParticipantService);
         }
 
         @Test
@@ -775,6 +803,31 @@ class OccurrenceRsvpServiceImplTest {
 
             verify(standingRsvpRepository, never()).deleteAll(any());
             verify(rsvpRepository, never()).delete(any());
+        }
+
+        @Test
+        void dropRsvpsForDepartedMember_locksTheGroupBeforeTheSeries() {
+            when(gameSeriesRepository.findByGroupIdAndStatusOrderByIdAsc(GROUP_ID, GameSeriesStatus.ACTIVE))
+                    .thenReturn(List.of());
+
+            service.dropRsvpsForDepartedMember(GROUP_ID, CALLER_ID);
+
+            InOrder order = inOrder(ownerArchiveGate, gameSeriesRepository);
+            order.verify(ownerArchiveGate).lockArchived(OwnerType.GROUP, GROUP_ID);
+            order.verify(gameSeriesRepository).findByGroupIdAndStatusOrderByIdAsc(GROUP_ID, GameSeriesStatus.ACTIVE);
+        }
+
+        @Test
+        void dropRsvpsForDepartedMember_archivedGroup_doesNotRefuse() {
+            when(ownerArchiveGate.lockArchived(OwnerType.GROUP, GROUP_ID)).thenReturn(true);
+            when(gameSeriesRepository.findByGroupIdAndStatusOrderByIdAsc(GROUP_ID, GameSeriesStatus.ACTIVE))
+                    .thenReturn(List.of());
+
+            assertThatCode(() -> service.dropRsvpsForDepartedMember(GROUP_ID, CALLER_ID))
+                    .doesNotThrowAnyException();
+            verify(ownerArchiveGate).lockArchived(OwnerType.GROUP, GROUP_ID);
+            verify(ownerArchiveGate, never()).requireNotArchived(any(), any());
+            verify(gameSeriesRepository).findByGroupIdAndStatusOrderByIdAsc(GROUP_ID, GameSeriesStatus.ACTIVE);
         }
 
         @Test

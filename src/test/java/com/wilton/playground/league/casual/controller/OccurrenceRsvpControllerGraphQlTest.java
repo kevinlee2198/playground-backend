@@ -41,6 +41,7 @@ import com.wilton.playground.league.casual.service.dto.WithdrawalResult;
 import com.wilton.playground.league.exception.GameNotScheduledException;
 import com.wilton.playground.league.exception.GameSeriesEndedException;
 import com.wilton.playground.league.exception.GameSeriesNotFoundException;
+import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.InvalidOccurrenceDateException;
 import com.wilton.playground.league.exception.OccurrenceAlreadyMaterializedException;
 import com.wilton.playground.league.exception.OccurrenceAlreadyStartedException;
@@ -403,6 +404,29 @@ class OccurrenceRsvpControllerGraphQlTest extends AbstractGraphQlTest {
         @Test
         void noRow() {
             assertTypename(new OccurrenceRsvpNotFoundException(SERIES_ID, DATE), "OccurrenceRsvpNotFoundError");
+        }
+
+        @Test
+        void withdrawFromOccurrence_groupArchived_returnsGroupArchivedError() {
+            when(occurrenceRsvpService.withdrawFromOccurrence(eq(SERIES_ID), eq(DATE), any()))
+                    .thenThrow(new GroupArchivedException(99L));
+
+            graphQlTester
+                    .document("""
+                            mutation {
+                              withdrawFromOccurrence(input: { seriesId: 300, occurrenceDate: "2026-05-18" }) {
+                                __typename
+                                ... on GroupArchivedError { groupId }
+                              }
+                            }
+                            """)
+                    .execute()
+                    .path("withdrawFromOccurrence.__typename")
+                    .entity(String.class)
+                    .isEqualTo("GroupArchivedError")
+                    .path("withdrawFromOccurrence.groupId")
+                    .entity(String.class)
+                    .isEqualTo("99");
         }
 
         @Test

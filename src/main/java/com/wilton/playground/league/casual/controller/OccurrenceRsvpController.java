@@ -13,6 +13,7 @@ import com.wilton.playground.league.casual.controller.dto.WithdrawFromOccurrence
 import com.wilton.playground.league.casual.controller.dto.error.GameNotScheduledError;
 import com.wilton.playground.league.casual.controller.dto.error.GameSeriesEndedError;
 import com.wilton.playground.league.casual.controller.dto.error.GameSeriesNotFoundError;
+import com.wilton.playground.league.casual.controller.dto.error.GroupArchivedError;
 import com.wilton.playground.league.casual.controller.dto.error.InvalidOccurrenceDateError;
 import com.wilton.playground.league.casual.controller.dto.error.OccurrenceAlreadyMaterializedError;
 import com.wilton.playground.league.casual.controller.dto.error.OccurrenceAlreadyStartedError;
@@ -31,6 +32,7 @@ import com.wilton.playground.league.competition.controller.BatchUserResolver;
 import com.wilton.playground.league.exception.GameNotScheduledException;
 import com.wilton.playground.league.exception.GameSeriesEndedException;
 import com.wilton.playground.league.exception.GameSeriesNotFoundException;
+import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.InvalidOccurrenceDateException;
 import com.wilton.playground.league.exception.OccurrenceAlreadyMaterializedException;
 import com.wilton.playground.league.exception.OccurrenceAlreadyStartedException;
@@ -119,6 +121,8 @@ public class OccurrenceRsvpController {
             return new WithdrawFromOccurrenceResponseGraphQLDto(toDto(result.rsvp()), result.promotedUserId());
         } catch (GameSeriesNotFoundException e) {
             return new GameSeriesNotFoundError(e.getMessage(), e.getSeriesId());
+        } catch (GroupArchivedException e) {
+            return new GroupArchivedError(e.getMessage(), e.getGroupId());
         } catch (OccurrenceNotMaterializedException e) {
             return new OccurrenceNotMaterializedError(e.getMessage(), e.getSeriesId(), e.getOccurrenceDate());
         } catch (GameNotScheduledException e) {

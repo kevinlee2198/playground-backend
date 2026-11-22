@@ -22,6 +22,9 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameInvitationService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
+import com.wilton.playground.core.service.GameWriteGate;
+import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
+import com.wilton.playground.core.service.GameWriteKind;
 import com.wilton.playground.core.service.dto.SendGameInvitationsServiceResult;
 import com.wilton.playground.core.service.dto.SendGameInvitationsServiceResult.SendGameInvitationItemServiceResult;
 import com.wilton.playground.core.service.dto.event.GameInvitationNotificationEvent;
@@ -60,6 +63,7 @@ public class GameInvitationServiceImpl implements GameInvitationService {
     private final GameParticipantUserIdResolver gameParticipantUserIdResolver;
     private final FollowService followService;
     private final ApplicationEventPublisher applicationEventPublisher;
+    private final GameWriteGate gameWriteGate;
 
     @Autowired
     public GameInvitationServiceImpl(
@@ -70,7 +74,8 @@ public class GameInvitationServiceImpl implements GameInvitationService {
             GameOwnershipResolver gameOwnershipResolver,
             GameParticipantUserIdResolver gameParticipantUserIdResolver,
             FollowService followService,
-            ApplicationEventPublisher applicationEventPublisher) {
+            ApplicationEventPublisher applicationEventPublisher,
+            GameWriteGate gameWriteGate) {
         this.gameInvitationRepository = gameInvitationRepository;
         this.gameRepository = gameRepository;
         this.playgroundUserRepository = playgroundUserRepository;
@@ -79,14 +84,17 @@ public class GameInvitationServiceImpl implements GameInvitationService {
         this.gameParticipantUserIdResolver = gameParticipantUserIdResolver;
         this.followService = followService;
         this.applicationEventPublisher = applicationEventPublisher;
+        this.gameWriteGate = gameWriteGate;
     }
 
     @Override
     @Transactional
     public GameInvitation sendInvitation(Long gameId, Long inviteeUserId, PlaygroundPrincipal principal) {
+        GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(gameId));
         Game game = gameRepository
                 .findById(gameId)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
+        parentLock.requireCovers(game);
 
         var ownership = gameOwnershipResolver.resolve(gameId);
         canUserPerformActionStrict(
@@ -96,6 +104,7 @@ public class GameInvitationServiceImpl implements GameInvitationService {
                 game,
                 PlaygroundResourceAction.SEND_INVITATION,
                 ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()));
+        parentLock.requireWritable(gameId, GameWriteKind.INVITE);
 
         if (INVITATION_BLOCKED_STATUSES.contains(game.getGameStatus())) {
             throw new GameCompleteException(gameId);
@@ -109,9 +118,11 @@ public class GameInvitationServiceImpl implements GameInvitationService {
     @Transactional
     public SendGameInvitationsServiceResult sendInvitations(
             Long gameId, List<Long> inviteeUserIds, PlaygroundPrincipal principal) {
+        GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(gameId));
         Game game = gameRepository
                 .findById(gameId)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
+        parentLock.requireCovers(game);
 
         var ownership = gameOwnershipResolver.resolve(gameId);
         canUserPerformActionStrict(
@@ -121,6 +132,8 @@ public class GameInvitationServiceImpl implements GameInvitationService {
                 game,
                 PlaygroundResourceAction.SEND_INVITATION,
                 ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()));
+        // Before the per-item loop below, whose catch would otherwise turn the refusal into one failed item each.
+        parentLock.requireWritable(gameId, GameWriteKind.INVITE);
 
         if (INVITATION_BLOCKED_STATUSES.contains(game.getGameStatus())) {
             throw new GameCompleteException(gameId);

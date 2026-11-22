@@ -14,6 +14,7 @@ import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.dto.event.BasketballStatsSavedEvent;
 import com.wilton.playground.statistic.domain.basketball.BasketballStats;
 import com.wilton.playground.statistic.domain.basketball.GenericShotGroup;
@@ -56,7 +57,8 @@ public class BasketballStatsServiceImpl extends AbstractStatisticService<Basketb
             PermissionService permissionService,
             GameParticipantUserIdResolver gameParticipantUserIdResolver,
             GameOwnershipResolver gameOwnershipResolver,
-            GamePermissionPrincipals gamePermissionPrincipals) {
+            GamePermissionPrincipals gamePermissionPrincipals,
+            GameWriteGate gameWriteGate) {
         super(
                 BASKETBALL_STATS_RESOURCE_NAME,
                 SportType.BASKETBALL,
@@ -66,7 +68,8 @@ public class BasketballStatsServiceImpl extends AbstractStatisticService<Basketb
                 permissionService,
                 gameParticipantUserIdResolver,
                 gameOwnershipResolver,
-                gamePermissionPrincipals);
+                gamePermissionPrincipals,
+                gameWriteGate);
         this.basketballStatsRepository = basketballStatsRepository;
         this.gameEventPublisher = gameEventPublisher;
     }

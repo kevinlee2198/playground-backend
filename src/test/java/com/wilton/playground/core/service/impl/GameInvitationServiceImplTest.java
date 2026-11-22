@@ -1,14 +1,19 @@
 package com.wilton.playground.core.service.impl;
 
+import static com.wilton.playground.core.service.GameParentLocks.parentLock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
@@ -26,12 +31,16 @@ import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.exception.AlreadyInvitedException;
 import com.wilton.playground.core.exception.AlreadyParticipantException;
 import com.wilton.playground.core.exception.GameCompleteException;
+import com.wilton.playground.core.exception.GameParentLockMismatchException;
 import com.wilton.playground.core.exception.InvalidInvitationStatusException;
 import com.wilton.playground.core.repository.GameInvitationRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameInvitationService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
+import com.wilton.playground.core.service.GameParentLocks;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
+import com.wilton.playground.core.service.GameWriteGate;
+import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
 import com.wilton.playground.core.service.dto.SendGameInvitationsServiceResult;
 import com.wilton.playground.core.service.dto.event.GameInvitationNotificationEvent;
 import com.wilton.playground.user.domain.PlaygroundUser;
@@ -43,14 +52,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
+import org.springframework.security.access.AccessDeniedException;
 
 class GameInvitationServiceImplTest {
 
@@ -80,9 +92,14 @@ class GameInvitationServiceImplTest {
     @Mock
     private ApplicationEventPublisher applicationEventPublisher;
 
+    @Mock
+    private GameWriteGate gameWriteGate;
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
+        when(gameWriteGate.lockParentsOf(anyCollection()))
+                .thenAnswer(inv -> GameParentLocks.writable(inv.getArgument(0)));
         gameInvitationService = new GameInvitationServiceImpl(
                 gameInvitationRepository,
                 gameRepository,
@@ -91,7 +108,8 @@ class GameInvitationServiceImplTest {
                 gameOwnershipResolver,
                 gameParticipantUserIdResolver,
                 followService,
-                applicationEventPublisher);
+                applicationEventPublisher,
+                gameWriteGate);
     }
 
     @Nested
@@ -412,6 +430,59 @@ class GameInvitationServiceImplTest {
             verify(gameInvitationRepository).save(existingAccepted);
             verify(applicationEventPublisher).publishEvent(any(GameInvitationNotificationEvent.class));
         }
+
+        @Test
+        void send_locksTheParentBeforeTheGameLoad() {
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(createGame(1L)));
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.SEND_INVITATION);
+            when(gameParticipantUserIdResolver.resolveParticipantUserIds(1L)).thenReturn(Set.of());
+            stubInvitable(1L, 1L, 2L);
+
+            gameInvitationService.sendInvitation(1L, 2L, TestConstants.principal(1L));
+
+            InOrder order = inOrder(gameWriteGate, gameRepository, gameInvitationRepository);
+            order.verify(gameWriteGate).lockParentsOf(List.of(1L));
+            order.verify(gameRepository).findById(1L);
+            order.verify(gameInvitationRepository).save(any(GameInvitation.class));
+        }
+
+        /** A FINALIZED game would be GameCompleteError; read-only answers first. */
+        @Test
+        void send_readOnly_finalizedGame_throwsGameReadOnly_notGameComplete() {
+            Game game = readOnlyLeagueGame(1L);
+            game.setGameStatus(GameStatus.FINALIZED);
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.SEND_INVITATION);
+
+            assertReadOnly(() -> gameInvitationService.sendInvitation(1L, 2L, TestConstants.principal(1L)));
+            verify(gameInvitationRepository, never()).save(any());
+            verifyNoInteractions(applicationEventPublisher);
+        }
+
+        @Test
+        void send_readOnly_notAnOrganizer_throwsAccessDenied_notReadOnly() {
+            readOnlyLeagueGame(1L);
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionDenied(PlaygroundResourceAction.SEND_INVITATION);
+
+            assertThatThrownBy(() -> gameInvitationService.sendInvitation(1L, 2L, TestConstants.principal(3L)))
+                    .isInstanceOf(AccessDeniedException.class);
+            verify(gameInvitationRepository, never()).save(any());
+        }
+
+        @Test
+        void send_lockedGameNotCoveredByThePreRead_throwsMismatch() {
+            when(gameWriteGate.lockParentsOf(List.of(1L))).thenReturn(new GameParentLock(Map.of(), Set.of()));
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(createGame(1L)));
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.SEND_INVITATION);
+
+            assertThatThrownBy(() -> gameInvitationService.sendInvitation(1L, 2L, TestConstants.principal(1L)))
+                    .isInstanceOf(GameParentLockMismatchException.class);
+            verifyNoInteractions(permissionService);
+            verify(gameInvitationRepository, never()).save(any());
+        }
     }
 
     @Nested
@@ -474,6 +545,110 @@ class GameInvitationServiceImplTest {
             assertThatThrownBy(
                             () -> gameInvitationService.sendInvitations(999L, List.of(2L), TestConstants.principal(1L)))
                     .isInstanceOf(ResourceNotFoundException.class);
+        }
+
+        @Test
+        void sendMany_locksTheParentBeforeTheGameLoad() {
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(createGame(1L)));
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.SEND_INVITATION);
+            when(gameParticipantUserIdResolver.resolveParticipantUserIds(1L)).thenReturn(Set.of());
+            stubInvitable(1L, 1L, 2L);
+
+            gameInvitationService.sendInvitations(1L, List.of(2L), TestConstants.principal(1L));
+
+            InOrder order = inOrder(gameWriteGate, gameRepository, gameInvitationRepository);
+            order.verify(gameWriteGate).lockParentsOf(List.of(1L));
+            order.verify(gameRepository).findById(1L);
+            order.verify(gameInvitationRepository).save(any(GameInvitation.class));
+        }
+
+        /**
+         * Both invitees could be invited, so only the refusal stops them. It is raised before the per-item loop,
+         * whose catch would otherwise turn it into one failed item per invitee.
+         */
+        @Test
+        void sendMany_readOnly_noInvitationWritten_noNotification() {
+            readOnlyLeagueGame(1L);
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.SEND_INVITATION);
+            when(gameParticipantUserIdResolver.resolveParticipantUserIds(1L)).thenReturn(Set.of());
+            stubInvitable(1L, 1L, 2L);
+            stubInvitable(1L, 1L, 3L);
+
+            assertReadOnly(
+                    () -> gameInvitationService.sendInvitations(1L, List.of(2L, 3L), TestConstants.principal(1L)));
+            verify(gameInvitationRepository, never()).save(any());
+            verifyNoInteractions(applicationEventPublisher);
+        }
+
+        /** A FINALIZED game would be GameCompleteError; read-only answers first, as for a single invitation. */
+        @Test
+        void sendMany_readOnly_finalizedGame_throwsGameReadOnly_notGameComplete() {
+            Game game = readOnlyLeagueGame(1L);
+            game.setGameStatus(GameStatus.FINALIZED);
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.SEND_INVITATION);
+
+            assertReadOnly(() -> gameInvitationService.sendInvitations(1L, List.of(2L), TestConstants.principal(1L)));
+            verify(gameInvitationRepository, never()).save(any());
+            verifyNoInteractions(applicationEventPublisher);
+        }
+
+        @Test
+        void sendMany_readOnly_notAnOrganizer_throwsAccessDenied_notReadOnly() {
+            readOnlyLeagueGame(1L);
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionDenied(PlaygroundResourceAction.SEND_INVITATION);
+
+            assertThatThrownBy(
+                            () -> gameInvitationService.sendInvitations(1L, List.of(2L), TestConstants.principal(3L)))
+                    .isInstanceOf(AccessDeniedException.class);
+            verify(gameInvitationRepository, never()).save(any());
+        }
+
+        @Test
+        void sendMany_lockedGameNotCoveredByThePreRead_throwsMismatch() {
+            when(gameWriteGate.lockParentsOf(List.of(1L))).thenReturn(new GameParentLock(Map.of(), Set.of()));
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(createGame(1L)));
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.SEND_INVITATION);
+
+            assertThatThrownBy(
+                            () -> gameInvitationService.sendInvitations(1L, List.of(2L), TestConstants.principal(1L)))
+                    .isInstanceOf(GameParentLockMismatchException.class);
+            verifyNoInteractions(permissionService);
+            verify(gameInvitationRepository, never()).save(any());
+        }
+    }
+
+    /** Answering an invitation already held, and withdrawing one, stay open on a read-only game. */
+    @Nested
+    class InvitationAnswers {
+
+        @Test
+        void accept_decline_cancel_neverCallTheGate() {
+            Game game = createGame(1L);
+            game.setLeagueId(7L);
+            GameInvitation toAccept = createInvitation(10L, game, 2L, GameInvitationStatus.PENDING);
+            GameInvitation toDecline = createInvitation(11L, game, 2L, GameInvitationStatus.PENDING);
+            GameInvitation toCancel = createInvitation(12L, game, 3L, GameInvitationStatus.PENDING);
+            when(gameInvitationRepository.findById(10L)).thenReturn(Optional.of(toAccept));
+            when(gameInvitationRepository.findById(11L)).thenReturn(Optional.of(toDecline));
+            when(gameInvitationRepository.findById(12L)).thenReturn(Optional.of(toCancel));
+            when(gameInvitationRepository.save(any(GameInvitation.class))).thenAnswer(inv -> inv.getArgument(0));
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.CANCEL_INVITATION);
+
+            gameInvitationService.acceptInvitation(10L, TestConstants.principal(2L));
+            gameInvitationService.declineInvitation(11L, TestConstants.principal(2L));
+            gameInvitationService.cancelInvitation(12L, TestConstants.principal(1L));
+
+            assertThat(List.of(toAccept, toCancel))
+                    .extracting(GameInvitation::getStatus)
+                    .containsExactly(GameInvitationStatus.ACCEPTED, GameInvitationStatus.CANCELLED);
+            verify(gameInvitationRepository).delete(toDecline);
+            verifyNoInteractions(gameWriteGate);
         }
     }
 
@@ -829,5 +1004,37 @@ class GameInvitationServiceImplTest {
     private void stubPermissionAllowed(PlaygroundResourceAction action) {
         when(permissionService.hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
                 .thenReturn(Map.of(action, true));
+    }
+
+    private void stubPermissionDenied(PlaygroundResourceAction action) {
+        when(permissionService.hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
+                .thenReturn(Map.of(action, false));
+    }
+
+    /** {@code inviteeId} exists, is not blocked by {@code inviterId} and has no invitation to the game yet. */
+    private void stubInvitable(Long gameId, Long inviterId, Long inviteeId) {
+        when(playgroundUserRepository.findById(inviteeId)).thenReturn(Optional.of(createUser(inviteeId)));
+        when(followService.isEitherUserBlocked(inviterId, inviteeId)).thenReturn(false);
+        when(gameInvitationRepository.findByGameIdAndInviteeId(gameId, inviteeId))
+                .thenReturn(Optional.empty());
+        when(playgroundUserRepository.getReferenceById(inviterId)).thenReturn(createUser(inviterId));
+        when(playgroundUserRepository.getReferenceById(inviteeId)).thenReturn(createUser(inviteeId));
+        when(gameInvitationRepository.save(any(GameInvitation.class))).thenAnswer(inv -> inv.getArgument(0));
+    }
+
+    /** A game of league 7, found by findById, whose parent lock reports it read-only. */
+    private Game readOnlyLeagueGame(Long id) {
+        Game game = createGame(id);
+        game.setLeagueId(7L);
+        when(gameRepository.findById(id)).thenReturn(Optional.of(game));
+        when(gameWriteGate.lockParentsOf(List.of(id))).thenReturn(parentLock(Set.of(id), game));
+        return game;
+    }
+
+    private static void assertReadOnly(ThrowingCallable call) {
+        assertThatThrownBy(call)
+                .isInstanceOf(GameReadOnlyException.class)
+                .extracting(e -> ((GameReadOnlyException) e).getGameId())
+                .isEqualTo(1L);
     }
 }

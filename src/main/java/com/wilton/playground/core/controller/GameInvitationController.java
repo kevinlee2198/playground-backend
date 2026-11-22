@@ -2,9 +2,11 @@ package com.wilton.playground.core.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
+import com.wilton.playground.common.controller.dto.error.GameReadOnlyError;
 import com.wilton.playground.common.controller.dto.error.UserBlockedError;
 import com.wilton.playground.common.controller.dto.error.UserNotFoundError;
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -107,6 +109,8 @@ public class GameInvitationController {
                 return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
             }
             return new UserNotFoundError(e.getMessage(), (Long) e.getFieldValue());
+        } catch (GameReadOnlyException e) {
+            return new GameReadOnlyError(e.getMessage(), e.getGameId());
         } catch (AlreadyInvitedException e) {
             return new AlreadyInvitedError(e.getMessage());
         } catch (AlreadyParticipantException e) {
@@ -139,6 +143,8 @@ public class GameInvitationController {
                 return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
             }
             return new GameNotFoundError(e.getMessage(), null);
+        } catch (GameReadOnlyException e) {
+            return new GameReadOnlyError(e.getMessage(), e.getGameId());
         } catch (GameCompleteException e) {
             return new GameCompleteError(e.getMessage());
         }

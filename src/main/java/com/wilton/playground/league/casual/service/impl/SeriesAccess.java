@@ -7,8 +7,11 @@ import com.wilton.playground.league.casual.domain.GameSeries;
 import com.wilton.playground.league.casual.repository.GameSeriesRepository;
 import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
 import com.wilton.playground.league.exception.GameSeriesNotFoundException;
+import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.InsufficientGroupRoleException;
+import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -17,6 +20,9 @@ import org.springframework.stereotype.Component;
  * series' group id feeds the Cerbos check, and only on allow is the series row locked. Nothing is
  * managed before the {@code FOR UPDATE} read, so it waits on a concurrent writer instead of
  * surfacing an optimistic-lock failure (PR 9 follow-up).
+ *
+ * <p>The two "of active group" variants take the group's share lock before the series lock, for the paths that then
+ * call core game writes (which lock the game's parent too): group → series, the order archiveGroup takes.
  */
 @Component
 class SeriesAccess {
@@ -24,23 +30,34 @@ class SeriesAccess {
     private final GameSeriesRepository gameSeriesRepository;
     private final LeaguePermissionContext permissionContext;
     private final GroupMembershipRepository membershipRepository;
+    private final OwnerArchiveGate ownerArchiveGate;
 
     @Autowired
     SeriesAccess(
             GameSeriesRepository gameSeriesRepository,
             LeaguePermissionContext permissionContext,
-            GroupMembershipRepository membershipRepository) {
+            GroupMembershipRepository membershipRepository,
+            OwnerArchiveGate ownerArchiveGate) {
         this.gameSeriesRepository = gameSeriesRepository;
         this.permissionContext = permissionContext;
         this.membershipRepository = membershipRepository;
+        this.ownerArchiveGate = ownerArchiveGate;
     }
 
     /** Member-level action: any denial can only be a non-member, answered as not-found. */
     GameSeries lockAsMember(Long seriesId, PlaygroundResourceAction action, PlaygroundPrincipal principal) {
-        Long groupId = requireGroupId(seriesId);
-        if (!permissionContext.isAllowed(principal, GameSeriesServiceImpl.resource(groupId, seriesId), action)) {
-            throw new GameSeriesNotFoundException(seriesId);
-        }
+        authorizeMember(seriesId, action, principal);
+        return lock(seriesId);
+    }
+
+    /**
+     * {@link #lockAsMember} with the group's share lock between the check and the series lock: throws {@link
+     * GroupArchivedException} when the group is archived, before the series is locked.
+     */
+    GameSeries lockAsMemberOfActiveGroup(
+            Long seriesId, PlaygroundResourceAction action, PlaygroundPrincipal principal) {
+        Long groupId = authorizeMember(seriesId, action, principal);
+        ownerArchiveGate.requireNotArchived(OwnerType.GROUP, groupId);
         return lock(seriesId);
     }
 
@@ -50,11 +67,28 @@ class SeriesAccess {
      * departure cleanup. RSVP writes use this; materialization does not need it.
      */
     GameSeries lockAsActiveMember(Long seriesId, PlaygroundResourceAction action, PlaygroundPrincipal principal) {
-        GameSeries series = lockAsMember(seriesId, action, principal);
+        return requireActiveMember(lockAsMember(seriesId, action, principal), principal);
+    }
+
+    /** {@link #lockAsActiveMember} with {@link #lockAsMemberOfActiveGroup}'s group lock. */
+    GameSeries lockAsActiveMemberOfActiveGroup(
+            Long seriesId, PlaygroundResourceAction action, PlaygroundPrincipal principal) {
+        return requireActiveMember(lockAsMemberOfActiveGroup(seriesId, action, principal), principal);
+    }
+
+    private Long authorizeMember(Long seriesId, PlaygroundResourceAction action, PlaygroundPrincipal principal) {
+        Long groupId = requireGroupId(seriesId);
+        if (!permissionContext.isAllowed(principal, GameSeriesServiceImpl.resource(groupId, seriesId), action)) {
+            throw new GameSeriesNotFoundException(seriesId);
+        }
+        return groupId;
+    }
+
+    private GameSeries requireActiveMember(GameSeries series, PlaygroundPrincipal principal) {
         if (membershipRepository
                 .findByGroupIdAndUserIdAndDepartedAtIsNull(series.getGroupId(), principal.id())
                 .isEmpty()) {
-            throw new GameSeriesNotFoundException(seriesId);
+            throw new GameSeriesNotFoundException(series.getId());
         }
         return series;
     }

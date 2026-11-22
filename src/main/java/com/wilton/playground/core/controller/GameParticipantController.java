@@ -2,8 +2,10 @@ package com.wilton.playground.core.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
+import com.wilton.playground.common.controller.dto.error.GameReadOnlyError;
 import com.wilton.playground.common.controller.dto.error.UserNotFoundError;
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -176,6 +178,8 @@ public class GameParticipantController {
             return new AddGameParticipantResponseGraphQLDto(participant);
         } catch (ResourceNotFoundException e) {
             return mapParticipantResourceNotFound(e);
+        } catch (GameReadOnlyException e) {
+            return new GameReadOnlyError(e.getMessage(), e.getGameId());
         } catch (IllegalArgumentException e) {
             return new InvalidParticipantTypeError(e.getMessage());
         }
@@ -225,6 +229,8 @@ public class GameParticipantController {
             return new AddGameParticipantsResponseGraphQLDto(participants);
         } catch (ResourceNotFoundException e) {
             return mapParticipantResourceNotFound(e);
+        } catch (GameReadOnlyException e) {
+            return new GameReadOnlyError(e.getMessage(), e.getGameId());
         } catch (IllegalArgumentException e) {
             return new InvalidParticipantTypeError(e.getMessage());
         }
@@ -258,6 +264,8 @@ public class GameParticipantController {
             return new UpdateGameParticipantResponseGraphQLDto(participant);
         } catch (ResourceNotFoundException e) {
             return mapUpdateParticipantResourceNotFound(e);
+        } catch (GameReadOnlyException e) {
+            return new GameReadOnlyError(e.getMessage(), e.getGameId());
         }
     }
 
@@ -305,6 +313,8 @@ public class GameParticipantController {
             return new UpdateGameParticipantsResponseGraphQLDto(participants);
         } catch (ResourceNotFoundException e) {
             return mapUpdateParticipantResourceNotFound(e);
+        } catch (GameReadOnlyException e) {
+            return new GameReadOnlyError(e.getMessage(), e.getGameId());
         }
     }
 
@@ -321,6 +331,8 @@ public class GameParticipantController {
             return new AddUserToTeamInstanceResponseGraphQLDto(dto);
         } catch (ResourceNotFoundException e) {
             return mapTeamOrUserNotFound(e);
+        } catch (GameReadOnlyException e) {
+            return new GameReadOnlyError(e.getMessage(), e.getGameId());
         }
     }
 
@@ -337,6 +349,8 @@ public class GameParticipantController {
             return new AddUsersToTeamInstanceResponseGraphQLDto(dto);
         } catch (ResourceNotFoundException e) {
             return mapTeamOrUserNotFound(e);
+        } catch (GameReadOnlyException e) {
+            return new GameReadOnlyError(e.getMessage(), e.getGameId());
         }
     }
 
@@ -353,6 +367,8 @@ public class GameParticipantController {
             return new AddGuestToTeamInstanceResponseGraphQLDto(dto);
         } catch (ResourceNotFoundException e) {
             return mapTeamOrUserNotFound(e);
+        } catch (GameReadOnlyException e) {
+            return new GameReadOnlyError(e.getMessage(), e.getGameId());
         }
     }
 
@@ -369,6 +385,8 @@ public class GameParticipantController {
             return new RemoveUserFromTeamInstanceResponseGraphQLDto(dto);
         } catch (ResourceNotFoundException e) {
             return mapTeamOrUserNotFound(e);
+        } catch (GameReadOnlyException e) {
+            return new GameReadOnlyError(e.getMessage(), e.getGameId());
         }
     }
 
@@ -385,6 +403,8 @@ public class GameParticipantController {
             return new RemoveUsersFromTeamInstanceResponseGraphQLDto(dto);
         } catch (ResourceNotFoundException e) {
             return mapTeamOrUserNotFound(e);
+        } catch (GameReadOnlyException e) {
+            return new GameReadOnlyError(e.getMessage(), e.getGameId());
         }
     }
 
@@ -409,6 +429,8 @@ public class GameParticipantController {
             return new RemoveGameParticipantResponseGraphQLDto(id);
         } catch (ResourceNotFoundException e) {
             return mapRemoveParticipantResourceNotFound(e);
+        } catch (GameReadOnlyException e) {
+            return new GameReadOnlyError(e.getMessage(), e.getGameId());
         }
     }
 
@@ -432,6 +454,8 @@ public class GameParticipantController {
             return new RemoveGameParticipantsResponseGraphQLDto(ids);
         } catch (ResourceNotFoundException e) {
             return mapRemoveParticipantResourceNotFound(e);
+        } catch (GameReadOnlyException e) {
+            return new GameReadOnlyError(e.getMessage(), e.getGameId());
         }
     }
 

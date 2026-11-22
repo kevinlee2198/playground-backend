@@ -13,6 +13,7 @@ import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.statistic.domain.pickleball.PickleballStats;
 import com.wilton.playground.statistic.repository.PickleballStatsRepository;
 import com.wilton.playground.statistic.service.PickleballStatsService;
@@ -50,7 +51,8 @@ public class PickleballStatsServiceImpl extends AbstractStatisticService<Pickleb
             PermissionService permissionService,
             GameParticipantUserIdResolver gameParticipantUserIdResolver,
             GameOwnershipResolver gameOwnershipResolver,
-            GamePermissionPrincipals gamePermissionPrincipals) {
+            GamePermissionPrincipals gamePermissionPrincipals,
+            GameWriteGate gameWriteGate) {
         super(
                 PICKLEBALL_STATS_RESOURCE_NAME,
                 SportType.PICKLEBALL,
@@ -60,7 +62,8 @@ public class PickleballStatsServiceImpl extends AbstractStatisticService<Pickleb
                 permissionService,
                 gameParticipantUserIdResolver,
                 gameOwnershipResolver,
-                gamePermissionPrincipals);
+                gamePermissionPrincipals,
+                gameWriteGate);
         this.pickleballStatsRepository = pickleballStatsRepository;
     }
 

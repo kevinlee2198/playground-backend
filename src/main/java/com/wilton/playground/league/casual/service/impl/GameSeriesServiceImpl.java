@@ -35,7 +35,9 @@ import com.wilton.playground.league.exception.OccurrenceAlreadyMaterializedExcep
 import com.wilton.playground.league.exception.RRuleInvalidException;
 import com.wilton.playground.league.exception.RecurrenceInvalidException;
 import com.wilton.playground.league.exception.StaleWriteException;
+import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import java.time.Duration;
@@ -78,6 +80,7 @@ public class GameSeriesServiceImpl implements GameSeriesService {
     private final GameRepository gameRepository;
     private final OccurrenceRsvpService occurrenceRsvpService;
     private final StandingRsvpService standingRsvpService;
+    private final OwnerArchiveGate ownerArchiveGate;
 
     @Autowired
     public GameSeriesServiceImpl(
@@ -89,7 +92,8 @@ public class GameSeriesServiceImpl implements GameSeriesService {
             SeriesOccurrenceCalculator occurrenceCalculator,
             GameRepository gameRepository,
             OccurrenceRsvpService occurrenceRsvpService,
-            StandingRsvpService standingRsvpService) {
+            StandingRsvpService standingRsvpService,
+            OwnerArchiveGate ownerArchiveGate) {
         this.gameSeriesRepository = gameSeriesRepository;
         this.groupRepository = groupRepository;
         this.permissionContext = permissionContext;
@@ -99,6 +103,7 @@ public class GameSeriesServiceImpl implements GameSeriesService {
         this.gameRepository = gameRepository;
         this.occurrenceRsvpService = occurrenceRsvpService;
         this.standingRsvpService = standingRsvpService;
+        this.ownerArchiveGate = ownerArchiveGate;
     }
 
     @Override
@@ -269,7 +274,7 @@ public class GameSeriesServiceImpl implements GameSeriesService {
                 null,
                 PlaygroundResourceAction.CREATE,
                 () -> new GroupNotFoundException(group.getId()));
-        requireActive(group);
+        ownerArchiveGate.requireNotArchived(OwnerType.GROUP, group.getId());
 
         ZoneId zone = ZoneId.of(group.getTimezone());
         RruleSubset rule = WeeklyRecurrences.toSubset(request.recurrence(), zone);

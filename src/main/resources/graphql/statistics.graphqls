@@ -115,8 +115,8 @@ type SaveBasketballStatsResponse {
 # Statistic Result Unions
 # ============================================================================
 
-union SaveBasketballStatsResult = SaveBasketballStatsResponse | GameNotFoundError | InvalidSportTypeError
-union SaveBasketballStatsBulkResult = SaveBasketballStatsBulkResponse | GameNotFoundError | InvalidSportTypeError
+union SaveBasketballStatsResult = SaveBasketballStatsResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
+union SaveBasketballStatsBulkResult = SaveBasketballStatsBulkResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
 
 # ============================================================================
 # Football Offensive Stats
@@ -239,8 +239,8 @@ type SaveFootballOffensiveStatsBulkResponse {
     offensiveStats: [FootballOffensiveStats!]!
 }
 
-union SaveFootballOffensiveStatsResult = SaveFootballOffensiveStatsResponse | GameNotFoundError | InvalidSportTypeError
-union SaveFootballOffensiveStatsBulkResult = SaveFootballOffensiveStatsBulkResponse | GameNotFoundError | InvalidSportTypeError
+union SaveFootballOffensiveStatsResult = SaveFootballOffensiveStatsResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
+union SaveFootballOffensiveStatsBulkResult = SaveFootballOffensiveStatsBulkResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
 
 # ============================================================================
 # Football Defensive Stats
@@ -352,8 +352,8 @@ type SaveFootballDefensiveStatsBulkResponse {
     defensiveStats: [FootballDefensiveStats!]!
 }
 
-union SaveFootballDefensiveStatsResult = SaveFootballDefensiveStatsResponse | GameNotFoundError | InvalidSportTypeError
-union SaveFootballDefensiveStatsBulkResult = SaveFootballDefensiveStatsBulkResponse | GameNotFoundError | InvalidSportTypeError
+union SaveFootballDefensiveStatsResult = SaveFootballDefensiveStatsResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
+union SaveFootballDefensiveStatsBulkResult = SaveFootballDefensiveStatsBulkResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
 
 # ============================================================================
 # Football Special Teams Stats
@@ -469,8 +469,8 @@ type SaveFootballSpecialTeamsStatsBulkResponse {
     specialTeamsStats: [FootballSpecialTeamsStats!]!
 }
 
-union SaveFootballSpecialTeamsStatsResult = SaveFootballSpecialTeamsStatsResponse | GameNotFoundError | InvalidSportTypeError
-union SaveFootballSpecialTeamsStatsBulkResult = SaveFootballSpecialTeamsStatsBulkResponse | GameNotFoundError | InvalidSportTypeError
+union SaveFootballSpecialTeamsStatsResult = SaveFootballSpecialTeamsStatsResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
+union SaveFootballSpecialTeamsStatsBulkResult = SaveFootballSpecialTeamsStatsBulkResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
 
 # ============================================================================
 # Pickleball Stats
@@ -581,8 +581,8 @@ type SavePickleballStatsBulkResponse {
     stats: [PickleballStats!]!
 }
 
-union SavePickleballStatsResult = SavePickleballStatsResponse | GameNotFoundError | InvalidSportTypeError
-union SavePickleballStatsBulkResult = SavePickleballStatsBulkResponse | GameNotFoundError | InvalidSportTypeError
+union SavePickleballStatsResult = SavePickleballStatsResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
+union SavePickleballStatsBulkResult = SavePickleballStatsBulkResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
 
 # ============================================================================
 # Tennis Stats
@@ -715,8 +715,8 @@ type SaveTennisStatsBulkResponse {
     stats: [TennisStats!]!
 }
 
-union SaveTennisStatsResult = SaveTennisStatsResponse | GameNotFoundError | InvalidSportTypeError
-union SaveTennisStatsBulkResult = SaveTennisStatsBulkResponse | GameNotFoundError | InvalidSportTypeError
+union SaveTennisStatsResult = SaveTennisStatsResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
+union SaveTennisStatsBulkResult = SaveTennisStatsBulkResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
 
 # ============================================================================
 # Baseball Batting Stats
@@ -828,8 +828,8 @@ type SaveBaseballBattingStatsBulkResponse {
     battingStats: [BaseballBattingStats!]!
 }
 
-union SaveBaseballBattingStatsResult = SaveBaseballBattingStatsResponse | GameNotFoundError | InvalidSportTypeError
-union SaveBaseballBattingStatsBulkResult = SaveBaseballBattingStatsBulkResponse | GameNotFoundError | InvalidSportTypeError
+union SaveBaseballBattingStatsResult = SaveBaseballBattingStatsResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
+union SaveBaseballBattingStatsBulkResult = SaveBaseballBattingStatsBulkResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
 
 # ============================================================================
 # Baseball Pitching Stats
@@ -941,8 +941,8 @@ type SaveBaseballPitchingStatsBulkResponse {
     pitchingStats: [BaseballPitchingStats!]!
 }
 
-union SaveBaseballPitchingStatsResult = SaveBaseballPitchingStatsResponse | GameNotFoundError | InvalidSportTypeError
-union SaveBaseballPitchingStatsBulkResult = SaveBaseballPitchingStatsBulkResponse | GameNotFoundError | InvalidSportTypeError
+union SaveBaseballPitchingStatsResult = SaveBaseballPitchingStatsResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
+union SaveBaseballPitchingStatsBulkResult = SaveBaseballPitchingStatsBulkResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
 
 # ============================================================================
 # Baseball Fielding Stats
@@ -1023,8 +1023,8 @@ type SaveBaseballFieldingStatsBulkResponse {
     fieldingStats: [BaseballFieldingStats!]!
 }
 
-union SaveBaseballFieldingStatsResult = SaveBaseballFieldingStatsResponse | GameNotFoundError | InvalidSportTypeError
-union SaveBaseballFieldingStatsBulkResult = SaveBaseballFieldingStatsBulkResponse | GameNotFoundError | InvalidSportTypeError
+union SaveBaseballFieldingStatsResult = SaveBaseballFieldingStatsResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
+union SaveBaseballFieldingStatsBulkResult = SaveBaseballFieldingStatsBulkResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
 
 # ============================================================================
 # Volleyball Stats
@@ -1129,5 +1129,5 @@ type SaveVolleyballStatsBulkResponse {
     stats: [VolleyballStats!]!
 }
 
-union SaveVolleyballStatsResult = SaveVolleyballStatsResponse | GameNotFoundError | InvalidSportTypeError
-union SaveVolleyballStatsBulkResult = SaveVolleyballStatsBulkResponse | GameNotFoundError | InvalidSportTypeError
+union SaveVolleyballStatsResult = SaveVolleyballStatsResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
+union SaveVolleyballStatsBulkResult = SaveVolleyballStatsBulkResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError

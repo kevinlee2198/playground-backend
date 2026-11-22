@@ -1,6 +1,7 @@
 package com.wilton.playground.core.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
 import com.wilton.playground.common.shared.GameStatus;
@@ -10,6 +11,7 @@ import jakarta.persistence.Query;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -160,6 +162,32 @@ class GameRepositoryTest extends AbstractDataJpaTest {
             assertThat(gameRepository.findLeagueIdById(leagueGame)).contains(leagueId);
             assertThat(gameRepository.findLeagueIdById(seriesGame)).isEmpty();
             assertThat(gameRepository.findLeagueIdById(999_999L)).isEmpty();
+        }
+    }
+
+    @Nested
+    class ParentLookup {
+
+        @Test
+        void findParentsByIdIn_leagueSeriesAndParentlessGames_missingIdAbsent() {
+            Long leagueGame = insertLeagueGame(NOW, "SCHEDULED");
+            Long seriesGame = insertSeriesGame(NOW, "SCHEDULED");
+            Long groupGame = insertGame("group_id", groupId, NOW, "SCHEDULED");
+            Long parentlessGame = id(entityManager
+                    .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date)"
+                            + " VALUES ('BASKETBALL', 'SCHEDULED', :startDate) RETURNING id")
+                    .setParameter("startDate", Timestamp.from(NOW)));
+
+            List<GameParentRow> rows = gameRepository.findParentsByIdIn(
+                    List.of(leagueGame, seriesGame, groupGame, parentlessGame, 999_999L));
+
+            assertThat(rows)
+                    .extracting(GameParentRow::getId, GameParentRow::getLeagueId, GameParentRow::getGroupId)
+                    .containsExactlyInAnyOrder(
+                            tuple(leagueGame, leagueId, null),
+                            tuple(seriesGame, null, null),
+                            tuple(groupGame, null, groupId),
+                            tuple(parentlessGame, null, null));
         }
     }
 

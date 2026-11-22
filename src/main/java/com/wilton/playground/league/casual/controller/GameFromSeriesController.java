@@ -6,6 +6,7 @@ import com.wilton.playground.league.casual.controller.dto.CreateGameFromSeriesOc
 import com.wilton.playground.league.casual.controller.dto.CreateGameFromSeriesOccurrenceResponseGraphQLDto;
 import com.wilton.playground.league.casual.controller.dto.error.GameSeriesEndedError;
 import com.wilton.playground.league.casual.controller.dto.error.GameSeriesNotFoundError;
+import com.wilton.playground.league.casual.controller.dto.error.GroupArchivedError;
 import com.wilton.playground.league.casual.controller.dto.error.InvalidOccurrenceDateError;
 import com.wilton.playground.league.casual.controller.dto.error.OccurrenceOutsideMaterializationWindowError;
 import com.wilton.playground.league.casual.controller.dto.error.OccurrenceSkippedError;
@@ -13,6 +14,7 @@ import com.wilton.playground.league.casual.service.GameFromSeriesService;
 import com.wilton.playground.league.casual.service.dto.MaterializationResult;
 import com.wilton.playground.league.exception.GameSeriesEndedException;
 import com.wilton.playground.league.exception.GameSeriesNotFoundException;
+import com.wilton.playground.league.exception.GroupArchivedException;
 import com.wilton.playground.league.exception.InvalidOccurrenceDateException;
 import com.wilton.playground.league.exception.OccurrenceOutsideMaterializationWindowException;
 import com.wilton.playground.league.exception.OccurrenceSkippedException;
@@ -48,6 +50,8 @@ public class GameFromSeriesController {
                     gameGraphQLDtoFactory.create(result.game()), result.created());
         } catch (GameSeriesNotFoundException e) {
             return new GameSeriesNotFoundError(e.getMessage(), e.getSeriesId());
+        } catch (GroupArchivedException e) {
+            return new GroupArchivedError(e.getMessage(), e.getGroupId());
         } catch (GameSeriesEndedException e) {
             return new GameSeriesEndedError(e.getMessage(), e.getSeriesId());
         } catch (OccurrenceOutsideMaterializationWindowException e) {

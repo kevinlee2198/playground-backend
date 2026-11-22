@@ -44,6 +44,22 @@ final class GroupTestFixtures {
                 .get();
     }
 
+    /** One ACTIVE weekly TENNIS singles series in the group, starting tomorrow: its games take individual players. */
+    String createSinglesSeries(String groupId) {
+        return creator.document("""
+                        mutation { createGameSeries(input: {
+                          groupId: %s, name: "Weekly Singles", recurrence: {}, dtstart: "%s",
+                          durationMinutes: 90, sportType: TENNIS,
+                          gameDefaults: { tennis: { format: SINGLES, bestOf: 3 } }
+                        }) { ... on CreateGameSeriesResponse { series { id } } } }
+                        """.formatted(
+                                groupId, Instant.now().plus(1, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS)))
+                .execute()
+                .path("createGameSeries.series.id")
+                .entity(String.class)
+                .get();
+    }
+
     /** A placeholder player in the group; returns its id. */
     String createPlaceholderPlayer(String groupId, String displayName) {
         return creator.document("""

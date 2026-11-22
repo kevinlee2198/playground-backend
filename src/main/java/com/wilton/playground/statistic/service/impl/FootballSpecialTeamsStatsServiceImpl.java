@@ -13,6 +13,7 @@ import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.statistic.domain.football.FootballSpecialTeamsStats;
 import com.wilton.playground.statistic.repository.FootballSpecialTeamsStatsRepository;
 import com.wilton.playground.statistic.service.FootballSpecialTeamsStatsService;
@@ -52,7 +53,8 @@ public class FootballSpecialTeamsStatsServiceImpl
             PermissionService permissionService,
             GameParticipantUserIdResolver gameParticipantUserIdResolver,
             GameOwnershipResolver gameOwnershipResolver,
-            GamePermissionPrincipals gamePermissionPrincipals) {
+            GamePermissionPrincipals gamePermissionPrincipals,
+            GameWriteGate gameWriteGate) {
         super(
                 RESOURCE_NAME,
                 SportType.FOOTBALL,
@@ -62,7 +64,8 @@ public class FootballSpecialTeamsStatsServiceImpl
                 permissionService,
                 gameParticipantUserIdResolver,
                 gameOwnershipResolver,
-                gamePermissionPrincipals);
+                gamePermissionPrincipals,
+                gameWriteGate);
         this.repository = repository;
     }
 

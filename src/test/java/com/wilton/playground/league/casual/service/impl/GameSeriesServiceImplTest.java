@@ -4,10 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
@@ -48,7 +51,9 @@ import com.wilton.playground.league.exception.InsufficientGroupRoleException;
 import com.wilton.playground.league.exception.OccurrenceAlreadyMaterializedException;
 import com.wilton.playground.league.exception.RecurrenceInvalidException;
 import com.wilton.playground.league.exception.StaleWriteException;
+import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.security.ResourceKinds;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import java.time.DayOfWeek;
@@ -106,6 +111,9 @@ class GameSeriesServiceImplTest {
     @Mock
     private StandingRsvpService standingRsvpService;
 
+    @Mock
+    private OwnerArchiveGate ownerArchiveGate;
+
     private GameSeriesServiceImpl service;
     private Group group;
 
@@ -117,12 +125,13 @@ class GameSeriesServiceImplTest {
                 gameSeriesRepository,
                 groupRepository,
                 permissionContext,
-                new SeriesAccess(gameSeriesRepository, permissionContext, membershipRepository),
+                new SeriesAccess(gameSeriesRepository, permissionContext, membershipRepository, ownerArchiveGate),
                 rruleValidator,
                 new SeriesOccurrenceCalculator(rruleValidator, new WeeklyRruleExpander()),
                 gameRepository,
                 occurrenceRsvpService,
-                standingRsvpService);
+                standingRsvpService,
+                ownerArchiveGate);
         group = group();
         when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
         when(gameSeriesRepository.save(any(GameSeries.class))).thenAnswer(inv -> {
@@ -284,22 +293,37 @@ class GameSeriesServiceImplTest {
             verify(gameSeriesRepository, never()).save(any());
         }
 
+        /** The answer comes from the share-locked group row, never from the group entity loaded before it. */
         @Test
-        void archivedGroup_throwsGroupArchived() {
-            group.setStatus(GroupStatus.ARCHIVED);
+        void createGameSeries_decidesUnderTheGroupLock() {
+            doThrow(new GroupArchivedException(GROUP_ID))
+                    .when(ownerArchiveGate)
+                    .requireNotArchived(OwnerType.GROUP, GROUP_ID);
 
             assertThatThrownBy(() -> service.createGameSeries(validCreateRequest(), principal()))
                     .isInstanceOf(GroupArchivedException.class);
             verify(gameSeriesRepository, never()).save(any());
+
+            reset(ownerArchiveGate);
+            group.setStatus(GroupStatus.ARCHIVED);
+
+            assertThat(service.createGameSeries(validCreateRequest(), principal())
+                            .getId())
+                    .isEqualTo(SERIES_ID);
+            verify(ownerArchiveGate).requireNotArchived(OwnerType.GROUP, GROUP_ID);
+            verify(gameSeriesRepository).save(any());
         }
 
         @Test
         void archivedGroup_nonMemberStillSeesNotFound_authRunsFirst() {
-            group.setStatus(GroupStatus.ARCHIVED);
+            doThrow(new GroupArchivedException(GROUP_ID))
+                    .when(ownerArchiveGate)
+                    .requireNotArchived(OwnerType.GROUP, GROUP_ID);
             callerIsNonMember();
 
             assertThatThrownBy(() -> service.createGameSeries(validCreateRequest(), principal()))
                     .isInstanceOf(GroupNotFoundException.class);
+            verifyNoInteractions(ownerArchiveGate);
         }
 
         @Test

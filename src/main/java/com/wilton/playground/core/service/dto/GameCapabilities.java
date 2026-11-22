@@ -27,6 +27,7 @@ public record GameCapabilities(
         boolean enterStats,
         boolean enterOwnStats,
         boolean join,
+        boolean leave,
         boolean addParticipants,
         boolean addMedia,
         boolean moderateMedia) {
@@ -38,6 +39,7 @@ public record GameCapabilities(
                 game.getLeagueId(),
                 game.getGroupId(),
                 game.getGameStatus(),
+                false,
                 false,
                 false,
                 false,
