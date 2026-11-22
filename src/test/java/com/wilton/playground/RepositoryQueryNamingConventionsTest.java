@@ -235,6 +235,20 @@ class RepositoryQueryNamingConventionsTest {
                             + " as game.host.name. Write it as Game_Host_Name.");
         }
 
+        /**
+         * A piece whose first two letters are upper case is looked up as Spring Data does: {@code URL} as {@code URL}
+         * ({@link Introspector#decapitalize}) before {@code uRL}, and {@code QCode} and {@code AGame}, which that leaves
+         * unchanged, as {@code qCode} and {@code aGame} ({@link StringUtils#uncapitalize}).
+         */
+        @Test
+        void aPropertyNameWithASecondUpperCaseLetterIsLowerCasedAsSpringDataDoes() {
+            assertThat(parsedPaths("findByQCodeAndURL", Coded.class)).containsExactly("qCode", "URL");
+            assertThat(parsedPaths("findByAGame_Id", Coded.class)).containsExactly("aGame.id");
+            assertThat(violationsOf(CodedRepository.class))
+                    .containsExactly("CodedRepository.findByAGameId: \"AGameId\" [one property per piece]: Coded has no"
+                            + " property \"aGameId\"; Spring Data reads it as aGame.id. Write it as AGame_Id.");
+        }
+
         /** Every spelling a fixture's failure suggests, checked on its own, passes and reads the same path. */
         @Test
         void everySuggestedSpellingPassesAndKeepsThePathSpringDataReadsToday() {
@@ -304,7 +318,10 @@ class RepositoryQueryNamingConventionsTest {
                                                     + " Spring Data rejects the name: OrderBy must not be used more than once"));
         }
 
-        /** No fixture name reaches this on Spring Data 4.1: it has never read a piece other than as one property. */
+        /**
+         * No fixture name reaches this on Spring Data 4.1: a piece that is one whole property of the type is always
+         * read as that property.
+         */
         @Test
         void aPathSpringDataResolvesDifferentlyFails() {
             assertThat(expressionViolations("X.findByGame_Id", "Game_Id", new Parse("game.title", null), Room.class))
@@ -667,6 +684,19 @@ class RepositoryQueryNamingConventionsTest {
         Address address;
     }
 
+    /**
+     * Property names whose second letter is upper case, where the two ways of lower-casing a piece differ: only
+     * {@code uncapitalize} finds {@code qCode} and {@code aGame}, and {@code URL} is found by {@code decapitalize}
+     * first, ahead of {@code uRL}.
+     */
+    static class Coded {
+        Long id;
+        String qCode;
+        String URL;
+        String uRL;
+        Game aGame;
+    }
+
     interface CamelCaseRoomRepository extends Repository<Room, Long> {
 
         List<Room> findByGameIdAndMembersUserId(Long gameId, Long userId);
@@ -712,6 +742,15 @@ class RepositoryQueryNamingConventionsTest {
         List<Customer> findByAddressZipCode(String zipCode);
 
         List<Customer> findByAddress_ZipCode(String zipCode);
+    }
+
+    interface CodedRepository extends Repository<Coded, Long> {
+
+        List<Coded> findByQCodeAndURL(String qCode, String url);
+
+        List<Coded> findByAGame_Id(Long gameId);
+
+        List<Coded> findByAGameId(Long gameId);
     }
 
     interface EmbeddedIdRoomRepository extends Repository<Room, Long> {
