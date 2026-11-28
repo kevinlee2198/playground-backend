@@ -68,6 +68,7 @@ class OrderedSubscriptionEventsGraphQlInterceptorTest {
                     URI.create("/graphql"),
                     new HttpHeaders(),
                     new LinkedMultiValueMap<>(),
+                    null,
                     Map.of(),
                     Map.of("query", "subscription { notificationEvents { notification { __typename } } }"),
                     "operation-1",

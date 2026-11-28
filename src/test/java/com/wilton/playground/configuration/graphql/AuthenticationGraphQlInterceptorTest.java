@@ -212,6 +212,7 @@ class AuthenticationGraphQlInterceptorTest {
                     URI.create("/graphql"),
                     new HttpHeaders(),
                     new LinkedMultiValueMap<>(),
+                    null,
                     Map.of(),
                     Map.of("query", "{ __typename }"),
                     "operation-1",

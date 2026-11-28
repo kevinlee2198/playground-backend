@@ -1,6 +1,6 @@
 plugins {
 	java
-	id("org.springframework.boot") version "4.1.1"
+	id("org.springframework.boot") version "4.2.0"
 	id("io.spring.dependency-management") version "1.1.7"
     id("com.diffplug.spotless") version "8.11.0"
 }
@@ -45,7 +45,11 @@ dependencies {
 
 	implementation("io.micrometer:context-propagation")
 	implementation("dev.cerbos:cerbos-sdk-java:0.20.1")
-    implementation("com.google.protobuf:protobuf-java:4.35.1")
+    // Declared because the Cerbos query-plan adapters import com.google.protobuf.Value. Spring Boot manages the
+    // version so it always matches protobuf-java-util. It must be at least the protobuf version the Cerbos SDK's
+    // generated classes were built with (4.35.1 for SDK 0.20.1); an older runtime fails every Cerbos check with
+    // ProtobufRuntimeVersionException.
+    implementation("com.google.protobuf:protobuf-java")
     implementation("org.apache.commons:commons-collections4:4.6.0")
     implementation("com.bucket4j:bucket4j_jdk17-core:8.22.0")
     implementation("org.apache.httpcomponents.client5:httpclient5")
