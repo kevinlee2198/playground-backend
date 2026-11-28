@@ -80,13 +80,13 @@ public class FollowServiceImpl implements FollowService {
         PlaygroundUser principalUser = playgroundUserService.getUserStrict(principal.id(), principal);
         PlaygroundUser targetUser = playgroundUserService.getUserStrict(targetUserId, principal);
 
-        boolean blocked = userBlockRepository.existsByBlockerIdAndBlockedIdOrBlockerIdAndBlockedId(
+        boolean blocked = userBlockRepository.existsByBlocker_IdAndBlocked_IdOrBlocker_IdAndBlocked_Id(
                 principal.id(), targetUserId, targetUserId, principal.id());
         if (blocked) {
             throw new AccessDeniedException("Cannot follow: one of the users has blocked the other");
         }
 
-        Optional<Follow> existing = followRepository.findByFollowerIdAndFollowingId(principal.id(), targetUserId);
+        Optional<Follow> existing = followRepository.findByFollower_IdAndFollowing_Id(principal.id(), targetUserId);
         if (existing.isPresent()) {
             return new FollowUserResult.InstantFollow(existing.get());
         }
@@ -95,7 +95,7 @@ public class FollowServiceImpl implements FollowService {
         UserPreferences targetPrefs = userPreferencesService.getByUserId(targetUserId);
         if (targetPrefs.getProfileVisibility() == ProfileVisibility.PRIVATE) {
             Optional<FollowRequest> existingRequest =
-                    followRequestRepository.findByRequesterIdAndTargetId(principal.id(), targetUserId);
+                    followRequestRepository.findByRequester_IdAndTarget_Id(principal.id(), targetUserId);
             if (existingRequest.isPresent()) {
                 return new FollowUserResult.RequestAlreadyExists(existingRequest.get());
             }
@@ -115,7 +115,7 @@ public class FollowServiceImpl implements FollowService {
         Follow saved = followRepository.save(follow);
 
         // TOCTOU re-check
-        boolean blockedAfterSave = userBlockRepository.existsByBlockerIdAndBlockedIdOrBlockerIdAndBlockedId(
+        boolean blockedAfterSave = userBlockRepository.existsByBlocker_IdAndBlocked_IdOrBlocker_IdAndBlocked_Id(
                 principal.id(), targetUserId, targetUserId, principal.id());
         if (blockedAfterSave) {
             followRepository.delete(saved);
@@ -137,13 +137,14 @@ public class FollowServiceImpl implements FollowService {
 
         playgroundUserService.getUserStrict(targetUserId, principal);
 
-        Optional<Follow> followOptional = followRepository.findByFollowerIdAndFollowingId(principal.id(), targetUserId);
+        Optional<Follow> followOptional =
+                followRepository.findByFollower_IdAndFollowing_Id(principal.id(), targetUserId);
         if (followOptional.isEmpty()) {
             return Optional.empty();
         }
 
         Follow follow = followOptional.get();
-        boolean wasMutualFollow = followRepository.existsByFollowerIdAndFollowingId(targetUserId, principal.id());
+        boolean wasMutualFollow = followRepository.existsByFollower_IdAndFollowing_Id(targetUserId, principal.id());
         followRepository.delete(follow);
 
         log.debug("User {} unfollowed user {}", principal.id(), targetUserId);
@@ -158,7 +159,7 @@ public class FollowServiceImpl implements FollowService {
         }
 
         Optional<Follow> followOptional =
-                followRepository.findByFollowerIdAndFollowingId(followerUserId, principal.id());
+                followRepository.findByFollower_IdAndFollowing_Id(followerUserId, principal.id());
         if (followOptional.isEmpty()) {
             return Optional.empty();
         }
@@ -172,7 +173,7 @@ public class FollowServiceImpl implements FollowService {
 
     @Override
     public Window<Follow> getFollowers(Long userId, Scrollable scrollable, BlockedUserContext blockedUserContext) {
-        Window<Follow> window = followRepository.findByFollowingId(
+        Window<Follow> window = followRepository.findByFollowing_Id(
                 userId, scrollable.position(), scrollable.limit(), scrollable.sort());
         return filterBlockedFromWindow(
                 window, blockedUserContext, f -> f.getFollower().getId());
@@ -180,8 +181,8 @@ public class FollowServiceImpl implements FollowService {
 
     @Override
     public Window<Follow> getFollowing(Long userId, Scrollable scrollable, BlockedUserContext blockedUserContext) {
-        Window<Follow> window =
-                followRepository.findByFollowerId(userId, scrollable.position(), scrollable.limit(), scrollable.sort());
+        Window<Follow> window = followRepository.findByFollower_Id(
+                userId, scrollable.position(), scrollable.limit(), scrollable.sort());
         return filterBlockedFromWindow(
                 window, blockedUserContext, f -> f.getFollowing().getId());
     }
@@ -204,7 +205,7 @@ public class FollowServiceImpl implements FollowService {
 
     @Override
     public Window<PlaygroundUser> getMutualFollows(Scrollable scrollable, PlaygroundPrincipal principal) {
-        Window<Follow> following = followRepository.findByFollowerId(
+        Window<Follow> following = followRepository.findByFollower_Id(
                 principal.id(), scrollable.position(), scrollable.limit(), scrollable.sort());
         List<Follow> content = following.getContent();
         Set<Long> followingIds =
@@ -212,7 +213,7 @@ public class FollowServiceImpl implements FollowService {
         if (followingIds.isEmpty()) {
             return Window.from(List.of(), index -> ScrollPosition.keyset(), false);
         }
-        Set<Long> mutualIds = followRepository.findByFollowingIdAndFollowerIdIn(principal.id(), followingIds).stream()
+        Set<Long> mutualIds = followRepository.findByFollowing_IdAndFollower_IdIn(principal.id(), followingIds).stream()
                 .map(f -> f.getFollower().getId())
                 .collect(Collectors.toSet());
         // Preserve original page order: iterate content, keep mutual entries, track original index
@@ -230,18 +231,18 @@ public class FollowServiceImpl implements FollowService {
 
     @Override
     public Window<UserBlock> getBlockedUsers(Scrollable scrollable, PlaygroundPrincipal principal) {
-        return userBlockRepository.findByBlockerId(
+        return userBlockRepository.findByBlocker_Id(
                 principal.id(), scrollable.position(), scrollable.limit(), scrollable.sort());
     }
 
     @Override
     public long countFollowers(Long userId) {
-        return followRepository.countByFollowingId(userId);
+        return followRepository.countByFollowing_Id(userId);
     }
 
     @Override
     public long countFollowing(Long userId) {
-        return followRepository.countByFollowerId(userId);
+        return followRepository.countByFollower_Id(userId);
     }
 
     @Override
@@ -264,19 +265,19 @@ public class FollowServiceImpl implements FollowService {
 
     @Override
     public boolean isFollowing(Long followerId, Long followingId) {
-        return followRepository.existsByFollowerIdAndFollowingId(followerId, followingId);
+        return followRepository.existsByFollower_IdAndFollowing_Id(followerId, followingId);
     }
 
     @Override
     public Set<Long> filterFollowing(Long viewerId, Set<Long> userIds) {
-        return followRepository.findByFollowerIdAndFollowingIdIn(viewerId, userIds).stream()
+        return followRepository.findByFollower_IdAndFollowing_IdIn(viewerId, userIds).stream()
                 .map(f -> f.getFollowing().getId())
                 .collect(Collectors.toSet());
     }
 
     @Override
     public Set<Long> filterFollowers(Long viewerId, Set<Long> userIds) {
-        return followRepository.findByFollowingIdAndFollowerIdIn(viewerId, userIds).stream()
+        return followRepository.findByFollowing_IdAndFollower_IdIn(viewerId, userIds).stream()
                 .map(f -> f.getFollower().getId())
                 .collect(Collectors.toSet());
     }
@@ -295,13 +296,13 @@ public class FollowServiceImpl implements FollowService {
 
         PlaygroundUser targetUser = playgroundUserService.getUserStrict(targetUserId, principal);
 
-        followRepository.deleteByFollowerIdAndFollowingIdOrFollowerIdAndFollowingId(
+        followRepository.deleteByFollower_IdAndFollowing_IdOrFollower_IdAndFollowing_Id(
                 principal.id(), targetUserId, targetUserId, principal.id());
 
-        followRequestRepository.deleteByRequesterIdAndTargetIdOrRequesterIdAndTargetId(
+        followRequestRepository.deleteByRequester_IdAndTarget_IdOrRequester_IdAndTarget_Id(
                 principal.id(), targetUserId, targetUserId, principal.id());
 
-        Optional<UserBlock> existing = userBlockRepository.findByBlockerIdAndBlockedId(principal.id(), targetUserId);
+        Optional<UserBlock> existing = userBlockRepository.findByBlocker_IdAndBlocked_Id(principal.id(), targetUserId);
         if (existing.isPresent()) {
             return existing.get();
         }
@@ -319,7 +320,7 @@ public class FollowServiceImpl implements FollowService {
     @Transactional
     public void unblockUser(Long targetUserId, PlaygroundPrincipal principal) {
         UserBlock userBlock = userBlockRepository
-                .findByBlockerIdAndBlockedId(principal.id(), targetUserId)
+                .findByBlocker_IdAndBlocked_Id(principal.id(), targetUserId)
                 .orElseThrow(() -> new ResourceNotFoundException("blocked_user", "userId", targetUserId));
 
         userBlockRepository.delete(userBlock);
@@ -328,7 +329,7 @@ public class FollowServiceImpl implements FollowService {
 
     @Override
     public boolean isEitherUserBlocked(Long userId1, Long userId2) {
-        return userBlockRepository.existsByBlockerIdAndBlockedIdOrBlockerIdAndBlockedId(
+        return userBlockRepository.existsByBlocker_IdAndBlocked_IdOrBlocker_IdAndBlocked_Id(
                 userId1, userId2, userId2, userId1);
     }
 }

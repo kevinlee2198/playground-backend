@@ -64,7 +64,7 @@ class UserPreferencesServiceTest {
         @Test
         void returnsPreferencesWhenFound() {
             UserPreferences preferences = defaultPreferences();
-            when(userPreferencesRepository.findByPlaygroundUserId(USER_ID)).thenReturn(Optional.of(preferences));
+            when(userPreferencesRepository.findByPlaygroundUser_Id(USER_ID)).thenReturn(Optional.of(preferences));
 
             UserPreferences result = userPreferencesService.getByUserId(USER_ID);
 
@@ -73,7 +73,7 @@ class UserPreferencesServiceTest {
 
         @Test
         void throwsResourceNotFoundExceptionWhenNotFound() {
-            when(userPreferencesRepository.findByPlaygroundUserId(USER_ID)).thenReturn(Optional.empty());
+            when(userPreferencesRepository.findByPlaygroundUser_Id(USER_ID)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> userPreferencesService.getByUserId(USER_ID))
                     .isInstanceOf(ResourceNotFoundException.class)
@@ -87,7 +87,7 @@ class UserPreferencesServiceTest {
         @Test
         void appliesOnlyProvidedFields() {
             UserPreferences preferences = defaultPreferences();
-            when(userPreferencesRepository.findByPlaygroundUserId(USER_ID)).thenReturn(Optional.of(preferences));
+            when(userPreferencesRepository.findByPlaygroundUser_Id(USER_ID)).thenReturn(Optional.of(preferences));
             when(userPreferencesRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
             UpdateUserPreferencesRequest request = new UpdateUserPreferencesRequest();
@@ -106,7 +106,7 @@ class UserPreferencesServiceTest {
         @Test
         void updatesPreferredSports() {
             UserPreferences preferences = defaultPreferences();
-            when(userPreferencesRepository.findByPlaygroundUserId(USER_ID)).thenReturn(Optional.of(preferences));
+            when(userPreferencesRepository.findByPlaygroundUser_Id(USER_ID)).thenReturn(Optional.of(preferences));
             when(userPreferencesRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
             Set<SportType> sports = Set.of(SportType.BASKETBALL, SportType.TENNIS);
@@ -121,7 +121,7 @@ class UserPreferencesServiceTest {
 
         @Test
         void throwsResourceNotFoundExceptionWhenNotFound() {
-            when(userPreferencesRepository.findByPlaygroundUserId(USER_ID)).thenReturn(Optional.empty());
+            when(userPreferencesRepository.findByPlaygroundUser_Id(USER_ID)).thenReturn(Optional.empty());
 
             assertThatThrownBy(
                             () -> userPreferencesService.updatePreferences(USER_ID, new UpdateUserPreferencesRequest()))
@@ -133,7 +133,7 @@ class UserPreferencesServiceTest {
         void callsBulkApproveWhenVisibilityChangesFromPrivateToPublic() {
             UserPreferences preferences = defaultPreferences();
             preferences.setProfileVisibility(ProfileVisibility.PRIVATE);
-            when(userPreferencesRepository.findByPlaygroundUserId(USER_ID)).thenReturn(Optional.of(preferences));
+            when(userPreferencesRepository.findByPlaygroundUser_Id(USER_ID)).thenReturn(Optional.of(preferences));
             when(userPreferencesRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
             UpdateUserPreferencesRequest request = new UpdateUserPreferencesRequest();
@@ -148,7 +148,7 @@ class UserPreferencesServiceTest {
         void doesNotCallBulkApproveWhenVisibilityRemainsPublic() {
             UserPreferences preferences = defaultPreferences();
             preferences.setProfileVisibility(ProfileVisibility.PUBLIC);
-            when(userPreferencesRepository.findByPlaygroundUserId(USER_ID)).thenReturn(Optional.of(preferences));
+            when(userPreferencesRepository.findByPlaygroundUser_Id(USER_ID)).thenReturn(Optional.of(preferences));
             when(userPreferencesRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
             UpdateUserPreferencesRequest request = new UpdateUserPreferencesRequest();
@@ -210,7 +210,7 @@ class UserPreferencesServiceTest {
         @Test
         void privateProfileVisibleToFollower() {
             UserPreferences prefs = prefsWithVisibility(ProfileVisibility.PRIVATE);
-            when(followRepository.existsByFollowerIdAndFollowingId(VIEWER_ID, USER_ID))
+            when(followRepository.existsByFollower_IdAndFollowing_Id(VIEWER_ID, USER_ID))
                     .thenReturn(true);
 
             boolean result =
@@ -222,7 +222,7 @@ class UserPreferencesServiceTest {
         @Test
         void privateProfileNotVisibleToNonFollower() {
             UserPreferences prefs = prefsWithVisibility(ProfileVisibility.PRIVATE);
-            when(followRepository.existsByFollowerIdAndFollowingId(VIEWER_ID, USER_ID))
+            when(followRepository.existsByFollower_IdAndFollowing_Id(VIEWER_ID, USER_ID))
                     .thenReturn(false);
 
             boolean result =

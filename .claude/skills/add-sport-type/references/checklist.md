@@ -332,7 +332,7 @@ CREATE TABLE {sport}_individual_metadata (
 2. **`{Sport}TeamMetadataRepository.java`**
    ```java
    public interface {Sport}TeamMetadataRepository extends JpaRepository<{Sport}TeamMetadata, Long> {
-       Optional<{Sport}TeamMetadata> findByTeamInstanceId(Long teamInstanceId);
+       Optional<{Sport}TeamMetadata> findByTeamInstance_Id(Long teamInstanceId);
        Window<{Sport}TeamMetadata> findByIdIn(
            Collection<Long> ids, ScrollPosition position, Limit limit, Sort sort);
    }
@@ -341,7 +341,7 @@ CREATE TABLE {sport}_individual_metadata (
 3. **`{Sport}IndividualMetadataRepository.java`** (only if sport has INDIVIDUAL participation)
    ```java
    public interface {Sport}IndividualMetadataRepository extends JpaRepository<{Sport}IndividualMetadata, Long> {
-       Optional<{Sport}IndividualMetadata> findByIndividualParticipantId(Long individualParticipantId);
+       Optional<{Sport}IndividualMetadata> findByIndividualParticipant_Id(Long individualParticipantId);
        Window<{Sport}IndividualMetadata> findByIdIn(
            Collection<Long> ids, ScrollPosition position, Limit limit, Sort sort);
    }

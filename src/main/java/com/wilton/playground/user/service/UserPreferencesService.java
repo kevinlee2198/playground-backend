@@ -39,14 +39,14 @@ public class UserPreferencesService {
     @Transactional(readOnly = true)
     public UserPreferences getByUserId(Long userId) {
         return userPreferencesRepository
-                .findByPlaygroundUserId(userId)
+                .findByPlaygroundUser_Id(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("UserPreferences", "userId", userId));
     }
 
     @Transactional
     public UserPreferences updatePreferences(Long userId, UpdateUserPreferencesRequest request) {
         UserPreferences preferences = userPreferencesRepository
-                .findByPlaygroundUserId(userId)
+                .findByPlaygroundUser_Id(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("UserPreferences", "userId", userId));
 
         callIfNotOmittedRejectNull(request.getMeasurementUnit(), preferences::setMeasurementUnit, "measurementUnit");
@@ -87,7 +87,7 @@ public class UserPreferencesService {
         if (principal.id().equals(targetUserId)) {
             return true;
         }
-        return followRepository.existsByFollowerIdAndFollowingId(principal.id(), targetUserId);
+        return followRepository.existsByFollower_IdAndFollowing_Id(principal.id(), targetUserId);
     }
 
     public void applyBatchMasking(Collection<UserGraphQLDto> dtos, PlaygroundPrincipal principal) {
@@ -103,7 +103,7 @@ public class UserPreferencesService {
         }
 
         Map<Long, UserPreferences> prefsById = new HashMap<>();
-        for (UserPreferences prefs : userPreferencesRepository.findByPlaygroundUserIdIn(userIds)) {
+        for (UserPreferences prefs : userPreferencesRepository.findByPlaygroundUser_IdIn(userIds)) {
             prefsById.put(prefs.getPlaygroundUser().getId(), prefs);
         }
         for (UserGraphQLDto dto : dtos) {

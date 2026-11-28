@@ -215,7 +215,7 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
         when(userPreferencesService.getByUserId(30L)).thenReturn(privatePrefs);
         when(userPreferencesService.isProfileVisibleTo(eq(privatePrefs), any(), eq(30L)))
                 .thenReturn(false);
-        when(userPreferencesRepository.findByPlaygroundUserIdIn(any())).thenReturn(List.of(privatePrefs));
+        when(userPreferencesRepository.findByPlaygroundUser_IdIn(any())).thenReturn(List.of(privatePrefs));
         stubNoBlockedUsers(13L);
 
         graphQlTester

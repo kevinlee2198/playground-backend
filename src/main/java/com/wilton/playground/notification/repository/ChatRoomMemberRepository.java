@@ -12,15 +12,15 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface ChatRoomMemberRepository extends JpaRepository<ChatRoomMember, Long> {
-    Optional<ChatRoomMember> findByChatRoomIdAndUserId(Long chatRoomId, Long userId);
+    Optional<ChatRoomMember> findByChatRoom_IdAndUser_Id(Long chatRoomId, Long userId);
 
-    Window<ChatRoomMember> findByChatRoomId(Long chatRoomId, ScrollPosition position, Limit limit, Sort sort);
+    Window<ChatRoomMember> findByChatRoom_Id(Long chatRoomId, ScrollPosition position, Limit limit, Sort sort);
 
     Window<ChatRoomMember> findAllByIdIn(Set<Long> ids, ScrollPosition position, Limit limit, Sort sort);
 
-    List<ChatRoomMember> findByChatRoomIdIn(Set<Long> chatRoomIds);
+    List<ChatRoomMember> findByChatRoom_IdIn(Set<Long> chatRoomIds);
 
     // Fetch-joins the room so callers get the concrete subtype, not a lazy proxy.
     @EntityGraph(attributePaths = "chatRoom")
-    List<ChatRoomMember> findByChatRoomIdInAndUserId(Set<Long> chatRoomIds, Long userId);
+    List<ChatRoomMember> findByChatRoom_IdInAndUser_Id(Set<Long> chatRoomIds, Long userId);
 }

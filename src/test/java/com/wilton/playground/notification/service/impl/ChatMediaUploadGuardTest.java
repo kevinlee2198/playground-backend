@@ -137,7 +137,7 @@ class ChatMediaUploadGuardTest {
 
         check();
 
-        verify(chatRoomMemberRepository, times(1)).findByChatRoomId(eq(ROOM_ID), any(), any(), any());
+        verify(chatRoomMemberRepository, times(1)).findByChatRoom_Id(eq(ROOM_ID), any(), any(), any());
         assertThat(checkedResources())
                 .allSatisfy(r -> assertThat(r.getResource().getAttributes()).containsKey("chat_room_member_ids"));
     }
@@ -209,7 +209,7 @@ class ChatMediaUploadGuardTest {
         ChatRoomMember member = new ChatRoomMember();
         member.setUser(user);
         member.setRole(ChatRoomRole.MEMBER);
-        when(chatRoomMemberRepository.findByChatRoomId(eq(ROOM_ID), any(), any(), any()))
+        when(chatRoomMemberRepository.findByChatRoom_Id(eq(ROOM_ID), any(), any(), any()))
                 .thenReturn(Window.from(List.of(member), p -> ScrollPosition.offset()));
     }
 

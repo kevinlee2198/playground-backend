@@ -52,7 +52,7 @@ class BlockedUserContextTest {
 
     private void mockSingleWindow(List<UserBlock> blocks) {
         Window<UserBlock> window = Window.from(blocks, ScrollPosition::offset, false);
-        when(userBlockRepository.findByBlockerIdOrBlockedId(
+        when(userBlockRepository.findByBlocker_IdOrBlocked_Id(
                         eq(PRINCIPAL_ID),
                         eq(PRINCIPAL_ID),
                         any(ScrollPosition.class),
@@ -107,7 +107,7 @@ class BlockedUserContextTest {
             blockedUserContext.getBlockedUserIds();
             blockedUserContext.getBlockedUserIds();
 
-            verify(userBlockRepository, times(1)).findByBlockerIdOrBlockedId(any(), any(), any(), any(), any());
+            verify(userBlockRepository, times(1)).findByBlocker_IdOrBlocked_Id(any(), any(), any(), any(), any());
         }
 
         @Test
@@ -118,7 +118,7 @@ class BlockedUserContextTest {
             Window<UserBlock> firstWindow = Window.from(List.of(page1Block), ScrollPosition::offset, true);
             Window<UserBlock> secondWindow = Window.from(List.of(page2Block), ScrollPosition::offset, false);
 
-            when(userBlockRepository.findByBlockerIdOrBlockedId(
+            when(userBlockRepository.findByBlocker_IdOrBlocked_Id(
                             eq(PRINCIPAL_ID),
                             eq(PRINCIPAL_ID),
                             any(ScrollPosition.class),
@@ -130,7 +130,7 @@ class BlockedUserContextTest {
             Set<Long> result = blockedUserContext.getBlockedUserIds();
 
             assertThat(result).containsExactlyInAnyOrder(10L, 11L);
-            verify(userBlockRepository, times(2)).findByBlockerIdOrBlockedId(any(), any(), any(), any(), any());
+            verify(userBlockRepository, times(2)).findByBlocker_IdOrBlocked_Id(any(), any(), any(), any(), any());
         }
     }
 

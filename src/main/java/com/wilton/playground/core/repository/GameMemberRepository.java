@@ -13,16 +13,16 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface GameMemberRepository extends JpaRepository<GameMember, Long> {
 
-    Optional<GameMember> findByGameIdAndUserId(Long gameId, Long userId);
+    Optional<GameMember> findByGame_IdAndUser_Id(Long gameId, Long userId);
 
-    /** Batch counterpart of {@link #findByGameIdAndUserId} — used by Game.viewerGameRole. */
-    List<GameMember> findByGameIdInAndUserId(Collection<Long> gameIds, Long userId);
+    /** Batch counterpart of {@link #findByGame_IdAndUser_Id} — used by Game.viewerGameRole. */
+    List<GameMember> findByGame_IdInAndUser_Id(Collection<Long> gameIds, Long userId);
 
     @EntityGraph(attributePaths = "user")
-    Window<GameMember> findWithUserByGameId(Long gameId, ScrollPosition position, Limit limit, Sort sort);
+    Window<GameMember> findWithUserByGame_Id(Long gameId, ScrollPosition position, Limit limit, Sort sort);
 
-    Window<GameMember> findByGameId(Long gameId, ScrollPosition position, Limit limit, Sort sort);
+    Window<GameMember> findByGame_Id(Long gameId, ScrollPosition position, Limit limit, Sort sort);
 
     /** Unpaged OWNER + EDITOR members of one game — league notification recipients (#15). */
-    List<GameMember> findByGameId(Long gameId);
+    List<GameMember> findByGame_Id(Long gameId);
 }

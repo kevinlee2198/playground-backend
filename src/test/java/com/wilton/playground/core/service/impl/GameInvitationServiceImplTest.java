@@ -132,7 +132,7 @@ class GameInvitationServiceImplTest {
             PlaygroundUser inviteeUser = createUser(inviteeId);
             when(playgroundUserRepository.findById(inviteeId)).thenReturn(Optional.of(inviteeUser));
             when(followService.isEitherUserBlocked(ownerId, inviteeId)).thenReturn(false);
-            when(gameInvitationRepository.findByGameIdAndInviteeId(gameId, inviteeId))
+            when(gameInvitationRepository.findByGame_IdAndInvitee_Id(gameId, inviteeId))
                     .thenReturn(Optional.empty());
 
             PlaygroundUser inviterRef = createUser(ownerId);
@@ -353,7 +353,7 @@ class GameInvitationServiceImplTest {
             when(followService.isEitherUserBlocked(ownerId, inviteeId)).thenReturn(false);
 
             GameInvitation existingPending = createInvitation(5L, game, inviteeId, GameInvitationStatus.PENDING);
-            when(gameInvitationRepository.findByGameIdAndInviteeId(gameId, inviteeId))
+            when(gameInvitationRepository.findByGame_IdAndInvitee_Id(gameId, inviteeId))
                     .thenReturn(Optional.of(existingPending));
 
             assertThatThrownBy(() ->
@@ -381,7 +381,7 @@ class GameInvitationServiceImplTest {
 
             GameInvitation existingCancelled = createInvitation(5L, game, inviteeId, GameInvitationStatus.CANCELLED);
             existingCancelled.setAcceptedDate(Instant.parse("2025-01-01T00:00:00Z"));
-            when(gameInvitationRepository.findByGameIdAndInviteeId(gameId, inviteeId))
+            when(gameInvitationRepository.findByGame_IdAndInvitee_Id(gameId, inviteeId))
                     .thenReturn(Optional.of(existingCancelled));
 
             PlaygroundUser inviterRef = createUser(ownerId);
@@ -415,7 +415,7 @@ class GameInvitationServiceImplTest {
 
             GameInvitation existingAccepted = createInvitation(5L, game, inviteeId, GameInvitationStatus.ACCEPTED);
             existingAccepted.setAcceptedDate(Instant.parse("2025-01-01T00:00:00Z"));
-            when(gameInvitationRepository.findByGameIdAndInviteeId(gameId, inviteeId))
+            when(gameInvitationRepository.findByGame_IdAndInvitee_Id(gameId, inviteeId))
                     .thenReturn(Optional.of(existingAccepted));
 
             PlaygroundUser inviterRef = createUser(ownerId);
@@ -507,7 +507,7 @@ class GameInvitationServiceImplTest {
             when(playgroundUserRepository.findById(successInviteeId))
                     .thenReturn(Optional.of(createUser(successInviteeId)));
             when(followService.isEitherUserBlocked(ownerId, successInviteeId)).thenReturn(false);
-            when(gameInvitationRepository.findByGameIdAndInviteeId(gameId, successInviteeId))
+            when(gameInvitationRepository.findByGame_IdAndInvitee_Id(gameId, successInviteeId))
                     .thenReturn(Optional.empty());
             when(playgroundUserRepository.getReferenceById(ownerId)).thenReturn(createUser(ownerId));
             when(playgroundUserRepository.getReferenceById(successInviteeId)).thenReturn(createUser(successInviteeId));
@@ -850,13 +850,13 @@ class GameInvitationServiceImplTest {
     class GetGameInvitations {
 
         @Test
-        void withStatusFilter_delegatesToFindByGameIdAndStatus() {
+        void withStatusFilter_delegatesToFindByGame_IdAndStatus() {
             Long gameId = 1L;
             GameInvitationStatus status = GameInvitationStatus.PENDING;
             Scrollable scrollable = Scrollable.ofSize(10);
             Window<GameInvitation> expectedWindow = Window.from(List.of(), p -> ScrollPosition.offset());
 
-            when(gameInvitationRepository.findByGameIdAndStatus(
+            when(gameInvitationRepository.findByGame_IdAndStatus(
                             gameId, status, scrollable.position(), scrollable.limit(), scrollable.sort()))
                     .thenReturn(expectedWindow);
 
@@ -864,18 +864,18 @@ class GameInvitationServiceImplTest {
 
             assertThat(result).isEqualTo(expectedWindow);
             verify(gameInvitationRepository)
-                    .findByGameIdAndStatus(
+                    .findByGame_IdAndStatus(
                             gameId, status, scrollable.position(), scrollable.limit(), scrollable.sort());
-            verify(gameInvitationRepository, never()).findByGameId(any(), any(), any(), any());
+            verify(gameInvitationRepository, never()).findByGame_Id(any(), any(), any(), any());
         }
 
         @Test
-        void withoutStatusFilter_delegatesToFindByGameId() {
+        void withoutStatusFilter_delegatesToFindByGame_Id() {
             Long gameId = 1L;
             Scrollable scrollable = Scrollable.ofSize(10);
             Window<GameInvitation> expectedWindow = Window.from(List.of(), p -> ScrollPosition.offset());
 
-            when(gameInvitationRepository.findByGameId(
+            when(gameInvitationRepository.findByGame_Id(
                             gameId, scrollable.position(), scrollable.limit(), scrollable.sort()))
                     .thenReturn(expectedWindow);
 
@@ -883,8 +883,8 @@ class GameInvitationServiceImplTest {
 
             assertThat(result).isEqualTo(expectedWindow);
             verify(gameInvitationRepository)
-                    .findByGameId(gameId, scrollable.position(), scrollable.limit(), scrollable.sort());
-            verify(gameInvitationRepository, never()).findByGameIdAndStatus(any(), any(), any(), any(), any());
+                    .findByGame_Id(gameId, scrollable.position(), scrollable.limit(), scrollable.sort());
+            verify(gameInvitationRepository, never()).findByGame_IdAndStatus(any(), any(), any(), any(), any());
         }
     }
 
@@ -898,7 +898,7 @@ class GameInvitationServiceImplTest {
 
             assertThat(result).isEmpty();
             verify(gameInvitationRepository, never())
-                    .findByGameIdInAndInviteeIdAndStatusIn(any(), any(), any(), any(), any(), any());
+                    .findByGame_IdInAndInvitee_IdAndStatusIn(any(), any(), any(), any(), any(), any());
         }
 
         @Test
@@ -907,7 +907,7 @@ class GameInvitationServiceImplTest {
 
             assertThat(result).isEmpty();
             verify(gameInvitationRepository, never())
-                    .findByGameIdInAndInviteeIdAndStatusIn(any(), any(), any(), any(), any(), any());
+                    .findByGame_IdInAndInvitee_IdAndStatusIn(any(), any(), any(), any(), any(), any());
         }
 
         @Test
@@ -920,7 +920,7 @@ class GameInvitationServiceImplTest {
             GameInvitation acceptedInvitation = createInvitation(11L, game, userId, GameInvitationStatus.ACCEPTED);
 
             List<GameInvitationStatus> statuses = List.of(GameInvitationStatus.PENDING, GameInvitationStatus.ACCEPTED);
-            when(gameInvitationRepository.findByGameIdInAndInviteeIdAndStatusIn(
+            when(gameInvitationRepository.findByGame_IdInAndInvitee_IdAndStatusIn(
                             eq(Set.of(gameId)), eq(userId), eq(statuses), any(), any(), any()))
                     .thenReturn(
                             Window.from(List.of(acceptedInvitation, pendingInvitation), p -> ScrollPosition.offset()));
@@ -1015,7 +1015,7 @@ class GameInvitationServiceImplTest {
     private void stubInvitable(Long gameId, Long inviterId, Long inviteeId) {
         when(playgroundUserRepository.findById(inviteeId)).thenReturn(Optional.of(createUser(inviteeId)));
         when(followService.isEitherUserBlocked(inviterId, inviteeId)).thenReturn(false);
-        when(gameInvitationRepository.findByGameIdAndInviteeId(gameId, inviteeId))
+        when(gameInvitationRepository.findByGame_IdAndInvitee_Id(gameId, inviteeId))
                 .thenReturn(Optional.empty());
         when(playgroundUserRepository.getReferenceById(inviterId)).thenReturn(createUser(inviterId));
         when(playgroundUserRepository.getReferenceById(inviteeId)).thenReturn(createUser(inviteeId));

@@ -127,7 +127,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         return () -> {
             var s = Scrollable.unbounded();
             var members = chatRoomMemberRepository
-                    .findByChatRoomId(chatRoomId, s.position(), s.limit(), s.sort())
+                    .findByChatRoom_Id(chatRoomId, s.position(), s.limit(), s.sort())
                     .getContent();
             return ResourceAttributeEnrichers.chatRoomMemberList(
                             members, m -> m.getUser().getId(), ChatRoomMember::getRole)
@@ -162,7 +162,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
             return Map.of();
         }
         Map<Long, ChatRoom> result = new HashMap<>();
-        for (ChatRoomMember member : chatRoomMemberRepository.findByChatRoomIdInAndUserId(chatRoomIds, userId)) {
+        for (ChatRoomMember member : chatRoomMemberRepository.findByChatRoom_IdInAndUser_Id(chatRoomIds, userId)) {
             result.put(member.getChatRoom().getId(), member.getChatRoom());
         }
         return result;
@@ -189,7 +189,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
             rooms.put(room.getId(), room);
         }
         Map<Long, List<ChatRoomMember>> membersByRoom = new HashMap<>();
-        for (ChatRoomMember member : chatRoomMemberRepository.findByChatRoomIdIn(ids)) {
+        for (ChatRoomMember member : chatRoomMemberRepository.findByChatRoom_IdIn(ids)) {
             membersByRoom
                     .computeIfAbsent(member.getChatRoom().getId(), _ -> new ArrayList<>())
                     .add(member);
@@ -401,7 +401,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
     public ChatRoomMember syncMember(Long chatRoomId, Long userId, ChatRoomRole role) {
         ChatRoom chatRoom = requireAggregateChatRoom(chatRoomId);
 
-        Optional<ChatRoomMember> existing = chatRoomMemberRepository.findByChatRoomIdAndUserId(chatRoomId, userId);
+        Optional<ChatRoomMember> existing = chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(chatRoomId, userId);
         if (existing.isPresent()) {
             ChatRoomMember member = existing.get();
             if (member.getRole() == role) {
@@ -423,7 +423,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
     public void removeSyncedMember(Long chatRoomId, Long userId) {
         requireAggregateChatRoom(chatRoomId);
 
-        Optional<ChatRoomMember> existing = chatRoomMemberRepository.findByChatRoomIdAndUserId(chatRoomId, userId);
+        Optional<ChatRoomMember> existing = chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(chatRoomId, userId);
         if (existing.isEmpty()) {
             return;
         }
@@ -519,7 +519,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
     @Transactional(readOnly = true)
     public Window<ChatRoomMember> getChatRoomMembers(
             Long chatRoomId, Scrollable scrollable, PlaygroundPrincipal principal) {
-        return chatRoomMemberRepository.findByChatRoomId(
+        return chatRoomMemberRepository.findByChatRoom_Id(
                 chatRoomId, scrollable.position(), scrollable.limit(), scrollable.sort());
     }
 
@@ -540,7 +540,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         }
 
         Optional<ChatRoomMember> chatRoomMemberOpt =
-                chatRoomMemberRepository.findByChatRoomIdAndUserId(chatRoomId, userId);
+                chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(chatRoomId, userId);
         if (chatRoomMemberOpt.isPresent()) {
             return chatRoomMemberOpt.get();
         }
@@ -585,14 +585,14 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         checkChatRoomPermission(chatRoom, PlaygroundResourceAction.REMOVE, principal);
 
         ChatRoomMember targetMember = chatRoomMemberRepository
-                .findByChatRoomIdAndUserId(chatRoomId, userId)
+                .findByChatRoom_IdAndUser_Id(chatRoomId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("chat-room-member", "userId", userId));
 
         // Step 2: Admin-on-Admin / Admin-on-Owner guard
         // If the principal is not the Owner, they are an Admin.
         // Admins cannot remove other Admins or the Owner.
         ChatRoomMember principalMember = chatRoomMemberRepository
-                .findByChatRoomIdAndUserId(chatRoomId, principal.id())
+                .findByChatRoom_IdAndUser_Id(chatRoomId, principal.id())
                 .orElseThrow(() -> new AccessDeniedException("User is not a member of chat-room " + chatRoomId));
 
         if (principalMember.getRole() == ChatRoomRole.ADMIN) {
@@ -657,7 +657,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         requireNotAggregate(chatRoom);
 
         ChatRoomMember target = chatRoomMemberRepository
-                .findByChatRoomIdAndUserId(chatRoomId, userId)
+                .findByChatRoom_IdAndUser_Id(chatRoomId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("chat-room-member", "userId", userId));
 
         ChatRoomRole currentRole = target.getRole();
@@ -698,7 +698,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         if (newRole == ChatRoomRole.OWNER) {
             // Transfer: demote current owner to Member
             ChatRoomMember currentOwnerMember = chatRoomMemberRepository
-                    .findByChatRoomIdAndUserId(chatRoomId, principal.id())
+                    .findByChatRoom_IdAndUser_Id(chatRoomId, principal.id())
                     .orElseThrow(
                             () -> new AccessDeniedException("Principal is not a member of chat-room " + chatRoomId));
             if (currentOwnerMember.getRole() != ChatRoomRole.OWNER) {
@@ -725,7 +725,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         requireNotAggregate(chatRoom);
 
         ChatRoomMember member = chatRoomMemberRepository
-                .findByChatRoomIdAndUserId(chatRoomId, principal.id())
+                .findByChatRoom_IdAndUser_Id(chatRoomId, principal.id())
                 .orElseThrow(() -> new ResourceNotFoundException("chat-room-member", "userId", principal.id()));
 
         if (member.getRole() == ChatRoomRole.OWNER) {
@@ -762,7 +762,9 @@ public class ChatRoomServiceImpl implements ChatRoomService {
 
     private Optional<DirectMessageChatRoom> findDirectMessageBetweenUsers(Long userId1, Long userId2) {
         var s = Scrollable.unbounded();
-        return directMessageChatRoomRepository.findByMembersUserId(userId1, s.position(), s.limit(), s.sort()).stream()
+        return directMessageChatRoomRepository
+                .findByMembers_User_Id(userId1, s.position(), s.limit(), s.sort())
+                .stream()
                 .filter(chatRoom -> chatRoom.getMembers().stream()
                         .anyMatch(member -> member.getUser().getId().equals(userId2)))
                 .findFirst();

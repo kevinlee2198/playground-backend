@@ -85,7 +85,7 @@ class GameMemberServiceImplTest {
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
             stubOwnershipResolve(1L, OWNER_1_ID);
             stubPermissionAllowed(PlaygroundResourceAction.ADD_EDITOR);
-            when(gameMemberRepository.findByGameIdAndUserId(1L, USER_2_ID)).thenReturn(Optional.empty());
+            when(gameMemberRepository.findByGame_IdAndUser_Id(1L, USER_2_ID)).thenReturn(Optional.empty());
             PlaygroundUser user = new PlaygroundUser();
             when(playgroundUserRepository.findById(USER_2_ID)).thenReturn(Optional.of(user));
             when(gameMemberRepository.save(any(GameMember.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -114,7 +114,7 @@ class GameMemberServiceImplTest {
             stubPermissionAllowed(PlaygroundResourceAction.ADD_EDITOR);
 
             GameMember existing = createMember(game, USER_2_ID, GameRole.EDITOR);
-            when(gameMemberRepository.findByGameIdAndUserId(1L, USER_2_ID)).thenReturn(Optional.of(existing));
+            when(gameMemberRepository.findByGame_IdAndUser_Id(1L, USER_2_ID)).thenReturn(Optional.of(existing));
 
             assertThrows(
                     IllegalStateException.class,
@@ -146,7 +146,7 @@ class GameMemberServiceImplTest {
             stubPermissionAllowed(PlaygroundResourceAction.REMOVE_EDITOR);
 
             GameMember editor = createMember(game, USER_2_ID, GameRole.EDITOR);
-            when(gameMemberRepository.findByGameIdAndUserId(1L, USER_2_ID)).thenReturn(Optional.of(editor));
+            when(gameMemberRepository.findByGame_IdAndUser_Id(1L, USER_2_ID)).thenReturn(Optional.of(editor));
 
             GameMember result = gameMemberService.removeEditor(1L, USER_2_ID, TestConstants.principal(OWNER_1_ID));
 
@@ -160,7 +160,7 @@ class GameMemberServiceImplTest {
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
             stubOwnershipResolve(1L, OWNER_1_ID);
             stubPermissionAllowed(PlaygroundResourceAction.REMOVE_EDITOR);
-            when(gameMemberRepository.findByGameIdAndUserId(1L, USER_2_ID)).thenReturn(Optional.empty());
+            when(gameMemberRepository.findByGame_IdAndUser_Id(1L, USER_2_ID)).thenReturn(Optional.empty());
 
             assertThrows(
                     ResourceNotFoundException.class,
@@ -176,7 +176,7 @@ class GameMemberServiceImplTest {
             stubPermissionAllowed(PlaygroundResourceAction.REMOVE_EDITOR);
 
             GameMember owner = createMember(game, OWNER_1_ID, GameRole.OWNER);
-            when(gameMemberRepository.findByGameIdAndUserId(1L, OWNER_1_ID)).thenReturn(Optional.of(owner));
+            when(gameMemberRepository.findByGame_IdAndUser_Id(1L, OWNER_1_ID)).thenReturn(Optional.of(owner));
 
             assertThrows(
                     IllegalStateException.class,
@@ -205,11 +205,11 @@ class GameMemberServiceImplTest {
             stubPermissionAllowed(PlaygroundResourceAction.TRANSFER_OWNERSHIP);
 
             GameMember currentOwnerMember = createMember(game, OWNER_1_ID, GameRole.OWNER);
-            when(gameMemberRepository.findByGameIdAndUserId(1L, OWNER_1_ID))
+            when(gameMemberRepository.findByGame_IdAndUser_Id(1L, OWNER_1_ID))
                     .thenReturn(Optional.of(currentOwnerMember));
 
             GameMember targetMember = createMember(game, USER_2_ID, GameRole.EDITOR);
-            when(gameMemberRepository.findByGameIdAndUserId(1L, USER_2_ID)).thenReturn(Optional.of(targetMember));
+            when(gameMemberRepository.findByGame_IdAndUser_Id(1L, USER_2_ID)).thenReturn(Optional.of(targetMember));
             when(gameMemberRepository.save(any(GameMember.class))).thenAnswer(inv -> inv.getArgument(0));
 
             GameMember result = gameMemberService.transferOwnership(1L, USER_2_ID, TestConstants.principal(OWNER_1_ID));
@@ -226,11 +226,11 @@ class GameMemberServiceImplTest {
             stubPermissionAllowed(PlaygroundResourceAction.TRANSFER_OWNERSHIP);
 
             GameMember currentOwnerMember = createMember(game, OWNER_1_ID, GameRole.OWNER);
-            when(gameMemberRepository.findByGameIdAndUserId(1L, OWNER_1_ID))
+            when(gameMemberRepository.findByGame_IdAndUser_Id(1L, OWNER_1_ID))
                     .thenReturn(Optional.of(currentOwnerMember));
 
             GameMember editorMember = createMember(game, EDITOR_1_ID, GameRole.EDITOR);
-            when(gameMemberRepository.findByGameIdAndUserId(1L, EDITOR_1_ID)).thenReturn(Optional.of(editorMember));
+            when(gameMemberRepository.findByGame_IdAndUser_Id(1L, EDITOR_1_ID)).thenReturn(Optional.of(editorMember));
             when(gameMemberRepository.save(any(GameMember.class))).thenAnswer(inv -> inv.getArgument(0));
 
             GameMember result =
@@ -248,10 +248,10 @@ class GameMemberServiceImplTest {
             stubPermissionAllowed(PlaygroundResourceAction.TRANSFER_OWNERSHIP);
 
             GameMember currentOwnerMember = createMember(game, OWNER_1_ID, GameRole.OWNER);
-            when(gameMemberRepository.findByGameIdAndUserId(1L, OWNER_1_ID))
+            when(gameMemberRepository.findByGame_IdAndUser_Id(1L, OWNER_1_ID))
                     .thenReturn(Optional.of(currentOwnerMember));
 
-            when(gameMemberRepository.findByGameIdAndUserId(1L, NEW_USER_ID)).thenReturn(Optional.empty());
+            when(gameMemberRepository.findByGame_IdAndUser_Id(1L, NEW_USER_ID)).thenReturn(Optional.empty());
             PlaygroundUser newUser = new PlaygroundUser();
             when(playgroundUserRepository.findById(NEW_USER_ID)).thenReturn(Optional.of(newUser));
             when(gameMemberRepository.save(any(GameMember.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -292,7 +292,7 @@ class GameMemberServiceImplTest {
         void returnsOwnerRole_whenUserIsOwner() {
             Game game = createGame(1L, OWNER_1_ID);
             GameMember ownerMember = createMember(game, OWNER_1_ID, GameRole.OWNER);
-            when(gameMemberRepository.findByGameIdAndUserId(1L, OWNER_1_ID)).thenReturn(Optional.of(ownerMember));
+            when(gameMemberRepository.findByGame_IdAndUser_Id(1L, OWNER_1_ID)).thenReturn(Optional.of(ownerMember));
 
             GameRole result = gameMemberService.getViewerRole(1L, OWNER_1_ID);
 
@@ -303,7 +303,7 @@ class GameMemberServiceImplTest {
         void returnsEditorRole_whenUserIsEditor() {
             Game game = createGame(1L, OWNER_1_ID);
             GameMember editorMember = createMember(game, EDITOR_1_ID, GameRole.EDITOR);
-            when(gameMemberRepository.findByGameIdAndUserId(1L, EDITOR_1_ID)).thenReturn(Optional.of(editorMember));
+            when(gameMemberRepository.findByGame_IdAndUser_Id(1L, EDITOR_1_ID)).thenReturn(Optional.of(editorMember));
 
             GameRole result = gameMemberService.getViewerRole(1L, EDITOR_1_ID);
 
@@ -312,7 +312,7 @@ class GameMemberServiceImplTest {
 
         @Test
         void returnsNull_whenUserHasNoRole() {
-            when(gameMemberRepository.findByGameIdAndUserId(1L, STRANGER_ID)).thenReturn(Optional.empty());
+            when(gameMemberRepository.findByGame_IdAndUser_Id(1L, STRANGER_ID)).thenReturn(Optional.empty());
 
             GameRole result = gameMemberService.getViewerRole(1L, STRANGER_ID);
 
@@ -324,7 +324,7 @@ class GameMemberServiceImplTest {
             GameRole result = gameMemberService.getViewerRole(1L, null);
 
             assertNull(result);
-            verify(gameMemberRepository, never()).findByGameIdAndUserId(any(), any());
+            verify(gameMemberRepository, never()).findByGame_IdAndUser_Id(any(), any());
         }
     }
 

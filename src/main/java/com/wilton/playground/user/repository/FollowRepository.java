@@ -15,19 +15,19 @@ import org.springframework.data.repository.query.Param;
 
 public interface FollowRepository extends JpaRepository<Follow, Long> {
 
-    Optional<Follow> findByFollowerIdAndFollowingId(Long followerId, Long followingId);
+    Optional<Follow> findByFollower_IdAndFollowing_Id(Long followerId, Long followingId);
 
-    boolean existsByFollowerIdAndFollowingId(Long followerId, Long followingId);
+    boolean existsByFollower_IdAndFollowing_Id(Long followerId, Long followingId);
 
     // Followers of a user (paginated)
-    Window<Follow> findByFollowingId(Long followingId, ScrollPosition position, Limit limit, Sort sort);
+    Window<Follow> findByFollowing_Id(Long followingId, ScrollPosition position, Limit limit, Sort sort);
 
     // Users that a user follows (paginated)
-    Window<Follow> findByFollowerId(Long followerId, ScrollPosition position, Limit limit, Sort sort);
+    Window<Follow> findByFollower_Id(Long followerId, ScrollPosition position, Limit limit, Sort sort);
 
-    long countByFollowingId(Long followingId);
+    long countByFollowing_Id(Long followingId);
 
-    long countByFollowerId(Long followerId);
+    long countByFollower_Id(Long followerId);
 
     // Batch count followers for multiple users — aggregation requires @Query
     @Query("SELECT f.following.id, COUNT(f) FROM Follow f WHERE f.following.id IN :userIds GROUP BY f.following.id")
@@ -38,14 +38,14 @@ public interface FollowRepository extends JpaRepository<Follow, Long> {
     List<Object[]> countFollowingByFollowerIdIn(@Param("userIds") Set<Long> userIds);
 
     // Delete all follows involving a user pair (for block cleanup — both directions)
-    void deleteByFollowerIdAndFollowingIdOrFollowerIdAndFollowingId(
+    void deleteByFollower_IdAndFollowing_IdOrFollower_IdAndFollowing_Id(
             Long followerId1, Long followingId1, Long followerId2, Long followingId2);
 
     // Batch check: does the viewer follow these users?
-    List<Follow> findByFollowerIdAndFollowingIdIn(Long followerId, Set<Long> followingIds);
+    List<Follow> findByFollower_IdAndFollowing_IdIn(Long followerId, Set<Long> followingIds);
 
     // Batch check: do these users follow the viewer?
-    List<Follow> findByFollowingIdAndFollowerIdIn(Long followingId, Set<Long> followerIds);
+    List<Follow> findByFollowing_IdAndFollower_IdIn(Long followingId, Set<Long> followerIds);
 
     /**
      * Insert a follow row, ignoring duplicates. Used by bulk-approve for concurrent-approve safety.

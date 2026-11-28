@@ -149,27 +149,27 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
         return switch (sportType) {
             case BASEBALL ->
                 baseballTeamMetadataRepository
-                        .findByTeamInstanceId(teamInstanceId)
+                        .findByTeamInstance_Id(teamInstanceId)
                         .map(m -> m);
             case BASKETBALL ->
                 basketballTeamMetadataRepository
-                        .findByTeamInstanceId(teamInstanceId)
+                        .findByTeamInstance_Id(teamInstanceId)
                         .map(m -> m);
             case TENNIS ->
                 tennisTeamMetadataRepository
-                        .findByTeamInstanceId(teamInstanceId)
+                        .findByTeamInstance_Id(teamInstanceId)
                         .map(m -> m);
             case FOOTBALL ->
                 footballTeamMetadataRepository
-                        .findByTeamInstanceId(teamInstanceId)
+                        .findByTeamInstance_Id(teamInstanceId)
                         .map(m -> m);
             case PICKLEBALL ->
                 pickleballTeamMetadataRepository
-                        .findByTeamInstanceId(teamInstanceId)
+                        .findByTeamInstance_Id(teamInstanceId)
                         .map(m -> m);
             case VOLLEYBALL ->
                 volleyballTeamMetadataRepository
-                        .findByTeamInstanceId(teamInstanceId)
+                        .findByTeamInstance_Id(teamInstanceId)
                         .map(m -> m);
             default -> Optional.empty();
         };
@@ -182,15 +182,15 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
         return switch (sportType) {
             case BASKETBALL ->
                 basketballIndividualMetadataRepository
-                        .findByIndividualParticipantId(individualParticipantId)
+                        .findByIndividualParticipant_Id(individualParticipantId)
                         .map(m -> m);
             case TENNIS ->
                 tennisIndividualMetadataRepository
-                        .findByIndividualParticipantId(individualParticipantId)
+                        .findByIndividualParticipant_Id(individualParticipantId)
                         .map(m -> m);
             case PICKLEBALL ->
                 pickleballIndividualMetadataRepository
-                        .findByIndividualParticipantId(individualParticipantId)
+                        .findByIndividualParticipant_Id(individualParticipantId)
                         .map(m -> m);
             default -> Optional.empty();
         };
@@ -264,7 +264,7 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
                             "Baseball metadata expected for sport type BASEBALL but got: " + metadataInput);
                 }
                 BaseballTeamMetadata metadata = baseballTeamMetadataRepository
-                        .findByTeamInstanceId(teamInstanceId)
+                        .findByTeamInstance_Id(teamInstanceId)
                         .orElseThrow(() -> new ResourceNotFoundException(
                                 "baseball-team-metadata", "teamInstanceId", teamInstanceId));
                 metadata.setScore(metadataInput.baseball().score());
@@ -276,7 +276,7 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
                             "Basketball metadata expected for sport type BASKETBALL but got: " + metadataInput);
                 }
                 BasketballTeamMetadata metadata = basketballTeamMetadataRepository
-                        .findByTeamInstanceId(teamInstanceId)
+                        .findByTeamInstance_Id(teamInstanceId)
                         .orElseThrow(() -> new ResourceNotFoundException(
                                 "basketball-team-metadata", "teamInstanceId", teamInstanceId));
                 metadata.setScore(metadataInput.basketball().score());
@@ -288,7 +288,7 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
                             "Tennis metadata expected for sport type TENNIS but got: " + metadataInput);
                 }
                 TennisTeamMetadata metadata = tennisTeamMetadataRepository
-                        .findByTeamInstanceId(teamInstanceId)
+                        .findByTeamInstance_Id(teamInstanceId)
                         .orElseThrow(() -> new ResourceNotFoundException(
                                 "tennis-team-metadata", "teamInstanceId", teamInstanceId));
                 metadata.setSetsWon(metadataInput.tennis().setsWon());
@@ -313,7 +313,7 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
                             "Football metadata expected for sport type FOOTBALL but got: " + metadataInput);
                 }
                 FootballTeamMetadata metadata = footballTeamMetadataRepository
-                        .findByTeamInstanceId(teamInstanceId)
+                        .findByTeamInstance_Id(teamInstanceId)
                         .orElseThrow(() -> new ResourceNotFoundException(
                                 "football-team-metadata", "teamInstanceId", teamInstanceId));
                 metadata.setScore(metadataInput.football().score());
@@ -325,7 +325,7 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
                             "Pickleball metadata expected for sport type PICKLEBALL but got: " + metadataInput);
                 }
                 PickleballTeamMetadata metadata = pickleballTeamMetadataRepository
-                        .findByTeamInstanceId(teamInstanceId)
+                        .findByTeamInstance_Id(teamInstanceId)
                         .orElseThrow(() -> new ResourceNotFoundException(
                                 "pickleball-team-metadata", "teamInstanceId", teamInstanceId));
                 metadata.setGamesWon(metadataInput.pickleball().gamesWon());
@@ -349,7 +349,7 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
                             "Volleyball metadata expected for sport type VOLLEYBALL but got: " + metadataInput);
                 }
                 VolleyballTeamMetadata metadata = volleyballTeamMetadataRepository
-                        .findByTeamInstanceId(teamInstanceId)
+                        .findByTeamInstance_Id(teamInstanceId)
                         .orElseThrow(() -> new ResourceNotFoundException(
                                 "volleyball-team-metadata", "teamInstanceId", teamInstanceId));
                 metadata.setSetsWon(metadataInput.volleyball().setsWon());
@@ -379,7 +379,7 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
         return switch (sportType) {
             case BASKETBALL -> {
                 BasketballTeamMetadata metadata = basketballTeamMetadataRepository
-                        .findByTeamInstanceId(teamInstanceId)
+                        .findByTeamInstance_Id(teamInstanceId)
                         .orElseThrow(() -> new ResourceNotFoundException(
                                 "basketball-team-metadata", "teamInstanceId", teamInstanceId));
                 metadata.setScore(value);
@@ -387,7 +387,7 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
             }
             case FOOTBALL -> {
                 FootballTeamMetadata metadata = footballTeamMetadataRepository
-                        .findByTeamInstanceId(teamInstanceId)
+                        .findByTeamInstance_Id(teamInstanceId)
                         .orElseThrow(() -> new ResourceNotFoundException(
                                 "football-team-metadata", "teamInstanceId", teamInstanceId));
                 metadata.setScore(value);
@@ -395,7 +395,7 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
             }
             case BASEBALL -> {
                 BaseballTeamMetadata metadata = baseballTeamMetadataRepository
-                        .findByTeamInstanceId(teamInstanceId)
+                        .findByTeamInstance_Id(teamInstanceId)
                         .orElseThrow(() -> new ResourceNotFoundException(
                                 "baseball-team-metadata", "teamInstanceId", teamInstanceId));
                 metadata.setScore(value);
@@ -403,7 +403,7 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
             }
             case TENNIS -> {
                 TennisTeamMetadata metadata = tennisTeamMetadataRepository
-                        .findByTeamInstanceId(teamInstanceId)
+                        .findByTeamInstance_Id(teamInstanceId)
                         .orElseThrow(() -> new ResourceNotFoundException(
                                 "tennis-team-metadata", "teamInstanceId", teamInstanceId));
                 metadata.setSetsWon(value);
@@ -411,7 +411,7 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
             }
             case VOLLEYBALL -> {
                 VolleyballTeamMetadata metadata = volleyballTeamMetadataRepository
-                        .findByTeamInstanceId(teamInstanceId)
+                        .findByTeamInstance_Id(teamInstanceId)
                         .orElseThrow(() -> new ResourceNotFoundException(
                                 "volleyball-team-metadata", "teamInstanceId", teamInstanceId));
                 metadata.setSetsWon(value);
@@ -419,7 +419,7 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
             }
             case PICKLEBALL -> {
                 PickleballTeamMetadata metadata = pickleballTeamMetadataRepository
-                        .findByTeamInstanceId(teamInstanceId)
+                        .findByTeamInstance_Id(teamInstanceId)
                         .orElseThrow(() -> new ResourceNotFoundException(
                                 "pickleball-team-metadata", "teamInstanceId", teamInstanceId));
                 metadata.setGamesWon(value);
@@ -442,7 +442,7 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
                             "Basketball metadata expected for sport type BASKETBALL but got: " + metadataInput);
                 }
                 BasketballIndividualMetadata metadata = basketballIndividualMetadataRepository
-                        .findByIndividualParticipantId(individualParticipantId)
+                        .findByIndividualParticipant_Id(individualParticipantId)
                         .orElseThrow(() -> new ResourceNotFoundException(
                                 "basketball-individual-metadata", "individualParticipantId", individualParticipantId));
                 metadata.setScore(metadataInput.basketball().score());
@@ -454,7 +454,7 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
                             "Tennis metadata expected for sport type TENNIS but got: " + metadataInput);
                 }
                 TennisIndividualMetadata metadata = tennisIndividualMetadataRepository
-                        .findByIndividualParticipantId(individualParticipantId)
+                        .findByIndividualParticipant_Id(individualParticipantId)
                         .orElseThrow(() -> new ResourceNotFoundException(
                                 "tennis-individual-metadata", "individualParticipantId", individualParticipantId));
                 metadata.setSetsWon(metadataInput.tennis().setsWon());
@@ -479,7 +479,7 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
                             "Pickleball metadata expected for sport type PICKLEBALL but got: " + metadataInput);
                 }
                 PickleballIndividualMetadata metadata = pickleballIndividualMetadataRepository
-                        .findByIndividualParticipantId(individualParticipantId)
+                        .findByIndividualParticipant_Id(individualParticipantId)
                         .orElseThrow(() -> new ResourceNotFoundException(
                                 "pickleball-individual-metadata", "individualParticipantId", individualParticipantId));
                 metadata.setGamesWon(metadataInput.pickleball().gamesWon());

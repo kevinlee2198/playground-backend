@@ -10,7 +10,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 
 public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long>, JpaSpecificationExecutor<ChatMessage> {
-    Window<ChatMessage> findByRoomId(Long roomId, ScrollPosition position, Limit limit, Sort sort);
+    Window<ChatMessage> findByRoom_Id(Long roomId, ScrollPosition position, Limit limit, Sort sort);
 
     Window<ChatMessage> findByIdIn(Collection<Long> ids, ScrollPosition position, Limit limit, Sort sort);
 }

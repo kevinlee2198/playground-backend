@@ -59,7 +59,7 @@ public class GameMemberServiceImpl implements GameMemberService {
                 PlaygroundResourceAction.ADD_EDITOR,
                 ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()));
 
-        gameMemberRepository.findByGameIdAndUserId(gameId, userId).ifPresent(existing -> {
+        gameMemberRepository.findByGame_IdAndUser_Id(gameId, userId).ifPresent(existing -> {
             throw new IllegalStateException("User already has role " + existing.getRole() + " in this game");
         });
 
@@ -88,7 +88,7 @@ public class GameMemberServiceImpl implements GameMemberService {
                 ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()));
 
         GameMember member = gameMemberRepository
-                .findByGameIdAndUserId(gameId, userId)
+                .findByGame_IdAndUser_Id(gameId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("game_member", "userId", userId));
 
         if (member.getRole() == GameRole.OWNER) {
@@ -115,13 +115,13 @@ public class GameMemberServiceImpl implements GameMemberService {
                 ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()));
 
         GameMember currentOwner = gameMemberRepository
-                .findByGameIdAndUserId(gameId, principal.id())
+                .findByGame_IdAndUser_Id(gameId, principal.id())
                 .orElseThrow(() -> new IllegalStateException("Current owner membership not found"));
         currentOwner.setRole(GameRole.EDITOR);
         gameMemberRepository.save(currentOwner);
 
         GameMember newOwner = gameMemberRepository
-                .findByGameIdAndUserId(gameId, userId)
+                .findByGame_IdAndUser_Id(gameId, userId)
                 .orElseGet(() -> {
                     GameMember m = new GameMember();
                     m.setGame(game);
@@ -137,7 +137,7 @@ public class GameMemberServiceImpl implements GameMemberService {
     @Override
     @Transactional(readOnly = true)
     public Window<GameMember> getMembers(Long gameId, Scrollable scrollable) {
-        return gameMemberRepository.findByGameId(gameId, scrollable.position(), scrollable.limit(), scrollable.sort());
+        return gameMemberRepository.findByGame_Id(gameId, scrollable.position(), scrollable.limit(), scrollable.sort());
     }
 
     @Override
@@ -147,7 +147,7 @@ public class GameMemberServiceImpl implements GameMemberService {
             return null;
         }
         return gameMemberRepository
-                .findByGameIdAndUserId(gameId, userId)
+                .findByGame_IdAndUser_Id(gameId, userId)
                 .map(GameMember::getRole)
                 .orElse(null);
     }

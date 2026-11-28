@@ -7,7 +7,7 @@ import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface UserPreferencesRepository extends JpaRepository<UserPreferences, Long> {
-    Optional<UserPreferences> findByPlaygroundUserId(Long userId);
+    Optional<UserPreferences> findByPlaygroundUser_Id(Long userId);
 
-    List<UserPreferences> findByPlaygroundUserIdIn(Collection<Long> userIds);
+    List<UserPreferences> findByPlaygroundUser_IdIn(Collection<Long> userIds);
 }

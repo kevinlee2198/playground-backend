@@ -81,7 +81,7 @@ public class UserPreferencesController {
 
     private <T extends UserGraphQLDto> Map<T, ProfileVisibility> resolveProfileVisibility(List<T> users) {
         Set<Long> userIds = users.stream().map(UserGraphQLDto::getId).collect(Collectors.toSet());
-        List<UserPreferences> allPrefs = userPreferencesRepository.findByPlaygroundUserIdIn(userIds);
+        List<UserPreferences> allPrefs = userPreferencesRepository.findByPlaygroundUser_IdIn(userIds);
         Map<Long, ProfileVisibility> byUserId = new HashMap<>();
         for (UserPreferences prefs : allPrefs) {
             byUserId.put(prefs.getPlaygroundUser().getId(), prefs.getProfileVisibility());

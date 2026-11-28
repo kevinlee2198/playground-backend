@@ -314,7 +314,8 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
             UserPreferences prefs = new UserPreferences();
             prefs.setProfileVisibility(ProfileVisibility.PRIVATE);
             prefs.setPlaygroundUser(user);
-            when(userPreferencesRepository.findByPlaygroundUserIdIn(Set.of(1L))).thenReturn(List.of(prefs));
+            when(userPreferencesRepository.findByPlaygroundUser_IdIn(Set.of(1L)))
+                    .thenReturn(List.of(prefs));
 
             graphQlTester
                     .document("""
@@ -341,7 +342,8 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
 
             PlaygroundUser user = buildUser(1L, "testuser");
             when(playgroundUserService.getUserStrict(eq(1L), eq(principal))).thenReturn(user);
-            when(userPreferencesRepository.findByPlaygroundUserIdIn(Set.of(1L))).thenReturn(List.of());
+            when(userPreferencesRepository.findByPlaygroundUser_IdIn(Set.of(1L)))
+                    .thenReturn(List.of());
 
             graphQlTester
                     .document("""

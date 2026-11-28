@@ -91,7 +91,7 @@ public class ChatMediaUploadGuard implements UploadTargetGuard {
     private ResourceAttributeEnricher loadMembership(Long chatRoomId) {
         var s = Scrollable.unbounded();
         var members = chatRoomMemberRepository
-                .findByChatRoomId(chatRoomId, s.position(), s.limit(), s.sort())
+                .findByChatRoom_Id(chatRoomId, s.position(), s.limit(), s.sort())
                 .getContent();
         return ResourceAttributeEnrichers.chatRoomMemberList(
                 members, m -> m.getUser().getId(), ChatRoomMember::getRole);

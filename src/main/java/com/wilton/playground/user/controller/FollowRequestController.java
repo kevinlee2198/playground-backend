@@ -86,10 +86,10 @@ public class FollowRequestController {
         Window<FollowRequest> window =
                 switch (direction) {
                     case INCOMING ->
-                        followRequestRepository.findByTargetId(
+                        followRequestRepository.findByTarget_Id(
                                 principal.id(), position, limit, FOLLOW_REQUEST_DEFAULT_SORT);
                     case OUTGOING ->
-                        followRequestRepository.findByRequesterId(
+                        followRequestRepository.findByRequester_Id(
                                 principal.id(), position, limit, FOLLOW_REQUEST_DEFAULT_SORT);
                 };
 
@@ -192,7 +192,7 @@ public class FollowRequestController {
         return resolveFollowRequests(
                 users,
                 principal,
-                followRequestRepository::findByRequesterIdAndTargetIdIn,
+                followRequestRepository::findByRequester_IdAndTarget_IdIn,
                 req -> req.getTarget().getId());
     }
 
@@ -202,7 +202,7 @@ public class FollowRequestController {
         return resolveFollowRequests(
                 users,
                 principal,
-                followRequestRepository::findByTargetIdAndRequesterIdIn,
+                followRequestRepository::findByTarget_IdAndRequester_IdIn,
                 req -> req.getRequester().getId());
     }
 
