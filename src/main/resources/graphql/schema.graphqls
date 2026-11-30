@@ -343,11 +343,13 @@ type Mutation {
   """
   Add a participant to a game.
   Use teamInstance for team sports, individual for individual competition formats.
+  individual: a caller who is not the Game's owner, an editor, or an admin of its League or Group may add only themselves, where the Game lets them join.
   Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   addGameParticipant(input: AddGameParticipantInput!): AddGameParticipantResult!
   """
   Add multiple participants to a game.
+  individuals: a caller who is not the Game's owner, an editor, or an admin of its League or Group may add only themselves.
   Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   addGameParticipants(input: AddGameParticipantsInput!): AddGameParticipantsResult!
@@ -374,11 +376,13 @@ type Mutation {
   removeGameParticipants(input: RemoveGameParticipantsInput!): RemoveGameParticipantsResult!
   """
   Add a user to an existing team instance.
+  A caller who is not the Game's owner, an editor, or an admin of its League or Group may add only themselves, where the Game lets them join.
   Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   addUserToTeamInstance(input: AddUserToTeamInstanceInput!): AddUserToTeamInstanceResult!
   """
   Add multiple users to an existing team instance.
+  A caller who is not the Game's owner, an editor, or an admin of its League or Group may add only themselves, where the Game lets them join.
   Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   addUsersToTeamInstance(input: AddUsersToTeamInstanceInput!): AddUsersToTeamInstanceResult!
@@ -389,11 +393,13 @@ type Mutation {
   addGuestToTeamInstance(input: AddGuestToTeamInstanceInput!): AddGuestToTeamInstanceResult!
   """
   Remove a user from a team instance.
+  A caller who is not the Game's owner, an editor, or an admin of its League or Group may remove only themselves.
   Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   removeUserFromTeamInstance(input: RemoveUserFromTeamInstanceInput!): RemoveUserFromTeamInstanceResult!
   """
   Remove multiple users from a team instance.
+  A caller who is not the Game's owner, an editor, or an admin of its League or Group may remove only themselves.
   Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   removeUsersFromTeamInstance(input: RemoveUsersFromTeamInstanceInput!): RemoveUsersFromTeamInstanceResult!

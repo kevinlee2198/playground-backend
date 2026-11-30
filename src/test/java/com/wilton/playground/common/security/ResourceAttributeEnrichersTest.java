@@ -162,7 +162,7 @@ class ResourceAttributeEnrichersTest {
     @Test
     void teamInstanceContext_returnsAllKeysWhenMemberIdsPresent() {
         ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.teamInstanceContext(
-                1L, List.of(2L), GameVisibility.PUBLIC, List.of(10L, 11L), List.of(), List.of(), "COMPLETE");
+                1L, List.of(2L), GameVisibility.PUBLIC, List.of(10L, 11L), List.of(), List.of(), "COMPLETE", null);
 
         Map<String, PermissionAttribute> attrs = enricher.enrich();
 
@@ -179,7 +179,7 @@ class ResourceAttributeEnrichersTest {
     @Test
     void teamInstanceContext_omitsTeamMemberIdsWhenNull() {
         ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.teamInstanceContext(
-                1L, List.of(), GameVisibility.PROTECTED, null, List.of(), List.of(), "FINALIZED");
+                1L, List.of(), GameVisibility.PROTECTED, null, List.of(), List.of(), "FINALIZED", null);
 
         Map<String, PermissionAttribute> attrs = enricher.enrich();
 
@@ -190,6 +190,19 @@ class ResourceAttributeEnrichersTest {
         assertTrue(attrs.containsKey("game_pending_invitee_ids"));
         assertTrue(attrs.containsKey("game_accepted_invitee_ids"));
         assertTrue(attrs.containsKey("game_status"));
+    }
+
+    @Test
+    void teamInstanceContext_includesTargetUserIdWhenGiven() {
+        ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.teamInstanceContext(
+                1L, List.of(2L), GameVisibility.PUBLIC, List.of(10L, 11L), List.of(), List.of(), "SCHEDULED", 42L);
+
+        Map<String, PermissionAttribute> attrs = enricher.enrich();
+
+        assertEquals(8, attrs.size());
+        assertTrue(attrs.containsKey("target_user_id"));
+        assertEquals(
+                "42", attrs.get("target_user_id").getAttributeValue().toValue().getStringValue());
     }
 
     @Test

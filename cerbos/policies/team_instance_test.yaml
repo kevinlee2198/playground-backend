@@ -1,0 +1,559 @@
+---
+name: TeamInstanceRosterTargetSuite
+description: Self-join (add_user) and self-remove (remove_user) on a team instance bind target_user_id to the caller.
+
+principals:
+  owner:
+    id: "1"
+    roles: [user]
+  editor:
+    id: "2"
+    roles: [user]
+  leagueAdmin:
+    id: "3"
+    roles: [user]
+    attr:
+      leagueAdminIds: ["40"]
+  member:
+    id: "5"
+    roles: [user]
+  invitee:
+    id: "7"
+    roles: [user]
+  stranger:
+    id: "9"
+    roles: [user]
+  system:
+    id: "0"
+    roles: [system]
+
+resources:
+  pubSelf9:
+    kind: team-instance
+    id: pubSelf9
+    attr:
+      game_owner_id: "1"
+      game_editor_ids: ["2"]
+      game_visibility: PUBLIC
+      game_pending_invitee_ids: []
+      game_accepted_invitee_ids: ["7"]
+      game_status: SCHEDULED
+      team_member_ids: ["5", "6"]
+      target_user_id: "9"
+  pubOther6:
+    kind: team-instance
+    id: pubOther6
+    attr:
+      game_owner_id: "1"
+      game_editor_ids: ["2"]
+      game_visibility: PUBLIC
+      game_pending_invitee_ids: []
+      game_accepted_invitee_ids: ["7"]
+      game_status: SCHEDULED
+      team_member_ids: ["5", "6"]
+      target_user_id: "6"
+  pubNoTarget:
+    kind: team-instance
+    id: pubNoTarget
+    attr:
+      game_owner_id: "1"
+      game_editor_ids: ["2"]
+      game_visibility: PUBLIC
+      game_pending_invitee_ids: []
+      game_accepted_invitee_ids: ["7"]
+      game_status: SCHEDULED
+      team_member_ids: ["5", "6"]
+  pubFinalSelf9:
+    kind: team-instance
+    id: pubFinalSelf9
+    attr:
+      game_owner_id: "1"
+      game_editor_ids: ["2"]
+      game_visibility: PUBLIC
+      game_pending_invitee_ids: []
+      game_accepted_invitee_ids: ["7"]
+      game_status: FINALIZED
+      team_member_ids: ["5", "6"]
+      target_user_id: "9"
+  privSelf7:
+    kind: team-instance
+    id: privSelf7
+    attr:
+      game_owner_id: "1"
+      game_editor_ids: ["2"]
+      game_visibility: PRIVATE
+      game_pending_invitee_ids: []
+      game_accepted_invitee_ids: ["7"]
+      game_status: SCHEDULED
+      team_member_ids: ["5", "6"]
+      target_user_id: "7"
+  privOther6:
+    kind: team-instance
+    id: privOther6
+    attr:
+      game_owner_id: "1"
+      game_editor_ids: ["2"]
+      game_visibility: PRIVATE
+      game_pending_invitee_ids: []
+      game_accepted_invitee_ids: ["7"]
+      game_status: SCHEDULED
+      team_member_ids: ["5", "6"]
+      target_user_id: "6"
+  protOther6:
+    kind: team-instance
+    id: protOther6
+    attr:
+      game_owner_id: "1"
+      game_editor_ids: ["2"]
+      game_visibility: PROTECTED
+      game_pending_invitee_ids: []
+      game_accepted_invitee_ids: ["7"]
+      game_status: SCHEDULED
+      team_member_ids: ["5", "6"]
+      target_user_id: "6"
+  leagueOther6:
+    kind: team-instance
+    id: leagueOther6
+    attr:
+      game_owner_id: "1"
+      game_editor_ids: ["2"]
+      game_visibility: PUBLIC
+      game_pending_invitee_ids: []
+      game_accepted_invitee_ids: ["7"]
+      game_status: SCHEDULED
+      game_league_id: "40"
+      team_member_ids: ["5", "6"]
+      target_user_id: "6"
+  pubSelf5:
+    kind: team-instance
+    id: pubSelf5
+    attr:
+      game_owner_id: "1"
+      game_editor_ids: ["2"]
+      game_visibility: PUBLIC
+      game_pending_invitee_ids: []
+      game_accepted_invitee_ids: ["7"]
+      game_status: SCHEDULED
+      team_member_ids: ["5", "6"]
+      target_user_id: "5"
+
+tests:
+  - name: pubSelf9 add_user
+    input:
+      principals: [owner, editor, leagueAdmin, member, invitee, stranger, system]
+      resources: [pubSelf9]
+      actions: [add_user]
+    expected:
+      - principal: owner
+        resource: pubSelf9
+        actions:
+          add_user: EFFECT_ALLOW
+      - principal: editor
+        resource: pubSelf9
+        actions:
+          add_user: EFFECT_ALLOW
+      - principal: leagueAdmin
+        resource: pubSelf9
+        actions:
+          add_user: EFFECT_DENY
+      - principal: member
+        resource: pubSelf9
+        actions:
+          add_user: EFFECT_DENY
+      - principal: invitee
+        resource: pubSelf9
+        actions:
+          add_user: EFFECT_DENY
+      - principal: stranger
+        resource: pubSelf9
+        actions:
+          add_user: EFFECT_ALLOW
+      - principal: system
+        resource: pubSelf9
+        actions:
+          add_user: EFFECT_ALLOW
+
+  - name: pubOther6 add_user
+    input:
+      principals: [owner, editor, leagueAdmin, member, invitee, stranger, system]
+      resources: [pubOther6]
+      actions: [add_user]
+    expected:
+      - principal: owner
+        resource: pubOther6
+        actions:
+          add_user: EFFECT_ALLOW
+      - principal: editor
+        resource: pubOther6
+        actions:
+          add_user: EFFECT_ALLOW
+      - principal: leagueAdmin
+        resource: pubOther6
+        actions:
+          add_user: EFFECT_DENY
+      - principal: member
+        resource: pubOther6
+        actions:
+          add_user: EFFECT_DENY
+      - principal: invitee
+        resource: pubOther6
+        actions:
+          add_user: EFFECT_DENY
+      - principal: stranger
+        resource: pubOther6
+        actions:
+          add_user: EFFECT_DENY
+      - principal: system
+        resource: pubOther6
+        actions:
+          add_user: EFFECT_ALLOW
+
+  - name: pubNoTarget add_user
+    input:
+      principals: [owner, editor, leagueAdmin, member, invitee, stranger, system]
+      resources: [pubNoTarget]
+      actions: [add_user]
+    expected:
+      - principal: owner
+        resource: pubNoTarget
+        actions:
+          add_user: EFFECT_ALLOW
+      - principal: editor
+        resource: pubNoTarget
+        actions:
+          add_user: EFFECT_ALLOW
+      - principal: leagueAdmin
+        resource: pubNoTarget
+        actions:
+          add_user: EFFECT_DENY
+      - principal: member
+        resource: pubNoTarget
+        actions:
+          add_user: EFFECT_DENY
+      - principal: invitee
+        resource: pubNoTarget
+        actions:
+          add_user: EFFECT_DENY
+      - principal: stranger
+        resource: pubNoTarget
+        actions:
+          add_user: EFFECT_DENY
+      - principal: system
+        resource: pubNoTarget
+        actions:
+          add_user: EFFECT_ALLOW
+
+  - name: pubFinalSelf9 add_user
+    input:
+      principals: [owner, editor, leagueAdmin, member, invitee, stranger, system]
+      resources: [pubFinalSelf9]
+      actions: [add_user]
+    expected:
+      - principal: owner
+        resource: pubFinalSelf9
+        actions:
+          add_user: EFFECT_ALLOW
+      - principal: editor
+        resource: pubFinalSelf9
+        actions:
+          add_user: EFFECT_ALLOW
+      - principal: leagueAdmin
+        resource: pubFinalSelf9
+        actions:
+          add_user: EFFECT_DENY
+      - principal: member
+        resource: pubFinalSelf9
+        actions:
+          add_user: EFFECT_DENY
+      - principal: invitee
+        resource: pubFinalSelf9
+        actions:
+          add_user: EFFECT_DENY
+      - principal: stranger
+        resource: pubFinalSelf9
+        actions:
+          add_user: EFFECT_DENY
+      - principal: system
+        resource: pubFinalSelf9
+        actions:
+          add_user: EFFECT_ALLOW
+
+  - name: privSelf7 add_user
+    input:
+      principals: [owner, editor, leagueAdmin, member, invitee, stranger, system]
+      resources: [privSelf7]
+      actions: [add_user]
+    expected:
+      - principal: owner
+        resource: privSelf7
+        actions:
+          add_user: EFFECT_ALLOW
+      - principal: editor
+        resource: privSelf7
+        actions:
+          add_user: EFFECT_ALLOW
+      - principal: leagueAdmin
+        resource: privSelf7
+        actions:
+          add_user: EFFECT_DENY
+      - principal: member
+        resource: privSelf7
+        actions:
+          add_user: EFFECT_DENY
+      - principal: invitee
+        resource: privSelf7
+        actions:
+          add_user: EFFECT_ALLOW
+      - principal: stranger
+        resource: privSelf7
+        actions:
+          add_user: EFFECT_DENY
+      - principal: system
+        resource: privSelf7
+        actions:
+          add_user: EFFECT_ALLOW
+
+  - name: privOther6 add_user
+    input:
+      principals: [owner, editor, leagueAdmin, member, invitee, stranger, system]
+      resources: [privOther6]
+      actions: [add_user]
+    expected:
+      - principal: owner
+        resource: privOther6
+        actions:
+          add_user: EFFECT_ALLOW
+      - principal: editor
+        resource: privOther6
+        actions:
+          add_user: EFFECT_ALLOW
+      - principal: leagueAdmin
+        resource: privOther6
+        actions:
+          add_user: EFFECT_DENY
+      - principal: member
+        resource: privOther6
+        actions:
+          add_user: EFFECT_DENY
+      - principal: invitee
+        resource: privOther6
+        actions:
+          add_user: EFFECT_DENY
+      - principal: stranger
+        resource: privOther6
+        actions:
+          add_user: EFFECT_DENY
+      - principal: system
+        resource: privOther6
+        actions:
+          add_user: EFFECT_ALLOW
+
+  - name: protOther6 add_user
+    input:
+      principals: [owner, editor, leagueAdmin, member, invitee, stranger, system]
+      resources: [protOther6]
+      actions: [add_user]
+    expected:
+      - principal: owner
+        resource: protOther6
+        actions:
+          add_user: EFFECT_ALLOW
+      - principal: editor
+        resource: protOther6
+        actions:
+          add_user: EFFECT_ALLOW
+      - principal: leagueAdmin
+        resource: protOther6
+        actions:
+          add_user: EFFECT_DENY
+      - principal: member
+        resource: protOther6
+        actions:
+          add_user: EFFECT_DENY
+      - principal: invitee
+        resource: protOther6
+        actions:
+          add_user: EFFECT_DENY
+      - principal: stranger
+        resource: protOther6
+        actions:
+          add_user: EFFECT_DENY
+      - principal: system
+        resource: protOther6
+        actions:
+          add_user: EFFECT_ALLOW
+
+  - name: leagueOther6 add_user
+    input:
+      principals: [owner, editor, leagueAdmin, member, invitee, stranger, system]
+      resources: [leagueOther6]
+      actions: [add_user]
+    expected:
+      - principal: owner
+        resource: leagueOther6
+        actions:
+          add_user: EFFECT_ALLOW
+      - principal: editor
+        resource: leagueOther6
+        actions:
+          add_user: EFFECT_ALLOW
+      - principal: leagueAdmin
+        resource: leagueOther6
+        actions:
+          add_user: EFFECT_ALLOW
+      - principal: member
+        resource: leagueOther6
+        actions:
+          add_user: EFFECT_DENY
+      - principal: invitee
+        resource: leagueOther6
+        actions:
+          add_user: EFFECT_DENY
+      - principal: stranger
+        resource: leagueOther6
+        actions:
+          add_user: EFFECT_DENY
+      - principal: system
+        resource: leagueOther6
+        actions:
+          add_user: EFFECT_ALLOW
+
+  - name: pubOther6 remove_user
+    input:
+      principals: [owner, editor, leagueAdmin, member, invitee, stranger, system]
+      resources: [pubOther6]
+      actions: [remove_user]
+    expected:
+      - principal: owner
+        resource: pubOther6
+        actions:
+          remove_user: EFFECT_ALLOW
+      - principal: editor
+        resource: pubOther6
+        actions:
+          remove_user: EFFECT_ALLOW
+      - principal: leagueAdmin
+        resource: pubOther6
+        actions:
+          remove_user: EFFECT_DENY
+      - principal: member
+        resource: pubOther6
+        actions:
+          remove_user: EFFECT_DENY
+      - principal: invitee
+        resource: pubOther6
+        actions:
+          remove_user: EFFECT_DENY
+      - principal: stranger
+        resource: pubOther6
+        actions:
+          remove_user: EFFECT_DENY
+      - principal: system
+        resource: pubOther6
+        actions:
+          remove_user: EFFECT_ALLOW
+
+  - name: pubNoTarget remove_user
+    input:
+      principals: [owner, editor, leagueAdmin, member, invitee, stranger, system]
+      resources: [pubNoTarget]
+      actions: [remove_user]
+    expected:
+      - principal: owner
+        resource: pubNoTarget
+        actions:
+          remove_user: EFFECT_ALLOW
+      - principal: editor
+        resource: pubNoTarget
+        actions:
+          remove_user: EFFECT_ALLOW
+      - principal: leagueAdmin
+        resource: pubNoTarget
+        actions:
+          remove_user: EFFECT_DENY
+      - principal: member
+        resource: pubNoTarget
+        actions:
+          remove_user: EFFECT_DENY
+      - principal: invitee
+        resource: pubNoTarget
+        actions:
+          remove_user: EFFECT_DENY
+      - principal: stranger
+        resource: pubNoTarget
+        actions:
+          remove_user: EFFECT_DENY
+      - principal: system
+        resource: pubNoTarget
+        actions:
+          remove_user: EFFECT_ALLOW
+
+  - name: pubSelf5 remove_user
+    input:
+      principals: [owner, editor, leagueAdmin, member, invitee, stranger, system]
+      resources: [pubSelf5]
+      actions: [remove_user]
+    expected:
+      - principal: owner
+        resource: pubSelf5
+        actions:
+          remove_user: EFFECT_ALLOW
+      - principal: editor
+        resource: pubSelf5
+        actions:
+          remove_user: EFFECT_ALLOW
+      - principal: leagueAdmin
+        resource: pubSelf5
+        actions:
+          remove_user: EFFECT_DENY
+      - principal: member
+        resource: pubSelf5
+        actions:
+          remove_user: EFFECT_ALLOW
+      - principal: invitee
+        resource: pubSelf5
+        actions:
+          remove_user: EFFECT_DENY
+      - principal: stranger
+        resource: pubSelf5
+        actions:
+          remove_user: EFFECT_DENY
+      - principal: system
+        resource: pubSelf5
+        actions:
+          remove_user: EFFECT_ALLOW
+
+  - name: leagueOther6 remove_user
+    input:
+      principals: [owner, editor, leagueAdmin, member, invitee, stranger, system]
+      resources: [leagueOther6]
+      actions: [remove_user]
+    expected:
+      - principal: owner
+        resource: leagueOther6
+        actions:
+          remove_user: EFFECT_ALLOW
+      - principal: editor
+        resource: leagueOther6
+        actions:
+          remove_user: EFFECT_ALLOW
+      - principal: leagueAdmin
+        resource: leagueOther6
+        actions:
+          remove_user: EFFECT_ALLOW
+      - principal: member
+        resource: leagueOther6
+        actions:
+          remove_user: EFFECT_DENY
+      - principal: invitee
+        resource: leagueOther6
+        actions:
+          remove_user: EFFECT_DENY
+      - principal: stranger
+        resource: leagueOther6
+        actions:
+          remove_user: EFFECT_DENY
+      - principal: system
+        resource: leagueOther6
+        actions:
+          remove_user: EFFECT_ALLOW

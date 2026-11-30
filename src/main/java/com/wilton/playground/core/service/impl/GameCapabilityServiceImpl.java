@@ -198,7 +198,6 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
         // Mirrors addUserToTeamInstance: the join is refused when every team is at max size.
         boolean joinableTeamExists = teams.stream()
                 .anyMatch(team -> maxTeamSize == null || team.getRoster().size() < maxTeamSize);
-        String status = game.getGameStatus().name();
 
         PermissionResource gameResource = add(
                 out,
@@ -223,45 +222,28 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
                 PlaygroundResourceAction.SEND_INVITATION);
 
         // addParticipants is team-instance:create for both participation types (O10); join on a team game
-        // is team-instance:add_user for the viewer with an empty roster.
+        // is team-instance:add_user targeting the viewer, with an empty roster.
+        GameAuthScope scope = GameAuthScope.of(game);
         PermissionResource teamInstanceResource = add(
                 out,
                 TEAM_INSTANCE,
                 "team-instance:game-" + gameId,
-                scoped(
-                        game,
-                        ResourceAttributeEnrichers.teamInstanceContext(
-                                ownership.ownerId(),
-                                ownership.editorIds(),
-                                game.getVisibility(),
-                                List.of(),
-                                invitees.pendingInviteeIds(),
-                                invitees.acceptedInviteeIds(),
-                                status)),
+                RosterResources.teamInstance(scope, ownership, invitees, List.of(), viewerId),
                 participationType == ParticipationType.TEAM
                         ? new PlaygroundResourceAction[] {
                             PlaygroundResourceAction.CREATE, PlaygroundResourceAction.ADD_USER
                         }
                         : new PlaygroundResourceAction[] {PlaygroundResourceAction.CREATE});
 
-        // leave on a team game is team-instance:remove_user with the viewer on the team, as removeUserFromTeamInstance
-        // checks it for a player taking themself off.
+        // leave on a team game is team-instance:remove_user with the viewer on the team and as the target, as
+        // removeUserFromTeamInstance checks it for a player taking themself off.
         PermissionResource selfTeamInstanceResource = null;
         if (participationType == ParticipationType.TEAM) {
             selfTeamInstanceResource = add(
                     out,
                     TEAM_INSTANCE,
                     "team-instance:game-" + gameId + ":self",
-                    scoped(
-                            game,
-                            ResourceAttributeEnrichers.teamInstanceContext(
-                                    ownership.ownerId(),
-                                    ownership.editorIds(),
-                                    game.getVisibility(),
-                                    List.of(viewerId),
-                                    invitees.pendingInviteeIds(),
-                                    invitees.acceptedInviteeIds(),
-                                    status)),
+                    RosterResources.teamInstance(scope, ownership, invitees, List.of(viewerId), viewerId),
                     PlaygroundResourceAction.REMOVE_USER);
         }
 
@@ -271,16 +253,7 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
                     out,
                     INDIVIDUAL_PARTICIPANT,
                     "individual-participant:game-" + gameId,
-                    scoped(
-                            game,
-                            ResourceAttributeEnrichers.individualParticipantContext(
-                                    ownership.ownerId(),
-                                    ownership.editorIds(),
-                                    game.getVisibility(),
-                                    viewerId,
-                                    invitees.pendingInviteeIds(),
-                                    invitees.acceptedInviteeIds(),
-                                    status)),
+                    RosterResources.individualParticipant(scope, ownership, invitees, viewerId),
                     PlaygroundResourceAction.CREATE,
                     PlaygroundResourceAction.DELETE);
         }

@@ -42,7 +42,7 @@ resourcePolicy:
         - game_owner
         - game_editor
 
-    # Any user can self-join PUBLIC games when not finalized
+    # Any user can add themselves to a team on a PUBLIC game when not finalized
     - actions:
         - add_user
       effect: EFFECT_ALLOW
@@ -54,8 +54,9 @@ resourcePolicy:
             of:
               - expr: request.resource.attr.game_status != "FINALIZED"
               - expr: request.resource.attr.game_visibility == "PUBLIC"
+              - expr: has(request.resource.attr.target_user_id) && request.resource.attr.target_user_id == request.principal.id
 
-    # Accepted invitees can self-join PROTECTED and PRIVATE games when not finalized
+    # Accepted invitees can add themselves to a team on PROTECTED and PRIVATE games when not finalized
     - actions:
         - add_user
       effect: EFFECT_ALLOW
@@ -67,6 +68,7 @@ resourcePolicy:
             of:
               - expr: request.resource.attr.game_status != "FINALIZED"
               - expr: request.resource.attr.game_visibility in ["PROTECTED", "PRIVATE"]
+              - expr: has(request.resource.attr.target_user_id) && request.resource.attr.target_user_id == request.principal.id
 
     - actions:
         - remove_user
@@ -75,7 +77,7 @@ resourcePolicy:
         - game_owner
         - game_editor
 
-    # Team members can self-remove when not finalized
+    # Team members can remove themselves (never a teammate) when not finalized
     - actions:
         - remove_user
       effect: EFFECT_ALLOW
@@ -87,6 +89,7 @@ resourcePolicy:
             of:
               - expr: request.resource.attr.game_status != "FINALIZED"
               - expr: request.principal.id in request.resource.attr.team_member_ids
+              - expr: has(request.resource.attr.target_user_id) && request.resource.attr.target_user_id == request.principal.id
 
     - actions:
         - "*"

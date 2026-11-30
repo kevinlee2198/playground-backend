@@ -221,9 +221,10 @@ public final class ResourceAttributeEnrichers {
 
     /**
      * Enricher that sets game_owner_id, game_editor_ids, game_visibility, team_member_ids,
-     * game_pending_invitee_ids, game_accepted_invitee_ids, and game_status attributes.
+     * game_pending_invitee_ids, game_accepted_invitee_ids, game_status, and target_user_id attributes.
      * Used for team instance resources where authorization may depend on whether
-     * the acting user is a member of the team or an invitee.
+     * the acting user is a member of the team or an invitee, and on whether the account being
+     * added or removed is the acting user.
      *
      * @param ownerUserId            user ID of the game owner
      * @param editorUserIds          user IDs of game editors
@@ -232,6 +233,7 @@ public final class ResourceAttributeEnrichers {
      * @param pendingInviteeUserIds  user IDs of users with PENDING invitations
      * @param acceptedInviteeUserIds user IDs of users with ACCEPTED invitations
      * @param gameStatus             the game's status name (e.g. "SCHEDULED", "IN_PROGRESS", "FINALIZED")
+     * @param targetUserId           the account being added or removed, or null
      */
     public static ResourceAttributeEnricher teamInstanceContext(
             Long ownerUserId,
@@ -240,7 +242,8 @@ public final class ResourceAttributeEnrichers {
             List<Long> memberUserIds,
             List<Long> pendingInviteeUserIds,
             List<Long> acceptedInviteeUserIds,
-            String gameStatus) {
+            String gameStatus,
+            Long targetUserId) {
         PermissionAttribute editors = toUserIdList(editorUserIds);
         PermissionAttribute pendingInvitees = toUserIdList(pendingInviteeUserIds);
         PermissionAttribute acceptedInvitees = toUserIdList(acceptedInviteeUserIds);
@@ -255,6 +258,9 @@ public final class ResourceAttributeEnrichers {
             attrs.put(GAME_PENDING_INVITEE_IDS, pendingInvitees);
             attrs.put(GAME_ACCEPTED_INVITEE_IDS, acceptedInvitees);
             attrs.put(GAME_STATUS, PermissionAttribute.stringValue(gameStatus));
+            if (targetUserId != null) {
+                attrs.put(TARGET_USER_ID, toUserIdAttribute(targetUserId));
+            }
             return attrs;
         };
     }
