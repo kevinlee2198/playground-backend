@@ -282,9 +282,7 @@ class UserRosterCommandsTest {
 
         @Test
         void updateTeamInstance_withoutUserIds_delegatesWithoutAnyCheckOrRead() {
-            UpdateTeamInstanceRequest rename = new UpdateTeamInstanceRequest();
-            rename.setId(TEAM_ID);
-            rename.setName(ArgumentValue.ofNullable("Renamed"));
+            UpdateTeamInstanceRequest rename = renameUpdate(TEAM_ID);
             UpdateTeamInstanceRequest clearRoster = new UpdateTeamInstanceRequest();
             clearRoster.setId(TEAM_ID);
             clearRoster.setUserIds(ArgumentValue.ofNullable(null));
@@ -299,10 +297,7 @@ class UserRosterCommandsTest {
 
         @Test
         void updateTeamInstances_withoutUserIds_delegatesWithoutAnyCheckOrRead() {
-            UpdateTeamInstanceRequest rename = new UpdateTeamInstanceRequest();
-            rename.setId(TEAM_ID);
-            rename.setName(ArgumentValue.ofNullable("Renamed"));
-            List<UpdateTeamInstanceRequest> requests = List.of(rename);
+            List<UpdateTeamInstanceRequest> requests = List.of(renameUpdate(TEAM_ID));
 
             commands.updateTeamInstances(requests, principal);
 
@@ -347,21 +342,11 @@ class UserRosterCommandsTest {
 
         @Test
         void unknownTeam_throwsTeamInstanceNotFound_unknownGame_throwsGameNotFound() {
-            assertThatThrownBy(() -> commands.addUserToTeamInstance(999L, 60L, principal))
-                    .isInstanceOfSatisfying(ResourceNotFoundException.class, e -> {
-                        assertThat(e.getResourceName()).isEqualTo(TEAM_INSTANCE);
-                        assertThat(e.getFieldValue()).isEqualTo(999L);
-                    });
-            assertThatThrownBy(() -> commands.updateTeamInstance(rosterUpdate(999L, Set.of(60L)), principal))
-                    .isInstanceOfSatisfying(ResourceNotFoundException.class, e -> {
-                        assertThat(e.getResourceName()).isEqualTo(TEAM_INSTANCE);
-                        assertThat(e.getFieldValue()).isEqualTo(999L);
-                    });
-            assertThatThrownBy(() -> commands.addIndividualParticipant(individualRequest(999L, 60L), principal))
-                    .isInstanceOfSatisfying(ResourceNotFoundException.class, e -> {
-                        assertThat(e.getResourceName()).isEqualTo("game");
-                        assertThat(e.getFieldValue()).isEqualTo(999L);
-                    });
+            assertNotFound(() -> commands.addUserToTeamInstance(999L, 60L, principal), TEAM_INSTANCE, 999L);
+            assertNotFound(
+                    () -> commands.updateTeamInstance(rosterUpdate(999L, Set.of(60L)), principal), TEAM_INSTANCE, 999L);
+            assertNotFound(
+                    () -> commands.addIndividualParticipant(individualRequest(999L, 60L), principal), "game", 999L);
             verifyNoInteractions(permissionService, gameParticipantService);
         }
 
@@ -410,6 +395,13 @@ class UserRosterCommandsTest {
         verify(teamInstanceRepository, never()).findWithLockAndRosterById(any());
     }
 
+    private static void assertNotFound(ThrowingCallable call, String resourceName, Long id) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(ResourceNotFoundException.class, e -> {
+            assertThat(e.getResourceName()).isEqualTo(resourceName);
+            assertThat(e.getFieldValue()).isEqualTo(id);
+        });
+    }
+
     /** Answers every single and batched check for {@code action} with {@code allowed}, recording each resource. */
     private void stubPermission(PlaygroundResourceAction action, boolean allowed) {
         when(permissionService.hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
@@ -450,6 +442,14 @@ class UserRosterCommandsTest {
         UpdateTeamInstanceRequest request = new UpdateTeamInstanceRequest();
         request.setId(teamId);
         request.setUserIds(ArgumentValue.ofNullable(userIds));
+        return request;
+    }
+
+    /** A rename of {@code teamId}; every other field omitted. */
+    private static UpdateTeamInstanceRequest renameUpdate(Long teamId) {
+        UpdateTeamInstanceRequest request = new UpdateTeamInstanceRequest();
+        request.setId(teamId);
+        request.setName(ArgumentValue.ofNullable("Renamed"));
         return request;
     }
 

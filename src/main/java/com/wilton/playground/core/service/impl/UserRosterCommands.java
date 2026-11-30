@@ -141,13 +141,11 @@ public class UserRosterCommands {
             return gameParticipantService.updateTeamInstance(request, principal);
         }
         TeamAccess team = teamAccess(request.getId());
-        RosterResources.assertAllPermitted(
-                permissionService,
-                gamePermissionPrincipals.build(principal),
+        authorize(
                 TEAM_INSTANCE,
                 PlaygroundResourceAction.UPDATE,
-                List.of(teamUpdateCheck(request.getId(), team.game())),
-                deniedText(PlaygroundResourceAction.UPDATE, TEAM_INSTANCE));
+                List.of(teamCheckWithoutRoster(request.getId(), team.game())),
+                principal);
         admit(team.game(), request.getUserIds().value(), principal);
         return gameParticipantService.updateTeamInstance(request, principal);
     }
@@ -163,37 +161,14 @@ public class UserRosterCommands {
         if (requests.stream().noneMatch(r -> r.getUserIds().isPresent())) {
             return gameParticipantService.updateTeamInstances(requests, principal);
         }
-        Map<Long, Long> gameIdByTeamId = new HashMap<>();
-        for (TeamRosterRow row : teamInstanceRepository.findRosterRowsByIdIn(
-                requests.stream().map(UpdateTeamInstanceRequest::getId).toList())) {
-            gameIdByTeamId.put(row.getTeamInstanceId(), row.getGameId());
-        }
-        if (gameIdByTeamId.isEmpty()) {
+        Map<Long, GameAccess> foundTeams = existingTeamsWithTheirGames(requests);
+        if (foundTeams.isEmpty()) {
             return gameParticipantService.updateTeamInstances(requests, principal);
         }
-        Map<Long, GameAccess> gamesById = new HashMap<>();
-        for (GameAuthRow row : gameRepository.findAuthRowsByIdIn(new HashSet<>(gameIdByTeamId.values()))) {
-            gamesById.put(row.getId(), gameAccess(row));
-        }
-
-        // One check per requested team that exists, in request order.
-        Map<Long, GameAccess> foundTeams = new LinkedHashMap<>();
-        for (UpdateTeamInstanceRequest request : requests) {
-            Long gameId = gameIdByTeamId.get(request.getId());
-            if (gameId != null) {
-                foundTeams.putIfAbsent(request.getId(), gamesById.get(gameId));
-            }
-        }
-        List<RosterCheck> checks = new ArrayList<>();
-        foundTeams.forEach((teamId, game) -> checks.add(teamUpdateCheck(teamId, game)));
-        RosterResources.assertAllPermitted(
-                permissionService,
-                gamePermissionPrincipals.build(principal),
-                TEAM_INSTANCE,
-                PlaygroundResourceAction.UPDATE,
-                checks,
-                BATCH_UPDATE_DENIED);
-
+        List<RosterCheck> checks = foundTeams.entrySet().stream()
+                .map(team -> teamCheckWithoutRoster(team.getKey(), team.getValue()))
+                .toList();
+        authorize(TEAM_INSTANCE, PlaygroundResourceAction.UPDATE, checks, BATCH_UPDATE_DENIED, principal);
         for (UpdateTeamInstanceRequest request : requests) {
             GameAccess game = foundTeams.get(request.getId());
             if (game != null && request.getUserIds().isPresent()) {
@@ -223,51 +198,77 @@ public class UserRosterCommands {
     private void admit(GameAccess game, Collection<Long> userIds, PlaygroundPrincipal principal) {}
 
     private void assertMayAddIndividuals(GameAccess game, Collection<Long> userIds, PlaygroundPrincipal principal) {
-        RosterResources.assertAllPermitted(
-                permissionService,
-                gamePermissionPrincipals.build(principal),
+        authorize(
                 INDIVIDUAL_PARTICIPANT,
                 PlaygroundResourceAction.CREATE,
                 RosterResources.individualPerUser(game.scope(), game.ownership(), game.invitees(), userIds),
-                deniedText(PlaygroundResourceAction.CREATE, INDIVIDUAL_PARTICIPANT));
+                principal);
     }
 
-    /** The service's create check: no roster, no target. */
     private void assertMayCreateTeam(GameAccess game, PlaygroundPrincipal principal) {
-        RosterResources.assertAllPermitted(
-                permissionService,
-                gamePermissionPrincipals.build(principal),
-                TEAM_INSTANCE,
-                PlaygroundResourceAction.CREATE,
-                List.of(new RosterCheck(
-                        null,
-                        RosterResources.teamInstance(game.scope(), game.ownership(), game.invitees(), null, null))),
-                deniedText(PlaygroundResourceAction.CREATE, TEAM_INSTANCE));
+        authorize(
+                TEAM_INSTANCE, PlaygroundResourceAction.CREATE, List.of(teamCheckWithoutRoster(null, game)), principal);
     }
 
     private void assertMayAddUsers(
             Long teamInstanceId, TeamAccess team, Collection<Long> userIds, PlaygroundPrincipal principal) {
         GameAccess game = team.game();
-        RosterResources.assertAllPermitted(
-                permissionService,
-                gamePermissionPrincipals.build(principal),
+        authorize(
                 TEAM_INSTANCE,
                 PlaygroundResourceAction.ADD_USER,
                 RosterResources.teamInstancePerTarget(
                         teamInstanceId, game.scope(), game.ownership(), game.invitees(), team.rosterUserIds(), userIds),
-                deniedText(PlaygroundResourceAction.ADD_USER, TEAM_INSTANCE));
+                principal);
     }
 
-    /** The service's update check: the team's id, no roster, no target. */
-    private static RosterCheck teamUpdateCheck(Long teamInstanceId, GameAccess game) {
+    /** Denies with the text the service's own check would throw, so the WARN log reads the same. */
+    private void authorize(
+            String kind, PlaygroundResourceAction action, List<RosterCheck> checks, PlaygroundPrincipal principal) {
+        authorize(kind, action, checks, "User cannot " + action + " on " + kind, principal);
+    }
+
+    private void authorize(
+            String kind,
+            PlaygroundResourceAction action,
+            List<RosterCheck> checks,
+            String denyMessage,
+            PlaygroundPrincipal principal) {
+        RosterResources.assertAllPermitted(
+                permissionService, gamePermissionPrincipals.build(principal), kind, action, checks, denyMessage);
+    }
+
+    /** The service's create and update check: no roster, no target. The id is null for a team not yet created. */
+    private static RosterCheck teamCheckWithoutRoster(Long teamInstanceId, GameAccess game) {
         return new RosterCheck(
                 teamInstanceId,
                 RosterResources.teamInstance(game.scope(), game.ownership(), game.invitees(), null, null));
     }
 
-    /** The text the service's own check would throw, so the WARN log reads the same. */
-    private static String deniedText(PlaygroundResourceAction action, String kind) {
-        return "User cannot " + action + " on " + kind;
+    /**
+     * Each requested team that exists, in request order and once, with its game. Empty, without reading any game, when
+     * none exists.
+     */
+    private Map<Long, GameAccess> existingTeamsWithTheirGames(List<UpdateTeamInstanceRequest> requests) {
+        Map<Long, Long> gameIdByTeamId = new HashMap<>();
+        for (TeamRosterRow row : teamInstanceRepository.findRosterRowsByIdIn(
+                requests.stream().map(UpdateTeamInstanceRequest::getId).toList())) {
+            gameIdByTeamId.put(row.getTeamInstanceId(), row.getGameId());
+        }
+        if (gameIdByTeamId.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, GameAccess> gamesById = new HashMap<>();
+        for (GameAuthRow row : gameRepository.findAuthRowsByIdIn(new HashSet<>(gameIdByTeamId.values()))) {
+            gamesById.put(row.getId(), gameAccess(row));
+        }
+        Map<Long, GameAccess> foundTeams = new LinkedHashMap<>();
+        for (UpdateTeamInstanceRequest request : requests) {
+            Long gameId = gameIdByTeamId.get(request.getId());
+            if (gameId != null) {
+                foundTeams.putIfAbsent(request.getId(), gamesById.get(gameId));
+            }
+        }
+        return foundTeams;
     }
 
     private GameAccess gameAccess(Long gameId) {
