@@ -51,7 +51,7 @@ dependencies {
     // ProtobufRuntimeVersionException.
     implementation("com.google.protobuf:protobuf-java")
     implementation("org.apache.commons:commons-collections4:4.6.0")
-    implementation("com.bucket4j:bucket4j_jdk17-core:8.22.0")
+    implementation("com.bucket4j:bucket4j_jdk17-core:8.23.0")
     implementation("org.apache.httpcomponents.client5:httpclient5")
 	implementation("org.hibernate.orm:hibernate-spatial") {
 		exclude(group = "org.geolatte", module = "geom")
