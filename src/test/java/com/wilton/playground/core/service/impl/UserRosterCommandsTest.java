@@ -69,6 +69,10 @@ class UserRosterCommandsTest {
     private static final Long TEAM_ID = 10L;
     /** On {@link #LEAGUE_GAME_ID}, with no members. */
     private static final Long LEAGUE_TEAM_ID = 11L;
+    /** A game with no auth row, as when it is deleted after its team's row was read. */
+    private static final Long VANISHED_GAME_ID = 3L;
+    /** On {@link #VANISHED_GAME_ID}; its roster row is added by the tests that need it. */
+    private static final Long VANISHED_GAME_TEAM_ID = 12L;
 
     private static final String TEAM_INSTANCE = "team-instance";
     private static final String INDIVIDUAL_PARTICIPANT = "individual-participant";
@@ -248,6 +252,21 @@ class UserRosterCommandsTest {
             verify(gameParticipantService).addUsersToTeamInstance(TEAM_ID, Set.of(), principal);
         }
 
+        /** Guard: an empty team's one row carries a null user, which is not a roster member. */
+        @Test
+        void addUsersToTeamInstance_emptyTeam_sendsAnEmptyRoster() {
+            stubPermission(PlaygroundResourceAction.ADD_USER, true);
+
+            commands.addUsersToTeamInstance(LEAGUE_TEAM_ID, Set.of(60L), principal);
+
+            assertThat(checked).singleElement().satisfies(resource -> {
+                assertThat(resource.getId()).isEqualTo("11");
+                assertThat(stringListAttribute(resource, "team_member_ids")).isEmpty();
+                assertThat(stringAttribute(resource, "target_user_id")).isEqualTo("60");
+            });
+            verify(gameParticipantService).addUsersToTeamInstance(LEAGUE_TEAM_ID, Set.of(60L), principal);
+        }
+
         @Test
         void addIndividualParticipants_oneResourcePerUser_thenDelegatesInTheSetsOrder() {
             stubPermission(PlaygroundResourceAction.CREATE, true);
@@ -280,6 +299,7 @@ class UserRosterCommandsTest {
             assertThat(added).containsExactly(first, second, third);
         }
 
+        /** Guard. */
         @Test
         void updateTeamInstance_withoutUserIds_delegatesWithoutAnyCheckOrRead() {
             UpdateTeamInstanceRequest rename = renameUpdate(TEAM_ID);
@@ -295,6 +315,7 @@ class UserRosterCommandsTest {
             verify(gameParticipantService).updateTeamInstance(clearRoster, principal);
         }
 
+        /** Guard. */
         @Test
         void updateTeamInstances_withoutUserIds_delegatesWithoutAnyCheckOrRead() {
             List<UpdateTeamInstanceRequest> requests = List.of(renameUpdate(TEAM_ID));
@@ -305,6 +326,7 @@ class UserRosterCommandsTest {
             verify(gameParticipantService).updateTeamInstances(requests, principal);
         }
 
+        /** Guard (M2: today's empty response). */
         @Test
         void updateTeamInstances_withUserIds_noTeamFound_delegatesWithoutCheck() {
             List<UpdateTeamInstanceRequest> requests =
@@ -315,6 +337,51 @@ class UserRosterCommandsTest {
             verifyNoInteractions(permissionService);
             verify(gameRepository, never()).findAuthRowsByIdIn(anyCollection());
             verify(gameParticipantService).updateTeamInstances(requests, principal);
+        }
+
+        /** A game deleted between the team read and the game read: the team counts as missing, as the service skips it. */
+        @Test
+        void updateTeamInstances_onlyTeamWhoseGameVanished_delegatesWithoutCheck() {
+            rosterRows.add(new RosterRow(VANISHED_GAME_TEAM_ID, VANISHED_GAME_ID, 52L));
+            List<UpdateTeamInstanceRequest> requests = List.of(rosterUpdate(VANISHED_GAME_TEAM_ID, Set.of(60L)));
+
+            commands.updateTeamInstances(requests, principal);
+
+            verifyNoInteractions(permissionService);
+            verify(gameParticipantService).updateTeamInstances(requests, principal);
+        }
+
+        @Test
+        void updateTeamInstances_teamWhoseGameVanished_isSkipped_theOthersAreChecked() {
+            stubPermission(PlaygroundResourceAction.UPDATE, true);
+            rosterRows.add(new RosterRow(VANISHED_GAME_TEAM_ID, VANISHED_GAME_ID, 52L));
+            List<UpdateTeamInstanceRequest> requests =
+                    List.of(rosterUpdate(VANISHED_GAME_TEAM_ID, Set.of(60L)), rosterUpdate(TEAM_ID, Set.of(61L)));
+
+            commands.updateTeamInstances(requests, principal);
+
+            assertThat(checked).extracting(PermissionResource::getId).containsExactly("10");
+            verify(gameParticipantService).updateTeamInstances(requests, principal);
+        }
+
+        /** The single-team paths answer as today for a team that does not exist: TeamInstanceNotFoundError. */
+        @Test
+        void teamWhoseGameVanished_addUserAndUpdate_throwTeamInstanceNotFound() {
+            rosterRows.add(new RosterRow(VANISHED_GAME_TEAM_ID, VANISHED_GAME_ID, 52L));
+
+            assertNotFound(
+                    () -> commands.addUserToTeamInstance(VANISHED_GAME_TEAM_ID, 60L, principal),
+                    TEAM_INSTANCE,
+                    VANISHED_GAME_TEAM_ID);
+            assertNotFound(
+                    () -> commands.addUsersToTeamInstance(VANISHED_GAME_TEAM_ID, Set.of(60L), principal),
+                    TEAM_INSTANCE,
+                    VANISHED_GAME_TEAM_ID);
+            assertNotFound(
+                    () -> commands.updateTeamInstance(rosterUpdate(VANISHED_GAME_TEAM_ID, Set.of(60L)), principal),
+                    TEAM_INSTANCE,
+                    VANISHED_GAME_TEAM_ID);
+            verifyNoInteractions(permissionService, gameParticipantService);
         }
 
         @Test
@@ -362,6 +429,17 @@ class UserRosterCommandsTest {
                     gameInviteeResolver,
                     permissionService,
                     gameParticipantService);
+        }
+
+        /** Guard: the service answers an empty batch with an empty list, as today. */
+        @Test
+        void createTeamInstances_empty_delegatesWithoutAnyCheckOrRead() {
+            List<CreateTeamInstanceRequest> requests = List.of();
+
+            commands.createTeamInstances(requests, principal);
+
+            verifyNoInteractions(permissionService, gameRepository, gameOwnershipResolver, gameInviteeResolver);
+            verify(gameParticipantService).createTeamInstances(requests, principal);
         }
 
         @Test

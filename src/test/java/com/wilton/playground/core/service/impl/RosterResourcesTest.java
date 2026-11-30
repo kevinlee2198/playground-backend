@@ -41,6 +41,7 @@ class RosterResourcesTest {
         MockitoAnnotations.openMocks(this);
     }
 
+    /** Guard. */
     @Test
     void emptyChecks_throwIllegalArgument_withoutCallingCerbos() {
         assertThatThrownBy(() -> assertAllPermitted(List.of()))
@@ -49,6 +50,7 @@ class RosterResourcesTest {
         verifyNoInteractions(permissionService);
     }
 
+    /** Guard. */
     @Test
     void oneCheckWithANullEntityId_isSentAloneWithoutAResourceId() {
         List<PermissionActionsOnResource> sent = new ArrayList<>();
@@ -67,6 +69,7 @@ class RosterResourcesTest {
         });
     }
 
+    /** Guard. */
     @Test
     void severalChecksWithNullEntityIds_areOneBatch_withNewHashIndexIds() {
         List<PermissionActionsOnResource> sent = stubBatch(-1);
@@ -78,6 +81,7 @@ class RosterResourcesTest {
                 .containsExactly("new#0", "new#1", "new#2");
     }
 
+    /** Guard. */
     @Test
     void aBatchResultMissingOneResource_isADenial() {
         stubBatch(1);

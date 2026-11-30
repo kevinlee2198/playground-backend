@@ -679,6 +679,36 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                         eq(CreateTeamInstanceRequest.class));
     }
 
+    /** Teams per add are capped at 20, so the accounts across a batch of teams are bounded too. */
+    @Test
+    void addGameParticipants_21Teams_isTopLevelBadRequest() {
+        setAuthentication(TestConstants.principal(7L));
+
+        assertTopLevelBadRequest(addTeamsCall(21), "addGameParticipants");
+        verifyNoInteractions(gameParticipantService, userRosterCommands);
+    }
+
+    @Test
+    void addGameParticipants_20Teams_isNotRefusedByValidation() {
+        var principal = TestConstants.principal(7L);
+        setAuthentication(principal);
+        stubSportTypeLookup(principal);
+        when(conversionService.convert(any(), eq(CreateTeamInstanceRequest.class)))
+                .thenReturn(new CreateTeamInstanceRequest());
+        when(userRosterCommands.createTeamInstances(anyList(), eq(principal))).thenThrow(new GameReadOnlyException(7L));
+
+        assertGameReadOnlyError(addTeamsCall(20), "addGameParticipants");
+        verify(userRosterCommands).createTeamInstances(argThat(requests -> requests.size() == 20), eq(principal));
+    }
+
+    /** {@code addGameParticipants} for game 7 with {@code count} teams named T1 … T{count}. */
+    private static String addTeamsCall(int count) {
+        String teams = IntStream.rangeClosed(1, count)
+                .mapToObj("{ name: \"T%d\" }"::formatted)
+                .collect(Collectors.joining(", "));
+        return "addGameParticipants(input: { teamInstances: { gameId: 7, teamInstances: [ %s ] } })".formatted(teams);
+    }
+
     @Test
     void updateGameParticipant_rosterOf101Users_isTopLevelBadRequest() {
         setAuthentication(TestConstants.principal(7L));

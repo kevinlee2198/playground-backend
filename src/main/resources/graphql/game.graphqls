@@ -551,6 +551,7 @@ Add multiple team instances to a game.
 """
 input AddTeamInstancesInput {
   gameId: ID!
+  """At most 20 entries; more is rejected with a BAD_REQUEST error."""
   teamInstances: [AddTeamInstanceData!]!
 }
 

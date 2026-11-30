@@ -28,6 +28,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import org.apache.commons.collections4.SetUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -246,7 +247,7 @@ public class UserRosterCommands {
 
     /**
      * Each requested team that exists, in request order and once, with its game. Empty, without reading any game, when
-     * none exists.
+     * none exists. A team whose game was deleted after its row was read counts as missing, as the service skips it.
      */
     private Map<Long, GameAccess> existingTeamsWithTheirGames(List<UpdateTeamInstanceRequest> requests) {
         Map<Long, Long> gameIdByTeamId = new HashMap<>();
@@ -263,19 +264,22 @@ public class UserRosterCommands {
         }
         Map<Long, GameAccess> foundTeams = new LinkedHashMap<>();
         for (UpdateTeamInstanceRequest request : requests) {
-            Long gameId = gameIdByTeamId.get(request.getId());
-            if (gameId != null) {
-                foundTeams.putIfAbsent(request.getId(), gamesById.get(gameId));
+            GameAccess game = gamesById.get(gameIdByTeamId.get(request.getId()));
+            if (game != null) {
+                foundTeams.putIfAbsent(request.getId(), game);
             }
         }
         return foundTeams;
     }
 
     private GameAccess gameAccess(Long gameId) {
+        return findGameAccess(gameId).orElseThrow(() -> new ResourceNotFoundException("game", "id", gameId));
+    }
+
+    private Optional<GameAccess> findGameAccess(Long gameId) {
         return gameRepository.findAuthRowsByIdIn(List.of(gameId)).stream()
                 .findFirst()
-                .map(this::gameAccess)
-                .orElseThrow(() -> new ResourceNotFoundException("game", "id", gameId));
+                .map(this::gameAccess);
     }
 
     private GameAccess gameAccess(GameAuthRow row) {
@@ -285,15 +289,20 @@ public class UserRosterCommands {
                 gameInviteeResolver.resolve(row.getId()));
     }
 
+    /**
+     * The team, answered as not found when its row is missing, or when its game was deleted after the row was read
+     * (the delete cascades to the team, so the team is gone too).
+     */
     private TeamAccess teamAccess(Long teamInstanceId) {
         List<TeamRosterRow> rows = teamInstanceRepository.findRosterRowsByIdIn(List.of(teamInstanceId));
-        if (rows.isEmpty()) {
-            throw new ResourceNotFoundException(TEAM_INSTANCE, "id", teamInstanceId);
-        }
+        GameAccess game = rows.stream()
+                .findFirst()
+                .flatMap(row -> findGameAccess(row.getGameId()))
+                .orElseThrow(() -> new ResourceNotFoundException(TEAM_INSTANCE, "id", teamInstanceId));
         List<Long> rosterUserIds = rows.stream()
                 .map(TeamRosterRow::getUserId)
                 .filter(Objects::nonNull)
                 .toList();
-        return new TeamAccess(gameAccess(rows.getFirst().getGameId()), rosterUserIds);
+        return new TeamAccess(game, rosterUserIds);
     }
 }

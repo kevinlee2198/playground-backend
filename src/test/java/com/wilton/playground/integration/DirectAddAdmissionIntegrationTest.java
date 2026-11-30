@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.util.List;
@@ -163,10 +164,13 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
         response.path("$.data").valueIsNull();
     }
 
+    /** Locks the row {@code sql} selects, failing if it selects none (so the test cannot pass while locking nothing). */
     private static void lockRow(Connection holder, String sql, String id) throws SQLException {
         try (PreparedStatement statement = holder.prepareStatement(sql)) {
             statement.setLong(1, Long.parseLong(id));
-            statement.executeQuery().close();
+            try (ResultSet locked = statement.executeQuery()) {
+                assertThat(locked.next()).isTrue();
+            }
         }
     }
 
