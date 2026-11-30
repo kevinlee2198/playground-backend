@@ -493,6 +493,32 @@ class UserRosterCommandsTest {
             verify(gameParticipantService).createIndividualParticipant(request, editor);
         }
 
+        /** The teamInstances arm of addGameParticipants: one query over every team's accounts, minus the caller. */
+        @Test
+        void createTeamInstances_oneQueryOverEveryTeamsAccounts_refusesTheBlockedOne_delegatesNothing() {
+            stubPermission(PlaygroundResourceAction.CREATE, true);
+            when(followService.blockedAmong(Set.of(30L, 31L, 32L), Set.of(CALLER_ID, OWNER_ID)))
+                    .thenReturn(Set.of(32L));
+            List<CreateTeamInstanceRequest> requests =
+                    List.of(teamRequest(GAME_ID, Set.of(30L, 31L)), teamRequest(GAME_ID, Set.of(31L, 32L, CALLER_ID)));
+
+            assertNotAddable(() -> commands.createTeamInstances(requests, principal), 32L);
+            verify(followService).blockedAmong(Set.of(30L, 31L, 32L), Set.of(CALLER_ID, OWNER_ID));
+            verifyNoMoreInteractions(followService);
+        }
+
+        /** Guard: a batch update whose only roster is cleared adds nobody, so it runs no query and still delegates. */
+        @Test
+        void updateTeamInstances_onlyRosterCleared_runsNoBlockQuery_andDelegates() {
+            stubPermission(PlaygroundResourceAction.UPDATE, true);
+            List<UpdateTeamInstanceRequest> requests = List.of(rosterUpdate(TEAM_ID, Set.of()));
+
+            commands.updateTeamInstances(requests, principal);
+
+            verifyNoInteractions(followService);
+            verify(gameParticipantService).updateTeamInstances(requests, principal);
+        }
+
         @Test
         void severalRefused_listsAllIdsAscending() {
             stubPermission(PlaygroundResourceAction.CREATE, true);

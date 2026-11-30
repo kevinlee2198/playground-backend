@@ -40,8 +40,9 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The only entry point for user-initiated roster adds. Authorizes on unlocked scalar rows before any lock, then
  * admits (refusing accounts blocked across the caller or the game's owner), then delegates to GameParticipantService,
- * which authorizes again on its locked state. League, group and system callers use GameParticipantService directly
- * and never reach this class, so blocks never stop them.
+ * which authorizes again on its locked state. Every game is checked, league and group games included, when a user
+ * adds to it. Only the system paths (league scheduling, group materialization, RSVP promotion) call
+ * GameParticipantService directly; they never come through this class, so blocks never stop them.
  */
 @Service
 public class UserRosterCommands {
