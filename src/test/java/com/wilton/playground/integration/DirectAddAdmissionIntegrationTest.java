@@ -156,8 +156,8 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
     }
 
     /**
-     * An authorized caller adding someone else is refused accounts that block, or are blocked by, the caller or the
-     * game's owner, with one answer that gives no reason and no direction. Nothing in the request is saved, which each
+     * An authorized caller adding someone else is refused accounts that block, or are blocked by, the caller, with one
+     * answer that gives no reason and no direction. Nothing in the request is saved, which each
      * refusal checks in the tables themselves.
      */
     @Nested
@@ -182,14 +182,63 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
             assertThat(individualRows(gameId)).isEmpty();
         }
 
+        /** Only the caller's blocks count: a block between the added account and the game's owner does not. */
         @Test
-        void editor_addUser_accountThatBlockedTheOwner_returnsPlayerNotAddableError() throws SQLException {
+        void editor_addUser_accountThatBlockedTheOwner_succeeds_accountOnTheRoster() throws SQLException {
             String gameId = createBasketballGame();
             String teamId = createTeam(gameId);
             Account editor = editor(gameId);
             block(other, owner);
 
-            assertNotAddable(editor, addUserCall(teamId, other), "addUserToTeamInstance", other);
+            assertTypename(
+                    editor, addUserCall(teamId, other), "addUserToTeamInstance", "AddUserToTeamInstanceResponse");
+            assertThat(roster(teamId)).containsExactly(other.id());
+        }
+
+        /**
+         * Ownership can be handed to any account, which leaves the old owner an editor. That editor's adds still check
+         * only the editor's own blocks, so they cannot reveal whom the new owner blocks, or who blocks the new owner.
+         */
+        @Test
+        void editorAfterTransferringOwnership_addsAccountsBlockedWithTheNewOwner_bothDirections_succeed()
+                throws SQLException {
+            String gameId = createTennisSinglesGameAndGetId(owner.tester());
+            Account newOwner = other;
+            Account blockedByTheNewOwner = account("daa-blocked-by-owner");
+            Account blockerOfTheNewOwner = account("daa-blocker-of-owner");
+            owner.tester()
+                    .document("mutation { transferGameOwnership(input: { gameId: %s, userId: %s }) { __typename } }"
+                            .formatted(gameId, newOwner.id()))
+                    .execute()
+                    .path("transferGameOwnership.__typename")
+                    .entity(String.class)
+                    .isEqualTo("TransferGameOwnershipResponse");
+            block(newOwner, blockedByTheNewOwner);
+            block(blockerOfTheNewOwner, newOwner);
+
+            assertTypename(
+                    owner,
+                    addIndividualCall(gameId, blockedByTheNewOwner),
+                    "addGameParticipant",
+                    "AddGameParticipantResponse");
+            assertTypename(
+                    owner,
+                    addIndividualCall(gameId, blockerOfTheNewOwner),
+                    "addGameParticipant",
+                    "AddGameParticipantResponse");
+            assertThat(individualRows(gameId))
+                    .containsExactlyInAnyOrder(blockedByTheNewOwner.id(), blockerOfTheNewOwner.id());
+        }
+
+        /** A manager adding the owner: the owner is then an added account, and the caller is on the other side. */
+        @Test
+        void editor_addsTheOwner_whenTheOwnerBlockedTheEditor_returnsPlayerNotAddableError() throws SQLException {
+            String gameId = createBasketballGame();
+            String teamId = createTeam(gameId);
+            Account editor = editor(gameId);
+            block(owner, editor);
+
+            assertNotAddable(editor, addUserCall(teamId, owner), "addUserToTeamInstance", owner);
             assertThat(roster(teamId)).isEmpty();
         }
 
@@ -330,7 +379,7 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
 
         /**
          * Guard (pins the order): a caller who may not make the add gets the same FORBIDDEN whether or not the target
-         * is blocked, so the refusal cannot be used to learn about blocks.
+         * has blocked the caller, so the refusal cannot be used to learn about blocks.
          */
         @Test
         void stranger_targetingABlockedPair_getsTheSameForbiddenAsForAnUnblockedPair() throws SQLException {
@@ -338,7 +387,7 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
             String singlesId = createTennisSinglesGameAndGetId(owner.tester());
             Account blocked = other;
             Account unblocked = account("daa-unblocked");
-            block(blocked, owner);
+            block(blocked, stranger);
 
             Refusal teamBlocked = refusal(stranger, addUserCall(teamId, blocked));
             Refusal teamUnblocked = refusal(stranger, addUserCall(teamId, unblocked));

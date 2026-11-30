@@ -481,15 +481,20 @@ class UserRosterCommandsTest {
             verify(followService).blockedAmong(Set.of(30L), Set.of(OWNER_ID));
         }
 
+        /** The game's owner is someone else, and is not part of the check. */
         @Test
-        void editorAdds_checksAgainstCallerAndOwner() {
+        void editorAdds_checksAgainstTheCallerOnly_notTheOwner() {
             PlaygroundPrincipal editor = TestConstants.principal(EDITOR_ID);
             stubPermission(PlaygroundResourceAction.CREATE, true);
             CreateIndividualParticipantRequest request = individualRequest(GAME_ID, 30L);
 
             commands.addIndividualParticipant(request, editor);
 
-            verify(followService).blockedAmong(Set.of(30L), Set.of(EDITOR_ID, OWNER_ID));
+            verify(followService)
+                    .blockedAmong(
+                            eq(Set.of(30L)),
+                            argThat(others -> others.equals(Set.of(EDITOR_ID)) && !others.contains(OWNER_ID)));
+            verifyNoMoreInteractions(followService);
             verify(gameParticipantService).createIndividualParticipant(request, editor);
         }
 
@@ -497,13 +502,13 @@ class UserRosterCommandsTest {
         @Test
         void createTeamInstances_oneQueryOverEveryTeamsAccounts_refusesTheBlockedOne_delegatesNothing() {
             stubPermission(PlaygroundResourceAction.CREATE, true);
-            when(followService.blockedAmong(Set.of(30L, 31L, 32L), Set.of(CALLER_ID, OWNER_ID)))
+            when(followService.blockedAmong(Set.of(30L, 31L, 32L), Set.of(CALLER_ID)))
                     .thenReturn(Set.of(32L));
             List<CreateTeamInstanceRequest> requests =
                     List.of(teamRequest(GAME_ID, Set.of(30L, 31L)), teamRequest(GAME_ID, Set.of(31L, 32L, CALLER_ID)));
 
             assertNotAddable(() -> commands.createTeamInstances(requests, principal), 32L);
-            verify(followService).blockedAmong(Set.of(30L, 31L, 32L), Set.of(CALLER_ID, OWNER_ID));
+            verify(followService).blockedAmong(Set.of(30L, 31L, 32L), Set.of(CALLER_ID));
             verifyNoMoreInteractions(followService);
         }
 
@@ -522,7 +527,7 @@ class UserRosterCommandsTest {
         @Test
         void severalRefused_listsAllIdsAscending() {
             stubPermission(PlaygroundResourceAction.CREATE, true);
-            when(followService.blockedAmong(Set.of(31L, 32L, 33L), Set.of(CALLER_ID, OWNER_ID)))
+            when(followService.blockedAmong(Set.of(31L, 32L, 33L), Set.of(CALLER_ID)))
                     .thenReturn(new LinkedHashSet<>(List.of(33L, 31L)));
 
             assertNotAddable(
@@ -552,7 +557,7 @@ class UserRosterCommandsTest {
             commands.addUserToTeamInstance(TEAM_ID, 50L, principal);
             commands.addUsersToTeamInstance(TEAM_ID, Set.of(50L, 51L, 60L), principal);
 
-            verify(followService).blockedAmong(Set.of(60L), Set.of(CALLER_ID, OWNER_ID));
+            verify(followService).blockedAmong(Set.of(60L), Set.of(CALLER_ID));
             verifyNoMoreInteractions(followService);
         }
 
@@ -567,7 +572,7 @@ class UserRosterCommandsTest {
             commands.updateTeamInstance(keep, principal);
             commands.updateTeamInstance(clear, principal);
 
-            verify(followService).blockedAmong(Set.of(60L), Set.of(CALLER_ID, OWNER_ID));
+            verify(followService).blockedAmong(Set.of(60L), Set.of(CALLER_ID));
             verifyNoMoreInteractions(followService);
             verify(gameParticipantService).updateTeamInstance(replace, principal);
             verify(gameParticipantService).updateTeamInstance(keep, principal);
@@ -575,16 +580,14 @@ class UserRosterCommandsTest {
         }
 
         /**
-         * One query per game, each against that game's owner; a repeated team is checked on the union of its new
-         * accounts against the roster before the batch; unknown teams are skipped; one error lists every refused id.
+         * One query over both games' new accounts; a repeated team is checked on the union of its new accounts against
+         * the roster before the batch; unknown teams are skipped; one error lists every refused id.
          */
         @Test
-        void updateTeamInstances_acrossTwoGames_oneQueryPerGame_withEachOwner() {
+        void updateTeamInstances_acrossTwoGames_oneQueryOverBothGamesNewAccounts() {
             stubPermission(PlaygroundResourceAction.UPDATE, true);
-            when(followService.blockedAmong(Set.of(60L, 63L), Set.of(CALLER_ID, OWNER_ID)))
-                    .thenReturn(Set.of(63L));
-            when(followService.blockedAmong(Set.of(61L, 62L), Set.of(CALLER_ID, LEAGUE_GAME_OWNER_ID)))
-                    .thenReturn(Set.of(61L));
+            when(followService.blockedAmong(Set.of(60L, 61L, 62L, 63L), Set.of(CALLER_ID)))
+                    .thenReturn(Set.of(63L, 61L));
             List<UpdateTeamInstanceRequest> requests = List.of(
                     rosterUpdate(TEAM_ID, Set.of(50L, 60L)),
                     rosterUpdate(LEAGUE_TEAM_ID, Set.of(61L, 62L)),
@@ -592,8 +595,7 @@ class UserRosterCommandsTest {
                     rosterUpdate(98L, Set.of(64L)));
 
             assertNotAddable(() -> commands.updateTeamInstances(requests, principal), 61L, 63L);
-            verify(followService).blockedAmong(Set.of(60L, 63L), Set.of(CALLER_ID, OWNER_ID));
-            verify(followService).blockedAmong(Set.of(61L, 62L), Set.of(CALLER_ID, LEAGUE_GAME_OWNER_ID));
+            verify(followService).blockedAmong(Set.of(60L, 61L, 62L, 63L), Set.of(CALLER_ID));
             verifyNoMoreInteractions(followService);
         }
 
@@ -625,8 +627,7 @@ class UserRosterCommandsTest {
         @Test
         void archivedParent_blockedAccount_refusedBeforeTheReadOnlyGate() {
             stubPermission(PlaygroundResourceAction.ADD_USER, true);
-            when(followService.blockedAmong(Set.of(60L), Set.of(CALLER_ID, LEAGUE_GAME_OWNER_ID)))
-                    .thenReturn(Set.of(60L));
+            when(followService.blockedAmong(Set.of(60L), Set.of(CALLER_ID))).thenReturn(Set.of(60L));
             when(gameParticipantService.addUserToTeamInstance(eq(LEAGUE_TEAM_ID), any(), eq(principal)))
                     .thenThrow(new GameReadOnlyException(LEAGUE_GAME_ID));
 

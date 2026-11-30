@@ -39,7 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The only entry point for user-initiated roster adds. Authorizes on unlocked scalar rows before any lock, then
- * admits (refusing accounts blocked across the caller or the game's owner), then delegates to GameParticipantService,
+ * admits (refusing accounts that block, or are blocked by, the caller), then delegates to GameParticipantService,
  * which authorizes again on its locked state. Every game is checked, league and group games included, when a user
  * adds to it. System paths never come through this class, so blocks never stop them: league scheduling, group
  * materialization and waitlist promotion (after an RSVP withdrawal or a group departure) call GameParticipantService
@@ -93,7 +93,7 @@ public class UserRosterCommands {
             CreateIndividualParticipantRequest request, PlaygroundPrincipal principal) {
         GameAccess game = gameAccess(request.getGameId());
         assertMayAddIndividuals(game, List.of(request.getUserId()), principal);
-        admit(game, List.of(request.getUserId()), List.of(), principal);
+        admit(addedBySomeoneElse(List.of(request.getUserId()), List.of(), principal), principal);
         return gameParticipantService.createIndividualParticipant(request, principal);
     }
 
@@ -106,7 +106,7 @@ public class UserRosterCommands {
         }
         GameAccess game = gameAccess(gameId);
         assertMayAddIndividuals(game, userIds, principal);
-        admit(game, userIds, List.of(), principal);
+        admit(addedBySomeoneElse(userIds, List.of(), principal), principal);
         List<IndividualParticipant> added = new ArrayList<>();
         for (Long userId : userIds) {
             CreateIndividualParticipantRequest request = new CreateIndividualParticipantRequest();
@@ -121,7 +121,7 @@ public class UserRosterCommands {
     public TeamInstance createTeamInstance(CreateTeamInstanceRequest request, PlaygroundPrincipal principal) {
         GameAccess game = gameAccess(request.getGameId());
         assertMayCreateTeam(game, principal);
-        admit(game, SetUtils.emptyIfNull(request.getUserIds()), List.of(), principal);
+        admit(addedBySomeoneElse(SetUtils.emptyIfNull(request.getUserIds()), List.of(), principal), principal);
         return gameParticipantService.createTeamInstance(request, principal);
     }
 
@@ -139,7 +139,7 @@ public class UserRosterCommands {
         assertMayCreateTeam(game, principal);
         Set<Long> userIds = new HashSet<>();
         requests.forEach(r -> userIds.addAll(SetUtils.emptyIfNull(r.getUserIds())));
-        admit(game, userIds, List.of(), principal);
+        admit(addedBySomeoneElse(userIds, List.of(), principal), principal);
         return gameParticipantService.createTeamInstances(requests, principal);
     }
 
@@ -155,7 +155,7 @@ public class UserRosterCommands {
                 PlaygroundResourceAction.UPDATE,
                 List.of(teamCheckWithoutRoster(request.getId(), team.game())),
                 principal);
-        admit(team.game(), request.getUserIds().value(), team.rosterUserIds(), principal);
+        admit(addedBySomeoneElse(request.getUserIds().value(), team.rosterUserIds(), principal), principal);
         return gameParticipantService.updateTeamInstance(request, principal);
     }
 
@@ -180,16 +180,14 @@ public class UserRosterCommands {
                 .toList();
         authorize(TEAM_INSTANCE, PlaygroundResourceAction.UPDATE, checks, BATCH_UPDATE_DENIED, principal);
         // A team listed twice is checked on the union of its new accounts, each against its roster before the batch.
-        Map<GameAccess, Set<Long>> addedByGame = new LinkedHashMap<>();
+        Set<Long> added = new HashSet<>();
         for (UpdateTeamInstanceRequest request : requests) {
             TeamAccess team = foundTeams.get(request.getId());
             if (team != null && request.getUserIds().isPresent()) {
-                addedByGame
-                        .computeIfAbsent(team.game(), game -> new HashSet<>())
-                        .addAll(addedBySomeoneElse(request.getUserIds().value(), team.rosterUserIds(), principal));
+                added.addAll(addedBySomeoneElse(request.getUserIds().value(), team.rosterUserIds(), principal));
             }
         }
-        admit(addedByGame, principal);
+        admit(added, principal);
         return gameParticipantService.updateTeamInstances(requests, principal);
     }
 
@@ -197,7 +195,7 @@ public class UserRosterCommands {
     public TeamInstance addUserToTeamInstance(Long teamInstanceId, Long userId, PlaygroundPrincipal principal) {
         TeamAccess team = teamAccess(teamInstanceId);
         assertMayAddUsers(teamInstanceId, team, List.of(userId), principal);
-        admit(team.game(), List.of(userId), team.rosterUserIds(), principal);
+        admit(addedBySomeoneElse(List.of(userId), team.rosterUserIds(), principal), principal);
         return gameParticipantService.addUserToTeamInstance(teamInstanceId, userId, principal);
     }
 
@@ -205,28 +203,19 @@ public class UserRosterCommands {
     public TeamInstance addUsersToTeamInstance(Long teamInstanceId, Set<Long> userIds, PlaygroundPrincipal principal) {
         TeamAccess team = teamAccess(teamInstanceId);
         assertMayAddUsers(teamInstanceId, team, userIds, principal);
-        admit(team.game(), SetUtils.emptyIfNull(userIds), team.rosterUserIds(), principal);
+        admit(addedBySomeoneElse(SetUtils.emptyIfNull(userIds), team.rosterUserIds(), principal), principal);
         return gameParticipantService.addUsersToTeamInstance(teamInstanceId, userIds, principal);
     }
 
-    /** {@link #admit(Map, PlaygroundPrincipal)} for an add of {@code userIds} onto one game, {@code roster} kept. */
-    private void admit(
-            GameAccess game, Collection<Long> userIds, Collection<Long> roster, PlaygroundPrincipal principal) {
-        admit(Map.of(game, addedBySomeoneElse(userIds, roster, principal)), principal);
-    }
-
     /**
-     * The checks on the accounts an authorized add brings onto each game, before anything is written: every account
-     * that blocks, or is blocked by, the caller or that game's owner is refused, with one error for the whole request
-     * that says neither why nor who. One block query per game that has accounts; none when there are none.
+     * Refuses, before anything is written, every account in {@code added} that blocks, or is blocked by, the caller,
+     * with one error for the whole request; one block query, and none when {@code added} is empty.
      */
-    private void admit(Map<GameAccess, Set<Long>> addedByGame, PlaygroundPrincipal principal) {
-        Set<Long> refused = new HashSet<>();
-        addedByGame.forEach((game, userIds) -> {
-            if (!userIds.isEmpty()) {
-                refused.addAll(followService.blockedAmong(userIds, callerAndOwner(game, principal)));
-            }
-        });
+    private void admit(Set<Long> added, PlaygroundPrincipal principal) {
+        if (added.isEmpty()) {
+            return;
+        }
+        Set<Long> refused = followService.blockedAmong(added, Set.of(principal.id()));
         if (!refused.isEmpty()) {
             throw new PlayerNotAddableException(refused);
         }
@@ -239,17 +228,6 @@ public class UserRosterCommands {
         added.removeAll(roster);
         added.remove(principal.id());
         return added;
-    }
-
-    /** The caller and the game's owner, once each; a game may have no owner. */
-    private static Set<Long> callerAndOwner(GameAccess game, PlaygroundPrincipal principal) {
-        Set<Long> others = new HashSet<>();
-        others.add(principal.id());
-        Long ownerId = game.ownership().ownerId();
-        if (ownerId != null) {
-            others.add(ownerId);
-        }
-        return others;
     }
 
     private void assertMayAddIndividuals(GameAccess game, Collection<Long> userIds, PlaygroundPrincipal principal) {
