@@ -336,7 +336,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 TEAM_INSTANCE_RESOURCE_NAME,
                 null,
                 PlaygroundResourceAction.CREATE,
-                teamInstanceEnricher(game, ownership, null, invitees, null));
+                teamInstanceEnricher(game, ownership, invitees));
         parentLock.requireWritable(game.getId(), GameWriteKind.ROSTER);
 
         TeamInstance teamInstanceToSave = createTeamInstanceFromRequest(request, game);
@@ -372,7 +372,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 TEAM_INSTANCE_RESOURCE_NAME,
                 null,
                 PlaygroundResourceAction.CREATE,
-                teamInstanceEnricher(game, ownership, null, invitees, null));
+                teamInstanceEnricher(game, ownership, invitees));
         parentLock.requireWritable(gameId, GameWriteKind.ROSTER);
 
         List<TeamInstance> teamInstancesToSave = requests.stream()
@@ -410,7 +410,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 TEAM_INSTANCE_RESOURCE_NAME,
                 teamInstance,
                 PlaygroundResourceAction.UPDATE,
-                teamInstanceEnricher(game, ownership, null, invitees, null));
+                teamInstanceEnricher(game, ownership, invitees));
         parentLock.requireWritable(gameId, kindsOf(request).toArray(GameWriteKind[]::new));
 
         updateTeamInstanceFields(request, teamInstance);
@@ -471,9 +471,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 ti -> teamInstanceEnricher(
                         ti.getGame(),
                         authCtx.ownershipByGameId().get(ti.getGame().getId()),
-                        null,
-                        authCtx.inviteesByGameId().get(ti.getGame().getId()),
-                        null),
+                        authCtx.inviteesByGameId().get(ti.getGame().getId())),
                 "User cannot update all requested team instances. Batch operations require authorization for every item.");
 
         Map<Long, TeamInstance> teamInstanceMap =
@@ -798,7 +796,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 TEAM_INSTANCE_RESOURCE_NAME,
                 teamInstance,
                 PlaygroundResourceAction.DELETE,
-                teamInstanceEnricher(game, ownership, null, invitees, null));
+                teamInstanceEnricher(game, ownership, invitees));
         parentLock.requireWritable(game.getId(), GameWriteKind.ROSTER);
 
         teamInstance
@@ -832,9 +830,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 ti -> teamInstanceEnricher(
                         ti.getGame(),
                         authCtx.ownershipByGameId().get(ti.getGame().getId()),
-                        null,
-                        authCtx.inviteesByGameId().get(ti.getGame().getId()),
-                        null),
+                        authCtx.inviteesByGameId().get(ti.getGame().getId())),
                 "User cannot delete all requested team instances. Batch operations require authorization for every item.");
 
         Map<Long, Set<GameWriteKind>> kindsByGameId = new HashMap<>();
@@ -1005,18 +1001,15 @@ public class GameParticipantServiceImpl implements GameParticipantService {
 
         var ownership = gameOwnershipResolver.resolve(game.getId());
         var invitees = gameInviteeResolver.resolve(game.getId());
+        List<Long> rosterUserIds =
+                teamInstance.getRoster().stream().map(PlaygroundUser::getId).toList();
         RosterResources.assertAllPermitted(
                 permissionService,
                 gamePermissionPrincipals.build(principal),
                 TEAM_INSTANCE_RESOURCE_NAME,
                 action,
                 RosterResources.teamInstancePerTarget(
-                        teamInstanceId,
-                        GameAuthScope.of(game),
-                        ownership,
-                        invitees,
-                        rosterUserIds(teamInstance),
-                        targetUserIds),
+                        teamInstanceId, GameAuthScope.of(game), ownership, invitees, rosterUserIds, targetUserIds),
                 "User cannot " + action + " on " + TEAM_INSTANCE_RESOURCE_NAME);
         parentLock.requireWritable(game.getId(), GameWriteKind.ROSTER);
         return teamInstance;
@@ -1037,21 +1030,10 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         return new BatchAuthContext(ownershipMap, inviteeMap);
     }
 
+    /** The create, update and delete checks: they carry neither a roster nor a target. */
     private ResourceAttributeEnricher teamInstanceEnricher(
-            Game game,
-            GameOwnershipResolver.GameOwnership ownership,
-            TeamInstance teamInstance,
-            GameInviteeResolver.GameInvitees invitees,
-            Long targetUserId) {
-        return RosterResources.teamInstance(
-                GameAuthScope.of(game), ownership, invitees, rosterUserIds(teamInstance), targetUserId);
-    }
-
-    private static List<Long> rosterUserIds(TeamInstance teamInstance) {
-        if (teamInstance == null) {
-            return null;
-        }
-        return teamInstance.getRoster().stream().map(PlaygroundUser::getId).toList();
+            Game game, GameOwnershipResolver.GameOwnership ownership, GameInviteeResolver.GameInvitees invitees) {
+        return RosterResources.teamInstance(GameAuthScope.of(game), ownership, invitees, null, null);
     }
 
     private void validateStatEntryModeForScoreUpdate(

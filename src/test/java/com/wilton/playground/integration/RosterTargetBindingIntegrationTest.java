@@ -43,10 +43,8 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
         /** Guard. */
         @Test
         void stranger_addsSelf_publicGame_succeeds() {
-            addUser(stranger, teamId, stranger.id())
-                    .path("addUserToTeamInstance.__typename")
-                    .entity(String.class)
-                    .isEqualTo("AddUserToTeamInstanceResponse");
+            assertTypename(
+                    addUser(stranger, teamId, stranger.id()), "addUserToTeamInstance", "AddUserToTeamInstanceResponse");
             assertThat(roster(gameId)).containsExactly(stranger.id());
         }
 
@@ -76,10 +74,10 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
             String privateTeamId = createTeam(privateGameId);
             Account invitee = acceptedInvitee("rtb-invitee", privateGameId);
 
-            addUser(invitee, privateTeamId, invitee.id())
-                    .path("addUserToTeamInstance.__typename")
-                    .entity(String.class)
-                    .isEqualTo("AddUserToTeamInstanceResponse");
+            assertTypename(
+                    addUser(invitee, privateTeamId, invitee.id()),
+                    "addUserToTeamInstance",
+                    "AddUserToTeamInstanceResponse");
             assertThat(roster(privateGameId)).containsExactly(invitee.id());
         }
 
@@ -106,10 +104,8 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
         /** Guard. */
         @Test
         void owner_addsAnotherAccount_succeeds() {
-            addUser(owner, teamId, other.id())
-                    .path("addUserToTeamInstance.__typename")
-                    .entity(String.class)
-                    .isEqualTo("AddUserToTeamInstanceResponse");
+            assertTypename(
+                    addUser(owner, teamId, other.id()), "addUserToTeamInstance", "AddUserToTeamInstanceResponse");
             assertThat(roster(gameId)).containsExactly(other.id());
         }
 
@@ -118,10 +114,10 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
         void editor_addUsersTwoOthers_succeeds() {
             Account editor = editor("rtb-editor", gameId);
 
-            addUsers(editor, teamId, stranger.id(), other.id())
-                    .path("addUsersToTeamInstance.__typename")
-                    .entity(String.class)
-                    .isEqualTo("AddUsersToTeamInstanceResponse");
+            assertTypename(
+                    addUsers(editor, teamId, stranger.id(), other.id()),
+                    "addUsersToTeamInstance",
+                    "AddUsersToTeamInstanceResponse");
             assertThat(roster(gameId)).containsExactlyInAnyOrder(stranger.id(), other.id());
         }
     }
@@ -139,10 +135,8 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
         /** Guard. */
         @Test
         void stranger_addsSelf_publicGame_succeeds() {
-            addIndividual(stranger, gameId, stranger.id())
-                    .path("addGameParticipant.__typename")
-                    .entity(String.class)
-                    .isEqualTo("AddGameParticipantResponse");
+            assertTypename(
+                    addIndividual(stranger, gameId, stranger.id()), "addGameParticipant", "AddGameParticipantResponse");
             assertThat(individuals(gameId)).containsExactly(stranger.id());
         }
 
@@ -181,14 +175,10 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
         void owner_and_editor_addAnotherAccount_succeed() {
             Account editor = editor("rtb-editor", gameId);
 
-            addIndividual(owner, gameId, other.id())
-                    .path("addGameParticipant.__typename")
-                    .entity(String.class)
-                    .isEqualTo("AddGameParticipantResponse");
-            addIndividual(editor, gameId, stranger.id())
-                    .path("addGameParticipant.__typename")
-                    .entity(String.class)
-                    .isEqualTo("AddGameParticipantResponse");
+            assertTypename(
+                    addIndividual(owner, gameId, other.id()), "addGameParticipant", "AddGameParticipantResponse");
+            assertTypename(
+                    addIndividual(editor, gameId, stranger.id()), "addGameParticipant", "AddGameParticipantResponse");
             assertThat(individuals(gameId)).containsExactlyInAnyOrder(other.id(), stranger.id());
         }
     }
@@ -207,19 +197,19 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
             teamId = createTeam(gameId);
             member = account("rtb-member");
             teammate = account("rtb-teammate");
-            addUsers(owner, teamId, member.id(), teammate.id())
-                    .path("addUsersToTeamInstance.__typename")
-                    .entity(String.class)
-                    .isEqualTo("AddUsersToTeamInstanceResponse");
+            assertTypename(
+                    addUsers(owner, teamId, member.id(), teammate.id()),
+                    "addUsersToTeamInstance",
+                    "AddUsersToTeamInstanceResponse");
         }
 
         /** Guard. */
         @Test
         void member_removesSelf_succeeds() {
-            removeUser(member, teamId, member.id())
-                    .path("removeUserFromTeamInstance.__typename")
-                    .entity(String.class)
-                    .isEqualTo("RemoveUserFromTeamInstanceResponse");
+            assertTypename(
+                    removeUser(member, teamId, member.id()),
+                    "removeUserFromTeamInstance",
+                    "RemoveUserFromTeamInstanceResponse");
             assertThat(roster(gameId)).containsExactly(teammate.id());
         }
 
@@ -238,10 +228,10 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
         /** Guard. */
         @Test
         void member_removeUsersOnlySelf_succeeds() {
-            removeUsers(member, teamId, member.id())
-                    .path("removeUsersFromTeamInstance.__typename")
-                    .entity(String.class)
-                    .isEqualTo("RemoveUsersFromTeamInstanceResponse");
+            assertTypename(
+                    removeUsers(member, teamId, member.id()),
+                    "removeUsersFromTeamInstance",
+                    "RemoveUsersFromTeamInstanceResponse");
             assertThat(roster(gameId)).containsExactly(teammate.id());
         }
 
@@ -250,14 +240,14 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
         void owner_and_editor_removeAnyone_succeed() {
             Account editor = editor("rtb-editor", gameId);
 
-            removeUser(owner, teamId, member.id())
-                    .path("removeUserFromTeamInstance.__typename")
-                    .entity(String.class)
-                    .isEqualTo("RemoveUserFromTeamInstanceResponse");
-            removeUser(editor, teamId, teammate.id())
-                    .path("removeUserFromTeamInstance.__typename")
-                    .entity(String.class)
-                    .isEqualTo("RemoveUserFromTeamInstanceResponse");
+            assertTypename(
+                    removeUser(owner, teamId, member.id()),
+                    "removeUserFromTeamInstance",
+                    "RemoveUserFromTeamInstanceResponse");
+            assertTypename(
+                    removeUser(editor, teamId, teammate.id()),
+                    "removeUserFromTeamInstance",
+                    "RemoveUserFromTeamInstanceResponse");
             assertThat(roster(gameId)).isEmpty();
         }
 
@@ -286,6 +276,10 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
                         .extracting(error -> error.getExtensions().get("classification"))
                         .contains("FORBIDDEN"));
         response.path("$.data").valueIsNull();
+    }
+
+    private static void assertTypename(GraphQlTester.Response response, String field, String typename) {
+        response.path(field + ".__typename").entity(String.class).isEqualTo(typename);
     }
 
     private Account account(String sub) {
