@@ -39,6 +39,7 @@ import com.wilton.playground.core.controller.dto.UpdateGameParticipantsInputGrap
 import com.wilton.playground.core.controller.dto.UpdateGameParticipantsResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.error.InvalidParticipantTypeError;
 import com.wilton.playground.core.controller.dto.error.ParticipantNotFoundError;
+import com.wilton.playground.core.controller.dto.error.PlayerNotAddableError;
 import com.wilton.playground.core.controller.dto.error.TeamInstanceNotFoundError;
 import com.wilton.playground.core.controller.dto.sport.baseball.BaseballParticipantMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.basketball.BasketballParticipantMetadataGraphQLDto;
@@ -62,6 +63,7 @@ import com.wilton.playground.core.domain.sport.TeamParticipantMetadataEntity;
 import com.wilton.playground.core.domain.sport.TennisIndividualMetadata;
 import com.wilton.playground.core.domain.sport.TennisTeamMetadata;
 import com.wilton.playground.core.domain.sport.VolleyballTeamMetadata;
+import com.wilton.playground.core.exception.PlayerNotAddableException;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.ParticipantMetadataService;
@@ -185,6 +187,8 @@ public class GameParticipantController {
             return mapParticipantResourceNotFound(e);
         } catch (GameReadOnlyException e) {
             return new GameReadOnlyError(e.getMessage(), e.getGameId());
+        } catch (PlayerNotAddableException e) {
+            return new PlayerNotAddableError(e.getMessage(), e.getUserIds());
         } catch (IllegalArgumentException e) {
             return new InvalidParticipantTypeError(e.getMessage());
         }
@@ -232,6 +236,8 @@ public class GameParticipantController {
             return mapParticipantResourceNotFound(e);
         } catch (GameReadOnlyException e) {
             return new GameReadOnlyError(e.getMessage(), e.getGameId());
+        } catch (PlayerNotAddableException e) {
+            return new PlayerNotAddableError(e.getMessage(), e.getUserIds());
         } catch (IllegalArgumentException e) {
             return new InvalidParticipantTypeError(e.getMessage());
         }
@@ -267,6 +273,8 @@ public class GameParticipantController {
             return mapUpdateParticipantResourceNotFound(e);
         } catch (GameReadOnlyException e) {
             return new GameReadOnlyError(e.getMessage(), e.getGameId());
+        } catch (PlayerNotAddableException e) {
+            return new PlayerNotAddableError(e.getMessage(), e.getUserIds());
         }
     }
 
@@ -316,6 +324,8 @@ public class GameParticipantController {
             return mapUpdateParticipantResourceNotFound(e);
         } catch (GameReadOnlyException e) {
             return new GameReadOnlyError(e.getMessage(), e.getGameId());
+        } catch (PlayerNotAddableException e) {
+            return new PlayerNotAddableError(e.getMessage(), e.getUserIds());
         }
     }
 
@@ -334,6 +344,8 @@ public class GameParticipantController {
             return mapTeamOrUserNotFound(e);
         } catch (GameReadOnlyException e) {
             return new GameReadOnlyError(e.getMessage(), e.getGameId());
+        } catch (PlayerNotAddableException e) {
+            return new PlayerNotAddableError(e.getMessage(), e.getUserIds());
         }
     }
 
@@ -352,6 +364,8 @@ public class GameParticipantController {
             return mapTeamOrUserNotFound(e);
         } catch (GameReadOnlyException e) {
             return new GameReadOnlyError(e.getMessage(), e.getGameId());
+        } catch (PlayerNotAddableException e) {
+            return new PlayerNotAddableError(e.getMessage(), e.getUserIds());
         }
     }
 

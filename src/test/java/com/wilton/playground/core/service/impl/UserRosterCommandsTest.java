@@ -11,8 +11,10 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
@@ -25,6 +27,7 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.IndividualParticipant;
+import com.wilton.playground.core.exception.PlayerNotAddableException;
 import com.wilton.playground.core.repository.GameAuthRow;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
@@ -39,8 +42,10 @@ import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
+import com.wilton.playground.user.service.FollowService;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -60,6 +65,7 @@ import org.springframework.security.access.AccessDeniedException;
 class UserRosterCommandsTest {
 
     private static final Long CALLER_ID = 7L;
+    private static final Long EDITOR_ID = 8L;
     private static final Long GAME_ID = 1L;
     private static final Long LEAGUE_GAME_ID = 2L;
     private static final Long LEAGUE_ID = 40L;
@@ -97,6 +103,9 @@ class UserRosterCommandsTest {
     @Mock
     private PermissionService permissionService;
 
+    @Mock
+    private FollowService followService;
+
     private UserRosterCommands commands;
 
     private final PlaygroundPrincipal principal = TestConstants.principal(CALLER_ID);
@@ -115,7 +124,8 @@ class UserRosterCommandsTest {
                 gameOwnershipResolver,
                 gameInviteeResolver,
                 new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of()),
-                permissionService);
+                permissionService,
+                followService);
 
         games.put(GAME_ID, new AuthRow(GAME_ID, GameStatus.SCHEDULED, GameVisibility.PUBLIC, null, null));
         games.put(
@@ -458,9 +468,160 @@ class UserRosterCommandsTest {
         }
     }
 
+    @Nested
+    class Admission {
+
+        @Test
+        void ownerAddsAnAccountThatBlocksTheOwner_throwsPlayerNotAddable_withThatId_delegatesNothing() {
+            PlaygroundPrincipal owner = TestConstants.principal(OWNER_ID);
+            stubPermission(PlaygroundResourceAction.ADD_USER, true);
+            when(followService.blockedAmong(Set.of(30L), Set.of(OWNER_ID))).thenReturn(Set.of(30L));
+
+            assertNotAddable(() -> commands.addUserToTeamInstance(TEAM_ID, 30L, owner), 30L);
+            verify(followService).blockedAmong(Set.of(30L), Set.of(OWNER_ID));
+        }
+
+        @Test
+        void editorAdds_checksAgainstCallerAndOwner() {
+            PlaygroundPrincipal editor = TestConstants.principal(EDITOR_ID);
+            stubPermission(PlaygroundResourceAction.CREATE, true);
+            CreateIndividualParticipantRequest request = individualRequest(GAME_ID, 30L);
+
+            commands.addIndividualParticipant(request, editor);
+
+            verify(followService).blockedAmong(Set.of(30L), Set.of(EDITOR_ID, OWNER_ID));
+            verify(gameParticipantService).createIndividualParticipant(request, editor);
+        }
+
+        @Test
+        void severalRefused_listsAllIdsAscending() {
+            stubPermission(PlaygroundResourceAction.CREATE, true);
+            when(followService.blockedAmong(Set.of(31L, 32L, 33L), Set.of(CALLER_ID, OWNER_ID)))
+                    .thenReturn(new LinkedHashSet<>(List.of(33L, 31L)));
+
+            assertNotAddable(
+                    () -> commands.addIndividualParticipants(
+                            GAME_ID, new LinkedHashSet<>(List.of(33L, 32L, 31L)), principal),
+                    31L,
+                    33L);
+        }
+
+        @Test
+        void selfAdd_runsNoBlockQuery() {
+            stubEveryPermission(true);
+
+            commands.addUserToTeamInstance(TEAM_ID, CALLER_ID, principal);
+            commands.addUsersToTeamInstance(TEAM_ID, Set.of(CALLER_ID), principal);
+            commands.addIndividualParticipant(individualRequest(GAME_ID, CALLER_ID), principal);
+            commands.addIndividualParticipants(GAME_ID, Set.of(CALLER_ID), principal);
+            commands.createTeamInstance(teamRequest(GAME_ID, Set.of(CALLER_ID)), principal);
+
+            verifyNoInteractions(followService);
+        }
+
+        @Test
+        void addUser_excludesTheCurrentRoster() {
+            stubPermission(PlaygroundResourceAction.ADD_USER, true);
+
+            commands.addUserToTeamInstance(TEAM_ID, 50L, principal);
+            commands.addUsersToTeamInstance(TEAM_ID, Set.of(50L, 51L, 60L), principal);
+
+            verify(followService).blockedAmong(Set.of(60L), Set.of(CALLER_ID, OWNER_ID));
+            verifyNoMoreInteractions(followService);
+        }
+
+        @Test
+        void updateTeamInstance_checksOnlyNewlyAddedAccounts_andNoneWhenTheRosterIsCleared() {
+            stubPermission(PlaygroundResourceAction.UPDATE, true);
+            UpdateTeamInstanceRequest replace = rosterUpdate(TEAM_ID, Set.of(50L, 60L, CALLER_ID));
+            UpdateTeamInstanceRequest keep = rosterUpdate(TEAM_ID, Set.of(50L, 51L));
+            UpdateTeamInstanceRequest clear = rosterUpdate(TEAM_ID, Set.of());
+
+            commands.updateTeamInstance(replace, principal);
+            commands.updateTeamInstance(keep, principal);
+            commands.updateTeamInstance(clear, principal);
+
+            verify(followService).blockedAmong(Set.of(60L), Set.of(CALLER_ID, OWNER_ID));
+            verifyNoMoreInteractions(followService);
+            verify(gameParticipantService).updateTeamInstance(replace, principal);
+            verify(gameParticipantService).updateTeamInstance(keep, principal);
+            verify(gameParticipantService).updateTeamInstance(clear, principal);
+        }
+
+        /**
+         * One query per game, each against that game's owner; a repeated team is checked on the union of its new
+         * accounts against the roster before the batch; unknown teams are skipped; one error lists every refused id.
+         */
+        @Test
+        void updateTeamInstances_acrossTwoGames_oneQueryPerGame_withEachOwner() {
+            stubPermission(PlaygroundResourceAction.UPDATE, true);
+            when(followService.blockedAmong(Set.of(60L, 63L), Set.of(CALLER_ID, OWNER_ID)))
+                    .thenReturn(Set.of(63L));
+            when(followService.blockedAmong(Set.of(61L, 62L), Set.of(CALLER_ID, LEAGUE_GAME_OWNER_ID)))
+                    .thenReturn(Set.of(61L));
+            List<UpdateTeamInstanceRequest> requests = List.of(
+                    rosterUpdate(TEAM_ID, Set.of(50L, 60L)),
+                    rosterUpdate(LEAGUE_TEAM_ID, Set.of(61L, 62L)),
+                    rosterUpdate(TEAM_ID, Set.of(51L, 63L)),
+                    rosterUpdate(98L, Set.of(64L)));
+
+            assertNotAddable(() -> commands.updateTeamInstances(requests, principal), 61L, 63L);
+            verify(followService).blockedAmong(Set.of(60L, 63L), Set.of(CALLER_ID, OWNER_ID));
+            verify(followService).blockedAmong(Set.of(61L, 62L), Set.of(CALLER_ID, LEAGUE_GAME_OWNER_ID));
+            verifyNoMoreInteractions(followService);
+        }
+
+        /** Every routed add, denied while the target is blocked: the same AccessDenied, and no block query. */
+        @Test
+        void denied_neverQueriesBlocks() {
+            stubEveryPermission(false);
+            when(followService.blockedAmong(anyCollection(), anyCollection())).thenReturn(Set.of(60L));
+            List<ThrowingCallable> calls = List.of(
+                    () -> commands.addIndividualParticipant(individualRequest(GAME_ID, 60L), principal),
+                    () -> commands.addIndividualParticipants(GAME_ID, Set.of(60L), principal),
+                    () -> commands.createTeamInstance(teamRequest(GAME_ID, Set.of(60L)), principal),
+                    () -> commands.createTeamInstances(List.of(teamRequest(GAME_ID, Set.of(60L))), principal),
+                    () -> commands.updateTeamInstance(rosterUpdate(TEAM_ID, Set.of(60L)), principal),
+                    () -> commands.updateTeamInstances(List.of(rosterUpdate(TEAM_ID, Set.of(60L))), principal),
+                    () -> commands.addUserToTeamInstance(TEAM_ID, 60L, principal),
+                    () -> commands.addUsersToTeamInstance(TEAM_ID, Set.of(60L), principal));
+
+            for (ThrowingCallable call : calls) {
+                assertThatThrownBy(call).isInstanceOf(AccessDeniedException.class);
+            }
+            verifyNoInteractions(followService, gameParticipantService);
+        }
+
+        /**
+         * The block step runs before the delegate's read-only gate: a blocked account is refused as not addable, and an
+         * unblocked one still gets the read-only answer.
+         */
+        @Test
+        void archivedParent_blockedAccount_refusedBeforeTheReadOnlyGate() {
+            stubPermission(PlaygroundResourceAction.ADD_USER, true);
+            when(followService.blockedAmong(Set.of(60L), Set.of(CALLER_ID, LEAGUE_GAME_OWNER_ID)))
+                    .thenReturn(Set.of(60L));
+            when(gameParticipantService.addUserToTeamInstance(eq(LEAGUE_TEAM_ID), any(), eq(principal)))
+                    .thenThrow(new GameReadOnlyException(LEAGUE_GAME_ID));
+
+            assertNotAddable(() -> commands.addUserToTeamInstance(LEAGUE_TEAM_ID, 60L, principal), 60L);
+            assertThatThrownBy(() -> commands.addUserToTeamInstance(LEAGUE_TEAM_ID, 61L, principal))
+                    .isInstanceOf(GameReadOnlyException.class);
+        }
+    }
+
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
+
+    /** Refused as not addable, listing exactly {@code userIds} in that order, and nothing was delegated. */
+    private void assertNotAddable(ThrowingCallable call, Long... userIds) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(PlayerNotAddableException.class, e -> {
+            assertThat(e.getUserIds()).containsExactly(userIds);
+            assertThat(e).hasMessage("These accounts can't be added to this game.");
+        });
+        verifyNoInteractions(gameParticipantService);
+    }
 
     /** The call is refused with {@code text}, and nothing was locked, loaded or written. */
     private void assertDenied(ThrowingCallable call, String text) {
@@ -482,11 +643,24 @@ class UserRosterCommandsTest {
 
     /** Answers every single and batched check for {@code action} with {@code allowed}, recording each resource. */
     private void stubPermission(PlaygroundResourceAction action, boolean allowed) {
+        stubPermissions(Map.of(action, allowed));
+    }
+
+    /** Answers every single and batched check, for any action, with {@code allowed}. */
+    private void stubEveryPermission(boolean allowed) {
+        Map<PlaygroundResourceAction, Boolean> answer = new EnumMap<>(PlaygroundResourceAction.class);
+        for (PlaygroundResourceAction action : PlaygroundResourceAction.values()) {
+            answer.put(action, allowed);
+        }
+        stubPermissions(answer);
+    }
+
+    private void stubPermissions(Map<PlaygroundResourceAction, Boolean> answer) {
         when(permissionService.hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
                 .thenAnswer(invocation -> {
                     PermissionActionsOnResource request = invocation.getArgument(1);
                     checked.add(request.getResource());
-                    return Map.of(action, allowed);
+                    return answer;
                 });
         when(permissionService.hasPermission(any(PermissionPrincipal.class), anyList()))
                 .thenAnswer(invocation -> {
@@ -494,7 +668,7 @@ class UserRosterCommandsTest {
                     Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> results = new HashMap<>();
                     for (PermissionActionsOnResource request : requests) {
                         checked.add(request.getResource());
-                        results.put(request.getResource(), Map.of(action, allowed));
+                        results.put(request.getResource(), answer);
                     }
                     return results;
                 });

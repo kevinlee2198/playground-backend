@@ -954,6 +954,45 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
     }
 
     @Nested
+    class DirectAddBlocking {
+
+        /** The user-initiated adds of accounts, and only they, can refuse an account that is not addable. */
+        @Test
+        void theSixAddUnionsCarryPlayerNotAddableError_andNoOtherUnionDoes() {
+            GraphQLSchema schema = graphQlSource.schema();
+            List<String> unionsWithIt = schema.getAllTypesAsList().stream()
+                    .filter(type -> type instanceof GraphQLUnionType union
+                            && union.getTypes().stream()
+                                    .anyMatch(member -> member.getName().equals("PlayerNotAddableError")))
+                    .map(GraphQLNamedType::getName)
+                    .toList();
+
+            assertThat(unionsWithIt)
+                    .containsExactlyInAnyOrder(
+                            "AddGameParticipantResult",
+                            "AddGameParticipantsResult",
+                            "UpdateGameParticipantResult",
+                            "UpdateGameParticipantsResult",
+                            "AddUserToTeamInstanceResult",
+                            "AddUsersToTeamInstanceResult");
+
+            GraphQLObjectType error = schema.getObjectType("PlayerNotAddableError");
+            assertThat(error.getInterfaces())
+                    .extracting(GraphQLNamedType::getName)
+                    .containsExactly("Error");
+            assertThat(error.getFieldDefinitions())
+                    .extracting(GraphQLFieldDefinition::getName)
+                    .containsExactlyInAnyOrder("message", "userIds");
+            assertThat(GraphQLTypeUtil.simplePrint(
+                            error.getFieldDefinition("message").getType()))
+                    .isEqualTo("String!");
+            assertThat(GraphQLTypeUtil.simplePrint(
+                            error.getFieldDefinition("userIds").getType()))
+                    .isEqualTo("[ID!]!");
+        }
+    }
+
+    @Nested
     class TypeResolution {
 
         private final Map<String, Class<?>> classesBySchemaTypeName = scanMainClasses();

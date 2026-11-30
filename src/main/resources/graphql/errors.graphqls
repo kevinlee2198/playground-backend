@@ -73,6 +73,16 @@ type InvalidParticipantTypeError implements Error {
   message: String!
 }
 
+"""
+The caller may not add these accounts to this Game. Deliberately gives no reason. userIds lists every refused account
+in the request, ascending by numeric id; nothing in the request was saved. Only a caller who may make the add
+receives it; any other caller gets the top-level FORBIDDEN error.
+"""
+type PlayerNotAddableError implements Error {
+  message: String!
+  userIds: [ID!]!
+}
+
 # ============================================================================
 # User Errors
 # ============================================================================

@@ -7,19 +7,23 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.graphql.ResponseError;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
 /**
  * User-initiated adds authorize first, on unlocked rows: a caller who may not make the add is refused at once, even
  * while another transaction holds the row the write would lock, and a batch of singles players is all or nothing.
- * Real Cerbos.
+ * Authorized adds of someone else then refuse accounts blocked across the caller or the owner. Real Cerbos.
  */
 class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
 
@@ -151,9 +155,313 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
+    /**
+     * An authorized caller adding someone else is refused accounts that block, or are blocked by, the caller or the
+     * game's owner, with one answer that gives no reason and no direction. Nothing in the request is saved, which each
+     * refusal checks in the tables themselves.
+     */
+    @Nested
+    class BlockedAccounts {
+
+        @Test
+        void owner_addUser_accountThatBlockedTheOwner_returnsPlayerNotAddableError() throws SQLException {
+            String teamId = createTeam(createBasketballGame());
+            block(other, owner);
+
+            assertNotAddable(owner, addUserCall(teamId, other), "addUserToTeamInstance", other);
+            assertThat(roster(teamId)).isEmpty();
+        }
+
+        /** The other direction gets the identical answer. */
+        @Test
+        void owner_addIndividual_accountTheOwnerBlocked_returnsTheSameErrorAndMessage() throws SQLException {
+            String gameId = createTennisSinglesGameAndGetId(owner.tester());
+            block(owner, other);
+
+            assertNotAddable(owner, addIndividualCall(gameId, other), "addGameParticipant", other);
+            assertThat(individualRows(gameId)).isEmpty();
+        }
+
+        @Test
+        void editor_addUser_accountThatBlockedTheOwner_returnsPlayerNotAddableError() throws SQLException {
+            String gameId = createBasketballGame();
+            String teamId = createTeam(gameId);
+            Account editor = editor(gameId);
+            block(other, owner);
+
+            assertNotAddable(editor, addUserCall(teamId, other), "addUserToTeamInstance", other);
+            assertThat(roster(teamId)).isEmpty();
+        }
+
+        @Test
+        void editor_addUser_accountThatBlockedTheEditor_returnsPlayerNotAddableError() throws SQLException {
+            String gameId = createBasketballGame();
+            String teamId = createTeam(gameId);
+            Account editor = editor(gameId);
+            block(other, editor);
+
+            assertNotAddable(editor, addUserCall(teamId, other), "addUserToTeamInstance", other);
+            assertThat(roster(teamId)).isEmpty();
+        }
+
+        @Test
+        void owner_addUsers_twoBlockedOneFine_listsBothIds_nothingAdded() throws SQLException {
+            String teamId = createTeam(createBasketballGame());
+            Account third = account("daa-third");
+            block(third, owner);
+            block(owner, stranger);
+
+            assertNotAddable(
+                    owner, addUsersCall(teamId, third, other, stranger), "addUsersToTeamInstance", stranger, third);
+            assertThat(roster(teamId)).isEmpty();
+        }
+
+        @Test
+        void owner_addGameParticipants_individuals_listsAllBlocked_nothingSaved() throws SQLException {
+            String gameId = createTennisSinglesGameAndGetId(owner.tester());
+            Account third = account("daa-third");
+            block(stranger, owner);
+            block(owner, third);
+
+            assertNotAddable(
+                    owner,
+                    "addGameParticipants(input: { individuals: { gameId: %s, userIds: [%s, %s, %s] } })"
+                            .formatted(gameId, third.id(), other.id(), stranger.id()),
+                    "addGameParticipants",
+                    stranger,
+                    third);
+            assertThat(individualRows(gameId)).isEmpty();
+        }
+
+        @Test
+        void owner_addGameParticipant_teamWithABlockedAccount_noTeamCreated() throws SQLException {
+            String gameId = createBasketballGame();
+            block(other, owner);
+
+            assertNotAddable(
+                    owner,
+                    "addGameParticipant(input: { teamInstance: { gameId: %s, name: \"Team\", userIds: [%s, %s] } })"
+                            .formatted(gameId, stranger.id(), other.id()),
+                    "addGameParticipant",
+                    other);
+            assertThat(ids("select id from team_instance where game_id = ?", gameId))
+                    .isEmpty();
+        }
+
+        @Test
+        void owner_updateGameParticipant_rosterAddingABlockedAccount_rosterUnchanged() throws SQLException {
+            String teamId = createTeam(createBasketballGame());
+            assertTypename(
+                    owner, addUserCall(teamId, stranger), "addUserToTeamInstance", "AddUserToTeamInstanceResponse");
+            block(other, owner);
+
+            assertNotAddable(
+                    owner,
+                    "updateGameParticipant(input: { teamInstance: { id: %s, userIds: [%s, %s] } })"
+                            .formatted(teamId, stranger.id(), other.id()),
+                    "updateGameParticipant",
+                    other);
+            assertThat(roster(teamId)).containsExactly(stranger.id());
+        }
+
+        @Test
+        void owner_updateGameParticipants_rosterAddingABlockedAccount_rosterUnchanged() throws SQLException {
+            String gameId = createBasketballGame();
+            String firstTeamId = createTeam(gameId);
+            String secondTeamId = createTeam(gameId);
+            Account third = account("daa-third");
+            assertTypename(
+                    owner,
+                    addUserCall(firstTeamId, stranger),
+                    "addUserToTeamInstance",
+                    "AddUserToTeamInstanceResponse");
+            block(other, owner);
+
+            assertNotAddable(
+                    owner,
+                    ("updateGameParticipants(input: { teamInstances: { teamInstances: ["
+                                    + " { id: %s, userIds: [%s, %s] }, { id: %s, userIds: [%s] } ] } })")
+                            .formatted(firstTeamId, stranger.id(), third.id(), secondTeamId, other.id()),
+                    "updateGameParticipants",
+                    other);
+            assertThat(roster(firstTeamId)).containsExactly(stranger.id());
+            assertThat(roster(secondTeamId)).isEmpty();
+        }
+
+        /** Guard: only newly added accounts are checked, so keeping a member who has since blocked the owner works. */
+        @Test
+        void owner_replacesRoster_keepingAMemberWhoLaterBlockedTheOwner_succeeds() throws SQLException {
+            String teamId = createTeam(createBasketballGame());
+            assertTypename(owner, addUserCall(teamId, other), "addUserToTeamInstance", "AddUserToTeamInstanceResponse");
+            block(other, owner);
+
+            assertTypename(
+                    owner,
+                    "updateGameParticipant(input: { teamInstance: { id: %s, userIds: [%s, %s] } })"
+                            .formatted(teamId, other.id(), stranger.id()),
+                    "updateGameParticipant",
+                    "UpdateGameParticipantResponse");
+            assertThat(roster(teamId)).containsExactlyInAnyOrder(other.id(), stranger.id());
+        }
+
+        /** Guard: a block between two added accounts, neither the caller nor the owner, is not checked. */
+        @Test
+        void owner_addsTwoAccountsWhoBlockEachOther_succeeds() throws SQLException {
+            String teamId = createTeam(createBasketballGame());
+            block(stranger, other);
+
+            assertTypename(
+                    owner,
+                    addUsersCall(teamId, stranger, other),
+                    "addUsersToTeamInstance",
+                    "AddUsersToTeamInstanceResponse");
+            assertThat(roster(teamId)).containsExactlyInAnyOrder(stranger.id(), other.id());
+        }
+
+        /** Guard: an account adding itself is not checked. */
+        @Test
+        void accountThatBlockedTheOwner_selfJoinsThePublicGame_succeeds() throws SQLException {
+            String teamId = createTeam(createBasketballGame());
+            block(other, owner);
+
+            assertTypename(other, addUserCall(teamId, other), "addUserToTeamInstance", "AddUserToTeamInstanceResponse");
+            assertThat(roster(teamId)).containsExactly(other.id());
+        }
+
+        /**
+         * Guard (pins the order): a caller who may not make the add gets the same FORBIDDEN whether or not the target
+         * is blocked, so the refusal cannot be used to learn about blocks.
+         */
+        @Test
+        void stranger_targetingABlockedPair_getsTheSameForbiddenAsForAnUnblockedPair() throws SQLException {
+            String teamId = createTeam(createBasketballGame());
+            String singlesId = createTennisSinglesGameAndGetId(owner.tester());
+            Account blocked = other;
+            Account unblocked = account("daa-unblocked");
+            block(blocked, owner);
+
+            Refusal teamBlocked = refusal(stranger, addUserCall(teamId, blocked));
+            Refusal teamUnblocked = refusal(stranger, addUserCall(teamId, unblocked));
+            Refusal singlesBlocked = refusal(stranger, addIndividualCall(singlesId, blocked));
+            Refusal singlesUnblocked = refusal(stranger, addIndividualCall(singlesId, unblocked));
+
+            assertThat(teamBlocked)
+                    .isEqualTo(teamUnblocked)
+                    .isEqualTo(singlesBlocked)
+                    .isEqualTo(singlesUnblocked);
+            assertThat(teamBlocked.classifications()).containsExactly("FORBIDDEN");
+            assertThat(roster(teamId)).isEmpty();
+            assertThat(individualRows(singlesId)).isEmpty();
+        }
+    }
+
     // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
+
+    /** The top-level errors of a refused call, which must carry no data: what the caller can compare. */
+    private record Refusal(List<Object> classifications, List<String> messages) {}
+
+    private static Refusal refusal(Account caller, String call) {
+        GraphQlTester.Response response = caller.tester()
+                .document("mutation { " + call + " { __typename } }")
+                .execute();
+        List<ResponseError> errors = new ArrayList<>();
+        response.errors().satisfy(errors::addAll);
+        response.path("$.data").valueIsNull();
+        return new Refusal(
+                errors.stream()
+                        .map(error -> error.getExtensions().get("classification"))
+                        .toList(),
+                errors.stream().map(ResponseError::getMessage).toList());
+    }
+
+    /** {@code call} answers PlayerNotAddableError with the fixed message, listing {@code refused} ascending by id. */
+    private static void assertNotAddable(Account caller, String call, String field, Account... refused) {
+        List<String> expected = Arrays.stream(refused)
+                .map(account -> Long.valueOf(account.id()))
+                .sorted()
+                .map(String::valueOf)
+                .toList();
+        GraphQlTester.Response response = caller.tester()
+                .document("mutation { " + call + " { __typename ... on PlayerNotAddableError { message userIds } } }")
+                .execute();
+        response.path(field + ".__typename").entity(String.class).isEqualTo("PlayerNotAddableError");
+        response.path(field + ".message").entity(String.class).isEqualTo("These accounts can't be added to this game.");
+        assertThat(response.path(field + ".userIds").entityList(String.class).get())
+                .isEqualTo(expected);
+    }
+
+    private static void assertTypename(Account caller, String call, String field, String typename) {
+        caller.tester()
+                .document("mutation { " + call + " { __typename } }")
+                .execute()
+                .path(field + ".__typename")
+                .entity(String.class)
+                .isEqualTo(typename);
+    }
+
+    private static String addUserCall(String teamId, Account account) {
+        return "addUserToTeamInstance(input: { teamInstanceId: %s, userId: %s })".formatted(teamId, account.id());
+    }
+
+    private static String addUsersCall(String teamId, Account... accounts) {
+        String userIds = Arrays.stream(accounts).map(Account::id).collect(Collectors.joining(", "));
+        return "addUsersToTeamInstance(input: { teamInstanceId: %s, userIds: [%s] })".formatted(teamId, userIds);
+    }
+
+    private static String addIndividualCall(String gameId, Account account) {
+        return "addGameParticipant(input: { individual: { gameId: %s, userId: %s } })".formatted(gameId, account.id());
+    }
+
+    private static void block(Account blocker, Account blocked) {
+        blocker.tester()
+                .document("mutation { blockUser(input: { userId: %s }) { __typename } }".formatted(blocked.id()))
+                .execute()
+                .path("blockUser.__typename")
+                .entity(String.class)
+                .isEqualTo("BlockUserResponse");
+    }
+
+    /** A new account the owner made an editor of {@code gameId}. */
+    private Account editor(String gameId) {
+        Account editor = account("daa-editor");
+        owner.tester()
+                .document("mutation { addGameEditor(input: { gameId: %s, userId: %s }) { __typename } }"
+                        .formatted(gameId, editor.id()))
+                .execute()
+                .path("addGameEditor.__typename")
+                .entity(String.class)
+                .isEqualTo("AddGameEditorResponse");
+        return editor;
+    }
+
+    /** The team's members, read from the table, ascending. */
+    private List<String> roster(String teamId) throws SQLException {
+        return ids("select user_id from team_instance_members where team_instance_id = ? order by user_id", teamId);
+    }
+
+    /** The game's account-backed individual participants, read from the table, ascending. */
+    private List<String> individualRows(String gameId) throws SQLException {
+        return ids(
+                "select user_id from individual_participant where game_id = ? and user_id is not null order by user_id",
+                gameId);
+    }
+
+    /** The first column of the rows {@code sql} selects for the one id parameter. */
+    private List<String> ids(String sql, String id) throws SQLException {
+        List<String> ids = new ArrayList<>();
+        try (Connection connection = dataSource.getConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setLong(1, Long.parseLong(id));
+            try (ResultSet rows = statement.executeQuery()) {
+                while (rows.next()) {
+                    ids.add(String.valueOf(rows.getLong(1)));
+                }
+            }
+        }
+        return ids;
+    }
 
     /** FORBIDDEN at the top level, and no data. */
     private static void assertForbidden(GraphQlTester.Response response) {

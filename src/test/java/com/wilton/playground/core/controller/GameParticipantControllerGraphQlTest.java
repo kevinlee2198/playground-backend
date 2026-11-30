@@ -32,6 +32,7 @@ import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.domain.TeamInstance;
+import com.wilton.playground.core.exception.PlayerNotAddableException;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
 import com.wilton.playground.core.service.GameCapabilityService;
 import com.wilton.playground.core.service.GameLifecycleService;
@@ -949,6 +950,101 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         assertGameReadOnlyError(
                 "removeUsersFromTeamInstance(input: { teamInstanceId: 10, userIds: [1, 2] })",
                 "removeUsersFromTeamInstance");
+    }
+
+    // =========================================================================
+    // PlayerNotAddableError: a routed add refused for a blocked account
+    // =========================================================================
+
+    private static final PlayerNotAddableException NOT_ADDABLE = new PlayerNotAddableException(List.of(33L, 31L));
+
+    @Test
+    void addGameParticipant_playerNotAddable_returnsTheTypedError() {
+        var principal = TestConstants.principal(7L);
+        setAuthentication(principal);
+        when(conversionService.convert(any(), eq(CreateIndividualParticipantRequest.class)))
+                .thenReturn(new CreateIndividualParticipantRequest());
+        when(userRosterCommands.addIndividualParticipant(any(CreateIndividualParticipantRequest.class), eq(principal)))
+                .thenThrow(NOT_ADDABLE);
+
+        assertPlayerNotAddableError(
+                "addGameParticipant(input: { individual: { gameId: 7, userId: 31 } })", "addGameParticipant");
+    }
+
+    @Test
+    void addGameParticipants_playerNotAddable_returnsTheTypedError() {
+        var principal = TestConstants.principal(7L);
+        setAuthentication(principal);
+        stubSportTypeLookup(principal);
+        when(userRosterCommands.addIndividualParticipants(eq(7L), any(), eq(principal)))
+                .thenThrow(NOT_ADDABLE);
+
+        assertPlayerNotAddableError(
+                "addGameParticipants(input: { individuals: { gameId: 7, userIds: [31, 32, 33] } })",
+                "addGameParticipants");
+    }
+
+    @Test
+    void updateGameParticipant_playerNotAddable_returnsTheTypedError() {
+        var principal = TestConstants.principal(7L);
+        setAuthentication(principal);
+        when(conversionService.convert(any(), eq(UpdateTeamInstanceRequest.class)))
+                .thenReturn(new UpdateTeamInstanceRequest());
+        when(userRosterCommands.updateTeamInstance(any(UpdateTeamInstanceRequest.class), eq(principal)))
+                .thenThrow(NOT_ADDABLE);
+
+        assertPlayerNotAddableError(
+                "updateGameParticipant(input: { teamInstance: { id: 10, userIds: [31, 33] } })",
+                "updateGameParticipant");
+    }
+
+    @Test
+    void updateGameParticipants_playerNotAddable_returnsTheTypedError() {
+        var principal = TestConstants.principal(7L);
+        setAuthentication(principal);
+        when(userRosterCommands.updateTeamInstances(anyList(), eq(principal))).thenThrow(NOT_ADDABLE);
+
+        assertPlayerNotAddableError(
+                "updateGameParticipants(input: { teamInstances: { teamInstances: [ { id: 10, userIds: [31] },"
+                        + " { id: 11, userIds: [33] } ] } })",
+                "updateGameParticipants");
+    }
+
+    @Test
+    void addUserToTeamInstance_playerNotAddable_returnsTheTypedError() {
+        var principal = TestConstants.principal(7L);
+        setAuthentication(principal);
+        when(userRosterCommands.addUserToTeamInstance(eq(10L), eq(31L), eq(principal)))
+                .thenThrow(NOT_ADDABLE);
+
+        assertPlayerNotAddableError(
+                "addUserToTeamInstance(input: { teamInstanceId: 10, userId: 31 })", "addUserToTeamInstance");
+    }
+
+    @Test
+    void addUsersToTeamInstance_playerNotAddable_returnsTheTypedError() {
+        var principal = TestConstants.principal(7L);
+        setAuthentication(principal);
+        when(userRosterCommands.addUsersToTeamInstance(eq(10L), eq(Set.of(31L, 33L)), eq(principal)))
+                .thenThrow(NOT_ADDABLE);
+
+        assertPlayerNotAddableError(
+                "addUsersToTeamInstance(input: { teamInstanceId: 10, userIds: [31, 33] })", "addUsersToTeamInstance");
+    }
+
+    private void assertPlayerNotAddableError(String call, String field) {
+        graphQlTester
+                .document("mutation { " + call + " { __typename ... on PlayerNotAddableError { message userIds } } }")
+                .execute()
+                .path(field + ".__typename")
+                .entity(String.class)
+                .isEqualTo("PlayerNotAddableError")
+                .path(field + ".message")
+                .entity(String.class)
+                .isEqualTo("These accounts can't be added to this game.")
+                .path(field + ".userIds")
+                .entityList(String.class)
+                .containsExactly("31", "33");
     }
 
     private void assertGameReadOnlyError(String call, String field) {

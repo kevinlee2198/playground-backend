@@ -6,6 +6,7 @@ import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.TeamInstance;
+import com.wilton.playground.core.exception.PlayerNotAddableException;
 import com.wilton.playground.core.repository.GameAuthRow;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
@@ -20,6 +21,7 @@ import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
 import com.wilton.playground.core.service.impl.RosterResources.RosterCheck;
+import com.wilton.playground.user.service.FollowService;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -37,8 +39,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The only entry point for user-initiated roster adds. Authorizes on unlocked scalar rows before any lock, then
- * admits, then delegates to GameParticipantService, which authorizes again on its locked state. League, group and
- * system callers use GameParticipantService directly and never reach this class.
+ * admits (refusing accounts blocked across the caller or the game's owner), then delegates to GameParticipantService,
+ * which authorizes again on its locked state. League, group and system callers use GameParticipantService directly
+ * and never reach this class, so blocks never stop them.
  */
 @Service
 public class UserRosterCommands {
@@ -55,6 +58,7 @@ public class UserRosterCommands {
     private final GameInviteeResolver gameInviteeResolver;
     private final GamePermissionPrincipals gamePermissionPrincipals;
     private final PermissionService permissionService;
+    private final FollowService followService;
 
     @Autowired
     public UserRosterCommands(
@@ -64,7 +68,8 @@ public class UserRosterCommands {
             GameOwnershipResolver gameOwnershipResolver,
             GameInviteeResolver gameInviteeResolver,
             GamePermissionPrincipals gamePermissionPrincipals,
-            PermissionService permissionService) {
+            PermissionService permissionService,
+            FollowService followService) {
         this.gameParticipantService = gameParticipantService;
         this.gameRepository = gameRepository;
         this.teamInstanceRepository = teamInstanceRepository;
@@ -72,6 +77,7 @@ public class UserRosterCommands {
         this.gameInviteeResolver = gameInviteeResolver;
         this.gamePermissionPrincipals = gamePermissionPrincipals;
         this.permissionService = permissionService;
+        this.followService = followService;
     }
 
     /** What a game's roster checks read: its scope, ownership and invitees, none of it locked. */
@@ -85,7 +91,7 @@ public class UserRosterCommands {
             CreateIndividualParticipantRequest request, PlaygroundPrincipal principal) {
         GameAccess game = gameAccess(request.getGameId());
         assertMayAddIndividuals(game, List.of(request.getUserId()), principal);
-        admit(game, List.of(request.getUserId()), principal);
+        admit(game, List.of(request.getUserId()), List.of(), principal);
         return gameParticipantService.createIndividualParticipant(request, principal);
     }
 
@@ -98,7 +104,7 @@ public class UserRosterCommands {
         }
         GameAccess game = gameAccess(gameId);
         assertMayAddIndividuals(game, userIds, principal);
-        admit(game, userIds, principal);
+        admit(game, userIds, List.of(), principal);
         List<IndividualParticipant> added = new ArrayList<>();
         for (Long userId : userIds) {
             CreateIndividualParticipantRequest request = new CreateIndividualParticipantRequest();
@@ -113,7 +119,7 @@ public class UserRosterCommands {
     public TeamInstance createTeamInstance(CreateTeamInstanceRequest request, PlaygroundPrincipal principal) {
         GameAccess game = gameAccess(request.getGameId());
         assertMayCreateTeam(game, principal);
-        admit(game, SetUtils.emptyIfNull(request.getUserIds()), principal);
+        admit(game, SetUtils.emptyIfNull(request.getUserIds()), List.of(), principal);
         return gameParticipantService.createTeamInstance(request, principal);
     }
 
@@ -131,7 +137,7 @@ public class UserRosterCommands {
         assertMayCreateTeam(game, principal);
         Set<Long> userIds = new HashSet<>();
         requests.forEach(r -> userIds.addAll(SetUtils.emptyIfNull(r.getUserIds())));
-        admit(game, userIds, principal);
+        admit(game, userIds, List.of(), principal);
         return gameParticipantService.createTeamInstances(requests, principal);
     }
 
@@ -147,7 +153,7 @@ public class UserRosterCommands {
                 PlaygroundResourceAction.UPDATE,
                 List.of(teamCheckWithoutRoster(request.getId(), team.game())),
                 principal);
-        admit(team.game(), request.getUserIds().value(), principal);
+        admit(team.game(), request.getUserIds().value(), team.rosterUserIds(), principal);
         return gameParticipantService.updateTeamInstance(request, principal);
     }
 
@@ -162,20 +168,26 @@ public class UserRosterCommands {
         if (requests.stream().noneMatch(r -> r.getUserIds().isPresent())) {
             return gameParticipantService.updateTeamInstances(requests, principal);
         }
-        Map<Long, GameAccess> foundTeams = existingTeamsWithTheirGames(requests);
+        Map<Long, TeamAccess> foundTeams = existingTeams(requests);
         if (foundTeams.isEmpty()) {
             return gameParticipantService.updateTeamInstances(requests, principal);
         }
         List<RosterCheck> checks = foundTeams.entrySet().stream()
-                .map(team -> teamCheckWithoutRoster(team.getKey(), team.getValue()))
+                .map(team ->
+                        teamCheckWithoutRoster(team.getKey(), team.getValue().game()))
                 .toList();
         authorize(TEAM_INSTANCE, PlaygroundResourceAction.UPDATE, checks, BATCH_UPDATE_DENIED, principal);
+        // A team listed twice is checked on the union of its new accounts, each against its roster before the batch.
+        Map<GameAccess, Set<Long>> addedByGame = new LinkedHashMap<>();
         for (UpdateTeamInstanceRequest request : requests) {
-            GameAccess game = foundTeams.get(request.getId());
-            if (game != null && request.getUserIds().isPresent()) {
-                admit(game, request.getUserIds().value(), principal);
+            TeamAccess team = foundTeams.get(request.getId());
+            if (team != null && request.getUserIds().isPresent()) {
+                addedByGame
+                        .computeIfAbsent(team.game(), game -> new HashSet<>())
+                        .addAll(addedBySomeoneElse(request.getUserIds().value(), team.rosterUserIds(), principal));
             }
         }
+        admit(addedByGame, principal);
         return gameParticipantService.updateTeamInstances(requests, principal);
     }
 
@@ -183,7 +195,7 @@ public class UserRosterCommands {
     public TeamInstance addUserToTeamInstance(Long teamInstanceId, Long userId, PlaygroundPrincipal principal) {
         TeamAccess team = teamAccess(teamInstanceId);
         assertMayAddUsers(teamInstanceId, team, List.of(userId), principal);
-        admit(team.game(), List.of(userId), principal);
+        admit(team.game(), List.of(userId), team.rosterUserIds(), principal);
         return gameParticipantService.addUserToTeamInstance(teamInstanceId, userId, principal);
     }
 
@@ -191,12 +203,52 @@ public class UserRosterCommands {
     public TeamInstance addUsersToTeamInstance(Long teamInstanceId, Set<Long> userIds, PlaygroundPrincipal principal) {
         TeamAccess team = teamAccess(teamInstanceId);
         assertMayAddUsers(teamInstanceId, team, userIds, principal);
-        admit(team.game(), SetUtils.emptyIfNull(userIds), principal);
+        admit(team.game(), SetUtils.emptyIfNull(userIds), team.rosterUserIds(), principal);
         return gameParticipantService.addUsersToTeamInstance(teamInstanceId, userIds, principal);
     }
 
-    /** The admission checks on the accounts an authorized add brings onto {@code game}, before the write: none yet. */
-    private void admit(GameAccess game, Collection<Long> userIds, PlaygroundPrincipal principal) {}
+    /** {@link #admit(Map, PlaygroundPrincipal)} for an add of {@code userIds} onto one game, {@code roster} kept. */
+    private void admit(
+            GameAccess game, Collection<Long> userIds, Collection<Long> roster, PlaygroundPrincipal principal) {
+        admit(Map.of(game, addedBySomeoneElse(userIds, roster, principal)), principal);
+    }
+
+    /**
+     * The checks on the accounts an authorized add brings onto each game, before anything is written: every account
+     * that blocks, or is blocked by, the caller or that game's owner is refused, with one error for the whole request
+     * that says neither why nor who. One block query per game that has accounts; none when there are none.
+     */
+    private void admit(Map<GameAccess, Set<Long>> addedByGame, PlaygroundPrincipal principal) {
+        Set<Long> refused = new HashSet<>();
+        addedByGame.forEach((game, userIds) -> {
+            if (!userIds.isEmpty()) {
+                refused.addAll(followService.blockedAmong(userIds, callerAndOwner(game, principal)));
+            }
+        });
+        if (!refused.isEmpty()) {
+            throw new PlayerNotAddableException(refused);
+        }
+    }
+
+    /** The accounts someone else asked to add: not the caller, and not already on the team's {@code roster}. */
+    private static Set<Long> addedBySomeoneElse(
+            Collection<Long> userIds, Collection<Long> roster, PlaygroundPrincipal principal) {
+        Set<Long> added = new HashSet<>(userIds);
+        added.removeAll(roster);
+        added.remove(principal.id());
+        return added;
+    }
+
+    /** The caller and the game's owner, once each; a game may have no owner. */
+    private static Set<Long> callerAndOwner(GameAccess game, PlaygroundPrincipal principal) {
+        Set<Long> others = new HashSet<>();
+        others.add(principal.id());
+        Long ownerId = game.ownership().ownerId();
+        if (ownerId != null) {
+            others.add(ownerId);
+        }
+        return others;
+    }
 
     private void assertMayAddIndividuals(GameAccess game, Collection<Long> userIds, PlaygroundPrincipal principal) {
         authorize(
@@ -246,14 +298,20 @@ public class UserRosterCommands {
     }
 
     /**
-     * Each requested team that exists, in request order and once, with its game. Empty, without reading any game, when
-     * none exists. A team whose game was deleted after its row was read counts as missing, as the service skips it.
+     * Each requested team that exists, in request order and once, with its game and current roster. Empty, without
+     * reading any game, when none exists. A team whose game was deleted after its row was read counts as missing, as
+     * the service skips it.
      */
-    private Map<Long, GameAccess> existingTeamsWithTheirGames(List<UpdateTeamInstanceRequest> requests) {
+    private Map<Long, TeamAccess> existingTeams(List<UpdateTeamInstanceRequest> requests) {
         Map<Long, Long> gameIdByTeamId = new HashMap<>();
+        Map<Long, List<Long>> rosterByTeamId = new HashMap<>();
         for (TeamRosterRow row : teamInstanceRepository.findRosterRowsByIdIn(
                 requests.stream().map(UpdateTeamInstanceRequest::getId).toList())) {
             gameIdByTeamId.put(row.getTeamInstanceId(), row.getGameId());
+            List<Long> roster = rosterByTeamId.computeIfAbsent(row.getTeamInstanceId(), id -> new ArrayList<>());
+            if (row.getUserId() != null) {
+                roster.add(row.getUserId());
+            }
         }
         if (gameIdByTeamId.isEmpty()) {
             return Map.of();
@@ -262,11 +320,11 @@ public class UserRosterCommands {
         for (GameAuthRow row : gameRepository.findAuthRowsByIdIn(new HashSet<>(gameIdByTeamId.values()))) {
             gamesById.put(row.getId(), gameAccess(row));
         }
-        Map<Long, GameAccess> foundTeams = new LinkedHashMap<>();
+        Map<Long, TeamAccess> foundTeams = new LinkedHashMap<>();
         for (UpdateTeamInstanceRequest request : requests) {
             GameAccess game = gamesById.get(gameIdByTeamId.get(request.getId()));
             if (game != null) {
-                foundTeams.putIfAbsent(request.getId(), game);
+                foundTeams.putIfAbsent(request.getId(), new TeamAccess(game, rosterByTeamId.get(request.getId())));
             }
         }
         return foundTeams;
