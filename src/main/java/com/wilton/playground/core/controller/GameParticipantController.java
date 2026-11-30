@@ -69,6 +69,7 @@ import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.core.service.dto.UpdateIndividualParticipantRequest;
 import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
+import com.wilton.playground.core.service.impl.UserRosterCommands;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.service.PlaygroundUserService;
@@ -104,6 +105,7 @@ public class GameParticipantController {
     private static final Logger log = LoggerFactory.getLogger(GameParticipantController.class);
 
     private final GameParticipantService gameParticipantService;
+    private final UserRosterCommands userRosterCommands;
     private final GameService gameService;
     private final ParticipantMetadataService participantMetadataService;
     private final ConversionService conversionService;
@@ -112,11 +114,13 @@ public class GameParticipantController {
     @Autowired
     public GameParticipantController(
             GameParticipantService gameParticipantService,
+            UserRosterCommands userRosterCommands,
             GameService gameService,
             ParticipantMetadataService participantMetadataService,
             ConversionService conversionService,
             PlaygroundUserService playgroundUserService) {
         this.gameParticipantService = gameParticipantService;
+        this.userRosterCommands = userRosterCommands;
         this.gameService = gameService;
         this.participantMetadataService = participantMetadataService;
         this.conversionService = conversionService;
@@ -155,14 +159,15 @@ public class GameParticipantController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object addGameParticipant(
-            @Argument AddGameParticipantInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+            @Argument @Valid AddGameParticipantInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
             GameParticipantGraphQLDto participant;
             if (input.individual() != null) {
                 CreateIndividualParticipantRequest request =
                         conversionService.convert(input.individual(), CreateIndividualParticipantRequest.class);
                 IndividualParticipant individualParticipant =
-                        gameParticipantService.createIndividualParticipant(request, principal);
+                        userRosterCommands.addIndividualParticipant(request, principal);
                 IndividualParticipantGraphQLDto dto =
                         conversionService.convert(individualParticipant, IndividualParticipantGraphQLDto.class);
                 dto.setSportType(getSportType(input.individual().gameId(), principal));
@@ -170,7 +175,7 @@ public class GameParticipantController {
             } else {
                 CreateTeamInstanceRequest request =
                         conversionService.convert(input.teamInstance(), CreateTeamInstanceRequest.class);
-                TeamInstance teamInstance = gameParticipantService.createTeamInstance(request, principal);
+                TeamInstance teamInstance = userRosterCommands.createTeamInstance(request, principal);
                 TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
                 dto.setSportType(getSportType(input.teamInstance().gameId(), principal));
                 participant = dto;
@@ -188,7 +193,7 @@ public class GameParticipantController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object addGameParticipants(
-            @Argument AddGameParticipantsInputGraphQLDto input,
+            @Argument @Valid AddGameParticipantsInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
             List<GameParticipantGraphQLDto> participants = new ArrayList<>();
@@ -204,7 +209,7 @@ public class GameParticipantController {
                             return req;
                         })
                         .toList();
-                List<TeamInstance> teamInstances = gameParticipantService.createTeamInstances(requests, principal);
+                List<TeamInstance> teamInstances = userRosterCommands.createTeamInstances(requests, principal);
                 for (TeamInstance savedTeamInstance : teamInstances) {
                     TeamInstanceGraphQLDto dto =
                             conversionService.convert(savedTeamInstance, TeamInstanceGraphQLDto.class);
@@ -214,12 +219,8 @@ public class GameParticipantController {
             } else {
                 Long gameId = input.individuals().gameId();
                 SportType sportType = getSportType(gameId, principal);
-                for (Long userId : input.individuals().userIds()) {
-                    CreateIndividualParticipantRequest request = new CreateIndividualParticipantRequest();
-                    request.setUserId(userId);
-                    request.setGameId(gameId);
-                    IndividualParticipant individualParticipant =
-                            gameParticipantService.createIndividualParticipant(request, principal);
+                for (IndividualParticipant individualParticipant : userRosterCommands.addIndividualParticipants(
+                        gameId, input.individuals().userIds(), principal)) {
                     IndividualParticipantGraphQLDto dto =
                             conversionService.convert(individualParticipant, IndividualParticipantGraphQLDto.class);
                     dto.setSportType(sportType);
@@ -239,7 +240,7 @@ public class GameParticipantController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object updateGameParticipant(
-            @Argument UpdateGameParticipantInputGraphQLDto input,
+            @Argument @Valid UpdateGameParticipantInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
             GameParticipantGraphQLDto participant = null;
@@ -247,7 +248,7 @@ public class GameParticipantController {
             if (input.teamInstance() != null) {
                 UpdateTeamInstanceRequest request =
                         conversionService.convert(input.teamInstance(), UpdateTeamInstanceRequest.class);
-                TeamInstance teamInstance = gameParticipantService.updateTeamInstance(request, principal);
+                TeamInstance teamInstance = userRosterCommands.updateTeamInstance(request, principal);
                 TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
                 dto.setSportType(getSportType(teamInstance.getGame().getId(), principal));
                 participant = dto;
@@ -282,7 +283,7 @@ public class GameParticipantController {
                 List<UpdateTeamInstanceRequest> requests = input.teamInstances().teamInstances().stream()
                         .map(dto -> conversionService.convert(dto, UpdateTeamInstanceRequest.class))
                         .toList();
-                List<TeamInstance> savedTeamInstances = gameParticipantService.updateTeamInstances(requests, principal);
+                List<TeamInstance> savedTeamInstances = userRosterCommands.updateTeamInstances(requests, principal);
                 Set<Long> gameIds = savedTeamInstances.stream()
                         .map(ti -> ti.getGame().getId())
                         .collect(Collectors.toSet());
@@ -325,7 +326,7 @@ public class GameParticipantController {
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
             TeamInstance teamInstance =
-                    gameParticipantService.addUserToTeamInstance(input.teamInstanceId(), input.userId(), principal);
+                    userRosterCommands.addUserToTeamInstance(input.teamInstanceId(), input.userId(), principal);
             TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
             dto.setSportType(getSportType(teamInstance.getGame().getId(), principal));
             return new AddUserToTeamInstanceResponseGraphQLDto(dto);
@@ -343,7 +344,7 @@ public class GameParticipantController {
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
             TeamInstance teamInstance =
-                    gameParticipantService.addUsersToTeamInstance(input.teamInstanceId(), input.userIds(), principal);
+                    userRosterCommands.addUsersToTeamInstance(input.teamInstanceId(), input.userIds(), principal);
             TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
             dto.setSportType(getSportType(teamInstance.getGame().getId(), principal));
             return new AddUsersToTeamInstanceResponseGraphQLDto(dto);

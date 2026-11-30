@@ -349,6 +349,7 @@ type Mutation {
   addGameParticipant(input: AddGameParticipantInput!): AddGameParticipantResult!
   """
   Add multiple participants to a game.
+  All or nothing: on any error nothing is saved.
   individuals: a caller who is not the Game's owner, an editor, or an admin of its League or Group may add only themselves.
   Returns GameReadOnlyError once the Game's League or Group is archived.
   """

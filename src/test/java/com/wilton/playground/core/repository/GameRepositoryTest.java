@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
 import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.domain.Game;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
@@ -188,6 +189,33 @@ class GameRepositoryTest extends AbstractDataJpaTest {
                             tuple(seriesGame, null, null),
                             tuple(groupGame, null, groupId),
                             tuple(parentlessGame, null, null));
+        }
+    }
+
+    @Nested
+    class AuthRowLookup {
+
+        @Test
+        void findAuthRowsByIdIn_returnsStatusVisibilityAndParents() {
+            Long leagueGame = insertLeagueGame(NOW, "SCHEDULED");
+            Long groupGame = insertGame("group_id", groupId, NOW, "COMPLETE");
+            entityManager
+                    .createNativeQuery("UPDATE game SET visibility = 'PRIVATE' WHERE id = :id")
+                    .setParameter("id", groupGame)
+                    .executeUpdate();
+
+            List<GameAuthRow> rows = gameRepository.findAuthRowsByIdIn(List.of(leagueGame, groupGame, 999_999L));
+
+            assertThat(rows)
+                    .extracting(
+                            GameAuthRow::getId,
+                            GameAuthRow::getGameStatus,
+                            GameAuthRow::getVisibility,
+                            GameAuthRow::getLeagueId,
+                            GameAuthRow::getGroupId)
+                    .containsExactlyInAnyOrder(
+                            tuple(leagueGame, GameStatus.SCHEDULED, GameVisibility.PUBLIC, leagueId, null),
+                            tuple(groupGame, GameStatus.COMPLETE, GameVisibility.PRIVATE, null, groupId));
         }
     }
 

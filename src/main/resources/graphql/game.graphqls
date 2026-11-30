@@ -504,6 +504,7 @@ input AddTeamInstanceInput {
   gameId: ID!
   name: String!
   description: String
+  """At most 100 ids; more is rejected with a BAD_REQUEST error."""
   userIds: [ID!]
 }
 
@@ -541,6 +542,7 @@ Team instance data for bulk add (gameId is at parent level).
 input AddTeamInstanceData {
   name: String!
   description: String
+  """At most 100 ids; more is rejected with a BAD_REQUEST error."""
   userIds: [ID!]
 }
 
@@ -557,6 +559,7 @@ Add multiple individual participants to a game.
 """
 input AddIndividualParticipantsInput {
   gameId: ID!
+  """At most 100 ids; more is rejected with a BAD_REQUEST error."""
   userIds: [ID!]!
 }
 
@@ -589,6 +592,7 @@ input UpdateTeamInstanceInput {
   """
   name: String
   description: String
+  """At most 100 ids; more is rejected with a BAD_REQUEST error."""
   userIds: [ID!]
   """
   Sport-specific participant metadata (e.g. score).

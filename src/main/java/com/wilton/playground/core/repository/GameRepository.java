@@ -68,6 +68,11 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
     @Query("select g.id as id, g.leagueId as leagueId, g.groupId as groupId from Game g where g.id in :ids")
     List<GameParentRow> findParentsByIdIn(@Param("ids") Collection<Long> ids);
 
+    /** Unlocked, scalar: what a permission check reads, without loading the entity (so a later findWithLockById is the first load). */
+    @Query("select g.id as id, g.gameStatus as gameStatus, g.visibility as visibility, g.leagueId as leagueId,"
+            + " g.groupId as groupId from Game g where g.id in :ids")
+    List<GameAuthRow> findAuthRowsByIdIn(@Param("ids") Collection<Long> ids);
+
     /** Unlocked, scalar ids for a caller that locks the games next (an archive). */
     @Query("select g.id from Game g where g.groupId = :groupId and g.gameStatus = :status and g.startDate > :after"
             + " order by g.id")
