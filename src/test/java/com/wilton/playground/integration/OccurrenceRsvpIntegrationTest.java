@@ -10,6 +10,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
@@ -349,6 +350,56 @@ class OccurrenceRsvpIntegrationTest extends AbstractIntegrationTest {
                 .path("upsertOccurrenceRsvp.__typename")
                 .entity(String.class)
                 .isEqualTo("OccurrenceAlreadyStartedError");
+    }
+
+    /**
+     * Guards: materialization and waitlist promotion add players as system paths, so a block between the added
+     * member and the materializer or the game's owner never stops the add. Only user-initiated direct adds refuse
+     * blocked accounts.
+     */
+    @Nested
+    class BlocksDoNotStopSystemAdds {
+
+        @Test
+        void materialization_addsAYesMemberWhoBlockedTheMaterializer() {
+            String seriesId = createSeries("TENNIS", "tennis: { format: SINGLES, bestOf: 3 }", null, anchor);
+            block(maya, getCurrentUserId(admin));
+            answer(maya, seriesId, today, "YES", null, "YES", false);
+
+            String gameId = materialize(admin, seriesId, today);
+
+            assertThat(participantLabels(admin, gameId)).contains("user:" + mayaId);
+        }
+
+        @Test
+        void waitlistPromotion_addsAMemberWhoBlockedTheGameOwner() {
+            String seriesId = createSeries("TENNIS", "tennis: { format: SINGLES, bestOf: 3 }", 1, anchor);
+            answer(maya, seriesId, today, "YES", null, "YES", false);
+            answer(dave, seriesId, today, "YES", null, "WAITLIST", true);
+            block(dave, getCurrentUserId(admin));
+            String gameId = materialize(admin, seriesId, today);
+
+            maya.document("""
+                            mutation {
+                              withdrawFromOccurrence(input: { seriesId: %s, occurrenceDate: "%s" }) {
+                                ... on WithdrawFromOccurrenceResponse { promotedUser { id } }
+                              }
+                            }
+                            """.formatted(seriesId, today))
+                    .execute()
+                    .path("withdrawFromOccurrence.promotedUser.id")
+                    .entity(String.class)
+                    .isEqualTo(daveId.toString());
+            assertThat(participantLabels(admin, gameId)).contains("user:" + daveId);
+        }
+
+        private void block(HttpGraphQlTester tester, Long userId) {
+            tester.document("mutation { blockUser(input: { userId: %d }) { __typename } }".formatted(userId))
+                    .execute()
+                    .path("blockUser.__typename")
+                    .entity(String.class)
+                    .isEqualTo("BlockUserResponse");
+        }
     }
 
     // ============================================================================
