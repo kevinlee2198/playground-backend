@@ -93,7 +93,7 @@ public class UserRosterCommands {
             CreateIndividualParticipantRequest request, PlaygroundPrincipal principal) {
         GameAccess game = gameAccess(request.getGameId());
         assertMayAddIndividuals(game, List.of(request.getUserId()), principal);
-        admit(addedBySomeoneElse(List.of(request.getUserId()), List.of(), principal), principal);
+        admit(List.of(request.getUserId()), List.of(), principal);
         return gameParticipantService.createIndividualParticipant(request, principal);
     }
 
@@ -106,7 +106,7 @@ public class UserRosterCommands {
         }
         GameAccess game = gameAccess(gameId);
         assertMayAddIndividuals(game, userIds, principal);
-        admit(addedBySomeoneElse(userIds, List.of(), principal), principal);
+        admit(userIds, List.of(), principal);
         List<IndividualParticipant> added = new ArrayList<>();
         for (Long userId : userIds) {
             CreateIndividualParticipantRequest request = new CreateIndividualParticipantRequest();
@@ -121,7 +121,7 @@ public class UserRosterCommands {
     public TeamInstance createTeamInstance(CreateTeamInstanceRequest request, PlaygroundPrincipal principal) {
         GameAccess game = gameAccess(request.getGameId());
         assertMayCreateTeam(game, principal);
-        admit(addedBySomeoneElse(SetUtils.emptyIfNull(request.getUserIds()), List.of(), principal), principal);
+        admit(SetUtils.emptyIfNull(request.getUserIds()), List.of(), principal);
         return gameParticipantService.createTeamInstance(request, principal);
     }
 
@@ -139,7 +139,7 @@ public class UserRosterCommands {
         assertMayCreateTeam(game, principal);
         Set<Long> userIds = new HashSet<>();
         requests.forEach(r -> userIds.addAll(SetUtils.emptyIfNull(r.getUserIds())));
-        admit(addedBySomeoneElse(userIds, List.of(), principal), principal);
+        admit(userIds, List.of(), principal);
         return gameParticipantService.createTeamInstances(requests, principal);
     }
 
@@ -155,7 +155,7 @@ public class UserRosterCommands {
                 PlaygroundResourceAction.UPDATE,
                 List.of(teamCheckWithoutRoster(request.getId(), team.game())),
                 principal);
-        admit(addedBySomeoneElse(request.getUserIds().value(), team.rosterUserIds(), principal), principal);
+        admit(request.getUserIds().value(), team.rosterUserIds(), principal);
         return gameParticipantService.updateTeamInstance(request, principal);
     }
 
@@ -187,7 +187,7 @@ public class UserRosterCommands {
                 added.addAll(addedBySomeoneElse(request.getUserIds().value(), team.rosterUserIds(), principal));
             }
         }
-        admit(added, principal);
+        refuseBlocked(added, principal);
         return gameParticipantService.updateTeamInstances(requests, principal);
     }
 
@@ -195,7 +195,7 @@ public class UserRosterCommands {
     public TeamInstance addUserToTeamInstance(Long teamInstanceId, Long userId, PlaygroundPrincipal principal) {
         TeamAccess team = teamAccess(teamInstanceId);
         assertMayAddUsers(teamInstanceId, team, List.of(userId), principal);
-        admit(addedBySomeoneElse(List.of(userId), team.rosterUserIds(), principal), principal);
+        admit(List.of(userId), team.rosterUserIds(), principal);
         return gameParticipantService.addUserToTeamInstance(teamInstanceId, userId, principal);
     }
 
@@ -203,15 +203,20 @@ public class UserRosterCommands {
     public TeamInstance addUsersToTeamInstance(Long teamInstanceId, Set<Long> userIds, PlaygroundPrincipal principal) {
         TeamAccess team = teamAccess(teamInstanceId);
         assertMayAddUsers(teamInstanceId, team, userIds, principal);
-        admit(addedBySomeoneElse(SetUtils.emptyIfNull(userIds), team.rosterUserIds(), principal), principal);
+        admit(SetUtils.emptyIfNull(userIds), team.rosterUserIds(), principal);
         return gameParticipantService.addUsersToTeamInstance(teamInstanceId, userIds, principal);
+    }
+
+    /** {@link #refuseBlocked} on the accounts someone else asked to add onto {@code roster}. */
+    private void admit(Collection<Long> userIds, Collection<Long> roster, PlaygroundPrincipal principal) {
+        refuseBlocked(addedBySomeoneElse(userIds, roster, principal), principal);
     }
 
     /**
      * Refuses, before anything is written, every account in {@code added} that blocks, or is blocked by, the caller,
      * with one error for the whole request; one block query, and none when {@code added} is empty.
      */
-    private void admit(Set<Long> added, PlaygroundPrincipal principal) {
+    private void refuseBlocked(Set<Long> added, PlaygroundPrincipal principal) {
         if (added.isEmpty()) {
             return;
         }

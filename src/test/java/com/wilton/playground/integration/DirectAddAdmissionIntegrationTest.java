@@ -23,7 +23,7 @@ import org.springframework.graphql.test.tester.HttpGraphQlTester;
 /**
  * User-initiated adds authorize first, on unlocked rows: a caller who may not make the add is refused at once, even
  * while another transaction holds the row the write would lock, and a batch of singles players is all or nothing.
- * Authorized adds of someone else then refuse accounts blocked across the caller or the owner. Real Cerbos.
+ * Authorized adds of someone else then refuse accounts that block, or are blocked by, the caller. Real Cerbos.
  */
 class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
 
@@ -157,8 +157,8 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
 
     /**
      * An authorized caller adding someone else is refused accounts that block, or are blocked by, the caller, with one
-     * answer that gives no reason and no direction. Nothing in the request is saved, which each
-     * refusal checks in the tables themselves.
+     * answer that gives no reason and no direction. Nothing in the request is saved, which each refusal checks in the
+     * tables themselves.
      */
     @Nested
     class BlockedAccounts {
@@ -353,7 +353,7 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
             assertThat(roster(teamId)).containsExactlyInAnyOrder(other.id(), stranger.id());
         }
 
-        /** Guard: a block between two added accounts, neither the caller nor the owner, is not checked. */
+        /** Guard: a block between two added accounts, neither of them the caller, is not checked. */
         @Test
         void owner_addsTwoAccountsWhoBlockEachOther_succeeds() throws SQLException {
             String teamId = createTeam(createBasketballGame());

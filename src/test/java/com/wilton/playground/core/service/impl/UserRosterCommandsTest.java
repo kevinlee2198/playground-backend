@@ -490,10 +490,7 @@ class UserRosterCommandsTest {
 
             commands.addIndividualParticipant(request, editor);
 
-            verify(followService)
-                    .blockedAmong(
-                            eq(Set.of(30L)),
-                            argThat(others -> others.equals(Set.of(EDITOR_ID)) && !others.contains(OWNER_ID)));
+            verify(followService).blockedAmong(Set.of(30L), Set.of(EDITOR_ID));
             verifyNoMoreInteractions(followService);
             verify(gameParticipantService).createIndividualParticipant(request, editor);
         }
