@@ -2,11 +2,11 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** A plain user can add or remove only themselves on a team or as a singles player (self-join and self-remove bind to the caller); user-initiated adds of someone else refuse accounts that block, or are blocked by, the caller or the game's owner, with a typed `PlayerNotAddableError`; an unauthorized caller gets today's FORBIDDEN whatever the block state and takes no lock; league scheduling, group materialization and RSVP promotion are unchanged.
+**Goal:** A plain user can add or remove only themselves on a team or as a singles player (self-join and self-remove bind to the caller); user-initiated adds of someone else refuse accounts that block, or are blocked by, the caller, with a typed `PlayerNotAddableError` (the game's owner was in this check as first written and came out at the whole-branch review; see D7); an unauthorized caller gets today's FORBIDDEN whatever the block state and takes no lock; league scheduling, group materialization and RSVP promotion are unchanged.
 
 **Architecture:**
 - **Policy + attribute (Task 1).** The three self rules gain a target check (`target_user_id` on team instances, `participant_user_id` on individual participants, both `has()`-guarded so a missing attribute fails closed). `GameParticipantServiceImpl` sends the target on every `add_user` / `remove_user` check, one Cerbos resource per target in the batch forms. `GameCapabilityServiceImpl` sends the viewer, so `join` and `leave` keep meaning "the viewer may join or leave". All three build their resources through one shared `RosterResources`.
-- **Admission (Tasks 3–4).** A new `@Service UserRosterCommands` in `core.service.impl` is the only entry point for the user-initiated add mutations. It authorizes first on unlocked scalar rows (`GameAuthRow`, `TeamRosterRow`), then runs one block query per game, then delegates the write to the unchanged `GameParticipantService` methods, which authorize again under their own locks. System callers keep calling `GameParticipantService`; Spring Modulith keeps them from reaching `core.service.impl`.
+- **Admission (Tasks 3–4).** A new `@Service UserRosterCommands` in `core.service.impl` is the only entry point for the user-initiated add mutations. It authorizes first on unlocked scalar rows (`GameAuthRow`, `TeamRosterRow`), then runs one block query per request, then delegates the write to the unchanged `GameParticipantService` methods, which authorize again under their own locks. System callers keep calling `GameParticipantService`; Spring Modulith keeps them from reaching `core.service.impl`.
 - **No lock in the new class, no schema migration.** B0 takes no new lock (design step 3 moves to B2a-2, D2) and changes no table.
 
 **Tech Stack:** Java 25, Spring Boot 4.2.0, Spring GraphQL, Spring Modulith, Spring Data JPA / Hibernate 7, PostgreSQL 18, Cerbos 0.50, JUnit 5 + Mockito + AssertJ, Testcontainers.
@@ -42,7 +42,7 @@
   - Pipe output to `| tee /home/kevinlee/workspace/playground/playground-backend-b0/.superpowers/sdd/plan-B0/<name>.log` and read the log; do not re-run to grep.
 - **No schema change.** `V1__initial_schema.sql` is untouched; no Flyway file. The PR says "No DB change".
 - **Module edges unchanged.** `J:core/package-info.java` already allows `user :: service`; no `package-info.java` changes. `UserRosterCommands` lives in `core.service.impl`, which is outside core's named interfaces, so `ModularityTests` fails the build if `league` ever calls it (F11).
-- **Repository names.** Derived query names use `_` at every step into a related object and nowhere else (`RepositoryQueryNamingConventionsTest`). The `@Query` methods B0 adds are not derived queries; their names carry no `By` clause.
+- **Repository names.** Derived query names use `_` at every step into a related object and nowhere else (`RepositoryQueryNamingConventionsTest`). The `@Query` methods B0 adds (`findAuthRowsByIdIn`, `findRosterRowsByIdIn`, `findPairsBetween`) are not derived queries, and none of their names steps into a related object, so the rule asks for no `_` in them.
 - **Errors (graphql-best-practice, `G:errors.graphqls:5-13`).**
   - The legacy core mutations keep the top-level FORBIDDEN for a caller who may not act.
   - `PlayerNotAddableError` is a typed union member, and its message gives no reason.
@@ -101,7 +101,7 @@
 - **§10 B0 lists "standalone lock".** Deferred to B2a-2, the first PR with a check that needs it (D2).
 - **§7.2 adds `game_recorded` to `individualParticipantContext`.** That is B2a-1, not B0.
 - **D-L7 lists guest mutations as callers.** Guests are not accounts and B0 has no check for them, so they stay direct until B2a-2 (D5).
-- **D-L7 step 4 says "one `blockedAmong` query".** That holds per game. `updateGameParticipants` can span games, so B0 runs one query per game (D7).
+- **D-L7 step 4 says "one `blockedAmong` query".** That holds per request, a batch update spanning several games included (D7).
 - **Not in the design:** R6 (the non-atomic individual batch, which B0 makes all-or-nothing, D6), R4 (livestreams), R5 (an empty batch passing the self rule), and R7 (B0 moves authorization ahead of the type and user checks).
 
 ## Decisions
@@ -151,8 +151,9 @@
   - `create` (team or individual): as is;
   - `add_user`: minus the team's current roster (the add is idempotent; `J:core/service/GameParticipantService.java:143-155`);
   - roster replacement: the new set minus that team's current roster.
-- **Checked against** the set `{caller, owner}`, built null-safe and without duplicates: `Set<Long> others = new HashSet<>(); others.add(principal.id()); if (ownerId != null) { others.add(ownerId); }`. Never `Set.of(callerId, ownerId)`: it throws when the caller is the owner, which is the common case.
-- **One query per game.** There is one `followService.blockedAmong(accounts, others)` call per game that has accounts, and no call when the set is empty.
+- **Checked against the caller only** (changed by the whole-branch review, C1). The first version also checked the game's owner. That let anyone read another person's block relationships: `transferGameOwnership` needs no consent and leaves the old owner as an editor, so a caller could create a game, hand it to a victim, and probe 100 ids per request. A caller can already learn their own blocks through invitations, so checking the caller alone discloses nothing new.
+  - **Cost:** an editor or admin can add an account the owner has blocked. Putting the owner back is a small change once ownership transfer and editorship need the target's consent, which is a product decision.
+- **One query per request.** There is one `followService.blockedAmong(accounts, {caller})` call over every newly added account in the request, and no call when there are none.
 - **Every game.** League and group games are checked too, because these paths are user-initiated (design §7.1).
 - **Source of the roster:** the unlocked `TeamRosterRow` read; see K6.
 
@@ -222,6 +223,7 @@
 - `J:core/service/impl/{GameParticipantServiceImpl,GameCapabilityServiceImpl}.java`
 - `J:core/repository/{GameRepository,TeamInstanceRepository}.java`
 - `J:core/controller/GameParticipantController.java`
+- `J:core/controller/dto/`: the eleven add, update and remove input DTOs that carry account ids or teams (`@Size` limits and `@Valid`; added by the task reviews)
 - `J:user/repository/UserBlockRepository.java`, `J:user/service/FollowService.java`, `J:user/service/impl/FollowServiceImpl.java`
 - `G:errors.graphqls`, `G:game.graphqls`, `G:schema.graphqls`
 
@@ -633,11 +635,13 @@ Not applicable in the individual suite:
 
 ### Task 4: Direct adds refuse accounts blocked by the caller or the game's owner
 
+> **Superseded in part by D7 as changed at the whole-branch review.** The check is against the caller only, with one query per request. Wherever this task's steps and test sketches say "the owner", "`{caller, owner}`" or "per game", the code and its tests follow D7 instead: an account that has a block with the owner but not with the caller is added.
+
 **Seat:** design. Load `graphql-best-practice`.
 
 **Files:**
 - **Create:** `J:core/exception/PlayerNotAddableException.java` (`extends RuntimeException`; D13) and `J:core/controller/dto/error/PlayerNotAddableError.java`.
-- **Modify `UserRosterCommands`.** The constructor gains `FollowService`. `admit(...)` implements D7, with the null-safe `others` set exactly as D7 writes it. It collects the refused ids across games and throws one `PlayerNotAddableException` before any delegate call. It never logs.
+- **Modify `UserRosterCommands`.** The constructor gains `FollowService`. `admit(...)` implements D7 (as changed by the whole-branch review: against the caller only, one query per request). It collects the refused ids and throws one `PlayerNotAddableException` before any delegate call. It never logs.
 - **Modify `GameParticipantController`.** Each of the six routed mutations gains `catch (PlayerNotAddableException e) { return new PlayerNotAddableError(e.getMessage(), e.getUserIds()); }`, placed before its `IllegalArgumentException` catch where it has one.
 - **Modify the SDL:**
   - `G:errors.graphqls`: the new type, after `InvalidParticipantTypeError` (`:72-74`);
@@ -768,7 +772,7 @@ Not applicable in the individual suite:
   - `grep -rn "blockedAmong" src/main/java` → `FollowService`, `FollowServiceImpl` and `UserRosterCommands` only.
   - `grep -rln "UserRosterCommands" src/main/java` → `UserRosterCommands.java` and `GameParticipantController.java` only.
   - `git diff main -- src/main | grep -nE "^\+.*log\.(trace|debug|info|warn|error)"` → no hits.
-  - `git diff main -- src/main | grep -nE "^\+.*(@Lock|FOR UPDATE|findWithLock)"` → no hits.
+  - `git diff main -- src/main | grep -nE "^\+.*(@Lock|FOR UPDATE|findWithLock)"` → no hits in code (one Javadoc line in `GameRepository` names `findWithLockById`).
 - [ ] **Step 5: Diff review.**
   - Every routed method runs resolve → authorize → admit → delegate, and the `updateTeamInstances` no-team case delegates untouched.
   - No admission method loads a `Game` or takes a lock.
@@ -831,7 +835,11 @@ union AddUsersToTeamInstanceResult = AddUsersToTeamInstanceResponse | TeamInstan
 - **`removeUserFromTeamInstance`, `removeUsersFromTeamInstance`:**
   - [T1] "A caller who is not the Game's owner, an editor, or an admin of its League or Group may remove only themselves."
 
-No type, field, input or other union changes.
+`G:game.graphqls`, input field docs for the size limits (added by the task reviews; docs only, no field or type changes):
+- `"""At most 100 ids; more is rejected with a BAD_REQUEST error."""` on the six account-id lists of the add, update and remove inputs;
+- `"""At most 20 entries; more is rejected with a BAD_REQUEST error."""` on `AddTeamInstancesInput.teamInstances`.
+
+No other type, field, input or union changes.
 
 ## W0: web client follow-up (after B0 is merged and pulled)
 
@@ -852,9 +860,12 @@ No type, field, input or other union changes.
   - Side effect: a player can no longer end a teammate's or opponent's livestream by "removing" them.
   - The app shows "remove" on teammates only to organizers and editors, so no screen changes.
 - **Organizers can't add people across a block.**
-  - The case: an organizer, editor or admin adds someone who has blocked them or the game's owner, or whom they or the owner have blocked.
+  - The case: an organizer, editor or admin adds someone who has blocked them, or whom they have blocked. Only the person doing the add counts; the game owner's blocks are not checked (D7).
   - The add is refused with "These accounts can't be added to this game.". The message never says why or who blocked whom, and nothing is saved.
-  - People can still join a public game themselves. The app does not offer adding others yet.
+  - People can still join a public game themselves, block or not. The app does not offer adding others yet.
+  - Two answers change for organizers as a result: re-adding a singles player who is already in the game and has a block with them now gives this refusal instead of the "already a participant" answer, and so does adding a blocked account with the wrong participant type (instead of the wrong-type answer).
+- **Size limits on add and update requests.** At most 100 account ids per list and 20 teams per request; more is a BAD_REQUEST. The app sends far fewer.
+- **Two inputs that were silently accepted are now BAD_REQUEST:** a team name that is blank or only spaces, and an empty list of singles players. The constraints were declared before but never evaluated. The web add-team form accepts a spaces-only name today, so it shows an error toast until the client trims it (W0).
 - **Adding several singles players at once is all or nothing.** Before, an error on one player (for example an unknown account) left the players before it added. Now nothing is saved.
 - **Clearer refusals for people who may not add.** Someone who may not make an add now gets "not allowed" before any detail about the game type or whether the user exists. An empty "add users" request from them is also "not allowed" now, rather than "bad request".
 - **Unchanged:** league schedules, group game creation from RSVPs, and waitlist promotion add players exactly as before, blocks or not.
@@ -870,6 +881,8 @@ No type, field, input or other union changes.
 - **Block checks on `addGameEditor`, `transferGameOwnership`, and owner ↔ invitee on invitations** (R11). Pre-existing, and not roster adds. Flagged.
 - **`refreshTeamInstanceFromTeam`** writes a league roster snapshot without a block check. It is a league-admin system path, in the same class as the scheduler (M1).
 - **`createTeamInstance` does not check that `userIds` exist:** an FK violation becomes BAD_REQUEST. Pre-existing.
+- **The owner's side of the block check.** An editor or admin can add an account the game's owner has blocked. Deferred until ownership transfer and editorship need the target's consent (D7; design R12).
+- **A game with no owner** fails every permission check with an internal error (`ResourceAttributeEnrichers` uses the owner id without a null check). Pre-existing, and unreachable today because nothing deletes accounts. To fix before account deletion is built.
 - **Review-t8 §C sibling paths:**
   - **Closed in B0 (Task 1):** `removeUsersFromTeamInstance`, `addUserToTeamInstance` / `addUsersToTeamInstance`, and `addGameParticipant(s)(individual)`.
   - **Unchanged:**
