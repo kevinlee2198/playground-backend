@@ -739,6 +739,7 @@ Add multiple users to an existing team instance.
 """
 input AddUsersToTeamInstanceInput {
   teamInstanceId: ID!
+  """At most 100 ids; more is rejected with a BAD_REQUEST error."""
   userIds: [ID!]!
 }
 
@@ -788,6 +789,7 @@ Remove multiple users from a team instance.
 """
 input RemoveUsersFromTeamInstanceInput {
   teamInstanceId: ID!
+  """At most 100 ids; more is rejected with a BAD_REQUEST error."""
   userIds: [ID!]!
 }
 

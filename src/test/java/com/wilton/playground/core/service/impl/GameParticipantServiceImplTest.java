@@ -71,6 +71,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -2390,12 +2391,16 @@ class GameParticipantServiceImplTest {
         void oneTargetDenied_throwsAccessDenied_insertsNothing() {
             Game game = createGame(1L, 1L);
             stubLockedTeamInstance(game, parentLock(Set.of(), game));
-            stubBatchPermissionCapturing(PlaygroundResourceAction.ADD_USER, Set.of("21"));
+            List<PermissionActionsOnResource> checks =
+                    stubBatchPermissionCapturing(PlaygroundResourceAction.ADD_USER, Set.of("21"));
+            Set<Long> targets = new LinkedHashSet<>(List.of(20L, 21L));
 
-            assertThatThrownBy(
-                            () -> service.addUsersToTeamInstance(10L, Set.of(20L, 21L), TestConstants.principal(20L)))
+            assertThatThrownBy(() -> service.addUsersToTeamInstance(10L, targets, TestConstants.principal(20L)))
                     .isInstanceOf(AccessDeniedException.class)
                     .hasMessage("User cannot ADD_USER on team-instance");
+            assertThat(checks)
+                    .extracting(check -> stringAttribute(check.getResource(), "target_user_id"))
+                    .containsExactly("20", "21");
             verify(playgroundUserRepository, never()).countByIdIn(any());
             verify(teamInstanceRepository, never()).addUsersToTeamInstance(any(), any(), anyInt());
             verify(teamInstanceRepository, never()).addUsersToTeamInstanceUncapped(any(), any());
@@ -2597,12 +2602,16 @@ class GameParticipantServiceImplTest {
             stubLockedTeamInstance(game, parentLock(Set.of(), game));
             when(teamInstanceRepository.findWithLockAndRosterById(10L))
                     .thenReturn(Optional.of(teamWithRoster(game, 20L, 21L)));
-            stubBatchPermissionCapturing(PlaygroundResourceAction.REMOVE_USER, Set.of("21"));
+            List<PermissionActionsOnResource> checks =
+                    stubBatchPermissionCapturing(PlaygroundResourceAction.REMOVE_USER, Set.of("21"));
+            Set<Long> targets = new LinkedHashSet<>(List.of(20L, 21L));
 
-            assertThatThrownBy(() ->
-                            service.removeUsersFromTeamInstance(10L, Set.of(20L, 21L), TestConstants.principal(20L)))
+            assertThatThrownBy(() -> service.removeUsersFromTeamInstance(10L, targets, TestConstants.principal(20L)))
                     .isInstanceOf(AccessDeniedException.class)
                     .hasMessage("User cannot REMOVE_USER on team-instance");
+            assertThat(checks)
+                    .extracting(check -> stringAttribute(check.getResource(), "target_user_id"))
+                    .containsExactly("20", "21");
             verify(teamInstanceRepository, never()).removeUsersFromTeamInstance(any(), any());
             verifyNoInteractions(gameMediaService);
         }

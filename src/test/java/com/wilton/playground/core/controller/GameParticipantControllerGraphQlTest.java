@@ -548,6 +548,76 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         verify(gameParticipantService).updateTeamInstances(argThat(requests -> requests.size() == 20), eq(principal));
     }
 
+    // =========================================================================
+    // Batch roster adds and removes: each target is its own Cerbos check under the team row lock, so the
+    // batch is capped at 100 accounts.
+    // =========================================================================
+
+    @Test
+    void addUsersToTeamInstance_101Users_isTopLevelBadRequest() {
+        setAuthentication(TestConstants.principal(7L));
+
+        assertTopLevelBadRequest(
+                "addUsersToTeamInstance(input: { teamInstanceId: 10, userIds: [ %s ] })".formatted(userIds(101)),
+                "addUsersToTeamInstance");
+        verifyNoInteractions(gameParticipantService);
+    }
+
+    @Test
+    void addUsersToTeamInstance_100Users_isNotRefusedByValidation() {
+        var principal = TestConstants.principal(7L);
+        setAuthentication(principal);
+        when(gameParticipantService.addUsersToTeamInstance(eq(10L), any(), eq(principal)))
+                .thenThrow(new GameReadOnlyException(7L));
+
+        assertGameReadOnlyError(
+                "addUsersToTeamInstance(input: { teamInstanceId: 10, userIds: [ %s ] })".formatted(userIds(100)),
+                "addUsersToTeamInstance");
+        verify(gameParticipantService)
+                .addUsersToTeamInstance(eq(10L), argThat(ids -> ids.size() == 100), eq(principal));
+    }
+
+    @Test
+    void removeUsersFromTeamInstance_101Users_isTopLevelBadRequest() {
+        setAuthentication(TestConstants.principal(7L));
+
+        assertTopLevelBadRequest(
+                "removeUsersFromTeamInstance(input: { teamInstanceId: 10, userIds: [ %s ] })".formatted(userIds(101)),
+                "removeUsersFromTeamInstance");
+        verifyNoInteractions(gameParticipantService);
+    }
+
+    @Test
+    void removeUsersFromTeamInstance_100Users_isNotRefusedByValidation() {
+        var principal = TestConstants.principal(7L);
+        setAuthentication(principal);
+        when(gameParticipantService.removeUsersFromTeamInstance(eq(10L), any(), eq(principal)))
+                .thenThrow(new GameReadOnlyException(7L));
+
+        assertGameReadOnlyError(
+                "removeUsersFromTeamInstance(input: { teamInstanceId: 10, userIds: [ %s ] })".formatted(userIds(100)),
+                "removeUsersFromTeamInstance");
+        verify(gameParticipantService)
+                .removeUsersFromTeamInstance(eq(10L), argThat(ids -> ids.size() == 100), eq(principal));
+    }
+
+    private void assertTopLevelBadRequest(String call, String field) {
+        graphQlTester
+                .document("mutation { " + call + " { __typename } }")
+                .execute()
+                .errors()
+                .expect(error -> error.getErrorType() != null
+                        && "BAD_REQUEST".equals(error.getErrorType().toString()))
+                .verify()
+                .path(field)
+                .pathDoesNotExist();
+    }
+
+    /** {@code "1, 2, …, count"}. */
+    private static String userIds(int count) {
+        return IntStream.rangeClosed(1, count).mapToObj(Integer::toString).collect(Collectors.joining(", "));
+    }
+
     @Test
     void updateGameParticipant_readOnly_returnsGameReadOnlyError() {
         var principal = TestConstants.principal(7L);

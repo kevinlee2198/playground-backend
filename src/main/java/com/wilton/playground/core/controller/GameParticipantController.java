@@ -339,7 +339,7 @@ public class GameParticipantController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object addUsersToTeamInstance(
-            @Argument AddUsersToTeamInstanceInputGraphQLDto input,
+            @Argument @Valid AddUsersToTeamInstanceInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
             TeamInstance teamInstance =
@@ -393,7 +393,7 @@ public class GameParticipantController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object removeUsersFromTeamInstance(
-            @Argument RemoveUsersFromTeamInstanceInputGraphQLDto input,
+            @Argument @Valid RemoveUsersFromTeamInstanceInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
             TeamInstance teamInstance = gameParticipantService.removeUsersFromTeamInstance(
