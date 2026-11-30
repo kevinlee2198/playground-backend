@@ -536,8 +536,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .verify()
                 .path("updateGameParticipants")
                 .pathDoesNotExist();
-        verifyNoInteractions(gameParticipantService);
-        verifyNoInteractions(userRosterCommands);
+        verifyNoInteractions(gameParticipantService, userRosterCommands);
     }
 
     @Test
@@ -569,8 +568,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         assertTopLevelBadRequest(
                 "addUsersToTeamInstance(input: { teamInstanceId: 10, userIds: [ %s ] })".formatted(userIds(101)),
                 "addUsersToTeamInstance");
-        verifyNoInteractions(gameParticipantService);
-        verifyNoInteractions(userRosterCommands);
+        verifyNoInteractions(gameParticipantService, userRosterCommands);
     }
 
     @Test
