@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
@@ -22,6 +23,7 @@ import com.wilton.playground.user.domain.UserPreferences;
 import com.wilton.playground.user.exception.SelfActionException;
 import com.wilton.playground.user.repository.FollowRepository;
 import com.wilton.playground.user.repository.FollowRequestRepository;
+import com.wilton.playground.user.repository.UserBlockPairRow;
 import com.wilton.playground.user.repository.UserBlockRepository;
 import com.wilton.playground.user.service.FollowRequestService;
 import com.wilton.playground.user.service.FollowService;
@@ -619,6 +621,46 @@ class FollowServiceImplTest {
     }
 
     // -------------------------------------------------------------------------
+    // blockedAmong
+    // -------------------------------------------------------------------------
+
+    @Nested
+    class BlockedAmong {
+
+        private static final Set<Long> USERS = Set.of(30L, 31L);
+        private static final Set<Long> OTHERS = Set.of(1L);
+
+        @Test
+        void blockedAmong_returnsAUserWhoBlockedAnOther() {
+            when(userBlockRepository.findPairsBetween(USERS, OTHERS)).thenReturn(List.of(pairRow(30L, 1L)));
+
+            assertThat(followService.blockedAmong(USERS, OTHERS)).containsExactly(30L);
+        }
+
+        @Test
+        void blockedAmong_returnsAUserAnOtherBlocked() {
+            when(userBlockRepository.findPairsBetween(USERS, OTHERS)).thenReturn(List.of(pairRow(1L, 31L)));
+
+            assertThat(followService.blockedAmong(USERS, OTHERS)).containsExactly(31L);
+        }
+
+        @Test
+        void blockedAmong_ignoresABlockBetweenTwoUsers() {
+            when(userBlockRepository.findPairsBetween(USERS, OTHERS)).thenReturn(List.of(pairRow(30L, 31L)));
+
+            assertThat(followService.blockedAmong(USERS, OTHERS)).isEmpty();
+        }
+
+        @Test
+        void blockedAmong_emptyInput_runsNoQuery() {
+            assertThat(followService.blockedAmong(Set.of(), OTHERS)).isEmpty();
+            assertThat(followService.blockedAmong(USERS, Set.of())).isEmpty();
+
+            verifyNoInteractions(userBlockRepository);
+        }
+    }
+
+    // -------------------------------------------------------------------------
     // Helper methods
     // -------------------------------------------------------------------------
 
@@ -644,6 +686,20 @@ class FollowServiceImplTest {
         userBlock.setBlocker(blocker);
         userBlock.setBlocked(blocked);
         return userBlock;
+    }
+
+    private UserBlockPairRow pairRow(Long blockerId, Long blockedId) {
+        return new UserBlockPairRow() {
+            @Override
+            public Long getBlockerId() {
+                return blockerId;
+            }
+
+            @Override
+            public Long getBlockedId() {
+                return blockedId;
+            }
+        };
     }
 
     private UserPreferences createPublicPrefs() {

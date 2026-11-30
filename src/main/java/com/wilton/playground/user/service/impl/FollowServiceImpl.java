@@ -13,6 +13,7 @@ import com.wilton.playground.user.domain.UserPreferences;
 import com.wilton.playground.user.exception.SelfActionException;
 import com.wilton.playground.user.repository.FollowRepository;
 import com.wilton.playground.user.repository.FollowRequestRepository;
+import com.wilton.playground.user.repository.UserBlockPairRow;
 import com.wilton.playground.user.repository.UserBlockRepository;
 import com.wilton.playground.user.service.FollowRequestService;
 import com.wilton.playground.user.service.FollowRequestService.CreateFollowRequestResult;
@@ -22,7 +23,9 @@ import com.wilton.playground.user.service.UserPreferencesService;
 import com.wilton.playground.user.service.dto.UnfollowResult;
 import com.wilton.playground.user.service.dto.event.NewFollowerEvent;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -331,5 +334,25 @@ public class FollowServiceImpl implements FollowService {
     public boolean isEitherUserBlocked(Long userId1, Long userId2) {
         return userBlockRepository.existsByBlocker_IdAndBlocked_IdOrBlocker_IdAndBlocked_Id(
                 userId1, userId2, userId2, userId1);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<Long> blockedAmong(Collection<Long> userIds, Collection<Long> otherUserIds) {
+        if (userIds.isEmpty() || otherUserIds.isEmpty()) {
+            return Set.of();
+        }
+        Set<Long> users = Set.copyOf(userIds);
+        Set<Long> others = Set.copyOf(otherUserIds);
+        Set<Long> blocked = new HashSet<>();
+        for (UserBlockPairRow row : userBlockRepository.findPairsBetween(userIds, otherUserIds)) {
+            if (others.contains(row.getBlockerId()) && users.contains(row.getBlockedId())) {
+                blocked.add(row.getBlockedId());
+            }
+            if (users.contains(row.getBlockerId()) && others.contains(row.getBlockedId())) {
+                blocked.add(row.getBlockerId());
+            }
+        }
+        return blocked;
     }
 }
