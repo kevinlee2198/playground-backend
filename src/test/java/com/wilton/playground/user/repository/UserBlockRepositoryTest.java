@@ -34,9 +34,13 @@ class UserBlockRepositoryTest extends AbstractDataJpaTest {
         insertUser(C_ID, "c");
         insertUser(D_ID, "d");
 
-        insertBlock(A_ID, OWNER_ID);
-        insertBlock(OWNER_ID, B_ID);
-        insertBlock(C_ID, D_ID);
+        // a, b and c are the users and owner the other; d is in neither set
+        insertBlock(A_ID, OWNER_ID); // user blocks other: returned
+        insertBlock(OWNER_ID, B_ID); // other blocks user: returned
+        insertBlock(C_ID, D_ID); // user blocks outsider
+        insertBlock(A_ID, B_ID); // user blocks user
+        insertBlock(D_ID, OWNER_ID); // outsider blocks other
+        insertBlock(OWNER_ID, D_ID); // other blocks outsider
 
         entityManager.flush();
         entityManager.clear();
@@ -52,7 +56,8 @@ class UserBlockRepositoryTest extends AbstractDataJpaTest {
 
             assertThat(result)
                     .extracting(UserBlockPairRow::getBlockerId, UserBlockPairRow::getBlockedId)
-                    .containsExactlyInAnyOrder(tuple(A_ID, OWNER_ID), tuple(OWNER_ID, B_ID));
+                    .containsExactlyInAnyOrder(tuple(A_ID, OWNER_ID), tuple(OWNER_ID, B_ID))
+                    .doesNotContain(tuple(C_ID, D_ID), tuple(A_ID, B_ID), tuple(D_ID, OWNER_ID), tuple(OWNER_ID, D_ID));
         }
     }
 

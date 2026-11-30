@@ -658,6 +658,41 @@ class FollowServiceImplTest {
 
             verifyNoInteractions(userBlockRepository);
         }
+
+        /** An editor adding the game's owner and another account: the owner is in both collections. */
+        @Nested
+        class EditorAddsTheOwner {
+
+            private static final Long OWNER_ID = 1L;
+            private static final Long EDITOR_ID = 2L;
+            private static final Long ANOTHER_ID = 31L;
+            private static final Set<Long> ADDED = Set.of(OWNER_ID, ANOTHER_ID);
+            private static final Set<Long> CALLER_AND_OWNER = Set.of(EDITOR_ID, OWNER_ID);
+
+            @Test
+            void blockedAmong_ownerInBothSets_blockBetweenEditorAndOwner_returnsTheOwner() {
+                when(userBlockRepository.findPairsBetween(ADDED, CALLER_AND_OWNER))
+                        .thenReturn(List.of(pairRow(EDITOR_ID, OWNER_ID)));
+
+                assertThat(followService.blockedAmong(ADDED, CALLER_AND_OWNER)).containsExactly(OWNER_ID);
+            }
+
+            @Test
+            void blockedAmong_ownerInBothSets_blockBetweenAnotherAccountAndOwner_returnsTheOtherAccount() {
+                when(userBlockRepository.findPairsBetween(ADDED, CALLER_AND_OWNER))
+                        .thenReturn(List.of(pairRow(OWNER_ID, ANOTHER_ID)));
+
+                assertThat(followService.blockedAmong(ADDED, CALLER_AND_OWNER)).containsExactly(ANOTHER_ID);
+            }
+
+            @Test
+            void blockedAmong_ownerInBothSets_noBlock_returnsNothing() {
+                when(userBlockRepository.findPairsBetween(ADDED, CALLER_AND_OWNER))
+                        .thenReturn(List.of());
+
+                assertThat(followService.blockedAmong(ADDED, CALLER_AND_OWNER)).isEmpty();
+            }
+        }
     }
 
     // -------------------------------------------------------------------------
