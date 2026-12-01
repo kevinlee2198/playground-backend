@@ -30,7 +30,7 @@ resourcePolicy:
         - game_group_admin
         - game_league_admin
 
-    # Any user can self-join PUBLIC games when not finalized
+    # Any user can add themselves to a PUBLIC game when not finalized
     - actions:
         - create
       effect: EFFECT_ALLOW
@@ -42,8 +42,9 @@ resourcePolicy:
             of:
               - expr: request.resource.attr.game_status != "FINALIZED"
               - expr: request.resource.attr.game_visibility == "PUBLIC"
+              - expr: has(request.resource.attr.participant_user_id) && request.resource.attr.participant_user_id == request.principal.id
 
-    # Accepted invitees can self-join PROTECTED and PRIVATE games when not finalized
+    # Accepted invitees can add themselves to PROTECTED and PRIVATE games when not finalized
     - actions:
         - create
       effect: EFFECT_ALLOW
@@ -55,6 +56,7 @@ resourcePolicy:
             of:
               - expr: request.resource.attr.game_status != "FINALIZED"
               - expr: request.resource.attr.game_visibility in ["PROTECTED", "PRIVATE"]
+              - expr: has(request.resource.attr.participant_user_id) && request.resource.attr.participant_user_id == request.principal.id
 
     - actions:
         - update

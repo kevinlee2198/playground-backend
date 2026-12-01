@@ -1,9 +1,11 @@
 package com.wilton.playground.core.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
 import jakarta.persistence.EntityManager;
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -221,6 +223,30 @@ class TeamInstanceRepositoryTest extends AbstractDataJpaTest {
             Set<Long> result = teamInstanceRepository.findUserIdsByGameId(gameId);
 
             assertThat(result).isEmpty();
+        }
+    }
+
+    @Nested
+    class RosterRows {
+
+        @Test
+        void findRosterRowsByIdIn_oneRowPerMember_andOneNullUserRowForAnEmptyTeam() {
+            insertTeamMember(teamId, user1Id);
+            insertTeamMember(teamId, user2Id);
+            Long otherGameId = insertGame();
+            Long emptyTeamId = insertTeam(otherGameId, "Team B");
+            entityManager.flush();
+            entityManager.clear();
+
+            List<TeamRosterRow> rows =
+                    teamInstanceRepository.findRosterRowsByIdIn(List.of(teamId, emptyTeamId, 999_999L));
+
+            assertThat(rows)
+                    .extracting(TeamRosterRow::getTeamInstanceId, TeamRosterRow::getGameId, TeamRosterRow::getUserId)
+                    .containsExactlyInAnyOrder(
+                            tuple(teamId, gameId, user1Id),
+                            tuple(teamId, gameId, user2Id),
+                            tuple(emptyTeamId, otherGameId, null));
         }
     }
 

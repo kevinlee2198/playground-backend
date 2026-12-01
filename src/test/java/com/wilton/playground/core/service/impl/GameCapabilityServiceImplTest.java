@@ -458,6 +458,7 @@ class GameCapabilityServiceImplTest {
                         .getListValue()
                         .getValuesCount())
                 .isZero();
+        assertThat(stringAttribute(teamInstance, "target_user_id")).isEqualTo(VIEWER_ID.toString());
     }
 
     @Test
@@ -753,6 +754,7 @@ class GameCapabilityServiceImplTest {
                             .map(value -> value.getStringValue())
                             .toList())
                     .containsExactly(VIEWER_ID.toString());
+            assertThat(stringAttribute(self.getResource(), "target_user_id")).isEqualTo(VIEWER_ID.toString());
 
             denied.add("team-instance:game-" + GAME_ID + ":self:REMOVE_USER");
             assertThat(viewerMayLeave()).isFalse();

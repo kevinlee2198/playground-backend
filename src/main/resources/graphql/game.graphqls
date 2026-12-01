@@ -504,6 +504,7 @@ input AddTeamInstanceInput {
   gameId: ID!
   name: String!
   description: String
+  """At most 100 ids; more is rejected with a BAD_REQUEST error."""
   userIds: [ID!]
 }
 
@@ -541,6 +542,7 @@ Team instance data for bulk add (gameId is at parent level).
 input AddTeamInstanceData {
   name: String!
   description: String
+  """At most 100 ids; more is rejected with a BAD_REQUEST error."""
   userIds: [ID!]
 }
 
@@ -549,6 +551,7 @@ Add multiple team instances to a game.
 """
 input AddTeamInstancesInput {
   gameId: ID!
+  """At most 20 entries; more is rejected with a BAD_REQUEST error."""
   teamInstances: [AddTeamInstanceData!]!
 }
 
@@ -557,6 +560,7 @@ Add multiple individual participants to a game.
 """
 input AddIndividualParticipantsInput {
   gameId: ID!
+  """At most 100 ids; more is rejected with a BAD_REQUEST error."""
   userIds: [ID!]!
 }
 
@@ -589,6 +593,7 @@ input UpdateTeamInstanceInput {
   """
   name: String
   description: String
+  """At most 100 ids; more is rejected with a BAD_REQUEST error."""
   userIds: [ID!]
   """
   Sport-specific participant metadata (e.g. score).
@@ -739,6 +744,7 @@ Add multiple users to an existing team instance.
 """
 input AddUsersToTeamInstanceInput {
   teamInstanceId: ID!
+  """At most 100 ids; more is rejected with a BAD_REQUEST error."""
   userIds: [ID!]!
 }
 
@@ -788,6 +794,7 @@ Remove multiple users from a team instance.
 """
 input RemoveUsersFromTeamInstanceInput {
   teamInstanceId: ID!
+  """At most 100 ids; more is rejected with a BAD_REQUEST error."""
   userIds: [ID!]!
 }
 
@@ -1171,14 +1178,14 @@ union EndGameResult = EndGameResponse | GameNotFoundError | InvalidGameStatusTra
 union FinalizeGameResultsResult = FinalizeGameResultsResponse | GameNotFoundError | InvalidGameStatusTransitionError | GameReadOnlyError
 union UnfinalizeGameResultsResult = UnfinalizeGameResultsResponse | GameNotFoundError | InvalidGameStatusTransitionError | GameReadOnlyError
 union CancelGameResult = CancelGameResponse | GameNotFoundError | InvalidGameStatusTransitionError | InsufficientGameRoleError | GameReadOnlyError
-union AddGameParticipantResult = AddGameParticipantResponse | GameNotFoundError | UserNotFoundError | InvalidParticipantTypeError | GameReadOnlyError
-union AddGameParticipantsResult = AddGameParticipantsResponse | GameNotFoundError | UserNotFoundError | InvalidParticipantTypeError | GameReadOnlyError
-union UpdateGameParticipantResult = UpdateGameParticipantResponse | GameNotFoundError | ParticipantNotFoundError | GameReadOnlyError
-union UpdateGameParticipantsResult = UpdateGameParticipantsResponse | GameNotFoundError | ParticipantNotFoundError | GameReadOnlyError
+union AddGameParticipantResult = AddGameParticipantResponse | GameNotFoundError | UserNotFoundError | InvalidParticipantTypeError | GameReadOnlyError | PlayerNotAddableError
+union AddGameParticipantsResult = AddGameParticipantsResponse | GameNotFoundError | UserNotFoundError | InvalidParticipantTypeError | GameReadOnlyError | PlayerNotAddableError
+union UpdateGameParticipantResult = UpdateGameParticipantResponse | GameNotFoundError | ParticipantNotFoundError | GameReadOnlyError | PlayerNotAddableError
+union UpdateGameParticipantsResult = UpdateGameParticipantsResponse | GameNotFoundError | ParticipantNotFoundError | GameReadOnlyError | PlayerNotAddableError
 union RemoveGameParticipantResult = RemoveGameParticipantResponse | GameNotFoundError | ParticipantNotFoundError | GameReadOnlyError
 union RemoveGameParticipantsResult = RemoveGameParticipantsResponse | GameNotFoundError | ParticipantNotFoundError | GameReadOnlyError
-union AddUserToTeamInstanceResult = AddUserToTeamInstanceResponse | TeamInstanceNotFoundError | UserNotFoundError | GameReadOnlyError
-union AddUsersToTeamInstanceResult = AddUsersToTeamInstanceResponse | TeamInstanceNotFoundError | UserNotFoundError | GameReadOnlyError
+union AddUserToTeamInstanceResult = AddUserToTeamInstanceResponse | TeamInstanceNotFoundError | UserNotFoundError | GameReadOnlyError | PlayerNotAddableError
+union AddUsersToTeamInstanceResult = AddUsersToTeamInstanceResponse | TeamInstanceNotFoundError | UserNotFoundError | GameReadOnlyError | PlayerNotAddableError
 union AddGuestToTeamInstanceResult = AddGuestToTeamInstanceResponse | TeamInstanceNotFoundError | GameReadOnlyError
 union RemoveUserFromTeamInstanceResult = RemoveUserFromTeamInstanceResponse | TeamInstanceNotFoundError | UserNotFoundError | GameReadOnlyError
 union RemoveUsersFromTeamInstanceResult = RemoveUsersFromTeamInstanceResponse | TeamInstanceNotFoundError | UserNotFoundError | GameReadOnlyError

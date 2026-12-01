@@ -8,6 +8,7 @@ import com.wilton.playground.user.domain.FollowRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.domain.UserBlock;
 import com.wilton.playground.user.service.dto.UnfollowResult;
+import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -80,4 +81,11 @@ public interface FollowService {
 
     /** Check if either user has blocked the other. */
     boolean isEitherUserBlocked(Long userId1, Long userId2);
+
+    /**
+     * Every member of userIds that has a block, in either direction, with a different id that is a member of
+     * otherUserIds. An id present in both collections counts on both sides. Empty input on either side returns an
+     * empty set without a query.
+     */
+    Set<Long> blockedAmong(Collection<Long> userIds, Collection<Long> otherUserIds);
 }
