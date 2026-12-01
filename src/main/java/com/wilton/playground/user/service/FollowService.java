@@ -16,7 +16,6 @@ import org.springframework.data.domain.Window;
 
 public interface FollowService {
 
-    /** Result of followUser — either an instant follow or a pending request. */
     sealed interface FollowUserResult {
         record InstantFollow(Follow follow) implements FollowUserResult {}
 
@@ -25,43 +24,28 @@ public interface FollowService {
         record RequestAlreadyExists(FollowRequest followRequest) implements FollowUserResult {}
     }
 
-    /** Follow a user. Routes to instant follow (PUBLIC) or request (PRIVATE). */
     FollowUserResult followUser(Long targetUserId, PlaygroundPrincipal principal);
 
-    /**
-     * Unfollow a user. Returns an UnfollowResult containing the deleted follow
-     * and whether this broke a mutual follow, or empty if not following.
-     */
     Optional<UnfollowResult> unfollowUser(Long targetUserId, PlaygroundPrincipal principal);
 
-    /** Remove a follower (the caller is the one being followed). */
     Optional<Follow> removeFollower(Long followerUserId, PlaygroundPrincipal principal);
 
-    /** Get followers of a user (paginated). Filters out blocked users. */
     Window<Follow> getFollowers(Long userId, Scrollable scrollable, BlockedUserContext blockedUserContext);
 
-    /** Get users that a user follows (paginated). Filters out blocked users. */
     Window<Follow> getFollowing(Long userId, Scrollable scrollable, BlockedUserContext blockedUserContext);
 
-    /** Get mutual follows for the principal (paginated). For chat selector. */
     Window<PlaygroundUser> getMutualFollows(Scrollable scrollable, PlaygroundPrincipal principal);
 
-    /** Get users the principal has blocked (paginated). For blocked users settings page. */
     Window<UserBlock> getBlockedUsers(Scrollable scrollable, PlaygroundPrincipal principal);
 
-    /** Count followers of a user. */
     long countFollowers(Long userId);
 
-    /** Count users that a user follows. */
     long countFollowing(Long userId);
 
-    /** Batch count followers for multiple users. Returns map of userId -> count. */
     Map<Long, Long> batchCountFollowers(Set<Long> userIds);
 
-    /** Batch count following for multiple users. Returns map of userId -> count. */
     Map<Long, Long> batchCountFollowing(Set<Long> userIds);
 
-    /** Check if follower follows following. */
     boolean isFollowing(Long followerId, Long followingId);
 
     /** Batch check: does viewer follow these users? Returns set of user IDs the viewer follows. */
@@ -73,10 +57,8 @@ public interface FollowService {
     /** Check if two users mutually follow each other. */
     boolean areMutualFollows(Long userId1, Long userId2);
 
-    /** Block a user. Removes any follows in both directions. */
     UserBlock blockUser(Long targetUserId, PlaygroundPrincipal principal);
 
-    /** Unblock a user. */
     void unblockUser(Long targetUserId, PlaygroundPrincipal principal);
 
     /** Check if either user has blocked the other. */

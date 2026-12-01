@@ -15,16 +15,10 @@ import java.util.List;
 import java.util.Map;
 import org.springframework.security.access.AccessDeniedException;
 
-/**
- * Builds the {@code team-instance} and {@code individual-participant} Cerbos resources for roster writes, with the
- * account being added or removed as the target, and checks them. The self-join and self-remove rules compare that
- * target with the caller, so a resource without one passes only the manager rules.
- */
 final class RosterResources {
 
     private RosterResources() {}
 
-    /** One resource to check: the entity's id (null for an entity not yet created) and its attributes. */
     record RosterCheck(Long entityId, ResourceAttributeEnricher enricher) {}
 
     static ResourceAttributeEnricher teamInstance(
@@ -47,10 +41,6 @@ final class RosterResources {
                 scope.leagueId());
     }
 
-    /**
-     * One check per target, each with the same roster. No target gives one check without a target, which fails
-     * closed: the manager rules can pass it, the self rules cannot.
-     */
     static List<RosterCheck> teamInstancePerTarget(
             Long teamInstanceId,
             GameAuthScope scope,
@@ -83,7 +73,6 @@ final class RosterResources {
                 scope.leagueId());
     }
 
-    /** One check per user, for participants not yet created. */
     static List<RosterCheck> individualPerUser(
             GameAuthScope scope, GameOwnership ownership, GameInvitees invitees, Collection<Long> userIds) {
         return userIds.stream()
@@ -91,14 +80,6 @@ final class RosterResources {
                 .toList();
     }
 
-    /**
-     * Throws {@link AccessDeniedException} with {@code denyMessage} unless {@code action} is allowed on every check.
-     * One check is sent on its own, with its entity id as the resource id. More are sent as one batch with the
-     * synthetic ids {@code <entityId or "new">#<index>}, so the ids are unique and carry no user id; a false or
-     * missing result is a denial.
-     *
-     * @throws IllegalArgumentException if {@code checks} is empty
-     */
     static void assertAllPermitted(
             PermissionService permissionService,
             PermissionPrincipal principal,

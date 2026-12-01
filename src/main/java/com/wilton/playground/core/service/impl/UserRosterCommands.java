@@ -37,14 +37,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * The only entry point for user-initiated roster adds. Authorizes on unlocked scalar rows before any lock, then
- * admits (refusing accounts that block, or are blocked by, the caller), then delegates to GameParticipantService,
- * which authorizes again on its locked state. Every game is checked, league and group games included, when a user
- * adds to it. System paths never come through this class, so blocks never stop them: league scheduling, group
- * materialization and waitlist promotion (after an RSVP withdrawal or a group departure) call GameParticipantService
- * directly, and the league roster refresh writes the roster itself.
- */
 @Service
 public class UserRosterCommands {
 
@@ -82,10 +74,8 @@ public class UserRosterCommands {
         this.followService = followService;
     }
 
-    /** What a game's roster checks read: its scope, ownership and invitees, none of it locked. */
     private record GameAccess(GameAuthScope scope, GameOwnership ownership, GameInvitees invitees) {}
 
-    /** A team instance's game and current roster, read unlocked. */
     private record TeamAccess(GameAccess game, List<Long> rosterUserIds) {}
 
     @Transactional
@@ -97,7 +87,6 @@ public class UserRosterCommands {
         return gameParticipantService.createIndividualParticipant(request, principal);
     }
 
-    /** All or nothing: every account is authorized first, and the adds share this transaction. */
     @Transactional
     public List<IndividualParticipant> addIndividualParticipants(
             Long gameId, Set<Long> userIds, PlaygroundPrincipal principal) {
@@ -143,7 +132,6 @@ public class UserRosterCommands {
         return gameParticipantService.createTeamInstances(requests, principal);
     }
 
-    /** Checked here only when it replaces the roster; any other edit goes straight to the service. */
     @Transactional
     public TeamInstance updateTeamInstance(UpdateTeamInstanceRequest request, PlaygroundPrincipal principal) {
         if (!request.getUserIds().isPresent()) {
@@ -159,11 +147,6 @@ public class UserRosterCommands {
         return gameParticipantService.updateTeamInstance(request, principal);
     }
 
-    /**
-     * Checked here only when some request replaces a roster and at least one requested team exists; otherwise the
-     * batch goes straight to the service, which answers it as before. Requested teams that do not exist are skipped,
-     * as the service skips them.
-     */
     @Transactional
     public List<TeamInstance> updateTeamInstances(
             List<UpdateTeamInstanceRequest> requests, PlaygroundPrincipal principal) {
@@ -179,7 +162,6 @@ public class UserRosterCommands {
                         teamCheckWithoutRoster(team.getKey(), team.getValue().game()))
                 .toList();
         authorize(TEAM_INSTANCE, PlaygroundResourceAction.UPDATE, checks, BATCH_UPDATE_DENIED, principal);
-        // A team listed twice is checked on the union of its new accounts, each against its roster before the batch.
         Set<Long> added = new HashSet<>();
         for (UpdateTeamInstanceRequest request : requests) {
             TeamAccess team = foundTeams.get(request.getId());
@@ -207,15 +189,10 @@ public class UserRosterCommands {
         return gameParticipantService.addUsersToTeamInstance(teamInstanceId, userIds, principal);
     }
 
-    /** {@link #refuseBlocked} on the accounts someone else asked to add onto {@code roster}. */
     private void admit(Collection<Long> userIds, Collection<Long> roster, PlaygroundPrincipal principal) {
         refuseBlocked(addedBySomeoneElse(userIds, roster, principal), principal);
     }
 
-    /**
-     * Refuses, before anything is written, every account in {@code added} that blocks, or is blocked by, the caller,
-     * with one error for the whole request; one block query, and none when {@code added} is empty.
-     */
     private void refuseBlocked(Set<Long> added, PlaygroundPrincipal principal) {
         if (added.isEmpty()) {
             return;
@@ -226,7 +203,6 @@ public class UserRosterCommands {
         }
     }
 
-    /** The accounts someone else asked to add: not the caller, and not already on the team's {@code roster}. */
     private static Set<Long> addedBySomeoneElse(
             Collection<Long> userIds, Collection<Long> roster, PlaygroundPrincipal principal) {
         Set<Long> added = new HashSet<>(userIds);
@@ -259,7 +235,6 @@ public class UserRosterCommands {
                 principal);
     }
 
-    /** Denies with the text the service's own check would throw, so the WARN log reads the same. */
     private void authorize(
             String kind, PlaygroundResourceAction action, List<RosterCheck> checks, PlaygroundPrincipal principal) {
         authorize(kind, action, checks, "User cannot " + action + " on " + kind, principal);
@@ -275,18 +250,12 @@ public class UserRosterCommands {
                 permissionService, gamePermissionPrincipals.build(principal), kind, action, checks, denyMessage);
     }
 
-    /** The service's create and update check: no roster, no target. The id is null for a team not yet created. */
     private static RosterCheck teamCheckWithoutRoster(Long teamInstanceId, GameAccess game) {
         return new RosterCheck(
                 teamInstanceId,
                 RosterResources.teamInstance(game.scope(), game.ownership(), game.invitees(), null, null));
     }
 
-    /**
-     * Each requested team that exists, in request order and once, with its game and current roster. Empty, without
-     * reading any game, when none exists. A team whose game was deleted after its row was read counts as missing, as
-     * the service skips it.
-     */
     private Map<Long, TeamAccess> existingTeams(List<UpdateTeamInstanceRequest> requests) {
         Map<Long, Long> gameIdByTeamId = new HashMap<>();
         Map<Long, List<Long>> rosterByTeamId = new HashMap<>();
@@ -332,10 +301,6 @@ public class UserRosterCommands {
                 gameInviteeResolver.resolve(row.getId()));
     }
 
-    /**
-     * The team, answered as not found when its row is missing, or when its game was deleted after the row was read
-     * (the delete cascades to the team, so the team is gone too).
-     */
     private TeamAccess teamAccess(Long teamInstanceId) {
         List<TeamRosterRow> rows = teamInstanceRepository.findRosterRowsByIdIn(List.of(teamInstanceId));
         GameAccess game = rows.stream()
