@@ -2,12 +2,17 @@ package com.wilton.playground.user.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.test.TestConstants;
+import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserPreferencesGraphQLDto;
 import com.wilton.playground.user.domain.EmailDigestFrequency;
 import com.wilton.playground.user.domain.MeasurementUnit;
@@ -25,6 +30,9 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.core.authority.AuthorityUtils;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @GraphQlTest({UserPreferencesController.class, UserController.class})
@@ -358,6 +366,71 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
                     .path("me.profileVisibility")
                     .entity(String.class)
                     .isEqualTo("PUBLIC");
+        }
+    }
+
+    @Nested
+    class UserGameHistoryVisible {
+
+        private static final Long TARGET_ID = 2L;
+        private static final String TARGET_USERNAME = "target";
+
+        private void stubTargetUser() {
+            PlaygroundUser user = buildUser(TARGET_ID, TARGET_USERNAME);
+            UserGraphQLDto dto = new UserGraphQLDto();
+            dto.setId(TARGET_ID);
+            dto.setUsername(TARGET_USERNAME);
+            dto.setDisplayName("Test User");
+            when(playgroundUserService.getUserByUsernameStrict(eq(TARGET_USERNAME), any()))
+                    .thenReturn(user);
+            when(conversionService.convert(user, UserGraphQLDto.class)).thenReturn(dto);
+        }
+
+        private Boolean queryGameHistoryVisible() {
+            return graphQlTester
+                    .document("""
+                            query {
+                              user(input: { username: "%s" }) {
+                                gameHistoryVisible
+                              }
+                            }
+                            """.formatted(TARGET_USERNAME))
+                    .execute()
+                    .path("user.gameHistoryVisible")
+                    .entity(Boolean.class)
+                    .get();
+        }
+
+        @Test
+        void gameHistoryVisible_resolvesFromTheService() {
+            var principal = TestConstants.principal(1L);
+            setAuthentication(principal);
+            stubNoBlockedUsers(1L);
+            stubTargetUser();
+
+            when(userPreferencesService.filterGameHistoryVisible(anyCollection(), any()))
+                    .thenReturn(Set.of());
+            assertThat(queryGameHistoryVisible()).isFalse();
+
+            when(userPreferencesService.filterGameHistoryVisible(anyCollection(), any()))
+                    .thenReturn(Set.of(TARGET_ID));
+            assertThat(queryGameHistoryVisible()).isTrue();
+
+            verify(userPreferencesService, times(2)).filterGameHistoryVisible(eq(Set.of(TARGET_ID)), eq(principal));
+        }
+
+        @Test
+        void gameHistoryVisible_anonymous_passesNoViewer() {
+            SecurityContextHolder.getContext()
+                    .setAuthentication(new AnonymousAuthenticationToken(
+                            "anonymous", "anonymousUser", AuthorityUtils.createAuthorityList("ROLE_ANONYMOUS")));
+            stubTargetUser();
+            when(userPreferencesService.filterGameHistoryVisible(anyCollection(), any()))
+                    .thenReturn(Set.of(TARGET_ID));
+
+            assertThat(queryGameHistoryVisible()).isTrue();
+
+            verify(userPreferencesService).filterGameHistoryVisible(anyCollection(), isNull());
         }
     }
 }

@@ -1,0 +1,298 @@
+package com.wilton.playground.integration;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.Arrays;
+import java.util.List;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.graphql.test.tester.GraphQlTester;
+import org.springframework.graphql.test.tester.HttpGraphQlTester;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+class GameHistoryPrivacyIntegrationTest extends AbstractIntegrationTest {
+
+    private record Account(HttpGraphQlTester tester, Long id, String username) {}
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Nested
+    class GameHistoryVisibleField {
+
+        private Account owner;
+        private Account viewer;
+
+        @BeforeEach
+        void provisionAccounts() {
+            owner = account("ghp-owner");
+            viewer = account("ghp-viewer");
+        }
+
+        @Test
+        void self_alwaysTrue_evenPrivateWithHistoryOff() {
+            setPrivate(owner);
+            setShowGameHistory(owner, false);
+
+            assertThat(gameHistoryVisible(owner.tester(), owner.username())).isTrue();
+        }
+
+        @Test
+        void publicHistoryOn_trueForViewerAndAnonymous() {
+            assertThat(gameHistoryVisible(viewer.tester(), owner.username())).isTrue();
+            assertThat(gameHistoryVisible(graphQlTester, owner.username())).isTrue();
+        }
+
+        @Test
+        void private_trueForFollower_falseForNonFollowerAndAnonymous() {
+            Account follower = account("ghp-follower");
+            followUser(follower.tester(), owner.id());
+            setPrivate(owner);
+
+            assertThat(gameHistoryVisible(follower.tester(), owner.username())).isTrue();
+            assertThat(gameHistoryVisible(viewer.tester(), owner.username())).isFalse();
+            assertThat(gameHistoryVisible(graphQlTester, owner.username())).isFalse();
+        }
+
+        @Test
+        void private_pendingFollowRequest_isFalse() {
+            setPrivate(owner);
+            viewer.tester()
+                    .document("""
+                            mutation {
+                              followUser(input: { userId: %d }) { __typename }
+                            }
+                            """.formatted(owner.id()))
+                    .execute()
+                    .path("followUser.__typename")
+                    .entity(String.class)
+                    .isEqualTo("FollowRequestSentResponse");
+
+            assertThat(gameHistoryVisible(viewer.tester(), owner.username())).isFalse();
+        }
+
+        @Test
+        void historyOff_falseForViewerFollowerAndAnonymous_onPublicAndPrivate() {
+            Account follower = account("ghp-follower");
+            followUser(follower.tester(), owner.id());
+            setShowGameHistory(owner, false);
+
+            assertThat(gameHistoryVisible(viewer.tester(), owner.username())).isFalse();
+            assertThat(gameHistoryVisible(follower.tester(), owner.username())).isFalse();
+            assertThat(gameHistoryVisible(graphQlTester, owner.username())).isFalse();
+
+            setPrivate(owner);
+
+            assertThat(gameHistoryVisible(viewer.tester(), owner.username())).isFalse();
+            assertThat(gameHistoryVisible(follower.tester(), owner.username())).isFalse();
+            assertThat(gameHistoryVisible(graphQlTester, owner.username())).isFalse();
+        }
+
+        @Test
+        void noPreferencesRow_trueForViewerAndAnonymous_viaSearchUsers() {
+            deletePreferencesRow(owner);
+
+            assertThat(gameHistoryVisibleViaSearch(viewer.tester(), owner.username()))
+                    .isTrue();
+            assertThat(gameHistoryVisibleViaSearch(graphQlTester, owner.username()))
+                    .isTrue();
+        }
+
+        @Test
+        void acrossABlock_readThroughARoster_sameAsWithoutTheBlock() {
+            Account organizer = account("ghp-organizer");
+            String gameId = tennisGame(organizer, owner, viewer);
+
+            assertThat(gameHistoryVisibleOnRoster(viewer.tester(), gameId, owner))
+                    .isTrue();
+
+            block(viewer, owner);
+            viewer.tester()
+                    .document("""
+                            query {
+                              user(input: { username: "%s" }) { id }
+                            }
+                            """.formatted(owner.username()))
+                    .execute()
+                    .path("user")
+                    .valueIsNull();
+
+            assertThat(gameHistoryVisibleOnRoster(viewer.tester(), gameId, owner))
+                    .isTrue();
+
+            setShowGameHistory(owner, false);
+
+            assertThat(gameHistoryVisibleOnRoster(viewer.tester(), gameId, owner))
+                    .isFalse();
+        }
+    }
+
+    private Account account(String sub) {
+        HttpGraphQlTester tester = authenticatedTester(sub);
+        return new Account(tester, getCurrentUserId(tester), sub);
+    }
+
+    private void setPrivate(Account account) {
+        account.tester()
+                .document("""
+                        mutation {
+                          updateUserPreferences(input: { profileVisibility: PRIVATE }) {
+                            ... on UpdateUserPreferencesResponse { preferences { profileVisibility } }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("updateUserPreferences.preferences.profileVisibility")
+                .entity(String.class)
+                .isEqualTo("PRIVATE");
+    }
+
+    private void setShowGameHistory(Account account, boolean showGameHistory) {
+        account.tester()
+                .document("""
+                        mutation {
+                          updateUserPreferences(input: { showGameHistory: %s }) {
+                            ... on UpdateUserPreferencesResponse { preferences { showGameHistory } }
+                          }
+                        }
+                        """.formatted(showGameHistory))
+                .execute()
+                .path("updateUserPreferences.preferences.showGameHistory")
+                .entity(Boolean.class)
+                .isEqualTo(showGameHistory);
+    }
+
+    private void deletePreferencesRow(Account account) {
+        assertThat(jdbcTemplate.update("DELETE FROM user_preferences WHERE user_id = ?", account.id()))
+                .isEqualTo(1);
+    }
+
+    private static void block(Account blocker, Account blocked) {
+        blocker.tester()
+                .document("mutation { blockUser(input: { userId: %d }) { __typename } }".formatted(blocked.id()))
+                .execute()
+                .path("blockUser.__typename")
+                .entity(String.class)
+                .isEqualTo("BlockUserResponse");
+    }
+
+    private String tennisGameWith(Account player) {
+        return tennisGame(player, player);
+    }
+
+    private static String tennisGame(Account owner, Account... players) {
+        String gameId = owner.tester()
+                .document("""
+                        mutation {
+                          createGame(input: { tennis: {
+                            startDate: "2026-04-01T18:00:00Z", metadata: { format: SINGLES }, visibility: PUBLIC
+                          }}) {
+                            ... on CreateGameResponse { game { id } }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("createGame.game.id")
+                .entity(String.class)
+                .get();
+        String userIds =
+                Arrays.stream(players).map(player -> player.id().toString()).collect(Collectors.joining(", "));
+        owner.tester()
+                .document("""
+                        mutation {
+                          addGameParticipants(input: { individuals: { gameId: %s, userIds: [%s] } }) { __typename }
+                        }
+                        """.formatted(gameId, userIds))
+                .execute()
+                .path("addGameParticipants.__typename")
+                .entity(String.class)
+                .isEqualTo("AddGameParticipantsResponse");
+        return gameId;
+    }
+
+    private String basketballGameWith(Account player) {
+        String gameId = player.tester()
+                .document("""
+                        mutation {
+                          createGame(input: { basketball: {
+                            startDate: "2026-04-01T18:00:00Z", metadata: { format: FIVE_ON_FIVE }, visibility: PUBLIC
+                          }}) {
+                            ... on CreateGameResponse { game { id } }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("createGame.game.id")
+                .entity(String.class)
+                .get();
+        player.tester()
+                .document("""
+                        mutation {
+                          addGameParticipant(input: { teamInstance: { gameId: %s, name: "Team", userIds: [%d] } }) {
+                            __typename
+                          }
+                        }
+                        """.formatted(gameId, player.id()))
+                .execute()
+                .path("addGameParticipant.__typename")
+                .entity(String.class)
+                .isEqualTo("AddGameParticipantResponse");
+        return gameId;
+    }
+
+    private Boolean gameHistoryVisible(HttpGraphQlTester viewer, String username) {
+        return viewer.document("""
+                        query {
+                          user(input: { username: "%s" }) { gameHistoryVisible }
+                        }
+                        """.formatted(username))
+                .execute()
+                .path("user.gameHistoryVisible")
+                .entity(Boolean.class)
+                .get();
+    }
+
+    private Boolean gameHistoryVisibleViaSearch(HttpGraphQlTester viewer, String username) {
+        GraphQlTester.Response response =
+                viewer.document("""
+                        query {
+                          searchUsers(input: { query: "%s" }, first: 10) {
+                            edges { node { username gameHistoryVisible } }
+                          }
+                        }
+                        """.formatted(username)).execute();
+        List<String> usernames = response.path("searchUsers.edges[*].node.username")
+                .entityList(String.class)
+                .get();
+        List<Boolean> visible = response.path("searchUsers.edges[*].node.gameHistoryVisible")
+                .entityList(Boolean.class)
+                .get();
+        assertThat(usernames).contains(username);
+        return visible.get(usernames.indexOf(username));
+    }
+
+    private static Boolean gameHistoryVisibleOnRoster(HttpGraphQlTester reader, String gameId, Account player) {
+        GraphQlTester.Response response = reader.document("""
+                        query {
+                          game(id: %s) {
+                            participants(first: 10) {
+                              edges { node { ... on IndividualParticipant {
+                                participant { ... on User { id gameHistoryVisible } }
+                              } } }
+                            }
+                          }
+                        }
+                        """.formatted(gameId)).execute();
+        List<String> ids = response.path("game.participants.edges[*].node.participant.id")
+                .entityList(String.class)
+                .get();
+        List<Boolean> visible = response.path("game.participants.edges[*].node.participant.gameHistoryVisible")
+                .entityList(Boolean.class)
+                .get();
+        assertThat(ids).contains(player.id().toString());
+        return visible.get(ids.indexOf(player.id().toString()));
+    }
+}

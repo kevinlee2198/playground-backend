@@ -3,19 +3,26 @@ package com.wilton.playground.user.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
+import com.wilton.playground.user.domain.Follow;
 import com.wilton.playground.user.domain.MeasurementUnit;
 import com.wilton.playground.user.domain.ProfileVisibility;
 import com.wilton.playground.user.domain.UserPreferences;
 import com.wilton.playground.user.repository.FollowRepository;
 import com.wilton.playground.user.repository.UserPreferencesRepository;
 import com.wilton.playground.user.service.dto.UpdateUserPreferencesRequest;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -229,6 +236,153 @@ class UserPreferencesServiceTest {
                     userPreferencesService.isProfileVisibleTo(prefs, TestConstants.principal(VIEWER_ID), USER_ID);
 
             assertThat(result).isFalse();
+        }
+    }
+
+    @Nested
+    class FilterGameHistoryVisible {
+
+        private static final Long VIEWER = 1L;
+        private static final Long NON_FOLLOWER = 2L;
+        private static final Long PUBLIC_ON = 10L;
+        private static final Long PUBLIC_OFF = 11L;
+        private static final Long PRIVATE_ON = 12L;
+        private static final Long PRIVATE_OFF = 13L;
+        private static final Long NO_ROW = 14L;
+
+        private UserPreferences prefs(Long userId, ProfileVisibility visibility, boolean showGameHistory) {
+            UserPreferences prefs = defaultPreferences();
+            prefs.setPlaygroundUser(TestConstants.playgroundUser(userId, "sub-" + userId));
+            prefs.setProfileVisibility(visibility);
+            prefs.setShowGameHistory(showGameHistory);
+            return prefs;
+        }
+
+        private void stubPrefs(UserPreferences... prefs) {
+            when(userPreferencesRepository.findByPlaygroundUser_IdIn(any())).thenReturn(List.of(prefs));
+        }
+
+        private void stubViewerFollows(Long... followingIds) {
+            List<Follow> follows = Arrays.stream(followingIds)
+                    .map(followingId -> {
+                        Follow follow = new Follow();
+                        follow.setFollower(TestConstants.playgroundUser(VIEWER, "sub-" + VIEWER));
+                        follow.setFollowing(TestConstants.playgroundUser(followingId, "sub-" + followingId));
+                        return follow;
+                    })
+                    .toList();
+            when(followRepository.findByFollower_IdAndFollowing_IdIn(eq(VIEWER), any()))
+                    .thenReturn(follows);
+        }
+
+        @Test
+        void emptyInput_returnsEmpty_runsNoQuery() {
+            Set<Long> result =
+                    userPreferencesService.filterGameHistoryVisible(Set.of(), TestConstants.principal(VIEWER));
+
+            assertThat(result).isEmpty();
+            verifyNoInteractions(userPreferencesRepository, followRepository);
+        }
+
+        @Test
+        void self_isVisible_evenPrivateWithHistoryOff_runsNoQuery() {
+            stubPrefs(prefs(VIEWER, ProfileVisibility.PRIVATE, false));
+
+            Set<Long> result =
+                    userPreferencesService.filterGameHistoryVisible(Set.of(VIEWER), TestConstants.principal(VIEWER));
+
+            assertThat(result).containsExactly(VIEWER);
+            verifyNoInteractions(userPreferencesRepository, followRepository);
+        }
+
+        @Test
+        void missingRow_isVisible_toAViewerAndToAnonymous() {
+            stubPrefs();
+
+            assertThat(userPreferencesService.filterGameHistoryVisible(Set.of(NO_ROW), TestConstants.principal(VIEWER)))
+                    .containsExactly(NO_ROW);
+            assertThat(userPreferencesService.filterGameHistoryVisible(Set.of(NO_ROW), null))
+                    .containsExactly(NO_ROW);
+        }
+
+        @Test
+        void historyOff_publicProfile_isHidden_fromOthersAndAnonymous() {
+            stubPrefs(prefs(PUBLIC_OFF, ProfileVisibility.PUBLIC, false));
+
+            assertThat(userPreferencesService.filterGameHistoryVisible(
+                            Set.of(PUBLIC_OFF), TestConstants.principal(VIEWER)))
+                    .isEmpty();
+            assertThat(userPreferencesService.filterGameHistoryVisible(Set.of(PUBLIC_OFF), null))
+                    .isEmpty();
+            assertThat(userPreferencesService.filterGameHistoryVisible(
+                            Set.of(PUBLIC_OFF), SecurityUtil.getAnonymousUser()))
+                    .isEmpty();
+        }
+
+        @Test
+        void historyOff_privateProfile_isHidden_fromAFollower() {
+            stubPrefs(prefs(PRIVATE_OFF, ProfileVisibility.PRIVATE, false));
+            stubViewerFollows(PRIVATE_OFF);
+
+            Set<Long> result = userPreferencesService.filterGameHistoryVisible(
+                    Set.of(PRIVATE_OFF), TestConstants.principal(VIEWER));
+
+            assertThat(result).isEmpty();
+            verify(followRepository, never()).findByFollower_IdAndFollowing_IdIn(any(), any());
+        }
+
+        @Test
+        void publicHistoryOn_isVisible_toNullViewer_andToAnonymousPrincipal() {
+            stubPrefs(prefs(PUBLIC_ON, ProfileVisibility.PUBLIC, true));
+
+            assertThat(userPreferencesService.filterGameHistoryVisible(Set.of(PUBLIC_ON), null))
+                    .containsExactly(PUBLIC_ON);
+            assertThat(userPreferencesService.filterGameHistoryVisible(
+                            Set.of(PUBLIC_ON), SecurityUtil.getAnonymousUser()))
+                    .containsExactly(PUBLIC_ON);
+        }
+
+        @Test
+        void privateHistoryOn_visibleToFollower_hiddenFromNonFollower() {
+            stubPrefs(prefs(PRIVATE_ON, ProfileVisibility.PRIVATE, true));
+            stubViewerFollows(PRIVATE_ON);
+
+            assertThat(userPreferencesService.filterGameHistoryVisible(
+                            Set.of(PRIVATE_ON), TestConstants.principal(VIEWER)))
+                    .containsExactly(PRIVATE_ON);
+            assertThat(userPreferencesService.filterGameHistoryVisible(
+                            Set.of(PRIVATE_ON), TestConstants.principal(NON_FOLLOWER)))
+                    .isEmpty();
+        }
+
+        @Test
+        void privateHistoryOn_anonymous_isHidden_runsNoFollowQuery() {
+            stubPrefs(prefs(PRIVATE_ON, ProfileVisibility.PRIVATE, true));
+
+            assertThat(userPreferencesService.filterGameHistoryVisible(Set.of(PRIVATE_ON), null))
+                    .isEmpty();
+            assertThat(userPreferencesService.filterGameHistoryVisible(
+                            Set.of(PRIVATE_ON), SecurityUtil.getAnonymousUser()))
+                    .isEmpty();
+            verify(followRepository, never()).findByFollower_IdAndFollowing_IdIn(any(), any());
+        }
+
+        @Test
+        void mixedBatch_oneFollowQuery_overOnlyThePrivateHistoryOnIds() {
+            stubPrefs(
+                    prefs(PUBLIC_ON, ProfileVisibility.PUBLIC, true),
+                    prefs(PUBLIC_OFF, ProfileVisibility.PUBLIC, false),
+                    prefs(PRIVATE_ON, ProfileVisibility.PRIVATE, true),
+                    prefs(PRIVATE_OFF, ProfileVisibility.PRIVATE, false));
+            stubViewerFollows(PRIVATE_ON);
+
+            Set<Long> result = userPreferencesService.filterGameHistoryVisible(
+                    Set.of(VIEWER, PUBLIC_ON, PUBLIC_OFF, PRIVATE_ON, PRIVATE_OFF, NO_ROW),
+                    TestConstants.principal(VIEWER));
+
+            assertThat(result).containsExactlyInAnyOrder(VIEWER, PUBLIC_ON, PRIVATE_ON, NO_ROW);
+            verify(followRepository).findByFollower_IdAndFollowing_IdIn(VIEWER, Set.of(PRIVATE_ON));
+            verifyNoMoreInteractions(followRepository);
         }
     }
 }
