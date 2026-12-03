@@ -290,12 +290,7 @@ public class GameServiceImpl implements GameService {
             return KeysetWindows.empty();
         }
 
-        // Set viewer ID BEFORE the anonymous substitution below, so anonymous users get null.
-        // The viewerUserId is needed by organizedByMe, invitedToMe, and myGames filters.
-        boolean needsViewerUserId = Boolean.TRUE.equals(request.getOrganizedByMe())
-                || Boolean.TRUE.equals(request.getInvitedToMe())
-                || Boolean.TRUE.equals(request.getMyGames());
-        if (needsViewerUserId && principal != null) {
+        if (principal != null) {
             request.setViewerUserId(principal.id());
         }
 

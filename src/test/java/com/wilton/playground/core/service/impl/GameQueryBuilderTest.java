@@ -326,6 +326,57 @@ class GameQueryBuilderTest {
         }
 
         @Test
+        void blockedUsers_withViewer_exemptsGamesTheViewerPlaysIn() {
+            QueryGameRequest request = emptyRequest();
+            request.setViewerUserId(5L);
+            SqlQueryPlanResult cerbos = new SqlQueryPlanResult.AlwaysAllowed();
+            Set<Long> blocked = Set.of(10L, 20L);
+
+            GameQueryBuilder.Result result =
+                    GameQueryBuilder.build(request, cerbos, blocked).orElseThrow();
+
+            assertThat(result.sql())
+                    .endsWith("\nWHERE NOT EXISTS (SELECT 1 FROM game_member gm"
+                            + " WHERE gm.game_id = g.id AND gm.role = 'OWNER' AND gm.user_id IN (:blockedUserIds)"
+                            + " AND NOT EXISTS (SELECT 1 FROM team_instance ti"
+                            + " JOIN team_instance_members tim ON tim.team_instance_id = ti.id"
+                            + " WHERE ti.game_id = gm.game_id AND tim.user_id = :viewerUserId)"
+                            + " AND NOT EXISTS (SELECT 1 FROM individual_participant ip"
+                            + " WHERE ip.game_id = gm.game_id AND ip.user_id = :viewerUserId))");
+            assertThat(result.parameters())
+                    .containsOnlyKeys("viewerUserId", "blockedUserIds")
+                    .containsEntry("viewerUserId", 5L)
+                    .containsEntry("blockedUserIds", blocked);
+        }
+
+        @Test
+        void blockedUsers_withViewer_andMyGames_bindsTheViewerOnce() {
+            QueryGameRequest request = emptyRequest();
+            request.setViewerUserId(5L);
+            request.setMyGames(true);
+            SqlQueryPlanResult cerbos = new SqlQueryPlanResult.AlwaysAllowed();
+
+            GameQueryBuilder.Result result =
+                    GameQueryBuilder.build(request, cerbos, Set.of(10L)).orElseThrow();
+
+            assertThat(result.sql()).contains("ip.game_id = gm.game_id AND ip.user_id = :viewerUserId");
+            assertThat(result.parameters()).containsEntry("viewerUserId", 5L);
+        }
+
+        @Test
+        void viewerWithoutFlagsOrBlocks_bindsNoViewerParameter() {
+            QueryGameRequest request = emptyRequest();
+            request.setViewerUserId(5L);
+            SqlQueryPlanResult cerbos = new SqlQueryPlanResult.AlwaysAllowed();
+
+            GameQueryBuilder.Result result =
+                    GameQueryBuilder.build(request, cerbos, Set.of()).orElseThrow();
+
+            assertThat(result.sql()).doesNotContain(":viewerUserId");
+            assertThat(result.parameters()).doesNotContainKey("viewerUserId");
+        }
+
+        @Test
         void emptyBlockedUsers_noExtraWhere() {
             QueryGameRequest request = emptyRequest();
             SqlQueryPlanResult cerbos = new SqlQueryPlanResult.AlwaysAllowed();

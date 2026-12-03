@@ -1,0 +1,188 @@
+package com.wilton.playground.integration;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.graphql.test.tester.GraphQlTester;
+import org.springframework.graphql.test.tester.HttpGraphQlTester;
+
+class GameListBlockingIntegrationTest extends AbstractIntegrationTest {
+
+    private record Account(HttpGraphQlTester tester, Long id) {}
+
+    private Account owner;
+    private Account viewer;
+    private String teamGameId;
+    private String singlesGameId;
+    private String notPlayedGameId;
+    private String editedGameId;
+
+    @BeforeEach
+    void createTheOwnersGames() {
+        owner = account("glb-owner");
+        viewer = account("glb-viewer");
+        teamGameId = basketballGameWithTeam(viewer);
+        singlesGameId = tennisGameWith(viewer);
+        notPlayedGameId = tennisGameWith(owner);
+        editedGameId = tennisGameWithEditor(viewer);
+    }
+
+    @Test
+    void viewerBlocksOwner_teamGameTheViewerPlaysIn_staysInEveryList() {
+        block(viewer, owner);
+
+        assertInEveryListOfTheViewer(teamGameId);
+    }
+
+    @Test
+    void ownerBlocksViewer_teamGameTheViewerPlaysIn_staysInEveryList() {
+        block(owner, viewer);
+
+        assertInEveryListOfTheViewer(teamGameId);
+    }
+
+    @Test
+    void viewerBlocksOwner_singlesGameTheViewerPlaysIn_staysInEveryList() {
+        block(viewer, owner);
+
+        assertInEveryListOfTheViewer(singlesGameId);
+    }
+
+    @Test
+    void ownerBlocksViewer_singlesGameTheViewerPlaysIn_staysInEveryList() {
+        block(owner, viewer);
+
+        assertInEveryListOfTheViewer(singlesGameId);
+    }
+
+    @Test
+    void blockedOwnersGameTheViewerDoesNotPlayIn_hiddenFromDiscover_whileViewerPlaysInAnother() {
+        assertThat(listedGameIds(viewer, "")).contains(notPlayedGameId, teamGameId);
+
+        block(viewer, owner);
+
+        List<String> discover = listedGameIds(viewer, "");
+        assertThat(discover).contains(teamGameId);
+        assertThat(discover).doesNotContain(notPlayedGameId);
+    }
+
+    @Test
+    void editorButNotPlayer_onBlockedOwnersGame_hiddenFromMyGames() {
+        assertThat(listedGameIds(viewer, "myGames: true")).contains(editedGameId);
+
+        block(viewer, owner);
+
+        List<String> myGames = listedGameIds(viewer, "myGames: true");
+        assertThat(myGames).contains(teamGameId, singlesGameId);
+        assertThat(myGames).doesNotContain(editedGameId);
+    }
+
+    @Test
+    void thirdParty_seesTheViewersProfileListUnchanged() {
+        Account thirdParty = account("glb-third-party");
+        block(viewer, owner);
+
+        assertThat(listedGameIds(thirdParty, "userId: %d".formatted(viewer.id())))
+                .containsExactlyInAnyOrder(teamGameId, singlesGameId);
+    }
+
+    private void assertInEveryListOfTheViewer(String gameId) {
+        assertThat(listedGameIds(viewer, "myGames: true")).contains(gameId);
+        assertThat(listedGameIds(viewer, "userId: %d".formatted(viewer.id()))).contains(gameId);
+        assertThat(listedGameIds(viewer, "")).contains(gameId);
+    }
+
+    private Account account(String sub) {
+        HttpGraphQlTester tester = authenticatedTester(sub);
+        return new Account(tester, getCurrentUserId(tester));
+    }
+
+    private static void block(Account blocker, Account blocked) {
+        blocker.tester()
+                .document("mutation { blockUser(input: { userId: %d }) { __typename } }".formatted(blocked.id()))
+                .execute()
+                .path("blockUser.__typename")
+                .entity(String.class)
+                .isEqualTo("BlockUserResponse");
+    }
+
+    private String basketballGameWithTeam(Account player) {
+        String gameId = createGame("""
+                basketball: { startDate: "2026-04-01T18:00:00Z", metadata: { format: FIVE_ON_FIVE }, visibility: PUBLIC }
+                """);
+        owner.tester()
+                .document("""
+                        mutation {
+                          addGameParticipant(input: { teamInstance: { gameId: %s, name: "Team", userIds: [%d] } }) {
+                            __typename
+                          }
+                        }
+                        """.formatted(gameId, player.id()))
+                .execute()
+                .path("addGameParticipant.__typename")
+                .entity(String.class)
+                .isEqualTo("AddGameParticipantResponse");
+        return gameId;
+    }
+
+    private String tennisGameWith(Account player) {
+        String gameId = tennisGame();
+        owner.tester()
+                .document("""
+                        mutation {
+                          addGameParticipants(input: { individuals: { gameId: %s, userIds: [%d] } }) { __typename }
+                        }
+                        """.formatted(gameId, player.id()))
+                .execute()
+                .path("addGameParticipants.__typename")
+                .entity(String.class)
+                .isEqualTo("AddGameParticipantsResponse");
+        return gameId;
+    }
+
+    private String tennisGameWithEditor(Account editor) {
+        String gameId = tennisGame();
+        owner.tester()
+                .document("mutation { addGameEditor(input: { gameId: %s, userId: %d }) { __typename } }"
+                        .formatted(gameId, editor.id()))
+                .execute()
+                .path("addGameEditor.__typename")
+                .entity(String.class)
+                .isEqualTo("AddGameEditorResponse");
+        return gameId;
+    }
+
+    private String tennisGame() {
+        return createGame("""
+                tennis: { startDate: "2026-04-01T18:00:00Z", metadata: { format: SINGLES }, visibility: PUBLIC }
+                """);
+    }
+
+    private String createGame(String sportInput) {
+        return owner.tester()
+                .document("""
+                        mutation {
+                          createGame(input: { %s }) {
+                            ... on CreateGameResponse { game { id } }
+                          }
+                        }
+                        """.formatted(sportInput))
+                .execute()
+                .path("createGame.game.id")
+                .entity(String.class)
+                .get();
+    }
+
+    private static List<String> listedGameIds(Account reader, String filter) {
+        GraphQlTester.Response response =
+                reader.tester().document("""
+                        query {
+                          games(input: { %s }, first: 10) { edges { node { id } } }
+                        }
+                        """.formatted(filter)).execute();
+        response.errors().verify();
+        return response.path("games.edges[*].node.id").entityList(String.class).get();
+    }
+}

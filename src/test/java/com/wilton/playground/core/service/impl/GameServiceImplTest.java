@@ -202,6 +202,24 @@ class GameServiceImplTest {
         }
 
         @Test
+        void viewerUserId_isSetForAnyPrincipal_withoutFlags() {
+            when(plan.isAlwaysDenied()).thenReturn(true);
+            when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
+                    .thenReturn(plan);
+            when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of());
+            QueryGameRequest request = new QueryGameRequest();
+
+            gameService.getGames(
+                    request,
+                    List.of(),
+                    ScrollSubrange.create(null, 10, true),
+                    TestConstants.principal(1L),
+                    blockedUserContext);
+
+            assertThat(request.getViewerUserId()).isEqualTo(1L);
+        }
+
+        @Test
         void viewerUserId_isNotSetForNullPrincipal() {
             when(plan.isAlwaysAllowed()).thenReturn(false);
             when(plan.isAlwaysDenied()).thenReturn(true);
