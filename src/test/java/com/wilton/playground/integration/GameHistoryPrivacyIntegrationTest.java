@@ -338,21 +338,8 @@ class GameHistoryPrivacyIntegrationTest extends AbstractIntegrationTest {
         return tennisGame(player, player);
     }
 
-    private static String tennisGame(Account owner, Account... players) {
-        String gameId = owner.tester()
-                .document("""
-                        mutation {
-                          createGame(input: { tennis: {
-                            startDate: "2026-04-01T18:00:00Z", metadata: { format: SINGLES }, visibility: PUBLIC
-                          }}) {
-                            ... on CreateGameResponse { game { id } }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("createGame.game.id")
-                .entity(String.class)
-                .get();
+    private String tennisGame(Account owner, Account... players) {
+        String gameId = createTennisSinglesGameAndGetId(owner.tester());
         String userIds =
                 Arrays.stream(players).map(player -> player.id().toString()).collect(Collectors.joining(", "));
         owner.tester()

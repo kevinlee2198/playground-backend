@@ -134,7 +134,7 @@ class GameListBlockingIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String tennisGameWith(Account player) {
-        String gameId = tennisGame();
+        String gameId = createTennisSinglesGameAndGetId(owner.tester());
         owner.tester()
                 .document("""
                         mutation {
@@ -149,7 +149,7 @@ class GameListBlockingIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String tennisGameWithEditor(Account editor) {
-        String gameId = tennisGame();
+        String gameId = createTennisSinglesGameAndGetId(owner.tester());
         owner.tester()
                 .document("mutation { addGameEditor(input: { gameId: %s, userId: %d }) { __typename } }"
                         .formatted(gameId, editor.id()))
@@ -158,12 +158,6 @@ class GameListBlockingIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo("AddGameEditorResponse");
         return gameId;
-    }
-
-    private String tennisGame() {
-        return createGame("""
-                tennis: { startDate: "2026-04-01T18:00:00Z", metadata: { format: SINGLES }, visibility: PUBLIC }
-                """);
     }
 
     private String createGame(String sportInput) {
