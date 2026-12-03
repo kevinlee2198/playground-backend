@@ -23,11 +23,10 @@ public final class GameQueryBuilder {
         }
 
         boolean hasNearLocation = request.getNearLocation() != null;
+        boolean hasBlockedUsers = blockedUserIds != null && !blockedUserIds.isEmpty();
 
         Map<String, Object> parameters = new HashMap<>();
         List<String> whereClauses = new ArrayList<>();
-
-        boolean hasBlockedUsers = blockedUserIds != null && !blockedUserIds.isEmpty();
 
         // Hoist viewerUserId binding to avoid silent parameter collision
         boolean needsViewer = (Boolean.TRUE.equals(request.getOrganizedByMe())

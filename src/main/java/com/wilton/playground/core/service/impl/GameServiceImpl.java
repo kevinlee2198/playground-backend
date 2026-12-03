@@ -290,12 +290,10 @@ public class GameServiceImpl implements GameService {
             return KeysetWindows.empty();
         }
 
-        if (principal != null) {
-            request.setViewerUserId(principal.id());
-        }
-
         if (principal == null) {
             principal = SecurityUtil.getAnonymousUser();
+        } else {
+            request.setViewerUserId(principal.id());
         }
 
         PermissionPrincipal permPrincipal = gamePermissionPrincipals.build(

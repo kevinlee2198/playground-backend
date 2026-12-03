@@ -12,8 +12,12 @@ class GameListBlockingIntegrationTest extends AbstractIntegrationTest {
 
     private record Account(HttpGraphQlTester tester, Long id) {}
 
+    private static final String DISCOVER = "";
+    private static final String MY_GAMES = "myGames: true";
+
     private Account owner;
     private Account viewer;
+    private String byViewer;
     private String teamGameId;
     private String singlesGameId;
     private String notPlayedGameId;
@@ -23,6 +27,7 @@ class GameListBlockingIntegrationTest extends AbstractIntegrationTest {
     void createTheOwnersGames() {
         owner = account("glb-owner");
         viewer = account("glb-viewer");
+        byViewer = "userId: %d".formatted(viewer.id());
         teamGameId = basketballGameWithTeam(viewer);
         singlesGameId = tennisGameWith(viewer);
         notPlayedGameId = tennisGameWith(owner);
@@ -59,22 +64,22 @@ class GameListBlockingIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void blockedOwnersGameTheViewerDoesNotPlayIn_hiddenFromDiscover_whileViewerPlaysInAnother() {
-        assertThat(listedGameIds(viewer, "")).contains(notPlayedGameId, teamGameId);
+        assertThat(listedGameIds(viewer, DISCOVER)).contains(notPlayedGameId, teamGameId);
 
         block(viewer, owner);
 
-        List<String> discover = listedGameIds(viewer, "");
+        List<String> discover = listedGameIds(viewer, DISCOVER);
         assertThat(discover).contains(teamGameId);
         assertThat(discover).doesNotContain(notPlayedGameId);
     }
 
     @Test
     void editorButNotPlayer_onBlockedOwnersGame_hiddenFromMyGames() {
-        assertThat(listedGameIds(viewer, "myGames: true")).contains(editedGameId);
+        assertThat(listedGameIds(viewer, MY_GAMES)).contains(editedGameId);
 
         block(viewer, owner);
 
-        List<String> myGames = listedGameIds(viewer, "myGames: true");
+        List<String> myGames = listedGameIds(viewer, MY_GAMES);
         assertThat(myGames).contains(teamGameId, singlesGameId);
         assertThat(myGames).doesNotContain(editedGameId);
     }
@@ -84,14 +89,13 @@ class GameListBlockingIntegrationTest extends AbstractIntegrationTest {
         Account thirdParty = account("glb-third-party");
         block(viewer, owner);
 
-        assertThat(listedGameIds(thirdParty, "userId: %d".formatted(viewer.id())))
-                .containsExactlyInAnyOrder(teamGameId, singlesGameId);
+        assertThat(listedGameIds(thirdParty, byViewer)).containsExactlyInAnyOrder(teamGameId, singlesGameId);
     }
 
     private void assertInEveryListOfTheViewer(String gameId) {
-        assertThat(listedGameIds(viewer, "myGames: true")).contains(gameId);
-        assertThat(listedGameIds(viewer, "userId: %d".formatted(viewer.id()))).contains(gameId);
-        assertThat(listedGameIds(viewer, "")).contains(gameId);
+        assertThat(listedGameIds(viewer, MY_GAMES)).contains(gameId);
+        assertThat(listedGameIds(viewer, byViewer)).contains(gameId);
+        assertThat(listedGameIds(viewer, DISCOVER)).contains(gameId);
     }
 
     private Account account(String sub) {
