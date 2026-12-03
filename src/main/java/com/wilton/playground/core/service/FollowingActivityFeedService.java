@@ -1,6 +1,7 @@
 package com.wilton.playground.core.service;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.dto.ViewerFollowingUsersResult;
@@ -9,7 +10,8 @@ import java.util.Map;
 import org.springframework.data.domain.Window;
 
 public interface FollowingActivityFeedService {
-    Window<Game> getFollowingActivityFeed(Scrollable scrollable, PlaygroundPrincipal principal);
+    Window<Game> getFollowingActivityFeed(
+            Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext);
 
     /**
      * For a batch of game IDs, find which of the current user's followed users

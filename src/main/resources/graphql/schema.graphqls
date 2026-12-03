@@ -133,7 +133,8 @@ type Query {
     before: String
   ): UserConnection!
   """
-  Activity feed showing games from people the current user follows.
+  Activity feed: games the current user plays in, and games played by people they follow whose Show game history is on.
+  Leaves out every game whose owner has blocked, or been blocked by, the current user, including games they play in.
   Ordered by start date DESC (most recent first).
   User must be authenticated.
   """

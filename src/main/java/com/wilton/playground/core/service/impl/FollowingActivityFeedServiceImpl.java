@@ -4,6 +4,7 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.repository.keyset.KeysetConfig;
 import com.wilton.playground.common.repository.keyset.KeysetQueryBuilder;
 import com.wilton.playground.common.repository.keyset.KeysetWindows;
+import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
@@ -35,45 +36,35 @@ public class FollowingActivityFeedServiceImpl implements FollowingActivityFeedSe
     private final GameRepository gameRepository;
     private final PlaygroundUserRepository playgroundUserRepository;
 
+    private static final String FOLLOWED_WITH_HISTORY_SHOWN = """
+            SELECT f.following_id FROM follow f
+            LEFT JOIN user_preferences up ON up.user_id = f.following_id
+            WHERE f.follower_id = :userId AND COALESCE(up.show_game_history, TRUE)""";
+
     private static final String FEED_QUERY = """
-            SELECT DISTINCT g.id, g.start_date AS startDate
+            SELECT g.id, g.start_date AS startDate
             FROM game g
-            WHERE EXISTS (
-              SELECT 1
-              FROM playground_user u
-              LEFT JOIN team_instance_members tim ON tim.user_id = u.id
-              LEFT JOIN team_instance ti ON ti.id = tim.team_instance_id AND ti.game_id = g.id
-              LEFT JOIN individual_participant ip ON ip.user_id = u.id AND ip.game_id = g.id
-              WHERE (ti.id IS NOT NULL OR ip.id IS NOT NULL)
-                AND (
-                  u.id = :userId
-                  OR EXISTS (
-                    SELECT 1 FROM follow f
-                    WHERE f.follower_id = :userId AND f.following_id = u.id
-                  )
-                )
+            WHERE (
+              g.id IN (SELECT ti.game_id FROM team_instance ti
+                       JOIN team_instance_members tim ON tim.team_instance_id = ti.id
+                       WHERE tim.user_id IN (SELECT CAST(:userId AS bigint) UNION ALL %1$s))
+              OR g.id IN (SELECT ip.game_id FROM individual_participant ip
+                          WHERE ip.user_id IN (SELECT CAST(:userId AS bigint) UNION ALL %1$s))
             )
             AND (
               g.visibility != 'PRIVATE'
-              OR EXISTS (
-                SELECT 1 FROM game_member gm
-                WHERE gm.game_id = g.id AND gm.user_id = :userId
-              )
-              OR EXISTS (
-                SELECT 1 FROM team_instance ti2
-                JOIN team_instance_members tim2 ON tim2.team_instance_id = ti2.id
-                WHERE ti2.game_id = g.id AND tim2.user_id = :userId
-              )
-              OR EXISTS (
-                SELECT 1 FROM individual_participant ip2
-                WHERE ip2.game_id = g.id AND ip2.user_id = :userId
-              )
-              OR EXISTS (
-                SELECT 1 FROM game_invitation gi
-                WHERE gi.game_id = g.id AND gi.invitee_id = :userId
-                  AND gi.status IN ('PENDING', 'ACCEPTED')
-              )
+              OR g.id IN (SELECT gm.game_id FROM game_member gm WHERE gm.user_id = :userId)
+              OR g.id IN (SELECT ti2.game_id FROM team_instance ti2
+                          JOIN team_instance_members tim2 ON tim2.team_instance_id = ti2.id WHERE tim2.user_id = :userId)
+              OR g.id IN (SELECT ip2.game_id FROM individual_participant ip2 WHERE ip2.user_id = :userId)
+              OR g.id IN (SELECT gi.game_id FROM game_invitation gi
+                          WHERE gi.invitee_id = :userId AND gi.status IN ('PENDING', 'ACCEPTED'))
             )
+            """.formatted(FOLLOWED_WITH_HISTORY_SHOWN);
+
+    private static final String OWNER_NOT_IN_A_BLOCK = """
+            AND NOT EXISTS (SELECT 1 FROM game_member gm
+                            WHERE gm.game_id = g.id AND gm.role = 'OWNER' AND gm.user_id IN (:blockedUserIds))
             """;
 
     private static final KeysetConfig<FeedGameResult> FEED_KEYSET = KeysetConfig.builder(FeedGameResult.class)
@@ -130,17 +121,25 @@ public class FollowingActivityFeedServiceImpl implements FollowingActivityFeedSe
 
     @Override
     @Transactional(readOnly = true)
-    public Window<Game> getFollowingActivityFeed(Scrollable scrollable, PlaygroundPrincipal principal) {
+    public Window<Game> getFollowingActivityFeed(
+            Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
+        Set<Long> blockedUserIds =
+                BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds();
+        String sql = blockedUserIds.isEmpty() ? FEED_QUERY : FEED_QUERY + OWNER_NOT_IN_A_BLOCK;
+        Map<String, Object> parameters = blockedUserIds.isEmpty()
+                ? Map.of("userId", principal.id())
+                : Map.of("userId", principal.id(), "blockedUserIds", blockedUserIds);
+
         // 1. Run keyset-paginated native query for lightweight projections
         Window<FeedGameResult> feedWindow = KeysetWindows.execute(
                 scrollable,
                 FEED_KEYSET,
                 (condition, fetchLimit) -> KeysetQueryBuilder.create(entityManager)
-                        .sql(FEED_QUERY)
+                        .sql(sql)
                         .keysetCondition(condition)
                         .orderBy(FEED_KEYSET)
                         .limit(fetchLimit)
-                        .parameter("userId", principal.id())
+                        .parameters(parameters)
                         .resultClass(FeedGameResult.class)
                         .execute());
 
