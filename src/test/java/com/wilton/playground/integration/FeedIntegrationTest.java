@@ -116,11 +116,11 @@ class FeedIntegrationTest extends AbstractIntegrationTest {
             Account followed = account("feed-followed");
             followUser(viewer.tester(), followed.id());
             String gameId = tennisGameAt(followed, START, followed);
-            assertThat(feedIds(viewer, 10, null)).containsExactly(gameId);
+            assertThat(feedIds(viewer)).containsExactly(gameId);
 
             setShowGameHistory(followed, false);
 
-            assertThat(feedIds(viewer, 10, null)).isEmpty();
+            assertThat(feedIds(viewer)).isEmpty();
         }
 
         @Test
@@ -132,11 +132,11 @@ class FeedIntegrationTest extends AbstractIntegrationTest {
             followUser(viewer.tester(), followed2.id());
             String sharedGameId = tennisGameAt(followed, START, followed, followed2);
             String soloGameId = tennisGameAt(followed, START, followed);
-            assertThat(feedIds(viewer, 10, null)).containsExactlyInAnyOrder(sharedGameId, soloGameId);
+            assertThat(feedIds(viewer)).containsExactlyInAnyOrder(sharedGameId, soloGameId);
 
             setShowGameHistory(followed, false);
 
-            assertThat(feedIds(viewer, 10, null)).containsExactly(sharedGameId);
+            assertThat(feedIds(viewer)).containsExactly(sharedGameId);
         }
 
         @Test
@@ -146,7 +146,7 @@ class FeedIntegrationTest extends AbstractIntegrationTest {
 
             setShowGameHistory(viewer, false);
 
-            assertThat(feedIds(viewer, 10, null)).containsExactly(gameId);
+            assertThat(feedIds(viewer)).containsExactly(gameId);
         }
 
         @Test
@@ -156,11 +156,11 @@ class FeedIntegrationTest extends AbstractIntegrationTest {
             Account owner = account("feed-owner");
             followUser(viewer.tester(), followed.id());
             String gameId = basketballGame(owner, START, "PRIVATE", followed);
-            assertThat(feedIds(viewer, 10, null)).isEmpty();
+            assertThat(feedIds(viewer)).isEmpty();
 
             invite(owner, gameId, viewer);
 
-            assertThat(feedIds(viewer, 10, null)).containsExactly(gameId);
+            assertThat(feedIds(viewer)).containsExactly(gameId);
         }
 
         @Test
@@ -170,11 +170,11 @@ class FeedIntegrationTest extends AbstractIntegrationTest {
             Account owner = account("feed-owner");
             followUser(viewer.tester(), followed.id());
             String gameId = basketballGame(owner, START, "PRIVATE", followed);
-            assertThat(feedIds(viewer, 10, null)).isEmpty();
+            assertThat(feedIds(viewer)).isEmpty();
 
             accept(viewer, invite(owner, gameId, viewer));
 
-            assertThat(feedIds(viewer, 10, null)).containsExactly(gameId);
+            assertThat(feedIds(viewer)).containsExactly(gameId);
         }
 
         @Test
@@ -184,11 +184,11 @@ class FeedIntegrationTest extends AbstractIntegrationTest {
             Account owner = account("feed-owner");
             followUser(viewer.tester(), followed.id());
             String gameId = basketballGame(owner, START, "PRIVATE", followed);
-            assertThat(feedIds(viewer, 10, null)).isEmpty();
+            assertThat(feedIds(viewer)).isEmpty();
 
             addEditor(owner, gameId, viewer);
 
-            assertThat(feedIds(viewer, 10, null)).containsExactly(gameId);
+            assertThat(feedIds(viewer)).containsExactly(gameId);
         }
 
         @Test
@@ -200,7 +200,7 @@ class FeedIntegrationTest extends AbstractIntegrationTest {
 
             deletePreferencesRow(followed);
 
-            assertThat(feedIds(viewer, 10, null)).containsExactly(gameId);
+            assertThat(feedIds(viewer)).containsExactly(gameId);
         }
 
         @Test
@@ -211,11 +211,11 @@ class FeedIntegrationTest extends AbstractIntegrationTest {
             followUser(viewer.tester(), followed.id());
             String ownersGameId = tennisGameAt(owner, START, followed);
             String followedsGameId = tennisGameAt(followed, START, followed);
-            assertThat(feedIds(viewer, 10, null)).containsExactlyInAnyOrder(ownersGameId, followedsGameId);
+            assertThat(feedIds(viewer)).containsExactlyInAnyOrder(ownersGameId, followedsGameId);
 
             block(viewer, owner);
 
-            assertThat(feedIds(viewer, 10, null)).containsExactly(followedsGameId);
+            assertThat(feedIds(viewer)).containsExactly(followedsGameId);
         }
 
         @Test
@@ -226,11 +226,11 @@ class FeedIntegrationTest extends AbstractIntegrationTest {
             followUser(viewer.tester(), followed.id());
             String ownersGameId = tennisGameAt(owner, START, followed);
             String followedsGameId = tennisGameAt(followed, START, followed);
-            assertThat(feedIds(viewer, 10, null)).containsExactlyInAnyOrder(ownersGameId, followedsGameId);
+            assertThat(feedIds(viewer)).containsExactlyInAnyOrder(ownersGameId, followedsGameId);
 
             block(owner, viewer);
 
-            assertThat(feedIds(viewer, 10, null)).containsExactly(followedsGameId);
+            assertThat(feedIds(viewer)).containsExactly(followedsGameId);
         }
 
         @Test
@@ -239,11 +239,11 @@ class FeedIntegrationTest extends AbstractIntegrationTest {
             Account owner = account("feed-owner");
             String ownersGameId = tennisGameAt(owner, START, viewer);
             String viewersGameId = tennisGameAt(viewer, START, viewer);
-            assertThat(feedIds(viewer, 10, null)).containsExactlyInAnyOrder(ownersGameId, viewersGameId);
+            assertThat(feedIds(viewer)).containsExactlyInAnyOrder(ownersGameId, viewersGameId);
 
             block(viewer, owner);
 
-            assertThat(feedIds(viewer, 10, null)).containsExactly(viewersGameId);
+            assertThat(feedIds(viewer)).containsExactly(viewersGameId);
         }
 
         @Test
@@ -255,11 +255,11 @@ class FeedIntegrationTest extends AbstractIntegrationTest {
             followUser(viewer.tester(), followed.id());
             String ownersGameId = tennisGameAt(owner, START, followed, blocked);
             String blockedsGameId = tennisGameAt(blocked, START, followed);
-            assertThat(feedIds(viewer, 10, null)).containsExactlyInAnyOrder(ownersGameId, blockedsGameId);
+            assertThat(feedIds(viewer)).containsExactlyInAnyOrder(ownersGameId, blockedsGameId);
 
             block(viewer, blocked);
 
-            assertThat(feedIds(viewer, 10, null)).containsExactly(ownersGameId);
+            assertThat(feedIds(viewer)).containsExactly(ownersGameId);
         }
 
         @Test
@@ -268,11 +268,11 @@ class FeedIntegrationTest extends AbstractIntegrationTest {
             Account followed = account("feed-followed");
             followUser(viewer.tester(), followed.id());
             String gameId = tennisGameAt(followed, START, followed);
-            assertThat(feedIds(viewer, 10, null)).containsExactly(gameId);
+            assertThat(feedIds(viewer)).containsExactly(gameId);
 
             block(viewer, followed);
 
-            assertThat(feedIds(viewer, 10, null)).isEmpty();
+            assertThat(feedIds(viewer)).isEmpty();
         }
 
         @Test
@@ -284,7 +284,7 @@ class FeedIntegrationTest extends AbstractIntegrationTest {
             followUser(viewer.tester(), followed2.id());
             String gameId = basketballGameWith(followed, followed, followed2, viewer);
 
-            assertThat(feedIds(viewer, 10, null)).containsExactly(gameId);
+            assertThat(feedIds(viewer)).containsExactly(gameId);
         }
 
         @Test
@@ -442,6 +442,10 @@ class FeedIntegrationTest extends AbstractIntegrationTest {
     private void deletePreferencesRow(Account account) {
         assertThat(jdbcTemplate.update("DELETE FROM user_preferences WHERE user_id = ?", account.id()))
                 .isEqualTo(1);
+    }
+
+    private static List<String> feedIds(Account viewer) {
+        return feedIds(viewer, 10, null);
     }
 
     private static List<String> feedIds(Account viewer, int first, String after) {
