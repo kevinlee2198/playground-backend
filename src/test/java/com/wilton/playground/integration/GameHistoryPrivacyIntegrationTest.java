@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -60,16 +61,7 @@ class GameHistoryPrivacyIntegrationTest extends AbstractIntegrationTest {
         @Test
         void private_pendingFollowRequest_isFalse() {
             setPrivate(owner);
-            viewer.tester()
-                    .document("""
-                            mutation {
-                              followUser(input: { userId: %d }) { __typename }
-                            }
-                            """.formatted(owner.id()))
-                    .execute()
-                    .path("followUser.__typename")
-                    .entity(String.class)
-                    .isEqualTo("FollowRequestSentResponse");
+            sendFollowRequest(viewer, owner);
 
             assertThat(gameHistoryVisible(viewer.tester(), owner.username())).isFalse();
         }
@@ -130,6 +122,160 @@ class GameHistoryPrivacyIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
+    @Nested
+    class ProfileGameList {
+
+        private Account player;
+        private Account viewer;
+        private String tennisGameId;
+        private String basketballGameId;
+        private String byPlayer;
+
+        @BeforeEach
+        void createPlayerGames() {
+            player = account("ghp-player");
+            viewer = account("ghp-viewer");
+            tennisGameId = tennisGameWith(player);
+            basketballGameId = basketballGameWith(player);
+            byPlayer = "userId: %d".formatted(player.id());
+        }
+
+        @Test
+        void self_listsBoth_evenPrivateWithHistoryOff() {
+            setPrivate(player);
+            setShowGameHistory(player, false);
+
+            assertThat(listedGameIds(player.tester(), byPlayer))
+                    .containsExactlyInAnyOrder(tennisGameId, basketballGameId);
+        }
+
+        @Test
+        void publicHistoryOn_listsBoth_toViewerAndAnonymous() {
+            assertThat(listedGameIds(viewer.tester(), byPlayer))
+                    .containsExactlyInAnyOrder(tennisGameId, basketballGameId);
+            assertThat(listedGameIds(graphQlTester, byPlayer))
+                    .containsExactlyInAnyOrder(tennisGameId, basketballGameId);
+        }
+
+        @Test
+        void private_listsBothToFollower_emptyToNonFollowerAndAnonymous() {
+            Account follower = account("ghp-follower");
+            followUser(follower.tester(), player.id());
+            setPrivate(player);
+
+            assertThat(listedGameIds(follower.tester(), byPlayer))
+                    .containsExactlyInAnyOrder(tennisGameId, basketballGameId);
+            assertThat(listedGameIds(viewer.tester(), byPlayer)).isEmpty();
+            assertThat(listedGameIds(graphQlTester, byPlayer)).isEmpty();
+        }
+
+        @Test
+        void historyOff_public_emptyToViewerFollowerAndAnonymous() {
+            Account follower = account("ghp-follower");
+            followUser(follower.tester(), player.id());
+            setShowGameHistory(player, false);
+
+            assertThat(listedGameIds(viewer.tester(), byPlayer)).isEmpty();
+            assertThat(listedGameIds(follower.tester(), byPlayer)).isEmpty();
+            assertThat(listedGameIds(graphQlTester, byPlayer)).isEmpty();
+        }
+
+        @Test
+        void historyOff_private_emptyToFollower() {
+            Account follower = account("ghp-follower");
+            followUser(follower.tester(), player.id());
+            setPrivate(player);
+            setShowGameHistory(player, false);
+
+            assertThat(listedGameIds(follower.tester(), byPlayer)).isEmpty();
+        }
+
+        @Test
+        void noPreferencesRow_listsBoth_toViewerAndAnonymous() {
+            deletePreferencesRow(player);
+
+            assertThat(listedGameIds(viewer.tester(), byPlayer))
+                    .containsExactlyInAnyOrder(tennisGameId, basketballGameId);
+            assertThat(listedGameIds(graphQlTester, byPlayer))
+                    .containsExactlyInAnyOrder(tennisGameId, basketballGameId);
+        }
+
+        @Test
+        void private_pendingFollowRequest_emptyToTheRequester() {
+            setPrivate(player);
+            sendFollowRequest(viewer, player);
+
+            assertThat(listedGameIds(viewer.tester(), byPlayer)).isEmpty();
+        }
+
+        @Test
+        void combinedWithSportType_private_emptyToNonFollower_oneToFollower() {
+            Account follower = account("ghp-follower");
+            followUser(follower.tester(), player.id());
+            setPrivate(player);
+            String tennisByPlayer = byPlayer + ", sportType: TENNIS";
+
+            assertThat(listedGameIds(viewer.tester(), tennisByPlayer)).isEmpty();
+            assertThat(listedGameIds(follower.tester(), tennisByPlayer)).containsExactly(tennisGameId);
+        }
+
+        @Test
+        void combinedWithMyGames_historyOff_emptyEvenForACoPlayer() {
+            String sharedGameId = tennisGame(player, player, viewer);
+            String mineByPlayer = byPlayer + ", myGames: true";
+            assertThat(listedGameIds(viewer.tester(), mineByPlayer)).containsExactly(sharedGameId);
+
+            setShowGameHistory(player, false);
+
+            assertThat(listedGameIds(viewer.tester(), mineByPlayer)).isEmpty();
+        }
+
+        @Test
+        void unknownUserId_returnsEmpty_noError() {
+            String byUnknown = "userId: %d".formatted(player.id() + 1_000_000);
+
+            assertThat(listedGameIds(viewer.tester(), byUnknown)).isEmpty();
+            assertThat(listedGameIds(graphQlTester, byUnknown)).isEmpty();
+        }
+
+        @Test
+        void cursorFromAVisiblePage_afterHistoryTurnedOff_returnsEmpty() {
+            GraphQlTester.Response firstPage = gamesPage(viewer.tester(), byPlayer, "first: 1");
+            firstPage.path("games.pageInfo.hasNextPage").entity(Boolean.class).isEqualTo(true);
+            String endCursor = firstPage
+                    .path("games.pageInfo.endCursor")
+                    .entity(String.class)
+                    .get();
+
+            setShowGameHistory(player, false);
+
+            GraphQlTester.Response secondPage =
+                    gamesPage(viewer.tester(), byPlayer, "first: 1, after: \"%s\"".formatted(endCursor));
+            assertThat(secondPage
+                            .path("games.edges[*].node.id")
+                            .entityList(String.class)
+                            .get())
+                    .isEmpty();
+        }
+
+        @Test
+        void hiddenAndNoGames_lookTheSame() {
+            Account noGames = account("ghp-no-games");
+            setShowGameHistory(player, false);
+
+            GraphQlTester.Response hidden = gamesPage(viewer.tester(), byPlayer, "first: 10");
+            GraphQlTester.Response empty =
+                    gamesPage(viewer.tester(), "userId: %d".formatted(noGames.id()), "first: 10");
+
+            Map<?, ?> hiddenGames = hidden.path("games").entity(Map.class).get();
+            assertThat(hiddenGames)
+                    .isEqualTo(empty.path("games").entity(Map.class).get());
+            assertThat(hidden.path("games.edges").entityList(Object.class).get())
+                    .isEmpty();
+            hidden.path("games.pageInfo.hasNextPage").entity(Boolean.class).isEqualTo(false);
+        }
+    }
+
     private Account account(String sub) {
         HttpGraphQlTester tester = authenticatedTester(sub);
         return new Account(tester, getCurrentUserId(tester), sub);
@@ -168,6 +314,20 @@ class GameHistoryPrivacyIntegrationTest extends AbstractIntegrationTest {
     private void deletePreferencesRow(Account account) {
         assertThat(jdbcTemplate.update("DELETE FROM user_preferences WHERE user_id = ?", account.id()))
                 .isEqualTo(1);
+    }
+
+    private static void sendFollowRequest(Account requester, Account target) {
+        requester
+                .tester()
+                .document("""
+                        mutation {
+                          followUser(input: { userId: %d }) { __typename }
+                        }
+                        """.formatted(target.id()))
+                .execute()
+                .path("followUser.__typename")
+                .entity(String.class)
+                .isEqualTo("FollowRequestSentResponse");
     }
 
     private static void block(Account blocker, Account blocked) {
@@ -272,6 +432,27 @@ class GameHistoryPrivacyIntegrationTest extends AbstractIntegrationTest {
                 .get();
         assertThat(usernames).contains(username);
         return visible.get(usernames.indexOf(username));
+    }
+
+    private static GraphQlTester.Response gamesPage(HttpGraphQlTester reader, String filter, String paging) {
+        GraphQlTester.Response response =
+                reader.document("""
+                        query {
+                          games(input: { %s }, %s) {
+                            edges { node { id } }
+                            pageInfo { hasNextPage hasPreviousPage startCursor endCursor }
+                          }
+                        }
+                        """.formatted(filter, paging)).execute();
+        response.errors().verify();
+        return response;
+    }
+
+    private static List<String> listedGameIds(HttpGraphQlTester reader, String filter) {
+        return gamesPage(reader, filter, "first: 10")
+                .path("games.edges[*].node.id")
+                .entityList(String.class)
+                .get();
     }
 
     private static Boolean gameHistoryVisibleOnRoster(HttpGraphQlTester reader, String gameId, Account player) {

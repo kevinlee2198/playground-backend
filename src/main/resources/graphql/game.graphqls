@@ -442,7 +442,8 @@ input GameFilterInput {
   """
   sportType: SportType
   """
-  Equals - user is a participant in the game
+  Equals - user is a participant in the game.
+  Returns no games unless that user's game list is visible to the viewer (User.gameHistoryVisible); your own id always lists.
   """
   userId: ID
   """
