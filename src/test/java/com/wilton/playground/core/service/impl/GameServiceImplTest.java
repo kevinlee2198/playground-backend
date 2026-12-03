@@ -225,15 +225,12 @@ class GameServiceImplTest {
             when(plan.isAlwaysDenied()).thenReturn(true);
             when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                     .thenReturn(plan);
+            ScrollSubrange subrange = ScrollSubrange.create(null, 10, true);
             QueryGameRequest request = new QueryGameRequest();
             request.setUserId(7L);
 
-            Window<GameSearchResult> result = gameService.getGames(
-                    request,
-                    List.of(),
-                    ScrollSubrange.create(null, 10, true),
-                    TestConstants.principal(1L),
-                    blockedUserContext);
+            Window<GameSearchResult> result =
+                    gameService.getGames(request, List.of(), subrange, TestConstants.principal(1L), blockedUserContext);
 
             assertThat(result.getContent()).isEmpty();
             assertThat(result.hasNext()).isFalse();
@@ -247,15 +244,11 @@ class GameServiceImplTest {
             when(plan.isAlwaysDenied()).thenReturn(true);
             when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                     .thenReturn(plan);
+            ScrollSubrange subrange = ScrollSubrange.create(null, 10, true);
             QueryGameRequest request = new QueryGameRequest();
             request.setUserId(7L);
 
-            gameService.getGames(
-                    request,
-                    List.of(),
-                    ScrollSubrange.create(null, 10, true),
-                    TestConstants.principal(1L),
-                    blockedUserContext);
+            gameService.getGames(request, List.of(), subrange, TestConstants.principal(1L), blockedUserContext);
 
             verify(permissionService).planResources(any(PermissionPrincipal.class), any(), any());
         }
@@ -278,15 +271,11 @@ class GameServiceImplTest {
             when(plan.isAlwaysDenied()).thenReturn(true);
             when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
                     .thenReturn(plan);
+            ScrollSubrange subrange = ScrollSubrange.create(null, 10, true);
             QueryGameRequest request = new QueryGameRequest();
             request.setMyGames(true);
 
-            gameService.getGames(
-                    request,
-                    List.of(),
-                    ScrollSubrange.create(null, 10, true),
-                    TestConstants.principal(1L),
-                    blockedUserContext);
+            gameService.getGames(request, List.of(), subrange, TestConstants.principal(1L), blockedUserContext);
 
             verifyNoInteractions(userPreferencesService);
         }

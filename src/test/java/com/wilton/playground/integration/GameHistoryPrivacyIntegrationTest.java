@@ -251,11 +251,7 @@ class GameHistoryPrivacyIntegrationTest extends AbstractIntegrationTest {
 
             GraphQlTester.Response secondPage =
                     gamesPage(viewer.tester(), byPlayer, "first: 1, after: \"%s\"".formatted(endCursor));
-            assertThat(secondPage
-                            .path("games.edges[*].node.id")
-                            .entityList(String.class)
-                            .get())
-                    .isEmpty();
+            assertThat(gameIds(secondPage)).isEmpty();
         }
 
         @Test
@@ -267,8 +263,7 @@ class GameHistoryPrivacyIntegrationTest extends AbstractIntegrationTest {
             GraphQlTester.Response empty =
                     gamesPage(viewer.tester(), "userId: %d".formatted(noGames.id()), "first: 10");
 
-            Map<?, ?> hiddenGames = hidden.path("games").entity(Map.class).get();
-            assertThat(hiddenGames)
+            assertThat(hidden.path("games").entity(Map.class).get())
                     .isEqualTo(empty.path("games").entity(Map.class).get());
             assertThat(hidden.path("games.edges").entityList(Object.class).get())
                     .isEmpty();
@@ -449,10 +444,11 @@ class GameHistoryPrivacyIntegrationTest extends AbstractIntegrationTest {
     }
 
     private static List<String> listedGameIds(HttpGraphQlTester reader, String filter) {
-        return gamesPage(reader, filter, "first: 10")
-                .path("games.edges[*].node.id")
-                .entityList(String.class)
-                .get();
+        return gameIds(gamesPage(reader, filter, "first: 10"));
+    }
+
+    private static List<String> gameIds(GraphQlTester.Response gamesPage) {
+        return gamesPage.path("games.edges[*].node.id").entityList(String.class).get();
     }
 
     private static Boolean gameHistoryVisibleOnRoster(HttpGraphQlTester reader, String gameId, Account player) {
