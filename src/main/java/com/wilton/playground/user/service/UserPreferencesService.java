@@ -98,22 +98,15 @@ public class UserPreferencesService {
     public Set<Long> filterGameHistoryVisible(Collection<Long> userIds, PlaygroundPrincipal viewer) {
         Long viewerId = viewer != null && !SecurityConstants.ANONYMOUS_USER_ID.equals(viewer.id()) ? viewer.id() : null;
         Set<Long> visible = new HashSet<>();
-        Set<Long> others = new HashSet<>();
-        for (Long userId : userIds) {
-            if (userId.equals(viewerId)) {
-                visible.add(userId);
-            } else {
-                others.add(userId);
-            }
+        Set<Long> others = new HashSet<>(userIds);
+        if (viewerId != null && others.remove(viewerId)) {
+            visible.add(viewerId);
         }
         if (others.isEmpty()) {
             return visible;
         }
 
-        Map<Long, UserPreferences> prefsById = new HashMap<>();
-        for (UserPreferences prefs : userPreferencesRepository.findByPlaygroundUser_IdIn(others)) {
-            prefsById.put(prefs.getPlaygroundUser().getId(), prefs);
-        }
+        Map<Long, UserPreferences> prefsById = preferencesByUserId(others);
         Set<Long> privateWithHistoryShown = new HashSet<>();
         for (Long userId : others) {
             UserPreferences prefs = prefsById.get(userId);
@@ -148,10 +141,7 @@ public class UserPreferencesService {
             return;
         }
 
-        Map<Long, UserPreferences> prefsById = new HashMap<>();
-        for (UserPreferences prefs : userPreferencesRepository.findByPlaygroundUser_IdIn(userIds)) {
-            prefsById.put(prefs.getPlaygroundUser().getId(), prefs);
-        }
+        Map<Long, UserPreferences> prefsById = preferencesByUserId(userIds);
         for (UserGraphQLDto dto : dtos) {
             if (dto == null) {
                 continue;
@@ -165,6 +155,14 @@ public class UserPreferencesService {
                 applyPartialUserMasking(dto);
             }
         }
+    }
+
+    private Map<Long, UserPreferences> preferencesByUserId(Collection<Long> userIds) {
+        Map<Long, UserPreferences> prefsById = new HashMap<>();
+        for (UserPreferences prefs : userPreferencesRepository.findByPlaygroundUser_IdIn(userIds)) {
+            prefsById.put(prefs.getPlaygroundUser().getId(), prefs);
+        }
+        return prefsById;
     }
 
     public static void applyPartialUserMasking(UserGraphQLDto dto) {
