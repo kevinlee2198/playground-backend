@@ -615,8 +615,8 @@ None of these is a guard: the field does not exist yet, so all fail at RED for t
     """
     Whether you may see this user's game list: their profile is visible to you (public, or private and you follow them)
     and their Show game history setting is on. Always true for yourself. When false, games filtered by this user's id
-    return no games. Blocks are not considered: across a block this can be true while the list still leaves out games
-    owned by an account in the block.
+    return no games. Blocks are not considered: games filtered by this user's id still leave out games whose owner is
+    in a block with you, except games you play in.
     """
     gameHistoryVisible: Boolean!
 ```
