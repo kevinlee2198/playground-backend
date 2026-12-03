@@ -293,6 +293,20 @@ class FeedIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
+        void gamesOfSomeoneOnlyAnotherAccountFollows_notInFeed() {
+            Account viewer = account("feed-viewer");
+            Account followed = account("feed-followed");
+            Account other = account("feed-other");
+            Account stranger = account("feed-stranger");
+            followUser(viewer.tester(), followed.id());
+            followUser(other.tester(), stranger.id());
+            String followedsGameId = tennisGameAt(followed, START, followed);
+            tennisGameAt(stranger, START, stranger);
+
+            assertThat(feedIds(viewer)).containsExactly(followedsGameId);
+        }
+
+        @Test
         void severalFollowedUsersOnOneGame_appearsOnce() {
             Account viewer = account("feed-viewer");
             Account followed = account("feed-followed");
