@@ -37,10 +37,6 @@ type RateLimitedError implements Error {
   retryAfterSeconds: Int!
 }
 
-# ============================================================================
-# Game Errors
-# ============================================================================
-
 type GameNotFoundError implements Error {
   message: String!
   gameId: ID!
@@ -83,10 +79,6 @@ type PlayerNotAddableError implements Error {
   userIds: [ID!]!
 }
 
-# ============================================================================
-# User Errors
-# ============================================================================
-
 type UserNotFoundError implements Error {
   message: String!
   userId: ID!
@@ -103,10 +95,6 @@ type BlockNotFoundError implements Error {
 type MutualFollowRequiredError implements Error {
   message: String!
 }
-
-# ============================================================================
-# Chat Errors
-# ============================================================================
 
 type ChatRoomNotFoundError implements Error {
   message: String!
@@ -174,27 +162,15 @@ type MessageNotEditableError implements Error {
   message: String!
 }
 
-# ============================================================================
-# Notification Errors
-# ============================================================================
-
 type NotificationNotFoundError implements Error {
   message: String!
 }
-
-# ============================================================================
-# Statistic Errors
-# ============================================================================
 
 type InvalidSportTypeError implements Error {
   message: String!
   expectedSportType: SportType!
   actualSportType: SportType!
 }
-
-# ============================================================================
-# Resource Errors
-# ============================================================================
 
 type ResourceNotFoundError implements Error {
   message: String!
