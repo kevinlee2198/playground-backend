@@ -115,8 +115,9 @@ class FeedIntegrationTest extends AbstractIntegrationTest {
             Account viewer = account("feed-viewer");
             Account followed = account("feed-followed");
             followUser(viewer.tester(), followed.id());
-            String gameId = tennisGameAt(followed, START, followed);
-            assertThat(feedIds(viewer)).containsExactly(gameId);
+            String singlesGameId = tennisGameAt(followed, START, followed);
+            String teamGameId = basketballGameWith(followed, followed);
+            assertThat(feedIds(viewer)).containsExactlyInAnyOrder(singlesGameId, teamGameId);
 
             setShowGameHistory(followed, false);
 
@@ -189,6 +190,22 @@ class FeedIntegrationTest extends AbstractIntegrationTest {
             addEditor(owner, gameId, viewer);
 
             assertThat(feedIds(viewer)).containsExactly(gameId);
+        }
+
+        @Test
+        void privateGame_presentWhenTheViewerPlaysInIt() {
+            Account viewer = account("feed-viewer");
+            Account followed = account("feed-followed");
+            Account owner = account("feed-owner");
+            followUser(viewer.tester(), followed.id());
+            String singlesGameId = tennisGame(owner, START, "PRIVATE", viewer);
+            String teamGameId = basketballGame(owner, START, "PRIVATE", viewer);
+            String followedsGameId = basketballGame(owner, START, "PRIVATE", followed);
+
+            List<String> feed = feedIds(viewer);
+
+            assertThat(feed).containsExactlyInAnyOrder(singlesGameId, teamGameId);
+            assertThat(feed).doesNotContain(followedsGameId);
         }
 
         @Test
@@ -317,9 +334,13 @@ class FeedIntegrationTest extends AbstractIntegrationTest {
     }
 
     private static String tennisGameAt(Account owner, String startIso, Account... players) {
+        return tennisGame(owner, startIso, "PUBLIC", players);
+    }
+
+    private static String tennisGame(Account owner, String startIso, String visibility, Account... players) {
         String gameId = createGame(owner, """
-                tennis: { startDate: "%s", metadata: { format: SINGLES }, visibility: PUBLIC }
-                """.formatted(startIso));
+                tennis: { startDate: "%s", metadata: { format: SINGLES }, visibility: %s }
+                """.formatted(startIso, visibility));
         owner.tester()
                 .document("""
                         mutation {
