@@ -615,7 +615,8 @@ None of these is a guard: the field does not exist yet, so all fail at RED for t
     """
     Whether you may see this user's game list: their profile is visible to you (public, or private and you follow them)
     and their Show game history setting is on. Always true for yourself. When false, games filtered by this user's id
-    return no games.
+    return no games. Blocks are not considered: across a block this can be true while the list still leaves out games
+    owned by an account in the block.
     """
     gameHistoryVisible: Boolean!
 ```
@@ -623,8 +624,8 @@ None of these is a guard: the field does not exist yet, so all fail at RED for t
 `G:user-preferences.graphqls`, `UserPreferences.showGameHistory` (`:24`) [T1]:
 ```graphql
     """
-    When false, other people see no game list on your profile, and your games stop reaching your followers' Activity
-    Feeds through you. You always see your own.
+    When false, other people see no game list on your profile, your games stop reaching your followers' Activity
+    Feeds through you, and you are not listed among the people they follow on a game. You always see your own.
     """
     showGameHistory: Boolean!
 ```
@@ -665,6 +666,11 @@ None of these is a guard: the field does not exist yet, so all fail at RED for t
   Returns an empty wrapper if the viewer is unauthenticated or has no such users in the game.
   Nodes are server-capped at 10 users, ascending by id.
   """
+```
+
+`G:game.graphqls`, `ViewerFollowingUsers.nodes` doc (`:353`) [final review]:
+```graphql
+  """Up to 10 of the viewer's followed users who play in this game and whose Show game history is on, ascending by id."""
 ```
 
 No other type, field, input or union changes.

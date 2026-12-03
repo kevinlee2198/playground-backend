@@ -22,8 +22,8 @@ type UserPreferences implements Node {
     profileVisibility: ProfileVisibility!
     showOnlineStatus: Boolean!
     """
-    When false, other people see no game list on your profile, and your games stop reaching your followers' Activity
-    Feeds through you. You always see your own.
+    When false, other people see no game list on your profile, your games stop reaching your followers' Activity
+    Feeds through you, and you are not listed among the people they follow on a game. You always see your own.
     """
     showGameHistory: Boolean!
     showStatistics: Boolean!

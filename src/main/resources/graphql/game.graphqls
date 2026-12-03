@@ -350,7 +350,7 @@ type Game implements Node & HasLocation {
 }
 
 type ViewerFollowingUsers {
-  """First up to 10 followed users who are participants in this game."""
+  """Up to 10 of the viewer's followed users who play in this game and whose Show game history is on, ascending by id."""
   nodes: [User!]!
 }
 

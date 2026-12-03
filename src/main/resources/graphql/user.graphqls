@@ -14,7 +14,8 @@ type User implements Node {
     """
     Whether you may see this user's game list: their profile is visible to you (public, or private and you follow them)
     and their Show game history setting is on. Always true for yourself. When false, games filtered by this user's id
-    return no games.
+    return no games. Blocks are not considered: across a block this can be true while the list still leaves out games
+    owned by an account in the block.
     """
     gameHistoryVisible: Boolean!
     biography: String
