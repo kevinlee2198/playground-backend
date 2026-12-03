@@ -240,9 +240,6 @@ class GameServiceImplTest {
         void userIdFilter_hidden_returnsEmpty_withoutPlanningOrQuerying() {
             when(userPreferencesService.filterGameHistoryVisible(Set.of(7L), TestConstants.principal(1L)))
                     .thenReturn(Set.of());
-            when(plan.isAlwaysDenied()).thenReturn(true);
-            when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
-                    .thenReturn(plan);
             ScrollSubrange subrange = ScrollSubrange.create(null, 10, true);
             QueryGameRequest request = new QueryGameRequest();
             request.setUserId(7L);

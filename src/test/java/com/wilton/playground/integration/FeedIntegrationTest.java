@@ -179,6 +179,21 @@ class FeedIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
+        void privateGame_absentOnceTheInvitationIsCancelled() {
+            Account viewer = account("feed-viewer");
+            Account followed = account("feed-followed");
+            Account owner = account("feed-owner");
+            followUser(viewer.tester(), followed.id());
+            String gameId = basketballGame(owner, START, "PRIVATE", followed);
+            String invitationId = invite(owner, gameId, viewer);
+            assertThat(feedIds(viewer)).containsExactly(gameId);
+
+            cancel(owner, invitationId);
+
+            assertThat(feedIds(viewer)).isEmpty();
+        }
+
+        @Test
         void privateGame_presentOnlyThroughGameMembership() {
             Account viewer = account("feed-viewer");
             Account followed = account("feed-followed");
@@ -271,6 +286,23 @@ class FeedIntegrationTest extends AbstractIntegrationTest {
             Account blocked = account("feed-blocked");
             followUser(viewer.tester(), followed.id());
             String ownersGameId = tennisGameAt(owner, START, followed, blocked);
+            String blockedsGameId = tennisGameAt(blocked, START, followed);
+            assertThat(feedIds(viewer)).containsExactlyInAnyOrder(ownersGameId, blockedsGameId);
+
+            block(viewer, blocked);
+
+            assertThat(feedIds(viewer)).containsExactly(ownersGameId);
+        }
+
+        @Test
+        void blockedEditor_doesNotHideTheGame() {
+            Account viewer = account("feed-viewer");
+            Account followed = account("feed-followed");
+            Account owner = account("feed-owner");
+            Account blocked = account("feed-blocked");
+            followUser(viewer.tester(), followed.id());
+            String ownersGameId = tennisGameAt(owner, START, followed);
+            addEditor(owner, ownersGameId, blocked);
             String blockedsGameId = tennisGameAt(blocked, START, followed);
             assertThat(feedIds(viewer)).containsExactlyInAnyOrder(ownersGameId, blockedsGameId);
 
@@ -573,6 +605,21 @@ class FeedIntegrationTest extends AbstractIntegrationTest {
                 .path("acceptGameInvitation.invitation.status")
                 .entity(String.class)
                 .isEqualTo("ACCEPTED");
+    }
+
+    private static void cancel(Account owner, String invitationId) {
+        owner.tester()
+                .document("""
+                        mutation {
+                          cancelGameInvitation(input: { invitationId: %s }) {
+                            ... on CancelGameInvitationResponse { invitation { status } }
+                          }
+                        }
+                        """.formatted(invitationId))
+                .execute()
+                .path("cancelGameInvitation.invitation.status")
+                .entity(String.class)
+                .isEqualTo("CANCELLED");
     }
 
     private static void addEditor(Account owner, String gameId, Account editor) {

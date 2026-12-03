@@ -2,7 +2,9 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.GraphQlTester;
@@ -92,6 +94,17 @@ class GameListBlockingIntegrationTest extends AbstractIntegrationTest {
         assertThat(listedGameIds(thirdParty, byViewer)).containsExactlyInAnyOrder(teamGameId, singlesGameId);
     }
 
+    @Test
+    void ownerBlocksViewer_ownersProfileList_leavesOutTheirGamesTheViewerDoesNotPlayIn() {
+        String sharedGameId = tennisGameWith(owner, viewer);
+        String byOwner = "userId: %d".formatted(owner.id());
+        assertThat(listedGameIds(viewer, byOwner)).containsExactlyInAnyOrder(notPlayedGameId, sharedGameId);
+
+        block(owner, viewer);
+
+        assertThat(listedGameIds(viewer, byOwner)).containsExactly(sharedGameId);
+    }
+
     private void assertInEveryListOfTheViewer(String gameId) {
         assertThat(listedGameIds(viewer, MY_GAMES)).contains(gameId);
         assertThat(listedGameIds(viewer, byViewer)).contains(gameId);
@@ -133,14 +146,16 @@ class GameListBlockingIntegrationTest extends AbstractIntegrationTest {
         return gameId;
     }
 
-    private String tennisGameWith(Account player) {
+    private String tennisGameWith(Account... players) {
         String gameId = createTennisSinglesGameAndGetId(owner.tester());
+        String userIds =
+                Arrays.stream(players).map(player -> player.id().toString()).collect(Collectors.joining(", "));
         owner.tester()
                 .document("""
                         mutation {
-                          addGameParticipants(input: { individuals: { gameId: %s, userIds: [%d] } }) { __typename }
+                          addGameParticipants(input: { individuals: { gameId: %s, userIds: [%s] } }) { __typename }
                         }
-                        """.formatted(gameId, player.id()))
+                        """.formatted(gameId, userIds))
                 .execute()
                 .path("addGameParticipants.__typename")
                 .entity(String.class)
