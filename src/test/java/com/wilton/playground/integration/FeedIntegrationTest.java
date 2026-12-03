@@ -386,7 +386,9 @@ class FeedIntegrationTest extends AbstractIntegrationTest {
             Account viewer = account("vfu-viewer");
             Account followed = account("vfu-followed");
             Account stranger = account("vfu-stranger");
+            Account other = account("vfu-other");
             followUser(viewer.tester(), followed.id());
+            followUser(other.tester(), stranger.id());
             String gameId = tennisGameAt(stranger, START, followed, stranger);
 
             assertThat(followingUserIds(viewer.tester(), gameId)).containsExactly(followed.id());
@@ -414,6 +416,46 @@ class FeedIntegrationTest extends AbstractIntegrationTest {
             String gameId = tennisGameAt(owner, START, owner);
 
             assertThat(followingUserIds(graphQlTester, gameId)).isEmpty();
+        }
+
+        @Test
+        void followedPlayerOnBothTeams_isListedOnce() {
+            Account viewer = account("vfu-viewer");
+            Account followed = account("vfu-followed");
+            followUser(viewer.tester(), followed.id());
+            String gameId = basketballGameWith(followed, followed);
+            addTeam(followed, gameId, "Other team", followed);
+
+            assertThat(followingUserIds(viewer.tester(), gameId)).containsExactly(followed.id());
+        }
+
+        @Test
+        void eachGameInABatch_getsItsOwnCappedList() {
+            Account viewer = account("vfu-viewer");
+            List<Account> team = new ArrayList<>();
+            for (int i = 0; i < 12; i++) {
+                Account player = account("vfu-player" + i);
+                followUser(viewer.tester(), player.id());
+                team.add(player);
+            }
+            Account followed = account("vfu-followed");
+            followUser(viewer.tester(), followed.id());
+            String teamGameId = basketballGameWith(team.getFirst(), team.toArray(Account[]::new));
+            String singlesGameId = tennisGameAt(followed, START, followed);
+
+            GraphQlTester.Response feed = viewer.tester().document("""
+                            query {
+                              followingActivityFeed(first: 10) {
+                                edges { node { id viewerFollowingUsers { nodes { id } } } }
+                              }
+                            }
+                            """).execute();
+            feed.errors().verify();
+
+            List<Long> lowestTen =
+                    team.stream().map(Account::id).sorted().limit(10).toList();
+            assertThat(followingUserIds(feed, teamGameId)).containsExactlyElementsOf(lowestTen);
+            assertThat(followingUserIds(feed, singlesGameId)).containsExactly(followed.id());
         }
     }
 
@@ -451,19 +493,23 @@ class FeedIntegrationTest extends AbstractIntegrationTest {
         String gameId = createGame(owner, """
                 basketball: { startDate: "%s", metadata: { format: FIVE_ON_FIVE }, visibility: %s }
                 """.formatted(startIso, visibility));
+        addTeam(owner, gameId, "Team", teamMembers);
+        return gameId;
+    }
+
+    private static void addTeam(Account owner, String gameId, String name, Account... members) {
         owner.tester()
                 .document("""
                         mutation {
-                          addGameParticipant(input: { teamInstance: { gameId: %s, name: "Team", userIds: [%s] } }) {
+                          addGameParticipant(input: { teamInstance: { gameId: %s, name: "%s", userIds: [%s] } }) {
                             __typename
                           }
                         }
-                        """.formatted(gameId, userIds(teamMembers)))
+                        """.formatted(gameId, name, userIds(members)))
                 .execute()
                 .path("addGameParticipant.__typename")
                 .entity(String.class)
                 .isEqualTo("AddGameParticipantResponse");
-        return gameId;
     }
 
     private static String createGame(Account owner, String sportInput) {
@@ -578,6 +624,13 @@ class FeedIntegrationTest extends AbstractIntegrationTest {
                 .execute();
         response.errors().verify();
         return response.path("game.viewerFollowingUsers.nodes[*].id")
+                .entityList(Long.class)
+                .get();
+    }
+
+    private static List<Long> followingUserIds(GraphQlTester.Response feed, String gameId) {
+        return feed.path("followingActivityFeed.edges[?(@.node.id == '%s')].node.viewerFollowingUsers.nodes[*].id"
+                        .formatted(gameId))
                 .entityList(Long.class)
                 .get();
     }
