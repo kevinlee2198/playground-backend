@@ -94,20 +94,23 @@ public class FollowingActivityFeedServiceImpl implements FollowingActivityFeedSe
     private static final String VIEWER_FOLLOWING_USERS_QUERY = """
             SELECT user_id, game_id
             FROM (
-                SELECT u.id AS user_id,
-                       COALESCE(ti.game_id, ip.game_id) AS game_id,
-                       ROW_NUMBER() OVER (PARTITION BY COALESCE(ti.game_id, ip.game_id) ORDER BY u.id) AS rn
-                FROM follow f
-                JOIN playground_user u ON u.id = f.following_id
-                LEFT JOIN team_instance_members tim ON tim.user_id = u.id
-                LEFT JOIN team_instance ti ON ti.id = tim.team_instance_id
-                LEFT JOIN individual_participant ip ON ip.user_id = u.id
-                WHERE f.follower_id = :userId
-                  AND COALESCE(ti.game_id, ip.game_id) IN (:gameIds)
-                GROUP BY u.id, COALESCE(ti.game_id, ip.game_id), ti.game_id, ip.game_id
+                SELECT p.user_id, p.game_id,
+                       ROW_NUMBER() OVER (PARTITION BY p.game_id ORDER BY p.user_id) AS rn
+                FROM (
+                    SELECT tim.user_id, ti.game_id
+                    FROM team_instance ti
+                    JOIN team_instance_members tim ON tim.team_instance_id = ti.id
+                    WHERE ti.game_id IN (:gameIds)
+                    UNION
+                    SELECT ip.user_id, ip.game_id
+                    FROM individual_participant ip
+                    WHERE ip.game_id IN (:gameIds) AND ip.user_id IS NOT NULL
+                ) p
+                WHERE p.user_id IN (%s)
             ) sub
             WHERE rn <= 10
-            """;
+            ORDER BY game_id, rn
+            """.formatted(FOLLOWED_WITH_HISTORY_SHOWN);
 
     @Autowired
     public FollowingActivityFeedServiceImpl(

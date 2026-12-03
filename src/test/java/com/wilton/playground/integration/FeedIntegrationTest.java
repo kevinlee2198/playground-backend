@@ -328,6 +328,95 @@ class FeedIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
+    @Nested
+    class ViewerFollowingUsers {
+
+        @Test
+        void followedPlayerWithATeamGame_isListedOnTheirSinglesGame() {
+            Account viewer = account("vfu-viewer");
+            Account followed = account("vfu-followed");
+            followUser(viewer.tester(), followed.id());
+            basketballGameWith(followed, followed);
+            String singlesGameId = tennisGameAt(followed, START, followed);
+
+            assertThat(followingUserIds(viewer.tester(), singlesGameId)).containsExactly(followed.id());
+        }
+
+        @Test
+        void followedPlayerWithTwoSinglesGames_isListedOnceOnTheirTeamGame() {
+            Account viewer = account("vfu-viewer");
+            Account followed = account("vfu-followed");
+            followUser(viewer.tester(), followed.id());
+            String teamGameId = basketballGameWith(followed, followed);
+            tennisGameAt(followed, START, followed);
+            tennisGameAt(followed, START, followed);
+
+            assertThat(followingUserIds(viewer.tester(), teamGameId)).containsExactly(followed.id());
+        }
+
+        @Test
+        void followedPlayerWithHistoryOff_isNotListed_onAGameThatAppearsThroughAnother() {
+            Account viewer = account("vfu-viewer");
+            Account followed = account("vfu-followed");
+            Account followed2 = account("vfu-followed2");
+            followUser(viewer.tester(), followed.id());
+            followUser(viewer.tester(), followed2.id());
+            String gameId = tennisGameAt(followed, START, followed, followed2);
+
+            setShowGameHistory(followed, false);
+
+            assertThat(followingUserIds(viewer.tester(), gameId)).containsExactly(followed2.id());
+            assertThat(feedIds(viewer)).containsExactly(gameId);
+        }
+
+        @Test
+        void followedUserWithoutPreferencesRow_isListed() {
+            Account viewer = account("vfu-viewer");
+            Account followed = account("vfu-followed");
+            followUser(viewer.tester(), followed.id());
+            String gameId = tennisGameAt(followed, START, followed);
+
+            deletePreferencesRow(followed);
+
+            assertThat(followingUserIds(viewer.tester(), gameId)).containsExactly(followed.id());
+        }
+
+        @Test
+        void notFollowed_isNotListed() {
+            Account viewer = account("vfu-viewer");
+            Account followed = account("vfu-followed");
+            Account stranger = account("vfu-stranger");
+            followUser(viewer.tester(), followed.id());
+            String gameId = tennisGameAt(stranger, START, followed, stranger);
+
+            assertThat(followingUserIds(viewer.tester(), gameId)).containsExactly(followed.id());
+        }
+
+        @Test
+        void capsAtTen_ascendingByUserId() {
+            Account viewer = account("vfu-viewer");
+            List<Account> team = new ArrayList<>();
+            for (int i = 0; i < 12; i++) {
+                Account player = account("vfu-player" + i);
+                followUser(viewer.tester(), player.id());
+                team.add(player);
+            }
+            String gameId = basketballGameWith(team.getFirst(), team.toArray(Account[]::new));
+
+            List<Long> expected =
+                    team.stream().map(Account::id).sorted().limit(10).toList();
+            assertThat(followingUserIds(viewer.tester(), gameId)).containsExactlyElementsOf(expected);
+        }
+
+        @Test
+        void anonymous_getsAnEmptyList() {
+            Account owner = account("vfu-owner");
+            String gameId = tennisGameAt(owner, START, owner);
+
+            assertThat(followingUserIds(graphQlTester, gameId)).isEmpty();
+        }
+    }
+
     private Account account(String sub) {
         HttpGraphQlTester tester = authenticatedTester(sub);
         return new Account(tester, getCurrentUserId(tester));
@@ -480,6 +569,16 @@ class FeedIntegrationTest extends AbstractIntegrationTest {
         return feedPage(viewer, first, after)
                 .path("followingActivityFeed.pageInfo.endCursor")
                 .entity(String.class)
+                .get();
+    }
+
+    private static List<Long> followingUserIds(GraphQlTester tester, String gameId) {
+        GraphQlTester.Response response = tester.document(
+                        "query { game(id: %s) { viewerFollowingUsers { nodes { id } } } }".formatted(gameId))
+                .execute();
+        response.errors().verify();
+        return response.path("game.viewerFollowingUsers.nodes[*].id")
+                .entityList(Long.class)
                 .get();
     }
 

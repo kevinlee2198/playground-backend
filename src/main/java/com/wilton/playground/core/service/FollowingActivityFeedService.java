@@ -14,8 +14,7 @@ public interface FollowingActivityFeedService {
             Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext);
 
     /**
-     * For a batch of game IDs, find which of the current user's followed users
-     * are participants. Returns a map of game ID → ViewerFollowingUsersResult
+     * Returns a map of game ID → ViewerFollowingUsersResult
      * containing up to 10 User entities.
      * Games with no followed participants are absent from the map.
      */

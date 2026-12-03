@@ -312,9 +312,9 @@ type Game implements Node & HasLocation {
     before: String
   ): GameMediaConnection!
   """
-  The current user's followed users who are participants in this game.
-  Returns an empty wrapper if the viewer is unauthenticated or has no followed users in the game.
-  Nodes are server-capped at 10 users.
+  The current user's followed users who are participants in this game and whose Show game history is on.
+  Returns an empty wrapper if the viewer is unauthenticated or has no such users in the game.
+  Nodes are server-capped at 10 users, ascending by id.
   """
   viewerFollowingUsers: ViewerFollowingUsers!
   """
