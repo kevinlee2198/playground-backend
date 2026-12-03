@@ -95,7 +95,9 @@ class GameListBlockingIntegrationTest extends AbstractIntegrationTest {
     private void assertInEveryListOfTheViewer(String gameId) {
         assertThat(listedGameIds(viewer, MY_GAMES)).contains(gameId);
         assertThat(listedGameIds(viewer, byViewer)).contains(gameId);
-        assertThat(listedGameIds(viewer, DISCOVER)).contains(gameId);
+        List<String> discover = listedGameIds(viewer, DISCOVER);
+        assertThat(discover).contains(gameId);
+        assertThat(discover).doesNotContain(notPlayedGameId);
     }
 
     private Account account(String sub) {
