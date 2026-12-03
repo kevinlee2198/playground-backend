@@ -13,11 +13,6 @@ public interface FollowingActivityFeedService {
     Window<Game> getFollowingActivityFeed(
             Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext);
 
-    /**
-     * Returns a map of game ID → ViewerFollowingUsersResult
-     * containing up to 10 User entities.
-     * Games with no followed participants are absent from the map.
-     */
     Map<Long, ViewerFollowingUsersResult> findViewerFollowingUsersForGames(
             List<Long> gameIds, PlaygroundPrincipal principal);
 }
