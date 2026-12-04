@@ -1,9 +1,5 @@
 package com.wilton.playground.league.exception;
 
-/**
- * Per-team validation failure for {@code reportGameResultWithScore} — carries the offending
- * {@code teamInstanceId} so clients can highlight the specific input row.
- */
 public class TeamScoreException extends RuntimeException {
 
     private final ScoreErrorCode code;

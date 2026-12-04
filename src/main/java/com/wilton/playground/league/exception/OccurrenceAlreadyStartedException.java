@@ -3,7 +3,6 @@ package com.wilton.playground.league.exception;
 import java.time.Instant;
 import java.time.LocalDate;
 
-/** RSVP writes (upsert, remove, withdraw) close once the occurrence has started (PR 10 spec §3.7). */
 public class OccurrenceAlreadyStartedException extends RuntimeException {
 
     private final Long seriesId;

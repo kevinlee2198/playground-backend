@@ -2,7 +2,6 @@ package com.wilton.playground.league.exception;
 
 import java.time.LocalDate;
 
-/** Thrown when a date is not a genuine occurrence of the series' RRULE (in the group's timezone). */
 public class InvalidOccurrenceDateException extends RuntimeException {
 
     private final Long seriesId;

@@ -62,12 +62,6 @@ public class GameSeries extends AbstractAuditingEntity<Long> {
     @Enumerated(EnumType.STRING)
     private SportType sportType;
 
-    /**
-     * Sport-format defaults snapshotted onto every Game materialized from this series (mirrors
-     * {@code League.gameDefaults}). Required at create time — core's {@code createGameMetadata}
-     * demands per-sport metadata, so a series cannot exist without defaults. Stored as JSONB;
-     * property names within the blob are snake_case per the shared ObjectMapper.
-     */
     @NotNull
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "game_defaults", columnDefinition = "jsonb")

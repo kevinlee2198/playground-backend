@@ -77,10 +77,6 @@ public class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
     private final GameRepository gameRepository;
     private final GameLifecycleService gameLifecycleService;
 
-    /**
-     * Takes the invitation and invite link repositories, not their services: those would create a cycle through
-     * {@code InvitationOwnerReadGate}.
-     */
     @Autowired
     public GroupServiceImpl(
             GroupRepository groupRepository,
@@ -112,16 +108,11 @@ public class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
     public Group createGroup(CreateGroupRequest request, PlaygroundPrincipal principal) {
         validateTimezone(request.timezone());
 
-        // Cerbos: any authenticated user may create a group (no parent org). Anonymous callers
-        // are excluded by @PreAuthorize on the mutation; the policy grants create to role user.
         permissionContext.assertAllowed(principal, resource(null, Map.of()), PlaygroundResourceAction.CREATE);
 
         String slug = slugGenerationService.generateSlug(
                 request.name(), OwnerType.GROUP, candidate -> !groupRepository.existsBySlug(candidate));
 
-        // Insert Group with NULL chat_room_id (nullable in DDL for this two-phase flow — see
-        // V1__initial_schema.sql on casual_group.chat_room_id), then provision the chat room
-        // and backfill the FK.
         Group group = new Group();
         group.setSlug(slug);
         group.setName(request.name());
@@ -138,9 +129,6 @@ public class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
         saved.setChatRoomId(chatRoom.getId());
         saved = groupRepository.save(saved);
 
-        // Creator becomes the first group admin. createCasualGroupChatRoom already seeded the
-        // matching ChatRoomMember(ADMIN) row; the membership-change listener's add logic is
-        // idempotent so republishing here is safe.
         GroupMembership creatorMembership = new GroupMembership();
         creatorMembership.setGroupId(saved.getId());
         creatorMembership.setUserId(principal.id());
@@ -157,7 +145,6 @@ public class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
                 List.of(),
                 principal.id()));
         log.debug("Group {} created", saved.getId());
-        // The creator is now group ADMIN; drop the roles memoised by the CREATE check above.
         principal.attributes().clear();
         return saved;
     }
@@ -203,15 +190,9 @@ public class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
             return group;
         }
         group.setStatus(GroupStatus.ARCHIVED);
-        // Flush first: the versioned UPDATE locks the owner row before the revokes touch child rows, and a stale
-        // instance fails here with ObjectOptimisticLockingFailureException.
         Group saved = groupRepository.saveAndFlush(group);
         Instant now = Instant.now();
 
-        // Archive cascade (requirements §3.9): every ACTIVE GameSeries in the group is ended in
-        // the same transaction so nothing keeps materializing occurrences for an archived group.
-        // Series are locked in id order before the games. A materialization in flight holds the group's share lock,
-        // so the update above waited for it, and its game is cancelled below with the rest.
         List<GameSeries> activeSeries =
                 gameSeriesRepository.findByGroupIdAndStatusOrderByIdAsc(groupId, GameSeriesStatus.ACTIVE);
         for (GameSeries series : activeSeries) {
@@ -240,8 +221,6 @@ public class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
             return Optional.empty();
         }
         Optional<Group> group = tryResolveById(idOrSlug).or(() -> groupRepository.findBySlug(idOrSlug));
-        // Groups are UNLISTED-only: reads are member-only (design §12.4). A live Cerbos check so
-        // group.yaml's read rule is the single source of truth. Non-members get empty (treat as 404).
         return group.filter(g -> principal != null
                 && permissionContext.isAllowed(
                         principal, resource(g.getId(), attrsFor(g)), PlaygroundResourceAction.READ));
@@ -253,7 +232,6 @@ public class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
         return groupRepository.findById(groupId).orElseThrow(() -> new GroupNotFoundException(groupId));
     }
 
-    /** GroupChatRoomLookup — exported for notification module's sync listener. */
     @Override
     @Transactional(readOnly = true)
     public Long getChatRoomId(long groupId) {

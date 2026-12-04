@@ -54,10 +54,6 @@ public class StandingRsvpController {
         this.conversionService = conversionService;
     }
 
-    // ============================================================================
-    // Mutations
-    // ============================================================================
-
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object upsertStandingRsvp(
@@ -84,10 +80,6 @@ public class StandingRsvpController {
             return new GameSeriesNotFoundError(e.getMessage(), e.getSeriesId());
         }
     }
-
-    // ============================================================================
-    // Field resolvers
-    // ============================================================================
 
     @BatchMapping(typeName = "GameSeries", field = "myStandingRsvp")
     public Map<GameSeriesGraphQLDto, StandingRsvpGraphQLDto> myStandingRsvp(

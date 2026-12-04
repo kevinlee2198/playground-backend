@@ -1,8 +1,5 @@
 package com.wilton.playground.league.exception;
 
-/**
- * Thrown when an invite-link redeem is attempted against a link whose {@code revokedAt} is set.
- */
 public class InviteLinkRevokedException extends RuntimeException {
 
     private final Long linkId;

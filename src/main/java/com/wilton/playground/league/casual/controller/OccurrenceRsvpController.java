@@ -76,10 +76,6 @@ public class OccurrenceRsvpController {
         this.conversionService = conversionService;
     }
 
-    // ============================================================================
-    // Mutations
-    // ============================================================================
-
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object upsertOccurrenceRsvp(
@@ -135,11 +131,6 @@ public class OccurrenceRsvpController {
         }
     }
 
-    // ============================================================================
-    // Field resolvers
-    // ============================================================================
-
-    /** No per-row auth: the parent occurrence only resolves for members of its group. */
     @BatchMapping(typeName = "GameSeriesOccurrence", field = "rsvps")
     public Map<GameSeriesOccurrenceGraphQLDto, List<OccurrenceRsvpGraphQLDto>> rsvps(
             List<GameSeriesOccurrenceGraphQLDto> occurrences) {
@@ -203,10 +194,6 @@ public class OccurrenceRsvpController {
                 playgroundUserService,
                 conversionService);
     }
-
-    // ============================================================================
-    // Helpers
-    // ============================================================================
 
     private OccurrenceRsvpGraphQLDto toDto(OccurrenceRsvp rsvp) {
         return conversionService.convert(rsvp, OccurrenceRsvpGraphQLDto.class);

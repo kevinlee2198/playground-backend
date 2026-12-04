@@ -12,12 +12,6 @@ import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-/**
- * Issues and verifies feed-scoped calendar tokens: {@code v<n>.<userId>.<MAC>} where the MAC is
- * {@code HMAC-SHA256(key[v<n>], userId|kind|ownerId|icalToken)}, base64url without padding. The key is chosen by the
- * token's own version prefix, so keys can be rotated by adding a version. Neither keys, tokens nor MACs appear in
- * exception messages.
- */
 @Component
 public class IcalFeedTokenCodec {
 
@@ -82,7 +76,6 @@ public class IcalFeedTokenCodec {
             byte[] digest = hmac.doFinal(message.getBytes(StandardCharsets.UTF_8));
             return Base64.getUrlEncoder().withoutPadding().encodeToString(digest);
         } catch (GeneralSecurityException e) {
-            // Deliberately drop the cause: it must not carry key material into logs.
             throw new IllegalStateException("HMAC computation failed");
         }
     }

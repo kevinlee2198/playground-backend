@@ -7,7 +7,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriComponentsBuilder;
 
-/** Builds absolute calendar feed URLs from the configured API base URL (never from request headers). */
 @Component
 public class IcalUrlBuilder {
 

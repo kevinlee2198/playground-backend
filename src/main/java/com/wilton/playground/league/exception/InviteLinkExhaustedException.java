@@ -1,9 +1,5 @@
 package com.wilton.playground.league.exception;
 
-/**
- * Thrown when an invite-link redeem is attempted against a link whose {@code usesRemaining} is
- * already 0.
- */
 public class InviteLinkExhaustedException extends RuntimeException {
 
     private final Long linkId;

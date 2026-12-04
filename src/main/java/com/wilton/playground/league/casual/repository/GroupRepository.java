@@ -20,7 +20,6 @@ public interface GroupRepository extends JpaRepository<Group, Long> {
 
     List<Group> findByIdIn(Collection<Long> ids);
 
-    /** The ids among {@code ids} whose group has {@code status}: a plain read that takes no lock. */
     @Query("select g.id from Group g where g.id in :ids and g.status = :status")
     Set<Long> findIdsByIdInAndStatus(@Param("ids") Collection<Long> ids, @Param("status") GroupStatus status);
 

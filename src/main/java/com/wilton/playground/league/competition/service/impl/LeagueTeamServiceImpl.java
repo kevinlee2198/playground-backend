@@ -184,7 +184,6 @@ public class LeagueTeamServiceImpl implements LeagueTeamService {
             return new DeleteLeagueTeamResult.HardDeleted(team.getId());
         }
 
-        // Idempotent repeat-delete of an already-archived team skips the write AND the event.
         if (team.getArchivedAt() == null) {
             team.setArchivedAt(Instant.now());
             team = teamRepository.save(team);
@@ -197,20 +196,14 @@ public class LeagueTeamServiceImpl implements LeagueTeamService {
     @Override
     @Transactional
     public CopyTeamsResult copyTeamsFromPreviousSeason(CopyTeamsRequest request, PlaygroundPrincipal principal) {
-        // Authorize against the target league BEFORE any cross-league probe so the error shape
-        // doesn't leak whether two season ids belong to the same league to unauthorized callers.
         Season target = requireSeason(request.targetSeasonId());
         League league = requireLeague(target.getLeagueId());
         assertLeagueAllowed(
                 principal, resource(null, attrsFor(league)), league.getId(), PlaygroundResourceAction.CREATE);
-        // Before the dry-run branch too: a preview of a copy that can no longer be applied is refused.
         ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
 
         Season source = requireSeason(request.sourceSeasonId());
         if (!source.getLeagueId().equals(target.getLeagueId())) {
-            // Different leagues would violate the (team.season.leagueId == player.leagueId)
-            // invariant on roster insert. Surface as CrossLeaguePlayer for consistency — the
-            // source team's players belong to a different league than the target.
             throw new CrossLeaguePlayerException(null, target.getLeagueId());
         }
 
@@ -262,9 +255,6 @@ public class LeagueTeamServiceImpl implements LeagueTeamService {
             }
 
             if (request.carryCaptains() && src.getCaptainUserId() != null) {
-                // Captain invariant: a non-removed roster entry with a real-user Player matching
-                // captainUserId must exist. Since we just copied the source roster verbatim, the
-                // same real-user Player rows now back the target team's roster.
                 if (rosterRepository.existsActiveRosterByTeamIdAndUserId(savedCopy.getId(), src.getCaptainUserId())) {
                     Long previous = savedCopy.getCaptainUserId();
                     savedCopy.setCaptainUserId(src.getCaptainUserId());
@@ -330,12 +320,6 @@ public class LeagueTeamServiceImpl implements LeagueTeamService {
         return leagueRepository.findById(leagueId).orElseThrow(() -> new LeagueNotFoundException(leagueId));
     }
 
-    /**
-     * Runs the Cerbos check and translates a denial into a typed {@link InsufficientLeagueRoleException}
-     * (carrying the leagueId) so {@code LeagueTeamController} maps it to the {@code
-     * InsufficientLeagueRoleError} union member instead of letting a raw {@code AccessDeniedException}
-     * escape as a top-level FORBIDDEN error outside the result union.
-     */
     private void assertLeagueAllowed(
             PlaygroundPrincipal principal,
             PermissionResource resource,

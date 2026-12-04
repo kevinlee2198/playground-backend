@@ -1,9 +1,5 @@
 package com.wilton.playground.league.exception;
 
-/**
- * Thrown when {@code sendInvitations} is called with more recipients than the server-side batch
- * cap (200) allows.
- */
 public class InvitationBatchCapExceededException extends RuntimeException {
 
     private final int submittedCount;

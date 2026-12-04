@@ -96,10 +96,6 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     private final GameLifecycleService gameLifecycleService;
     private final SeasonRepository seasonRepository;
 
-    /**
-     * Takes the invitation and invite link repositories, not their services: those would create a cycle through
-     * {@code InvitationOwnerReadGate}.
-     */
     @Autowired
     public LeagueServiceImpl(
             LeagueRepository leagueRepository,
@@ -137,15 +133,12 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
         validateTimezone(request.timezone());
         GameDefaults.requireMatching(request.sportType(), request.gameDefaults());
 
-        // Cerbos: only Org admins can create a League.
         Map<String, PermissionAttribute> attrs = new HashMap<>();
         attrs.put(
                 "organizationId",
                 PermissionAttribute.stringValue(request.organizationId().toString()));
         permissionContext.assertAllowed(principal, resource(null, attrs), PlaygroundResourceAction.CREATE);
 
-        // After the CREATE check so only a caller who may create leagues here learns the Org is archived.
-        // Decided from the share-locked row: a concurrent archive waits for this creation, or this sees it.
         if (organizationRepository.lockArchivedForShare(organization.getId()).orElse(false)) {
             throw new OrganizationArchivedException(organization.getId());
         }
@@ -155,9 +148,6 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
                 OwnerType.LEAGUE,
                 candidate -> !leagueRepository.existsByOrganizationIdAndSlug(request.organizationId(), candidate));
 
-        // Insert League with NULL chat_room_id (nullable in DDL for this two-phase flow —
-        // see V1__initial_schema.sql on league.chat_room_id), then provision the chat room
-        // and backfill the FK.
         League league = new League();
         league.setOrganizationId(request.organizationId());
         league.setSlug(slug);
@@ -176,9 +166,6 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
         saved.setChatRoomId(chatRoom.getId());
         saved = leagueRepository.save(saved);
 
-        // Creator becomes the first league admin. createLeagueChatRoom already seeded the
-        // matching ChatRoomMember(ADMIN) row; the membership-change listener's add logic is
-        // idempotent so republishing here is safe.
         LeagueMembership creatorMembership = new LeagueMembership();
         creatorMembership.setLeagueId(saved.getId());
         creatorMembership.setUserId(principal.id());
@@ -196,7 +183,6 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
                 List.of(),
                 principal.id()));
         log.debug("League {} created under org {}", saved.getId(), saved.getOrganizationId());
-        // The creator is now league ADMIN; drop the roles memoised by the CREATE check above.
         principal.attributes().clear();
         return saved;
     }
@@ -249,9 +235,6 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
             return new ArchivedLeague(league, 0);
         }
         league.setStatus(LeagueStatus.ARCHIVED);
-        // Flush first: the versioned UPDATE locks the owner row before the revokes touch child rows, and a stale
-        // instance fails here with ObjectOptimisticLockingFailureException. The sweep comes after it: games are
-        // locked after the owner row, in id order, by core.
         League saved = leagueRepository.saveAndFlush(league);
         Instant now = Instant.now();
         invitationRepository.revokePendingForOwner(
@@ -264,10 +247,6 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
         return new ArchivedLeague(saved, cancelled.size());
     }
 
-    /**
-     * Quietly: members hear once, from the archive notification (PD-3). Loaded after the league flush, so a season
-     * the auto-completion job finished first is already COMPLETED here.
-     */
     private void completeActiveSeasons(Long leagueId) {
         List<Season> activeSeasons = seasonRepository.findByLeagueIdAndStatus(leagueId, SeasonStatus.ACTIVE);
         for (Season season : activeSeasons) {
@@ -292,7 +271,6 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
         return leagueRepository.findById(leagueId).orElseThrow(() -> new LeagueNotFoundException(leagueId));
     }
 
-    /** LeagueChatRoomLookup — exported for notification module's sync listener. */
     @Override
     @Transactional(readOnly = true)
     public Long getChatRoomId(long leagueId) {
@@ -315,11 +293,6 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
                 .toList();
     }
 
-    /**
-     * Verdicts are memoised per principal in {@link LeaguePrincipalAttributes#ATTR_READABLE_LEAGUES}, so only ids
-     * not yet checked in this request (or subscription event) reach Cerbos. Concurrent callers may both ask for the
-     * same miss; the verdict is deterministic, so the duplicate {@code put} is harmless.
-     */
     @Override
     @Transactional(readOnly = true)
     public Set<Long> readableLeagueIds(Set<Long> leagueIds, PlaygroundPrincipal principal) {
@@ -366,7 +339,6 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
                 .filter(league -> league.getStatus() == LeagueStatus.ACTIVE)
                 .toList();
         Set<Long> allowed = allowedLeagueIds(activeLeagues, principal, PlaygroundResourceAction.ARCHIVE);
-        // Nothing the viewer may archive: nothing to count, so both queries are skipped.
         if (allowed.isEmpty()) {
             return Map.of();
         }
@@ -380,7 +352,6 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
         }
         Map<Long, LeagueArchivePreview> previews = new HashMap<>();
         for (Long leagueId : allowed) {
-            // A league with no games has no count row.
             ArchivePreviewCountsRow counts = countsByLeagueId.get(leagueId);
             int activeSeasons = activeSeasonsByLeagueId.getOrDefault(leagueId, 0);
             previews.put(
@@ -404,7 +375,6 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
         return allowedLeagueIds(leagueRepository.findByIdIn(leagueIds), principal, action);
     }
 
-    /** For leagues the caller has already loaded, so they are not loaded twice. */
     private Set<Long> allowedLeagueIds(
             List<League> leagues, PlaygroundPrincipal principal, PlaygroundResourceAction action) {
         List<PermissionActionsOnResource> requests = new ArrayList<>();
@@ -457,10 +427,6 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     @Transactional(readOnly = true)
     public Window<League> findByOrganization(
             Long organizationId, PlaygroundPrincipal principal, Scrollable scrollable) {
-        // league.yaml's read rule (PUBLIC, member, or org admin) expressed in SQL over the same
-        // memoised principal attributes Cerbos receives. Not a Cerbos post-filter: dropping rows
-        // from a keyset page can leave it without an end cursor, and the derived-role expressions
-        // aren't translatable by JpaQueryPlanAdapter.
         Specification<League> spec = (root, query, cb) -> cb.and(
                 cb.equal(root.get("organizationId"), organizationId),
                 cb.equal(root.get("status"), LeagueStatus.ACTIVE));
@@ -509,7 +475,6 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
         }
     }
 
-    /** Slug form: {@code orgSlug/leagueSlug}. */
     private Optional<League> tryResolveByOrgAndSlug(String idOrSlug) {
         int idx = idOrSlug.indexOf('/');
         if (idx <= 0 || idx == idOrSlug.length() - 1) {

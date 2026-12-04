@@ -15,11 +15,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
-/**
- * The cap and waitlist rules (PR 10 spec §2.5), shared by every RSVP writer. A party is the member
- * plus their guest, and a guest counts as a slot; parties are all-or-nothing. Callers hold the
- * series row lock and pass the occurrence's locked, live rows.
- */
 @Component
 class OccurrenceWaitlist {
 
@@ -36,7 +31,6 @@ class OccurrenceWaitlist {
         return rsvp.getGuestName() == null ? 1 : 2;
     }
 
-    /** Slots held by YES rows, excluding {@code self} (which is being re-evaluated). */
     static int yesCount(Collection<OccurrenceRsvp> rows, OccurrenceRsvp self) {
         int count = 0;
         for (OccurrenceRsvp row : rows) {
@@ -47,11 +41,6 @@ class OccurrenceWaitlist {
         return count;
     }
 
-    /**
-     * YES when {@code self}'s party fits under the cap given the other rows, else WAITLIST. With no
-     * cap nothing is ever waitlisted. {@code self} may be new (not in {@code rows}) or existing;
-     * its own current status never counts against it.
-     */
     RsvpStatus effectiveYes(GameSeries series, Collection<OccurrenceRsvp> rows, OccurrenceRsvp self) {
         Integer cap = series.getMaxParticipants();
         if (cap == null) {
@@ -60,13 +49,6 @@ class OccurrenceWaitlist {
         return partySize(self) <= cap - yesCount(rows, self) ? RsvpStatus.YES : RsvpStatus.WAITLIST;
     }
 
-    /**
-     * Drains the waitlist oldest-first ({@code waitlistedAt}, then id) while the next party fits
-     * under the cap; a party that does not fit is skipped so a smaller one behind it can take the
-     * room. Departed members are skipped (their rows are cleaned up by the departure hook, but a
-     * concurrent write may have slipped in). Promotions keep the row's {@code source}. Returns the
-     * promoted rows in order and publishes one {@link WaitlistPromotedEvent} each.
-     */
     List<OccurrenceRsvp> promoteUpToCap(
             GameSeries series, LocalDate date, Collection<OccurrenceRsvp> rows, Long gameId, Instant now) {
         Integer cap = series.getMaxParticipants();

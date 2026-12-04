@@ -140,12 +140,6 @@ public class InviteLink extends AbstractAuditingEntity<Long> {
         this.revokedAt = revokedAt;
     }
 
-    /**
-     * The Admin who revoked the link. {@code revokedAt != null && revokedById == null} marks a link revoked by
-     * archiving its League or Group: {@code revokeInviteLink} always sets both fields. Invariant: the FK to
-     * {@code playground_user} is {@code NO ACTION} and no user is ever deleted, so this is never nulled after an
-     * Admin revoke. Account deletion must revisit this marker.
-     */
     public Long getRevokedById() {
         return revokedById;
     }

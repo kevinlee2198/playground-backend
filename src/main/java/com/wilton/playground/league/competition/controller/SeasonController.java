@@ -86,10 +86,6 @@ public class SeasonController {
         this.conversionService = conversionService;
     }
 
-    // ============================================================================
-    // Mutations
-    // ============================================================================
-
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object createSeason(
@@ -163,10 +159,6 @@ public class SeasonController {
         }
     }
 
-    // ============================================================================
-    // Field resolvers
-    // ============================================================================
-
     @SchemaMapping(typeName = "League", field = "seasons")
     public Window<SeasonGraphQLDto> leagueSeasons(
             LeagueGraphQLDto source, @Argument SeasonStatus status, ScrollSubrange subrange) {
@@ -234,12 +226,6 @@ public class SeasonController {
         return result;
     }
 
-    /**
-     * Games scheduled under this Season, keyset-windowed. Visibility is enforced in the service
-     * (reuses the {@code season} read policy): a non-member querying an UNLISTED league's season
-     * receives an empty Window rather than the schedule. {@code sort} defaults to
-     * {@code SCHEDULED_AT_ASC}; {@code id} is the same-direction secondary key.
-     */
     @SchemaMapping(typeName = "Season", field = "games")
     public Window<GameGraphQLDto> seasonGames(
             SeasonGraphQLDto source,

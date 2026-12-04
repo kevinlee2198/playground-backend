@@ -167,7 +167,6 @@ public class SeasonServiceImpl implements SeasonService {
         if (previous == newStatus) {
             return season;
         }
-        // Reopening a season that is already due would be undone by the next auto-transition run.
         if (newStatus == SeasonStatus.ACTIVE
                 && endDatePassed(season, ZoneId.of(league.getTimezone()), clock.instant())) {
             throw new SeasonEndDatePassedException(season.getId(), season.getEndDate());
@@ -182,7 +181,6 @@ public class SeasonServiceImpl implements SeasonService {
     @Override
     @Transactional(readOnly = true)
     public List<Long> findSeasonIdsDueForCompletion(Instant now) {
-        // UTC+14 is the furthest-ahead zone, so a due season ends no later than the UTC date of now.
         LocalDate latestPossibleEndDate = LocalDate.ofInstant(now, ZoneOffset.UTC);
         List<Season> candidates =
                 seasonRepository.findByStatusAndEndDateBefore(SeasonStatus.ACTIVE, latestPossibleEndDate.plusDays(1));
@@ -192,7 +190,6 @@ public class SeasonServiceImpl implements SeasonService {
         Map<Long, ZoneId> zoneByLeagueId = new HashMap<>();
         for (League league : leagueRepository.findAllById(
                 candidates.stream().map(Season::getLeagueId).collect(Collectors.toSet()))) {
-            // Archived leagues cost no transaction. This read is unlocked; autoCompleteSeason decides under the lock.
             if (league.getStatus() == LeagueStatus.ARCHIVED) {
                 continue;
             }
@@ -237,7 +234,6 @@ public class SeasonServiceImpl implements SeasonService {
         return true;
     }
 
-    /** True once end-of-day on {@code endDate} has passed in {@code zone}. */
     private static boolean endDatePassed(Season season, ZoneId zone, Instant now) {
         return season.getEndDate() != null && season.getEndDate().isBefore(LocalDate.ofInstant(now, zone));
     }
@@ -288,9 +284,6 @@ public class SeasonServiceImpl implements SeasonService {
     public Window<Game> findGamesForSeason(
             Long seasonId, Long leagueId, GameStatus status, Scrollable scrollable, PlaygroundPrincipal principal) {
         League league = requireLeague(leagueId);
-        // Reuse the season read policy (PUBLIC -> anyone; UNLISTED -> members + org admins) so a
-        // non-member never sees an UNLISTED league's schedule. Denied callers get an empty Window
-        // rather than a top-level authorization error, matching the Season.games schema contract.
         if (!permissionContext.isAllowed(
                 principal, resource(seasonId, leagueAttrs(league)), PlaygroundResourceAction.READ)) {
             return Window.from(List.of(), _ -> ScrollPosition.keyset(), false);

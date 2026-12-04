@@ -1,14 +1,5 @@
 package com.wilton.playground.league.shared.security;
 
-/**
- * Cerbos resource-kind identifiers for every league-module policy. Centralised here so the kind
- * string for a given policy lives in exactly one place — services and schema contributors that
- * build a {@code PermissionResource} reference these constants instead of inlining the literal,
- * preventing the drift that arises when the same kind is duplicated across classes.
- *
- * <p>Each constant must match the {@code resource} name in the corresponding {@code
- * cerbos/policies/*.yaml} file.
- */
 public final class ResourceKinds {
 
     public static final String ORGANIZATION = "organization";

@@ -67,10 +67,6 @@ public class GroupMembershipServiceImpl implements GroupMembershipService, Group
         this.eventPublisher = eventPublisher;
     }
 
-    /**
-     * Facade entry bridging the primitive-long signature of {@link GroupMembershipFacade} to the
-     * service's typed method. Called from {@code InvitationService.acceptInvitation}.
-     */
     @Override
     @Transactional
     public void createOrReactivate(long groupId, long userId, GroupRole role, long invitedById) {
@@ -107,9 +103,6 @@ public class GroupMembershipServiceImpl implements GroupMembershipService, Group
     @Transactional
     public GroupMembership addMember(Long groupId, Long userId, GroupRole role, PlaygroundPrincipal principal) {
         Group group = requireGroup(groupId);
-        // Admin gate: only group admins may add members directly. The invitation-accept flow does
-        // NOT come through here — it calls createOrReactivate via the facade, where the invitee is
-        // authorized by the invitation token, not by an admin role.
         permissionContext.assertAllowed(principal, addMembershipResource(userId, group), PlaygroundResourceAction.ADD);
         return createOrReactivate(groupId, userId, role, principal.id());
     }
@@ -203,8 +196,6 @@ public class GroupMembershipServiceImpl implements GroupMembershipService, Group
         Group group = requireGroup(groupId);
         GroupMembership member = requireActive(groupId, userId);
         permissionContext.assertAllowed(principal, membershipResource(member, group), action);
-        // Auth-first (spec §3.1): the sole-admin guard runs only after Cerbos allows the demote,
-        // so a non-admin cannot probe admin cardinality via the LastAdminError branch.
         if (action == PlaygroundResourceAction.DEMOTE && member.getRole() == GroupRole.ADMIN) {
             requireNotSoleAdmin(groupId);
         }
@@ -219,10 +210,6 @@ public class GroupMembershipServiceImpl implements GroupMembershipService, Group
         return saved;
     }
 
-    /**
-     * The caller's league/group/org roles are memoised on the request principal; when the write targeted the
-     * caller, drop the memo so the same request's field resolvers re-load the post-write roles.
-     */
     private static void clearOwnRoleMemo(Long userId, PlaygroundPrincipal principal) {
         if (userId.equals(principal.id())) {
             principal.attributes().clear();
@@ -260,10 +247,6 @@ public class GroupMembershipServiceImpl implements GroupMembershipService, Group
                 .build();
     }
 
-    /**
-     * Resource for the {@code add} action — no membership row exists yet, so there is no id.
-     * Carries {@code groupId} so the {@code group_admin} derived role resolves.
-     */
     private PermissionResource addMembershipResource(Long userId, Group group) {
         return PermissionResource.builder()
                 .kind(MEMBERSHIP_RESOURCE_KIND)

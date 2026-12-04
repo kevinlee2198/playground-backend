@@ -37,11 +37,6 @@ import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * League-module contributions to the core-owned {@code Game} type for GameResult-backed fields.
- * Lives next to {@link GameContextLeagueContributor} (which handles {@code Game.league} +
- * {@code Game.season}) and complements it with the result-flow resolvers shipped in PR 7.
- */
 @RestController
 public class GameResultSchemaContributor {
 
@@ -94,11 +89,6 @@ public class GameResultSchemaContributor {
         return out;
     }
 
-    /**
-     * Ids of the batch's league-scoped games whose league the viewer can read, using one
-     * {@code readableLeagueIds} call. Result rows exist only for such games; every other game is
-     * treated as a non-league game so an unreadable league is not revealed through result fields.
-     */
     private Set<Long> readableLeagueGameIds(List<GameGraphQLDto> games, PlaygroundPrincipal principal) {
         Set<Long> leagueIds = new HashSet<>();
         for (GameGraphQLDto game : games) {
@@ -121,8 +111,6 @@ public class GameResultSchemaContributor {
 
     @BatchMapping(typeName = "Game", field = "sportAllowsDraws")
     public Map<GameGraphQLDto, Boolean> sportAllowsDraws(List<GameGraphQLDto> games) {
-        // No currently-implemented sport allows draws (D4 in PR 7 design). When a draw-capable
-        // sport is added, branch on game.getSportType() here.
         Map<GameGraphQLDto, Boolean> out = new HashMap<>();
         for (GameGraphQLDto game : games) {
             out.put(game, false);
@@ -158,11 +146,6 @@ public class GameResultSchemaContributor {
         return out;
     }
 
-    /**
-     * Display-only league role. Null for anonymous viewers, non-league games, games whose league the
-     * viewer cannot read, and viewers without a league role. CAPTAIN and PARTICIPANT require an active
-     * membership in the game's league; ADMIN comes from league ADMIN or admin of the owning org.
-     */
     @BatchMapping(typeName = "Game", field = "viewerLeagueRole")
     public Map<GameGraphQLDto, LeagueGameRole> viewerLeagueRole(
             List<GameGraphQLDto> games, @ContextValue(required = false) PlaygroundPrincipal principal) {
@@ -282,7 +265,6 @@ public class GameResultSchemaContributor {
         return out;
     }
 
-    /** A league flag needs a league game the viewer can read ({@code game:read} is the core service's verdict). */
     private static boolean hasLeagueFlags(GameViewerCanGraphQLDto source) {
         return source.getLeagueId() != null && source.isReadable();
     }
@@ -301,11 +283,6 @@ public class GameResultSchemaContributor {
                 sources, GameResultGraphQLDto::confirmedById, principal, playgroundUserService, conversionService);
     }
 
-    /**
-     * The forfeit winner when the row stores one, otherwise the winner derived from the game's current
-     * scores (null on a tie). A {@code GameResult} shares its id with its game, so {@code source.id()} is the
-     * game id.
-     */
     @BatchMapping(typeName = "GameResult", field = "winnerTeamInstance")
     public Map<GameResultGraphQLDto, TeamInstanceGraphQLDto> winnerTeamInstance(List<GameResultGraphQLDto> sources) {
         Set<Long> scoredGameIds = new HashSet<>();
@@ -343,18 +320,9 @@ public class GameResultSchemaContributor {
         return out;
     }
 
-    /**
-     * Bulk-loaded league context for {@code viewerLeagueRole}. Internal only: {@code leaguesById} is not
-     * read-gated, so callers never return its leagues to the client.
-     */
     private record LeagueGameContext(
             Set<Long> leagueGameIds, Map<Long, League> leaguesById, Map<Long, List<Long>> sourceTeamIdsByGameId) {}
 
-    /**
-     * Two queries: load the Leagues referenced by the batch's league-scoped games (for org ids and
-     * Cerbos resources), and the source-team ids per game (via TeamInstance.sourceTeamId, for the
-     * captain-derived role).
-     */
     private LeagueGameContext loadLeagueGameContext(List<GameGraphQLDto> games) {
         Set<Long> leagueIds = new HashSet<>();
         Set<Long> leagueGameIds = new HashSet<>();

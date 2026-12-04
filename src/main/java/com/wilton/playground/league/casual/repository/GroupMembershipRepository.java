@@ -25,11 +25,9 @@ public interface GroupMembershipRepository extends JpaRepository<GroupMembership
 
     long countByGroupIdAndDepartedAtIsNull(Long groupId);
 
-    /** First three active members of one role by join date — {@code resolveInvite} display admins. */
     List<GroupMembership> findTop3ByGroupIdAndRoleAndDepartedAtIsNullOrderByAcceptedAtAscIdAsc(
             Long groupId, GroupRole role);
 
-    /** Unpaged active members of one role — notification recipient resolution (group admins). */
     List<GroupMembership> findByGroupIdAndRoleAndDepartedAtIsNull(Long groupId, GroupRole role);
 
     Window<GroupMembership> findByGroupIdAndDepartedAtIsNull(

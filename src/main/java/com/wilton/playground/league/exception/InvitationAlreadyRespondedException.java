@@ -2,10 +2,6 @@ package com.wilton.playground.league.exception;
 
 import com.wilton.playground.league.shared.domain.InvitationStatus;
 
-/**
- * Thrown when a response action (accept / decline / revoke) is attempted on an invitation that
- * is no longer in {@link InvitationStatus#SENT} state.
- */
 public class InvitationAlreadyRespondedException extends RuntimeException {
 
     private final Long invitationId;

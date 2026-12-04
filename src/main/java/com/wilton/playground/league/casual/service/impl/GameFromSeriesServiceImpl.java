@@ -40,11 +40,6 @@ public class GameFromSeriesServiceImpl implements GameFromSeriesService {
 
     private static final Logger log = LoggerFactory.getLogger(GameFromSeriesServiceImpl.class);
 
-    /**
-     * Occurrences are materializable from {@code today − 7d} to {@code today + 7d} in the group's
-     * timezone (PM decision, spec §3.3): RSVPs freeze at materialization, so far-future opens would
-     * stop RSVP accrual early, while a week back lets members record a game that already happened.
-     */
     static final int MATERIALIZATION_WINDOW_DAYS = 7;
 
     private final SeriesAccess seriesAccess;
@@ -99,12 +94,6 @@ public class GameFromSeriesServiceImpl implements GameFromSeriesService {
     @Transactional
     public MaterializationResult createGameFromSeriesOccurrence(
             Long seriesId, LocalDate occurrenceDate, PlaygroundPrincipal principal) {
-        // Authorize before any state is revealed or a lock is held across the Cerbos round-trip
-        // (§3.1). Every group member may materialize, so a denial means a non-member — answered as
-        // not-found. Concurrent materializers then serialize on the series row; the loser finds the
-        // winner's game below. No constraint-violation catch: every writer of game.source_series_id
-        // takes this lock, so game_series_occurrence_uidx is a backstop only (§3.4). The group's share lock comes
-        // first: the participant writes below are gated core writes, which lock the group too.
         GameSeries series =
                 seriesAccess.lockAsMemberOfActiveGroup(seriesId, PlaygroundResourceAction.MATERIALIZE, principal);
         if (series.getStatus() != GameSeriesStatus.ACTIVE) {
@@ -121,9 +110,6 @@ public class GameFromSeriesServiceImpl implements GameFromSeriesService {
         }
 
         Game game = gameService.createGame(toCreateGameRequest(series, group, occurrenceDate), principal);
-        // Core rejects IndividualParticipant rows on TEAM-participation games, so TEAM series
-        // materialize participant-less; teams form game-day and who's-coming stays on the frozen
-        // RSVPs (§3.6).
         if (series.getGameDefaults().participationType() == ParticipationType.INDIVIDUAL) {
             promoteYesRsvps(seriesId, occurrenceDate, game, principal);
         }
@@ -147,10 +133,6 @@ public class GameFromSeriesServiceImpl implements GameFromSeriesService {
         }
     }
 
-    /**
-     * Location stays null: the series has no address and core {@code Location} requires one, so
-     * clients read the venue through {@code Game.sourceSeries} (§4.3 step 7).
-     */
     private CreateGameRequest toCreateGameRequest(GameSeries series, Group group, LocalDate occurrenceDate) {
         CreateGameRequest request = new CreateGameRequest();
         request.setStartDate(occurrenceCalculator.startInstant(series, group.getTimezone(), occurrenceDate));
@@ -164,7 +146,6 @@ public class GameFromSeriesServiceImpl implements GameFromSeriesService {
         return request;
     }
 
-    /** The materializer just became game owner, which {@code individual-participant.create} allows. */
     private void promoteYesRsvps(Long seriesId, LocalDate occurrenceDate, Game game, PlaygroundPrincipal principal) {
         for (OccurrenceRsvp rsvp :
                 occurrenceRsvpRepository.findBySeriesIdAndLocalOccurrenceDateAndStatusAndTombstonedAtIsNull(
@@ -176,7 +157,6 @@ public class GameFromSeriesServiceImpl implements GameFromSeriesService {
             // Keeps the managed row consistent with markResolvedToGame's bulk update below.
             rsvp.setResolvedToGameId(game.getId());
             if (rsvp.getGuestName() != null) {
-                // Recorded so a later withdrawal can remove the whole party (PR 10 spec §4.3).
                 rsvp.setPromotedGuestParticipantId(gameParticipantService
                         .createGuestParticipant(game.getId(), rsvp.getGuestName(), rsvp.getUserId(), principal)
                         .getId());

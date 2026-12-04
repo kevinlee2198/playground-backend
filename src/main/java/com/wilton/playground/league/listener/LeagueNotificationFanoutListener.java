@@ -35,15 +35,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 
-/**
- * Maps league events to in-app notifications (requirements §8). Every handler resolves recipients,
- * removes the event's actor — the only suppression rule — and publishes one request per remaining
- * recipient. The token maps are the persisted contract read back by
- * {@code NotificationToNotificationGraphQLDto}: {@code Long} ids, {@code int} counts, enum names and ISO strings only.
- *
- * <p>Runs after commit as the system. Handlers never throw for missing data: an empty recipient set
- * publishes nothing.
- */
 @Component
 public class LeagueNotificationFanoutListener {
     private static final Logger log = LoggerFactory.getLogger(LeagueNotificationFanoutListener.class);
@@ -105,7 +96,6 @@ public class LeagueNotificationFanoutListener {
                         Map.of("inviteLinkId", event.inviteLinkId(), "redeemerId", event.redeemedByUserId())));
     }
 
-    /** #5 to added members, #6 to removed members; role changes notify nobody. */
     @ApplicationModuleListener
     public void on(LeagueMembershipChangedEvent event) {
         Map<String, Object> tokens = withActor("leagueId", event.leagueId(), event.actorUserId());
@@ -121,7 +111,6 @@ public class LeagueNotificationFanoutListener {
         publish("league " + event.leagueId(), requests);
     }
 
-    /** #5 / #6, group variants. */
     @ApplicationModuleListener
     public void on(GroupMembershipChangedEvent event) {
         Map<String, Object> tokens = withActor("groupId", event.groupId(), event.actorUserId());
@@ -137,7 +126,6 @@ public class LeagueNotificationFanoutListener {
         publish("group " + event.groupId(), requests);
     }
 
-    /** Current members minus the archiving admin (PD-2); members are told here, not per cancelled game. */
     @ApplicationModuleListener
     public void on(LeagueArchivedEvent event) {
         Map<String, Object> tokens = withActor("leagueId", event.leagueId(), event.archivedById());
@@ -189,7 +177,6 @@ public class LeagueNotificationFanoutListener {
                                 "previousStartDate", event.oldStartDate().toString())));
     }
 
-    /** Core's cancel event; only league games notify (a casual game's players are not told). */
     @ApplicationModuleListener
     public void on(GameCancelledEvent event) {
         if (event.leagueId() == null) {
@@ -217,7 +204,6 @@ public class LeagueNotificationFanoutListener {
                         Map.of("gameId", event.gameId())));
     }
 
-    /** No actor: a promotion is caused by someone else's withdrawal, never by the promoted user. */
     @ApplicationModuleListener
     public void on(WaitlistPromotedEvent event) {
         Map<String, Object> tokens = new HashMap<>();
@@ -231,7 +217,6 @@ public class LeagueNotificationFanoutListener {
                 requests(NotificationTemplate.RSVP_WAITLIST_PROMOTED, Set.of(event.userId()), null, tokens));
     }
 
-    /** Admins of the owning league or group (if any) plus the game's OWNER / EDITOR members. */
     @ApplicationModuleListener
     public void on(GameIssueReportedEvent event) {
         Set<Long> recipientIds = new HashSet<>(recipients.gameManagers(event.gameId()));
@@ -252,10 +237,6 @@ public class LeagueNotificationFanoutListener {
                 requests(NotificationTemplate.GAME_ISSUE_REPORTED, recipientIds, event.reporterUserId(), tokens));
     }
 
-    /**
-     * All captains minus the reporter: the opposing captain when a captain reports, both captains
-     * when an admin or other member reports.
-     */
     @ApplicationModuleListener
     public void on(GameResultReportedEvent event) {
         publish(
@@ -315,7 +296,6 @@ public class LeagueNotificationFanoutListener {
         return tokens;
     }
 
-    /** One request per distinct recipient, excluding the actor (when non-null). */
     private static List<CreateNotificationRequest> requests(
             NotificationTemplate template,
             Collection<Long> recipientIds,

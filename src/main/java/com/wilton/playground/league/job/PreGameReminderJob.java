@@ -12,12 +12,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 
-/**
- * Every 15 minutes: #13 pre-game reminders about two hours before each group occurrence
- * ({@code GAME_SERIES_OCCURRENCE_REMINDER}) and each league game ({@code GAME_REMINDER}). Each unit
- * is sent in its own transaction and claimed, so a failure is retried next run and a re-run never
- * sends twice.
- */
 @DisallowConcurrentExecution
 public class PreGameReminderJob implements Job {
     private static final Logger log = LoggerFactory.getLogger(PreGameReminderJob.class);

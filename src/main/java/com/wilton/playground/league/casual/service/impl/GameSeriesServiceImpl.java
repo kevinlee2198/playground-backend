@@ -181,7 +181,6 @@ public class GameSeriesServiceImpl implements GameSeriesService {
 
     private List<GameSeriesOccurrence> virtualOccurrencesInWindow(
             GameSeries series, String timezone, ZoneId zone, Instant from, Instant to) {
-        // An occurrence that started before `from` but is still running overlaps the window.
         LocalDate fromDate = from.minus(Duration.ofMinutes(series.getDurationMinutes()))
                 .atZone(zone)
                 .toLocalDate();
@@ -242,7 +241,6 @@ public class GameSeriesServiceImpl implements GameSeriesService {
         if (seriesIds.isEmpty()) {
             return Map.of();
         }
-        // group_member / group_admin derive from groupId alone, so one check per group suffices.
         Map<Long, Boolean> readableByGroupId = new HashMap<>();
         Map<Long, GameSeries> readable = new HashMap<>();
         for (GameSeries series : gameSeriesRepository.findAllById(seriesIds)) {
@@ -257,7 +255,6 @@ public class GameSeriesServiceImpl implements GameSeriesService {
         return readable;
     }
 
-    /** A materialized occurrence reports the game's own start, not a recomputation from the current rule. */
     private GameSeriesOccurrence toOccurrence(GameSeries series, String timezone, LocalDate date, Game game) {
         Instant startInstant =
                 game != null ? game.getStartDate() : occurrenceCalculator.startInstant(series, timezone, date);
@@ -320,7 +317,6 @@ public class GameSeriesServiceImpl implements GameSeriesService {
             throw new RecurrenceInvalidException(RecurrenceField.INTERVAL_WEEKS, RecurrenceInvalidException.REQUIRED);
         }
         if (recurrence.isPresent() || request.dtstart() != null) {
-            // The end is bounded relative to dtstart's local date, so either change re-validates the pair.
             ZoneId zone = ZoneId.of(group.getTimezone());
             Instant dtstart = Objects.requireNonNullElse(request.dtstart(), series.getDtstart());
             RruleSubset rule = recurrence.isPresent()
@@ -360,7 +356,6 @@ public class GameSeriesServiceImpl implements GameSeriesService {
         } catch (ObjectOptimisticLockingFailureException e) {
             throw new StaleWriteException("GameSeries", series.getId());
         }
-        // Making room drains every future waitlist; lowering the cap applies by attrition (§4.6).
         if (previousCap != null && saved.getMaxParticipants() > previousCap) {
             occurrenceRsvpService.promoteUpToCapForFutureOccurrences(saved);
         }
@@ -372,7 +367,6 @@ public class GameSeriesServiceImpl implements GameSeriesService {
     public GameSeries endGameSeries(Long seriesId, PlaygroundPrincipal principal) {
         GameSeries series = requireSeries(seriesId);
         authorizeOnSeries(principal, series, PlaygroundResourceAction.END);
-        // No archived-group guard: archiving already cascaded every series to ENDED.
         if (series.getStatus() == GameSeriesStatus.ENDED) {
             return series;
         }
@@ -387,8 +381,6 @@ public class GameSeriesServiceImpl implements GameSeriesService {
         if (series.isSkipped(date)) {
             return series;
         }
-        // A materialized occurrence has a frozen list and a game on the calendar: cancel the game
-        // through core instead of hiding it behind a skip date (§4.5).
         if (gameRepository
                 .findBySourceSeriesIdAndSourceOccurrenceDate(seriesId, date)
                 .isPresent()) {
@@ -414,16 +406,10 @@ public class GameSeriesServiceImpl implements GameSeriesService {
                 .toArray(LocalDate[]::new));
         GameSeries saved = gameSeriesRepository.save(series);
         occurrenceRsvpService.untombstoneOccurrence(saved, date);
-        // Standings that gained the date are derived onto it (design §5.4).
         standingRsvpService.sweepForSeries(seriesId);
         return saved;
     }
 
-    /**
-     * Authorizes, then takes the series row lock (spec §3.1) — the lock is the first one this
-     * transaction acquires, so the RSVP tombstone hooks inherit the uniform series-row → rsvp-row
-     * lock order and can't deadlock against materialization.
-     */
     private GameSeries lockForSkipDateChange(
             Long seriesId, PlaygroundResourceAction action, PlaygroundPrincipal principal) {
         GameSeries series = seriesAccess.lockAsAdmin(seriesId, action, principal);
@@ -440,11 +426,6 @@ public class GameSeriesServiceImpl implements GameSeriesService {
                 () -> new GameSeriesNotFoundException(series.getId()));
     }
 
-    /**
-     * Cerbos check on the {@code game_series} resource. On denial, a caller who cannot even read
-     * series in the group is a non-member and gets {@code notVisible} (no enumeration — mirrors
-     * {@code GroupServiceImpl.resolveByIdOrSlug}); a member gets {@link InsufficientGroupRoleException}.
-     */
     private void authorize(
             PlaygroundPrincipal principal,
             Long groupId,

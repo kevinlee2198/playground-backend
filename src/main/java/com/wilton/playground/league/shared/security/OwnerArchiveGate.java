@@ -18,14 +18,6 @@ import java.util.TreeSet;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-/**
- * Refuses joins and competition writes on an archived League or Group. As core's GameParentArchiveLookup, it also
- * share-locks the parents of a core game write and reports which are archived; core's GameWriteGate refuses the
- * write. Share-locks the owner row and decides from that query's result, so an archive that commits first is always
- * seen and an archive that arrives later waits for the caller's transaction. {@link #archivedIds}, and
- * {@link #archived} which delegates to it, are the unlocked status reads here: display helpers whose answer can be
- * stale by the time it is used, so they are not gates.
- */
 @Component
 public class OwnerArchiveGate implements GameParentArchiveLookup {
 
@@ -41,11 +33,6 @@ public class OwnerArchiveGate implements GameParentArchiveLookup {
         this.gameRepository = gameRepository;
     }
 
-    /**
-     * The ids among {@code ownerIds} whose League or Group is archived: one unlocked query per call, none for
-     * empty input. A plain read for display, never for a join or write decision: use
-     * {@link #requireNotArchived} or {@link #lockArchived} there.
-     */
     public Set<Long> archivedIds(OwnerType ownerType, Collection<Long> ownerIds) {
         if (ownerIds.isEmpty()) {
             return Set.of();
@@ -56,11 +43,6 @@ public class OwnerArchiveGate implements GameParentArchiveLookup {
         };
     }
 
-    /**
-     * Share-locks the owner row until the caller's transaction ends and returns whether it is archived, read from
-     * the locked row: false when it is active or there is no such row. For a caller that must answer something else
-     * first (its role check) and raise the archived answer later; {@link #requireNotArchived} otherwise.
-     */
     public boolean lockArchived(OwnerType ownerType, Long ownerId) {
         return switch (ownerType) {
             case LEAGUE -> leagueRepository.lockArchivedForShare(ownerId).orElse(false);
@@ -90,13 +72,6 @@ public class OwnerArchiveGate implements GameParentArchiveLookup {
         return archivedIds;
     }
 
-    /**
-     * Throws {@link LeagueArchivedException} or {@link GroupArchivedException} when the owner is
-     * archived. The decision comes from the share-locked row, never from an entity the caller
-     * already loaded. A missing row passes, so the caller's own not-found handling stays in charge.
-     * Call it inside the caller's transaction, after the caller's authorization checks and before
-     * its first write or child-row lock. Re-locking in the same transaction is a no-op.
-     */
     public void requireNotArchived(OwnerType ownerType, Long ownerId) {
         if (lockArchived(ownerType, ownerId)) {
             throw switch (ownerType) {
@@ -130,16 +105,10 @@ public class OwnerArchiveGate implements GameParentArchiveLookup {
                 .orElse(GameLeagueLock.NONE);
     }
 
-    /** The league share-locked for a game, and whether it was archived; {@link #NONE} when no league was locked. */
     public record GameLeagueLock(Long leagueId, boolean archived) {
 
         public static final GameLeagueLock NONE = new GameLeagueLock(null, false);
 
-        /**
-         * Throws {@link IllegalStateException} when the locked game's league is not the one locked for it. Since
-         * {@code game.league_id} is written only at insert, that happens only for a game inserted between the
-         * pre-read and the game lock; the transaction then rolls back with nothing written.
-         */
         public void requireLockedFor(Game game) {
             if (!Objects.equals(game.getLeagueId(), leagueId)) {
                 throw new IllegalStateException("Game " + game.getId() + " is not in the league locked for it");

@@ -7,7 +7,6 @@ import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
 
-/** Claim that the pre-game reminder ({@code #13}) was sent for one league game. */
 @Entity
 @Table(name = "game_reminder_sent")
 public class GameReminderSent {

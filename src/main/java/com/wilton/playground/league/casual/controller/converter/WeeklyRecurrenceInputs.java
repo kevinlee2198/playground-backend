@@ -4,7 +4,6 @@ import com.wilton.playground.league.casual.controller.dto.RecurrenceEndInputGrap
 import com.wilton.playground.league.casual.controller.dto.WeeklyRecurrenceInputGraphQLDto;
 import com.wilton.playground.league.casual.rrule.WeeklyRecurrence;
 
-/** GraphQL {@code WeeklyRecurrenceInput} → {@link WeeklyRecurrence}. Caps are checked by the service. */
 public final class WeeklyRecurrenceInputs {
 
     private WeeklyRecurrenceInputs() {}

@@ -15,15 +15,6 @@ import java.util.Map;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 
-/**
- * Parses and validates the RRULE subset supported for game series (PR 9 spec §2.2). {@link #parse}
- * rejects everything outside the subset of stored rules with {@link RRuleInvalidException}: only
- * {@code FREQ=WEEKLY}; {@code INTERVAL} ∈ {1, 2}; {@code BYDAY} limited to plain two-letter
- * weekdays (no ordinals); {@code UNTIL} xor {@code COUNT} xor neither; {@code UNTIL} in the RFC
- * 5545 UTC form ({@code yyyyMMdd'T'HHmmss'Z'}); {@code COUNT} ≤ 260. The structured {@link
- * #validate(RruleSubset, Instant, ZoneId, RecurrenceField)} applies the caps on writes, including
- * the 5-year end bound, with {@link RecurrenceInvalidException}.
- */
 @Component
 public class RruleValidator {
 
@@ -40,13 +31,6 @@ public class RruleValidator {
             "SA", DayOfWeek.SATURDAY,
             "SU", DayOfWeek.SUNDAY);
 
-    /**
-     * Checks a structured recurrence against the series caps (design I7), throwing {@link
-     * RecurrenceInvalidException}: {@code interval} ∈ {1, 2}; {@code count} ∈ [1, 260]; {@code
-     * until}'s local date in {@code zone} neither before dtstart's local date nor more than 5 years
-     * after it. Until violations are reported on {@code untilField} — {@code UNTIL_DATE} when the
-     * end changed, {@code DTSTART} when only dtstart moved.
-     */
     public void validate(RruleSubset rule, Instant dtstart, ZoneId zone, RecurrenceField untilField) {
         if (rule.interval() != 1 && rule.interval() != 2) {
             throw new RecurrenceInvalidException(
@@ -67,11 +51,6 @@ public class RruleValidator {
         }
     }
 
-    /**
-     * Parses {@code rrule} into the supported subset without the 5-year {@code UNTIL} bound — for
-     * stored rules, which were bounded when written. Throws {@link RRuleInvalidException} on any
-     * grammar violation.
-     */
     public RruleSubset parse(String rrule) {
         if (rrule == null || rrule.isBlank()) {
             throw new RRuleInvalidException(String.valueOf(rrule), "rule must not be blank");

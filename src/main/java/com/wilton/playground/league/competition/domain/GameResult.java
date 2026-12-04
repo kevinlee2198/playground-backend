@@ -13,11 +13,7 @@ import java.time.Instant;
 import org.springframework.data.domain.Persistable;
 
 /**
- * Shares its primary key with {@code core.Game} (FK constraint in the DB). To keep a clean
- * Spring Modulith boundary we do not model a JPA association to {@code Game}, so services must
- * set {@code id = game.getId()} explicitly before {@code save()}.
- *
- * <p>Implements {@link Persistable} so that Spring Data's {@code save()} routes to
+ * Implements {@link Persistable} so that Spring Data's {@code save()} routes to
  * {@code EntityManager.persist()} (single INSERT) instead of {@code merge()} (SELECT then INSERT)
  * for application-assigned primary keys. See the Spring Data JPA reference manual, section on
  * persisting entities with manually assigned identifiers.

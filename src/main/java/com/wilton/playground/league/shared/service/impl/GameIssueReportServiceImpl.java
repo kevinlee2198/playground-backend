@@ -34,7 +34,6 @@ public class GameIssueReportServiceImpl implements GameIssueReportService {
     @Override
     @Transactional
     public void reportGameIssue(ReportGameIssueRequest request, PlaygroundPrincipal principal) {
-        // Read check first: a missing / unreadable game must not spend the reporter's budget.
         Game game = gameService.getGameStrict(request.gameId(), principal);
         rateLimiter.tryConsumeOrThrow("reportGameIssue:" + principal.id(), 1);
         eventPublisher.publishEvent(new GameIssueReportedEvent(

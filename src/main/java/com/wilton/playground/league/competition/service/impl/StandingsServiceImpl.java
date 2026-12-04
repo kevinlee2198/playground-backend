@@ -57,7 +57,6 @@ public class StandingsServiceImpl implements StandingsService {
     public List<StandingRow> standingsForSeason(Long seasonId) {
         List<StandingsRawRow> rawRows = gameResultRepository.findStandingsRawRows(seasonId);
 
-        // Group rows by gameId — each game has two team_instance rows.
         Map<Long, List<StandingsRawRow>> rowsByGameId = new HashMap<>();
         Set<Long> nonForfeitGameIds = new HashSet<>();
         for (StandingsRawRow row : rawRows) {
@@ -69,17 +68,14 @@ public class StandingsServiceImpl implements StandingsService {
             }
         }
 
-        // Batch-resolve winners for all non-forfeit games from their current scores.
         Map<Long, Optional<Long>> winnersByGameId =
                 nonForfeitGameIds.isEmpty() ? Map.of() : gameOutcomeService.getGameWinners(nonForfeitGameIds);
 
-        // Aggregate W/L per LeagueTeam.id (sourceTeamId on the team_instance row).
         Map<Long, TeamStats> statsByTeamId = new HashMap<>();
         for (Map.Entry<Long, List<StandingsRawRow>> entry : rowsByGameId.entrySet()) {
             Long gameId = entry.getKey();
             List<StandingsRawRow> gameRows = entry.getValue();
             if (gameRows.size() != 2) {
-                // Defensive: a properly-scheduled game has exactly two team_instance rows.
                 continue;
             }
 
@@ -99,7 +95,7 @@ public class StandingsServiceImpl implements StandingsService {
             for (StandingsRawRow row : gameRows) {
                 Long sourceTeamId = row.getSourceTeamId();
                 if (sourceTeamId == null) {
-                    continue; // team_instance not linked to a LeagueTeam — skip from standings
+                    continue;
                 }
                 TeamStats stats = statsByTeamId.computeIfAbsent(sourceTeamId, _ -> new TeamStats());
                 if (row.getTeamInstanceId().equals(winnerTeamInstanceId)) {
@@ -110,7 +106,6 @@ public class StandingsServiceImpl implements StandingsService {
             }
         }
 
-        // Every non-archived team is listed; archived teams only when they have a counting game.
         Map<Long, LeagueTeam> teamsById = new HashMap<>();
         for (LeagueTeam team : leagueTeamRepository.findBySeasonIdAndArchivedAtIsNull(seasonId)) {
             teamsById.put(team.getId(), team);
@@ -133,10 +128,6 @@ public class StandingsServiceImpl implements StandingsService {
         return rank(unranked);
     }
 
-    /**
-     * Sorts into display order and assigns the standard competition rank (1,2,2,4). Teams share a
-     * rank iff (winPct, wins, losses) are equal; name and id only order rows within a shared rank.
-     */
     static List<StandingRow> rank(List<StandingRow> unranked) {
         List<StandingRow> sorted = unranked.stream().sorted(DISPLAY_ORDER).toList();
         List<StandingRow> ranked = new ArrayList<>(sorted.size());

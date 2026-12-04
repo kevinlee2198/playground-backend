@@ -4,14 +4,6 @@ import com.wilton.playground.league.shared.controller.dto.GameDefaultsInputGraph
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import org.jspecify.annotations.Nullable;
 
-/**
- * Translates the reused {@code GameMetadataInput @oneOf} (bound to
- * {@link GameDefaultsInputGraphQLDto}) into the sealed {@link GameDefaults}. The {@code @oneOf}
- * constraint is enforced by graphql-java, so the translator just picks the single set branch.
- * Invoked as a nested field of the parent create inputs ({@code CreateLeagueInput},
- * {@code CreateGameSeriesInput}), so it is a static helper called by the parent input converters
- * rather than a registered {@code Converter}.
- */
 public final class GameDefaultsInputGraphQLDtoToGameDefaults {
 
     private GameDefaultsInputGraphQLDtoToGameDefaults() {}
@@ -45,8 +37,6 @@ public final class GameDefaultsInputGraphQLDtoToGameDefaults {
             return new GameDefaults.Pickleball(
                     p.format(), p.bestOf(), p.pointsPerGame(), p.winByTwo(), p.scoringType());
         }
-        // Defensive: graphql-java enforces @oneOf (exactly one branch), so this is unreachable for
-        // a non-null payload. A non-null wrapper with no branch set would be a binding bug.
         throw new IllegalStateException("No sport branch set on gameDefaults @oneOf payload");
     }
 }

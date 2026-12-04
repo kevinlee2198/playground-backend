@@ -4,12 +4,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/**
- * Default no-op beans for the cross-PR orchestration facades. PR 4 ships these so the invitation
- * flow can be wired end-to-end before PR 5 (competition) and PR 8 (casual) land the real
- * implementations. The conditional annotation lets those later PRs register concrete {@code
- * @Service} beans that transparently take over.
- */
 @Configuration
 public class LeagueFacadeDefaultConfiguration {
 

@@ -77,19 +77,12 @@ public class InvitationServiceImpl implements InvitationService {
 
     private static final Logger log = LoggerFactory.getLogger(InvitationServiceImpl.class);
 
-    /** Cerbos resource kind — mirrors {@code cerbos/policies/invitation.yaml}. */
     static final String INVITATION_RESOURCE_KIND = ResourceKinds.INVITATION;
 
-    /** Per requirements §3.16 / schema: max 200 recipients per sendInvitations call. */
     static final int MAX_BATCH_RECIPIENTS = 200;
 
-    /** Design §4: 7-day invitation TTL. */
     static final Duration INVITATION_TTL = Duration.ofDays(7);
 
-    /**
-     * 32 random bytes base64-url encoded without padding → 43 chars. Fits the VARCHAR(64) token
-     * column and is large enough to be infeasible to brute-force.
-     */
     private static final int TOKEN_BYTES = 32;
 
     private final EntityManager entityManager;
@@ -155,15 +148,12 @@ public class InvitationServiceImpl implements InvitationService {
                 request.ownerId(),
                 principal,
                 () -> new InvitationOwnerNotFoundException(request.ownerType(), request.ownerId()));
-        // Cerbos: only owner admins (derived roles league_admin / group_admin) may send.
         permissionContext.assertOwnerAdmin(
                 principal,
                 ownerResource(request.ownerType(), request.ownerId(), null, Map.of()),
                 request.ownerType(),
                 request.ownerId(),
                 PlaygroundResourceAction.SEND);
-        // Archived owners accept no invitations. The gate share-locks the owner row, so it runs before any
-        // invitation row is read or written, and before the empty, cap and email checks.
         ownerArchiveGate.requireNotArchived(request.ownerType(), request.ownerId());
 
         List<InvitationRecipient> recipients = request.recipients();
@@ -173,12 +163,10 @@ public class InvitationServiceImpl implements InvitationService {
         if (recipients.size() > MAX_BATCH_RECIPIENTS) {
             throw new InvitationBatchCapExceededException(recipients.size(), MAX_BATCH_RECIPIENTS);
         }
-        // Email delivery is not available yet: reject the whole batch before the rate limit and any write.
         if (recipients.stream().anyMatch(recipient -> recipient.email() != null)) {
             throw new EmailInvitationsUnavailableException();
         }
 
-        // Dedupe within batch: preserve first-occurrence order, collapse repeats by (user|email).
         Map<String, InvitationRecipient> uniqueByKey = new LinkedHashMap<>();
         List<String> skippedDuplicateKeys = new ArrayList<>();
         for (InvitationRecipient recipient : recipients) {
@@ -191,7 +179,6 @@ public class InvitationServiceImpl implements InvitationService {
             }
         }
 
-        // Single rate-limit consumption for the whole batch (tokens = unique recipient count).
         rateLimiter.tryConsumeOrThrow(
                 "sendInvitations:" + principal.id() + ":" + request.ownerId(), uniqueByKey.size());
 
@@ -201,8 +188,6 @@ public class InvitationServiceImpl implements InvitationService {
 
         List<Invitation> persisted = new ArrayList<>();
         for (InvitationRecipient recipient : uniqueByKey.values()) {
-            // Auto-revoke any prior SENT invitation for the same (owner, recipient) per §4.14, unless a request
-            // that answered it has committed since the lookup: the locked re-read shows that answer, which stays.
             Optional<Invitation> priorOpt = findPriorSent(request.ownerType(), request.ownerId(), recipient);
             priorOpt.ifPresent(prior -> {
                 lockForTransition(prior);
@@ -252,15 +237,12 @@ public class InvitationServiceImpl implements InvitationService {
     @Transactional
     public Invitation resendInvitation(Long invitationId, PlaygroundPrincipal principal) {
         Invitation invitation = requireReadableInvitationAndOwner(invitationId, principal);
-        // Cerbos: resend reuses the `send` action — only owner admins may resend.
         permissionContext.assertOwnerAdmin(
                 principal,
                 invitationResource(invitation),
                 invitation.getOwnerType(),
                 invitation.getOwnerId(),
                 PlaygroundResourceAction.SEND);
-        // Before the lifecycle check: an admin of an archived owner gets the archived answer even for an
-        // invitation the archive revoked, or one still SENT on an owner archived before the revoke existed.
         ownerArchiveGate.requireNotArchived(invitation.getOwnerType(), invitation.getOwnerId());
         lockForTransition(invitation);
         requireSentAndUnexpired(invitation);
@@ -270,7 +252,6 @@ public class InvitationServiceImpl implements InvitationService {
         Instant now = Instant.now();
         invitation.setExpiresAt(now.plus(INVITATION_TTL));
         invitation.setLastEventAt(now);
-        // No token rotation — per requirements §4.11.
         return invitationRepository.save(invitation);
     }
 
@@ -299,19 +280,11 @@ public class InvitationServiceImpl implements InvitationService {
     @Transactional
     public Invitation acceptInvitation(AcceptInvitationRequest request, PlaygroundPrincipal principal) {
         Invitation invitation = resolveInvitation(request, principal);
-        // Authorize before revealing the lifecycle: only the recipient learns that the invitation
-        // is expired or already answered; anyone else gets `InvitationRecipientMismatchError`.
         boolean tokenMatches = request.hasToken() && request.token().equals(invitation.getToken());
         assertRecipient(
                 principal,
                 invitationResourceForAccept(invitation, tokenMatches, recipientMatches(invitation, principal)),
                 PlaygroundResourceAction.ACCEPT);
-        // An archived owner: its recipient is told so for an invitation that would otherwise work, including one
-        // the archive revoked. Expired and answered invitations keep their answers. The gate share-locks the owner
-        // row before any membership or invitation write, and only an invitation that reaches it is locked and
-        // re-read, so the owner row is always locked first. One that skips the gate (answered, or expired) fails
-        // the check below on its first read, without the invitation lock: a re-read could find it renewed by a
-        // resend committed meanwhile and let it reach the membership step, which would lock the owner row second.
         InvitationStatus status = invitation.getStatus();
         if ((status == InvitationStatus.SENT || status == InvitationStatus.REVOKED) && !isExpired(invitation)) {
             ownerArchiveGate.requireNotArchived(invitation.getOwnerType(), invitation.getOwnerId());
@@ -319,8 +292,6 @@ public class InvitationServiceImpl implements InvitationService {
         }
         requireSentAndUnexpired(invitation);
 
-        // Delegate membership + player creation to the owner-specific facade. In PR 4 these are
-        // no-op defaults; PR 5 / PR 8 provide real impls.
         if (invitation.getOwnerType() == OwnerType.LEAGUE) {
             leagueMembershipFacade.createOrReactivate(
                     invitation.getOwnerId(),
@@ -346,7 +317,6 @@ public class InvitationServiceImpl implements InvitationService {
         Invitation saved = invitationRepository.save(invitation);
         eventPublisher.publishEvent(new InvitationAcceptedEvent(
                 saved.getId(), saved.getOwnerType(), saved.getOwnerId(), saved.getInvitedById(), principal.id()));
-        // The caller gained a membership; drop the roles memoised by the ACCEPT check above.
         principal.attributes().clear();
         return saved;
     }
@@ -355,7 +325,6 @@ public class InvitationServiceImpl implements InvitationService {
     @Transactional
     public Invitation declineInvitation(Long invitationId, PlaygroundPrincipal principal) {
         Invitation invitation = requireReadableInvitation(invitationId, principal);
-        // Decline takes no token, so only the invitee identity rule can match.
         assertRecipient(
                 principal, invitationResourceForAccept(invitation, false, false), PlaygroundResourceAction.DECLINE);
         lockForTransition(invitation);
@@ -414,7 +383,6 @@ public class InvitationServiceImpl implements InvitationService {
             return Optional.empty();
         }
 
-        // Invitation token lookup first.
         Optional<Invitation> invitation = invitationRepository.findByTokenAndStatus(token, InvitationStatus.SENT);
         if (invitation.isPresent()) {
             Invitation inv = invitation.get();
@@ -431,9 +399,7 @@ public class InvitationServiceImpl implements InvitationService {
                     false);
         }
 
-        // Fall back to invite-link token lookup.
         return inviteLinkRepository.findByToken(token).flatMap(link -> {
-            // revokedAt set with no revokedById marks a link the archive revoked; an Admin's revoke sets revokedById.
             boolean revokedByArchive = link.getRevokedAt() != null && link.getRevokedById() == null;
             if (link.getRevokedAt() != null && !revokedByArchive) {
                 return Optional.empty();
@@ -455,12 +421,6 @@ public class InvitationServiceImpl implements InvitationService {
         });
     }
 
-    /**
-     * Anonymous-reachable: reveals only owner name, sport, a coarsened member count (exact only for
-     * PUBLIC leagues), the inviter and up to three admins. Empty when the owner no longer exists. An
-     * archived owner yields {@code ownerArchived = true} with status REVOKED (the token would work on an
-     * active owner); a link the archive revoked on an owner that is not archived yields empty.
-     */
     private Optional<InvitePreview> buildPreview(
             OwnerType ownerType,
             Long ownerId,
@@ -526,19 +486,10 @@ public class InvitationServiceImpl implements InvitationService {
         });
     }
 
-    /** Floor to the nearest 5, minimum 5, so non-public headcounts are not leaked precisely. */
     static int coarsenMemberCount(long count) {
         return (int) Math.max(5, (count / 5) * 5);
     }
 
-    // -------------------------------------------------------------------------
-    // Helpers
-    // -------------------------------------------------------------------------
-
-    /**
-     * By token: holding the token is the read, so the row is found whatever its status and the
-     * {@code ACCEPT} check decides before the status is revealed. By id: the {@code read} check.
-     */
     private Invitation resolveInvitation(AcceptInvitationRequest request, PlaygroundPrincipal principal) {
         if (request.hasToken()) {
             return invitationRepository
@@ -548,7 +499,6 @@ public class InvitationServiceImpl implements InvitationService {
         return requireReadableInvitation(request.invitationId(), principal);
     }
 
-    /** Loads the invitation and requires {@code invitation:read}; unreadable is reported as not found. */
     private Invitation requireReadableInvitation(Long invitationId, PlaygroundPrincipal principal) {
         Invitation invitation = requireInvitationById(invitationId);
         permissionContext.requireReadable(
@@ -556,11 +506,6 @@ public class InvitationServiceImpl implements InvitationService {
         return invitation;
     }
 
-    /**
-     * {@link #requireReadableInvitation} plus the owner read gate, for the owner-admin actions whose
-     * denial names the owner: an invitee of an UNLISTED league reads the invitation but must not learn
-     * the league's id from {@code InsufficientLeagueRoleError}, so an unreadable owner is not found too.
-     */
     private Invitation requireReadableInvitationAndOwner(Long invitationId, PlaygroundPrincipal principal) {
         Invitation invitation = requireReadableInvitation(invitationId, principal);
         ownerReadGate.requireReadable(
@@ -571,7 +516,6 @@ public class InvitationServiceImpl implements InvitationService {
         return invitation;
     }
 
-    /** Recipient-only action check (accept / decline); a denial (logged by {@code assertAllowed}) is a mismatch. */
     private void assertRecipient(
             PlaygroundPrincipal principal, PermissionResource resource, PlaygroundResourceAction action) {
         try {
@@ -590,11 +534,6 @@ public class InvitationServiceImpl implements InvitationService {
                 .orElseThrow(() -> new InvitationNotFoundException(invitationId));
     }
 
-    /**
-     * Locks the invitation row until commit and re-reads it into {@code invitation}, so the lifecycle check sees the
-     * row as a concurrent change committed it, and the whole-row save that follows cannot overwrite that change. Runs
-     * after authorization, and after the owner lock in the methods that take one: owner row first, then invitation.
-     */
     private void lockForTransition(Invitation invitation) {
         entityManager.refresh(invitation, LockModeType.PESSIMISTIC_WRITE);
     }
@@ -638,12 +577,6 @@ public class InvitationServiceImpl implements InvitationService {
         return role == MembershipRole.ADMIN ? GroupRole.ADMIN : GroupRole.MEMBER;
     }
 
-    // ---------------- Cerbos resource builders ----------------
-
-    /**
-     * Resource representing the owning aggregate (League/Group) for the pre-create {@code send}
-     * check. The resource id is omitted because no invitation row exists yet.
-     */
     private PermissionResource ownerResource(
             OwnerType ownerType, Long ownerId, Long resourceId, Map<String, PermissionAttribute> extra) {
         Map<String, PermissionAttribute> attrs = new HashMap<>(permissionContext.ownerAttributes(ownerType, ownerId));
@@ -656,10 +589,6 @@ public class InvitationServiceImpl implements InvitationService {
         return builder.build();
     }
 
-    /**
-     * Resource for admin-scoped actions on an existing invitation (revoke, resend). Populates the
-     * owner attributes plus invitation id / status / inviteeUserId / isExpired.
-     */
     private PermissionResource invitationResource(Invitation invitation) {
         Map<String, PermissionAttribute> extra = new HashMap<>();
         extra.put(
@@ -674,11 +603,6 @@ public class InvitationServiceImpl implements InvitationService {
         return ownerResource(invitation.getOwnerType(), invitation.getOwnerId(), invitation.getId(), extra);
     }
 
-    /**
-     * Resource for the {@code accept} / {@code decline} actions. Adds {@code tokenMatches} — true only when the caller
-     * supplied a token that matches the stored one — and {@code recipientMatches} (see {@link
-     * #recipientMatches}). The Cerbos policy allows a token accept only when both are true.
-     */
     private PermissionResource invitationResourceForAccept(
             Invitation invitation, boolean tokenMatches, boolean recipientMatches) {
         Map<String, PermissionAttribute> extra = new HashMap<>();
@@ -696,11 +620,6 @@ public class InvitationServiceImpl implements InvitationService {
         return ownerResource(invitation.getOwnerType(), invitation.getOwnerId(), invitation.getId(), extra);
     }
 
-    /**
-     * True when the principal holds {@code EMAIL_VERIFIED} and its email equals the invitation's
-     * email, ignoring case. Computed only from the persisted row and the principal, never from
-     * request input.
-     */
     private static boolean recipientMatches(Invitation invitation, PlaygroundPrincipal principal) {
         return principal.authorities().stream()
                         .anyMatch(a -> SecurityConstants.EMAIL_VERIFIED_AUTHORITY.equals(a.getAuthority()))

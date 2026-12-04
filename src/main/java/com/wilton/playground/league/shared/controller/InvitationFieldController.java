@@ -29,14 +29,6 @@ import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.stereotype.Controller;
 
-/**
- * Field resolvers for {@code Invitation} and {@code InviteLink}: the read-gated {@code owner} (I5) and the user
- * fields. An invitee can read their own invitation without being able to read its owner (an UNLISTED league they
- * have not joined), so {@code owner} goes through {@link InvitationOwnerReadGate} and is null when denied. The
- * values are {@code LeagueGraphQLDto} / {@code GroupGraphQLDto}, which the default type resolver maps to the
- * {@code Owner} implementations by class name. {@code ownerArchived} skips that read gate on purpose: it is the one
- * bit {@code acceptInvitation} already gives the invitee.
- */
 @Controller
 public class InvitationFieldController {
 
@@ -86,7 +78,6 @@ public class InvitationFieldController {
         return result;
     }
 
-    /** Only SENT and REVOKED invitations that have not expired: what accept answers with the archived error. */
     private static boolean canTellOwnerArchived(InvitationGraphQLDto invitation, Instant now) {
         boolean pendingOrRevoked =
                 invitation.status() == InvitationStatus.SENT || invitation.status() == InvitationStatus.REVOKED;

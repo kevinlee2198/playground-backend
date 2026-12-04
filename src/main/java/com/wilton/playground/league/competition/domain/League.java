@@ -66,11 +66,6 @@ public class League extends AbstractAuditingEntity<Long> implements InvitationOw
     @Column(name = "timezone")
     private String timezone;
 
-    /**
-     * Set atomically during {@code LeagueService.createLeague} — nullable in the DB only for the
-     * single-transaction ordering (League insert → ChatRoom insert → UPDATE League.chat_room_id).
-     * After create, application logic treats this as immutable and non-null.
-     */
     @Column(name = "chat_room_id")
     private Long chatRoomId;
 
@@ -78,13 +73,6 @@ public class League extends AbstractAuditingEntity<Long> implements InvitationOw
     @Column(name = "created_by_id")
     private Long createdByUserId;
 
-    /**
-     * Sport-format defaults applied to every Game scheduled in this league. {@code createLeague}
-     * requires defaults for every league, so this is non-null for any league created through the
-     * API; the null branch downstream is defensive only. Stored as JSONB; property names within
-     * the blob are snake_case because Spring's {@code SNAKE_CASE} naming strategy applies to the
-     * shared ObjectMapper used by Hibernate's JSONB FormatMapper.
-     */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "game_defaults", columnDefinition = "jsonb")
     private GameDefaults gameDefaults;

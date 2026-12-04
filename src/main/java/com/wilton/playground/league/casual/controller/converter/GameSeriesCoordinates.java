@@ -8,10 +8,6 @@ import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.Point;
 import org.locationtech.jts.geom.PrecisionModel;
 
-/**
- * {@code GameSeries.locationGeo} ↔ GraphQL {@code Coordinates}. WGS 84 (SRID 4326) with longitude as
- * X, matching {@code LocationInputGraphQlDtoToLocation}.
- */
 public final class GameSeriesCoordinates {
 
     private static final GeometryFactory GEOMETRY_FACTORY = new GeometryFactory(new PrecisionModel(), 4326);

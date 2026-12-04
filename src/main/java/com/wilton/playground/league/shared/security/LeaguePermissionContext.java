@@ -30,15 +30,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
 
-/**
- * Helper that builds a {@link PermissionPrincipal} populated with the four league principal
- * attributes that {@code derived_roles_league.yaml} consumes (orgAdminIds, leagueRoles,
- * groupRoles, captainOfLeagueTeamIds), and invokes the Cerbos check via {@link PermissionService}.
- *
- * <p>Attribute loading is lazy per {@link PlaygroundPrincipal#getAttribute(String, Supplier)},
- * so each loader runs at most once per request regardless of how many authorization checks the
- * service performs.
- */
 @Component
 public class LeaguePermissionContext {
 
@@ -58,10 +49,6 @@ public class LeaguePermissionContext {
         this.leagueRepository = leagueRepository;
     }
 
-    /**
-     * Builds a {@link PermissionPrincipal} with the four league-role attribute maps attached.
-     * Attribute values are memoised on the principal via {@link PlaygroundPrincipal#getAttribute}.
-     */
     public PermissionPrincipal buildPrincipal(PlaygroundPrincipal principal) {
         Set<Long> orgAdminIds = orgAdminIds(principal);
         Map<Long, LeagueRole> leagueRoles = leagueRoles(principal);
@@ -84,22 +71,16 @@ public class LeaguePermissionContext {
                 .build();
     }
 
-    /** Orgs the principal administers — the memoised value Cerbos receives as {@code orgAdminIds}. */
     public Set<Long> orgAdminIds(PlaygroundPrincipal principal) {
         return principal.getAttribute(
                 LeaguePrincipalAttributes.ATTR_ORG_ADMIN_IDS, () -> leagueAttrs.loadOrgAdminIds(principal.id()));
     }
 
-    /** The principal's active league roles — the memoised value Cerbos receives as {@code leagueRoles}. */
     public Map<Long, LeagueRole> leagueRoles(PlaygroundPrincipal principal) {
         return principal.getAttribute(
                 LeaguePrincipalAttributes.ATTR_LEAGUE_ROLES, () -> leagueAttrs.loadLeagueRoles(principal.id()));
     }
 
-    /**
-     * Runs a Cerbos permission check for the given action on the given resource. Throws
-     * {@link AccessDeniedException} when Cerbos denies.
-     */
     public void assertAllowed(
             PlaygroundPrincipal principal, PermissionResource resource, PlaygroundResourceAction action) {
         if (!isAllowed(principal, resource, action)) {
@@ -114,11 +95,6 @@ public class LeaguePermissionContext {
         }
     }
 
-    /**
-     * Authorize-before-reveal step: checks {@code READ} on the resource and, when denied, throws the
-     * caller's "not found" exception so an unreadable resource is indistinguishable from a missing
-     * one. Call it before any action check that would otherwise reveal the resource exists.
-     */
     public void requireReadable(
             PlaygroundPrincipal principal, PermissionResource resource, Supplier<? extends RuntimeException> notFound) {
         if (!isAllowed(principal, resource, PlaygroundResourceAction.READ)) {
@@ -131,10 +107,6 @@ public class LeaguePermissionContext {
         }
     }
 
-    /**
-     * Owner-admin action check for invitations and invite links; a denial (logged by {@link
-     * #assertAllowed}) becomes the owner's role error.
-     */
     public void assertOwnerAdmin(
             PlaygroundPrincipal principal,
             PermissionResource resource,
@@ -151,10 +123,6 @@ public class LeaguePermissionContext {
         }
     }
 
-    /**
-     * Non-throwing variant, for callers where the answer needs to be a boolean rather than an
-     * exception.
-     */
     public boolean isAllowed(
             PlaygroundPrincipal principal, PermissionResource resource, PlaygroundResourceAction action) {
         PermissionPrincipal permPrincipal = buildPrincipal(principal);
@@ -163,11 +131,6 @@ public class LeaguePermissionContext {
         return Boolean.TRUE.equals(result.get(action));
     }
 
-    /**
-     * Batched non-throwing check: one Cerbos call for every resource in {@code actionsOnResources},
-     * built with a single principal. An empty list returns an empty map without calling Cerbos.
-     * Callers pass each resource instance once — the result is keyed by resource identity.
-     */
     public Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> isAllowedMany(
             PlaygroundPrincipal principal, List<PermissionActionsOnResource> actionsOnResources) {
         if (actionsOnResources.isEmpty()) {
@@ -176,20 +139,6 @@ public class LeaguePermissionContext {
         return permissionService.hasPermission(buildPrincipal(principal), actionsOnResources);
     }
 
-    /**
-     * Populates {@code ownerType}, {@code ownerId}, and — for {@code OwnerType.LEAGUE} — {@code
-     * leagueId} and {@code organizationId} (looked up via the {@link LeagueRepository}). For {@code
-     * OwnerType.GROUP} sets {@code groupId}. Callers overlay additional per-action attributes
-     * (status, tokenMatches, tokenValid, ...) on top of this base.
-     *
-     * <p>When the league cannot be resolved, {@code organizationId} is omitted; the Cerbos policy's
-     * {@code has(...)} guard handles the missing-attribute case.
-     *
-     * <p>Today this is called once per top-level mutation, so the extra {@code findById} round-trip
-     * is cheap. If future PRs introduce endpoints that authorize a batch of owner-keyed resources
-     * (e.g. a list of invitations across multiple leagues), memoise the lookup on the principal
-     * via {@code PlaygroundPrincipal#getAttribute(String, Supplier)} to avoid N+1 queries.
-     */
     public Map<String, PermissionAttribute> ownerAttributes(OwnerType ownerType, Long ownerId) {
         Long organizationId = ownerType == OwnerType.LEAGUE
                 ? leagueRepository
@@ -200,10 +149,6 @@ public class LeaguePermissionContext {
         return ownerAttributes(ownerType, ownerId, organizationId);
     }
 
-    /**
-     * {@link #ownerAttributes(OwnerType, Long)} for a caller that already holds the league's {@code
-     * organizationId} (null for a GROUP owner), so no lookup runs.
-     */
     public Map<String, PermissionAttribute> ownerAttributes(OwnerType ownerType, Long ownerId, Long organizationId) {
         Map<String, PermissionAttribute> attrs = new HashMap<>();
         attrs.put("ownerType", PermissionAttribute.stringValue(ownerType.name()));
@@ -219,13 +164,6 @@ public class LeaguePermissionContext {
         return attrs;
     }
 
-    /**
-     * The owner-level {@code list} check behind {@code League/Group.invitations} and {@code inviteLinks}: one
-     * {@code resourceKind} resource whose id is the owner id (no single row; as {@link
-     * #leagueMembershipOwnerResource}) carrying only the owner attributes, checked in a single {@link
-     * #isAllowedMany} call. A null or anonymous principal is denied without calling Cerbos. Not logged — a denied
-     * listing is an advisory read that returns an empty connection.
-     */
     public boolean isOwnerListAllowed(
             PlaygroundPrincipal principal,
             String resourceKind,
@@ -246,10 +184,6 @@ public class LeaguePermissionContext {
         return Boolean.TRUE.equals(verdict.get(PlaygroundResourceAction.LIST));
     }
 
-    /**
-     * The {@code league} permission resource. {@code league.yaml}'s read rule needs {@code
-     * leagueVisibility}; the derived roles need {@code leagueId} / {@code organizationId}.
-     */
     public PermissionResource leagueResource(League league) {
         return leagueResource(league.getId(), league.getOrganizationId(), league.getVisibility());
     }
@@ -266,11 +200,6 @@ public class LeaguePermissionContext {
                 .build();
     }
 
-    /**
-     * The owner-level {@code league_membership} resource for {@code list} / {@code list_departed} on a league's
-     * roster: no single row, so the id is the league id. Carries {@code leagueId} + {@code organizationId} for
-     * the {@code league_member} / {@code league_admin} derived roles.
-     */
     public PermissionResource leagueMembershipOwnerResource(Long leagueId, Long organizationId) {
         Map<String, PermissionAttribute> attrs = new HashMap<>();
         attrs.put("leagueId", PermissionAttribute.stringValue(leagueId.toString()));
@@ -282,13 +211,6 @@ public class LeaguePermissionContext {
                 .build();
     }
 
-    /**
-     * Builds the {@code game_result} permission resource shared by the write path ({@code
-     * GameResultServiceImpl}), including its {@code Game.viewerCan} league flags, so the attribute set
-     * lives in exactly one place. {@code sourceTeamIds} are the {@code
-     * LeagueTeam.id} values behind the game's team instances — the {@code team_captain_for_game}
-     * derived role matches them against {@code principal.captainOfLeagueTeamIds}.
-     */
     public PermissionResource gameResultResource(Long gameId, League league, List<Long> sourceTeamIds) {
         Map<String, PermissionAttribute> attrs = new HashMap<>();
         attrs.put("leagueId", PermissionAttribute.stringValue(league.getId().toString()));

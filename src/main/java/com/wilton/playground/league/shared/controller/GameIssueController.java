@@ -41,7 +41,6 @@ public class GameIssueController {
             gameIssueReportService.reportGameIssue(request, principal);
             return new ReportGameIssueResponseGraphQLDto(input.gameId());
         } catch (ResourceNotFoundException | AccessDeniedException e) {
-            // An unreadable game is reported as not found so the caller cannot probe for private games.
             return new GameNotFoundError("Game not found", input.gameId());
         } catch (RateLimitException e) {
             return RateLimitError.from(e);

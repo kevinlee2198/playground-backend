@@ -46,11 +46,6 @@ public class Season extends AbstractAuditingEntity<Long> {
     @Column(name = "end_date")
     private LocalDate endDate;
 
-    /**
-     * Per-Season override of {@code League.gameDefaults}. Reserved field — no service writes
-     * this PR; ships now to avoid a follow-up Flyway bump when the override path activates.
-     * Same JSONB / SNAKE_CASE caveats as {@code League.gameDefaults}.
-     */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "game_defaults_override", columnDefinition = "jsonb")
     private GameDefaults gameDefaultsOverride;

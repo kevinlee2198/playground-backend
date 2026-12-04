@@ -13,24 +13,12 @@ import org.springframework.data.repository.query.Param;
 
 public interface GameResultRepository extends JpaRepository<GameResult, Long> {
 
-    /** A league game not started by the clock. */
     String UPCOMING = "g.game_status = 'SCHEDULED' and g.start_date > :now";
 
-    /**
-     * The games an archive cancels: every upcoming game, reported or not (PD-1). The one PD-1 switch point: to keep
-     * upcoming games with a reported result, append
-     * {@code " and not exists (select 1 from game_result pending where pending.id = g.id)"}. The archive's id query
-     * and every preview bucket are written against it, so they cannot drift and stay disjoint.
-     */
     String ARCHIVE_CANCELS = UPCOMING;
 
     List<GameResult> findAllByIdIn(Collection<Long> gameIds);
 
-    /**
-     * Pessimistic-write lock on a single game's result row. Used by
-     * {@code GameResultService.dispute} to serialise against concurrent {@code confirm} on the
-     * same row.
-     */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<GameResult> findWithLockById(Long id);
 
@@ -51,17 +39,11 @@ public interface GameResultRepository extends JpaRepository<GameResult, Long> {
             nativeQuery = true)
     List<StandingsRawRow> findStandingsRawRows(@Param("seasonId") Long seasonId);
 
-    /** Unlocked, scalar: the caller locks the games afterwards, by id. */
     @Query(
             value = "select g.id from game g where g.league_id = :leagueId and " + ARCHIVE_CANCELS + " order by g.id",
             nativeQuery = true)
     List<Long> findIdsToCancelAtArchive(@Param("leagueId") Long leagueId, @Param("now") Instant now);
 
-    /**
-     * Per league: the games an archive would cancel, the unconfirmed results on games it would neither cancel nor
-     * find already cancelled, and the past games with no result. No game is counted twice. A league with no games
-     * has no row. Callers never pass an empty collection.
-     */
     @Query(
             value = "select g.league_id as leagueId, "
                     + "count(*) filter (where " + ARCHIVE_CANCELS + ") as gamesToCancel, "

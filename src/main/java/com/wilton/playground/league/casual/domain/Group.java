@@ -58,11 +58,6 @@ public class Group extends AbstractAuditingEntity<Long> implements InvitationOwn
     @Column(name = "timezone")
     private String timezone;
 
-    /**
-     * Set atomically during {@code GroupService.createGroup} (PR 8). Nullable in the DB only for
-     * the single-transaction ordering (Group insert → ChatRoom insert → UPDATE Group.chat_room_id).
-     * After create, application logic treats this as immutable and non-null.
-     */
     @Column(name = "chat_room_id")
     private Long chatRoomId;
 

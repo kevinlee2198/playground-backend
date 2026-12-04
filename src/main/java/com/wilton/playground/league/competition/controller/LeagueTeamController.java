@@ -86,10 +86,6 @@ public class LeagueTeamController {
         this.conversionService = conversionService;
     }
 
-    // ============================================================================
-    // Mutations
-    // ============================================================================
-
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object createLeagueTeam(
@@ -183,7 +179,6 @@ public class LeagueTeamController {
                             applied.createdTeams().stream().map(this::toTeamDto).toList());
             };
         } catch (SeasonNotFoundException e) {
-            // Either source or target could have thrown — the message carries the id.
             return new SeasonNotFoundError(e.getMessage(), null);
         } catch (LeagueArchivedException e) {
             return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
@@ -193,10 +188,6 @@ public class LeagueTeamController {
             return new CrossLeaguePlayerError(e.getMessage(), e.getPlayerId(), e.getTeamLeagueId());
         }
     }
-
-    // ============================================================================
-    // Field resolvers — LeagueTeam + LeagueTeamRoster
-    // ============================================================================
 
     @SchemaMapping(typeName = "Season", field = "teams")
     public Window<LeagueTeamGraphQLDto> seasonTeams(SeasonGraphQLDto source, ScrollSubrange subrange) {
@@ -211,11 +202,6 @@ public class LeagueTeamController {
     @SchemaMapping(typeName = "League", field = "teams")
     public Window<LeagueTeamGraphQLDto> leagueTeams(
             LeagueGraphQLDto source, @Argument Long seasonId, ScrollSubrange subrange) {
-        // Visibility: teams live under a season under a league. A caller who reached this
-        // League via the visibility-gated `league(idOrSlug)` must not pivot to another
-        // league's seasons just by passing that league's seasonId here. Treat any seasonId
-        // that doesn't belong to this League as "0 teams" — indistinguishable from an
-        // empty season, so cross-league probes reveal nothing.
         Optional<Season> season = seasonRepository.findById(seasonId);
         if (season.isEmpty() || !season.get().getLeagueId().equals(source.getId())) {
             return Window.from(List.of(), ScrollPosition::offset, false);
@@ -300,10 +286,6 @@ public class LeagueTeamController {
         }
         return result;
     }
-
-    // ============================================================================
-    // Helpers
-    // ============================================================================
 
     private LeagueTeamGraphQLDto toTeamDto(LeagueTeam team) {
         return conversionService.convert(team, LeagueTeamGraphQLDto.class);

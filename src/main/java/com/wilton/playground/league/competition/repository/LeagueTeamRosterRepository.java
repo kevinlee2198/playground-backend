@@ -29,11 +29,6 @@ public interface LeagueTeamRosterRepository extends JpaRepository<LeagueTeamRost
 
     long countByPlayerIdAndRemovedAtIsNull(Long playerId);
 
-    /**
-     * Captain validation: a non-removed roster row exists on this team whose backing LeaguePlayer
-     * is an active real user with the given {@code userId}. {@code LeagueTeamRoster.playerId} is
-     * a loose FK, so a manual join is required (not expressible via derived method naming).
-     */
     @Query("""
             select count(r) > 0 from LeagueTeamRoster r, LeaguePlayer p
             where r.teamId = :teamId

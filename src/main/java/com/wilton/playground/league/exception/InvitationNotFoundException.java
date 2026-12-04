@@ -1,8 +1,5 @@
 package com.wilton.playground.league.exception;
 
-/**
- * Thrown when an invitation lookup by id or token does not resolve to a row.
- */
 public class InvitationNotFoundException extends RuntimeException {
 
     private final Long invitationId;

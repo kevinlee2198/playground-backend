@@ -19,11 +19,6 @@ import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-/**
- * Recipient math for the league notifications — the after-commit fan-out listener and the scheduled
- * reminder jobs. Repository-only: no principal, no Cerbos — both run as the system and only compute
- * user ids.
- */
 @Component
 public class NotificationRecipients {
 
@@ -50,14 +45,12 @@ public class NotificationRecipients {
         this.gameMemberRepository = gameMemberRepository;
     }
 
-    /** Users on any of the game's team rosters plus its individual participants. */
     public Set<Long> gameRosters(Long gameId) {
         Set<Long> userIds = new HashSet<>(teamInstanceRepository.findUserIdsByGameId(gameId));
         userIds.addAll(individualParticipantRepository.findUserIdsByGameId(gameId));
         return userIds;
     }
 
-    /** Captains of the league teams the game's team instances were created from. */
     public Set<Long> gameCaptains(Long gameId) {
         Set<Long> leagueTeamIds = teamInstanceRepository.findByGame_IdIn(Set.of(gameId)).stream()
                 .map(TeamInstance::getSourceTeamId)
@@ -96,7 +89,6 @@ public class NotificationRecipients {
                 .collect(Collectors.toSet());
     }
 
-    /** The game's OWNER and EDITOR members (the "scorekeeper" of requirements §8 #15). */
     public Set<Long> gameManagers(Long gameId) {
         return gameMemberRepository.findByGame_Id(gameId).stream()
                 .map(member -> member.getUser().getId())

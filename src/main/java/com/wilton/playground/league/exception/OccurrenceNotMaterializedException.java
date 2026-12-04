@@ -2,7 +2,6 @@ package com.wilton.playground.league.exception;
 
 import java.time.LocalDate;
 
-/** Withdrawal is a post-materialization action; before that, RSVPs are edited with upsert/remove. */
 public class OccurrenceNotMaterializedException extends RuntimeException {
 
     private final Long seriesId;

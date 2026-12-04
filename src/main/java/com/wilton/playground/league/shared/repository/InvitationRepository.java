@@ -18,7 +18,6 @@ public interface InvitationRepository extends JpaRepository<Invitation, Long> {
 
     Optional<Invitation> findByTokenAndStatus(String token, InvitationStatus status);
 
-    /** Status-agnostic token lookup: the accept path decides authorization before revealing the status. */
     Optional<Invitation> findByToken(String token);
 
     Optional<Invitation> findByOwnerTypeAndOwnerIdAndEmailAndStatus(
@@ -27,10 +26,6 @@ public interface InvitationRepository extends JpaRepository<Invitation, Long> {
     Optional<Invitation> findByOwnerTypeAndOwnerIdAndInviteeUserIdAndStatus(
             OwnerType ownerType, Long ownerId, Long inviteeUserId, InvitationStatus status);
 
-    /**
-     * The {@code SENT} listing: excludes rows past {@code expiresAt} that the hourly sweep has not yet moved to
-     * {@code EXPIRED}, since they already read as expired.
-     */
     Window<Invitation> findByOwnerTypeAndOwnerIdAndStatusAndExpiresAtAfter(
             OwnerType ownerType,
             Long ownerId,

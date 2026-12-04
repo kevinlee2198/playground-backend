@@ -25,10 +25,6 @@ import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.stereotype.Controller;
 
-/**
- * {@code League.calendarFeed} and {@code Group.calendarFeed}: feed URLs computed per request for the viewer and never
- * stored. Personal URLs carry a feed-scoped token from {@link IcalFeedTokenCodec}; never log them.
- */
 @Controller
 public class CalendarFeedController {
 
@@ -55,11 +51,6 @@ public class CalendarFeedController {
         this.urlBuilder = urlBuilder;
     }
 
-    /**
-     * PUBLIC and readable: the tokenless URL for every viewer, anonymous included. UNLISTED and readable: a personal
-     * URL for a signed-in viewer. Otherwise null. A null principal is checked as anonymous by
-     * {@link LeagueService#readableLeagueIds}.
-     */
     @BatchMapping(typeName = "League", field = "calendarFeed")
     public Map<LeagueGraphQLDto, CalendarFeedGraphQLDto> leagueCalendarFeed(
             List<LeagueGraphQLDto> sources, @ContextValue(required = false) PlaygroundPrincipal principal) {
@@ -91,7 +82,6 @@ public class CalendarFeedController {
         return result;
     }
 
-    /** A personal URL for each group the viewer actively belongs to; null otherwise, anonymous viewers included. */
     @BatchMapping(typeName = "Group", field = "calendarFeed")
     public Map<GroupGraphQLDto, CalendarFeedGraphQLDto> groupCalendarFeed(
             List<GroupGraphQLDto> sources, @ContextValue(required = false) PlaygroundPrincipal principal) {
@@ -138,7 +128,6 @@ public class CalendarFeedController {
         return orgSlugs;
     }
 
-    // Read first so a page view does not write; create only for a user who has never had a token.
     private String icalTokenFor(Long userId) {
         return userIcalTokenService
                 .findIcalToken(userId)

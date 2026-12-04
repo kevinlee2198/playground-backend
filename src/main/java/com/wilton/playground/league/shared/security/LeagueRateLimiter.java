@@ -12,14 +12,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
-/**
- * Bucket4j-backed rate limiter for league-module mutations. Each bucket key maps to an
- * independent {@link Bucket} with the bandwidth configuration declared in {@link BucketKind}.
- * Keys are composed by the caller per design §13, e.g. {@code sendInvitations:{userId}:{ownerId}}.
- *
- * <p>Thread-safe: buckets are created lazily via {@link ConcurrentHashMap#computeIfAbsent}.
- * In-memory only; instances do not survive restarts.
- */
 @Component
 public class LeagueRateLimiter {
 
@@ -27,15 +19,6 @@ public class LeagueRateLimiter {
 
     private final Map<String, Bucket> buckets = new ConcurrentHashMap<>();
 
-    /**
-     * Attempts to consume {@code tokens} from the bucket identified by {@code bucketKey}. The
-     * bucket's bandwidth is derived from the prefix of {@code bucketKey} (the portion before the
-     * first {@code ':'}), which must match a {@link BucketKind#key()}.
-     *
-     * @throws RateLimitException if the bucket cannot satisfy the request; the exception carries
-     *     the nanos reported by {@link Bucket#estimateAbilityToConsume(long)}.
-     * @throws IllegalArgumentException if {@code bucketKey} does not start with a known kind.
-     */
     public void tryConsumeOrThrow(String bucketKey, int tokens) {
         BucketKind kind = resolveKind(bucketKey);
         Bucket bucket =
@@ -61,9 +44,6 @@ public class LeagueRateLimiter {
         return kind;
     }
 
-    /**
-     * Centralised per-key bucket configuration. Values come from design §13.
-     */
     enum BucketKind {
         SEND_INVITATIONS(
                 "sendInvitations",

@@ -85,7 +85,6 @@ public class OrganizationServiceImpl implements OrganizationService {
         organization.setCreatedByUserId(principal.id());
         Organization saved = organizationRepository.save(organization);
 
-        // Creator becomes the first admin — otherwise no one could invite anyone.
         OrganizationAdmin admin = new OrganizationAdmin();
         admin.setOrganizationId(saved.getId());
         admin.setUserId(principal.id());
@@ -96,7 +95,6 @@ public class OrganizationServiceImpl implements OrganizationService {
         eventPublisher.publishEvent(new OrganizationCreatedEvent(saved.getId(), principal.id()));
         eventPublisher.publishEvent(new OrganizationAdminAddedEvent(saved.getId(), principal.id(), principal.id()));
         log.debug("Organization {} created by user {}", saved.getId(), principal.id());
-        // The creator is now an org admin; drop the roles memoised by the CREATE check above.
         principal.attributes().clear();
         return saved;
     }
@@ -140,7 +138,6 @@ public class OrganizationServiceImpl implements OrganizationService {
             return organization;
         }
         organization.setArchivedAt(Instant.now());
-        // Flushed so the archive takes the row lock now; a stale instance fails here.
         Organization saved = organizationRepository.saveAndFlush(organization);
         eventPublisher.publishEvent(new OrganizationArchivedEvent(saved.getId(), principal.id()));
         log.debug("Organization {} archived by user {}", saved.getId(), principal.id());
@@ -156,15 +153,11 @@ public class OrganizationServiceImpl implements OrganizationService {
                 adminResource(organization.getId(), null, ownerAttrs(organization)),
                 PlaygroundResourceAction.ADD);
 
-        // After the ADD check so only a caller who may add admins learns the Org is archived. The share
-        // lock (held to commit) makes a concurrent archive wait for this add, or this add see it.
         if (organizationRepository.lockArchivedForShare(organization.getId()).orElse(false)) {
             throw new OrganizationArchivedException(organization.getId());
         }
 
         if (!request.isDirectAdd()) {
-            // Email flow goes through InvitationService.sendInvitations. This branch exists so
-            // exhaustive service-level tests still have a predictable result.
             throw new UnsupportedOperationException(
                     "Email-based admin adds must go through InvitationService.sendInvitations");
         }

@@ -1,8 +1,5 @@
 package com.wilton.playground.league.exception;
 
-/**
- * Thrown when an invite-link lookup by id or token does not resolve to a row.
- */
 public class InviteLinkNotFoundException extends RuntimeException {
 
     public InviteLinkNotFoundException(String message) {

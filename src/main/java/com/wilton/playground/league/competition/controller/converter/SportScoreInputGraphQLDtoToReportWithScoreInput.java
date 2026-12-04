@@ -10,12 +10,6 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.convert.converter.Converter;
 
-/**
- * Translates the GraphQL {@code @oneOf SportScoreInput} into a sealed-interface
- * {@link ReportWithScoreInput}. The {@code @oneOf} constraint is enforced by graphql-java itself
- * (rejecting payloads with zero or multiple non-null branches), so the converter just needs to
- * pick the single set branch and re-package the {@code teamScores} list.
- */
 public class SportScoreInputGraphQLDtoToReportWithScoreInput
         implements Converter<SportScoreInputGraphQLDto, ReportWithScoreInput> {
 
@@ -39,8 +33,6 @@ public class SportScoreInputGraphQLDtoToReportWithScoreInput
         if (source.pickleball() != null) {
             return new ReportWithScoreInput.Pickleball(toTeamScores(source.pickleball()));
         }
-        // Defensive: graphql-java enforces @oneOf, so this branch should be unreachable. Surfacing
-        // it as a typed validation failure is preferable to NPE-ing downstream.
         throw new ScoreValidationException(
                 ScoreErrorCode.SPORT_MISMATCH, "No sport branch set on SportScoreInput @oneOf payload");
     }
@@ -55,8 +47,6 @@ public class SportScoreInputGraphQLDtoToReportWithScoreInput
     }
 
     private static ReportWithScoreInput.TeamScore toTeamScore(TeamScoreEntryInputGraphQLDto entry) {
-        // value is GraphQL Int! (non-null), but the GraphQL coercion produces an Integer; unbox
-        // here since the service-layer record holds primitive int.
         return new ReportWithScoreInput.TeamScore(entry.teamInstanceId(), entry.value());
     }
 }

@@ -68,7 +68,6 @@ public class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
 
     static final int MAX_GUEST_NAME_LENGTH = 100;
 
-    /** Non-waitlisted rows by when their current answer was given, then the queue in order. */
     private static final Comparator<OccurrenceRsvp> DISPLAY_ORDER = Comparator.comparing(
                     OccurrenceRsvp::getWaitlistedAt, Comparator.nullsFirst(Comparator.naturalOrder()))
             .thenComparing(OccurrenceRsvp::getUpdatedAt, Comparator.nullsLast(Comparator.naturalOrder()))
@@ -147,10 +146,6 @@ public class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
         this.clock = clock;
     }
 
-    // ============================================================================
-    // Mutations
-    // ============================================================================
-
     @Override
     @Transactional
     public UpsertOccurrenceRsvpResult upsertOccurrenceRsvp(
@@ -172,7 +167,6 @@ public class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
         mine.changeStatus(target, now);
         mine.setSource(RsvpSource.EXPLICIT);
         mine = rsvpRepository.save(mine);
-        // Unconditional: leaving YES or dropping a guest both free room, and it is a no-op without any.
         waitlist.promoteUpToCap(series, date, rows, null, now);
         log.debug("RSVP {} on series {} {} by user {}", target, series.getId(), date, principal.id());
         return new UpsertOccurrenceRsvpResult(
@@ -194,8 +188,6 @@ public class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
                 .filter(s -> s.getStartsFromDate() == null || !date.isBefore(s.getStartsFromDate()))
                 .orElse(null);
         if (standing != null) {
-            // "Clear my answer" under a standing RSVP means "back to my default": the sweep would
-            // re-create the row anyway, so a non-responder state could not be honored (§4.2).
             mine.setGuestName(null);
             mine.changeStatus(resolveTarget(series, rows, mine, standing.getDefaultStatus(), false), now);
             mine.setSource(RsvpSource.STANDING_DERIVED);
@@ -227,10 +219,6 @@ public class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
                 mine, promoted.isEmpty() ? null : promoted.getFirst().getUserId());
     }
 
-    // ============================================================================
-    // Hooks (caller holds the series lock)
-    // ============================================================================
-
     @Override
     @Transactional
     public void tombstoneOccurrence(GameSeries series, LocalDate date) {
@@ -242,7 +230,6 @@ public class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
     public void untombstoneOccurrence(GameSeries series, LocalDate date) {
         Instant now = clock.instant();
         rsvpRepository.untombstone(series.getId(), date);
-        // The cap may have been raised while the date was skipped; cap-raise skips tombstoned rows.
         promoteIfOpen(series, date, now);
     }
 
@@ -265,8 +252,6 @@ public class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
     @Override
     @Transactional
     public void dropRsvpsForDepartedMember(Long groupId, Long userId) {
-        // Lock only, never refuse: leaving and removing members stay open on an archived group (PM decision 2).
-        // Taken before the series locks, because withdraw below reaches core game writes that lock the group too.
         ownerArchiveGate.lockArchived(OwnerType.GROUP, groupId);
         List<GameSeries> seriesList =
                 gameSeriesRepository.findByGroupIdAndStatusOrderByIdAsc(groupId, GameSeriesStatus.ACTIVE);
@@ -281,7 +266,6 @@ public class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
         standingRsvpRepository.deleteAll(standingRsvpRepository.findBySeriesIdInAndUserId(seriesIds, userId));
 
         Instant now = clock.instant();
-        // Unresolved rows go — tombstoned ones too, or an un-skip would bring a departed YES back.
         for (OccurrenceRsvp row :
                 rsvpRepository.findBySeriesIdInAndUserIdAndResolvedToGameIdIsNull(seriesIds, userId)) {
             GameSeries series = seriesById.get(row.getSeriesId());
@@ -291,7 +275,6 @@ public class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
                 promoteIfOpen(series, row.getLocalOccurrenceDate(), now);
             }
         }
-        // Frozen rows on games not yet played: withdraw, so the slot and the roster are freed.
         List<OccurrenceRsvp> frozen =
                 rsvpRepository.findBySeriesIdInAndUserIdAndResolvedToGameIdIsNotNull(seriesIds, userId).stream()
                         .filter(OccurrenceRsvpServiceImpl::isYesOrWaitlist)
@@ -316,10 +299,6 @@ public class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
             }
         }
     }
-
-    // ============================================================================
-    // Reads
-    // ============================================================================
 
     @Override
     @Transactional(readOnly = true)
@@ -360,11 +339,6 @@ public class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
         return result;
     }
 
-    // ============================================================================
-    // Internals
-    // ============================================================================
-
-    /** Member access + series lock + membership re-check → ENDED / skipped / invalid / started / materialized. */
     private GameSeries lockOpenOccurrence(Long seriesId, LocalDate date, PlaygroundPrincipal principal) {
         GameSeries series = seriesAccess.lockAsActiveMember(seriesId, PlaygroundResourceAction.RSVP, principal);
         if (series.getStatus() == GameSeriesStatus.ENDED) {
@@ -381,7 +355,6 @@ public class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
         if (!clock.instant().isBefore(start)) {
             throw new OccurrenceAlreadyStartedException(seriesId, date, start);
         }
-        // After the series lock, so a concurrent materializer cannot slip between probe and write.
         if (gameRepository
                 .findBySourceSeriesIdAndSourceOccurrenceDate(seriesId, date)
                 .isPresent()) {
@@ -390,11 +363,6 @@ public class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
         return series;
     }
 
-    /**
-     * A YES is capped, with two exceptions: a repeated YES while waitlisted keeps its queue position
-     * rather than re-evaluating, and a held YES keeps its slot unless the party grew — otherwise a
-     * lowered cap would demote members who re-tap YES (no demotion, §2.5).
-     */
     private RsvpStatus resolveTarget(
             GameSeries series, List<OccurrenceRsvp> rows, OccurrenceRsvp row, RsvpStatus answer, boolean partyGrew) {
         if (answer != RsvpStatus.YES) {
@@ -406,7 +374,6 @@ public class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
         return waitlist.effectiveYes(series, rows, row);
     }
 
-    /** Promotions only matter for occurrences that have not started (§3.7). */
     private void promoteIfOpen(GameSeries series, LocalDate date, Instant now) {
         if (now.isBefore(occurrenceCalculator.startInstant(series, timezone(series), date))) {
             waitlist.promoteUpToCap(series, date, lockRows(series, date), null, now);
@@ -422,11 +389,6 @@ public class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
         }
     }
 
-    /**
-     * YES/WAITLIST → NO with EXPLICIT source; drains the waitlist; on singles games the caller's
-     * party leaves the roster and promoted parties join it (as the system user — the caller is not
-     * the game owner); on team games the caller leaves their team instance (§4.3 step 5).
-     */
     private List<OccurrenceRsvp> withdraw(
             GameSeries series, Game game, OccurrenceRsvp row, List<OccurrenceRsvp> rows, PlaygroundPrincipal actor) {
         boolean wasYes = row.getStatus() == RsvpStatus.YES;
@@ -461,7 +423,6 @@ public class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
 
     private void addPromotedParty(Game game, OccurrenceRsvp party) {
         PlaygroundPrincipal system = SecurityUtil.getSystemUser();
-        // Already added through core (individual_participant_game_user_uq would otherwise roll us back).
         if (individualParticipantRepository
                 .findByGame_IdAndUserId(game.getId(), party.getUserId())
                 .isEmpty()) {

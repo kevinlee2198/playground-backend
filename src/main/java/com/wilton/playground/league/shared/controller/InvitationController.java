@@ -106,7 +106,6 @@ public class InvitationController {
                 sources, InvitePreviewGraphQLDto::invitedByUserId, principal, playgroundUserService, conversionService);
     }
 
-    /** One user lookup for the whole batch; order within each preview is preserved, unreadable users are dropped. */
     @BatchMapping(typeName = "InvitePreview", field = "displayAdmins")
     public Map<InvitePreviewGraphQLDto, List<UserGraphQLDto>> displayAdmins(
             List<InvitePreviewGraphQLDto> sources, @ContextValue(required = false) PlaygroundPrincipal principal) {
@@ -216,7 +215,6 @@ public class InvitationController {
         } catch (InvitationExpiredException e) {
             return new InvitationExpiredError(e.getMessage(), e.getInvitationId());
         } catch (LeagueArchivedException e) {
-            // The input is an invitation id, so the owner id comes from the exception.
             return new LeagueArchivedError(e.getMessage(), e.getLeagueId());
         } catch (GroupArchivedException e) {
             return new GroupArchivedError(e.getMessage(), e.getGroupId());
@@ -260,7 +258,6 @@ public class InvitationController {
         } catch (InvitationRecipientMismatchException e) {
             return new InvitationRecipientMismatchError(e.getMessage());
         } catch (LeagueArchivedException e) {
-            // Fixed copy, no owner id: the recipient may not be able to read the owner.
             return InvitationOwnerArchivedError.forOwner(OwnerType.LEAGUE);
         } catch (GroupArchivedException e) {
             return InvitationOwnerArchivedError.forOwner(OwnerType.GROUP);

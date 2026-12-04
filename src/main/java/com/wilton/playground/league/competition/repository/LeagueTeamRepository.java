@@ -25,7 +25,6 @@ public interface LeagueTeamRepository extends JpaRepository<LeagueTeam, Long> {
 
     List<LeagueTeam> findByIdIn(Collection<Long> ids);
 
-    /** A team in any season (archived included) of the given league; {@code seasonId} is a plain column. */
     @Query("select lt from LeagueTeam lt join Season s on s.id = lt.seasonId "
             + "where lt.id = :teamId and s.leagueId = :leagueId")
     Optional<LeagueTeam> findInLeague(@Param("teamId") Long teamId, @Param("leagueId") Long leagueId);

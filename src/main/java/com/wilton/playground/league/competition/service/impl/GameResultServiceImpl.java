@@ -134,7 +134,6 @@ public class GameResultServiceImpl implements GameResultService {
     @Override
     @Transactional
     public GameResult report(Long gameId, PlaygroundPrincipal principal) {
-        // Lock order is league -> game -> game_result; the read gate's load then returns this same managed instance.
         GameLeagueLock leagueLock = ownerArchiveGate.lockLeagueOfGame(gameId);
         Game locked = gameRepository.findWithLockById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
         leagueLock.requireLockedFor(locked);
@@ -157,7 +156,6 @@ public class GameResultServiceImpl implements GameResultService {
     @Override
     @Transactional
     public GameResult reportWithScore(Long gameId, ReportWithScoreInput scores, PlaygroundPrincipal principal) {
-        // Lock order is league -> game -> game_result; the read gate's load then returns this same managed instance.
         GameLeagueLock leagueLock = ownerArchiveGate.lockLeagueOfGame(gameId);
         Game locked = gameRepository.findWithLockById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
         leagueLock.requireLockedFor(locked);
@@ -192,7 +190,6 @@ public class GameResultServiceImpl implements GameResultService {
             gameTeamInstanceIds.add(ti.getId());
         }
 
-        // Validate (negative / duplicate / not-on-game) and write metadata in a single pass.
         Set<Long> seenTeamInstanceIds = new HashSet<>();
         for (ReportWithScoreInput.TeamScore entry : teamScores) {
             if (entry.value() < 0) {
@@ -216,14 +213,9 @@ public class GameResultServiceImpl implements GameResultService {
             participantMetadataService.updateTeamAggregateScore(entry.teamInstanceId(), scores.sport(), entry.value());
         }
 
-        // Share the same lock + winner derivation + event publish as report().
         return doReport(game, league, principal, existing);
     }
 
-    /**
-     * Callers have already run the {@code REPORT} authorization check and {@link #requireReportable}, before any
-     * score write; {@code existing} is the locked unconfirmed row that check returned, or null.
-     */
     private GameResult doReport(Game game, League league, PlaygroundPrincipal principal, GameResult existing) {
         Long gameId = game.getId();
         GameResult result = existing;
@@ -239,7 +231,6 @@ public class GameResultServiceImpl implements GameResultService {
         Instant now = Instant.now();
         result.setReportedById(principal.id());
         result.setReportedAt(now);
-        // Re-report clears any prior unconfirmed report state — keeps the row consistent.
         result.setConfirmedById(null);
         result.setConfirmedAt(null);
         GameResult saved = gameResultRepository.save(result);
@@ -253,7 +244,6 @@ public class GameResultServiceImpl implements GameResultService {
     @Override
     @Transactional
     public ConfirmedGameResult confirm(Long gameId, PlaygroundPrincipal principal) {
-        // Lock order is league -> game -> game_result -> team_instance; every check below re-runs under the locks.
         GameLeagueLock leagueLock = ownerArchiveGate.lockLeagueOfGame(gameId);
         Game game = gameRepository.findWithLockById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
         leagueLock.requireLockedFor(game);
@@ -270,14 +260,9 @@ public class GameResultServiceImpl implements GameResultService {
             throw new LeagueArchivedException(league.getId());
         }
 
-        // Pessimistic write lock: serialises against a concurrent dispute() (which deletes the row)
-        // and a concurrent re-report — confirm reads, mutates, and writes a single row, and we want
-        // any other writer for that row to wait its turn rather than racing.
         GameResult result = gameResultRepository
                 .findWithLockById(gameId)
                 .orElseThrow(() -> new GameResultNotReportedException(gameId));
-        // A forfeit row is confirmed by construction, so the terminal statuses are answered before the confirmed
-        // check; FINALIZED is not, since a second confirm on a finalized game must report AlreadyConfirmed.
         if (game.getGameStatus() == GameStatus.CANCELLED || game.getGameStatus() == GameStatus.FORFEITED) {
             throw new GameNotReportableException(gameId, game.getGameStatus());
         }
@@ -290,7 +275,6 @@ public class GameResultServiceImpl implements GameResultService {
         if (Objects.equals(result.getReportedById(), principal.id()) && !isLeagueAdmin(principal, league)) {
             throw new SelfConfirmBlockedException(gameId, principal.id());
         }
-        // Scores stay editable between report and confirm, so the winner is derived again now.
         if (gameOutcomeService.getGameWinner(gameId).isEmpty()) {
             throw new ScoreNotEnteredException(gameId);
         }
@@ -310,7 +294,6 @@ public class GameResultServiceImpl implements GameResultService {
     @Override
     @Transactional
     public Game dispute(Long gameId, String note, PlaygroundPrincipal principal) {
-        // Lock order is league -> game -> game_result; every check below re-runs under the locks.
         GameLeagueLock leagueLock = ownerArchiveGate.lockLeagueOfGame(gameId);
         Game game = gameRepository.findWithLockById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
         leagueLock.requireLockedFor(game);
@@ -327,15 +310,11 @@ public class GameResultServiceImpl implements GameResultService {
             throw new LeagueArchivedException(league.getId());
         }
 
-        // Authorize and check the archive first, then consume the per-(game, user) bucket — a non-member's
-        // misclicks, or a refused dispute on an archived league, shouldn't burn their dispute quota for that game.
         rateLimiter.tryConsumeOrThrow("disputeGameResult:" + gameId + ":" + principal.id(), 1);
 
         GameResult result = gameResultRepository
                 .findWithLockById(gameId)
                 .orElseThrow(() -> new GameResultNotReportedException(gameId));
-        // A forfeit row is confirmed by construction, so the terminal statuses are answered before the confirmed
-        // check; FINALIZED is not, since a confirmed result on a FINALIZED game must report AlreadyConfirmed.
         if (game.getGameStatus() == GameStatus.CANCELLED || game.getGameStatus() == GameStatus.FORFEITED) {
             throw new GameNotReportableException(gameId, game.getGameStatus());
         }
@@ -367,7 +346,6 @@ public class GameResultServiceImpl implements GameResultService {
     @Override
     @Transactional
     public Game voidResult(Long gameId, String reason, PlaygroundPrincipal principal) {
-        // Lock order is league -> game -> game_result; every check below re-runs under the locks.
         GameLeagueLock leagueLock = ownerArchiveGate.lockLeagueOfGame(gameId);
         Game game = gameRepository.findWithLockById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
         leagueLock.requireLockedFor(game);
@@ -403,8 +381,6 @@ public class GameResultServiceImpl implements GameResultService {
                 winnerTeamInstanceId,
                 GameResultAudit.snapshotOf(result, winnerTeamInstanceId)));
         gameResultRepository.delete(result);
-        // The row must be gone before unfinalize: the finalization hook then finds nothing to audit or clear,
-        // so a void leaves exactly one audit row (VOID).
         gameResultRepository.flush();
         Game unfinalized = gameLifecycleService.unfinalizeForVoidedResult(gameId, principal.id());
 
@@ -412,7 +388,6 @@ public class GameResultServiceImpl implements GameResultService {
                 .map(TeamInstance::getSourceTeamId)
                 .filter(Objects::nonNull)
                 .toList();
-        // gameEvents gets its push from unfinalizeForVoidedResult (GameResultsUnfinalizedEvent), not from here.
         eventPublisher.publishEvent(new GameResultVoidedEvent(
                 gameId, league.getId(), principal.id(), reason, winnerTeamInstanceId, sourceLeagueTeamIds));
         log.debug("Voided result for game {} by user {}", gameId, principal.id());
@@ -423,14 +398,6 @@ public class GameResultServiceImpl implements GameResultService {
         return leagueRepository.findById(leagueId).orElseThrow(() -> new LeagueNotFoundException(leagueId));
     }
 
-    /**
-     * Rejects a report the game's state cannot take and returns the locked result row (null when none). A forfeit row
-     * is confirmed by construction, so CANCELLED and FORFEITED are answered before the confirmed check; FINALIZED is
-     * not, since a re-report on a confirm-finalized game must say AlreadyConfirmed. Any other status
-     * {@link GameResultStateRules#isReportableStatus} refuses (an owner-finalized game) is not reportable. The
-     * pessimistic row lock serialises against a concurrent confirm() so a re-report cannot wipe an already-committed
-     * confirmation by overwriting confirmedAt to null.
-     */
     private GameResult requireReportable(Game game) {
         GameStatus status = game.getGameStatus();
         if (status == GameStatus.CANCELLED || status == GameStatus.FORFEITED) {
@@ -457,9 +424,6 @@ public class GameResultServiceImpl implements GameResultService {
             }
             return out;
         }
-        // Single-flight per game id: the six GameViewerCan league fields can run concurrently, so the first caller to
-        // install a game's future computes it (all of its missing ids in one batch) and every other caller joins that
-        // future. Computing completes the futures before this thread waits on anyone else's, so no wait cycle exists.
         ConcurrentMap<Long, CompletableFuture<LeagueGameCapabilities>> memo =
                 principal.getAttribute(LeaguePrincipalAttributes.ATTR_LEAGUE_GAME_CAPABILITIES, ConcurrentHashMap::new);
         Map<Long, CompletableFuture<LeagueGameCapabilities>> owned = new HashMap<>();
@@ -483,8 +447,6 @@ public class GameResultServiceImpl implements GameResultService {
                     out.put(entry.getKey(), capabilities);
                 }
             } catch (Throwable e) {
-                // Release the waiters and drop the failed entries so a later lookup recomputes. Throwable, not just
-                // RuntimeException: an Error would otherwise leave every waiter blocked in join().
                 for (Map.Entry<Long, CompletableFuture<LeagueGameCapabilities>> entry : owned.entrySet()) {
                     memo.remove(entry.getKey(), entry.getValue());
                     entry.getValue().completeExceptionally(e);
@@ -525,9 +487,6 @@ public class GameResultServiceImpl implements GameResultService {
             return out;
         }
 
-        // An unreadable league is treated as no league, so no flag reveals it. This mirrors the read gate the
-        // mutations run first (LeagueGameReadGate). An archived league offers no action either: its competition
-        // writes are refused. This unlocked status is display only; the mutations decide under the league lock.
         Set<Long> readableLeagueIds = leagueService.readableLeagueIds(leagueIds, principal);
         Map<Long, League> leaguesById = new HashMap<>();
         for (League league : leagueRepository.findAllById(readableLeagueIds)) {
@@ -559,7 +518,6 @@ public class GameResultServiceImpl implements GameResultService {
             }
         }
 
-        // One game_result resource per game and one league resource per league, all in a single batch.
         List<PermissionActionsOnResource> requests = new ArrayList<>();
         Map<Long, PermissionResource> gameResourcesById = new HashMap<>();
         Map<Long, PermissionResource> leagueResourcesById = new HashMap<>();
@@ -583,7 +541,6 @@ public class GameResultServiceImpl implements GameResultService {
         Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> allowed =
                 permissionContext.isAllowedMany(principal, requests);
 
-        // confirm() also refuses a result whose winner cannot be derived (tied or missing scores).
         Set<Long> confirmCandidateIds = new HashSet<>();
         for (Game game : readableGames.values()) {
             if (GameResultStateRules.canConfirm(game.getGameStatus(), rowsByGameId.get(game.getId()))) {
@@ -606,7 +563,6 @@ public class GameResultServiceImpl implements GameResultService {
 
             boolean report = isAllowed(gameVerdicts, PlaygroundResourceAction.REPORT)
                     && GameResultStateRules.canReport(status, row);
-            // Mirrors confirm(): a reporter may not confirm their own report unless they are a league admin.
             boolean confirm = isAllowed(gameVerdicts, PlaygroundResourceAction.CONFIRM)
                     && GameResultStateRules.canConfirm(status, row)
                     && (!Objects.equals(row.getReportedById(), principal.id()) || isLeagueAdmin(principal, league))
@@ -626,12 +582,6 @@ public class GameResultServiceImpl implements GameResultService {
         return Boolean.TRUE.equals(verdicts.get(action));
     }
 
-    /**
-     * Runs the Cerbos check and translates a denial into a typed {@link
-     * InsufficientLeagueRoleException} (carrying the leagueId) so the controller maps it to the
-     * {@code InsufficientLeagueRoleError} union member, instead of a raw {@code AccessDeniedException}
-     * escaping as a top-level FORBIDDEN error outside the result union.
-     */
     private void assertGameResultAllowed(
             PlaygroundPrincipal principal,
             PermissionResource resource,
@@ -658,8 +608,6 @@ public class GameResultServiceImpl implements GameResultService {
     }
 
     private PermissionResource gameResultResource(Long gameId, League league, List<TeamInstance> teamInstances) {
-        // teamIds: LeagueTeam.id values (via TeamInstance.sourceTeamId), enabling the
-        // team_captain_for_game derived role to match against principal.captainOfLeagueTeamIds.
         List<Long> sourceTeamIds = teamInstances.stream()
                 .map(TeamInstance::getSourceTeamId)
                 .filter(Objects::nonNull)
