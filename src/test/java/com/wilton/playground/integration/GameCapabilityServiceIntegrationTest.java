@@ -17,7 +17,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
-/** {@code GameCapabilityService} against real Cerbos, with more games than one Cerbos request may hold. */
 class GameCapabilityServiceIntegrationTest extends AbstractIntegrationTest {
 
     // Each game adds five or more resources, so 12 games exceed Cerbos's 50-resource request limit.

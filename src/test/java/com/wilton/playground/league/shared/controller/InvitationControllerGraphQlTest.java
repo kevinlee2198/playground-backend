@@ -56,10 +56,6 @@ class InvitationControllerGraphQlTest extends AbstractGraphQlTest {
     @MockitoBean
     private PlaygroundUserService playgroundUserService;
 
-    // -------------------------------------------------------------------------
-    // Helpers
-    // -------------------------------------------------------------------------
-
     private Invitation buildInvitation(Long id, OwnerType ownerType, Long ownerId) {
         Invitation inv = new Invitation();
         inv.setId(id);
@@ -100,10 +96,6 @@ class InvitationControllerGraphQlTest extends AbstractGraphQlTest {
         when(conversionService.convert(any(), eq(SendInvitationsRequest.class)))
                 .thenAnswer(a -> new SendInvitationsRequest(OwnerType.LEAGUE, 10L, List.of(), MembershipRole.MEMBER));
     }
-
-    // =========================================================================
-    // sendInvitations
-    // =========================================================================
 
     @Test
     void sendInvitations_success_returnsSendInvitationsResponse() {
@@ -186,7 +178,6 @@ class InvitationControllerGraphQlTest extends AbstractGraphQlTest {
         when(invitationService.sendInvitations(any(SendInvitationsRequest.class), any(PlaygroundPrincipal.class)))
                 .thenThrow(new InvitationBatchCapExceededException(201, 200));
 
-        // Build 201 recipients inline in the mutation document.
         String recipientsJson = IntStream.range(0, 201)
                 .mapToObj(i -> "{ email: \"u" + i + "@example.com\" }")
                 .collect(java.util.stream.Collectors.joining(", "));
@@ -257,8 +248,6 @@ class InvitationControllerGraphQlTest extends AbstractGraphQlTest {
         setAuthentication(principal);
         stubNoBlockedUsers(principal.id());
 
-        // @oneOf inputs must have EXACTLY one field set. Supplying both should be rejected
-        // at the GraphQL layer before the service is invoked.
         graphQlTester
                 .document("""
                         mutation {
@@ -274,10 +263,6 @@ class InvitationControllerGraphQlTest extends AbstractGraphQlTest {
                 .errors()
                 .expect(e -> !e.getMessage().isEmpty());
     }
-
-    // =========================================================================
-    // acceptInvitation
-    // =========================================================================
 
     @Test
     void acceptInvitation_byId_success() {
@@ -410,7 +395,6 @@ class InvitationControllerGraphQlTest extends AbstractGraphQlTest {
                 new GroupArchivedException(777L), "GROUP", "This group is archived and isn't accepting new members.");
     }
 
-    /** The answer is the fixed copy and the owner type only: the exception's owner id (777) never reaches it. */
     private void assertAcceptArchivedAnswer(RuntimeException exception, String ownerType, String message) {
         var principal = TestConstants.principal(42L);
         setAuthentication(principal);
@@ -458,10 +442,6 @@ class InvitationControllerGraphQlTest extends AbstractGraphQlTest {
                 .errors()
                 .expect(e -> !e.getMessage().isEmpty());
     }
-
-    // =========================================================================
-    // declineInvitation
-    // =========================================================================
 
     @Test
     void declineInvitation_success() {
@@ -522,10 +502,6 @@ class InvitationControllerGraphQlTest extends AbstractGraphQlTest {
                 .entity(String.class)
                 .isEqualTo("This invitation was sent to a different account.");
     }
-
-    // =========================================================================
-    // Typed role errors (send / resend / revoke)
-    // =========================================================================
 
     @Test
     void sendInvitations_insufficientLeagueRole_mapsToTypedError() {
@@ -591,7 +567,6 @@ class InvitationControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("11");
     }
 
-    /** Send echoes the INPUT owner id, not the id inside the exception. */
     @Test
     void sendInvitations_leagueArchived_echoesInputLeagueId() {
         var principal = TestConstants.principal(1L);
@@ -659,7 +634,6 @@ class InvitationControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("11");
     }
 
-    /** Resend's input is an invitation id, so the owner id comes from the exception. */
     @Test
     void resendInvitation_leagueArchived_echoesExceptionLeagueId() {
         var principal = TestConstants.principal(1L);
@@ -772,10 +746,6 @@ class InvitationControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("11");
     }
 
-    // =========================================================================
-    // Cerbos denial propagation
-    // =========================================================================
-
     @Test
     void sendInvitations_cerbosDenial_returnsForbiddenGraphQLError() {
         var principal = TestConstants.principal(1L);
@@ -803,10 +773,6 @@ class InvitationControllerGraphQlTest extends AbstractGraphQlTest {
                 .expect(error -> error.getErrorType() != null
                         && "FORBIDDEN".equals(error.getErrorType().toString()));
     }
-
-    // =========================================================================
-    // resolveInvite
-    // =========================================================================
 
     @Test
     void resolveInvite_unknownToken_returnsNull() {
@@ -837,7 +803,6 @@ class InvitationControllerGraphQlTest extends AbstractGraphQlTest {
                 null,
                 true);
         when(invitationService.resolveInvite("lnk")).thenReturn(Optional.of(preview));
-        // ConversionService is a mock here; route it through the real converter under test.
         when(conversionService.convert(any(InvitePreview.class), eq(InvitePreviewGraphQLDto.class)))
                 .thenReturn(new InvitePreviewToInvitePreviewGraphQLDto().convert(preview));
 

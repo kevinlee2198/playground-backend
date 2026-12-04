@@ -3,11 +3,6 @@ package com.wilton.playground.integration;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
-/**
- * Guard: league scheduling snapshots a team's roster onto the game as a system path, so a block between a rostered
- * player and the scheduling admin never stops the game being scheduled or the player being put on it. Only
- * user-initiated direct adds refuse blocked accounts.
- */
 class LeagueScheduleBlockIntegrationTest extends AbstractIntegrationTest {
 
     @Test

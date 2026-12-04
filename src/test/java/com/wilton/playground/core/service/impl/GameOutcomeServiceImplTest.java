@@ -310,7 +310,6 @@ class GameOutcomeServiceImplTest {
 
         @Test
         void multipleGames_resolveIndependently() {
-            // GAME_1: basketball, TI_1 wins. GAME_2: football, TI_4 wins.
             Game g1 = game(GAME_1, SportType.BASKETBALL);
             Game g2 = game(GAME_2, SportType.FOOTBALL);
             when(gameRepository.findAllById(Set.of(GAME_1, GAME_2))).thenReturn(List.of(g1, g2));
@@ -335,20 +334,17 @@ class GameOutcomeServiceImplTest {
 
         @Test
         void nullIdOnMetadata_skipsRow() {
-            // A metadata row with a null id should be skipped — the other TI still resolves.
             Game g = game(GAME_1, SportType.BASKETBALL);
             when(gameRepository.findAllById(List.of(GAME_1))).thenReturn(List.of(g));
             TeamInstance ti1 = teamInstance(TI_1, g);
             TeamInstance ti2 = teamInstance(TI_2, g);
             when(teamInstanceRepository.findByGame_IdIn(Set.of(GAME_1))).thenReturn(List.of(ti1, ti2));
 
-            // Concrete instance with id left as null — collectScores skips it
             BasketballTeamMetadata metaWithNullId = new BasketballTeamMetadata();
             metaWithNullId.setScore(999);
             when(basketballRepo.findAllById(Set.of(TI_1, TI_2)))
                     .thenReturn(List.of(metaWithNullId, basketballMeta(TI_2, 80)));
 
-            // TI_1 score defaults to 0 (not in map), TI_2 = 80 → TI_2 wins
             Map<Long, Optional<Long>> result = service.getGameWinners(List.of(GAME_1));
 
             assertThat(result).containsKey(GAME_1);

@@ -16,11 +16,6 @@ import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
-/**
- * {@code League.members} enforces {@code league_membership.yaml}: the roster is visible to league members and
- * admins only (empty otherwise), and departed rows plus {@code departedAt} / {@code departureReason} /
- * {@code invitedBy} are league-admin only ({@code list_departed}).
- */
 class LeagueMembersAccessIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

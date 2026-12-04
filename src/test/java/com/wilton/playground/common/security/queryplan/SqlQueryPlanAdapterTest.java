@@ -29,7 +29,6 @@ class SqlQueryPlanAdapterTest {
         MockitoAnnotations.openMocks(this);
     }
 
-    // Helper to build an eq expression with variable and string value wrapped in a filter
     private static Engine.PlanResourcesFilter buildConditionalEq(String variableName, String value) {
         Engine.PlanResourcesFilter.Expression.Operand variableOp =
                 Engine.PlanResourcesFilter.Expression.Operand.newBuilder()
@@ -313,7 +312,6 @@ class SqlQueryPlanAdapterTest {
 
         @Test
         void nestedAndOr_producesCorrectSqlWithUniqueParams() {
-            // and(or(eq(vis, PUBLIC), eq(vis, FOLLOWERS_ONLY)), eq(status, ACTIVE))
             Engine.PlanResourcesFilter.Expression.Operand eqVis1 =
                     buildExpressionOperand(Engine.PlanResourcesFilter.Expression.newBuilder()
                             .setOperator("eq")

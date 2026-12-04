@@ -499,7 +499,6 @@ class GameMediaServiceImplTest {
             when(gameMediaRepository.save(any(GameMedia.class)))
                     .thenThrow(new DataIntegrityViolationException("unique constraint violation"));
 
-            // Re-query returns existing
             GameMedia existing = new GameMedia();
             existing.setId(42L);
             when(gameMediaRepository.findByUrlAndGame_Id("https://example.com", 1L))
@@ -516,7 +515,6 @@ class GameMediaServiceImplTest {
 
         private final PlaygroundPrincipal principal = TestConstants.principal(1L);
 
-        /** Stubs a locked GAME upload for game 1 and a successful promote + save. */
         private ResourceMetadata stubPendingUpload(GameStatus gameStatus, String mimeType, String key) {
             ResourceMetadata pending = new ResourceMetadata();
             pending.setId(10L);
@@ -624,7 +622,6 @@ class GameMediaServiceImplTest {
             assertThat(result.getSource()).isEqualTo(MediaSource.UPLOAD);
         }
 
-        /** Guard: passes on the startsWith("video/") implementation too. */
         @Test
         void confirmUploadedMedia_quicktime_isVideo() {
             stubPendingUpload(GameStatus.IN_PROGRESS, "video/quicktime", "game-media/1/clip.mov");
@@ -632,7 +629,6 @@ class GameMediaServiceImplTest {
             assertThat(service.confirmUploadedMedia(10L, principal).getType()).isEqualTo(MediaType.VIDEO);
         }
 
-        /** Guard: passes on the startsWith("video/") implementation too. */
         @Test
         void confirmUploadedMedia_gif_isImage() {
             stubPendingUpload(GameStatus.IN_PROGRESS, "image/gif", "game-media/1/a.gif");

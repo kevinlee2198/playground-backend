@@ -9,11 +9,6 @@ import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
-/**
- * {@code ChatRoom.viewerCan} capability flags. Every case runs through the real batch permission path and
- * Cerbos. The parity tests assert the contract that matters to the client: a flag that is true means the
- * matching mutation succeeds.
- */
 class ChatRoomViewerCanIntegrationTest extends AbstractIntegrationTest {
 
     private static final String VIEWER_CAN_SELECTION =
@@ -230,8 +225,6 @@ class ChatRoomViewerCanIntegrationTest extends AbstractIntegrationTest {
                                 error.getMessage() != null && error.getMessage().contains("FieldUndefined")));
     }
 
-    // ---------------------------------------------------------------------
-
     private HttpGraphQlTester provisionedTester(String sub) {
         HttpGraphQlTester tester = authenticatedTester(sub);
         provisionUser(tester);
@@ -304,7 +297,6 @@ class ChatRoomViewerCanIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    /** The archive listener runs after commit, so wait for it to reach the room's read-only state. */
     private void awaitSendMessageFalse(HttpGraphQlTester tester, String roomId) {
         Awaitility.await()
                 .atMost(Duration.ofSeconds(5))

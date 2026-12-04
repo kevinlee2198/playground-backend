@@ -145,7 +145,6 @@ class GameParticipantServiceImplTest {
         MockitoAnnotations.openMocks(this);
         when(gameWriteGate.lockParentsOf(anyCollection()))
                 .thenAnswer(inv -> GameParentLocks.writable(inv.getArgument(0)));
-        // Every fixture participant and team instance here is on game 1 unless a test stubs its own pre-read.
         when(individualParticipantRepository.findGameIdsByIdIn(anyCollection())).thenReturn(Set.of(1L));
         when(teamInstanceRepository.findGameIdById(any())).thenReturn(Optional.of(1L));
         when(teamInstanceRepository.findGameIdsByIdIn(anyCollection())).thenReturn(Set.of(1L));
@@ -167,7 +166,6 @@ class GameParticipantServiceImplTest {
                 List.of(gameScoreEditHook),
                 gameWriteGate);
         TransactionSynchronizationManager.initSynchronization();
-        // Default stub: invitee resolver returns empty lists for any game
         when(gameInviteeResolver.resolve(any())).thenReturn(new GameInviteeResolver.GameInvitees(List.of(), List.of()));
     }
 
@@ -403,7 +401,6 @@ class GameParticipantServiceImplTest {
             verify(individualParticipantRepository, never()).save(any());
         }
 
-        /** Game {@code game}, a singles tennis game loaded under {@code parentLock}; user 10 exists. */
         private void stubIndividualGame(Game game, GameParentLock parentLock) {
             when(gameWriteGate.lockParentsOf(List.of(game.getId()))).thenReturn(parentLock);
             when(gameRepository.findById(game.getId())).thenReturn(Optional.of(game));
@@ -539,7 +536,6 @@ class GameParticipantServiceImplTest {
                     () -> service.createGuestParticipant(1L, "Dave", TestConstants.principal(1L)));
         }
 
-        /** Guard: no controller calls it; its only callers are the group series paths. */
         @Test
         void createGuestParticipant_neverCallsTheGate() {
             singlesTennisGame();
@@ -610,7 +606,6 @@ class GameParticipantServiceImplTest {
             verify(guestParticipantRepository, never()).save(any());
         }
 
-        /** An unknown id is refused by the team instance → game pre-read, before any lock. */
         @Test
         void unknownTeamInstance_throwsResourceNotFound() {
             when(teamInstanceRepository.findGameIdById(10L)).thenReturn(Optional.empty());
@@ -741,7 +736,6 @@ class GameParticipantServiceImplTest {
             assertTrue(attrs.containsKey("game_visibility"));
         }
 
-        /** Guard: creating a team adds nobody by itself, so the create check carries no target. */
         @Test
         void authorizationCheck_carriesNoTarget() {
             Game game = createGame(1L, 1L);
@@ -894,7 +888,6 @@ class GameParticipantServiceImplTest {
                     () -> service.createTeamInstances(List.of(req), TestConstants.principal(1L)));
         }
 
-        /** Guard: an empty batch returns before anything is read or locked. */
         @Test
         void createTeamInstances_emptyInput_takesNoLock() {
             assertThat(service.createTeamInstances(List.of(), TestConstants.principal(1L)))
@@ -902,7 +895,6 @@ class GameParticipantServiceImplTest {
             verifyNoInteractions(gameWriteGate, gameRepository);
         }
 
-        /** Guard: the same-game input check runs before the gate, as before authorization. */
         @Test
         void createTeamInstances_mixedGames_inputCheckFirst_noGateCall() {
             assertThatThrownBy(() -> service.createTeamInstances(
@@ -1121,7 +1113,6 @@ class GameParticipantServiceImplTest {
     @Nested
     class UpdateTeamInstance {
 
-        /** Team instance 10 of {@code game}, whose game is locked under {@code parentLock}. */
         private void stubTeamInstance(Game game, GameParentLock parentLock) {
             when(teamInstanceRepository.findGameIdById(10L)).thenReturn(Optional.of(game.getId()));
             when(gameWriteGate.lockParentsOf(List.of(game.getId()))).thenReturn(parentLock);
@@ -1130,7 +1121,6 @@ class GameParticipantServiceImplTest {
             stubOwnershipResolve(game.getId(), 1L);
         }
 
-        /** Team instance 10 of {@code game}, whose parent lock reports the game read-only. */
         private void stubReadOnly(Game game) {
             stubTeamInstance(game, parentLock(Set.of(game.getId()), game));
         }
@@ -1150,7 +1140,6 @@ class GameParticipantServiceImplTest {
             order.verify(gameRepository).findWithLockById(1L);
         }
 
-        /** A FINALIZED league game, so an edit that got through would also run the score-edit hook. */
         @Test
         void updateTeamInstance_readOnly_scoreEdit_throwsGameReadOnly_noMetadataWritten_noHook() {
             Game game = leagueGame(1L, 7L);
@@ -1173,7 +1162,6 @@ class GameParticipantServiceImplTest {
             verify(teamInstanceRepository, never()).save(any());
         }
 
-        /** Every field omitted: on a read-only game the read-only answer beats a no-op success. */
         @Test
         void updateTeamInstance_readOnly_emptyEdit_throwsGameReadOnly_notNoOp() {
             stubReadOnly(leagueGame(1L, 7L));
@@ -1185,7 +1173,6 @@ class GameParticipantServiceImplTest {
             verify(teamInstanceRepository, never()).save(any());
         }
 
-        /** Cerbos allows the caller, but a MANAGER_ONLY game would refuse a non-manager's score: read-only first. */
         @Test
         void updateTeamInstance_readOnly_managerOnlyModeNonManager_throwsGameReadOnly_notAccessDenied() {
             Game game = leagueGame(1L, 7L);
@@ -1223,7 +1210,6 @@ class GameParticipantServiceImplTest {
     @Nested
     class UpdateTeamInstances {
 
-        /** Team instances 10 (on {@code game1}) and 20 (on {@code game2}), loaded and permitted. */
         private void stubTwoGames(Game game1, Game game2, Set<Long> readOnlyGameIds) {
             Set<Long> gameIds = Set.of(game1.getId(), game2.getId());
             when(teamInstanceRepository.findGameIdsByIdIn(Set.of(10L, 20L))).thenReturn(gameIds);
@@ -1239,7 +1225,6 @@ class GameParticipantServiceImplTest {
             when(teamInstanceRepository.saveAll(any())).thenAnswer(inv -> List.copyOf(inv.getArgument(0)));
         }
 
-        /** The two games are of two leagues: every parent is locked before the first game. */
         @Test
         void updateTeamInstances_locksParentsBeforeTheGamesInIdOrder() {
             stubTwoGames(leagueGame(1L, 7L), leagueGame(2L, 8L), Set.of());
@@ -1253,7 +1238,6 @@ class GameParticipantServiceImplTest {
             order.verify(gameRepository).findWithLockByIdInOrderByIdAsc(Set.of(1L, 2L));
         }
 
-        /** The writable game's item comes first, so a per-item check would already have written it. */
         @Test
         void updateTeamInstances_oneReadOnlyGame_refusesTheWholeBatch_nothingWritten() {
             stubTwoGames(leagueGame(1L, 7L), leagueGame(2L, 8L), Set.of(2L));
@@ -1277,7 +1261,6 @@ class GameParticipantServiceImplTest {
             verify(teamInstanceRepository, never()).saveAll(any());
         }
 
-        /** The mirror of the case above: here the lowest read-only game carries SCORES, the higher one ROSTER. */
         @Test
         void updateTeamInstances_namesTheLowestReadOnlyGame_acrossKinds_lowestCarriesScores() {
             stubTwoGames(leagueGame(9L, 7L), leagueGame(4L, 7L), Set.of(9L, 4L));
@@ -1577,7 +1560,6 @@ class GameParticipantServiceImplTest {
                     () -> service.updateIndividualParticipants(List.of(req), TestConstants.principal(1L)));
         }
 
-        /** Participants 100 (on {@code game1}) and 200 (on {@code game2}), loaded and permitted. */
         private void stubTwoGames(Game game1, Game game2, Set<Long> readOnlyGameIds) {
             Set<Long> gameIds = Set.of(game1.getId(), game2.getId());
             when(individualParticipantRepository.findGameIdsByIdIn(Set.of(100L, 200L)))
@@ -1620,7 +1602,6 @@ class GameParticipantServiceImplTest {
             verify(participantMetadataService, never()).updateIndividualMetadata(any(), any(), any());
         }
 
-        /** The higher read-only game is loaded first; the answer still names the lowest. */
         @Test
         void updateIndividualParticipants_namesTheLowestReadOnlyGame() {
             stubTwoGames(leagueGame(9L, 7L), leagueGame(4L, 7L), Set.of(9L, 4L));
@@ -1646,11 +1627,6 @@ class GameParticipantServiceImplTest {
             verify(participantMetadataService, never()).updateIndividualMetadata(any(), any(), any());
         }
 
-        /**
-         * The schema does not reject an empty individuals list, so it reaches the service: the pre-read finds no game,
-         * the lock covers nothing (the gate takes no query or lock for empty input), and the answer is still an empty
-         * list with nothing written.
-         */
         @Test
         void updateIndividualParticipants_emptyInput_emptyParentLock_returnsEmpty() {
             when(individualParticipantRepository.findGameIdsByIdIn(Set.of())).thenReturn(Set.of());
@@ -1771,7 +1747,6 @@ class GameParticipantServiceImplTest {
             verify(individualParticipantRepository, never()).delete(any());
         }
 
-        /** Participant 100 (user 10) of {@code game}, loaded under {@code parentLock}. */
         private void stubParticipant(Game game, GameParentLock parentLock) {
             when(individualParticipantRepository.findGameIdsByIdIn(List.of(100L)))
                     .thenReturn(Set.of(game.getId()));
@@ -1843,7 +1818,6 @@ class GameParticipantServiceImplTest {
             assertTrue(result.isEmpty());
         }
 
-        /** Participants 100 (on {@code game1}, user 10) and 200 (on {@code game2}, user 20), loaded and permitted. */
         private void stubTwoGames(Game game1, Game game2, Set<Long> readOnlyGameIds) {
             Set<Long> gameIds = Set.of(game1.getId(), game2.getId());
             when(individualParticipantRepository.findGameIdsByIdIn(Set.of(100L, 200L)))
@@ -1873,7 +1847,6 @@ class GameParticipantServiceImplTest {
                     .findWithGameByIdIn(eq(Set.of(100L, 200L)), any(), any(), any());
         }
 
-        /** The writable game's participant is loaded first, so a per-item check would already have ended its stream. */
         @Test
         void deleteIndividualParticipants_oneReadOnlyGame_refusesTheBatch() {
             stubTwoGames(leagueGame(1L, 7L), leagueGame(2L, 8L), Set.of(2L));
@@ -1884,7 +1857,6 @@ class GameParticipantServiceImplTest {
             verifyNoInteractions(gameMediaService);
         }
 
-        /** The higher read-only game is loaded first; the answer still names the lowest. */
         @Test
         void deleteIndividualParticipants_namesTheLowestReadOnlyGame() {
             stubTwoGames(leagueGame(9L, 7L), leagueGame(4L, 7L), Set.of(9L, 4L));
@@ -1905,11 +1877,6 @@ class GameParticipantServiceImplTest {
             verify(individualParticipantRepository, never()).deleteAll(any());
         }
 
-        /**
-         * The schema does not reject an empty list here (the controller has no {@code @Valid}), so it reaches the
-         * service: the pre-read finds no game, the lock covers nothing (the gate takes no query or lock for empty
-         * input), and the answer is an empty list with no livestream ended.
-         */
         @Test
         void deleteIndividualParticipants_emptyInput_emptyParentLock_returnsEmpty() {
             when(individualParticipantRepository.findGameIdsByIdIn(Set.of())).thenReturn(Set.of());
@@ -2042,7 +2009,6 @@ class GameParticipantServiceImplTest {
             verify(teamInstanceRepository, never()).deleteById(any());
         }
 
-        /** Team instance 10 of {@code game}, with user 2 on its roster, loaded under {@code parentLock}. */
         private void stubTeam(Game game, GameParentLock parentLock) {
             TeamInstance ti = createTeamInstance(10L, game);
             ti.setRoster(new HashSet<>(Set.of(createUser(2L))));
@@ -2106,7 +2072,6 @@ class GameParticipantServiceImplTest {
             verify(gameMediaService).endLivestreamByUserAndGame(eq(2L), eq(1L));
         }
 
-        /** Team instances 10 (on {@code game1}, user 1) and 20 (on {@code game2}, user 2), loaded and permitted. */
         private void stubTwoGames(Game game1, Game game2, Set<Long> readOnlyGameIds) {
             Set<Long> gameIds = Set.of(game1.getId(), game2.getId());
             TeamInstance ti10 = createTeamInstance(10L, game1);
@@ -2134,7 +2099,6 @@ class GameParticipantServiceImplTest {
             order.verify(teamInstanceRepository).findWithGameAndRosterByIdIn(eq(Set.of(10L, 20L)), any(), any(), any());
         }
 
-        /** The writable game's team is loaded first, so a per-item check would already have ended its stream. */
         @Test
         void deleteTeamInstances_oneReadOnlyGame_refusesTheBatch() {
             stubTwoGames(leagueGame(1L, 7L), leagueGame(2L, 8L), Set.of(2L));
@@ -2144,7 +2108,6 @@ class GameParticipantServiceImplTest {
             verifyNoInteractions(gameMediaService);
         }
 
-        /** The higher read-only game is loaded first; the answer still names the lowest. */
         @Test
         void deleteTeamInstances_namesTheLowestReadOnlyGame() {
             stubTwoGames(leagueGame(9L, 7L), leagueGame(4L, 7L), Set.of(9L, 4L));
@@ -2164,11 +2127,6 @@ class GameParticipantServiceImplTest {
             verify(teamInstanceRepository, never()).deleteAllById(any());
         }
 
-        /**
-         * The controller has no {@code @Valid} here, so an empty list reaches the service: the pre-read finds no game,
-         * the lock covers nothing (the gate takes no query or lock for empty input), and the answer is an empty list
-         * with no livestream ended.
-         */
         @Test
         void deleteTeamInstances_emptyInput_emptyParentLock_returnsEmpty() {
             when(teamInstanceRepository.findGameIdsByIdIn(Set.of())).thenReturn(Set.of());
@@ -2306,7 +2264,6 @@ class GameParticipantServiceImplTest {
                     () -> service.addUserToTeamInstance(10L, 20L, TestConstants.principal(1L)));
         }
 
-        /** User 20 is unknown: on a read-only game the read-only answer comes before the user check. */
         @Test
         void addUserToTeamInstance_readOnly_throwsGameReadOnly_beforeTheUserCheck_noInsert() {
             stubReadOnlyTeamInstance(leagueGame(1L, 7L));
@@ -2406,7 +2363,6 @@ class GameParticipantServiceImplTest {
             verify(teamInstanceRepository, never()).addUsersToTeamInstanceUncapped(any(), any());
         }
 
-        /** Guard: an empty set has no target, so it is one check without one; then the input check refuses it. */
         @Test
         void emptyInput_checksOneResourceWithoutTarget_thenThrowsIllegalArgument() {
             Game game = createGame(1L, 1L);
@@ -2429,7 +2385,6 @@ class GameParticipantServiceImplTest {
             verify(permissionService, never()).hasPermission(any(PermissionPrincipal.class), anyList());
         }
 
-        /** An empty set is refused after the locks and the permission check, as an input check after authorization. */
         @Test
         void addUsersToTeamInstance_emptyInput_locksTheParentAndTheTeamInstance_thenThrowsIllegalArgument() {
             Game game = createGame(1L, 1L);
@@ -2496,7 +2451,6 @@ class GameParticipantServiceImplTest {
             assertThat(stringListAttribute(resource, "team_member_ids")).containsExactlyInAnyOrder("5", "20");
         }
 
-        /** Guard: a refused remove ends nobody's livestream. */
         @Test
         void denied_endsNoLivestream() {
             Game game = createGame(1L, 1L);
@@ -2510,7 +2464,6 @@ class GameParticipantServiceImplTest {
             verifyNoInteractions(gameMediaService);
         }
 
-        /** A rostered player taking themself off a past game's team. */
         @Test
         void removeUserFromTeamInstance_readOnly_throws_noLivestreamEnded() {
             stubReadOnlyTeamInstance(leagueGame(1L, 7L));
@@ -2536,7 +2489,6 @@ class GameParticipantServiceImplTest {
     @Nested
     class RemoveUsersFromTeamInstance {
 
-        /** Guard: an empty set is answered with the team instance as it is, before any lock or permission check. */
         @Test
         void removeUsersFromTeamInstance_emptyInput_takesNoLock() {
             TeamInstance ti = createTeamInstance(10L, leagueGame(1L, 7L));
@@ -2617,10 +2569,6 @@ class GameParticipantServiceImplTest {
         }
     }
 
-    /**
-     * The parent lock lockTeamInstanceForRosterAction takes for addUser(s)ToTeamInstance and
-     * removeUser(s)FromTeamInstance, shown through removeUserFromTeamInstance.
-     */
     @Nested
     class RosterActions {
 
@@ -2689,7 +2637,6 @@ class GameParticipantServiceImplTest {
         return ti;
     }
 
-    /** Team instance 10 of {@code game} with the given users on its roster. */
     private TeamInstance teamWithRoster(Game game, Long... userIds) {
         TeamInstance ti = createTeamInstance(10L, game);
         for (Long userId : userIds) {
@@ -2718,7 +2665,6 @@ class GameParticipantServiceImplTest {
                 .thenReturn(List.of(game));
     }
 
-    /** Team instance 10 of {@code game}, locked for a roster action (or a guest) under {@code parentLock}. */
     private void stubLockedTeamInstance(Game game, GameParentLock parentLock) {
         TeamInstance ti = createTeamInstance(10L, game);
         when(teamInstanceRepository.findGameIdById(10L)).thenReturn(Optional.of(game.getId()));
@@ -2728,12 +2674,10 @@ class GameParticipantServiceImplTest {
         stubOwnershipResolve(game.getId(), 1L);
     }
 
-    /** Team instance 10 of {@code game}, whose parent lock reports the game read-only. */
     private void stubReadOnlyTeamInstance(Game game) {
         stubLockedTeamInstance(game, parentLock(Set.of(game.getId()), game));
     }
 
-    /** Game {@code game}, a basketball game loaded under {@code parentLock}, for a team instance create. */
     private void stubTeamGame(Game game, GameParentLock parentLock) {
         when(gameWriteGate.lockParentsOf(List.of(game.getId()))).thenReturn(parentLock);
         when(gameRepository.findById(game.getId())).thenReturn(Optional.of(game));
@@ -2750,7 +2694,6 @@ class GameParticipantServiceImplTest {
         return request;
     }
 
-    /** A game of {@code leagueId}, scheduled, open stat entry. */
     private Game leagueGame(Long id, Long leagueId) {
         Game game = createGame(id, 1L);
         game.setLeagueId(leagueId);
@@ -2804,7 +2747,6 @@ class GameParticipantServiceImplTest {
                 .toList();
     }
 
-    /** Captures each batch Cerbos call's checks and denies {@code action} on the checks whose target is denied. */
     private List<PermissionActionsOnResource> stubBatchPermissionCapturing(
             PlaygroundResourceAction action, Set<String> deniedTargets) {
         List<PermissionActionsOnResource> captured = new ArrayList<>();

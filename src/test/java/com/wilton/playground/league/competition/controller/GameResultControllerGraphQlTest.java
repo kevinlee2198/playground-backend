@@ -75,10 +75,6 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
                         List.of(new ReportWithScoreInput.TeamScore(TEAM_INSTANCE_ID, 90))));
     }
 
-    // =========================================================================
-    // reportGameResult
-    // =========================================================================
-
     @Test
     void reportGameResult_happyPath_returnsReportGameResultResponse() {
         PlaygroundPrincipal p = TestConstants.principal1();
@@ -267,10 +263,6 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
                 .entity(String.class)
                 .isEqualTo("League 7 is archived");
     }
-
-    // =========================================================================
-    // reportGameResultWithScore
-    // =========================================================================
 
     @Test
     void reportGameResultWithScore_happyPath_basketball_returnsReportGameResultResponse() {
@@ -601,10 +593,6 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("League 7 is archived");
     }
 
-    // =========================================================================
-    // confirmGameResult
-    // =========================================================================
-
     @Test
     void confirmGameResult_happyPath_returnsConfirmGameResultResponse() {
         PlaygroundPrincipal p = TestConstants.principal1();
@@ -859,10 +847,6 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("League 7 is archived");
     }
 
-    // =========================================================================
-    // disputeGameResult
-    // =========================================================================
-
     @Test
     void disputeGameResult_happyPath_returnsDisputeGameResultResponse() {
         PlaygroundPrincipal p = TestConstants.principal1();
@@ -1112,10 +1096,6 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
                 .entity(String.class)
                 .isEqualTo("League 7 is archived");
     }
-
-    // =========================================================================
-    // voidGameResult
-    // =========================================================================
 
     @Test
     void voidGameResult_happyPath_returnsVoidGameResultResponse() {

@@ -47,14 +47,6 @@ import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 
-/**
- * Pins through the real services that a join (or creation) and an archive of the same League, Group or
- * Organization serialize on the owner row, in both orders, and never deadlock. A holder runs one real service call
- * in a transaction the test keeps open; the waiter goes through GraphQL. Each test proves its interleaving with
- * {@link GameRowLockGate#awaitWaiterOn}: a join behind an archive blocks on the owner's {@code for share}, an
- * archive behind a join on its own {@code update} of the owner row, never on a child row. Only then is the holder
- * committed.
- */
 class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -95,10 +87,6 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
         leagues = new LeagueTestFixtures(admin.tester());
         groups = new GroupTestFixtures(admin.tester());
     }
-
-    // ============================================================================
-    // Archive in flight: the join waits on the owner's share lock, then refuses
-    // ============================================================================
 
     @Test
     void archiveInFlight_accept_waitsThenGetsOwnerArchived_noMembership() throws Exception {
@@ -262,14 +250,6 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                 .isZero();
     }
 
-    // ============================================================================
-    // Join in flight: the archive waits on its owner-row update, then revokes what is left
-    // ============================================================================
-
-    /**
-     * The accept's invitation write is still unflushed when the archive queues, so it is flushed at the holder's
-     * commit while the archive waits. Archive revoking before it locks the owner would deadlock here.
-     */
     @Test
     void acceptInFlight_archiveWaits_thenRevokesTheRest_noDeadlock() throws Exception {
         Long leagueId = newLeague("Accept First");
@@ -316,7 +296,6 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
         assertRevokedByArchive(link);
     }
 
-    /** The send replaces the joiner's prior SENT row; the archive then revokes both new rows. */
     @Test
     void sendInvitationsInFlight_archiveWaits_thenRevokesTheNewInvitations() throws Exception {
         Long leagueId = newLeague("Send First");
@@ -435,14 +414,6 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                 .isTrue();
     }
 
-    // ============================================================================
-    // Joins share the lock: they never wait for each other, even past a queued archive
-    // ============================================================================
-
-    /**
-     * A second join's share lock is compatible with the first join's, so it passes the archive queued behind the
-     * first and commits while the owner is still ACTIVE. The archive then revokes the link it used.
-     */
     @Test
     void joinArrivesWhileArchiveQueued_joinsWithoutWaiting_archiveThenRevokes() throws Exception {
         Long leagueId = newLeague("Overtake");
@@ -499,14 +470,6 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
         assertThat(activeRows("group_membership", "group_id", groupId, second)).isOne();
     }
 
-    // ============================================================================
-    // Concurrent redeems of a capped link: each consumes one use, and the cap holds
-    // ============================================================================
-
-    /**
-     * Both redeemers load the link, then queue on the owner's share lock behind a holder of the league row, so each
-     * decrements a link it loaded before the other committed.
-     */
     @Test
     void twoConcurrentRedeemers_eachConsumeOneUse_andTheCapHolds() throws Exception {
         Long leagueId = newLeague("Cap Race");
@@ -528,10 +491,6 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
         assertThat(userRows("league_membership", "league_id", leagueId, third)).isZero();
     }
 
-    /**
-     * A double submit: the same user's two redeems overlap the same way, and only one of them uses the link. Both
-     * answer as a member: the league is UNLISTED, so only a member can read the link's owner.
-     */
     @Test
     void sameUserRedeemsTwiceAtOnce_usesOneUse_andIsAlreadyMemberOnTheOther() throws Exception {
         Long leagueId = newLeague("Double Submit");
@@ -553,14 +512,6 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                 .isOne();
     }
 
-    // ============================================================================
-    // Helpers
-    // ============================================================================
-
-    /**
-     * Holds the league row, sends {@code a}'s then {@code b}'s redeem, proves both queue on the owner's share lock
-     * behind it, then commits the holder and returns their answers in that order.
-     */
     private List<Map<String, Object>> redeemsQueuedOnLeague(Long leagueId, String token, Caller a, Caller b)
             throws Exception {
         try (ExecutorService pool = Executors.newFixedThreadPool(2);
@@ -581,10 +532,6 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
-    /**
-     * The caller's {@code redeemInviteLink} answer: its {@code __typename}, {@code alreadyMember}, and the link's uses
-     * and owner.
-     */
     private static Map<String, Object> redeemAnswer(Caller caller, String token) {
         return caller.tester()
                 .document("mutation { " + redeem(token) + " { __typename ... on RedeemInviteLinkResponse {"
@@ -611,7 +558,6 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
         return Long.parseLong(groups.createGroup(name));
     }
 
-    /** Sends one invitation to {@code invitee} through GraphQL while the owner is active. */
     private Long sendInvitation(String ownerField, Long ownerId, Caller invitee) {
         return Long.parseLong(admin.tester()
                 .document("""
@@ -634,10 +580,6 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
         return jdbcTemplate.queryForMap("select * from invite_link where token = ?", token);
     }
 
-    /**
-     * The link's {@code uses_remaining} and {@code redemptions} count. Only these two columns: a failure prints them,
-     * and the token must not appear in test output.
-     */
     private Map<String, Object> useCounts(String token) {
         return jdbcTemplate.queryForMap(
                 "select uses_remaining, (select count(*) from invite_link_redemption r where r.invite_link_id = l.id)"
@@ -654,12 +596,10 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                 "select expires_at from invitation where id = ?", OffsetDateTime.class, invitationId);
     }
 
-    /** {@code table} is always a literal in this class. */
     private String ownerStatus(String table, Long id) {
         return jdbcTemplate.queryForObject("select status from " + table + " where id = ?", String.class, id);
     }
 
-    /** Rows of {@code table} for the owner; {@code table} is always a literal in this class. */
     private int ownerRows(String table, String ownerType, Long ownerId) {
         return jdbcTemplate.queryForObject(
                 "select count(*) from " + table + " where owner_type = ? and owner_id = ?",
@@ -668,7 +608,6 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                 ownerId);
     }
 
-    /** The user's rows for the owner, departed or not; {@code table} and {@code column} are literals here. */
     private int userRows(String table, String column, Long ownerId, Caller user) {
         return jdbcTemplate.queryForObject(
                 "select count(*) from " + table + " where " + column + " = ? and user_id = ?",
@@ -677,7 +616,6 @@ class ArchiveJoinRaceIntegrationTest extends AbstractIntegrationTest {
                 user.id());
     }
 
-    /** The user's active memberships of the owner; {@code table} and {@code column} are literals here. */
     private int activeRows(String table, String column, Long ownerId, Caller user) {
         return jdbcTemplate.queryForObject(
                 "select count(*) from " + table + " where " + column + " = ? and user_id = ? and departed_at is null",

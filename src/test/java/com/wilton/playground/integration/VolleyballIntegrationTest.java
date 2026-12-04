@@ -399,7 +399,7 @@ class VolleyballIntegrationTest extends AbstractIntegrationTest {
                     .isEqualTo(25)
                     .path("saveVolleyballStats.volleyballStats.points")
                     .entity(Integer.class)
-                    .isEqualTo(21); // kills(12) + aces(5) + blocks(4) = 21
+                    .isEqualTo(21);
         }
 
         @Test
@@ -534,7 +534,6 @@ class VolleyballIntegrationTest extends AbstractIntegrationTest {
             addUserToTeamInstance(tester, teamId, userId);
             startGame(tester, gameId);
 
-            // Save stats first
             tester.document("""
                             mutation {
                               saveVolleyballStats(input: {
@@ -554,7 +553,6 @@ class VolleyballIntegrationTest extends AbstractIntegrationTest {
                     .path("saveVolleyballStats.volleyballStats.id")
                     .hasValue();
 
-            // Query by gameId
             tester.document("""
                             query {
                               volleyballStats(
@@ -588,7 +586,7 @@ class VolleyballIntegrationTest extends AbstractIntegrationTest {
                     .isEqualTo(1)
                     .path("volleyballStats.edges[0].node.points")
                     .entity(Integer.class)
-                    .isEqualTo(10); // kills(7) + aces(2) + blocks(1) = 10
+                    .isEqualTo(10);
         }
     }
 }

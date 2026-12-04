@@ -28,7 +28,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
-/** The event is only the trigger: every touched user's chat row mirrors their current membership. */
 class LeagueChatRoomSyncListenerTest {
 
     private static final Long LEAGUE_ID = 10L;

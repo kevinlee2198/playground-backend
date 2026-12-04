@@ -88,10 +88,6 @@ class FollowServiceImplTest {
                 followRequestService);
     }
 
-    // -------------------------------------------------------------------------
-    // followUser
-    // -------------------------------------------------------------------------
-
     @Nested
     class FollowUser {
 
@@ -210,7 +206,6 @@ class FollowServiceImplTest {
             when(userPreferencesService.getByUserId(2L)).thenReturn(createPublicPrefs());
             when(followRepository.save(any(Follow.class))).thenReturn(savedFollow);
 
-            // First check (pre-save) returns false, second check (post-save) returns true
             when(userBlockRepository.existsByBlocker_IdAndBlocked_IdOrBlocker_IdAndBlocked_Id(1L, 2L, 2L, 1L))
                     .thenReturn(false)
                     .thenReturn(true);
@@ -269,10 +264,6 @@ class FollowServiceImplTest {
                     .isSameAs(existingRequest);
         }
     }
-
-    // -------------------------------------------------------------------------
-    // unfollowUser
-    // -------------------------------------------------------------------------
 
     @Nested
     class UnfollowUser {
@@ -351,10 +342,6 @@ class FollowServiceImplTest {
         }
     }
 
-    // -------------------------------------------------------------------------
-    // removeFollower
-    // -------------------------------------------------------------------------
-
     @Nested
     class RemoveFollower {
 
@@ -393,10 +380,6 @@ class FollowServiceImplTest {
             verify(followRepository).delete(follow);
         }
     }
-
-    // -------------------------------------------------------------------------
-    // blockUser
-    // -------------------------------------------------------------------------
 
     @Nested
     class BlockUser {
@@ -460,7 +443,6 @@ class FollowServiceImplTest {
                     .thenReturn(targetUser);
             when(playgroundUserService.getUserStrict(eq(1L), any(PlaygroundPrincipal.class)))
                     .thenReturn(principalUser);
-            // target has already blocked principal, but we do NOT check this
             when(userBlockRepository.findByBlocker_IdAndBlocked_Id(1L, 2L)).thenReturn(Optional.empty());
             when(userBlockRepository.save(any(UserBlock.class))).thenReturn(savedBlock);
 
@@ -487,10 +469,6 @@ class FollowServiceImplTest {
             verify(followRequestRepository).deleteByRequester_IdAndTarget_IdOrRequester_IdAndTarget_Id(1L, 2L, 2L, 1L);
         }
     }
-
-    // -------------------------------------------------------------------------
-    // unblockUser
-    // -------------------------------------------------------------------------
 
     @Nested
     class UnblockUser {
@@ -520,10 +498,6 @@ class FollowServiceImplTest {
         }
     }
 
-    // -------------------------------------------------------------------------
-    // getFollowers
-    // -------------------------------------------------------------------------
-
     @Nested
     class GetFollowers {
 
@@ -543,10 +517,6 @@ class FollowServiceImplTest {
             assertThat(result.getContent().get(0).getFollower().getId()).isEqualTo(40L);
         }
     }
-
-    // -------------------------------------------------------------------------
-    // batchCounts
-    // -------------------------------------------------------------------------
 
     @Nested
     class BatchCounts {
@@ -571,10 +541,6 @@ class FollowServiceImplTest {
             assertThat(result).containsEntry(3L, 7L).containsEntry(4L, 2L);
         }
     }
-
-    // -------------------------------------------------------------------------
-    // filter and mutual checks
-    // -------------------------------------------------------------------------
 
     @Nested
     class FilterAndMutualChecks {
@@ -620,10 +586,6 @@ class FollowServiceImplTest {
         }
     }
 
-    // -------------------------------------------------------------------------
-    // blockedAmong
-    // -------------------------------------------------------------------------
-
     @Nested
     class BlockedAmong {
 
@@ -659,7 +621,6 @@ class FollowServiceImplTest {
             verifyNoInteractions(userBlockRepository);
         }
 
-        /** An editor adding the game's owner and another account: the owner is in both collections. */
         @Nested
         class EditorAddsTheOwner {
 
@@ -694,10 +655,6 @@ class FollowServiceImplTest {
             }
         }
     }
-
-    // -------------------------------------------------------------------------
-    // Helper methods
-    // -------------------------------------------------------------------------
 
     private PlaygroundUser createUser(Long userId) {
         PlaygroundUser user = new PlaygroundUser();

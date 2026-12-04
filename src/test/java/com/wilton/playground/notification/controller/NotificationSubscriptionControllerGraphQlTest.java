@@ -30,10 +30,6 @@ class NotificationSubscriptionControllerGraphQlTest extends AbstractGraphQlTest 
     @MockitoBean
     private ConversionService conversionService;
 
-    // =========================================================================
-    // Subscription: notificationEvents
-    // =========================================================================
-
     @Test
     void notificationEvents_streamsEvents() {
         var principal = TestConstants.principal(1L);

@@ -7,10 +7,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
-/**
- * {@code Game.viewerGameRole} is the per-game management role (OWNER/EDITOR); {@code Game.viewerLeagueRole}
- * is the league-derived role, null unless the viewer can read the game's league and holds a role in it.
- */
 class GameViewerRoleIntegrationTest extends AbstractIntegrationTest {
 
     private HttpGraphQlTester admin;
@@ -114,13 +110,6 @@ class GameViewerRoleIntegrationTest extends AbstractIntegrationTest {
         viewerRoles(captain, hidGameId).path("game.viewerGameRole").valueIsNull();
     }
 
-    /**
-     * Regression pin for Precondition 3: {@code game(hid game) { league { id } }} resolves for {@code rostered}
-     * (league_member) and {@code orgAdmin} (org_admin). The batch path
-     * (readableLeagueIds → isAllowedMany → batch hasPermission with derived roles) is pinned through
-     * {@code viewerLeagueRole}; {@code league { id }} does not use it until B2.1 moves {@code Game.league} onto the
-     * per-league path.
-     */
     @Test
     void batchLeagueRead_unlistedLeague_memberAndNonMemberOrgAdminCanRead() {
         assertLeagueRole(rostered, hidGameId, hidLeagueId, "PARTICIPANT");
@@ -180,7 +169,6 @@ class GameViewerRoleIntegrationTest extends AbstractIntegrationTest {
                 .valueIsNull();
     }
 
-    /** {@code League.viewerIsAdmin} equals the Cerbos {@code league_admin} role, not just an ADMIN membership. */
     @Nested
     class ViewerIsAdmin {
 
@@ -224,7 +212,6 @@ class GameViewerRoleIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
-    /** Members {@code captain} (captain of Reds) and {@code rostered} (on Blues) into the league. */
     private void seedRosters(String leagueId, String redsId, String bluesId) {
         fixtures.addMember(leagueId, captain, captainId);
         fixtures.addMember(leagueId, rostered, rosteredId);

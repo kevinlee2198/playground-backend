@@ -66,10 +66,6 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
     @MockitoBean
     private FollowingActivityFeedService followingActivityFeedService;
 
-    // =========================================================================
-    // Mutation: requestUpload
-    // =========================================================================
-
     @Test
     void requestUpload_returnsResponse() {
         var principal = TestConstants.principal(1L);
@@ -378,10 +374,6 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("7");
     }
 
-    // =========================================================================
-    // Mutation: confirmUpload
-    // =========================================================================
-
     @Test
     void confirmUpload_returnsResponse() {
         var principal = TestConstants.principal(3L);
@@ -565,10 +557,6 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("This has been archived and can't be changed.");
     }
 
-    // =========================================================================
-    // Mutation: deleteResource
-    // =========================================================================
-
     @Test
     void deleteResource_returnsResponse() {
         var principal = TestConstants.principal(5L);
@@ -644,9 +632,4 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
                 .entity(String.class)
                 .isEqualTo("You don't have permission to change this.");
     }
-
-    // =========================================================================
-    // SchemaMapping: Game.media
-    // =========================================================================
-
 }

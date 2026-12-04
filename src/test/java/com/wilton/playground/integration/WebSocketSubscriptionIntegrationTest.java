@@ -12,10 +12,6 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
 
     private static final Duration VERIFY_TIMEOUT = Duration.ofSeconds(10);
 
-    /**
-     * Time to allow the WebSocket handshake, {@code connection_init}, and subscription
-     * registration to complete before triggering the server-side event.
-     */
     private static final long SUBSCRIPTION_SETUP_MILLIS = 500;
 
     private static String gameEventsSubscription(String gameId) {
@@ -142,7 +138,6 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
 
             Thread.sleep(SUBSCRIPTION_SETUP_MILLIS);
 
-            // user1 follows user2 -- triggers NewFollowerNotification for user2
             followUser(user1Http, user2InternalId);
 
             verifier.verify(VERIFY_TIMEOUT);
@@ -166,7 +161,6 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
                     .executeSubscription()
                     .toFlux("gameEvents", Object.class);
 
-            // WebSocketExpiryScheduler fires CloseStatus 4403 (Forbidden) when the 2s JWT expires
             StepVerifier.create(flux).expectError().verify(VERIFY_TIMEOUT);
         }
     }

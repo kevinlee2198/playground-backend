@@ -44,11 +44,6 @@ final class UploadTestFixtures {
         this.jdbcTemplate = jdbcTemplate;
     }
 
-    /**
-     * {@code presignPutObject} returns a request whose URL is {@code https://bucket.test/put} and whose signed
-     * headers echo the request's {@code content-type} and {@code content-length}, plus {@code host} and
-     * {@code if-none-match: *}, as the real presigner signs them.
-     */
     void stubPresign() {
         when(s3Presigner.presignPutObject(any(PutObjectPresignRequest.class))).thenAnswer(invocation -> {
             PutObjectRequest put =
@@ -70,7 +65,6 @@ final class UploadTestFixtures {
         });
     }
 
-    /** The stored object is a PNG of the fixtures' declared size, matching the {@code image/png} they declare. */
     void stubObjectPresent() {
         stubStoredObject(SniffFixtures.png(), 1024);
     }
@@ -88,18 +82,12 @@ final class UploadTestFixtures {
                 .getObjectAsBytes(any(GetObjectRequest.class));
     }
 
-    /** HEAD answers 404, as S3 does for an object that was never uploaded. */
     void stubObjectMissing() {
         doThrow(NoSuchKeyException.builder().statusCode(404).message("missing").build())
                 .when(s3Client)
                 .headObject(any(HeadObjectRequest.class));
     }
 
-    /**
-     * Requests an upload of {@code f.bin} (1024 bytes) and returns its {@code resourceId}.
-     *
-     * @param contextLiteral the body of the {@code context} one-of, e.g. {@code gameMedia: { gameId: 5 }}
-     */
     String requestUpload(HttpGraphQlTester t, String contextLiteral, String mimeType) {
         return t.document("""
                         mutation {
@@ -116,10 +104,6 @@ final class UploadTestFixtures {
                 .get();
     }
 
-    /**
-     * Inserts a REQUESTED row without going through {@code requestUpload} and returns its id. For confirm-path
-     * tests of a row that lost access after the request, which {@code requestUpload} itself now refuses.
-     */
     String seedPendingUpload(String purpose, Long ownerEntityId, Long uploaderId, String mimeType) {
         Long id = jdbcTemplate.queryForObject(
                 """
@@ -139,10 +123,6 @@ final class UploadTestFixtures {
         return String.valueOf(id);
     }
 
-    /**
-     * Executes {@code mutation { <field>(input: { <inputLiteral> }) { __typename } }}, fails on any
-     * top-level error, and returns the result's {@code __typename}.
-     */
     String typename(HttpGraphQlTester t, String field, String inputLiteral) {
         return t.document("mutation { %s(input: { %s }) { __typename } }".formatted(field, inputLiteral))
                 .execute()
@@ -153,10 +133,6 @@ final class UploadTestFixtures {
                 .get();
     }
 
-    /**
-     * Executes {@code mutation { <field>(input: { <inputLiteral> }) { ... on UploadRejectedError { reason } } }},
-     * fails on any top-level error, and returns the rejection {@code reason}.
-     */
     String rejectionReason(HttpGraphQlTester t, String field, String inputLiteral) {
         return t.document("mutation { %s(input: { %s }) { ... on UploadRejectedError { reason } } }"
                         .formatted(field, inputLiteral))
@@ -168,10 +144,6 @@ final class UploadTestFixtures {
                 .get();
     }
 
-    /**
-     * Executes {@code mutation { <field>(input: { <inputLiteral> }) { ... on Error { message } } }}, fails on any
-     * top-level error, and returns the error's {@code message}.
-     */
     String errorMessage(HttpGraphQlTester t, String field, String inputLiteral) {
         return t.document("mutation { %s(input: { %s }) { ... on Error { message } } }".formatted(field, inputLiteral))
                 .execute()

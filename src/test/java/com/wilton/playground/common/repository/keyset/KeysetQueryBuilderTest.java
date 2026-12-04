@@ -21,7 +21,6 @@ class KeysetQueryBuilderTest {
     @Mock
     private Query query;
 
-    // Test entity
     private record UserSearchResult(String id, Double similarityScore, String username) {}
 
     private KeysetConfig<UserSearchResult> testConfig;
@@ -154,7 +153,6 @@ class KeysetQueryBuilderTest {
         KeysetConditionBuilder.KeysetCondition condition =
                 new KeysetConditionBuilder.KeysetCondition("score < :keyset_score", Map.of("keyset_score", 0.85));
 
-        // Test lowercase 'where'
         String sql1 = KeysetQueryBuilder.create(entityManager)
                 .sql("SELECT * FROM users where active = true")
                 .keysetCondition(condition)
@@ -163,7 +161,6 @@ class KeysetQueryBuilderTest {
 
         assertTrue(sql1.contains("AND score < :keyset_score"));
 
-        // Test mixed case 'WhErE'
         String sql2 = KeysetQueryBuilder.create(entityManager)
                 .sql("SELECT * FROM users WhErE active = true")
                 .keysetCondition(condition)
@@ -317,7 +314,6 @@ class KeysetQueryBuilderTest {
                 .orderBy("created_at DESC")
                 .execute();
 
-        // Verify no keyset parameters were set (only getResultList called)
         verify(query, never()).setParameter(startsWith("keyset_"), any());
         verify(query).getResultList();
     }
@@ -331,7 +327,6 @@ class KeysetQueryBuilderTest {
         KeysetConditionBuilder.KeysetCondition condition =
                 new KeysetConditionBuilder.KeysetCondition("score < :keyset_score", Map.of("keyset_score", 0.85));
 
-        // Test that all builder methods return the builder
         List<UserSearchResult> results = KeysetQueryBuilder.create(entityManager)
                 .sql("SELECT * FROM users WHERE active = :active")
                 .keysetCondition(condition)
@@ -356,7 +351,7 @@ class KeysetQueryBuilderTest {
         KeysetQueryBuilder.create(entityManager)
                 .sql("SELECT * FROM users WHERE name = :name")
                 .parameter("name", "John")
-                .parameter("name", "Jane") // Overwrite
+                .parameter("name", "Jane")
                 .execute();
 
         verify(query).setParameter("name", "Jane");
@@ -368,7 +363,7 @@ class KeysetQueryBuilderTest {
         String sql = KeysetQueryBuilder.create(entityManager)
                 .sql("SELECT * FROM users")
                 .orderBy("created_at DESC")
-                .orderBy("updated_at DESC") // Overwrite
+                .orderBy("updated_at DESC")
                 .toSql();
 
         assertTrue(sql.contains("ORDER BY updated_at DESC"));
@@ -380,7 +375,7 @@ class KeysetQueryBuilderTest {
         String sql = KeysetQueryBuilder.create(entityManager)
                 .sql("SELECT * FROM users")
                 .limit(10)
-                .limit(20) // Overwrite
+                .limit(20)
                 .orderBy("created_at DESC")
                 .toSql();
 

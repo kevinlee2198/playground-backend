@@ -155,10 +155,6 @@ class InviteLinkServiceImplTest {
                 new ConcurrentHashMap<>());
     }
 
-    // =========================================================================
-    // createInviteLink
-    // =========================================================================
-
     @Nested
     class Create {
 
@@ -283,10 +279,6 @@ class InviteLinkServiceImplTest {
         }
     }
 
-    // =========================================================================
-    // revokeInviteLink
-    // =========================================================================
-
     @Nested
     class Revoke {
 
@@ -350,10 +342,6 @@ class InviteLinkServiceImplTest {
         }
     }
 
-    // =========================================================================
-    // redeemInviteLink
-    // =========================================================================
-
     @Nested
     class Redeem {
 
@@ -368,7 +356,6 @@ class InviteLinkServiceImplTest {
             when(inviteLinkRedemptionRepository.existsByInviteLinkIdAndUserId(5L, REDEEMER_ID))
                     .thenReturn(false);
             when(inviteLinkRepository.decrementUsesRemaining(5L)).thenReturn(1);
-            // The refresh loads the row as the decrement left it, after a concurrent redeem: not the loaded 3 - 1.
             doAnswer(inv -> {
                         inv.<InviteLink>getArgument(0).setUsesRemaining(1);
                         return null;
@@ -438,7 +425,6 @@ class InviteLinkServiceImplTest {
             assertThat(result.alreadyMember()).isTrue();
             verify(inviteLinkRepository, never()).decrementUsesRemaining(anyLong());
             verify(inviteLinkRedemptionRepository, never()).insertIfAbsent(anyLong(), anyLong(), any());
-            // Requirements Q4: a repeat visit is a silent success — no #4 for the issuer.
             verifyNoInteractions(eventPublisher);
         }
 
@@ -455,15 +441,10 @@ class InviteLinkServiceImplTest {
             assertThatThrownBy(() -> service.redeemInviteLink("tok", principal(REDEEMER_ID)))
                     .isInstanceOf(InviteLinkExhaustedException.class);
             verify(entityManager, never()).refresh(any());
-            // The claimed redemption row goes with the transaction's rollback.
             verify(leagueMembershipFacade, never()).createOrReactivate(anyLong(), anyLong(), any(), anyLong());
             verifyNoInteractions(eventPublisher);
         }
 
-        /**
-         * The same user's overlapping request claimed the redemption first: this one uses nothing, and answers as the
-         * member that request made the caller, with the link as that request left it.
-         */
         @Test
         void claimConflict_returnsAlreadyMemberAsMember_noDecrementMembershipOrEvent() {
             InviteLink link = activeLink(5L);
@@ -472,7 +453,6 @@ class InviteLinkServiceImplTest {
             when(inviteLinkRepository.findByToken("tok")).thenReturn(Optional.of(link));
             when(inviteLinkRedemptionRepository.insertIfAbsent(eq(5L), eq(REDEEMER_ID), any()))
                     .thenReturn(0);
-            // The other request's decrement, as the refresh reads it.
             doAnswer(inv -> {
                         inv.<InviteLink>getArgument(0).setUsesRemaining(2);
                         return null;
@@ -480,7 +460,6 @@ class InviteLinkServiceImplTest {
                     .when(entityManager)
                     .refresh(link);
             PlaygroundPrincipal redeemer = principal(REDEEMER_ID);
-            // A role memoised as a non-member, as by the REDEEM check.
             redeemer.attributes().put("memoised-role", "none");
 
             RedeemInviteLinkResult result = service.redeemInviteLink("tok", redeemer);
@@ -499,7 +478,6 @@ class InviteLinkServiceImplTest {
         void revoked_throwsRevoked() {
             InviteLink link = activeLink(5L);
             link.setRevokedAt(Instant.now());
-            // An Admin's revoke sets both fields; revokedAt alone marks an archive revoke (tests below).
             link.setRevokedById(9L);
             when(inviteLinkRepository.findByToken("tok")).thenReturn(Optional.of(link));
 
@@ -558,7 +536,6 @@ class InviteLinkServiceImplTest {
             verifyNoInteractions(eventPublisher);
         }
 
-        /** Guard: an Admin's revoke keeps today's answer, archived or not, and never reaches the owner lock. */
         @Test
         void adminRevokedLink_archivedOwner_throwsRevoked_gateNeverCalled() {
             InviteLink link = archiveRevokedGroupLink();
@@ -571,7 +548,6 @@ class InviteLinkServiceImplTest {
             verifyNoInteractions(ownerArchiveGate);
         }
 
-        /** Defensive: the archive marker on an owner the gate passes is still a revoked link, never a redemption. */
         @Test
         void archiveRevokedLink_ownerNotArchived_throwsRevoked() {
             InviteLink link = archiveRevokedGroupLink();
@@ -584,7 +560,6 @@ class InviteLinkServiceImplTest {
             verify(groupMembershipFacade, never()).createOrReactivate(anyLong(), anyLong(), any(), anyLong());
         }
 
-        /** The owner share lock comes before the redemption claim, and the claim before the decrement's row lock. */
         @Test
         void redeem_capped_success_gateBeforeClaimBeforeDecrement() {
             InviteLink link = activeLink(5L);
@@ -608,7 +583,6 @@ class InviteLinkServiceImplTest {
             order.verify(leagueMembershipFacade).createOrReactivate(eq(10L), eq(REDEEMER_ID), any(), anyLong());
         }
 
-        /** Guard: a current member re-visiting the link is told so, archived or not, without the owner lock. */
         @Test
         void priorRedeemer_currentMember_returnsAlreadyMember_gateNeverCalled() {
             InviteLink link = activeLink(5L);
@@ -626,7 +600,6 @@ class InviteLinkServiceImplTest {
             verify(inviteLinkRepository, never()).decrementUsesRemaining(anyLong());
         }
 
-        /** Someone who redeemed the link and then left is told the owner is archived. */
         @Test
         void priorRedeemer_formerMember_archivedOwner_throwsGroupArchived() {
             InviteLink link = activeLink(5L);
@@ -645,7 +618,6 @@ class InviteLinkServiceImplTest {
             verify(inviteLinkRedemptionRepository, never()).insertIfAbsent(anyLong(), anyLong(), any());
         }
 
-        /** Guard: on an active owner a former member keeps the already-redeemed answer. */
         @Test
         void priorRedeemer_formerMember_activeOwner_returnsAlreadyMember() {
             InviteLink link = activeLink(5L);
@@ -665,7 +637,6 @@ class InviteLinkServiceImplTest {
             verifyNoInteractions(eventPublisher);
         }
 
-        /** GROUP branch of the member check: a current member re-visiting an archive-revoked link keeps its answer. */
         @Test
         void priorRedeemer_currentGroupMember_archiveRevokedLink_returnsAlreadyMember_gateNeverCalled() {
             InviteLink link = archiveRevokedGroupLink();
@@ -684,7 +655,6 @@ class InviteLinkServiceImplTest {
             verify(inviteLinkRedemptionRepository, never()).insertIfAbsent(anyLong(), anyLong(), any());
         }
 
-        /** GROUP branch of the member check: a former member re-using an archive-revoked link gets the archived answer. */
         @Test
         void priorRedeemer_formerGroupMember_archiveRevokedLink_throwsGroupArchived() {
             InviteLink link = archiveRevokedGroupLink();
@@ -701,7 +671,6 @@ class InviteLinkServiceImplTest {
             verify(inviteLinkRedemptionRepository, never()).insertIfAbsent(anyLong(), anyLong(), any());
         }
 
-        /** A capped GROUP link (11) that an archive revoked: {@code revokedAt} set, {@code revokedById} null. */
         private InviteLink archiveRevokedGroupLink() {
             InviteLink link = activeLink(5L);
             link.setOwnerType(OwnerType.GROUP);
@@ -712,10 +681,6 @@ class InviteLinkServiceImplTest {
             return link;
         }
     }
-
-    // -------------------------------------------------------------------------
-    // Helpers
-    // -------------------------------------------------------------------------
 
     private InviteLink activeLink(Long id) {
         InviteLink link = new InviteLink();

@@ -37,11 +37,9 @@ class FollowRepositoryTest extends AbstractDataJpaTest {
         insertUser(CAROL_ID, "carol", "Carol", "White");
         insertUser(DAVE_ID, "dave", "Dave", "Brown");
 
-        // alice follows bob and carol
         insertFollow(ALICE_ID, BOB_ID);
         insertFollow(ALICE_ID, CAROL_ID);
 
-        // dave follows bob
         insertFollow(DAVE_ID, BOB_ID);
 
         entityManager.flush();
@@ -105,7 +103,6 @@ class FollowRepositoryTest extends AbstractDataJpaTest {
             Window<Follow> result = followRepository.findByFollowing_Id(
                     CAROL_ID, ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.DESC, "id"));
 
-            // carol is followed by alice only — wait, alice follows carol, so carol has 1 follower
             assertThat(result.getContent()).hasSize(1);
             assertThat(result.getContent().getFirst().getFollower().getId()).isEqualTo(ALICE_ID);
         }
@@ -198,7 +195,6 @@ class FollowRepositoryTest extends AbstractDataJpaTest {
         void withUserHavingNoFollowers_excludesFromResults() {
             List<Object[]> result = followRepository.countFollowersByFollowingIdIn(Set.of(ALICE_ID));
 
-            // alice has no followers (alice only follows others)
             assertThat(result).isEmpty();
         }
     }
@@ -229,7 +225,6 @@ class FollowRepositoryTest extends AbstractDataJpaTest {
         void withUserFollowingNobody_excludesFromResults() {
             List<Object[]> result = followRepository.countFollowingByFollowerIdIn(Set.of(BOB_ID));
 
-            // bob follows nobody
             assertThat(result).isEmpty();
         }
     }
@@ -272,7 +267,6 @@ class FollowRepositoryTest extends AbstractDataJpaTest {
             List<Follow> result =
                     followRepository.findByFollowing_IdAndFollower_IdIn(CAROL_ID, Set.of(BOB_ID, DAVE_ID));
 
-            // bob and dave do not follow carol
             assertThat(result).isEmpty();
         }
     }

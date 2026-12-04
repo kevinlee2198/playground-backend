@@ -66,7 +66,6 @@ class GameCapabilityServiceImplTest {
     private static final Long OWNER_ID = 1L;
     private static final Long GAME_ID = 100L;
 
-    /** Every flag the schema exposes, by its schema name. */
     private static final Map<String, Predicate<GameCapabilities>> FLAGS = Map.ofEntries(
             Map.entry("update", GameCapabilities::update),
             Map.entry("delete", GameCapabilities::delete),
@@ -85,7 +84,6 @@ class GameCapabilityServiceImplTest {
             Map.entry("addMedia", GameCapabilities::addMedia),
             Map.entry("moderateMedia", GameCapabilities::moderateMedia));
 
-    /** The flags a read-only game leaves as Cerbos and the game's status set them. */
     private static final List<String> OPEN_FLAGS = List.of("manageEditors", "addMedia", "moderateMedia");
 
     @Mock
@@ -118,7 +116,6 @@ class GameCapabilityServiceImplTest {
     private GameCapabilityServiceImpl service;
     private PlaygroundPrincipal viewer;
 
-    /** Entries of the form {@code "<kind>:<ACTION>"} that the stubbed Cerbos denies. */
     private final Set<String> denied = new HashSet<>();
 
     private final List<PermissionActionsOnResource> captured = new ArrayList<>();
@@ -192,7 +189,6 @@ class GameCapabilityServiceImplTest {
         when(gameMetadataService.getGameMetadata(any(Game.class))).thenReturn(metadata);
     }
 
-    /** The game {@code GAME_ID} has one team instance per entry, each with that many roster members. */
     private void stubTeamRosterSizes(int... rosterSizes) {
         Game teamGame = new Game();
         teamGame.setId(GAME_ID);
@@ -262,7 +258,6 @@ class GameCapabilityServiceImplTest {
         game(1L, GameStatus.SCHEDULED);
         game(2L, GameStatus.SCHEDULED);
         game(3L, GameStatus.SCHEDULED);
-        // Only game 2 may start; only game 3 may update.
         denied.add("game:1:START");
         denied.add("game:3:START");
         denied.add("game:1:UPDATE");
@@ -339,7 +334,6 @@ class GameCapabilityServiceImplTest {
         GameCapabilities caps =
                 service.capabilitiesFor(List.of(GAME_ID), viewer).get(GAME_ID);
 
-        // Every other check is allowed by the stub, so only the read gate can clear the flags.
         assertThat(caps).isEqualTo(GameCapabilities.none(game));
         assertThat(caps.readable()).isFalse();
         assertThat(requestsOfKind("game").get(0).getResourceActions()).contains(PlaygroundResourceAction.READ);
@@ -380,7 +374,6 @@ class GameCapabilityServiceImplTest {
         game(GAME_ID, GameStatus.IN_PROGRESS);
         when(gameParticipantUserIdResolver.resolveParticipantUserIds(anyLong()))
                 .thenReturn(Set.of(OWNER_ID, VIEWER_ID));
-        // Deny only the "any player" request: the one without target_user_id.
         when(permissionService.hasPermission(any(PermissionPrincipal.class), anyList()))
                 .thenAnswer(invocation -> {
                     List<PermissionActionsOnResource> requests = invocation.getArgument(1);
@@ -547,7 +540,6 @@ class GameCapabilityServiceImplTest {
     @Test
     void everySportWithStatsHasStatResource() {
         Set<SportType> expected = EnumSet.allOf(SportType.class);
-        // SOFTBALL and SWIM have no stat policies or metadata yet.
         expected.remove(SportType.SOFTBALL);
         expected.remove(SportType.SWIM);
 
@@ -574,11 +566,6 @@ class GameCapabilityServiceImplTest {
     @Nested
     class ReadOnlyGames {
 
-        /**
-         * The production path: the gate reports every game read-only and capabilitiesFor passes the real refused
-         * set. The four games together make every mapped flag true while writable: GAME_ID is SCHEDULED with a
-         * team to join, 101 is IN_PROGRESS with the viewer on it, 102 is COMPLETE and 103 FINALIZED.
-         */
         @Test
         void capabilitiesFor_readOnlyGame_turnsOffEveryMappedFlag() {
             List<Long> ids = List.of(GAME_ID, 101L, 102L, 103L);
@@ -612,7 +599,6 @@ class GameCapabilityServiceImplTest {
             assertThat(readOnly.get(101L).moderateMedia()).isTrue();
         }
 
-        /** Through the pure function, so each kind can be refused alone: only the flags that kind offers turn off. */
         @Test
         void toCapabilities_eachMappedFlagFollowsItsOwnKind() {
             assertThat(GameCapabilityServiceImpl.FLAG_KINDS)
@@ -784,10 +770,6 @@ class GameCapabilityServiceImplTest {
             assertThat(viewerMayLeave()).isFalse();
         }
 
-        /**
-         * The server lets a player leave a cancelled or forfeited game (the self rule checks only FINALIZED, and the
-         * removal has no status check), so leave carries no terminal-status term of its own.
-         */
         @ParameterizedTest
         @EnumSource(
                 value = GameStatus.class,
@@ -800,10 +782,6 @@ class GameCapabilityServiceImplTest {
             assertThat(viewerMayLeave()).isTrue();
         }
 
-        /**
-         * Cerbos, not Java, refuses a plain player on a FINALIZED game; an owner, editor or admin who is on it may still
-         * leave, so leave is true whenever Cerbos allows the action.
-         */
         @Test
         void leave_finalizedGame_trueWhenCerbosAllows() {
             game(GAME_ID, GameStatus.FINALIZED);
@@ -825,7 +803,6 @@ class GameCapabilityServiceImplTest {
         }
     }
 
-    /** A team game's checks in {@code status} with every resource present; the viewer is on it when they participate. */
     private static GameChecks teamChecks(long gameId, GameStatus status, boolean viewerParticipates) {
         Game game = new Game();
         game.setId(gameId);
@@ -853,7 +830,6 @@ class GameCapabilityServiceImplTest {
                 .build();
     }
 
-    /** Cerbos's answer allowing every action on every resource of {@code checks}. */
     private static Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> allowEverything(
             List<GameChecks> checks) {
         Map<PlaygroundResourceAction, Boolean> everyAction = new HashMap<>();

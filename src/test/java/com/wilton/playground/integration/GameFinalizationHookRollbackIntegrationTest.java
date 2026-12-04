@@ -17,10 +17,6 @@ import org.springframework.context.annotation.Import;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/**
- * A hook that throws aborts the unfinalize: the game stays FINALIZED and the league hook's work (clearing the
- * confirmation, writing the audit row) is rolled back with it.
- */
 @Import(GameFinalizationHookRollbackIntegrationTest.FailingHook.class)
 class GameFinalizationHookRollbackIntegrationTest extends AbstractIntegrationTest {
 
@@ -29,7 +25,6 @@ class GameFinalizationHookRollbackIntegrationTest extends AbstractIntegrationTes
 
         static final Set<Long> FAIL_FOR = ConcurrentHashMap.newKeySet();
 
-        /** Per game: whether the league hook's writes were already visible when this hook ran. */
         static final Map<Long, Boolean> LEAGUE_HOOK_RAN_FIRST = new ConcurrentHashMap<>();
 
         @Bean
@@ -38,7 +33,6 @@ class GameFinalizationHookRollbackIntegrationTest extends AbstractIntegrationTes
                 if (!FAIL_FOR.contains(gameId)) {
                     return;
                 }
-                // Same transaction as the unfinalize: observe what the league hook wrote before failing.
                 entityManager.flush();
                 Boolean confirmationCleared = jdbcTemplate.queryForObject(
                         "select confirmed_at is null from game_result where id = ?", Boolean.class, gameId);

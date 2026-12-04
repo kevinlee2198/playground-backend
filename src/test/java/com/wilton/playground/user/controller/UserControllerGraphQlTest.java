@@ -50,10 +50,6 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(true);
     }
 
-    // =========================================================================
-    // Query: user (by ID)
-    // =========================================================================
-
     @Test
     void user_byId_returnsUser() {
         var principal = TestConstants.principal(10L);
@@ -101,10 +97,6 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("Smith");
     }
 
-    // =========================================================================
-    // Query: user (by username)
-    // =========================================================================
-
     @Test
     void user_byUsername_returnsUser() {
         var principal = TestConstants.principal(11L);
@@ -149,10 +141,6 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("Jane");
     }
 
-    // =========================================================================
-    // Query: user (blocked)
-    // =========================================================================
-
     @Test
     void user_returnsNull_whenBlocked() {
         var principal = TestConstants.principal(12L);
@@ -181,10 +169,6 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
                         }
                         """).execute().path("user").valueIsNull();
     }
-
-    // =========================================================================
-    // Query: user (PRIVATE profile)
-    // =========================================================================
 
     @Test
     void user_privateProfile_returnsPartialUser() {
@@ -249,10 +233,6 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
                 .valueIsNull();
     }
 
-    // =========================================================================
-    // Query: me
-    // =========================================================================
-
     @Test
     void me_returnsCurrentUser() {
         var principal = TestConstants.principal(1L);
@@ -293,10 +273,6 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
                 .entity(String.class)
                 .isEqualTo("A biography");
     }
-
-    // =========================================================================
-    // Mutation: updateUser
-    // =========================================================================
 
     @Test
     void updateUser_returnsBiography() {
@@ -358,10 +334,6 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
                 .entity(String.class)
                 .isEqualTo("NULL_NOT_ALLOWED");
     }
-
-    // =========================================================================
-    // Query: searchUsers
-    // =========================================================================
 
     @Test
     void searchUsers_returnsResults() {

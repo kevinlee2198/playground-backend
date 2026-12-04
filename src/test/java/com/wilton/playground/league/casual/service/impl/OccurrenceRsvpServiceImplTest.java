@@ -97,7 +97,6 @@ class OccurrenceRsvpServiceImplTest {
     private static final Long SERIES_ID = 300L;
     private static final Long GAME_ID = 900L;
 
-    /** 02:00Z Tue 2026-05-12 = 22:00 Mon 2026-05-11 New York. Mondays 18:00 NY: May 11 has started, May 18 has not. */
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-05-12T02:00:00Z"), ZoneOffset.UTC);
 
     private static final LocalDate STARTED = LocalDate.of(2026, 5, 11);
@@ -894,7 +893,6 @@ class OccurrenceRsvpServiceImplTest {
             verify(rsvpRepository).delete(liveYes);
             verify(rsvpRepository).delete(tombstonedYes);
             assertThat(queued.getStatus()).isEqualTo(RsvpStatus.YES);
-            // Tombstoned rows are deleted without locking their occurrence.
             verify(rsvpRepository, never()).findBySeriesIdAndLocalOccurrenceDateForUpdate(SERIES_ID, DATE.plusWeeks(1));
             assertThat(frozenOnFutureGame.getStatus()).isEqualTo(RsvpStatus.NO);
             verify(gameParticipantService)
@@ -921,7 +919,6 @@ class OccurrenceRsvpServiceImplTest {
 
             Map<SeriesDate, List<OccurrenceRsvp>> result = service.findForOccurrences(List.of(requested, empty));
 
-            // No updatedAt in memory: answered rows fall back to id order, waitlist last.
             assertThat(result.get(requested)).containsExactly(answeredLater, answeredFirst, queued);
             assertThat(result.get(empty)).isEmpty();
         }

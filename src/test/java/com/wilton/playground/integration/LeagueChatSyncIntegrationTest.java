@@ -14,11 +14,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
-/**
- * PR 11 chat sync: league / group membership changes are mirrored onto the aggregate's chat room by
- * {@code LeagueChatRoomSyncListener} after commit. Every scenario ends by asserting no event
- * publication is left incomplete — the base-class cleanup would otherwise hide a throwing listener.
- */
 class LeagueChatSyncIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -113,7 +108,6 @@ class LeagueChatSyncIntegrationTest extends AbstractIntegrationTest {
         inviteAndAccept(admin, member, leagueId, memberId);
         awaitChatRole(chatRoomId, memberId, "MEMBER");
 
-        // A managed room used to convert to null, which null-bubbled the whole response to the Query root.
         member.document("""
                         query { chatRooms(first: 20) { edges { node { __typename id } } } }
                         """)
@@ -172,10 +166,6 @@ class LeagueChatSyncIntegrationTest extends AbstractIntegrationTest {
 
         awaitNoIncompletePublications();
     }
-
-    // -------------------------------------------------------------------------
-    // Helpers — GraphQL
-    // -------------------------------------------------------------------------
 
     private Long createLeague(HttpGraphQlTester admin, String name) {
         String orgId = admin.document("""
@@ -272,7 +262,6 @@ class LeagueChatSyncIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("AcceptInvitationResponse");
     }
 
-    /** Runs a {@code LeagueMemberTargetInput} mutation and asserts its result type. */
     private void expectTypename(
             HttpGraphQlTester tester, String mutation, Long leagueId, Long userId, String expectedTypename) {
         tester.document("""
@@ -284,11 +273,6 @@ class LeagueChatSyncIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo(expectedTypename);
     }
 
-    // -------------------------------------------------------------------------
-    // Helpers — raw SQL
-    // -------------------------------------------------------------------------
-
-    /** Waits until the user's chat role equals {@code expectedRole}; {@code null} means no row. */
     private void awaitChatRole(Long chatRoomId, Long userId, String expectedRole) {
         Awaitility.await()
                 .atMost(Duration.ofSeconds(5))

@@ -13,10 +13,6 @@ import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.graphql.test.tester.WebSocketGraphQlTester;
 import reactor.core.Disposable;
 
-/**
- * I2: {@code Game.viewerCan} is memoised per resolution in the principal's attributes, so every
- * {@code gameEvents} push must re-resolve it for the subscriber instead of replaying the first push's flags.
- */
 class GameViewerCanSubscriptionIntegrationTest extends AbstractIntegrationTest {
 
     private static final Duration PUSH_TIMEOUT = Duration.ofSeconds(10);
@@ -95,15 +91,12 @@ class GameViewerCanSubscriptionIntegrationTest extends AbstractIntegrationTest {
         try {
             Thread.sleep(SUBSCRIPTION_SETUP_MILLIS);
 
-            // Push 1: GameScoreUpdatedEvent, nothing reported yet.
             setTeamScore(owner, homeTi, 2);
             assertFlags(nextPush(pushes), "GameScoreUpdatedEvent", true, false, false);
 
-            // Push 2: GameResultChangedEvent. The reporter's opponent can now confirm or dispute.
             fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
             assertFlags(nextPush(pushes), "GameResultChangedEvent", false, true, true);
 
-            // Push 3: GameResultsFinalizedEvent. The result is settled, so every result flag is false.
             awayCaptain
                     .document("""
                             mutation { confirmGameResult(input: { gameId: "%s" }) { __typename } }

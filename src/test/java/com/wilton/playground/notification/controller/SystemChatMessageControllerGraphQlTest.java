@@ -34,10 +34,6 @@ class SystemChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
     @Autowired
     private SystemChatMessageController controller;
 
-    // =========================================================================
-    // BatchMapping: MemberJoinedChatMessage.member
-    // =========================================================================
-
     @Test
     void memberJoinedMember_resolvesUsers() {
         var principal = TestConstants.principal(1L);
@@ -87,10 +83,6 @@ class SystemChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
 
         assertThat(result).isEmpty();
     }
-
-    // =========================================================================
-    // BatchMapping: MemberLeftChatMessage.member
-    // =========================================================================
 
     @Test
     void memberLeftMember_resolvesUsers() {

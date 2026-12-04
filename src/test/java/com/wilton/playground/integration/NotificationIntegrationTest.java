@@ -20,12 +20,10 @@ class NotificationIntegrationTest extends AbstractIntegrationTest {
             Long user1InternalId = getCurrentUserId(user1);
             Long user2InternalId = getCurrentUserId(user2);
 
-            // user1 follows user2 — creates a NewFollowerNotification for user2
             followUser(user1, user2InternalId);
 
             awaitNotificationCount(user2, 1);
 
-            // user2 should have a NewFollowerNotification
             user2.document("""
                             query {
                               notifications(first: 10) {
@@ -70,12 +68,10 @@ class NotificationIntegrationTest extends AbstractIntegrationTest {
             provisionUser(user2);
             Long user2InternalId = getCurrentUserId(user2);
 
-            // Create a notification via follow
             followUser(user1, user2InternalId);
 
             awaitNotificationCount(user2, 1);
 
-            // Get notification ID
             String notificationId = user2.document("""
                             query {
                               notifications(first: 1) {
@@ -92,7 +88,6 @@ class NotificationIntegrationTest extends AbstractIntegrationTest {
                     .entity(String.class)
                     .get();
 
-            // Mark as read
             user2.document("""
                             mutation {
                               readNotifications(input: { ids: [%s] }) {
@@ -110,7 +105,6 @@ class NotificationIntegrationTest extends AbstractIntegrationTest {
                     .entity(Boolean.class)
                     .isEqualTo(true);
 
-            // Verify via query
             user2.document("""
                             query {
                               notifications(first: 1) {

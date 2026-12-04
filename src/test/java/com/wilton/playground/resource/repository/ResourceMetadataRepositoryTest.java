@@ -146,7 +146,6 @@ class ResourceMetadataRepositoryTest extends AbstractDataJpaTest {
                     .hasMessageContaining("resource_metadata_key_uq");
         }
 
-        /** D8: the partial index's purpose list is pinned to {@link UploadPurpose#single()}. */
         @ParameterizedTest
         @EnumSource(UploadPurpose.class)
         void secondPermanentRow_sameOwner_isRejectedExactlyForSinglePurposes(UploadPurpose purpose) {
@@ -192,7 +191,6 @@ class ResourceMetadataRepositoryTest extends AbstractDataJpaTest {
             assertThat(advisoryLocks.longValue()).isEqualTo(1);
         }
 
-        /** Outside a transaction the lock would be released at once, so the call must fail instead (D7). */
         @Test
         void lockOwnerSlot_outsideATransaction_throws() {
             TransactionTemplate noTransaction = new TransactionTemplate(transactionManager);

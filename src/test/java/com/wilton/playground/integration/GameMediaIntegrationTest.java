@@ -20,16 +20,11 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
     private static final String YOUTUBE_URL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
     private static final String YOUTUBE_URL_2 = "https://www.youtube.com/watch?v=abcdefghijk";
 
-    /**
-     * Mocked to avoid external HTTP calls and the RestClient.Builder dependency
-     * unavailable in the reactive test context loaded by {@code @AutoConfigureHttpGraphQlTester}.
-     */
     @MockitoBean
     private UrlResolutionService urlResolutionService;
 
     @BeforeEach
     void stubUrlResolutionService() {
-        // detectProvider: matches known providers by hostname substring, falls back to CUSTOM_URL
         when(urlResolutionService.detectProvider(any())).thenAnswer(invocation -> {
             String host = invocation.getArgument(0);
             if (host == null) {
@@ -219,7 +214,6 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
             String gameId = createBasketballGameAndGetId(tester);
             startGame(tester, gameId);
 
-            // Add the URL the first time
             addGameMediaLinkAndGetId(tester, gameId, YOUTUBE_URL);
 
             tester.document("""
@@ -324,7 +318,6 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
             String gameId = createBasketballGameAndGetId(tester);
             startGame(tester, gameId);
 
-            // Start livestream — expect LivestreamMedia
             String mediaId = tester.document("""
                             mutation {
                               startLivestream(input: {
@@ -364,7 +357,6 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
                     .entity(String.class)
                     .get();
 
-            // Heartbeat — confirm still LivestreamMedia
             tester.document("""
                             mutation {
                               livestreamHeartbeat(input: { id: %s }) {
@@ -385,7 +377,6 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
                     .entity(String.class)
                     .isEqualTo("LivestreamMedia");
 
-            // End livestream — expect VideoMedia
             tester.document("""
                             mutation {
                               endLivestream(input: { id: %s }) {
@@ -416,7 +407,6 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
         void startLivestream_gameNotInProgress_returnsGameNotInProgressError() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID + "-scheduled");
 
-            // Game is SCHEDULED — startLivestream should fail
             String gameId = createBasketballGameAndGetId(tester);
 
             tester.document("""
@@ -448,11 +438,8 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
             String gameId = createBasketballGameAndGetId(tester);
             startGame(tester, gameId);
 
-            // Start first livestream
             startLivestreamAndGetId(tester, gameId);
 
-            // Attempt second livestream — should fail with BAD_REQUEST (unique constraint
-            // violation: only one active LIVESTREAM per game is allowed)
             tester.document("""
                             mutation {
                               startLivestream(input: {
@@ -526,19 +513,14 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester participant = authenticatedTester(USER_ID + "-part");
             provisionUser(participant);
 
-            // Use tennis singles so the participant can be added as an IndividualParticipant.
-            // Basketball (FIVE_ON_FIVE) requires TeamInstance participants.
             String gameId = createTennisSinglesGameAndGetId(owner);
             startGame(owner, gameId);
 
-            // Owner adds the participant to the game so they have a game role
             Long participantUserId = getCurrentUserId(participant);
             addIndividualParticipant(owner, gameId, participantUserId);
 
-            // Participant adds media
             String mediaId = addGameMediaLinkAndGetId(participant, gameId, YOUTUBE_URL);
 
-            // Owner (organizer) deletes participant's media
             owner.document("""
                             mutation {
                               deleteGameMedia(input: { id: %s }) {
@@ -573,7 +555,6 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
             String gameId = createBasketballGameAndGetId(owner);
             startGame(owner, gameId);
 
-            // Stranger tries to add media — should fail with FORBIDDEN
             stranger.document("""
                             mutation {
                               addGameMediaLink(input: { gameId: %s, url: "%s" }) {
@@ -594,7 +575,6 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
             provisionUser(stranger);
 
             String gameId = createBasketballGameAndGetId(owner);
-            // Game stays SCHEDULED: authz must run before the status check (C2 order)
 
             stranger.document("""
                             mutation {
@@ -666,7 +646,6 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
             String gameId = createBasketballGameAndGetId(owner);
             startGame(owner, gameId);
 
-            // Stranger tries to resolve URL — should fail with FORBIDDEN
             stranger.document("""
                             query {
                               resolveUrl(input: { url: "%s", gameId: %s }) {
@@ -690,18 +669,14 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
             provisionUser(viewer);
             Long blockedId = getCurrentUserId(blocked);
 
-            // Use tennis singles so the blocked user can be added as an IndividualParticipant.
-            // Basketball (FIVE_ON_FIVE) requires TeamInstance participants.
             String gameId = createTennisSinglesGameAndGetId(owner);
             startGame(owner, gameId);
 
-            // Blocked user adds media as a participant (owner adds them first)
             addIndividualParticipant(owner, gameId, blockedId);
             addGameMediaLinkAndGetId(blocked, gameId, YOUTUBE_URL);
 
             addGameMediaLinkAndGetId(owner, gameId, YOUTUBE_URL_2);
 
-            // Before block: owner sees both items (authenticated pre-condition check)
             owner.document("""
                             query {
                               game(id: %s) {
@@ -716,7 +691,6 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
                     .entityList(Object.class)
                     .hasSize(2);
 
-            // Viewer blocks the blocked user
             viewer.document("""
                             mutation {
                               blockUser(input: { userId: %d }) {
@@ -729,7 +703,6 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
                     .entity(String.class)
                     .isEqualTo(String.valueOf(blockedId));
 
-            // Now viewer sees only owner's media (blocked user's media is excluded)
             viewer.document("""
                             query {
                               game(id: %s) {
@@ -756,7 +729,6 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester tester = authenticatedTester(USER_ID + "-sched");
 
             String gameId = createBasketballGameAndGetId(tester);
-            // Game is still SCHEDULED — do NOT call startGame
 
             tester.document("""
                             mutation {
@@ -862,7 +834,6 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
             startGame(tester, gameId);
             endGame(tester, gameId);
 
-            // startLivestream requires IN_PROGRESS, not COMPLETE
             tester.document("""
                             mutation {
                               startLivestream(input: {
@@ -886,10 +857,6 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
-    /**
-     * Guards: adding and removing media stay open on a game of an archived league. Media needs a game in progress,
-     * complete or finalized, so the game is started before the archive.
-     */
     @Nested
     class ArchivedLeagueGame {
 
@@ -898,7 +865,6 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
         private String leagueId;
         private String gameId;
 
-        /** A league game, PUBLIC and in progress, with {@code player} rostered on its home team. */
         @BeforeEach
         void inProgressLeagueGame() {
             admin = authenticatedTester("integ-gm-league-admin");

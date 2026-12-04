@@ -75,10 +75,6 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
     @MockitoBean
     private GameGraphQLDtoFactory gameGraphQLDtoFactory;
 
-    // =========================================================================
-    // Helpers
-    // =========================================================================
-
     private Game buildGame(Long gameId) {
         Game game = new Game();
         game.setId(gameId);
@@ -140,10 +136,6 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
         when(gameGraphQLDtoFactory.create(game)).thenReturn(gameDto);
     }
 
-    // =========================================================================
-    // Mutation: sendGameInvitation — success
-    // =========================================================================
-
     @Test
     void sendGameInvitation_success_returnsSendGameInvitationResponse() {
         var principal = TestConstants.principal(1L);
@@ -181,10 +173,6 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("PENDING");
     }
 
-    // =========================================================================
-    // Mutation: sendGameInvitation — game not found
-    // =========================================================================
-
     @Test
     void sendGameInvitation_gameNotFound_returnsGameNotFoundError() {
         var principal = TestConstants.principal(1L);
@@ -214,10 +202,6 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
                 .entity(String.class)
                 .isEqualTo("99");
     }
-
-    // =========================================================================
-    // Mutation: sendGameInvitation — already invited
-    // =========================================================================
 
     @Test
     void sendGameInvitation_alreadyInvited_returnsAlreadyInvitedError() {
@@ -282,10 +266,6 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("Game 7 is read-only: its league or group is archived");
     }
 
-    // =========================================================================
-    // Mutation: acceptGameInvitation — success
-    // =========================================================================
-
     @Test
     void acceptGameInvitation_success_returnsAcceptGameInvitationResponse() {
         var principal = TestConstants.principal(2L);
@@ -324,10 +304,6 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("ACCEPTED");
     }
 
-    // =========================================================================
-    // Mutation: acceptGameInvitation — not found
-    // =========================================================================
-
     @Test
     void acceptGameInvitation_notFound_returnsInvitationNotFoundError() {
         var principal = TestConstants.principal(2L);
@@ -354,10 +330,6 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("InvitationNotFoundError");
     }
 
-    // =========================================================================
-    // Mutation: declineGameInvitation — success
-    // =========================================================================
-
     @Test
     void declineGameInvitation_success_returnsDeclineGameInvitationResponse() {
         var principal = TestConstants.principal(2L);
@@ -383,10 +355,6 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
                 .entity(String.class)
                 .isEqualTo("10");
     }
-
-    // =========================================================================
-    // Mutation: cancelGameInvitation — success
-    // =========================================================================
 
     @Test
     void cancelGameInvitation_success_returnsCancelGameInvitationResponse() {
@@ -425,10 +393,6 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("CANCELLED");
     }
 
-    // =========================================================================
-    // Mutation: cancelGameInvitation — invalid status
-    // =========================================================================
-
     @Test
     void cancelGameInvitation_invalidStatus_returnsInvalidInvitationStatusError() {
         var principal = TestConstants.principal(1L);
@@ -454,10 +418,6 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
                 .entity(String.class)
                 .isEqualTo("InvalidInvitationStatusError");
     }
-
-    // =========================================================================
-    // SchemaMapping: Game.invitations — viewer is manager, returns paginated invitations
-    // =========================================================================
 
     @Test
     void invitations_viewerIsManager_returnsPaginatedInvitations() {
@@ -500,10 +460,6 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("PENDING");
     }
 
-    // =========================================================================
-    // SchemaMapping: Game.invitations — viewer is not manager, returns empty
-    // =========================================================================
-
     @Test
     void invitations_viewerIsNotManager_returnsEmpty() {
         var principal = TestConstants.principal(1L);
@@ -534,10 +490,6 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
                 .entityList(Object.class)
                 .hasSize(0);
     }
-
-    // =========================================================================
-    // BatchMapping: Game.viewerInvitation — returns viewer's invitation when present
-    // =========================================================================
 
     @Test
     void viewerInvitation_present_returnsInvitation() {
@@ -571,10 +523,6 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
                 .entity(String.class)
                 .isEqualTo("PENDING");
     }
-
-    // =========================================================================
-    // BatchMapping: Game.viewerInvitation — returns null when no invitation
-    // =========================================================================
 
     @Test
     void viewerInvitation_absent_returnsNull() {

@@ -32,10 +32,6 @@ class FeedControllerGraphQlTest extends AbstractGraphQlTest {
     @MockitoBean
     private GameGraphQLDtoFactory gameGraphQLDtoFactory;
 
-    // =========================================================================
-    // Query: followingActivityFeed
-    // =========================================================================
-
     @Test
     void followingActivityFeed_returnsGames() {
         var principal = TestConstants.principal(1L);

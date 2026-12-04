@@ -14,12 +14,6 @@ import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 
-/**
- * Two requests that change the same invitation at once: the first to commit keeps its answer, and the second gets
- * the answer it would get had it arrived after the first. A holder locks the invitation row; both real GraphQL
- * requests queue behind it in a known order ({@link GameRowLockGate#runInQueueOrder}), so the first queued commits
- * first.
- */
 class InvitationTransitionRaceIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -108,7 +102,6 @@ class InvitationTransitionRaceIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(answers).containsExactly("AcceptInvitationResponse", "InvitationAlreadyRespondedError");
         assertAcceptedByInvitee(invitationId, leagueId);
-        // The accepted event ran once: the inviter has one acceptance notification.
         awaitEventPublicationsCompleted();
         assertThat(jdbcTemplate.queryForObject(
                         "select count(*) from notification where user_id = ? and template = 'INVITATION_ACCEPTED'",
@@ -117,7 +110,6 @@ class InvitationTransitionRaceIntegrationTest extends AbstractIntegrationTest {
                 .isOne();
     }
 
-    /** A send to someone who has just accepted sends them a new invitation and leaves the accepted one alone. */
     @Test
     void acceptFirst_sendToSameInviteeSecond_acceptedRowStays_sendCreatesANewSentInvitation() throws Exception {
         Long leagueId = newLeague("Accept Then Send");
@@ -139,11 +131,6 @@ class InvitationTransitionRaceIntegrationTest extends AbstractIntegrationTest {
                 .satisfies(row -> assertThat(row).containsEntry("status", "SENT"));
     }
 
-    // ============================================================================
-    // Helpers
-    // ============================================================================
-
-    /** Holds the invitation row, queues {@code first} then {@code second} behind it, and returns their answers. */
     private List<String> queuedOnInvitation(Long invitationId, Callable<String> first, Callable<String> second)
             throws Exception {
         try (GameRowLockGate gate = GameRowLockGate.holding(
@@ -172,13 +159,11 @@ class InvitationTransitionRaceIntegrationTest extends AbstractIntegrationTest {
         return typename(admin, "resendInvitation(invitationId: \"%d\")".formatted(invitationId));
     }
 
-    /** The {@code sendInvitations} call that invites the invitee to the league. */
     private String sendInvitationsCall(Long leagueId) {
         return "sendInvitations(input: { owner: { leagueId: \"%d\" }, recipients: [{ userId: \"%d\" }] })"
                 .formatted(leagueId, invitee.id());
     }
 
-    /** Runs {@code call} as a mutation and returns its {@code __typename}; fails on a top-level error. */
     private static String typename(Caller caller, String call) {
         String field = call.substring(0, call.indexOf('('));
         return caller.tester()
@@ -193,7 +178,6 @@ class InvitationTransitionRaceIntegrationTest extends AbstractIntegrationTest {
         return Long.parseLong(leagues.createLeague(leagues.createOrganization(name + " Org"), name, "UNLISTED"));
     }
 
-    /** Sends one invitation to the invitee through GraphQL and returns its id. */
     private Long sendInvitation(Long leagueId) {
         return Long.parseLong(admin.tester()
                 .document("mutation { " + sendInvitationsCall(leagueId)
@@ -204,13 +188,11 @@ class InvitationTransitionRaceIntegrationTest extends AbstractIntegrationTest {
                 .get());
     }
 
-    /** The invitation's lifecycle columns; never the token. */
     private Map<String, Object> invitation(Long invitationId) {
         return jdbcTemplate.queryForMap(
                 "select status, accepted_by_user_id, expires_at from invitation where id = ?", invitationId);
     }
 
-    /** The invitation is {@code ACCEPTED} by the invitee, who has exactly one active membership of the league. */
     private void assertAcceptedByInvitee(Long invitationId, Long leagueId) {
         assertThat(invitation(invitationId))
                 .containsEntry("status", "ACCEPTED")
@@ -226,7 +208,6 @@ class InvitationTransitionRaceIntegrationTest extends AbstractIntegrationTest {
                 invitee.id());
     }
 
-    /** The invitee's memberships of the league, departed or not. */
     private int memberships(Long leagueId) {
         return jdbcTemplate.queryForObject(
                 "select count(*) from league_membership where league_id = ? and user_id = ?",

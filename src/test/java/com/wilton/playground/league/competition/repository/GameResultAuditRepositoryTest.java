@@ -78,7 +78,6 @@ class GameResultAuditRepositoryTest extends AbstractDataJpaTest {
                     entityManager.flush();
                 })
                 .isInstanceOf(PersistenceException.class)
-                // the constraint name is in the driver message on the cause chain, not the top-level message
                 .hasStackTraceContaining("game_result_audit_reason_chk");
     }
 

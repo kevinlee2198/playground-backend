@@ -73,10 +73,8 @@ class GameFromSeriesServiceImplTest {
     private static final Long SERIES_ID = 300L;
     private static final Long GAME_ID = 900L;
 
-    /** 02:00Z on Tue 2026-05-12 is 22:00 Mon 2026-05-11 in New York: "today" is May 11 there. */
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-05-12T02:00:00Z"), ZoneOffset.UTC);
 
-    /** Mondays, 18:00 New York wall-clock (EDT at anchor). */
     private static final LocalDate TODAY_NY = LocalDate.of(2026, 5, 11);
 
     @Mock
@@ -195,7 +193,6 @@ class GameFromSeriesServiceImplTest {
 
         @Test
         void startInstantPreservesWallClockAcrossDst() {
-            // Anchor is in EDT; a December occurrence is EST, still 18:00 wall-clock.
             series.setDtstart(Instant.parse("2026-11-02T23:00:00Z"));
             Clock december = Clock.fixed(Instant.parse("2026-12-07T15:00:00Z"), ZoneOffset.UTC);
             service = new GameFromSeriesServiceImpl(
@@ -238,7 +235,6 @@ class GameFromSeriesServiceImplTest {
             assertThat(participants.getAllValues())
                     .extracting(CreateIndividualParticipantRequest::getGameId)
                     .containsOnly(GAME_ID);
-            // Attributed to the RSVP's member, and recorded so a withdrawal can remove the party.
             verify(gameParticipantService).createGuestParticipant(GAME_ID, "Dave", 20L, principal());
             assertThat(withGuest.getPromotedGuestParticipantId()).isEqualTo(4242L);
             verify(occurrenceRsvpRepository).markResolvedToGame(SERIES_ID, TODAY_NY, GAME_ID);
@@ -377,7 +373,6 @@ class GameFromSeriesServiceImplTest {
 
         @Test
         void exactlySevenDaysAgoInGroupTimezone_isInWindow_evenThoughEightDaysAgoInUtc() {
-            // UTC "today" is May 12, so May 4 would be 8 days back there; in New York it is 7.
             MaterializationResult result =
                     service.createGameFromSeriesOccurrence(SERIES_ID, TODAY_NY.minusDays(7), principal());
 

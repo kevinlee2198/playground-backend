@@ -166,10 +166,6 @@ class ChatRoomServiceImplTest {
         }
     }
 
-    // -------------------------------------------------------------------------
-    // removeChatRoomMember
-    // -------------------------------------------------------------------------
-
     @Nested
     class RemoveChatRoomMember {
 
@@ -313,10 +309,6 @@ class ChatRoomServiceImplTest {
         }
     }
 
-    // -------------------------------------------------------------------------
-    // addChatRoomMember
-    // -------------------------------------------------------------------------
-
     @Nested
     class AddChatRoomMember {
 
@@ -400,10 +392,6 @@ class ChatRoomServiceImplTest {
         }
     }
 
-    // -------------------------------------------------------------------------
-    // leaveChatRoom
-    // -------------------------------------------------------------------------
-
     @Nested
     class LeaveChatRoom {
 
@@ -465,8 +453,6 @@ class ChatRoomServiceImplTest {
             verify(chatRoomMemberRepository, never()).deleteById(any());
         }
 
-        // Note: Cerbos is mocked to allow all actions. In production, a non-member would
-        // receive AccessDeniedException from the READ check before reaching this code path.
         @Test
         void nonMemberTriesToLeave_throwsResourceNotFoundException() {
             GroupChatRoom chatRoom = createGroupChatRoom(1L);
@@ -498,10 +484,6 @@ class ChatRoomServiceImplTest {
                     () -> chatRoomService.leaveChatRoom(1L, TestConstants.principal(10L)));
         }
     }
-
-    // -------------------------------------------------------------------------
-    // renameChatRoom
-    // -------------------------------------------------------------------------
 
     @Nested
     class RenameChatRoom {
@@ -571,10 +553,6 @@ class ChatRoomServiceImplTest {
                     () -> chatRoomService.renameChatRoom(1L, "New Name", TestConstants.principal(10L)));
         }
     }
-
-    // -------------------------------------------------------------------------
-    // updateChatRoomMemberRole
-    // -------------------------------------------------------------------------
 
     @Nested
     class UpdateChatRoomMemberRole {
@@ -792,10 +770,6 @@ class ChatRoomServiceImplTest {
         }
     }
 
-    // -------------------------------------------------------------------------
-    // managed (league / casual group) rooms reject manual membership changes
-    // -------------------------------------------------------------------------
-
     @Nested
     class ManagedChatRoomRejectsManualChanges {
 
@@ -838,10 +812,6 @@ class ChatRoomServiceImplTest {
         }
         return arguments.stream();
     }
-
-    // -------------------------------------------------------------------------
-    // createDirectMessage
-    // -------------------------------------------------------------------------
 
     @Nested
     class CreateDirectMessage {
@@ -955,10 +925,6 @@ class ChatRoomServiceImplTest {
         }
     }
 
-    // -------------------------------------------------------------------------
-    // getChatRooms (PlanResources)
-    // -------------------------------------------------------------------------
-
     @Nested
     class GetChatRooms {
 
@@ -1041,14 +1007,6 @@ class ChatRoomServiceImplTest {
         }
     }
 
-    // -------------------------------------------------------------------------
-    // Helper methods
-    // -------------------------------------------------------------------------
-
-    // -------------------------------------------------------------------------
-    // createCasualGroupChatRoom
-    // -------------------------------------------------------------------------
-
     @Nested
     class CreateCasualGroupChatRoom {
 
@@ -1063,7 +1021,6 @@ class ChatRoomServiceImplTest {
             CasualGroupChatRoom result = chatRoomService.createCasualGroupChatRoom(5L, 10L);
 
             assertEquals(5L, result.getGroupId());
-            // chk_group_chat_has_name requires a non-null name for non-DM rooms.
             assertNotNull(result.getName());
             ArgumentCaptor<ChatRoomMember> memberCaptor = ArgumentCaptor.forClass(ChatRoomMember.class);
             verify(chatRoomMemberRepository).save(memberCaptor.capture());
@@ -1071,10 +1028,6 @@ class ChatRoomServiceImplTest {
             assertEquals(result, memberCaptor.getValue().getChatRoom());
         }
     }
-
-    // -------------------------------------------------------------------------
-    // syncMember / removeSyncedMember (league + casual-group membership sync)
-    // -------------------------------------------------------------------------
 
     @Nested
     class SyncMember {
@@ -1233,10 +1186,6 @@ class ChatRoomServiceImplTest {
             assertEquals(Map.of(1L, room), result);
         }
     }
-
-    // -------------------------------------------------------------------------
-    // capabilitiesFor
-    // -------------------------------------------------------------------------
 
     @Nested
     class CapabilitiesFor {
@@ -1445,10 +1394,6 @@ class ChatRoomServiceImplTest {
         return msg;
     }
 
-    /**
-     * Stubs all permission checks to allow any action. READ is always allowed since
-     * getChatRoomStrict performs a READ check internally.
-     */
     private void stubPermissionAlwaysAllowed() {
         when(permissionService.hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
                 .thenAnswer(invocation -> {
@@ -1461,17 +1406,12 @@ class ChatRoomServiceImplTest {
                 });
     }
 
-    /**
-     * Stubs permission checks so that READ is always allowed (used by getChatRoomStrict),
-     * but the given action is denied.
-     */
     private void stubPermissionDenied(PlaygroundResourceAction deniedAction) {
         when(permissionService.hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
                 .thenAnswer(invocation -> {
                     PermissionActionsOnResource req = invocation.getArgument(1);
                     Map<PlaygroundResourceAction, Boolean> result = new HashMap<>();
                     for (PlaygroundResourceAction a : req.getResourceActions()) {
-                        // READ is always allowed (used in getChatRoomStrict)
                         result.put(a, a != deniedAction);
                     }
                     return result;

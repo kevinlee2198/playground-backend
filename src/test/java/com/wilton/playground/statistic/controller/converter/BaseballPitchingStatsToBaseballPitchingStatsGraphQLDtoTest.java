@@ -28,7 +28,6 @@ class BaseballPitchingStatsToBaseballPitchingStatsGraphQLDtoTest {
         game.setId(7L);
         entity.setGame(game);
 
-        // 19 thirds = 6 whole innings + 1 third = 6.1f in baseball notation
         entity.setInningsPitchedThirds(19);
         entity.setHitsAllowed(5);
         entity.setRunsAllowed(2);
@@ -50,7 +49,6 @@ class BaseballPitchingStatsToBaseballPitchingStatsGraphQLDtoTest {
         assertEquals(55L, result.getId());
         assertEquals(20L, result.getUserId());
         assertEquals(7L, result.getGameId());
-        // 19 thirds → 6.1f
         assertEquals(6.1f, result.getInningsPitched());
         assertEquals(5, result.getHitsAllowed());
         assertEquals(2, result.getRunsAllowed());
@@ -80,7 +78,6 @@ class BaseballPitchingStatsToBaseballPitchingStatsGraphQLDtoTest {
         game.setId(1L);
         entity.setGame(game);
 
-        // 20 thirds = 6 whole innings + 2 thirds = 6.2f in baseball notation
         entity.setInningsPitchedThirds(20);
 
         BaseballPitchingStatsGraphQLDto result = converter.convert(entity);

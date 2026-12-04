@@ -3,10 +3,6 @@ package com.wilton.playground.integration;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
-/**
- * I5: {@code Invitation.owner} / {@code InviteLink.owner} resolve to the League or Group only when the viewer may
- * read it, through the real batched Cerbos path (no mocks), and the invitation user fields resolve.
- */
 class InvitationOwnerIntegrationTest extends AbstractIntegrationTest {
 
     private HttpGraphQlTester provisioned(String keycloakSub) {
@@ -108,7 +104,6 @@ class InvitationOwnerIntegrationTest extends AbstractIntegrationTest {
         assertOwnerNullBeforeAccept_thenOwnerAfter(invitee, invitationId, "Group", groupId);
     }
 
-    /** The invitee's notification shows the invitation with a null owner; the accept response shows the owner. */
     private void assertOwnerNullBeforeAccept_thenOwnerAfter(
             HttpGraphQlTester invitee, String invitationId, String typename, String ownerId) {
         awaitNotificationCount(invitee, 1);

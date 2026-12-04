@@ -24,19 +24,13 @@ class SlugGenerationServiceImplTest {
         service = new SlugGenerationServiceImpl();
     }
 
-    /** Checker that treats every slug as available. */
     private static SlugAvailabilityChecker allAvailable() {
         return s -> true;
     }
 
-    /** Checker backed by a set of "taken" slugs — available iff not in the set. */
     private static SlugAvailabilityChecker taken(Set<String> takenSlugs) {
         return s -> !takenSlugs.contains(s);
     }
-
-    // -------------------------------------------------------------------------
-    // Slugify rules
-    // -------------------------------------------------------------------------
 
     @Nested
     class SlugifyRules {
@@ -64,7 +58,6 @@ class SlugGenerationServiceImplTest {
 
         @Test
         void unicodeAccents_normalizedAndStripped() {
-            // NFKD normalization strips combining marks → "Crème Brûlée" → "creme-brulee".
             String slug = service.generateSlug("Crème Brûlée", OwnerType.LEAGUE, allAvailable());
 
             assertThat(slug).isEqualTo("creme-brulee");
@@ -72,8 +65,6 @@ class SlugGenerationServiceImplTest {
 
         @Test
         void nonLatinCharacters_stripped() {
-            // Non-Latin scripts (no combining-mark decomposition) are removed entirely; the
-            // latin-only remainder wins.
             String slug = service.generateSlug("東京 Tokyo FC", OwnerType.LEAGUE, allAvailable());
 
             assertThat(slug).isEqualTo("tokyo-fc");
@@ -93,7 +84,6 @@ class SlugGenerationServiceImplTest {
 
         @Test
         void longName_truncatedToMaxLength() {
-            // Build a 200-char alphanumeric name — the slug should be truncated.
             String longName = "a".repeat(200);
 
             String slug = service.generateSlug(longName, OwnerType.LEAGUE, allAvailable());
@@ -102,10 +92,6 @@ class SlugGenerationServiceImplTest {
             assertThat(slug).matches("a+");
         }
     }
-
-    // -------------------------------------------------------------------------
-    // Reserved words
-    // -------------------------------------------------------------------------
 
     @Nested
     class ReservedWords {
@@ -126,7 +112,6 @@ class SlugGenerationServiceImplTest {
 
         @Test
         void login_notReserved_returnsBareForm() {
-            // "login" is NOT in the reserved set per requirements §10 — must be returned as-is.
             String slug = service.generateSlug("login", OwnerType.LEAGUE, allAvailable());
 
             assertThat(slug).isEqualTo("login");
@@ -155,10 +140,6 @@ class SlugGenerationServiceImplTest {
             assertThat(slug).isEqualTo("admin-3");
         }
     }
-
-    // -------------------------------------------------------------------------
-    // Collision fallthrough
-    // -------------------------------------------------------------------------
 
     @Nested
     class CollisionFallthrough {
@@ -198,10 +179,6 @@ class SlugGenerationServiceImplTest {
         }
     }
 
-    // -------------------------------------------------------------------------
-    // Exhaustion
-    // -------------------------------------------------------------------------
-
     @Nested
     class Exhaustion {
 
@@ -228,10 +205,6 @@ class SlugGenerationServiceImplTest {
                     .isInstanceOf(SlugUnavailableException.class);
         }
     }
-
-    // -------------------------------------------------------------------------
-    // OwnerType independence
-    // -------------------------------------------------------------------------
 
     @Nested
     class OwnerTypeIndependence {

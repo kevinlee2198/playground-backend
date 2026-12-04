@@ -56,7 +56,6 @@ class GameMemberServiceImplTest {
     @Mock
     private GameOwnershipResolver gameOwnershipResolver;
 
-    // User ID constants used throughout these tests
     private static final Long OWNER_1_ID = 1L;
     private static final Long USER_2_ID = 2L;
     private static final Long EDITOR_1_ID = 3L;

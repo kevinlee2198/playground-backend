@@ -9,11 +9,6 @@ import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/**
- * The archived write-freeze on {@code updateLeague}, {@code updateGroup} and {@code updateOrganization}, through
- * the real controllers, services and Cerbos: a caller who may update an archived entity gets that aggregate's
- * archived error and nothing is written; everyone else gets the answer an active entity gives them.
- */
 class ArchivedWriteFreezeIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -35,10 +30,6 @@ class ArchivedWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         leagues = new LeagueTestFixtures(admin);
         groups = new GroupTestFixtures(admin);
     }
-
-    // ============================================================================
-    // League
-    // ============================================================================
 
     @Test
     void archivedLeague_admin_update_returnsLeagueArchivedError_nameUnchanged() {
@@ -116,10 +107,6 @@ class ArchivedWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(nameOf("league", leagueId)).isEqualTo("Hoops");
     }
 
-    // ============================================================================
-    // Group
-    // ============================================================================
-
     @Test
     void archivedGroup_admin_update_returnsGroupArchivedError_nameUnchanged() {
         String groupId = groups.createGroup("Pickup");
@@ -151,7 +138,6 @@ class ArchivedWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(nameOf("casual_group", groupId)).isEqualTo("Pickup");
     }
 
-    /** Groups have no read step; this pins parity, not which error that is. */
     @Test
     void group_stranger_sameAnswerForArchivedAndActiveGroup() {
         String archivedGroupId = groups.createGroup("Pickup");
@@ -171,10 +157,6 @@ class ArchivedWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(nameOf("casual_group", archivedGroupId)).isEqualTo("Pickup");
         assertThat(nameOf("casual_group", activeGroupId)).isEqualTo("Runs");
     }
-
-    // ============================================================================
-    // Organization
-    // ============================================================================
 
     @Test
     void archivedOrganization_admin_update_returnsOrganizationArchivedError_nameUnchanged() {
@@ -206,10 +188,6 @@ class ArchivedWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(nameOf("organization", orgId)).isEqualTo("Metro");
     }
 
-    // ============================================================================
-    // createLeague / createScheduledGame
-    // ============================================================================
-
     @Test
     void createLeague_underArchivedOrganization_returnsOrganizationArchivedError_noLeagueRow() {
         String orgId = leagues.createOrganization("Metro");
@@ -228,7 +206,6 @@ class ArchivedWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(leagueCountUnder(orgId)).isZero();
     }
 
-    /** Guard: a caller who may not create leagues learns nothing about the archived state. */
     @Test
     void createLeague_underArchivedOrganization_nonAdmin_returnsInsufficientOrganizationRoleError() {
         String orgId = leagues.createOrganization("Metro");
@@ -268,10 +245,6 @@ class ArchivedWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(activeAnswer.toString()).contains("InsufficientLeagueRoleError");
         assertThat(archivedAnswer).isEqualTo(activeAnswer);
     }
-
-    // ============================================================================
-    // Helpers
-    // ============================================================================
 
     private GraphQlTester.Response createLeagueUnder(HttpGraphQlTester caller, String orgId) {
         return caller.document("""
@@ -331,10 +304,6 @@ class ArchivedWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                         """.formatted(input)).execute();
     }
 
-    /**
-     * {@code extraSelection} is spread into the result union. The guards pass none, so they also run against a
-     * schema whose {@code UpdateGroupResult} lacks {@code GroupArchivedError}.
-     */
     private GraphQlTester.Response updateGroup(HttpGraphQlTester caller, String groupId, String extraSelection) {
         return caller.document("""
                         mutation { updateGroup(input: { groupId: "%s", name: "Renamed" }) {
@@ -385,7 +354,6 @@ class ArchivedWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("ArchiveOrganizationResponse");
     }
 
-    /** The persisted name, read past the GraphQL layer; {@code table} is always a literal in this class. */
     private String nameOf(String table, String id) {
         return jdbcTemplate.queryForObject(
                 "select name from " + table + " where id = ?", String.class, Long.parseLong(id));

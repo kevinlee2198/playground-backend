@@ -13,11 +13,6 @@ import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import reactor.core.Disposable;
 
-/**
- * {@code Game.result} and {@code Game.outcome} are read-gated by league readability: a PUBLIC game in an
- * UNLISTED league shows strangers no result and the outcome of a non-league game, never the
- * reported/confirmed state.
- */
 class GameResultReadGateIntegrationTest extends AbstractIntegrationTest {
 
     private static final Duration PUSH_TIMEOUT = Duration.ofSeconds(10);
@@ -58,7 +53,6 @@ class GameResultReadGateIntegrationTest extends AbstractIntegrationTest {
         fixtures.rosterAndCaptain(bluesId, fixtures.leaguePlayerId(leagueId, memberId), null);
         gameId = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC");
 
-        // Home captain reports 90-80 atomically; the result stays unconfirmed.
         homeCaptain
                 .document("""
                         mutation { reportGameResultWithScore(input: {
@@ -117,7 +111,6 @@ class GameResultReadGateIntegrationTest extends AbstractIntegrationTest {
         try {
             Thread.sleep(SUBSCRIPTION_SETUP_MILLIS);
 
-            // Push 1: still a member, so the league-gated fields resolve.
             executeGameTransition("startGame", "StartGameResponse");
             GraphQlTester.Response first = pushes.poll(PUSH_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
             assertThat(first).as("first push").isNotNull();
@@ -132,7 +125,6 @@ class GameResultReadGateIntegrationTest extends AbstractIntegrationTest {
 
             fixtures.removeMember(leagueId, memberId);
 
-            // Push 2: the same subscriber no longer reads the league.
             executeGameTransition("endGame", "EndGameResponse");
             GraphQlTester.Response second = pushes.poll(PUSH_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
             assertThat(second).as("second push").isNotNull();

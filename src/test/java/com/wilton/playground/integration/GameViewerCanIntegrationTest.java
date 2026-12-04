@@ -21,11 +21,6 @@ import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/**
- * {@code Game.viewerCan} core capability flags. Every case runs through the real batch permission path and
- * Cerbos. The parity tests assert the contract that matters to the client: a flag that is true means the
- * matching mutation succeeds.
- */
 class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
 
     private static final ZoneId NEW_YORK = ZoneId.of("America/New_York");
@@ -70,16 +65,11 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
         otherPlayerId = getCurrentUserId(otherPlayer);
     }
 
-    // -------------------------------------------------------------------------
-    // Flag values
-    // -------------------------------------------------------------------------
-
     @Test
     void owner_scheduledCasualGame() {
         String gameId = createBasketballGame(owner, "PUBLIC", "OPEN");
         addTeam(owner, gameId, "Team A");
 
-        // addMedia is false: media can only be added while IN_PROGRESS or COMPLETE.
         assertOnlyTrue(
                 viewerCan(owner, gameId),
                 "update",
@@ -140,7 +130,6 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
     void groupAdmin_groupGame_managerFlags() {
         GroupGame group = scheduledGroupGame();
 
-        // Derived roles read principal attributes, so this fails if the batch call drops them.
         assertOnlyTrue(
                 viewerCan(group.groupAdmin(), group.gameId()),
                 "update",
@@ -250,13 +239,8 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
 
         Map<String, Boolean> ownerFlags = viewerCan(owner, gameId);
         assertThat(ownerFlags.get("enterStats")).isTrue();
-        // The owner is not a participant, so only enterStats applies to them.
         assertThat(ownerFlags.get("enterOwnStats")).isFalse();
     }
-
-    // -------------------------------------------------------------------------
-    // Parity: true flag => the mutation succeeds
-    // -------------------------------------------------------------------------
 
     @Test
     void parity_start() {
@@ -366,7 +350,6 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
         assertThat(viewerCan(player, individualGameId).get("join")).isFalse();
     }
 
-    /** On an active League, a rostered player who sees leave takes themself off their team. */
     @Test
     void parity_leave_teamGame() {
         LeagueGame league = scheduledLeagueGame();
@@ -494,7 +477,6 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
         assertThat(flags.get("enterStats")).isFalse();
 
         assertTypename(player, saveAssists(playerId, gameId), "SaveBasketballStatsResponse");
-        // enterStats is false precisely because writing another player's row is denied
         player.document("mutation { %s }".formatted(saveAssists(otherPlayerId, gameId) + " { __typename }"))
                 .execute()
                 .errors()
@@ -502,11 +484,6 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
                 .verify();
     }
 
-    // -------------------------------------------------------------------------
-    // A read-only game: its League or Group is archived
-    // -------------------------------------------------------------------------
-
-    /** The game was started before the archive, so the archive leaves it IN_PROGRESS. */
     @Test
     void archivedLeague_owner_inProgressGame_refusedFlagsFalse_addMediaStillTrue() {
         LeagueGame league = scheduledLeagueGame();
@@ -526,7 +503,6 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
         assertThat(viewerCan(player, league.gameId()).get("leave")).isFalse();
     }
 
-    /** Mirrors the server's remove_user rule (D6): no player takes themself off a FINALIZED game. */
     @Test
     void finalizedGame_activeLeague_rosteredPlayer_leaveFalse() {
         LeagueGame league = scheduledLeagueGame();
@@ -569,7 +545,6 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
                 league.leagueOwner(), "startGame(input: { id: %s })".formatted(league.gameId()), "GameReadOnlyError");
     }
 
-    /** Guard: the game and viewer of the archived case above, on an active League. */
     @Test
     void activeLeague_flagsUnchanged() {
         LeagueGame league = scheduledLeagueGame();
@@ -589,7 +564,6 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
                 "moderateMedia");
     }
 
-    /** The past game stays SCHEDULED through the archive, so only the archive turns its owner's flags off. */
     @Test
     void archivedGroup_groupGame_refusedFlagsFalse() {
         PastGroupGame group = groupGame();
@@ -601,10 +575,6 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
 
         assertOnlyTrue(viewerCan(group.gameOwner(), group.gameId()), "manageEditors", "moderateMedia");
     }
-
-    // -------------------------------------------------------------------------
-    // Helpers
-    // -------------------------------------------------------------------------
 
     private record GroupGame(HttpGraphQlTester groupAdmin, String gameId) {}
 
@@ -685,7 +655,6 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    /** A started basketball game in which {@code player} and {@code otherPlayer} are on one team. */
     private String startedGameWithPlayers(String statEntryMode) {
         String gameId = createBasketballGame(owner, "PUBLIC", statEntryMode);
         String teamId = addTeam(owner, gameId, "Team A");
@@ -722,17 +691,14 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
         endAndFinalize(tester, gameId);
     }
 
-    /** A scheduled league game owned by the league creator; {@code orgAdmin} administers the league. */
     private LeagueGame scheduledLeagueGame() {
         return leagueGame(Instant.now().plus(3, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS));
     }
 
-    /** Like {@link #scheduledLeagueGame()}, but its start date was a day ago, so an archive leaves it SCHEDULED. */
     private LeagueGame pastLeagueGame() {
         return leagueGame(Instant.now().minus(1, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS));
     }
 
-    /** {@code player} is rostered on Reds, and so on the game's Reds team instance. */
     private LeagueGame leagueGame(Instant startDate) {
         HttpGraphQlTester leagueOwner = provisionedTester("vc-league-owner");
         HttpGraphQlTester orgAdmin = provisionedTester("vc-org-admin");
@@ -756,11 +722,6 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
                 "ArchiveLeagueResponse");
     }
 
-    /**
-     * The recipe of {@code ArchivedGameWriteFreezeIntegrationTest.groupGame()}: a group with one weekly BASKETBALL
-     * series and {@code player} added; {@code player} answers YES for the first occurrence and materializes it, so
-     * owns the game. The game is then moved a day into the past, so an archive of the group leaves it SCHEDULED.
-     */
     private PastGroupGame groupGame() {
         HttpGraphQlTester creator = provisionedTester("vc-past-group-creator");
         GroupTestFixtures groups = new GroupTestFixtures(creator);
@@ -798,7 +759,6 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
         return new PastGroupGame(creator, player, groupId, gameId);
     }
 
-    /** A scheduled casual-group game materialized by a plain member; a second member is a group admin. */
     private GroupGame scheduledGroupGame() {
         HttpGraphQlTester creator = provisionedTester("vc-group-creator");
         HttpGraphQlTester groupOwner = provisionedTester("vc-group-owner");

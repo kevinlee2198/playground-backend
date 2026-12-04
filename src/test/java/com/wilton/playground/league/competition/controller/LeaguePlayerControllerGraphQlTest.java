@@ -338,10 +338,6 @@ class LeaguePlayerControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("Renamed");
     }
 
-    // ============================================================================
-    // Archived league: the exception's league id is echoed, never an input id
-    // ============================================================================
-
     @Test
     void createLeaguePlaceholderPlayer_leagueArchived_returnsLeagueArchivedError() {
         authenticate();

@@ -62,10 +62,6 @@ class LocationControllerGraphQlTest extends AbstractGraphQlTest {
     @MockitoBean
     private FollowingActivityFeedService followingActivityFeedService;
 
-    // =========================================================================
-    // BatchMapping: location (via Game)
-    // =========================================================================
-
     @Test
     void location_resolvesFromGame() {
         var principal = TestConstants.principal(1L);

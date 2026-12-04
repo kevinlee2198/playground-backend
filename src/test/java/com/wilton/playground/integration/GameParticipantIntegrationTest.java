@@ -364,7 +364,6 @@ class GameParticipantIntegrationTest extends AbstractIntegrationTest {
             String gameId = createBasketball5v5GameAndGetId(tester);
             addTeamInstanceAndGetId(tester, gameId, "Team Epsilon");
 
-            // Metadata is null initially (no score set); verifies the @BatchMapping path resolves without error
             tester.document("""
                             query {
                               game(id: %s) {

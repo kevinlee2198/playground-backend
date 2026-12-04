@@ -53,8 +53,6 @@ class PermissionServiceImplHasPermissionTest {
 
         @Test
         void batchCheck_sendsPrincipalAttributes() {
-            // Derived roles such as game_group_admin read request.principal.attr; a batch check that
-            // drops the attributes silently denies every caller whose access comes from them.
             ArgumentCaptor<Principal> principalCaptor = ArgumentCaptor.forClass(Principal.class);
             when(cerbosBlockingClient.batch(principalCaptor.capture())).thenReturn(requestBuilder);
             when(requestBuilder.addResources(any(ResourceAction[].class))).thenReturn(requestBuilder);

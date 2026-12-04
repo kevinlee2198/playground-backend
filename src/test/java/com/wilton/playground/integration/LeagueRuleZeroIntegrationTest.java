@@ -12,11 +12,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
-/**
- * Rule 0 (authorize before reveal) on league update/archive and result reports: a caller who cannot
- * read the league gets the not-found error, a caller who can read it but lacks the role gets
- * {@code InsufficientLeagueRoleError}, and a denied caller never reaches validation or writes.
- */
 class LeagueRuleZeroIntegrationTest extends AbstractIntegrationTest {
 
     private static final String UNKNOWN_TEAM_INSTANCE_ID = "999999";
@@ -142,10 +137,6 @@ class LeagueRuleZeroIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("GameNotFoundError");
     }
 
-    /**
-     * League members can report under the {@code game_result} policy, so the "readable but not permitted"
-     * caller is a stranger on a PUBLIC league: they can read it, hold neither membership nor captaincy.
-     */
     @Test
     void report_readerWithoutRoleOnPublic_getsInsufficientLeagueRole() {
         stranger.document("""
@@ -165,7 +156,6 @@ class LeagueRuleZeroIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("GameNotFoundError");
     }
 
-    /** Denied before validation: the bad team id would otherwise surface a TeamScoreError. */
     @Test
     void reportWithScore_readerWithoutRoleOnPublic_getsInsufficientRoleBeforeValidation() {
         reportWithScore(stranger, publicGameId, UNKNOWN_TEAM_INSTANCE_ID, "999998")

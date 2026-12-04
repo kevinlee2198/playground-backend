@@ -80,10 +80,6 @@ class InviteLinkControllerGraphQlTest extends AbstractGraphQlTest {
                 });
     }
 
-    // =========================================================================
-    // createInviteLink
-    // =========================================================================
-
     @Test
     void createInviteLink_success_returnsCreateInviteLinkResponse() {
         var principal = TestConstants.principal(1L);
@@ -129,10 +125,6 @@ class InviteLinkControllerGraphQlTest extends AbstractGraphQlTest {
                 .entity(Integer.class)
                 .isEqualTo(5);
     }
-
-    // =========================================================================
-    // revokeInviteLink
-    // =========================================================================
 
     @Test
     void revokeInviteLink_success_returnsRevokeResponse() {
@@ -190,10 +182,6 @@ class InviteLinkControllerGraphQlTest extends AbstractGraphQlTest {
                 .entity(String.class)
                 .isEqualTo("InviteLinkNotFoundError");
     }
-
-    // =========================================================================
-    // redeemInviteLink
-    // =========================================================================
 
     @Test
     void redeemInviteLink_success_returnsRedeemResponse() {
@@ -346,7 +334,6 @@ class InviteLinkControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("10");
     }
 
-    /** Create echoes the INPUT owner id, not the id inside the exception. */
     @Test
     void createInviteLink_leagueArchived_echoesInputLeagueId() {
         stubCreateThrowing(new LeagueArchivedException(999L));
@@ -491,7 +478,6 @@ class InviteLinkControllerGraphQlTest extends AbstractGraphQlTest {
                 new GroupArchivedException(777L), "GROUP", "This group is archived and isn't accepting new members.");
     }
 
-    /** The answer is the fixed copy and the owner type only: the exception's owner id (777) never reaches it. */
     private void assertRedeemArchivedAnswer(RuntimeException exception, String ownerType, String message) {
         var principal = TestConstants.principal(42L);
         setAuthentication(principal);

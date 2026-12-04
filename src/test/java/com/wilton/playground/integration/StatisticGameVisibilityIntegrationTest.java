@@ -176,10 +176,6 @@ class StatisticGameVisibilityIntegrationTest extends AbstractIntegrationTest {
     @Nested
     class QueryByUserIds {
 
-        /**
-         * Creates one public game and one private game, each with stats for the owner.
-         * Returns the owner's user ID.
-         */
         private String setupPublicAndPrivateGamesWithStats(HttpGraphQlTester ownerTester) {
             String userId = getCurrentUserId(ownerTester).toString();
 

@@ -149,8 +149,6 @@ class GroupMembershipServiceImplTest {
                     .when(permissionContext)
                     .assertAllowed(any(), any(), eq(PlaygroundResourceAction.ADD));
 
-            // addGroupMember must gate on the Cerbos `add` rule (group admin) — the PR-7 followup
-            // found League shipped without this check. Denial happens before any write.
             assertThatThrownBy(() -> service.addMember(GROUP_ID, TARGET_USER_ID, GroupRole.MEMBER, principal()))
                     .isInstanceOf(AccessDeniedException.class);
 
@@ -252,8 +250,6 @@ class GroupMembershipServiceImplTest {
 
             GroupMembership result = service.createOrReactivate(GROUP_ID, TARGET_USER_ID, GroupRole.MEMBER, CALLER_ID);
 
-            // A brand-new row is inserted (create-or-return-active) — departed rows are history and
-            // are never revived; the fresh entity got the stubbed id on save.
             assertThat(result.getId()).isEqualTo(999L);
             assertThat(result.getGroupId()).isEqualTo(GROUP_ID);
             assertThat(result.getAcceptedAt()).isNotNull();
@@ -264,7 +260,6 @@ class GroupMembershipServiceImplTest {
             verify(eventPublisher).publishEvent(eventCaptor.capture());
             assertThat(eventCaptor.getValue().added())
                     .containsExactly(new MembershipAdded(TARGET_USER_ID, GroupRole.MEMBER));
-            // The actor is whoever invited / added, never the new member — PR 11's fan-out skips the actor.
             assertThat(eventCaptor.getValue().actorUserId()).isEqualTo(CALLER_ID);
         }
 
@@ -326,8 +321,6 @@ class GroupMembershipServiceImplTest {
                     .when(permissionContext)
                     .assertAllowed(any(), any(), eq(PlaygroundResourceAction.DEMOTE));
 
-            // Auth-first (spec §3.1): a denied caller must never reach the sole-admin count, so the
-            // LastAdminError branch cannot be used to probe admin cardinality.
             assertThatThrownBy(() -> service.demoteFromGroupAdmin(GROUP_ID, TARGET_USER_ID, principal()))
                     .isInstanceOf(AccessDeniedException.class);
 
@@ -372,7 +365,6 @@ class GroupMembershipServiceImplTest {
             assertThat(result.getDepartedAt()).isNotNull();
             assertThat(result.getDepartureReason()).isEqualTo(DepartureReason.REMOVED);
             verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.REMOVE));
-            // Removing a non-admin never consults the admin count.
             verify(membershipRepository, never()).countByGroupIdAndRoleAndDepartedAtIsNull(any(), any());
 
             ArgumentCaptor<GroupMembershipChangedEvent> eventCaptor =
@@ -380,7 +372,6 @@ class GroupMembershipServiceImplTest {
             verify(eventPublisher).publishEvent(eventCaptor.capture());
             assertThat(eventCaptor.getValue().removedUserIds()).containsExactly(TARGET_USER_ID);
             assertThat(eventCaptor.getValue().actorUserId()).isEqualTo(CALLER_ID);
-            // RSVP cleanup runs in the same transaction, before the after-commit event.
             InOrder order = inOrder(occurrenceRsvpService, eventPublisher);
             order.verify(occurrenceRsvpService).dropRsvpsForDepartedMember(GROUP_ID, TARGET_USER_ID);
             order.verify(eventPublisher).publishEvent(any(GroupMembershipChangedEvent.class));
@@ -412,7 +403,6 @@ class GroupMembershipServiceImplTest {
                     ArgumentCaptor.forClass(GroupMembershipChangedEvent.class);
             verify(eventPublisher).publishEvent(eventCaptor.capture());
             assertThat(eventCaptor.getValue().removedUserIds()).containsExactly(CALLER_ID);
-            // Leaving is self-actored: the fan-out's actor rule suppresses "you were removed".
             assertThat(eventCaptor.getValue().actorUserId()).isEqualTo(CALLER_ID);
             verify(occurrenceRsvpService).dropRsvpsForDepartedMember(GROUP_ID, CALLER_ID);
         }
@@ -429,10 +419,6 @@ class GroupMembershipServiceImplTest {
         }
     }
 
-    /**
-     * Role data is memoised on the request principal; a write that changes the caller's own role must
-     * drop that memo so the same request's field resolvers re-load the post-write roles.
-     */
     @Nested
     class PrincipalMemo {
 

@@ -22,11 +22,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
-/**
- * The {@code game_league_admin} derived role: league admins (league ADMIN membership or admin of the
- * owning organization) manage a league's games through the legacy core mutations, whoever scheduled
- * them, and see the league's PRIVATE games in every read path.
- */
 class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -67,7 +62,6 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
         fixtures.promoteToAdmin(leagueId, getCurrentUserId(coAdmin));
         fixtures.addMember(leagueId, member, getCurrentUserId(member));
 
-        // An unrelated organization whose admin has no standing in this league.
         new LeagueTestFixtures(otherOrgAdmin).createOrganization("Elsewhere");
     }
 
@@ -159,12 +153,10 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
     void adminOfAnotherLeague_cannotSeeOrManagePrivateGameOfThisLeague() {
         String gameId = scheduleGame("PRIVATE");
         String teamInstanceId = fixtures.teamInstanceId(gameId, "Reds");
-        // Non-empty leagueAdminIds that do not contain this game's league, so the role's `in` is evaluated.
         LeagueTestFixtures otherFixtures = new LeagueTestFixtures(otherOrgAdmin);
         otherFixtures.createLeague(otherFixtures.createOrganization("Elsewhere Two"), "Their League", "PUBLIC");
 
         assertThat(searchedGameIds(otherOrgAdmin)).doesNotContain(gameId);
-        // The Cerbos `in` is false, so getGame rejects the single read before any participants resolver runs.
         otherOrgAdmin
                 .document("""
                         query { game(id: "%s") { participants(first: 10) { edges { node {
@@ -181,7 +173,6 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
                 .verify();
     }
 
-    /** Exercises the JPA visibility plan ({@code leagueId.in(...)}) used by statistic reads by game id. */
     @Test
     void statsOfPrivateLeagueGame_visibleToItsLeagueAdmin_notToAdminOfAnotherLeague() {
         Long memberId = getCurrentUserId(member);
@@ -204,7 +195,6 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
                 .execute()
                 .path("saveBasketballStats.basketballStats.id")
                 .hasValue();
-        // Non-empty leagueAdminIds that exclude this game's league.
         LeagueTestFixtures otherFixtures = new LeagueTestFixtures(otherOrgAdmin);
         otherFixtures.createLeague(otherFixtures.createOrganization("Elsewhere Three"), "Their League", "PUBLIC");
 
@@ -212,11 +202,6 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
         assertThat(statEdgeCount(otherOrgAdmin, gameId)).isZero();
     }
 
-    /**
-     * League games are team-participation through the API, so the {@code individual_participant}
-     * {@code game_league_admin} grant is exercised on an INDIVIDUAL-participation game whose
-     * {@code league_id} is set directly. PRIVATE, so the self-join rule cannot allow the denied caller.
-     */
     @Test
     void individualParticipantCreate_leagueAdminAllowed_adminOfAnotherLeagueDenied() {
         String gameId = createPrivateTennisGame(stranger);
@@ -249,7 +234,6 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    /** Builds the principal as production does; the group/league access attributes load lazily. */
     private PlaygroundPrincipal principalOf(HttpGraphQlTester tester) {
         Long id = getCurrentUserId(tester);
         return new PlaygroundPrincipal(

@@ -6,11 +6,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
-/**
- * An archived organization resolves by id and slug, through the real controllers, services and Cerbos, and the
- * leagues under it keep returning it from the non-null {@code League.organization}. Each league is created
- * before its organization is archived, because {@code createLeague} refuses an archived organization.
- */
 class ArchivedOrganizationLookupIntegrationTest extends AbstractIntegrationTest {
 
     private HttpGraphQlTester admin;
@@ -56,7 +51,6 @@ class ArchivedOrganizationLookupIntegrationTest extends AbstractIntegrationTest 
         assertResolves(stranger, slug, orgId);
     }
 
-    /** Archiving changes nothing about discovery: the archived organization stays out of both listings. */
     @Test
     void archivedOrganization_isNotListed_inSearchOrInMyOrganizations() {
         String orgId = leagues.createOrganization("Zephyr Hoops Club");
@@ -125,7 +119,6 @@ class ArchivedOrganizationLookupIntegrationTest extends AbstractIntegrationTest 
                 .hasValue();
     }
 
-    /** A league of an archived organization stays ACTIVE, so its own write path is unaffected. */
     @Test
     void leagueOfArchivedOrganization_staysUpdatable_andReturnsItsOrganization() {
         String orgId = leagues.createOrganization("Metro");

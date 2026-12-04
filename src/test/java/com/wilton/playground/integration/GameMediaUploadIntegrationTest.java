@@ -20,11 +20,6 @@ import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
-/**
- * {@code confirmGameMediaUpload} through the real controller, service transaction and Cerbos: the
- * game is read-checked, {@code game_media:create}-checked and status-checked before the upload is
- * promoted, and every refusal leaves the resource REQUESTED with no {@code game_media} row.
- */
 class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
 
     private static final String MIME = "image/png";
@@ -78,7 +73,6 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
         assertThat(gameMediaRows(gameId)).isEqualTo(1);
     }
 
-    /** S1 exploit: a non-participant attaches uploaded bytes to someone else's game. */
     @Test
     void nonParticipant_publicGame_forbidden_noGameMediaRow_resourceStaysRequested() {
         String gameId = startedGameWithPlayer();
@@ -96,7 +90,6 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
     }
 
-    /** Ruling U1-R1: confirming another user's upload answers exactly like an unknown id. */
     @Test
     void nonUploader_confirmsOthersGameUpload_returnsResourceNotFoundError_noRow_staysRequested() {
         String gameId = startedGameWithPlayer();
@@ -183,7 +176,6 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
     }
 
-    /** S4-game: a USER row's owner entity is a user id, never a game id. */
     @Test
     void profilePictureResource_returnsResourceNotFoundError() {
         String resourceId = fixtures.requestUpload(player, "userProfilePicture: { placeholder: false }", MIME);
@@ -192,7 +184,6 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
     }
 
-    /** A CHAT_MEDIA row is not game media: the purpose gate answers not-found and leaves it untouched. */
     @Test
     void chatMediaResource_returnsResourceNotFoundError() {
         String roomId = player.document("""
@@ -213,7 +204,6 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
         assertThat(fixtures.purpose(resourceId)).isEqualTo("CHAT_MEDIA");
     }
 
-    /** S11 regression: no controller transaction turns a typed error into INTERNAL_ERROR. */
     @Test
     void unknownResourceId_returnsResourceNotFoundError() {
         assertThat(confirm(owner, "999999999")).isEqualTo("ResourceNotFoundError");
@@ -270,7 +260,6 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
         assertThat(gameMediaRows(gameId)).isEqualTo(1);
     }
 
-    /** S2: the game owner may delete media a participant uploaded; the object goes after commit. */
     @Test
     void ownerDeletesParticipantsUploadedMedia_rowAndObjectRemoved() {
         String gameId = startedGameWithPlayer();
@@ -311,10 +300,6 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
         assertThat(resourceRows(resourceId)).isZero();
     }
 
-    // -------------------------------------------------------------------------
-    // Helpers (game helpers mirror GameViewerCanIntegrationTest)
-    // -------------------------------------------------------------------------
-
     private String confirm(HttpGraphQlTester tester, String resourceId) {
         return fixtures.typename(tester, "confirmGameMediaUpload", "resourceId: " + resourceId);
     }
@@ -323,7 +308,6 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
         return fixtures.requestUpload(tester, "gameMedia: { gameId: %s }".formatted(gameId), MIME);
     }
 
-    /** For setups {@code requestUpload} refuses: the confirm path must still refuse them on its own. */
     private String seedGameUpload(HttpGraphQlTester uploader, String gameId) {
         return fixtures.seedPendingUpload("GAME_MEDIA", Long.valueOf(gameId), getCurrentUserId(uploader), MIME);
     }
@@ -358,7 +342,6 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    /** A started public basketball game in which {@code player} is on the only team. */
     private String startedGameWithPlayer() {
         String gameId = createBasketballGame(owner, "PUBLIC");
         String teamId = owner.document("""

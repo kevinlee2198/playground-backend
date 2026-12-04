@@ -165,7 +165,6 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
                     .entity(String.class)
                     .isEqualTo("ArchiveLeagueResponse");
 
-            // The archive listener runs after commit; wait for the room to become read-only, then send once.
             Awaitility.await()
                     .atMost(Duration.ofSeconds(5))
                     .pollInterval(Duration.ofMillis(100))
@@ -276,7 +275,6 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
                     .entity(String.class)
                     .isEqualTo(messageId);
 
-            // Query messages — deleted message should have null content and a deletedDate
             user1.document("""
                             query {
                               chatRoom(id: %s) {
@@ -317,12 +315,10 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
 
             String chatRoomId = createDirectMessageAndGetId(user1, user2Id);
 
-            // Send 3 messages
             sendTextMessageAndGetId(user1, chatRoomId, "Message 1");
             sendTextMessageAndGetId(user1, chatRoomId, "Message 2");
             sendTextMessageAndGetId(user1, chatRoomId, "Message 3");
 
-            // Query first 2 messages (ASC order — oldest first)
             user1.document("""
                             query {
                               chatRoom(id: %s) {

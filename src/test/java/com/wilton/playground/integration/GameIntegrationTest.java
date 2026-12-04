@@ -610,15 +610,12 @@ class GameIntegrationTest extends AbstractIntegrationTest {
             provisionUser(participantTester);
             Long participantUserId = getCurrentUserId(participantTester);
 
-            // 1. Owner creates a PUBLIC tennis singles game (supports individual participants)
             String gameId = createTennisSinglesGameAndGetId(ownerTester);
 
-            // 2. Start + end + finalize
             startGame(ownerTester, gameId);
             endGame(ownerTester, gameId);
             finalizeGameResults(ownerTester, gameId);
 
-            // 3. Participant tries to self-join a FINALIZED game — Cerbos denies
             expectForbidden(participantTester
                     .document("""
                             mutation {
@@ -643,10 +640,8 @@ class GameIntegrationTest extends AbstractIntegrationTest {
             provisionUser(participantTester);
             Long participantUserId = getCurrentUserId(participantTester);
 
-            // 1. Owner creates a PUBLIC tennis singles game (supports individual participants)
             String gameId = createTennisSinglesGameAndGetId(ownerTester);
 
-            // 2. Participant joins while SCHEDULED — this should succeed
             String participantId = participantTester
                     .document("""
                             mutation {
@@ -665,12 +660,10 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                     .entity(String.class)
                     .get();
 
-            // 3. Start + end + finalize
             startGame(ownerTester, gameId);
             endGame(ownerTester, gameId);
             finalizeGameResults(ownerTester, gameId);
 
-            // 4. Participant tries to self-remove from a FINALIZED game — Cerbos denies
             expectForbidden(
                     participantTester.document("""
                             mutation {
@@ -712,10 +705,6 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                     .get();
         }
 
-        /**
-         * Creates a MANAGER_ONLY basketball game, adds a team with the participant on it,
-         * and starts the game. Returns the game ID and participant's user ID.
-         */
         private ManagerOnlyGameSetup setupManagerOnlyGameWithParticipant(String testSuffix) {
             HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID + "-" + testSuffix);
             HttpGraphQlTester participantTester = authenticatedTester(PARTICIPANT_ID + "-" + testSuffix);

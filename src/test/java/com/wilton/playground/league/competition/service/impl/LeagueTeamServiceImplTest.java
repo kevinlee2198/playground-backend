@@ -218,8 +218,6 @@ class LeagueTeamServiceImplTest {
 
             CreateLeagueTeamRequest request = new CreateLeagueTeamRequest(SEASON_ID, "Reds", "red");
 
-            // The service wraps the Cerbos denial into the typed exception the controller maps to the
-            // InsufficientLeagueRoleError union member (raw AccessDeniedException would escape it).
             assertThatThrownBy(() -> service.createTeam(request, principal()))
                     .isInstanceOf(InsufficientLeagueRoleException.class);
 
@@ -537,10 +535,6 @@ class LeagueTeamServiceImplTest {
         }
     }
 
-    /**
-     * Team writes on an archived league: the role answer comes first, then the archived answer, before any state
-     * check, no-op or write (D4). The decision is the share-locked row's, so the league entity here stays ACTIVE.
-     */
     @Nested
     class ArchivedLeague {
 
@@ -572,7 +566,6 @@ class LeagueTeamServiceImplTest {
             verify(teamRepository, never()).save(any());
         }
 
-        /** Archived precedes the version check, which would otherwise answer StaleWrite. */
         @Test
         void updateTeam_archived_staleVersion_throwsLeagueArchived_notStale() {
             LeagueTeam existing = stubTeam();
@@ -602,7 +595,6 @@ class LeagueTeamServiceImplTest {
             verify(teamRepository, never()).save(any());
         }
 
-        /** Archived precedes the roster check and the same-captain no-op, which would return the team unchanged. */
         @Test
         void setCaptain_archived_sameCaptain_throwsLeagueArchived_notNoOp() {
             stubTeam().setCaptainUserId(CAPTAIN_USER_ID);
@@ -634,7 +626,6 @@ class LeagueTeamServiceImplTest {
             verify(teamRepository, never()).save(any());
         }
 
-        /** Archived precedes the reference count and the already-archived team's idempotent repeat. */
         @Test
         void deleteTeam_archived_alreadyArchivedTeam_throwsLeagueArchived() {
             stubTeam().setArchivedAt(Instant.parse("2026-01-01T00:00:00Z"));
@@ -665,7 +656,6 @@ class LeagueTeamServiceImplTest {
             verify(teamRepository, never()).delete(any(LeagueTeam.class));
         }
 
-        /** A dry run previews a copy that can no longer be applied, so it is refused too (D1). */
         @Test
         void copyTeams_archived_dryRun_throwsLeagueArchived() {
             stubSeasonAndLeague();
@@ -696,13 +686,11 @@ class LeagueTeamServiceImplTest {
             verify(teamRepository, never()).save(any());
         }
 
-        /** Season {@code SEASON_ID} in league {@code LEAGUE_ID}. */
         private void stubSeasonAndLeague() {
             when(seasonRepository.findById(SEASON_ID)).thenReturn(Optional.of(season(SEASON_ID, LEAGUE_ID)));
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID)));
         }
 
-        /** Team {@code TEAM_ID} of season {@code SEASON_ID} in league {@code LEAGUE_ID}. */
         private LeagueTeam stubTeam() {
             LeagueTeam existing = team(TEAM_ID, SEASON_ID);
             when(teamRepository.findById(TEAM_ID)).thenReturn(Optional.of(existing));

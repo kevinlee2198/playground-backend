@@ -17,7 +17,6 @@ class WeeklyRruleExpanderTest {
 
     private static final ZoneId NEW_YORK = ZoneId.of("America/New_York");
 
-    /** Wednesday, 10:00 in America/New_York. */
     private static final ZonedDateTime DTSTART = ZonedDateTime.of(2025, 1, 8, 10, 0, 0, 0, NEW_YORK);
 
     private final WeeklyRruleExpander expander = new WeeklyRruleExpander();
@@ -94,7 +93,6 @@ class WeeklyRruleExpanderTest {
 
         @Test
         void byDayFiresOnlyInParityWeeks_mondayStartWeeksLikeRfc5545() {
-            // DTSTART Wed 2025-01-08 sits in the Mon 01-06 week; parity weeks are 01-06, 01-20, 02-03.
             RruleSubset rule = new RruleSubset(2, Set.of(DayOfWeek.MONDAY, DayOfWeek.FRIDAY), null, null);
 
             List<LocalDate> occurrences = expander.expand(rule, DTSTART, date(2025, 1, 8), date(2025, 1, 28));
@@ -104,7 +102,6 @@ class WeeklyRruleExpanderTest {
 
         @Test
         void sundayDtstart_belongsToTheWeekStartingTheMondayBefore() {
-            // Sun 2025-01-12 is in the Mon 01-06 week, so the next parity week starts Mon 01-20.
             ZonedDateTime sunday = ZonedDateTime.of(2025, 1, 12, 10, 0, 0, 0, NEW_YORK);
             RruleSubset rule = new RruleSubset(2, Set.of(DayOfWeek.MONDAY, DayOfWeek.SUNDAY), null, null);
 
@@ -185,7 +182,6 @@ class WeeklyRruleExpanderTest {
 
         @Test
         void untilIsInclusiveInGroupTimezone() {
-            // 2025-01-22T15:00Z is 10:00 EST on Jan 22 — Jan 22 is included.
             assertThat(expander.expand(
                             weeklyUntil("2025-01-22T15:00:00Z"), DTSTART, date(2025, 1, 1), date(2025, 3, 1)))
                     .containsExactly(date(2025, 1, 8), date(2025, 1, 15), date(2025, 1, 22));
@@ -193,7 +189,6 @@ class WeeklyRruleExpanderTest {
 
         @Test
         void untilConvertsToGroupTimezoneNotUtcDate() {
-            // 2025-01-22T02:00Z is still Jan 21 (21:00 EST) in New York — Jan 22 is excluded.
             assertThat(expander.expand(
                             weeklyUntil("2025-01-22T02:00:00Z"), DTSTART, date(2025, 1, 1), date(2025, 3, 1)))
                     .containsExactly(date(2025, 1, 8), date(2025, 1, 15));
@@ -208,15 +203,12 @@ class WeeklyRruleExpanderTest {
 
         @Test
         void untilBoundaryAcrossSpringForward() {
-            // Sunday series; DST starts 2025-03-09 in New York (offset -05:00 → -04:00).
             ZonedDateTime dtstart = ZonedDateTime.of(2025, 3, 2, 10, 0, 0, 0, NEW_YORK);
 
-            // 06:59Z on Mar 16 is 02:59 EDT Mar 16 — included.
             assertThat(expander.expand(
                             weeklyUntil("2025-03-16T06:59:00Z"), dtstart, date(2025, 3, 1), date(2025, 4, 1)))
                     .containsExactly(date(2025, 3, 2), date(2025, 3, 9), date(2025, 3, 16));
 
-            // 03:59Z on Mar 16 is 23:59 EDT Mar 15 — Mar 16 excluded.
             assertThat(expander.expand(
                             weeklyUntil("2025-03-16T03:59:00Z"), dtstart, date(2025, 3, 1), date(2025, 4, 1)))
                     .containsExactly(date(2025, 3, 2), date(2025, 3, 9));
@@ -224,15 +216,12 @@ class WeeklyRruleExpanderTest {
 
         @Test
         void untilBoundaryAcrossFallBack() {
-            // Sunday series; DST ends 2025-11-02 in New York (offset -04:00 → -05:00).
             ZonedDateTime dtstart = ZonedDateTime.of(2025, 10, 26, 10, 0, 0, 0, NEW_YORK);
 
-            // 04:30Z on Nov 2 is 00:30 EDT Nov 2 — included.
             assertThat(expander.expand(
                             weeklyUntil("2025-11-02T04:30:00Z"), dtstart, date(2025, 10, 1), date(2025, 12, 1)))
                     .containsExactly(date(2025, 10, 26), date(2025, 11, 2));
 
-            // 03:59Z on Nov 2 is 23:59 EDT Nov 1 — Nov 2 excluded.
             assertThat(expander.expand(
                             weeklyUntil("2025-11-02T03:59:00Z"), dtstart, date(2025, 10, 1), date(2025, 12, 1)))
                     .containsExactly(date(2025, 10, 26));

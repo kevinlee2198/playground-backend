@@ -139,7 +139,7 @@ class OccurrenceWaitlistTest {
 
         @Test
         void oldestByWaitlistedAt_thenId_notByCreationOrder() {
-            OccurrenceRsvp later = waitlisted(1L, null, T0.plusSeconds(10)); // lower id, waitlisted later
+            OccurrenceRsvp later = waitlisted(1L, null, T0.plusSeconds(10));
             OccurrenceRsvp earlier = waitlisted(2L, null, T0);
             List<OccurrenceRsvp> rows = new ArrayList<>(List.of(later, earlier, yes(3L)));
 

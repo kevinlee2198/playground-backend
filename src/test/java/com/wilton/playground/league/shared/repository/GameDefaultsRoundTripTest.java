@@ -21,14 +21,6 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
-/**
- * Pins the JSONB-on-sealed-interface storage choice for {@code League.gameDefaults}.
- *
- * <p>This pattern is unprecedented in the codebase — existing JSONB columns store
- * {@code Map<String, Object>}, not a typed sealed interface with Jackson polymorphism. The
- * decision gate for PR 7 step H4 commit 1 is: if any of these round-trips fail under the chosen
- * Jackson configuration, fall back to per-column storage before building the rest of H4 on top.
- */
 class GameDefaultsRoundTripTest extends AbstractDataJpaTest {
 
     @Autowired
@@ -130,11 +122,6 @@ class GameDefaultsRoundTripTest extends AbstractDataJpaTest {
 
         @Test
         void unknownJsonField_isIgnored_forForwardCompatibility() {
-            // Insert a raw JSONB blob containing an extra unknown field. The
-            // @JsonIgnoreProperties(ignoreUnknown = true) annotation on GameDefaults must
-            // tolerate this so that adding a new variant field later doesn't break old rows.
-            // Property names are snake_case per Spring's SNAKE_CASE naming strategy on the
-            // shared ObjectMapper used by the JSONB FormatMapper.
             Long creatorId = seedUser("forward-compat-creator");
             Long orgId = seedOrganization("forward-compat-org", creatorId);
             Long chatRoomId = seedChatRoom("forward-compat-chat");
@@ -155,10 +142,6 @@ class GameDefaultsRoundTripTest extends AbstractDataJpaTest {
             assertThat(reloaded.getGameDefaults()).isInstanceOf(GameDefaults.Basketball.class);
         }
     }
-
-    // -------------------------------------------------------------------------
-    // Helpers
-    // -------------------------------------------------------------------------
 
     private Long saveLeague(SportType sport, GameDefaults defaults) {
         Long creatorId = seedUser(sport + "-creator");
@@ -209,9 +192,6 @@ class GameDefaultsRoundTripTest extends AbstractDataJpaTest {
     }
 
     private Long seedChatRoom(String name) {
-        // GROUP type avoids the chat_room_owner_by_type CHECK that requires LEAGUE chat rooms
-        // to back-populate league_id. league.chat_room_id FK doesn't constrain on type, so
-        // this is structurally valid for the smoke test (semantically meaningless).
         return ((Number) entityManager
                         .createNativeQuery(
                                 "INSERT INTO chat_room (room_type, name) VALUES ('GROUP', :name) RETURNING id")

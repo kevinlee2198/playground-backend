@@ -66,7 +66,6 @@ class WebSocketExpirySchedulerTest {
             runnableCaptor.getValue().run();
 
             verify(registry).closeSession("session-1", FORBIDDEN);
-            // After firing, cancel should be a no-op (future was self-cleaned)
             expiryScheduler.cancelExpiry("session-1");
             verify(mockFuture, never()).cancel(anyBoolean());
         }

@@ -292,9 +292,6 @@ class LeagueServiceImplTest {
 
         @Test
         void chatRoomFailure_rollsBackLeagueInsert() {
-            // @Transactional rollback is the Spring container's responsibility — from the service
-            // perspective we verify no further DB writes occur after the chat-room failure
-            // propagates (the runtime then handles rollback).
             doThrow(new RuntimeException("chat room boom"))
                     .when(chatRoomService)
                     .createLeagueChatRoom(anyLong(), anyLong());
@@ -514,7 +511,6 @@ class LeagueServiceImplTest {
         void archive_cancelsTheUpcomingGames_andReportsTheirCount() {
             stubLeague(LeagueStatus.ACTIVE);
             stubUpcomingIds();
-            // Core skips a game that changed after the id query, so the count is what core cancelled.
             when(gameLifecycleService.cancelForOwnerArchive(eq(UPCOMING_IDS), any(), eq(CREATOR_ID)))
                     .thenReturn(List.of(3L));
 
@@ -535,7 +531,6 @@ class LeagueServiceImplTest {
             verify(eventPublisher).publishEvent(new LeagueArchivedEvent(LEAGUE_ID, CREATOR_ID, 2));
         }
 
-        /** LeagueServiceImpl has no GameRepository, so it cannot load a Game before core's locked load (F10). */
         @Test
         void archive_handsCoreExactlyTheIdsOfTheScalarQuery() {
             stubLeague(LeagueStatus.ACTIVE);
@@ -726,7 +721,6 @@ class LeagueServiceImplTest {
         }
     }
 
-    /** Answers {@code isAllowedMany} with {@code true} iff the resource id is in {@code allowedIds}. */
     private static Answer<Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>>> allow(Set<Long> allowedIds) {
         return inv -> {
             List<PermissionActionsOnResource> requested = inv.getArgument(1);
@@ -931,7 +925,6 @@ class LeagueServiceImplTest {
                     .isEqualTo(Map.of(1L, new LeagueArchivePreview(0, 0, 0, 0)));
         }
 
-        /** The empty-set guard: a native {@code in ()} is not valid SQL. */
         @Test
         void notAllowedToArchive_returnsNothing_countsNeverQueried() {
             stubLeagues(leagueWithStatus(1L, LeagueStatus.ACTIVE));

@@ -14,12 +14,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
-/**
- * End-to-end coverage for PR 9's casual GameSeries flow against real Cerbos policies: series
- * lifecycle + occurrence math, member materialization (idempotent), group-aware game reads
- * (point check + both query-plan paths), a non-materializing group admin building game-day teams
- * with a guest, and the archive cascade. RSVP-dependent promotion is PR 10's integration scope.
- */
 class GameSeriesIntegrationTest extends AbstractIntegrationTest {
 
     private static final ZoneId NEW_YORK = ZoneId.of("America/New_York");
@@ -76,7 +70,6 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("AddGroupMemberResponse");
     }
 
-    /** Weekly on today's weekday at 18:00 New York, anchored two weeks back. */
     private String createBasketballSeries(HttpGraphQlTester tester, String expectedTypename) {
         String dtstart = ZonedDateTime.of(today.minusWeeks(2), LocalTime.of(18, 0), NEW_YORK)
                 .toInstant()
@@ -123,7 +116,6 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
     void seriesLifecycle_occurrences_skipDates_andAdminOnlyWrites() {
         String seriesId = createBasketballSeries(admin, "CreateGameSeriesResponse");
 
-        // Non-admin member → role error; non-member → the group is invisible.
         createBasketballSeries(member, "InsufficientGroupRoleError");
         createBasketballSeries(stranger, "GroupNotFoundError");
 
@@ -137,7 +129,6 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo("AddGameSeriesSkipDateResponse");
 
-        // Members read occurrences: anchored two weeks back, weekly → 4 dates in [today-14, today+7].
         String occurrencesQuery = """
                 query {
                   group(idOrSlug: "%s") {
@@ -171,7 +162,6 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
                         .toInstant()
                         .toString());
 
-        // Member cannot mutate the series.
         member.document("""
                         mutation { endGameSeries(seriesId: %s) { __typename } }
                         """.formatted(seriesId))
@@ -188,8 +178,6 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
         String gameId = materialize(member, seriesId, today, true);
         assertThat(materialize(member, seriesId, today, false)).isEqualTo(gameId);
 
-        // A member who neither materialized nor participates reads the PRIVATE game directly
-        // (game.yaml group_member), with the casual-group context fields.
         otherMember
                 .document("""
                         query {
@@ -218,7 +206,6 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo(gameId);
 
-        // Group.games lists it for members.
         otherMember
                 .document("""
                         query { group(idOrSlug: "%s") { games(first: 10) { edges { node { id } } } } }
@@ -228,7 +215,6 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo(gameId);
 
-        // Game search (SQL query-plan path) includes it for a member, not for a stranger.
         String search = """
                 query { games(input: { sportType: BASKETBALL }, first: 10) { edges { node { id } } } }
                 """;
@@ -246,7 +232,6 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
                         .get())
                 .doesNotContain(gameId);
 
-        // A stranger cannot read the game, and cannot materialize (series reads as not found).
         stranger.document("""
                         query { game(id: %s) { id } }
                         """.formatted(gameId))
@@ -272,7 +257,6 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
         String seriesId = createBasketballSeries(admin, "CreateGameSeriesResponse");
         String gameId = materialize(member, seriesId, today, true);
 
-        // TEAM-format series materialize participant-less; the admin (not the owner) forms teams.
         String teamInstanceId = admin.document("""
                         mutation {
                           addGameParticipant(input: { teamInstance: { gameId: %s, name: "Shirts" } }) {
@@ -329,7 +313,6 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo(getCurrentUserId(admin).toString());
 
-        // A plain member who isn't the owner cannot build teams.
         otherMember
                 .document("""
                         mutation {
@@ -428,8 +411,6 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void groupAdminWhoDidNotMaterialize_removesTeamsInBatch() {
-        // The batch path checks every team in one Cerbos call; game_group_admin matches only if
-        // that call carries the principal's groupAdminIds attribute.
         String seriesId = createBasketballSeries(admin, "CreateGameSeriesResponse");
         String gameId = materialize(member, seriesId, today, true);
         List<String> teamInstanceIds = List.of("Shirts", "Skins").stream()
@@ -474,8 +455,6 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
                 .path("addGameParticipant.participant.id")
                 .entity(String.class)
                 .get();
-        // The admin is neither owner nor participant: resolving the team's sport-specific metadata
-        // goes through GameService.getGames(ids) — the JPA query-plan path — for a group admin.
         admin.document("""
                         mutation {
                           addUserToTeamInstance(input: { teamInstanceId: %s, userId: %d }) {
@@ -551,10 +530,6 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo("GroupArchivedError");
     }
-
-    // ---------------------------------------------------------------------
-    // Structured weekly recurrence (I7)
-    // ---------------------------------------------------------------------
 
     private static final String SERIES_FIELDS = "id rrule recurrence { intervalWeeks byDay untilDate count }";
 
@@ -660,11 +635,9 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("FREQ=WEEKLY;INTERVAL=1");
     }
 
-    /** 21:00 New York is the next day in UTC: byDay and untilDate must follow the group's zone. */
     @Test
     void create_dtstartLocalDayDiffersFromUtcDay_usesGroupTimezone() {
         LocalDate untilDate = today.plusDays(30);
-        // Stored UNTIL is 23:59:59 New York on untilDate, written in UTC.
         String storedUntil = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'")
                 .withZone(ZoneOffset.UTC)
                 .format(ZonedDateTime.of(untilDate, LocalTime.of(23, 59, 59), NEW_YORK));
@@ -800,10 +773,6 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
         assertThat(storedRrule(seriesId)).isEqualTo(rruleBefore);
     }
 
-    /**
-     * A series ending exactly 5 years after dtstart's local date stores UNTIL at 23:59:59 local,
-     * later than the instant dtstart + 5y: a dtstart-only update must re-check it by local date.
-     */
     @Test
     void update_dtstartOnly_onFiveYearBoundary_succeeds_andPastTheEnd_returnsDtstartBeforeDtstart() {
         LocalDate untilDate = today.plusYears(5);

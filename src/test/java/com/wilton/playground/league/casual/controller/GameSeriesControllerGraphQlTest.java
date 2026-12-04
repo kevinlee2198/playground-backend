@@ -340,7 +340,6 @@ class GameSeriesControllerGraphQlTest extends AbstractGraphQlTest {
                     .isEqualTo("GameSeriesEndedError");
         }
 
-        /** Every (field, code) pair the service can produce has fixed copy — never the exception message. */
         @ParameterizedTest
         @CsvSource(delimiter = '|', textBlock = """
                         INTERVAL_WEEKS | REQUIRED       | A recurrence is required.

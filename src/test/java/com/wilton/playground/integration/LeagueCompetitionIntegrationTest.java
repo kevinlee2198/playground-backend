@@ -10,11 +10,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
-/**
- * Integration coverage for PR 6: LeagueTeam + LeaguePlayer roster flows, the copy-from-previous-season
- * mutation, the `LeaguePlayerFacade` takeover that auto-creates a LeaguePlayer on invitation accept,
- * and the {@code League.teams(seasonId)} cross-league visibility guard (critical #1 from PR review).
- */
 class LeagueCompetitionIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -30,10 +25,8 @@ class LeagueCompetitionIntegrationTest extends AbstractIntegrationTest {
         Long sourceSeasonId = Long.parseLong(createSeason(admin, leagueId, "2025"));
         Long targetSeasonId = Long.parseLong(createSeason(admin, leagueId, "2026"));
 
-        // Seed one team on the source season.
         createLeagueTeam(admin, sourceSeasonId, "Reds");
 
-        // Dry-run the copy. Expect a PlannedCopyResponse; writes must not happen.
         admin.document("""
                 mutation { copyTeamsFromPreviousSeason(input: {
                   sourceSeasonId: "%d", targetSeasonId: "%d", dryRun: true, carryCaptains: true
@@ -50,7 +43,6 @@ class LeagueCompetitionIntegrationTest extends AbstractIntegrationTest {
                 .entityList(Object.class)
                 .hasSize(1);
 
-        // Followup: targetSeason.teams must be empty — dry run wrote no rows.
         assert countTeamsInSeason(targetSeasonId) == 0
                 : "Dry-run must not persist. Target season teams found: " + countTeamsInSeason(targetSeasonId);
     }
@@ -62,7 +54,6 @@ class LeagueCompetitionIntegrationTest extends AbstractIntegrationTest {
         Long organizationId = Long.parseLong(createOrganization(admin, "Facade Org"));
         Long leagueId = Long.parseLong(createLeague(admin, organizationId, "Facade League"));
 
-        // Invitee provisions first so we can direct-add by internal userId.
         HttpGraphQlTester invitee = authenticatedTester("lp-facade-invitee", "Alice Invitee");
         provisionUser(invitee);
         Long inviteeUserId = getCurrentUserId(invitee);
@@ -91,9 +82,6 @@ class LeagueCompetitionIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo("AcceptInvitationResponse");
 
-        // Facade should have created the LeaguePlayer row with status=ACTIVE and a displayName
-        // derived from PlaygroundUser.displayName (not null, because the facade bridge threads
-        // inviteeDisplayName through).
         String status = queryLeaguePlayerStatus(leagueId, inviteeUserId);
         assert "ACTIVE".equals(status) : "Expected ACTIVE LeaguePlayer after accept, got: " + status;
         String displayName = queryLeaguePlayerDisplayName(leagueId, inviteeUserId);
@@ -112,7 +100,6 @@ class LeagueCompetitionIntegrationTest extends AbstractIntegrationTest {
         provisionUser(invitee);
         Long inviteeUserId = getCurrentUserId(invitee);
 
-        // Round 1: send + accept → LeaguePlayer(ACTIVE)
         String invitationId1 = admin.document("""
                         mutation { sendInvitations(input: {
                           owner: { leagueId: %d }, recipients: [{ userId: %d }]
@@ -128,7 +115,6 @@ class LeagueCompetitionIntegrationTest extends AbstractIntegrationTest {
         Long firstPlayerId = queryLeaguePlayerId(leagueId, inviteeUserId);
         assert firstPlayerId != null : "LeaguePlayer must exist after first accept";
 
-        // Remove the LeaguePlayer (sets status=REMOVED on the same row).
         admin.document("""
                         mutation { removeLeaguePlayer(input: { playerId: "%d" }) {
                           __typename
@@ -140,9 +126,6 @@ class LeagueCompetitionIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo("REMOVED");
 
-        // Round 2: re-invite + accept → facade should flip the SAME row back to ACTIVE, not insert
-        // a duplicate (the DB unique index on league_id, user_id would reject a second insert
-        // anyway, but this asserts the facade goes through the reactivate branch).
         String invitationId2 = admin.document("""
                         mutation { sendInvitations(input: {
                           owner: { leagueId: %d }, recipients: [{ userId: %d }]
@@ -165,8 +148,6 @@ class LeagueCompetitionIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void leagueTeamsFieldResolver_crossLeagueSeasonIdReturnsEmpty() {
-        // Critical #1: League.teams(seasonId) must not leak teams when the seasonId belongs to a
-        // different league than the source League.
         HttpGraphQlTester admin = authenticatedTester("cross-league-admin");
         provisionUser(admin);
         Long orgId = Long.parseLong(createOrganization(admin, "Cross Org"));
@@ -175,9 +156,8 @@ class LeagueCompetitionIntegrationTest extends AbstractIntegrationTest {
         Long leagueB = Long.parseLong(createLeague(admin, orgId, "League B"));
 
         Long seasonInB = Long.parseLong(createSeason(admin, leagueB, "2026"));
-        createLeagueTeam(admin, seasonInB, "B-Team"); // team owned by league B
+        createLeagueTeam(admin, seasonInB, "B-Team");
 
-        // Query league A for teams in league B's season — expect empty.
         admin.document("""
                         query { league(idOrSlug: "%d") {
                           teams(seasonId: "%d") { edges { node { id } } }
@@ -188,10 +168,6 @@ class LeagueCompetitionIntegrationTest extends AbstractIntegrationTest {
                 .entityList(Object.class)
                 .hasSize(0);
     }
-
-    // -------------------------------------------------------------------------
-    // Helpers — GraphQL seeds
-    // -------------------------------------------------------------------------
 
     private String createOrganization(HttpGraphQlTester tester, String name) {
         return tester.document("""
@@ -244,10 +220,6 @@ class LeagueCompetitionIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .get();
     }
-
-    // -------------------------------------------------------------------------
-    // Helpers — raw SQL assertions
-    // -------------------------------------------------------------------------
 
     private long countTeamsInSeason(Long seasonId) {
         return runInSession(conn -> {

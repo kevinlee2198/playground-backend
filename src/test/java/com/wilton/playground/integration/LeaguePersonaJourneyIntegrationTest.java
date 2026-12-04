@@ -24,11 +24,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
-/**
- * End-to-end persona journeys (PR 13 §6): a league admin and a casual group organizer each run
- * their season / week through the GraphQL API, and a participant's private iCal feed is checked
- * at every step that changes what their calendar should show.
- */
 class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
 
     private static final ZoneId NEW_YORK = ZoneId.of("America/New_York");
@@ -48,7 +43,6 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
         Long playerId = getCurrentUserId(player);
         HttpGraphQlTester stranger = provisionedTester("journey-stranger");
 
-        // Org → UNLISTED league → season 1 with two teams.
         String orgId = rick.document("""
                         mutation { createOrganization(input: { name: "Rick Rec" }) {
                           ... on CreateOrganizationResponse { organization { id } }
@@ -75,7 +69,6 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
         String reds1 = createTeam(rick, season1, "Reds");
         createTeam(rick, season1, "Blues");
 
-        // The player joins through a real league invitation and is rostered on the Reds.
         inviteAndAccept(rick, "leagueId: " + leagueId, player, playerId);
         String leaguePlayerId = rick.document("""
                         query { league(idOrSlug: "%s") { players(first: 10) { edges { node { id user { id } } } } } }
@@ -94,7 +87,6 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo("AddLeaguePlayerToTeamResponse");
 
-        // Season 2 seeded from season 1.
         String season2 = createSeason(rick, leagueId, "Fall");
         List<Map<String, Object>> copied = maps(rick.document("""
                         mutation { copyTeamsFromPreviousSeason(input: {
@@ -115,7 +107,6 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
         String reds2 = idByName(copied, "Reds");
         String blues2 = idByName(copied, "Blues");
 
-        // A game in two days: the player's feed shows it, and the copied roster came along.
         Instant firstStart = Instant.now().plus(2, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
         String gameId = scheduleGame(rick, leagueId, season2, reds2, blues2, firstStart);
         String gameUid = gameUid(gameId);
@@ -127,7 +118,6 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
         Map<String, Map<String, Object>> teamInstances = teamInstancesByName(rick, gameId);
         assertThat(teamInstances.get("Reds").get("roster")).isEqualTo(List.of(Map.of("id", playerId.toString())));
 
-        // Reschedule: the same UID moves.
         Instant movedStart = firstStart.plus(1, ChronoUnit.DAYS);
         rick.document("""
                         mutation { rescheduleGame(input: { gameId: "%s", newStartDate: "%s" }) { __typename } }
@@ -142,7 +132,6 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
                 .contains("\r\nDTSTART:" + ICAL_UTC.format(movedStart) + "\r\n")
                 .doesNotContain(ICAL_UTC.format(firstStart));
 
-        // Result: the admin reports and self-confirms; season 2's standings count it.
         rick.document("""
                         mutation { reportGameResultWithScore(input: {
                           gameId: "%s",
@@ -185,7 +174,6 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
                 .entityList(Integer.class)
                 .containsExactly(1);
 
-        // A cancelled game stays on the calendar, marked cancelled.
         String cancelledId = scheduleGame(rick, leagueId, season2, reds2, blues2, firstStart.plus(2, ChronoUnit.DAYS));
         rick.document("""
                         mutation { cancelGame(input: { gameId: "%s" }) { __typename } }
@@ -199,7 +187,6 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
                 .contains("\r\nSTATUS:CANCELLED\r\n")
                 .contains("\r\nSUMMARY:Cancelled: Reds vs Blues — Basketball\r\n");
 
-        // Archive freezes writes, not reads: the feed is still served.
         rick.document("mutation { archiveLeague(leagueId: \"%s\") { __typename } }".formatted(leagueId))
                 .execute()
                 .path("archiveLeague.__typename")
@@ -209,7 +196,6 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
         assertThat(vevent(archived, gameUid)).contains("\r\nSTATUS:CONFIRMED\r\n");
         assertThat(vevent(archived, cancelledUid)).contains("\r\nSTATUS:CANCELLED\r\n");
 
-        // A stranger gets no calendarFeed for the UNLISTED league; claiming the player's URL reads nothing.
         assertThat(http("GET", withUserId(playerFeed, getCurrentUserId(stranger)))
                         .body())
                 .doesNotContain("BEGIN:VEVENT");
@@ -223,7 +209,6 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
         HttpGraphQlTester carol = provisionedTester("journey-carol");
         Long carolId = getCurrentUserId(carol);
 
-        // Group → two friends invited and accepted.
         var group = maya.document("""
                         mutation {
                           createGroup(input: { name: "Maya Tennis", timezone: "America/New_York" }) {
@@ -237,7 +222,6 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
         inviteAndAccept(maya, "groupId: " + groupId, bob, bobId);
         inviteAndAccept(maya, "groupId: " + groupId, carol, carolId);
 
-        // Weekly singles from tomorrow evening.
         LocalDate next = LocalDate.now(NEW_YORK).plusDays(1);
         LocalDate following = next.plusWeeks(1);
         String seriesId = maya.document("""
@@ -258,7 +242,6 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .get();
 
-        // Bob's standing YES derives his answers; re-running the nightly sweep leaves exactly those two.
         bob.document("""
                         mutation { upsertStandingRsvp(input: { seriesId: %s, defaultStatus: YES }) { __typename } }
                         """.formatted(seriesId))
@@ -270,7 +253,6 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
         assertThat(myRsvps(bob, groupId, next, following))
                 .containsExactly("YES/STANDING_DERIVED", "YES/STANDING_DERIVED");
 
-        // Carol answers YES for the next occurrence, bringing a guest.
         carol.document("""
                         mutation {
                           upsertOccurrenceRsvp(input: {
@@ -292,7 +274,6 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo("Dana");
 
-        // Maya materializes the next occurrence and skips the following one.
         String gameId = maya.document("""
                         mutation {
                           createGameFromSeriesOccurrence(input: { seriesId: %s, occurrenceDate: "%s" }) {
@@ -314,8 +295,6 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
         assertThat(participantLabels(maya, gameId))
                 .containsExactlyInAnyOrder("user:" + bobId, "user:" + carolId, "guest:Dana");
 
-        // Bob's calendar: the materialized date once (series UID, game link), the skipped one
-        // cancelled, and the week after still virtual (group link).
         String bobFeedPath = groupFeedPath(bob, groupId);
         String bobFeed = http("GET", bobFeedPath).body();
         String nextUid = seriesUid(seriesId, next);
@@ -331,7 +310,6 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
                 .contains("\r\nSTATUS:CONFIRMED\r\n")
                 .contains("\r\nURL:http://localhost:3000/group/" + groupSlug + "\r\n");
 
-        // Bob leaves the group: his next refresh is empty, Maya's is unchanged.
         maya.document("""
                         mutation { removeGroupMember(input: { groupId: %s, userId: %d }) { __typename } }
                         """.formatted(groupId, bobId))
@@ -343,17 +321,12 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
         assertThat(http("GET", groupFeedPath(maya, groupId)).body()).containsOnlyOnce("\r\nUID:" + nextUid + "\r\n");
     }
 
-    // ============================================================================
-    // Helpers
-    // ============================================================================
-
     private HttpGraphQlTester provisionedTester(String keycloakSub) {
         HttpGraphQlTester tester = authenticatedTester(keycloakSub);
         provisionUser(tester);
         return tester;
     }
 
-    /** {@code owner} is the body of an {@code OwnerRefInput}, e.g. {@code "groupId: 3"}. */
     private void inviteAndAccept(HttpGraphQlTester inviter, String owner, HttpGraphQlTester invitee, Long inviteeId) {
         String invitationId = inviter.document("""
                         mutation { sendInvitations(input: { owner: { %s }, recipients: [{ userId: %d }] }) {
@@ -419,7 +392,6 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    /** Team instance name → {@code { id, name, roster: [{ id }] }}. */
     private Map<String, Map<String, Object>> teamInstancesByName(HttpGraphQlTester tester, String gameId) {
         List<Map<String, Object>> nodes = maps(tester.document("""
                         query { game(id: "%s") { participants(first: 10) { edges { node {
@@ -444,7 +416,6 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
                 .orElseThrow();
     }
 
-    /** "status/source" of the viewer's RSVP per occurrence in [from, to], "-" where they have none. */
     @SuppressWarnings("unchecked")
     private List<String> myRsvps(HttpGraphQlTester tester, String groupId, LocalDate from, LocalDate to) {
         List<Map<String, Object>> occurrences = maps(tester.document("""
@@ -464,7 +435,6 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
         return result;
     }
 
-    /** "user:<id>" / "guest:<name>" for every individual participant on the game. */
     @SuppressWarnings("unchecked")
     private List<String> participantLabels(HttpGraphQlTester tester, String gameId) {
         List<Map<String, Object>> nodes = maps(tester.document("""
@@ -502,7 +472,6 @@ class LeaguePersonaJourneyIntegrationTest extends AbstractIntegrationTest {
         return "series-" + seriesId + "-" + date + "@sports-playground.fyi";
     }
 
-    /** The VEVENT block (BEGIN through END) carrying {@code uid}; fails when the feed has none. */
     private static String vevent(String feed, String uid) {
         int at = feed.indexOf("\r\nUID:" + uid + "\r\n");
         assertThat(at).as("VEVENT %s in feed:%n%s", uid, feed).isNotNegative();

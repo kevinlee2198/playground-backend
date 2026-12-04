@@ -64,10 +64,6 @@ class GameMemberControllerGraphQlTest extends AbstractGraphQlTest {
     @MockitoBean
     private ConversionService conversionService;
 
-    // =========================================================================
-    // SchemaMapping: Game.members (paginated)
-    // =========================================================================
-
     @Test
     void members_returnsPaginatedMembers() {
         var principal = TestConstants.principal(1L);
@@ -126,10 +122,6 @@ class GameMemberControllerGraphQlTest extends AbstractGraphQlTest {
                 .entity(String.class)
                 .isEqualTo("EDITOR");
     }
-
-    // =========================================================================
-    // Mutation: addGameEditor
-    // =========================================================================
 
     @Test
     void addGameEditor_returnsResponse() {
@@ -196,10 +188,6 @@ class GameMemberControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("99");
     }
 
-    // =========================================================================
-    // Mutation: removeGameEditor
-    // =========================================================================
-
     @Test
     void removeGameEditor_returnsResponse() {
         var principal = TestConstants.principal(1L);
@@ -230,10 +218,6 @@ class GameMemberControllerGraphQlTest extends AbstractGraphQlTest {
                 .entity(String.class)
                 .isEqualTo("30");
     }
-
-    // =========================================================================
-    // Mutation: transferGameOwnership
-    // =========================================================================
 
     @Test
     void transferGameOwnership_returnsResponse() {

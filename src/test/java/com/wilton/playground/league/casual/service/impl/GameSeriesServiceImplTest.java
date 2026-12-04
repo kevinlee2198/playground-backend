@@ -84,7 +84,6 @@ class GameSeriesServiceImplTest {
     private static final Long GROUP_ID = 99L;
     private static final Long SERIES_ID = 300L;
     private static final Instant DTSTART = Instant.parse("2026-04-21T23:00:00Z");
-    /** DTSTART's date in the group's New York timezone. */
     private static final LocalDate DTSTART_LOCAL_DATE = LocalDate.of(2026, 4, 21);
 
     private static final GameDefaults BASKETBALL_DEFAULTS =
@@ -148,7 +147,6 @@ class GameSeriesServiceImplTest {
         when(permissionContext.isAllowed(any(), any(), any())).thenReturn(true);
     }
 
-    /** Caller is a group member (read allowed) but every admin-gated action is denied. */
     private void callerIsPlainMember() {
         when(permissionContext.isAllowed(any(), any(), any())).thenReturn(false);
         when(permissionContext.isAllowed(any(), any(), eq(PlaygroundResourceAction.READ)))
@@ -293,7 +291,6 @@ class GameSeriesServiceImplTest {
             verify(gameSeriesRepository, never()).save(any());
         }
 
-        /** The answer comes from the share-locked group row, never from the group entity loaded before it. */
         @Test
         void createGameSeries_decidesUnderTheGroupLock() {
             doThrow(new GroupArchivedException(GROUP_ID))
@@ -340,7 +337,6 @@ class GameSeriesServiceImplTest {
             verify(gameSeriesRepository, never()).save(any());
         }
 
-        /** 2026-04-21T23:00Z is 19:00 in New York: the end bounds use the group's local dates. */
         @Test
         void untilDateExactlyFiveYearsAfterLocalDtstart_isStoredAtLocalEndOfDay() {
             GameSeries result = service.createGameSeries(
@@ -562,7 +558,6 @@ class GameSeriesServiceImplTest {
             GameSeries existing = series();
             existing.setRrule("FREQ=WEEKLY;UNTIL=20300101T000000Z");
             stubSeries(existing);
-            // The end is within 5y of the original anchor but not of a 2020 anchor.
 
             assertThatThrownBy(() -> service.updateGameSeries(
                             recurrenceUpdate(ArgumentValue.omitted(), Instant.parse("2020-01-07T23:00:00Z")),
@@ -572,13 +567,12 @@ class GameSeriesServiceImplTest {
                     .containsExactly(RecurrenceField.DTSTART, RecurrenceInvalidException.TOO_FAR);
         }
 
-        /** Stored UNTIL is 23:59:59 local on the 5-year day — later than the instant dtstart + 5y. */
         @Test
         void changedDtstart_storedRuleOnFiveYearBoundary_isAccepted() {
             GameSeries existing = series();
             existing.setRrule("FREQ=WEEKLY;INTERVAL=1;UNTIL=20310422T035959Z");
             stubSeries(existing);
-            Instant laterSameDay = Instant.parse("2026-04-22T01:00:00Z"); // 21:00 New York, 2026-04-21
+            Instant laterSameDay = Instant.parse("2026-04-22T01:00:00Z");
 
             GameSeries result =
                     service.updateGameSeries(recurrenceUpdate(ArgumentValue.omitted(), laterSameDay), principal());
@@ -674,7 +668,6 @@ class GameSeriesServiceImplTest {
             assertThat(result).extracting(GameSeriesOccurrence::skipped).containsExactly(false, true, false);
             assertThat(result.get(2).materializedGame()).isSameAs(materialized);
             assertThat(result.get(0).materializedGame()).isNull();
-            // DTSTART is 19:00 EDT; the wall-clock time carries to every occurrence.
             assertThat(result.get(0).startInstant()).isEqualTo(Instant.parse("2026-04-21T23:00:00Z"));
             assertThat(result.get(0).series()).isSameAs(existing);
         }
@@ -794,7 +787,6 @@ class GameSeriesServiceImplTest {
     @Nested
     class ExpandAllSeriesInWindow {
 
-        // Tuesdays 23:00Z-00:30Z (19:00 EDT, 90 minutes), from 2026-04-21.
         private static final String TIMEZONE = "America/New_York";
 
         @Test
@@ -803,7 +795,6 @@ class GameSeriesServiceImplTest {
             existing.setSkipDates(new LocalDate[] {LocalDate.of(2026, 4, 28)});
             when(gameSeriesRepository.findByGroupIdAndStatus(GROUP_ID, GameSeriesStatus.ACTIVE))
                     .thenReturn(List.of(existing));
-            // Materialized and since moved outside the window: its date still must not come back as virtual.
             Game materialized = new Game();
             materialized.setSourceOccurrenceDate(LocalDate.of(2026, 5, 5));
             materialized.setStartDate(Instant.parse("2026-06-30T23:00:00Z"));
@@ -813,7 +804,6 @@ class GameSeriesServiceImplTest {
             List<GameSeriesOccurrence> result = service.expandAllSeriesInWindow(
                     GROUP_ID, TIMEZONE, Instant.parse("2026-04-22T00:00:00Z"), Instant.parse("2026-05-12T23:00:00Z"));
 
-            // 04-21 is still running at `from`; 05-12 starts exactly at `to`.
             assertThat(result)
                     .extracting(GameSeriesOccurrence::localOccurrenceDate)
                     .containsExactly(LocalDate.of(2026, 4, 21), LocalDate.of(2026, 4, 28), LocalDate.of(2026, 5, 12));
@@ -854,12 +844,10 @@ class GameSeriesServiceImplTest {
         @Test
         void occurrenceRunningPastLocalMidnight_isKeptWhenFromFallsOnTheNextDate() {
             GameSeries late = series();
-            // 23:00-00:30 EDT, Tuesday 04-21.
             late.setDtstart(Instant.parse("2026-04-22T03:00:00Z"));
             when(gameSeriesRepository.findByGroupIdAndStatus(GROUP_ID, GameSeriesStatus.ACTIVE))
                     .thenReturn(List.of(late));
 
-            // 00:15 EDT on 04-22: the 04-21 occurrence is still running.
             List<GameSeriesOccurrence> result = service.expandAllSeriesInWindow(
                     GROUP_ID, TIMEZONE, Instant.parse("2026-04-22T04:15:00Z"), Instant.parse("2026-04-23T00:00:00Z"));
 

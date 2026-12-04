@@ -23,7 +23,6 @@ import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.security.access.AccessDeniedException;
 
-/** {@link RosterResources#assertAllPermitted}'s branches, against a mocked permission service. */
 class RosterResourcesTest {
 
     private static final String KIND = "individual-participant";
@@ -41,7 +40,6 @@ class RosterResourcesTest {
         MockitoAnnotations.openMocks(this);
     }
 
-    /** Guard. */
     @Test
     void emptyChecks_throwIllegalArgument_withoutCallingCerbos() {
         assertThatThrownBy(() -> assertAllPermitted(List.of()))
@@ -50,7 +48,6 @@ class RosterResourcesTest {
         verifyNoInteractions(permissionService);
     }
 
-    /** Guard. */
     @Test
     void oneCheckWithANullEntityId_isSentAloneWithoutAResourceId() {
         List<PermissionActionsOnResource> sent = new ArrayList<>();
@@ -69,7 +66,6 @@ class RosterResourcesTest {
         });
     }
 
-    /** Guard. */
     @Test
     void severalChecksWithNullEntityIds_areOneBatch_withNewHashIndexIds() {
         List<PermissionActionsOnResource> sent = stubBatch(-1);
@@ -81,7 +77,6 @@ class RosterResourcesTest {
                 .containsExactly("new#0", "new#1", "new#2");
     }
 
-    /** Guard. */
     @Test
     void aBatchResultMissingOneResource_isADenial() {
         stubBatch(1);
@@ -99,10 +94,6 @@ class RosterResourcesTest {
         return new RosterCheck(entityId, Map::of);
     }
 
-    /**
-     * Allows every resource of a batch except the one at {@code omittedIndex} (none when negative), which is left out
-     * of the result, and records what was sent.
-     */
     private List<PermissionActionsOnResource> stubBatch(int omittedIndex) {
         List<PermissionActionsOnResource> sent = new ArrayList<>();
         when(permissionService.hasPermission(any(PermissionPrincipal.class), anyList()))

@@ -3,7 +3,6 @@ package com.wilton.playground.resource.service.impl;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 
-/** Header-only byte arrays for the sniff tests, built in code so no binary files are committed. */
 public final class SniffFixtures {
 
     private SniffFixtures() {}
@@ -12,7 +11,6 @@ public final class SniffFixtures {
         return concat(pngSignature(), chunk("IHDR", new byte[13]), chunk("IDAT", new byte[4]));
     }
 
-    /** A PNG with an {@code acTL} animation-control chunk before {@code IDAT}. */
     public static byte[] apng() {
         return concat(
                 pngSignature(), chunk("IHDR", new byte[13]), chunk("acTL", new byte[8]), chunk("IDAT", new byte[4]));
@@ -46,7 +44,6 @@ public final class SniffFixtures {
         return ascii("%PDF-1.7\n%âãÏÓ\n1 0 obj\n<<>>\nendobj\n");
     }
 
-    /** An ISO base media {@code ftyp} box: size, "ftyp", major brand, minor version, compatible brands. */
     public static byte[] ftyp(String majorBrand, String... compatibleBrands) {
         ByteArrayOutputStream body = new ByteArrayOutputStream();
         body.writeBytes(ascii(majorBrand));
@@ -58,28 +55,24 @@ public final class SniffFixtures {
         return concat(intBe(payload.length + 8), ascii("ftyp"), payload);
     }
 
-    /** An EBML header (Matroska family) declaring the given DocType, e.g. "webm" or "matroska". */
     public static byte[] ebml(String docType) {
         return ebmlHeader(
-                element(new byte[] {0x42, (byte) 0x86}, new byte[] {1}), // EBMLVersion
-                element(new byte[] {0x42, (byte) 0xF7}, new byte[] {1}), // EBMLReadVersion
-                element(new byte[] {0x42, (byte) 0x82}, ascii(docType)), // DocType
-                element(new byte[] {0x42, (byte) 0x87}, new byte[] {4}), // DocTypeVersion
-                element(new byte[] {0x42, (byte) 0x85}, new byte[] {2})); // DocTypeReadVersion
+                element(new byte[] {0x42, (byte) 0x86}, new byte[] {1}),
+                element(new byte[] {0x42, (byte) 0xF7}, new byte[] {1}),
+                element(new byte[] {0x42, (byte) 0x82}, ascii(docType)),
+                element(new byte[] {0x42, (byte) 0x87}, new byte[] {4}),
+                element(new byte[] {0x42, (byte) 0x85}, new byte[] {2}));
     }
 
-    /** An EBML header element wrapping the given child elements (total child size must be under 127 bytes). */
     public static byte[] ebmlHeader(byte[]... children) {
         byte[] body = concat(children);
         return concat(new byte[] {0x1A, 0x45, (byte) 0xDF, (byte) 0xA3, (byte) (0x80 | body.length)}, body);
     }
 
-    /** A single EBML element with a one-byte size (value under 127 bytes). */
     public static byte[] element(byte[] id, byte[] value) {
         return concat(id, new byte[] {(byte) (0x80 | value.length)}, value);
     }
 
-    /** Legacy QuickTime whose first atom is {@code moov} at offset 4, with no {@code ftyp}. */
     public static byte[] quicktimeWithoutFtyp() {
         return concat(intBe(24), ascii("moov"), intBe(16), ascii("mvhd"), new byte[8]);
     }

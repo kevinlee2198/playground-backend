@@ -20,11 +20,6 @@ import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import reactor.core.Disposable;
 
-/**
- * Integration coverage for PR 7: report → confirm → standings flow, forfeit-bypass writes,
- * dispute of an unconfirmed report, the captain self-confirm guard, and the post-confirm re-report guard
- * (regression for {@code 966a6dc}).
- */
 class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
 
     private static final Duration PUSH_TIMEOUT = Duration.ofSeconds(10);
@@ -47,8 +42,6 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
 
         Long redsTeamInstanceId = findTeamInstanceIdByName(admin, gameId, "Reds");
 
-        // Admin forfeits to Reds. The bypass path writes a GameResult with the admin as both
-        // reporter and confirmer; no score rows are written on either team's metadata.
         admin.document("""
                         mutation { forfeitGame(input: { gameId: "%d", winnerTeamInstanceId: "%d" }) {
                           __typename
@@ -72,12 +65,9 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo(String.valueOf(redsTeamInstanceId));
 
-        // GameResult bypassed GameOutcomeService — basketball_team_metadata.score is still 0
-        // (rows exist with default value, but no score was written).
         long maxScore = queryMaxBasketballScoreForGame(gameId);
         assert maxScore == 0L : "Forfeit must not write scores; max basketball score: " + maxScore;
 
-        // Standings: Reds 1-0, Blues 0-1.
         admin.document("""
                         query { league(idOrSlug: "%d") { currentSeason { standings {
                           team { id name } wins losses winPct
@@ -103,10 +93,6 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void rickJourney_scheduleReportConfirmStandings_endToEnd() {
-        // The user-visible journey: admin schedules a game between two captained teams, the
-        // home captain reports a final score atomically (reportGameResultWithScore writes the
-        // basketball metadata + the GameResult row), the away captain confirms, and the result
-        // appears in standings as a confirmed win for the home team.
         HttpGraphQlTester admin = authenticatedTester("rick-admin");
         provisionUser(admin);
         Long orgId = Long.parseLong(createOrganization(admin, "Rick Org"));
@@ -123,7 +109,6 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         Long redsTeamInstanceId = findTeamInstanceIdByName(admin, gameId, "Reds");
         Long bluesTeamInstanceId = findTeamInstanceIdByName(admin, gameId, "Blues");
 
-        // Rick reports the score atomically (Reds 90, Blues 80).
         rick.document("""
                         mutation { reportGameResultWithScore(input: {
                           gameId: "%d",
@@ -143,7 +128,6 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                 .path("reportGameResultWithScore.result.confirmedAt")
                 .valueIsNull();
 
-        // outcome flipped to REPORTED_AWAITING_CONFIRM and basketball scores landed.
         admin.document("""
                         query { game(id: "%d") { outcome } }
                         """.formatted(gameId))
@@ -154,7 +138,6 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         assert queryBasketballScore(redsTeamInstanceId) == 90 : "Reds score should be 90";
         assert queryBasketballScore(bluesTeamInstanceId) == 80 : "Blues score should be 80";
 
-        // Morty (opposing captain) confirms.
         morty.document("""
                         mutation { confirmGameResult(input: { gameId: "%d" }) {
                           __typename
@@ -168,7 +151,6 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                 .path("confirmGameResult.result.confirmedAt")
                 .hasValue();
 
-        // outcome is now CONFIRMED, and standings reflect Reds 1-0, Blues 0-1.
         admin.document("""
                         query { game(id: "%d") { outcome } }
                         """.formatted(gameId))
@@ -208,7 +190,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         String seasonId = fixtures.createSeason(leagueId);
         String redsId = fixtures.createTeam(seasonId, "Reds");
         String bluesId = fixtures.createTeam(seasonId, "Blues");
-        fixtures.createTeam(seasonId, "Greens"); // never plays: must still be listed
+        fixtures.createTeam(seasonId, "Greens");
         fixtures.addMember(leagueId, homeCaptain, homeId);
         fixtures.addMember(leagueId, awayCaptain, awayId);
         fixtures.rosterAndCaptain(redsId, fixtures.leaguePlayerId(leagueId, homeId), homeId);
@@ -227,16 +209,13 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo("ConfirmGameResultResponse");
 
-        // Confirmed 3-1: Reds 1-0 (rank 1), Blues 0-1 (rank 2), idle Greens 0-0 (rank 3, null winPct).
         assertThat(standings(owner, leagueId))
                 .containsExactly("Reds:1:1:0:1:1.0", "Blues:2:0:1:1:0.0", "Greens:3:0:0:0:null");
 
-        // The owner corrects Reds to 0 after confirmation: standings follow the current scores.
         setBasketballScore(owner, redsTi, 0);
         assertThat(standings(owner, leagueId))
                 .containsExactly("Blues:1:1:0:1:1.0", "Reds:2:0:1:1:0.0", "Greens:3:0:0:0:null");
 
-        // A corrected tie has no winner: the game drops out of standings.
         setBasketballScore(owner, redsTi, 1);
         assertThat(standings(owner, leagueId))
                 .containsExactly("Blues:1:0:0:0:null", "Greens:1:0:0:0:null", "Reds:1:0:0:0:null");
@@ -292,11 +271,9 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         Long redsTeamInstanceId = findTeamInstanceIdByName(admin, gameId, "Reds");
         Long bluesTeamInstanceId = findTeamInstanceIdByName(admin, gameId, "Blues");
 
-        // Admin reports 90-80; the report stays unconfirmed.
         Long firstResultId = reportWithScore(admin, gameId, redsTeamInstanceId, 90, bluesTeamInstanceId, 80);
         assert queryGameResultExists(firstResultId) : "GameResult row must exist post-report";
 
-        // Dispute — clears the unconfirmed report.
         admin.document("""
                         mutation { disputeGameResult(input: { gameId: "%d", note: "score wrong" }) {
                           __typename
@@ -312,7 +289,6 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo(String.valueOf(gameId));
         assert !queryGameResultExists(firstResultId) : "Dispute must clear the GameResult row";
 
-        // Game.result is now null, outcome rolled back.
         admin.document("""
                         query { game(id: "%d") { outcome result { id } } }
                         """.formatted(gameId))
@@ -323,9 +299,6 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo("SCORE_ENTERED");
 
-        // Re-report works. GameResult is 1:1 with Game and shares its PK, so the re-created row
-        // reuses the same id — the hard delete + fresh report is proven by the row vanishing above
-        // (post-dispute) and existing again here.
         Long secondResultId = reportWithScore(admin, gameId, redsTeamInstanceId, 100, bluesTeamInstanceId, 95);
         assert secondResultId.equals(firstResultId) : "GameResult is keyed by gameId, so its id is stable";
         assert queryGameResultExists(secondResultId) : "Re-reported GameResult row must exist";
@@ -346,11 +319,8 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         Long redsTeamInstanceId = findTeamInstanceIdByName(admin, gameId, "Reds");
         Long bluesTeamInstanceId = findTeamInstanceIdByName(admin, gameId, "Blues");
 
-        // Captain reports.
         reportWithScore(captain, gameId, redsTeamInstanceId, 90, bluesTeamInstanceId, 80);
 
-        // Same captain attempts to confirm — service-layer guard returns SelfConfirmBlockedError
-        // (captain == reporter && !admin).
         captain.document("""
                         mutation { confirmGameResult(input: { gameId: "%d" }) {
                           __typename
@@ -365,7 +335,6 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo(String.valueOf(gameId));
 
-        // Admin override — same row, now confirmed.
         admin.document("""
                         mutation { confirmGameResult(input: { gameId: "%d" }) {
                           __typename
@@ -382,11 +351,6 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void postConfirmReReport_failsWithAlreadyConfirmedError_andRowSurvives() {
-        // Regression for 966a6dc: the locking fix in confirm() ensures a re-report attempt that
-        // races with a confirm cannot silently wipe the now-confirmed row. The unit test (with
-        // InOrder verification on findWithLockById) covers the lock semantics; this test pins
-        // the user-visible behaviour — the post-confirm guard returns the typed error variant
-        // and the GameResult row survives.
         HttpGraphQlTester admin = authenticatedTester("race-admin");
         provisionUser(admin);
         Long orgId = Long.parseLong(createOrganization(admin, "Race Org"));
@@ -403,7 +367,6 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         Long redsTeamInstanceId = findTeamInstanceIdByName(admin, gameId, "Reds");
         Long bluesTeamInstanceId = findTeamInstanceIdByName(admin, gameId, "Blues");
 
-        // Reporter (captain) reports + opposing captain confirms.
         Long resultId = reportWithScore(reporter, gameId, redsTeamInstanceId, 90, bluesTeamInstanceId, 80);
         confirmer
                 .document("""
@@ -414,8 +377,6 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo("ConfirmGameResultResponse");
 
-        // Reporter now attempts to re-report — pre-fix this path silently wiped the confirmed
-        // row. Post-fix it must short-circuit with GameResultAlreadyConfirmedError.
         reporter.document("""
                         mutation { reportGameResultWithScore(input: {
                           gameId: "%d",
@@ -433,7 +394,6 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo("GameResultAlreadyConfirmedError");
 
-        // Confirmed row is intact — same id, still confirmed, original 90-80 score preserved.
         assert queryGameResultExists(resultId) : "Confirmed GameResult row must survive failed re-report";
         assert queryBasketballScore(redsTeamInstanceId) == 90 : "Confirmed Reds score must not be overwritten";
         assert queryBasketballScore(bluesTeamInstanceId) == 80 : "Confirmed Blues score must not be overwritten";
@@ -493,9 +453,6 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void gameEvents_winnerTeamInstance_followsOwnerScoreEditOnNextPush() throws InterruptedException {
-        // Unconfirmed report, so this does not depend on the confirm-time FINALIZED lock: the owner edits the
-        // score and the winner must flip on the next GameScoreUpdatedEvent push. A record-keyed DataLoader cache
-        // (O6) would serve push 1's winner on push 2.
         String adminSub = "winner-push-admin";
         HttpGraphQlTester admin = authenticatedTester(adminSub);
         provisionUser(admin);
@@ -549,7 +506,6 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         Long bluesTeamId = Long.parseLong(createLeagueTeam(admin, seasonId, "Blues"));
         Long gameId = Long.parseLong(createScheduledGame(admin, leagueId, seasonId, redsTeamId, bluesTeamId));
 
-        // Season.games now returns the scheduled game (was an empty stub before this followup).
         admin.document("""
                         query { league(idOrSlug: "%d") { currentSeason {
                           games(first: 10, sort: SCHEDULED_AT_ASC) { edges { node { id gameStatus } } }
@@ -560,8 +516,6 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                 .entityList(String.class)
                 .containsExactly(String.valueOf(gameId));
 
-        // The status filter narrows by game status: the SCHEDULED game is excluded when asking for
-        // COMPLETE.
         admin.document("""
                         query { league(idOrSlug: "%d") { currentSeason {
                           games(first: 10, status: COMPLETE) { edges { node { id } } }
@@ -572,10 +526,6 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                 .entityList(Object.class)
                 .hasSize(0);
     }
-
-    // -------------------------------------------------------------------------
-    // Helpers — GraphQL seeds
-    // -------------------------------------------------------------------------
 
     private String createOrganization(HttpGraphQlTester tester, String name) {
         return tester.document("""
@@ -647,13 +597,6 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    /**
-     * Provisions a real-user LeaguePlayer + LeagueMembership for {@code member} via the
-     * invitation-accept facade, creates a fresh LeagueTeam owned by {@code admin}, rosters the
-     * member onto the team, and stamps them as the team captain. The returned record carries
-     * the captain's user id, the team id, and the LeaguePlayer id so callers can chain further
-     * setup (e.g. scheduling a game between two captained teams).
-     */
     private ProvisionedCaptain provisionLeagueMemberAsCaptain(
             HttpGraphQlTester admin, HttpGraphQlTester member, Long leagueId, Long seasonId, String teamName) {
         provisionUser(member);
@@ -752,7 +695,6 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("ConfirmGameResultResponse");
     }
 
-    /** Edits one team's BASKETBALL score through the generic participant mutation (owner path). */
     private void setTeamScore(HttpGraphQlTester tester, String teamInstanceId, int score) {
         tester.document("""
                         mutation { updateGameParticipant(input: { teamInstance: {
@@ -778,10 +720,6 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .get();
     }
-
-    // -------------------------------------------------------------------------
-    // Helpers — raw SQL assertions
-    // -------------------------------------------------------------------------
 
     private Long queryLeaguePlayerId(Long leagueId, Long userId) {
         return runInSession(conn -> {

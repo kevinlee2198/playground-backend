@@ -4,10 +4,6 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
-/**
- * Shared casual-group seeding for integration tests, all through GraphQL mutations issued by one group
- * creator. Extend this class with new methods rather than adding another group fixture.
- */
 final class GroupTestFixtures {
 
     private final HttpGraphQlTester creator;
@@ -28,7 +24,6 @@ final class GroupTestFixtures {
                 .get();
     }
 
-    /** One ACTIVE weekly BASKETBALL series in the group, starting tomorrow. */
     String createGameSeries(String groupId) {
         return creator.document("""
                         mutation { createGameSeries(input: {
@@ -44,7 +39,6 @@ final class GroupTestFixtures {
                 .get();
     }
 
-    /** One ACTIVE weekly TENNIS singles series in the group, starting tomorrow: its games take individual players. */
     String createSinglesSeries(String groupId) {
         return creator.document("""
                         mutation { createGameSeries(input: {
@@ -60,7 +54,6 @@ final class GroupTestFixtures {
                 .get();
     }
 
-    /** A placeholder player in the group; returns its id. */
     String createPlaceholderPlayer(String groupId, String displayName) {
         return creator.document("""
                         mutation { createGroupPlaceholderPlayer(input: { groupId: %s, displayName: "%s" }) {

@@ -18,10 +18,6 @@ import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
-/**
- * {@code requestUpload} target authorization through the real controller, service transaction, guards and
- * Cerbos: a refused target leaves no row and mints no URL, and typed errors survive the rollback.
- */
 class RequestUploadIntegrationTest extends AbstractIntegrationTest {
 
     private static final String UPLOAD_URL = "https://bucket.test/put";
@@ -319,15 +315,10 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
         assertThat(key).doesNotContain("secret-name").matches("^game/" + gameId + "/[0-9a-f-]{36}\\.png$");
     }
 
-    // -------------------------------------------------------------------------
-    // Helpers (game helpers mirror GameMediaUploadIntegrationTest)
-    // -------------------------------------------------------------------------
-
     private Map<String, Object> requestUpload(HttpGraphQlTester tester, String contextLiteral) {
         return request(tester, contextLiteral, "f.png", "image/png", 1024L);
     }
 
-    /** Sends the declared file as variables, so values are never inlined into the document. */
     @SuppressWarnings("unchecked")
     private Map<String, Object> request(
             HttpGraphQlTester tester, String contextLiteral, String filename, String mimeType, long size) {
@@ -378,10 +369,6 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
         return count == null ? 0 : count;
     }
 
-    /**
-     * A casual-group room, read-only because V1's {@code chat_room_read_only_by_type} allows that only on
-     * CASUAL_GROUP and LEAGUE rooms. {@code admin} creates the group and is the room's member.
-     */
     private String readOnlyGroupRoom(HttpGraphQlTester admin) {
         admin.document("""
                         mutation {
@@ -417,7 +404,6 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    /** A SCHEDULED public basketball game in which {@code player} is on the only team. */
     private String gameWithPlayer() {
         String gameId = createBasketballGame(owner, "PUBLIC");
         String teamId = owner.document("""

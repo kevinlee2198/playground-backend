@@ -14,11 +14,6 @@ import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 import reactor.core.Disposable;
 
-/**
- * I11: disputing rejects an UNCONFIRMED report. Captains of either team and league admins may do it, it is audited,
- * and a confirmed, forfeited, cancelled or owner-finalized game cannot be disputed. Voiding is the league-admin
- * counterpart for a CONFIRMED result: it audits, deletes the row and unfinalizes the game.
- */
 class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -225,8 +220,6 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void ownerFinalizedGame_unconfirmedReport_disputeReturnsGameNotReportable() {
-        // Agrees with GameResultStateRules.canDispute == false for FINALIZED, so the mutation and the viewer flag
-        // never disagree.
         fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
         for (String step : new String[] {"startGame", "endGame", "finalizeGameResults"}) {
             owner.document("""
@@ -279,10 +272,6 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
         assertThat(resultRows(gameId)).isOne();
     }
 
-    // -------------------------------------------------------------------------
-    // voidGameResult
-    // -------------------------------------------------------------------------
-
     @Test
     void leagueAdmin_voidsConfirmedResult_gameComplete_rowGone_auditVoidWithReason() {
         fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
@@ -311,7 +300,6 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(gameStatus(gameId)).isEqualTo("COMPLETE");
         assertThat(resultRows(gameId)).as("game_result rows after void").isZero();
-        // The row is gone before the unfinalize hook runs, so the hook adds no UNFINALIZE row.
         assertThat(jdbcTemplate.queryForList(
                         "select action, actor_id, reason, snapshot ->> 'confirmedById' as confirmed_by,"
                                 + " winner_team_instance_id from game_result_audit where game_id = ?",
@@ -324,7 +312,6 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
                     assertThat(row.get("winner_team_instance_id")).isEqualTo(Long.valueOf(homeTi));
                 });
 
-        // Scores are editable again once the game is back in COMPLETE.
         owner.document("""
                         mutation { updateGameParticipant(input: { teamInstance: {
                           id: %s, metadata: { basketball: { score: 9 } }
@@ -517,8 +504,6 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
         fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
         confirm(awayCaptain, gameId);
 
-        // Over HTTP an anonymous caller surfaces top-level FORBIDDEN, not UNAUTHORIZED (see
-        // CoreCancelGameIntegrationTest).
         voidResult(graphQlTester, gameId, "\"anon\"", "")
                 .errors()
                 .expect(error -> "FORBIDDEN".equals(error.getExtensions().get("classification")))
@@ -548,10 +533,6 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(auditRows(gameId)).as("audit rows go with the game").isZero();
     }
-
-    // -------------------------------------------------------------------------
-    // Helpers
-    // -------------------------------------------------------------------------
 
     private void confirm(HttpGraphQlTester captain, String forGameId) {
         captain.document("""
@@ -585,7 +566,6 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
                 "select action from game_result_audit where game_id = ?", String.class, Long.valueOf(forGameId));
     }
 
-    /** {@code reasonLiteral} is a GraphQL string literal. */
     private GraphQlTester.Response voidResult(
             GraphQlTester tester, String forGameId, String reasonLiteral, String selection) {
         return tester.document("""
@@ -599,10 +579,6 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
                 "select game_status from game where id = ?", String.class, Long.valueOf(forGameId));
     }
 
-    /**
-     * Two teams captained by homeCaptain and awayCaptain, and a scheduled game in {@code forLeagueId}; sets
-     * {@code homeTi} / {@code awayTi} to that game's team instances.
-     */
     private String seedGame(String forLeagueId) {
         String seasonId = fixtures.createSeason(forLeagueId);
         String redsId = fixtures.createTeam(seasonId, "Reds");
@@ -617,7 +593,6 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
         return seeded;
     }
 
-    /** {@code noteLiteral} is a GraphQL literal: a quoted string or {@code null}. */
     private GraphQlTester.Response dispute(
             HttpGraphQlTester tester, String forGameId, String noteLiteral, String selection) {
         return tester.document("""

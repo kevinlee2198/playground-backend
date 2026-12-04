@@ -170,10 +170,7 @@ class GameResultServiceImplTest {
                 gameEventPublisher,
                 leagueService,
                 ownerArchiveGate);
-        // An active league by default; Mockito would return null for the record.
         when(ownerArchiveGate.lockLeagueOfGame(any())).thenReturn(new GameLeagueLock(LEAGUE_ID, false));
-        // The gate's authorize-before-reveal behaviour is covered by LeagueRuleZeroIntegrationTest; here it
-        // loads the stubbed game, or reports it missing.
         when(leagueGameReadGate.requireReadableLeagueGame(any(), any())).thenAnswer(inv -> {
             Long gameId = inv.getArgument(0);
             return gameRepository.findById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
@@ -348,7 +345,6 @@ class GameResultServiceImplTest {
             verify(gameResultRepository, never()).save(any());
         }
 
-        /** league_id never changes after insert, so this cannot happen; if it does, nothing is decided or written. */
         @Test
         void lockedGameInAnotherLeague_throwsIllegalState_nothingWritten() {
             stubLeagueGame();
@@ -493,7 +489,6 @@ class GameResultServiceImplTest {
             existing.setId(GAME_ID);
             existing.setReportedById(OTHER_USER_ID);
             existing.setReportedAt(Instant.parse("2026-06-01T19:00:00Z"));
-            // Not confirmed yet
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(existing));
             when(gameOutcomeService.getGameWinner(GAME_ID)).thenReturn(Optional.of(TEAM_INSTANCE_1_ID));
 
@@ -517,8 +512,7 @@ class GameResultServiceImplTest {
 
         @Test
         void sportMismatch_throwsScoreValidationExceptionWithSportMismatchCode() {
-            stubLeagueGame(); // BASKETBALL
-            // FOOTBALL input vs BASKETBALL game
+            stubLeagueGame();
             ReportWithScoreInput scores = new ReportWithScoreInput.Football(twoValidTeamScores());
 
             assertThatThrownBy(() -> service.reportWithScore(GAME_ID, scores, principal()))
@@ -734,7 +728,6 @@ class GameResultServiceImplTest {
             stubLeagueGame();
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(reportedBy(OTHER_USER_ID)));
 
-            // Principal is not the reporter, and not an admin
             PlaygroundPrincipal confirmer = principalWithId(USER_ID);
             when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of());
             when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of());
@@ -762,7 +755,6 @@ class GameResultServiceImplTest {
 
             service.confirm(GAME_ID, principalWithId(USER_ID));
 
-            // GameResultsFinalizedEvent, published by the lifecycle service, already covers a confirm.
             verify(gameEventPublisher, never()).publishResultChanged(any());
         }
 
@@ -923,7 +915,6 @@ class GameResultServiceImplTest {
         void confirm_forfeitedGame_throwsGameNotReportable() {
             stubLeagueGame();
             gameRepository.findWithLockById(GAME_ID).orElseThrow().setGameStatus(GameStatus.FORFEITED);
-            // A forfeit row is confirmed by construction.
             GameResult forfeitRow = reportedBy(OTHER_USER_ID);
             forfeitRow.setConfirmedById(OTHER_USER_ID);
             forfeitRow.setConfirmedAt(Instant.parse("2026-06-02T10:00:00Z"));
@@ -993,12 +984,11 @@ class GameResultServiceImplTest {
             stubLeagueGame();
             GameResult reported = new GameResult();
             reported.setId(GAME_ID);
-            reported.setReportedById(USER_ID); // same as confirmer
+            reported.setReportedById(USER_ID);
             reported.setReportedAt(Instant.parse("2026-06-01T20:00:00Z"));
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(reported));
 
-            PlaygroundPrincipal selfConfirmer = principal(); // USER_ID
-            // Not an org admin, no admin league role
+            PlaygroundPrincipal selfConfirmer = principal();
             when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of());
             when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of());
 
@@ -1017,8 +1007,7 @@ class GameResultServiceImplTest {
             reported.setReportedAt(Instant.parse("2026-06-01T20:00:00Z"));
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(reported));
 
-            PlaygroundPrincipal admin = principal(); // USER_ID, same as reporter
-            // Is an org admin for the league's organization
+            PlaygroundPrincipal admin = principal();
             when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of(ORG_ID));
             when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of());
 
@@ -1037,8 +1026,7 @@ class GameResultServiceImplTest {
             reported.setReportedAt(Instant.parse("2026-06-01T20:00:00Z"));
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(reported));
 
-            PlaygroundPrincipal admin = principal(); // USER_ID, same as reporter
-            // Has ADMIN league role for this league
+            PlaygroundPrincipal admin = principal();
             when(principalAttributes.loadOrgAdminIds(USER_ID)).thenReturn(Set.of());
             when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of(LEAGUE_ID, LeagueRole.ADMIN));
 
@@ -1311,7 +1299,6 @@ class GameResultServiceImplTest {
 
             verify(gameResultRepository, never()).delete(any());
             verify(eventPublisher, never()).publishEvent(any());
-            // Cerbos was called before rate limiter
             InOrder order = inOrder(permissionContext, rateLimiter);
             order.verify(permissionContext).assertAllowed(any(), any(), any());
             order.verify(rateLimiter).tryConsumeOrThrow(any(), eq(1));
@@ -1327,7 +1314,6 @@ class GameResultServiceImplTest {
 
             InOrder order = inOrder(permissionContext, rateLimiter);
             order.verify(permissionContext).assertAllowed(any(), any(), any());
-            // Rate limiter must never be called after Cerbos denial
             verify(rateLimiter, never()).tryConsumeOrThrow(any(), eq(1));
             verify(gameResultRepository, never()).delete(any());
         }
@@ -1336,7 +1322,6 @@ class GameResultServiceImplTest {
     @Nested
     class VoidResult {
 
-        /** A confirmed result on a FINALIZED game: the state void accepts. */
         private void stubConfirmedFinalizedGame() {
             stubLeagueGame();
             gameRepository.findWithLockById(GAME_ID).orElseThrow().setGameStatus(GameStatus.FINALIZED);
@@ -1506,7 +1491,6 @@ class GameResultServiceImplTest {
             return row;
         }
 
-        /** Stubs the batch's reads: the games, their readable league, rows, and Cerbos allowing every action. */
         private void stubBatch(List<Game> games, List<GameResult> rows, boolean winnerDerivable) {
             when(gameRepository.findAllById(any())).thenReturn(games);
             when(leagueService.readableLeagueIds(any(), any())).thenReturn(Set.of(LEAGUE_ID));
@@ -1555,11 +1539,6 @@ class GameResultServiceImplTest {
             verify(permissionContext, times(1)).isAllowedMany(any(), anyList());
         }
 
-        /**
-         * The owner's first Cerbos batch parks a concurrent waiter on the owner's future, then fails with {@code
-         * failure}. Asserts the waiter is released with that same throwable, the failed memo entry is gone and the
-         * next lookup recomputes.
-         */
         private void assertFailureReleasesWaiterAndAllowsRecompute(Throwable failure) throws InterruptedException {
             PlaygroundPrincipal viewer = principal();
             List<Game> games = List.of(gameIn(GAME_ID, GameStatus.SCHEDULED));
@@ -1593,7 +1572,6 @@ class GameResultServiceImplTest {
                     LeaguePrincipalAttributes.ATTR_LEAGUE_GAME_CAPABILITIES, ConcurrentHashMap::new);
             assertThat(memo).isEmpty();
 
-            // The waiter shared the owner's failure instead of asking Cerbos itself.
             verify(permissionContext, times(1)).isAllowedMany(any(), anyList());
 
             // Re-stubbing would call the failing answer, so drop it first; the retry then sees a healthy Cerbos.

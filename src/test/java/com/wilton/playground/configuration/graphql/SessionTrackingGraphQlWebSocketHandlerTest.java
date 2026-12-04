@@ -57,8 +57,6 @@ class SessionTrackingGraphQlWebSocketHandlerTest {
             try {
                 handler.afterConnectionEstablished(session);
             } catch (Exception e) {
-                // Super may throw due to incomplete mock setup — that's OK,
-                // we only need to verify registry was called before super
             }
 
             verify(registry).registerSession("session-1", session);
@@ -76,7 +74,6 @@ class SessionTrackingGraphQlWebSocketHandlerTest {
             try {
                 handler.afterConnectionClosed(session, CloseStatus.NORMAL);
             } catch (Exception e) {
-                // Super may throw due to incomplete mock setup — that's OK
             }
 
             verify(registry).deregisterSession("session-1");

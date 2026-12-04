@@ -20,14 +20,8 @@ import org.springframework.graphql.ResponseError;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
-/**
- * User-initiated adds authorize first, on unlocked rows: a caller who may not make the add is refused at once, even
- * while another transaction holds the row the write would lock, and a batch of singles players is all or nothing.
- * Authorized adds of someone else then refuse accounts that block, or are blocked by, the caller. Real Cerbos.
- */
 class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
 
-    /** Well under the database {@code lock_timeout} of 10 s, which a caller queued on the lock would wait out. */
     private static final Duration AT_ONCE = Duration.ofSeconds(5);
 
     private record Account(HttpGraphQlTester tester, String id) {}
@@ -129,7 +123,6 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
             assertThat(individuals(gameId)).isEmpty();
         }
 
-        /** Guard. */
         @Test
         void owner_addGameParticipants_individuals_threeOthers_allAdded() {
             String gameId = createTennisSinglesGameAndGetId(owner.tester());
@@ -142,7 +135,6 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
             assertThat(individuals(gameId)).containsExactlyInAnyOrder(stranger.id(), other.id(), third.id());
         }
 
-        /** Guard: the input binds to a set, so a repeated id is added once. */
         @Test
         void owner_batchListsTheSameUserTwice_addsThemOnce() {
             String gameId = createTennisSinglesGameAndGetId(owner.tester());
@@ -155,11 +147,6 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
-    /**
-     * An authorized caller adding someone else is refused accounts that block, or are blocked by, the caller, with one
-     * answer that gives no reason and no direction. Nothing in the request is saved, which each refusal checks in the
-     * tables themselves.
-     */
     @Nested
     class BlockedAccounts {
 
@@ -172,7 +159,6 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
             assertThat(roster(teamId)).isEmpty();
         }
 
-        /** The other direction gets the identical answer. */
         @Test
         void owner_addIndividual_accountTheOwnerBlocked_returnsTheSameErrorAndMessage() throws SQLException {
             String gameId = createTennisSinglesGameAndGetId(owner.tester());
@@ -182,7 +168,6 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
             assertThat(individualRows(gameId)).isEmpty();
         }
 
-        /** Only the caller's blocks count: a block between the added account and the game's owner does not. */
         @Test
         void editor_addUser_accountThatBlockedTheOwner_succeeds_accountOnTheRoster() throws SQLException {
             String gameId = createBasketballGame();
@@ -195,10 +180,6 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
             assertThat(roster(teamId)).containsExactly(other.id());
         }
 
-        /**
-         * Ownership can be handed to any account, which leaves the old owner an editor. That editor's adds still check
-         * only the editor's own blocks, so they cannot reveal whom the new owner blocks, or who blocks the new owner.
-         */
         @Test
         void editorAfterTransferringOwnership_addsAccountsBlockedWithTheNewOwner_bothDirections_succeed()
                 throws SQLException {
@@ -230,7 +211,6 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
                     .containsExactlyInAnyOrder(blockedByTheNewOwner.id(), blockerOfTheNewOwner.id());
         }
 
-        /** A manager adding the owner: the owner is then an added account, and the caller is on the other side. */
         @Test
         void editor_addsTheOwner_whenTheOwnerBlockedTheEditor_returnsPlayerNotAddableError() throws SQLException {
             String gameId = createBasketballGame();
@@ -337,7 +317,6 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
             assertThat(roster(secondTeamId)).isEmpty();
         }
 
-        /** Guard: only newly added accounts are checked, so keeping a member who has since blocked the owner works. */
         @Test
         void owner_replacesRoster_keepingAMemberWhoLaterBlockedTheOwner_succeeds() throws SQLException {
             String teamId = createTeam(createBasketballGame());
@@ -353,7 +332,6 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
             assertThat(roster(teamId)).containsExactlyInAnyOrder(other.id(), stranger.id());
         }
 
-        /** Guard: a block between two added accounts, neither of them the caller, is not checked. */
         @Test
         void owner_addsTwoAccountsWhoBlockEachOther_succeeds() throws SQLException {
             String teamId = createTeam(createBasketballGame());
@@ -367,7 +345,6 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
             assertThat(roster(teamId)).containsExactlyInAnyOrder(stranger.id(), other.id());
         }
 
-        /** Guard: an account adding itself is not checked. */
         @Test
         void accountThatBlockedTheOwner_selfJoinsThePublicGame_succeeds() throws SQLException {
             String teamId = createTeam(createBasketballGame());
@@ -377,10 +354,6 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
             assertThat(roster(teamId)).containsExactly(other.id());
         }
 
-        /**
-         * Guard (pins the order): a caller who may not make the add gets the same FORBIDDEN whether or not the target
-         * has blocked the caller, so the refusal cannot be used to learn about blocks.
-         */
         @Test
         void stranger_targetingABlockedPair_getsTheSameForbiddenAsForAnUnblockedPair() throws SQLException {
             String teamId = createTeam(createBasketballGame());
@@ -404,11 +377,6 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
-    // -------------------------------------------------------------------------
-    // Helpers
-    // -------------------------------------------------------------------------
-
-    /** The top-level errors of a refused call, which must carry no data: what the caller can compare. */
     private record Refusal(List<Object> classifications, List<String> messages) {}
 
     private static Refusal refusal(Account caller, String call) {
@@ -425,7 +393,6 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
                 errors.stream().map(ResponseError::getMessage).toList());
     }
 
-    /** {@code call} answers PlayerNotAddableError with the fixed message, listing {@code refused} ascending by id. */
     private static void assertNotAddable(Account caller, String call, String field, Account... refused) {
         List<String> expected = Arrays.stream(refused)
                 .map(account -> Long.valueOf(account.id()))
@@ -472,7 +439,6 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("BlockUserResponse");
     }
 
-    /** A new account the owner made an editor of {@code gameId}. */
     private Account editor(String gameId) {
         Account editor = account("daa-editor");
         owner.tester()
@@ -485,19 +451,16 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
         return editor;
     }
 
-    /** The team's members, read from the table, ascending. */
     private List<String> roster(String teamId) throws SQLException {
         return ids("select user_id from team_instance_members where team_instance_id = ? order by user_id", teamId);
     }
 
-    /** The game's account-backed individual participants, read from the table, ascending. */
     private List<String> individualRows(String gameId) throws SQLException {
         return ids(
                 "select user_id from individual_participant where game_id = ? and user_id is not null order by user_id",
                 gameId);
     }
 
-    /** The first column of the rows {@code sql} selects for the one id parameter. */
     private List<String> ids(String sql, String id) throws SQLException {
         List<String> ids = new ArrayList<>();
         try (Connection connection = dataSource.getConnection();
@@ -512,7 +475,6 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
         return ids;
     }
 
-    /** FORBIDDEN at the top level, and no data. */
     private static void assertForbidden(GraphQlTester.Response response) {
         response.errors()
                 .satisfy(errors -> assertThat(errors)
@@ -521,7 +483,6 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
         response.path("$.data").valueIsNull();
     }
 
-    /** Locks the row {@code sql} selects, failing if it selects none (so the test cannot pass while locking nothing). */
     private static void lockRow(Connection holder, String sql, String id) throws SQLException {
         try (PreparedStatement statement = holder.prepareStatement(sql)) {
             statement.setLong(1, Long.parseLong(id));
@@ -554,7 +515,6 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    /** One empty team on {@code gameId}, made by the owner. */
     private String createTeam(String gameId) {
         return owner.tester()
                 .document("""
@@ -580,7 +540,6 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
                 .execute();
     }
 
-    /** The user ids of the game's individual participants, as the owner reads them. */
     private List<String> individuals(String gameId) {
         return owner.tester()
                 .document("""

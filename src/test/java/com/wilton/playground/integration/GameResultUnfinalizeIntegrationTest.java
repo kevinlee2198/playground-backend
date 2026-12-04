@@ -8,10 +8,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/**
- * N1: unfinalizing a confirmed league game clears the confirmation (so the result is awaiting confirmation again)
- * and records who did it; casual games have no result row and are untouched.
- */
 class GameResultUnfinalizeIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

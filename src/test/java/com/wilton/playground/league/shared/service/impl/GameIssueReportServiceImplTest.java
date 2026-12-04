@@ -84,7 +84,6 @@ class GameIssueReportServiceImplTest {
 
             service.reportGameIssue(new ReportGameIssueRequest(GAME_ID, GameIssueConcernType.OTHER, null), principal);
 
-            // Design §13: 3 reports per 24h per user, regardless of game.
             verify(rateLimiter).tryConsumeOrThrow("reportGameIssue:" + REPORTER_ID, 1);
         }
 

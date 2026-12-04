@@ -65,20 +65,12 @@ public abstract class AbstractGraphQlTest {
         SecurityContextHolder.getContext().setAuthentication(auth);
     }
 
-    /**
-     * Stubs the userBlockRepository to return no blocked users for the given principal.
-     */
     protected void stubNoBlockedUsers(Long principalId) {
         when(userBlockRepository.findByBlocker_IdOrBlocked_Id(
                         eq(principalId), eq(principalId), any(ScrollPosition.class), any(Limit.class), any(Sort.class)))
                 .thenReturn(Window.from(List.of(), ScrollPosition::offset, false));
     }
 
-    /**
-     * Stubs the userBlockRepository to indicate that the principal has blocked the given user
-     * (or vice-versa), so that {@link com.wilton.playground.common.security.BlockedUserContext}
-     * reports the user as blocked.
-     */
     protected void stubBlockedUser(Long principalId, Long blockedUserId) {
         PlaygroundUser blocker = new PlaygroundUser();
         blocker.setId(principalId);

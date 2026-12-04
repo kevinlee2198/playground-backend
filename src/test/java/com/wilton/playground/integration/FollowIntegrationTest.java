@@ -75,10 +75,8 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
             Long user1Id = getCurrentUserId(user1);
             Long user2Id = getCurrentUserId(user2);
 
-            // user1 follows user2
             followUser(user1, user2Id);
 
-            // user2 should appear in user1's following list
             user1.document("""
                             query {
                               user(input: { id: %d }) {
@@ -101,7 +99,6 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
                     .entity(String.class)
                     .isEqualTo(String.valueOf(user2Id));
 
-            // user1 should appear in user2's followers list
             user2.document("""
                             query {
                               user(input: { id: %d }) {
@@ -123,7 +120,6 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
                     .entity(String.class)
                     .isEqualTo(String.valueOf(user1Id));
 
-            // Verify follower/following counts via user query
             user1.document("""
                             query {
                               user(input: { id: %d }) {
@@ -140,10 +136,8 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
                     .entity(Integer.class)
                     .isEqualTo(0);
 
-            // user1 unfollows user2
             unfollowUser(user1, user2Id);
 
-            // following list should now be empty
             user1.document("""
                             query {
                               user(input: { id: %d }) {
@@ -158,7 +152,6 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
                     .entityList(Object.class)
                     .hasSize(0);
 
-            // follower count should drop back to 0
             user1.document("""
                             query {
                               user(input: { id: %d }) {
@@ -180,10 +173,8 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
             Long user1Id = getCurrentUserId(user1);
             Long user2Id = getCurrentUserId(user2);
 
-            // Establish mutual follow
             makeMutualFollow(user1, user2Id, user2, user1Id);
 
-            // user1 unfollows user2 — wasMutualFollow should be true
             user1.document("""
                             mutation {
                               unfollowUser(input: { userId: %d }) {
@@ -215,7 +206,6 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
 
             followUser(user1, user2Id);
 
-            // Follow again — should succeed (idempotent: re-follow returns the existing state)
             user1.document("""
                             mutation {
                               followUser(input: { userId: %d }) {
@@ -239,7 +229,6 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
             provisionUser(user2);
             Long user2Id = getCurrentUserId(user2);
 
-            // user1 never followed user2 — unfollow should still succeed
             user1.document("""
                             mutation {
                               unfollowUser(input: { userId: %d }) {
@@ -275,10 +264,8 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
             Long user1Id = getCurrentUserId(user1);
             Long user2Id = getCurrentUserId(user2);
 
-            // user1 follows user2
             followUser(user1, user2Id);
 
-            // user2 removes user1 as follower
             user2.document("""
                             mutation {
                               removeFollower(input: { userId: %d }) {
@@ -293,7 +280,6 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
                     .entity(String.class)
                     .isEqualTo(String.valueOf(user1Id));
 
-            // user2's followers list should now be empty
             user2.document("""
                             query {
                               user(input: { id: %d }) {
@@ -352,10 +338,8 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
             Long user1Id = getCurrentUserId(user1);
             Long user2Id = getCurrentUserId(user2);
 
-            // Establish mutual follow
             makeMutualFollow(user1, user2Id, user2, user1Id);
 
-            // user1 blocks user2 — follows in both directions should be removed
             user1.document("""
                             mutation {
                               blockUser(input: { userId: %d }) {
@@ -370,7 +354,6 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
                     .entity(String.class)
                     .isEqualTo(String.valueOf(user2Id));
 
-            // user1's following list should be empty
             user1.document("""
                             query {
                               user(input: { id: %d }) {
@@ -385,7 +368,6 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
                     .entityList(Object.class)
                     .hasSize(0);
 
-            // user2's following list should be empty
             user2.document("""
                             query {
                               user(input: { id: %d }) {
@@ -409,7 +391,6 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
             Long user1Id = getCurrentUserId(user1);
             Long user2Id = getCurrentUserId(user2);
 
-            // user1 blocks user2
             user1.document("""
                             mutation {
                               blockUser(input: { userId: %d }) {
@@ -421,7 +402,6 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
                     .path("blockUser.userId")
                     .hasValue();
 
-            // user2 tries to follow user1 — should fail with UserBlockedError
             user2.document("""
                             mutation {
                               followUser(input: { userId: %d }) {
@@ -449,11 +429,9 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
             Long user2Id = getCurrentUserId(user2);
             Long user3Id = getCurrentUserId(user3);
 
-            // user1 follows user2 and user3
             followUser(user1, user2Id);
             followUser(user1, user3Id);
 
-            // user1 blocks user2
             user1.document("""
                             mutation {
                               blockUser(input: { userId: %d }) {
@@ -465,7 +443,6 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
                     .path("blockUser.userId")
                     .hasValue();
 
-            // user1's following list should only contain user3, not user2
             user1.document("""
                             query {
                               user(input: { id: %d }) {
@@ -496,7 +473,6 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
             Long user1Id = getCurrentUserId(user1);
             Long user2Id = getCurrentUserId(user2);
 
-            // Establish mutual follow, then block
             makeMutualFollow(user1, user2Id, user2, user1Id);
             user1.document("""
                             mutation {
@@ -509,7 +485,6 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
                     .path("blockUser.userId")
                     .hasValue();
 
-            // user1 unblocks user2
             user1.document("""
                             mutation {
                               unblockUser(input: { userId: %d }) {
@@ -524,7 +499,6 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
                     .entity(String.class)
                     .isEqualTo(String.valueOf(user2Id));
 
-            // Follows should NOT be restored after unblock
             user1.document("""
                             query {
                               user(input: { id: %d }) {
@@ -554,7 +528,6 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
             provisionUser(user2);
             Long user2Id = getCurrentUserId(user2);
 
-            // One-sided follow — not mutual
             followUser(user1, user2Id);
 
             user1.document("""
@@ -611,10 +584,8 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
 
             String chatRoomId = createDirectMessageAndGetId(user1, user2Id);
 
-            // Break mutual follow — user1 unfollows user2
             unfollowUser(user1, user2Id);
 
-            // Chat room should still be queryable by user1
             user1.document("""
                             query {
                               chatRoom(id: %s) {
@@ -640,10 +611,8 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
 
             String chatRoomId = createDirectMessageAndGetId(user1, user2Id);
 
-            // Break mutual follow
             unfollowUser(user1, user2Id);
 
-            // user1 tries to send a message — should fail with MutualFollowRequiredError
             user1.document("""
                             mutation {
                               sendChatMessage(input: {
@@ -674,11 +643,9 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
 
             String chatRoomId = createDirectMessageAndGetId(user1, user2Id);
 
-            // Break and restore mutual follow
             unfollowUser(user1, user2Id);
             followUser(user1, user2Id);
 
-            // Sending should succeed again
             user1.document("""
                             mutation {
                               sendChatMessage(input: {
@@ -749,7 +716,6 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester user3 = authenticatedTester(USER3_SUB + "-ex");
             provisionUser(user3);
 
-            // user1 does not follow user3
             String userId = getCurrentUserId(user3).toString();
             String gameId = createTennisSinglesGameAndGetId(user3);
             addIndividualParticipant(user3, gameId, userId);
@@ -782,10 +748,8 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
             Long user1Id = getCurrentUserId(user1);
             Long user2Id = getCurrentUserId(user2);
 
-            // user1 follows user2 (one-sided)
             followUser(user1, user2Id);
 
-            // From user1's perspective: viewerFollowsUser=true, userFollowsViewer=false
             user1.document("""
                             query {
                               user(input: { id: %d }) {
@@ -802,10 +766,8 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
                     .entity(Boolean.class)
                     .isEqualTo(false);
 
-            // user2 follows back — now mutual
             followUser(user2, user1Id);
 
-            // From user1's perspective: both true
             user1.document("""
                             query {
                               user(input: { id: %d }) {
@@ -830,7 +792,6 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
             provisionUser(user2);
             Long user2Id = getCurrentUserId(user2);
 
-            // Initial counts should be 0
             user1.document("""
                             query {
                               user(input: { id: %d }) {
@@ -847,10 +808,8 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
                     .entity(Integer.class)
                     .isEqualTo(0);
 
-            // user1 follows user2
             followUser(user1, user2Id);
 
-            // user2 now has 1 follower, 0 following
             user1.document("""
                             query {
                               user(input: { id: %d }) {
@@ -867,10 +826,8 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
                     .entity(Integer.class)
                     .isEqualTo(0);
 
-            // user1 unfollows user2
             unfollowUser(user1, user2Id);
 
-            // Back to 0
             user1.document("""
                             query {
                               user(input: { id: %d }) {

@@ -112,7 +112,6 @@ class GameMemberIntegrationTest extends AbstractIntegrationTest {
 
             addGameEditorAndGetId(ownerTester, gameId, editorId);
 
-            // Editor tries to add user3 -- Cerbos denies add_editor for game_editor role
             expectForbidden(
                     editorTester.document("""
                             mutation {
@@ -138,7 +137,6 @@ class GameMemberIntegrationTest extends AbstractIntegrationTest {
             provisionUser(editorTester);
             Long editorId = getCurrentUserId(editorTester);
 
-            // Non-member tries to add an editor -- Cerbos denies
             expectForbidden(
                     nonMemberTester.document("""
                             mutation {
@@ -207,7 +205,6 @@ class GameMemberIntegrationTest extends AbstractIntegrationTest {
             addGameEditorAndGetId(ownerTester, gameId, editorId);
             addGameEditorAndGetId(ownerTester, gameId, editor2Id);
 
-            // Editor tries to remove another editor -- Cerbos denies remove_editor for game_editor role
             expectForbidden(
                     editorTester.document("""
                             mutation {
@@ -280,7 +277,6 @@ class GameMemberIntegrationTest extends AbstractIntegrationTest {
 
             addGameEditorAndGetId(ownerTester, gameId, editorId);
 
-            // Editor tries to transfer ownership -- Cerbos denies transfer_ownership for game_editor role
             expectForbidden(
                     editorTester.document("""
                             mutation {

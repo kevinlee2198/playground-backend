@@ -14,12 +14,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/**
- * Pins the game-row lock contract against real Postgres: {@link GameRepository#findWithLockById} takes
- * {@code FOR NO KEY UPDATE} (other writers excluded, child-row FK checks not blocked), and every pooled
- * connection bounds lock waits with a 10 s {@code lock_timeout}, so a waiter fails with
- * {@link PessimisticLockingFailureException} instead of queueing forever behind a stuck holder.
- */
 class GameRowLockSemanticsIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -87,7 +81,6 @@ class GameRowLockSemanticsIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
-    /** The translation a timed-out waiter surfaces; the 10s global is pinned by pooledConnections_haveTenSecondLockTimeout. */
     @Test
     void gameLockWaiter_failsWithPessimisticLockingFailure() throws Exception {
         try (GameRowLockGate gate = new GameRowLockGate(transactionManager, gameRepository, jdbc, gameId)) {

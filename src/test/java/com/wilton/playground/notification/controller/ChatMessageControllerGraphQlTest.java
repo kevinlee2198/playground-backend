@@ -54,10 +54,6 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
     @MockitoBean
     private ResourceService resourceService;
 
-    // =========================================================================
-    // SchemaMapping: chatRoom { chatMessages }
-    // =========================================================================
-
     @Test
     void chatMessages_returnsPaginatedMessages() {
         var principal = TestConstants.principal(1L);
@@ -132,10 +128,6 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo(false);
     }
 
-    // =========================================================================
-    // Mutation: sendChatMessage (text)
-    // =========================================================================
-
     @Test
     void sendChatMessage_text_returnsResponse() {
         var principal = TestConstants.principal(2L);
@@ -179,10 +171,6 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
                 .entity(String.class)
                 .isEqualTo("Hello!");
     }
-
-    // =========================================================================
-    // Mutation: sendChatMessage (media)
-    // =========================================================================
 
     @Test
     void sendChatMessage_media_returnsResponse() {
@@ -228,10 +216,6 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("A photo");
     }
 
-    // =========================================================================
-    // Mutation: sendChatMessage - error: ChatRoomNotFound
-    // =========================================================================
-
     @Test
     void sendChatMessage_returnsError_chatRoomNotFound() {
         var principal = TestConstants.principal(4L);
@@ -264,10 +248,6 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
                 .entity(String.class)
                 .isEqualTo("999");
     }
-
-    // =========================================================================
-    // Mutation: sendChatMessage - error: ResourceNotFound (not ChatRoomNotFound)
-    // =========================================================================
 
     @Test
     void sendChatMessage_resourceMissing_returnsResourceNotFoundError() {
@@ -329,10 +309,6 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("CONTENT_MISMATCH");
     }
 
-    // =========================================================================
-    // Mutation: updateChatMessage
-    // =========================================================================
-
     @Test
     void updateChatMessage_returnsResponse() {
         var principal = TestConstants.principal(5L);
@@ -378,10 +354,6 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("Updated content");
     }
 
-    // =========================================================================
-    // Mutation: updateChatMessage - error: MessageNotEditable
-    // =========================================================================
-
     @Test
     void updateChatMessage_returnsError_messageNotEditable() {
         var principal = TestConstants.principal(6L);
@@ -414,10 +386,6 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
                 .entity(String.class)
                 .isEqualTo("Message is no longer editable");
     }
-
-    // =========================================================================
-    // Mutation: deleteChatMessage
-    // =========================================================================
 
     @Test
     void deleteChatMessage_returnsResponse() {

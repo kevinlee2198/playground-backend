@@ -53,20 +53,8 @@ import org.springframework.objenesis.ObjenesisStd;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
 
-/** Structural conventions every schema change must keep, checked against the loaded schema. */
 class SchemaConventionsTest extends AbstractIntegrationTest {
 
-    /**
-     * Every object/interface field whose unwrapped type is {@code League}, {@code Group} or {@code Owner},
-     * keyed {@code "Type.field"}, with why its value is safe to return:
-     *
-     * <ul>
-     *   <li>{@code GATED} — the resolver runs the owner's read check itself and returns null when denied.
-     *   <li>{@code PARENT_GATED} — the parent is only reachable through the owner, so it is already read.
-     *   <li>{@code MUTATION_RESPONSE} — the mutation that produced it authorized the caller on the owner.
-     *   <li>{@code CONNECTION} — the connection's owner-level query already filtered the nodes.
-     * </ul>
-     */
     static final Map<String, String> LEAGUE_GROUP_OWNER_FIELDS = Map.ofEntries(
             Map.entry("Game.league", "GATED"),
             Map.entry("Game.group", "GATED"),
@@ -96,7 +84,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
 
     private static final Set<String> GATED_TYPE_NAMES = Set.of("League", "Group", "Owner");
 
-    /** Abstract types whose resolver is wired explicitly in {@code GraphQLConfig}. */
     static final Set<String> EXPLICITLY_RESOLVED = Set.of(
             "GameParticipant",
             "ParticipantMetadata",
@@ -112,43 +99,27 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             "Notification",
             "GameMedia");
 
-    /** Interfaces (besides every union) resolved by the name-based default type resolver. */
     static final Set<String> DEFAULT_RESOLVED_INTERFACES = Set.of("Error", "AuthorizationError", "Owner");
 
-    /** Object/input types allowed to end in {@code Result}; the suffix is otherwise reserved for result unions. */
     static final Set<String> RESULT_SUFFIX_ALLOWLIST = Set.of("GameResult", "SendGameInvitationItemResult");
 
-    /** Object-type field names that look like a credential. */
     static final Pattern TOKEN_OR_SECRET_FIELD = Pattern.compile("token|secret", Pattern.CASE_INSENSITIVE);
 
-    /** {@code "Type.field"} entries of {@link #TOKEN_OR_SECRET_FIELD} that are safe to expose, and why. */
-    static final Set<String> TOKEN_OR_SECRET_FIELD_ALLOWLIST = Set.of(
-            // Last 6 characters only; the full token is never returned again.
-            "InviteLink.tokenPreview",
-            // The plaintext invite-link token, returned exactly once to the Admin who minted it.
-            "CreateInviteLinkResponse.token",
-            // The mutation's name, not data; its response exposes no secret.
-            "Mutation.rotateIcalToken");
+    static final Set<String> TOKEN_OR_SECRET_FIELD_ALLOWLIST =
+            Set.of("InviteLink.tokenPreview", "CreateInviteLinkResponse.token", "Mutation.rotateIcalToken");
 
-    /** Schema type to a sample DTO, for implementers whose DTO is not named {@code <Type>GraphQLDto}. */
     static final Map<String, Supplier<Object>> EXPLICIT_RESOLVER_SAMPLES = Map.of(
             "ImageMedia", () -> gameMediaOfType(MediaType.IMAGE),
             "VideoMedia", () -> gameMediaOfType(MediaType.VIDEO),
             "LivestreamMedia", () -> gameMediaOfType(MediaType.LIVESTREAM),
             "LinkMedia", () -> gameMediaOfType(MediaType.LINK));
 
-    /** Union members with no Java class at all (dead members); each needs a comment saying why. */
-    static final Set<String> UNION_MEMBERS_WITHOUT_DTO = Set.of(
-            // Declared in the schema but no *Error class exists yet; only the *Exception is thrown today.
-            "SeasonHasReferencedGamesError", "SeasonNotMutableError", "SportTypeImmutableError");
+    static final Set<String> UNION_MEMBERS_WITHOUT_DTO =
+            Set.of("SeasonHasReferencedGamesError", "SeasonNotMutableError", "SportTypeImmutableError");
 
     private static final String NOT_FOUND_SERIES_ACCESS =
             "not-found: game_series.yaml read == act, SeriesAccess.lockAsMember -> GameSeriesNotFoundError";
 
-    /**
-     * Permanent exemption (PO-approved): league/group/invite mutations no role can deny, keyed
-     * mutation name to why.
-     */
     static final Map<String, String> SELF_SERVICE_MUTATIONS = Map.of(
             "createGroup", "group.yaml create: roles: [user]",
             "createOrganization", "organization.yaml create: roles: [user]",
@@ -157,10 +128,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             "leaveOrganization", "identity rule userId == P.id; last-admin is a state error",
             "redeemInviteLink", "redeem is granted to any authenticated user with a valid token");
 
-    /**
-     * Permanent exemption (PO-approved): league/group/invite mutations whose denial already collapses
-     * to not-found or is typed per row, keyed mutation name to why.
-     */
     static final Map<String, String> DENIAL_HANDLED_MUTATIONS = Map.of(
             "upsertOccurrenceRsvp", NOT_FOUND_SERIES_ACCESS,
             "removeOccurrenceRsvp", NOT_FOUND_SERIES_ACCESS,
@@ -741,7 +708,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             });
         }
 
-        /** A recipient or link holder may not be able to read the owner, so the answer names only its type. */
         @Test
         void invitationOwnerArchivedError_hasNoIdField() {
             GraphQLObjectType error = graphQlSource.schema().getObjectType("InvitationOwnerArchivedError");
@@ -818,7 +784,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             });
         }
 
-        /** Opening a series or a game from one, and withdrawing from its occurrence, answer with the group's error. */
         @Test
         void groupGameWriteUnions_carryGroupArchivedError() {
             List<String> unions = List.of(
@@ -830,7 +795,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     .isEmpty();
         }
 
-        /** Reporting an issue with a game stays open on an archived league or group. */
         @Test
         void reportGameIssueResult_staysOpen() {
             GraphQLUnionType union = (GraphQLUnionType) graphQlSource.schema().getType("ReportGameIssueResult");
@@ -853,7 +817,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             }
         }
 
-        /** The game writes refused on a game of an archived League or Group. */
         @Test
         void gameWriteUnions_carryGameReadOnlyError() {
             List<String> unions = List.of(
@@ -904,10 +867,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     .isEmpty();
         }
 
-        /**
-         * A caller who can read the game may not be able to read its League or Group, so the answer names only the
-         * game.
-         */
         @Test
         void gameReadOnlyError_namesOnlyTheGame() {
             GraphQLObjectType error = graphQlSource.schema().getObjectType("GameReadOnlyError");
@@ -918,9 +877,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             assertThat(error.getDescription()).startsWith("This Game is read-only");
         }
 
-        /**
-         * The game writes that stay open on an archived League or Group: create, editors, invitation answers, media.
-         */
         @Test
         void openGameWriteUnions_stayWithoutGameReadOnlyError() {
             List<String> unions = List.of(
@@ -956,7 +912,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
     @Nested
     class DirectAddBlocking {
 
-        /** The user-initiated adds of accounts, and only they, can refuse an account that is not addable. */
         @Test
         void theSixAddUnionsCarryPlayerNotAddableError_andNoOtherUnionDoes() {
             GraphQLSchema schema = graphQlSource.schema();

@@ -8,7 +8,6 @@ import org.springframework.data.domain.Sort;
 
 class KeysetConfigTest {
 
-    // Test entity for demonstration
     private record UserSearchResult(String id, Double similarityScore, String username) {}
 
     @Test
@@ -62,7 +61,6 @@ class KeysetConfigTest {
         assertEquals(0.95, cursor.get("similarity_score"));
         assertEquals("user123", cursor.get("id"));
 
-        // Verify order preservation (LinkedHashMap)
         var keys = cursor.keySet().iterator();
         assertEquals("similarity_score", keys.next());
         assertEquals("id", keys.next());
@@ -151,7 +149,7 @@ class KeysetConfigTest {
 
         UserSearchResult result = new UserSearchResult("user123", 0.95, "john_doe");
         Map<String, Object> cursor = config.extractCursor(result);
-        assertEquals(0.95, cursor.get("score")); // Uses logical name in cursor
+        assertEquals(0.95, cursor.get("score"));
     }
 
     @Test
@@ -195,13 +193,12 @@ class KeysetConfigTest {
 
     @Test
     void testMixedBuilderPatterns() {
-        // Mix simple and nested column builders
         KeysetConfig<UserSearchResult> config = KeysetConfig.builder(UserSearchResult.class)
                 .column("similarity_score", Double.class)
                 .extractor(UserSearchResult::similarityScore)
                 .descending()
                 .done()
-                .column("id", String.class, UserSearchResult::id) // Simple pattern
+                .column("id", String.class, UserSearchResult::id)
                 .build();
 
         assertNotNull(config);

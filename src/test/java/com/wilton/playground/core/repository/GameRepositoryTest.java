@@ -35,7 +35,6 @@ class GameRepositoryTest extends AbstractDataJpaTest {
     private Long groupId;
     private Long orgId;
 
-    /** Series games need distinct source dates (game_series_occurrence_uidx). */
     private int occurrenceDay;
 
     @BeforeEach
@@ -141,9 +140,9 @@ class GameRepositoryTest extends AbstractDataJpaTest {
             Long gameB = nextGameId();
             Long gameA = insertGame("group_id", groupId, NOW.plus(Duration.ofDays(1)), "SCHEDULED");
             insertGame(gameB, "group_id", groupId, NOW.plus(Duration.ofDays(2)), "SCHEDULED");
-            insertGame("group_id", groupId, NOW.minus(Duration.ofDays(1)), "SCHEDULED"); // past
-            insertGame("group_id", groupId, NOW, "SCHEDULED"); // starting exactly at `after`
-            insertGame("group_id", groupId, NOW.plus(Duration.ofDays(1)), "IN_PROGRESS"); // upcoming, not SCHEDULED
+            insertGame("group_id", groupId, NOW.minus(Duration.ofDays(1)), "SCHEDULED");
+            insertGame("group_id", groupId, NOW, "SCHEDULED");
+            insertGame("group_id", groupId, NOW.plus(Duration.ofDays(1)), "IN_PROGRESS");
             insertGame("group_id", insertGroup("game-repo-other"), NOW.plus(Duration.ofDays(1)), "SCHEDULED");
 
             assertThat(gameRepository.findIdsByGroupIdAndGameStatusAndStartDateAfter(

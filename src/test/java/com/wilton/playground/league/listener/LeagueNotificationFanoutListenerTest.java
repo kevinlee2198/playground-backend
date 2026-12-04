@@ -48,10 +48,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
-/**
- * One case per handler: template, recipients (with the actor removed) and the token-map contract
- * read back by {@code NotificationToNotificationGraphQLDto}.
- */
 class LeagueNotificationFanoutListenerTest {
 
     private static final Long GAME_ID = 200L;
@@ -467,7 +463,6 @@ class LeagueNotificationFanoutListenerTest {
         }
     }
 
-    /** Captures the single publish call and checks template, one request per recipient and each token map. */
     @SuppressWarnings("unchecked")
     private void assertPublished(NotificationTemplate template, Map<Long, Map<String, Object>> expected) {
         ArgumentCaptor<List<CreateNotificationRequest>> captor = ArgumentCaptor.forClass(List.class);

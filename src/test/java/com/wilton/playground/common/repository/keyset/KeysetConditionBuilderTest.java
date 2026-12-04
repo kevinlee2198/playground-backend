@@ -13,8 +13,6 @@ class KeysetConditionBuilderTest {
 
     private record Item(Long id, Double score) {}
 
-    // ---- Helper configs ----
-
     private KeysetConfig<Item> singleColumnDesc() {
         return KeysetConfig.builder(Item.class)
                 .column("score", Double.class)
@@ -66,8 +64,6 @@ class KeysetConditionBuilderTest {
                 .build();
     }
 
-    // ---- Initial / empty position ----
-
     @Test
     void initialPosition_returnsEmpty() {
         var condition = KeysetConditionBuilder.build(ScrollPosition.keyset(), singleColumnDesc());
@@ -92,12 +88,9 @@ class KeysetConditionBuilderTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
-    // ---- 8 NULL handling cases ----
-
     @Nested
     class NullHandlingCases {
 
-        // Case 1: DESC + NULLS_FIRST + NULL cursor -> IS NOT NULL
         @Test
         void descNullsFirst_nullCursor_generatesIsNotNull() {
             Map<String, Object> cursor = new LinkedHashMap<>();
@@ -108,7 +101,6 @@ class KeysetConditionBuilderTest {
             assertThat(condition.parameters()).isEmpty();
         }
 
-        // Case 2: DESC + NULLS_FIRST + non-null cursor -> col < val
         @Test
         void descNullsFirst_nonNullCursor_generatesLessThan() {
             var condition = KeysetConditionBuilder.build(Map.of("score", 0.85), singleColumnDesc());
@@ -116,7 +108,6 @@ class KeysetConditionBuilderTest {
             assertThat(condition.parameters()).containsEntry("keyset_score", 0.85);
         }
 
-        // Case 3: DESC + NULLS_LAST + NULL cursor -> empty (nothing after NULL)
         @Test
         void descNullsLast_nullCursor_returnsEmpty() {
             Map<String, Object> cursor = new LinkedHashMap<>();
@@ -126,7 +117,6 @@ class KeysetConditionBuilderTest {
             assertThat(condition.isEmpty()).isTrue();
         }
 
-        // Case 4: DESC + NULLS_LAST + non-null cursor -> (col < val OR col IS NULL)
         @Test
         void descNullsLast_nonNullCursor_generatesLessThanOrIsNull() {
             var condition = KeysetConditionBuilder.build(Map.of("score", 0.85), singleColumnDescNullsLast());
@@ -134,7 +124,6 @@ class KeysetConditionBuilderTest {
             assertThat(condition.parameters()).containsEntry("keyset_score", 0.85);
         }
 
-        // Case 5: ASC + NULLS_FIRST + NULL cursor -> IS NOT NULL
         @Test
         void ascNullsFirst_nullCursor_generatesIsNotNull() {
             Map<String, Object> cursor = new LinkedHashMap<>();
@@ -145,7 +134,6 @@ class KeysetConditionBuilderTest {
             assertThat(condition.parameters()).isEmpty();
         }
 
-        // Case 6: ASC + NULLS_FIRST + non-null cursor -> col > val
         @Test
         void ascNullsFirst_nonNullCursor_generatesGreaterThan() {
             var condition = KeysetConditionBuilder.build(Map.of("score", 0.5), singleColumnAscNullsFirst());
@@ -153,28 +141,22 @@ class KeysetConditionBuilderTest {
             assertThat(condition.parameters()).containsEntry("keyset_score", 0.5);
         }
 
-        // Case 7: ASC + NULLS_LAST + NULL cursor -> empty
         @Test
         void ascNullsLast_nullCursor_returnsEmpty() {
             Map<String, Object> cursor = new LinkedHashMap<>();
             cursor.put("score", null);
 
-            // ASC default null handling is NULLS_LAST
             var condition = KeysetConditionBuilder.build(cursor, singleColumnAsc());
             assertThat(condition.isEmpty()).isTrue();
         }
 
-        // Case 8: ASC + NULLS_LAST + non-null cursor -> (col > val OR col IS NULL)
         @Test
         void ascNullsLast_nonNullCursor_generatesGreaterThanOrIsNull() {
-            // ASC default null handling is NULLS_LAST
             var condition = KeysetConditionBuilder.build(Map.of("score", 0.5), singleColumnAsc());
             assertThat(condition.sql()).isEqualTo("(score > :keyset_score OR score IS NULL)");
             assertThat(condition.parameters()).containsEntry("keyset_score", 0.5);
         }
     }
-
-    // ---- Multi-column row-value expansion ----
 
     @Nested
     class MultiColumnExpansion {
@@ -187,7 +169,6 @@ class KeysetConditionBuilderTest {
 
             var condition = KeysetConditionBuilder.build(cursor, twoColumnDesc());
 
-            // Expected: (score < :keyset_score) OR (score = :keyset_score AND id < :keyset_id)
             assertThat(condition.sql()).contains("score < :keyset_score");
             assertThat(condition.sql()).contains("score = :keyset_score AND id < :keyset_id");
             assertThat(condition.sql()).contains(" OR ");
@@ -203,14 +184,10 @@ class KeysetConditionBuilderTest {
 
             var condition = KeysetConditionBuilder.build(cursor, twoColumnDesc());
 
-            // First column (DESC NULLS_FIRST, null): IS NOT NULL
-            // Second branch: first = NULL (IS NULL) AND id < val
             assertThat(condition.sql()).contains("score IS NOT NULL");
             assertThat(condition.sql()).contains("score IS NULL AND id < :keyset_id");
         }
     }
-
-    // ---- Type normalization ----
 
     @Nested
     class TypeNormalization {
@@ -238,8 +215,6 @@ class KeysetConditionBuilderTest {
             assertThat((Long) condition.parameters().get("keyset_id")).isEqualTo(42L);
         }
     }
-
-    // ---- ScrollPosition integration ----
 
     @Test
     void keysetScrollPosition_extractsKeysCorrectly() {

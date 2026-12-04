@@ -9,10 +9,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
-/**
- * A caller who is not the game's owner, an editor, or an admin of its league or group may add or remove only
- * themselves: the self-join and self-remove rules bind the added or removed account to the caller. Real Cerbos.
- */
 class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
 
     private record Account(HttpGraphQlTester tester, String id) {}
@@ -40,7 +36,6 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
             teamId = createTeam(gameId);
         }
 
-        /** Guard. */
         @Test
         void stranger_addsSelf_publicGame_succeeds() {
             assertTypename(
@@ -60,14 +55,12 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
             assertThat(roster(gameId)).isEmpty();
         }
 
-        /** Was BAD_REQUEST: the empty list passed the self-join rule, then failed the input check. */
         @Test
         void stranger_addUsersWithEmptyList_isForbidden() {
             assertForbidden(addUsers(stranger, teamId));
             assertThat(roster(gameId)).isEmpty();
         }
 
-        /** Guard. */
         @Test
         void acceptedInvitee_addsSelf_privateGame_succeeds() {
             String privateGameId = createBasketballGame("PRIVATE");
@@ -101,7 +94,6 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
             assertThat(roster(protectedGameId)).isEmpty();
         }
 
-        /** Guard. */
         @Test
         void owner_addsAnotherAccount_succeeds() {
             assertTypename(
@@ -109,7 +101,6 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
             assertThat(roster(gameId)).containsExactly(other.id());
         }
 
-        /** Guard. */
         @Test
         void editor_addUsersTwoOthers_succeeds() {
             Account editor = editor("rtb-editor", gameId);
@@ -132,7 +123,6 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
             gameId = createTennisSinglesGameAndGetId(owner.tester());
         }
 
-        /** Guard. */
         @Test
         void stranger_addsSelf_publicGame_succeeds() {
             assertTypename(
@@ -170,7 +160,6 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
             assertThat(individuals(protectedGameId)).isEmpty();
         }
 
-        /** Guard. */
         @Test
         void owner_and_editor_addAnotherAccount_succeed() {
             Account editor = editor("rtb-editor", gameId);
@@ -203,7 +192,6 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
                     "AddUsersToTeamInstanceResponse");
         }
 
-        /** Guard. */
         @Test
         void member_removesSelf_succeeds() {
             assertTypename(
@@ -225,7 +213,6 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
             assertThat(roster(gameId)).containsExactlyInAnyOrder(member.id(), teammate.id());
         }
 
-        /** Guard. */
         @Test
         void member_removeUsersOnlySelf_succeeds() {
             assertTypename(
@@ -235,7 +222,6 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
             assertThat(roster(gameId)).containsExactly(teammate.id());
         }
 
-        /** Guard. */
         @Test
         void owner_and_editor_removeAnyone_succeed() {
             Account editor = editor("rtb-editor", gameId);
@@ -251,7 +237,6 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
             assertThat(roster(gameId)).isEmpty();
         }
 
-        /** Guard: the capability flags send the viewer as the target, so join and leave keep their meaning. */
         @Test
         void member_stillSeesViewerCanLeaveTrue_andJoinTrueForAStranger() {
             viewerCan(member, gameId)
@@ -265,11 +250,6 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
-    // -------------------------------------------------------------------------
-    // Helpers
-    // -------------------------------------------------------------------------
-
-    /** FORBIDDEN at the top level, and no data. */
     private static void assertForbidden(GraphQlTester.Response response) {
         response.errors()
                 .satisfy(errors -> assertThat(errors)
@@ -300,7 +280,6 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
         return editor;
     }
 
-    /** An account the owner invited to {@code gameId}, which accepted. */
     private Account acceptedInvitee(String sub, String gameId) {
         Account invitee = account(sub);
         String invitationId = owner.tester()
@@ -368,7 +347,6 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    /** One empty team on {@code gameId}, made by the owner. */
     private String createTeam(String gameId) {
         return owner.tester()
                 .document("""
@@ -444,7 +422,6 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
                         """.formatted(gameId)).execute();
     }
 
-    /** The user ids on the game's only team, as the owner reads them. */
     private List<String> roster(String gameId) {
         return owner.tester()
                 .document("""
@@ -462,7 +439,6 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    /** The user ids of the game's individual participants, as the owner reads them. */
     private List<String> individuals(String gameId) {
         return owner.tester()
                 .document("""

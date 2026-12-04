@@ -103,9 +103,6 @@ class LeagueMembershipServiceImplTest {
                     .when(permissionContext)
                     .assertAllowed(any(), any(), eq(PlaygroundResourceAction.ADD));
 
-            // addLeagueMember must gate on the Cerbos `add` rule (league admin). Denial happens before
-            // any membership row is written — closing the gap where any authenticated user could add
-            // members to any league.
             assertThatThrownBy(() -> service.addMember(LEAGUE_ID, TARGET_USER_ID, LeagueRole.MEMBER, principal()))
                     .isInstanceOf(AccessDeniedException.class);
 
@@ -333,10 +330,6 @@ class LeagueMembershipServiceImplTest {
         }
     }
 
-    /**
-     * Role data is memoised on the request principal (B2.1); a write that changes the caller's own
-     * role must drop that memo so the same request's field resolvers re-load the post-write roles.
-     */
     @Nested
     class PrincipalMemo {
 
@@ -416,7 +409,6 @@ class LeagueMembershipServiceImplTest {
             assertThat(principal.attributes()).containsOnlyKeys(LeaguePrincipalAttributes.ATTR_LEAGUE_ROLES);
         }
 
-        /** An org admin who is not a league member may add themselves (league_admin matches org admins). */
         @Test
         void addMember_self_clearsPrincipalAttributes() {
             stubNewMembership(ADMIN_ID);

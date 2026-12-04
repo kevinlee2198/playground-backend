@@ -154,7 +154,6 @@ class IcalSerializerTest {
 
         @Test
         void multiByteCharacterAtTheBoundaryMovesWholeToTheNextLine() {
-            // "SUMMARY:" (8) + 66 = 74 octets; "é" is 2 octets and would end at 76.
             String summary = "a".repeat(66) + "é";
             IcalCalendar calendar = new IcalCalendar("C", "UTC", List.of(event(summary, null)));
 

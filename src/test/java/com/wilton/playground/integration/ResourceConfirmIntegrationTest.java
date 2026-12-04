@@ -40,11 +40,6 @@ import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
-/**
- * Generic {@code confirmUpload} through the real controller, service transaction and Cerbos: typed
- * errors reach the caller (no controller transaction to turn them into INTERNAL_ERROR), and only
- * the caller's own profile-picture uploads are accepted.
- */
 class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
 
     private static final String PROFILE_PICTURE = "userProfilePicture: { placeholder: false }";
@@ -281,7 +276,6 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
 
         List<String> typenames = confirmConcurrently(user, userId, a, b);
 
-        // Which confirm commits first is not deterministic, so assert on whichever rows are gone.
         assertThat(typenames).containsExactly("ConfirmUploadResponse", "ConfirmUploadResponse");
         List<String> permanent = permanentProfilePictureIds(userId);
         assertThat(permanent).hasSize(1).containsAnyOf(a, b);
@@ -314,7 +308,6 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
         verify(s3Client, never()).deleteObject(argThat((DeleteObjectRequest r) -> currentKey.equals(r.key())));
     }
 
-    /** D5: an S3 fault while verifying is a top-level INTERNAL_ERROR, never a rejection, and deletes nothing. */
     @ParameterizedTest
     @ValueSource(strings = {"headObject", "getObjectAsBytes"})
     void s3FaultWhileVerifying_isTopLevelInternalError_deletesNothing_rowStaysRequested(String failingCall) {
@@ -357,7 +350,6 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
         verify(s3Client).deleteObject(argThat((DeleteObjectRequest r) -> oldKey.equals(r.key())));
     }
 
-    /** D7: a profile picture is readable by anyone, so a stranger's delete is a refusal, not a top-level error. */
     @Test
     void nonOwner_deleteProfilePicture_returnsUploadNotPermittedError_rowStays() {
         HttpGraphQlTester uploader = authenticatedTester("rc-del-uploader");
@@ -386,7 +378,6 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
         verify(s3Client, never()).deleteObject(any(DeleteObjectRequest.class));
     }
 
-    /** D8: an unconfirmed upload cannot be deleted; it expires on its own. */
     @Test
     void pendingProfilePicture_delete_returnsResourceNotFoundError_rowStaysRequested() {
         HttpGraphQlTester user = authenticatedTester("rc-del-pending");
@@ -398,10 +389,6 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
         verify(s3Client, never()).deleteObject(any(DeleteObjectRequest.class));
     }
 
-    /**
-     * D8, replace queued first: the remove's re-check after the slot sees the committed replace. This is the order
-     * that tells {@code existsById} from {@code findById}: the cached row would flush a 0-row DELETE.
-     */
     @Test
     void replaceQueuedFirst_removeIsResourceNotFound_newIsCurrent() throws Exception {
         HttpGraphQlTester user = authenticatedTester("rc-del-replace-first");
@@ -422,7 +409,6 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
         verify(s3Client, times(1)).deleteObject(any(DeleteObjectRequest.class));
     }
 
-    /** D8, remove queued first: the replace then finds no current file and simply promotes. */
     @Test
     void removeQueuedFirst_removeSucceeds_replaceStillPromotes() throws Exception {
         HttpGraphQlTester user = authenticatedTester("rc-del-remove-first");
@@ -443,7 +429,6 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
         verify(s3Client, times(1)).deleteObject(any(DeleteObjectRequest.class));
     }
 
-    /** D8: two removes of one file serialize on the slot; the second sees the row gone. */
     @Test
     void doubleRemove_secondIsResourceNotFound_noTopLevelError() throws Exception {
         HttpGraphQlTester user = authenticatedTester("rc-del-double");
@@ -486,10 +471,6 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
         return resourceId;
     }
 
-    /**
-     * Confirms {@code first} and {@code second} at once while the owner's slot is held, so both have locked their
-     * own pending row and wait on the slot, then lets them run.
-     */
     private List<String> confirmConcurrently(HttpGraphQlTester user, Long userId, String first, String second)
             throws Exception {
         try (ExecutorService pool = Executors.newFixedThreadPool(2);

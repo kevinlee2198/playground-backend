@@ -55,10 +55,6 @@ class FollowRequestControllerGraphQlTest extends AbstractGraphQlTest {
     @MockitoBean
     private UserPreferencesRepository userPreferencesRepository;
 
-    // =========================================================================
-    // Helpers
-    // =========================================================================
-
     private PlaygroundUser buildUser(Long id, String username) {
         PlaygroundUser user = new PlaygroundUser();
         user.setId(id);
@@ -77,10 +73,6 @@ class FollowRequestControllerGraphQlTest extends AbstractGraphQlTest {
         dto.setCreatedDate(Instant.parse("2026-01-01T00:00:00Z"));
         return dto;
     }
-
-    // =========================================================================
-    // Mutation: approveFollowRequest
-    // =========================================================================
 
     @Nested
     class ApproveFollowRequest {
@@ -154,10 +146,6 @@ class FollowRequestControllerGraphQlTest extends AbstractGraphQlTest {
         }
     }
 
-    // =========================================================================
-    // Mutation: declineFollowRequest
-    // =========================================================================
-
     @Nested
     class DeclineFollowRequest {
 
@@ -218,10 +206,6 @@ class FollowRequestControllerGraphQlTest extends AbstractGraphQlTest {
                     .isEqualTo("99");
         }
     }
-
-    // =========================================================================
-    // Mutation: cancelFollowRequest
-    // =========================================================================
 
     @Nested
     class CancelFollowRequest {

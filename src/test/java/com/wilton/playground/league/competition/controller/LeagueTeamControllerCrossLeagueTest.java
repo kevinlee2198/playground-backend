@@ -26,11 +26,6 @@ import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.query.ScrollSubrange;
 
-/**
- * Direct-instantiation tests for the {@code League.teams(seasonId)} field resolver. Lives
- * outside {@code @GraphQlTest} because the end-to-end query (`query { league(...) { teams(...) } }`)
- * requires loading LeagueController, which adds unrelated mocking burden.
- */
 class LeagueTeamControllerCrossLeagueTest {
 
     private static final Long LEAGUE_ID = 100L;
@@ -83,7 +78,6 @@ class LeagueTeamControllerCrossLeagueTest {
 
     @Test
     void leagueTeams_seasonBelongsToAnotherLeague_returnsEmptyAndSkipsServiceCall() {
-        // Season 11 exists, but its leagueId is OTHER_LEAGUE_ID (not the source League 100).
         when(seasonRepository.findById(CROSS_LEAGUE_SEASON_ID))
                 .thenReturn(Optional.of(season(CROSS_LEAGUE_SEASON_ID, OTHER_LEAGUE_ID)));
 

@@ -18,19 +18,16 @@ class ResourceMetadataToResourceGraphQLDtoTest {
         return converter.convert(row);
     }
 
-    /** Guard: passes on the startsWith("image/") implementation too. */
     @Test
     void image_isImageResource() {
         assertThat(convert("image/gif")).isInstanceOf(ImageResourceGraphQLDto.class);
     }
 
-    /** Guard: passes on the startsWith("image/") implementation too. */
     @Test
     void video_isFileResource() {
         assertThat(convert("video/webm")).isInstanceOf(FileResourceGraphQLDto.class);
     }
 
-    /** Guard: a null type already maps to FileResource. */
     @Test
     void nullType_isFileResource() {
         assertThat(convert(null)).isInstanceOf(FileResourceGraphQLDto.class);

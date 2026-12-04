@@ -102,7 +102,6 @@ class GameEventPublisherImplTest {
                     .then(() -> {
                         publisher.publishResultChanged(1L);
                         synchronizations.addAll(TransactionSynchronizationManager.getSynchronizations());
-                        // Nothing reaches the sink before the commit callback runs.
                         assertThat(synchronizations).hasSize(1);
                         synchronizations.getFirst().afterCommit();
                     })
@@ -171,7 +170,6 @@ class GameEventPublisherImplTest {
                         publisher.pushAfterCommit(event);
                         synchronizations.addAll(TransactionSynchronizationManager.getSynchronizations());
                     })
-                    // Nothing reaches the sink before the commit callback runs.
                     .expectNoEvent(Duration.ofMillis(100))
                     .then(() -> synchronizations.forEach(TransactionSynchronization::afterCommit))
                     .expectNext(event)
@@ -204,8 +202,6 @@ class GameEventPublisherImplTest {
 
         @Test
         void twoThreadsPublishingToOneGameAtOnce_subscriberReceivesEveryEvent() throws Exception {
-            // Two distinct objects, possibly equal (Instant.now() can repeat); the harness tells them apart by
-            // identity.
             GameSubscriptionEvent eventA = new GameStartedEvent(GAME_1_ID, Instant.now());
             GameSubscriptionEvent eventB = new GameStartedEvent(GAME_1_ID, Instant.now());
             OverlappingPublishes.assertBothArrive(eventA, eventB, () -> {

@@ -34,11 +34,6 @@ import org.springframework.core.convert.ConversionService;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-/**
- * Controller-level coverage for {@code createLeague}'s gameDefaults validation errors ({@code
- * GameDefaultsRequiredError} / {@code GameDefaultsSportMismatchError}) and for {@code
- * addLeagueMember}'s authorization denial mapping to {@code InsufficientLeagueRoleError}.
- */
 @GraphQlTest(LeagueController.class)
 class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
 
@@ -235,7 +230,6 @@ class LeagueControllerGraphQlTest extends AbstractGraphQlTest {
                 .valueIsNull();
     }
 
-    /** An authenticated viewer who can read league 7. */
     private void stubLeague7() {
         PlaygroundPrincipal p = TestConstants.principal1();
         setAuthentication(p);

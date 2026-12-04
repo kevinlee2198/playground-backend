@@ -10,11 +10,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
-/**
- * Every GraphQL path to a league enforces {@code league.yaml}'s read rule: PUBLIC → anyone; UNLISTED →
- * active members + admins of the owning org. Covers {@code league(idOrSlug)}, {@code Organization.leagues}
- * and {@code Game.league} / {@code Game.season}.
- */
 class LeagueReadAccessIntegrationTest extends AbstractIntegrationTest {
 
     private HttpGraphQlTester leagueAdmin;
@@ -45,7 +40,6 @@ class LeagueReadAccessIntegrationTest extends AbstractIntegrationTest {
         publicLeagueId = createLeague("Open", "PUBLIC");
         hiddenLeagueId = createLeague("Hidden", "UNLISTED");
 
-        // A second org admin who belongs to neither league — reads only via the org_admin derived role.
         leagueAdmin
                 .document("""
                         mutation { addOrganizationAdmin(input: {

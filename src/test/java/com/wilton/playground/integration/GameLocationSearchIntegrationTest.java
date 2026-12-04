@@ -9,7 +9,6 @@ import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
 class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
 
-    // NYC-area coordinates
     private static final double CENTER_LAT = 40.7128;
     private static final double CENTER_LNG = -74.0060;
     private static final double LAT_1KM = 40.7218;
@@ -17,8 +16,6 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
     private static final double LAT_5KM = 40.7578;
     private static final double LAT_50KM = 41.1628;
 
-    // Unique street addresses per game — LocationServiceImpl deduplicates by address,
-    // so reusing the same address would map all games to the first location's coordinates.
     private static final AtomicInteger ADDRESS_COUNTER = new AtomicInteger();
 
     private String createGameWithLocation(HttpGraphQlTester tester, double lat, double lng) {
@@ -386,13 +383,11 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
         void paginationWithDistanceSort() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID);
 
-            // Create 5 games at different distances
-            // Using small increments from center for reliable ordering
-            String g1 = createGameWithLocation(tester, 40.7138, CENTER_LNG); // ~111m
-            String g2 = createGameWithLocation(tester, 40.7168, CENTER_LNG); // ~445m
-            String g3 = createGameWithLocation(tester, 40.7218, CENTER_LNG); // ~1km
-            String g4 = createGameWithLocation(tester, 40.7398, CENTER_LNG); // ~3km
-            String g5 = createGameWithLocation(tester, 40.7578, CENTER_LNG); // ~5km
+            String g1 = createGameWithLocation(tester, 40.7138, CENTER_LNG);
+            String g2 = createGameWithLocation(tester, 40.7168, CENTER_LNG);
+            String g3 = createGameWithLocation(tester, 40.7218, CENTER_LNG);
+            String g4 = createGameWithLocation(tester, 40.7398, CENTER_LNG);
+            String g5 = createGameWithLocation(tester, 40.7578, CENTER_LNG);
 
             String nearLocationQuery = """
                     query($after: String) {
@@ -412,7 +407,6 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
                     }
                     """.formatted(CENTER_LAT, CENTER_LNG);
 
-            // Page 1: first 2 results
             tester.document(nearLocationQuery)
                     .execute()
                     .path("games.edges[*].node.id")
@@ -429,7 +423,6 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
                     .entity(String.class)
                     .get();
 
-            // Page 2: next 2 results
             tester.document(nearLocationQuery)
                     .variable("after", cursor1)
                     .execute()
@@ -448,7 +441,6 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
                     .entity(String.class)
                     .get();
 
-            // Page 3: last result
             tester.document(nearLocationQuery)
                     .variable("after", cursor2)
                     .execute()

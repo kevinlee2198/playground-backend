@@ -51,15 +51,10 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import software.amazon.awssdk.core.exception.SdkClientException;
 
-/**
- * Resource deletes remove the row inside the transaction and the backing object only after it
- * commits; a rolled-back delete must never touch storage.
- */
 class ResourceServiceImplDeleteTest {
 
     private static final Long RESOURCE_ID = 10L;
     private static final String KEY = "uploads/secret-storage-key.png";
-    /** The principal's id: a profile picture's owner is its uploader. */
     private static final Long OWNER = 1L;
 
     @Mock
@@ -133,7 +128,6 @@ class ResourceServiceImplDeleteTest {
         TransactionSynchronizationManager.clearSynchronization();
     }
 
-    /** A copy, so a callback can safely run while the manager's list is still registered. */
     private List<TransactionSynchronization> synchronizations() {
         return new ArrayList<>(TransactionSynchronizationManager.getSynchronizations());
     }
@@ -213,8 +207,6 @@ class ResourceServiceImplDeleteTest {
 
     @Test
     void guardUnavailable_isAllowed_deletes() {
-        // PO-U4-1: an archived owner's logo may still be removed.
-        // The owner (a league) is not the principal: the guard and the slot lock must use the row's owner.
         Long leagueId = 7L;
         row.setPurpose(UploadPurpose.LEAGUE_LOGO);
         row.setOwnerEntityId(leagueId);

@@ -9,10 +9,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
-/**
- * {@code LeagueTeam.roster} returns active entries only, except to viewers allowed {@code list_departed}
- * (league admins and admins of the owning organization), who also see removed entries with {@code removedAt}.
- */
 class LeagueTeamRosterAccessIntegrationTest extends AbstractIntegrationTest {
 
     private HttpGraphQlTester admin;
@@ -71,7 +67,6 @@ class LeagueTeamRosterAccessIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void rosterPaging_activeOnly_keysetIsContiguous() {
-        // Team already has A (active) and B (removed). Interleave so removed rows sit between active rows.
         String playerC = fixtures.createPlaceholderPlayer(leagueId, "Cara");
         String playerD = fixtures.createPlaceholderPlayer(leagueId, "Dan");
         String playerE = fixtures.createPlaceholderPlayer(leagueId, "Eve");

@@ -160,10 +160,7 @@ class InvitationServiceImplTest {
                 groupMembershipRepository,
                 eventPublisher);
 
-        // Default: repository save returns the argument unchanged so the service can read back
-        // the persisted row. Tests override when a specific id is needed.
         when(invitationRepository.save(any(Invitation.class))).thenAnswer(inv -> inv.getArgument(0));
-        // Default: Cerbos and the owner read gate allow everything. Denial tests override them.
         doNothing().when(permissionContext).assertAllowed(any(), any(), any());
         doNothing().when(permissionContext).requireReadable(any(), any(), any());
         doNothing().when(ownerReadGate).requireReadable(any(), any(), any(), any());
@@ -183,12 +180,10 @@ class InvitationServiceImplTest {
                 new ConcurrentHashMap<>());
     }
 
-    /** The locked re-read of {@code invitation} finds the status a concurrent request committed. */
     private void reReadAs(Invitation invitation, InvitationStatus committed) {
         reReadAfter(invitation, row -> row.setStatus(committed));
     }
 
-    /** The locked re-read of {@code invitation} finds the row with {@code committedChange} applied. */
     private void reReadAfter(Invitation invitation, Consumer<Invitation> committedChange) {
         doAnswer(call -> {
                     committedChange.accept(invitation);
@@ -210,10 +205,6 @@ class InvitationServiceImplTest {
             assertThat(service.expireOverdueInvitations(now)).isEqualTo(3);
         }
     }
-
-    // =========================================================================
-    // sendInvitations
-    // =========================================================================
 
     @Nested
     class SendInvitations {
@@ -249,10 +240,8 @@ class InvitationServiceImplTest {
 
             SendInvitationsResult result = service.sendInvitations(request, principal(SENDER_ID));
 
-            // Two unique recipients survive, two are skipped.
             assertThat(result.invitations()).hasSize(2);
             assertThat(result.skippedDuplicateKeys()).hasSize(2);
-            // Rate-limit consumption uses the unique-count, not the raw count.
             verify(rateLimiter).tryConsumeOrThrow("sendInvitations:1:10", 2);
         }
 
@@ -291,7 +280,6 @@ class InvitationServiceImplTest {
             verify(invitationRepository, times(1)).save(any(Invitation.class));
         }
 
-        /** The invitee accepted the prior row after the lookup: the accept stands and the new row is still sent. */
         @Test
         void priorAnsweredBeforeTheLock_isLeftAlone_newInvitationStillSent() {
             Invitation prior = priorSentInvitation();
@@ -461,7 +449,6 @@ class InvitationServiceImplTest {
             order.verify(invitationRepository).save(any(Invitation.class));
         }
 
-        /** A SENT invitation from league 10 to user 42, stubbed as the prior invitation a send to that user finds. */
         private Invitation priorSentInvitation() {
             Invitation prior = new Invitation();
             prior.setId(99L);
@@ -476,10 +463,6 @@ class InvitationServiceImplTest {
         }
     }
 
-    // =========================================================================
-    // resendInvitation
-    // =========================================================================
-
     @Nested
     class ResendInvitation {
 
@@ -493,7 +476,6 @@ class InvitationServiceImplTest {
 
             assertThat(updated.getExpiresAt()).isAfter(oldExpiry);
             verify(rateLimiter).tryConsumeOrThrow("resendInvitation:5", 1);
-            // Resend is a reminder, not a new invitation — no second #1 row.
             verify(eventPublisher, never()).publishEvent(any());
         }
 
@@ -553,7 +535,6 @@ class InvitationServiceImplTest {
             verifyNoInteractions(entityManager);
         }
 
-        /** Revoked after the first read: the re-read answers it, before the rate limit and with no write. */
         @Test
         void revokedBeforeTheLock_throwsAlreadyResponded_noRateLimitNoSave() {
             Invitation inv = activeInvitation(5L);
@@ -600,10 +581,6 @@ class InvitationServiceImplTest {
         }
     }
 
-    // =========================================================================
-    // revokeInvitation
-    // =========================================================================
-
     @Nested
     class RevokeInvitation {
 
@@ -622,7 +599,6 @@ class InvitationServiceImplTest {
             order.verify(invitationRepository).save(inv);
         }
 
-        /** Accepted after the first read: the re-read answers it, and the accept is not overwritten. */
         @Test
         void acceptedBeforeTheLock_throwsAlreadyResponded_noSave() {
             Invitation inv = activeInvitation(5L);
@@ -680,10 +656,6 @@ class InvitationServiceImplTest {
             verify(permissionContext, never()).assertOwnerAdmin(any(), any(), any(), any(), any());
         }
     }
-
-    // =========================================================================
-    // acceptInvitation
-    // =========================================================================
 
     @Nested
     class AcceptInvitation {
@@ -772,10 +744,6 @@ class InvitationServiceImplTest {
             verifyNoInteractions(entityManager);
         }
 
-        /**
-         * Revoked, or accepted by the same invitee's other request, after the first read: the re-read answers it
-         * before the membership step, with no write and no event.
-         */
         @Test
         void answeredBeforeTheLock_throwsAlreadyResponded_noMembershipSaveOrEvent() {
             Invitation inv = activeInvitation(5L);
@@ -812,7 +780,6 @@ class InvitationServiceImplTest {
             verifyNoInteractions(entityManager);
         }
 
-        /** The archive revoked it: its recipient is told the owner is archived, not that it was revoked. */
         @Test
         void archived_recipient_revokedUnexpired_throwsLeagueArchived() {
             Invitation inv = activeInvitation(5L);
@@ -826,7 +793,6 @@ class InvitationServiceImplTest {
             verify(invitationRepository, never()).save(any());
         }
 
-        /** Guard: an expired invitation keeps today's answer and takes no owner lock. */
         @Test
         void archived_recipient_expired_throwsExpired_gateNeverCalled() {
             Invitation inv = activeInvitation(5L);
@@ -840,16 +806,11 @@ class InvitationServiceImplTest {
             verifyNoInteractions(ownerArchiveGate);
         }
 
-        /**
-         * A first read that skips the gate is answered from that read, without the row lock: a resend committing
-         * meanwhile must not let the accept take the invitation lock and then, in the membership step, the owner lock.
-         */
         @Test
         void expiredFirstRead_resendCommittedMeanwhile_throwsExpired_noLockGateOrMembership() {
             Invitation inv = activeInvitation(5L);
             inv.setExpiresAt(Instant.now().minus(1, ChronoUnit.SECONDS));
             when(invitationRepository.findById(5L)).thenReturn(Optional.of(inv));
-            // What a locked re-read would find after the resend: a later expiry.
             reReadAfter(inv, row -> row.setExpiresAt(Instant.now().plus(7, ChronoUnit.DAYS)));
 
             assertThatThrownBy(() ->
@@ -860,7 +821,6 @@ class InvitationServiceImplTest {
             verify(eventPublisher, never()).publishEvent(any());
         }
 
-        /** Guard: only SENT and REVOKED reach the gate, so a declined invitation keeps today's answer. */
         @Test
         void archived_recipient_declined_throwsAlreadyRespondedDeclined_gateNeverCalled() {
             Invitation inv = activeInvitation(5L);
@@ -876,7 +836,6 @@ class InvitationServiceImplTest {
             verifyNoInteractions(ownerArchiveGate);
         }
 
-        /** Guard: anyone but the recipient learns nothing about the owner. */
         @Test
         void archived_nonRecipient_throwsMismatch_gateNeverCalled() {
             when(invitationRepository.findById(5L)).thenReturn(Optional.of(activeInvitation(5L)));
@@ -890,10 +849,6 @@ class InvitationServiceImplTest {
             verifyNoInteractions(ownerArchiveGate);
         }
 
-        /**
-         * The owner share lock comes before the invitation row lock, and both before any membership write and the
-         * invitation save.
-         */
         @Test
         void accept_success_gateBeforeLockBeforeFacadeBeforeSave() {
             Invitation inv = activeInvitation(5L);
@@ -910,10 +865,6 @@ class InvitationServiceImplTest {
             order.verify(invitationRepository).save(inv);
         }
     }
-
-    // =========================================================================
-    // declineInvitation
-    // =========================================================================
 
     @Nested
     class DeclineInvitation {
@@ -933,7 +884,6 @@ class InvitationServiceImplTest {
             order.verify(invitationRepository).save(inv);
         }
 
-        /** Accepted by the invitee's other tab after the first read: the re-read answers it, with no write or event. */
         @Test
         void acceptedBeforeTheLock_throwsAlreadyResponded_noSaveOrEvent() {
             Invitation inv = activeInvitation(5L);
@@ -948,7 +898,6 @@ class InvitationServiceImplTest {
             verify(eventPublisher, never()).publishEvent(any());
         }
 
-        /** The locked re-read's expiry decides, not the first read's: now expired, so no write or event. */
         @Test
         void reReadShowsExpired_throwsExpired_noSaveOrEvent() {
             Invitation inv = activeInvitation(5L);
@@ -986,7 +935,6 @@ class InvitationServiceImplTest {
             verifyNoInteractions(entityManager);
         }
 
-        /** Guard: declining an invitation the archive revoked answers REVOKED, with no owner lock. */
         @Test
         void archiveRevokedInvitation_throwsAlreadyRespondedRevoked_gateNeverCalled() {
             Invitation inv = activeInvitation(5L);
@@ -1001,10 +949,6 @@ class InvitationServiceImplTest {
             verifyNoInteractions(ownerArchiveGate);
         }
     }
-
-    // =========================================================================
-    // resolveInvite
-    // =========================================================================
 
     @Nested
     class ResolveInvite {
@@ -1155,7 +1099,6 @@ class InvitationServiceImplTest {
             assertThat(service.resolveInvite("lnk")).isEmpty();
         }
 
-        /** A used-up link on an archived owner is empty, not a flagged preview. */
         @Test
         void exhaustedArchiveRevokedLink_archivedLeague_isEmpty() {
             InviteLink link = link();
@@ -1188,7 +1131,6 @@ class InvitationServiceImplTest {
             assertThat(service.resolveInvite("lnk")).isEmpty();
         }
 
-        /** Catches the archived branch moving above the expiry check. */
         @Test
         void resolveInvite_archiveRevokedLink_pastExpiry_isNull() {
             InviteLink link = archiveRevokedGroupLink();
@@ -1201,7 +1143,6 @@ class InvitationServiceImplTest {
             assertThat(service.resolveInvite("lnk")).isEmpty();
         }
 
-        /** Guard: nothing archived, nothing flagged; the status is still SENT. */
         @Test
         void activeLink_activeLeague_ownerArchivedFalse_statusSent() {
             InviteLink link = link();
@@ -1218,7 +1159,6 @@ class InvitationServiceImplTest {
             assertThat(preview.status()).isEqualTo(InvitationStatus.SENT);
         }
 
-        /** Guard: a revoked invitation token is not looked up at all, whatever its owner's state. */
         @Test
         void revokedInvitationToken_archivedLeague_isEmpty() {
             when(invitationRepository.findByTokenAndStatus("tok", InvitationStatus.SENT))
@@ -1243,7 +1183,6 @@ class InvitationServiceImplTest {
             assertThat(preview.kind()).isEqualTo(InviteTokenKind.INVITATION);
         }
 
-        /** Defensive: a link revoked by archive whose owner is not archived (data drift) stays null. */
         @Test
         void archiveRevokedLink_activeLeague_isEmpty() {
             InviteLink link = link();
@@ -1318,10 +1257,6 @@ class InvitationServiceImplTest {
             assertThat(InvitationServiceImpl.coarsenMemberCount(14)).isEqualTo(10);
         }
     }
-
-    // -------------------------------------------------------------------------
-    // Helpers
-    // -------------------------------------------------------------------------
 
     private Invitation activeInvitation(Long id) {
         Invitation inv = new Invitation();

@@ -21,11 +21,6 @@ import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
-/**
- * League and group admins enter per-player stats with owner/editor-equivalent rights (any player, any
- * stat-entry mode, after FINALIZED) while {@code delete} stays owner-only. Runs through real Cerbos and the
- * real batch permission path.
- */
 class AdminStatEntryIntegrationTest extends AbstractIntegrationTest {
 
     private static final ZoneId NEW_YORK = ZoneId.of("America/New_York");
@@ -78,7 +73,6 @@ class AdminStatEntryIntegrationTest extends AbstractIntegrationTest {
                 .hasValue();
         endAndFinalize(owner, gameId);
 
-        // update an existing stat, and create one for a second player, both after FINALIZED
         saveAssists(orgAdmin, playerId, gameId, 9)
                 .path("saveBasketballStats.basketballStats.assists")
                 .entity(Integer.class)
@@ -100,7 +94,6 @@ class AdminStatEntryIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo("UpdateGameResponse");
 
-        // a participant may only write their own stats in SELF_REPORT; the league admin may write anyone's
         saveAssists(player, otherPlayerId, gameId, 5)
                 .errors()
                 .expect(error -> "FORBIDDEN".equals(error.getExtensions().get("classification")))
@@ -168,10 +161,6 @@ class AdminStatEntryIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo(1);
     }
 
-    // -------------------------------------------------------------------------
-    // Helpers
-    // -------------------------------------------------------------------------
-
     private record GroupGame(HttpGraphQlTester owner, Long ownerId, HttpGraphQlTester groupAdmin, String gameId) {}
 
     private String startedLeagueGame() {
@@ -180,7 +169,6 @@ class AdminStatEntryIntegrationTest extends AbstractIntegrationTest {
         return gameId;
     }
 
-    /** A casual-group game materialized (and so owned) by a plain member who plays in it; a second member is promoted to group admin. */
     private GroupGame startedGroupGame() {
         HttpGraphQlTester groupOwner = provisionedTester("ase-group-owner");
         HttpGraphQlTester groupAdmin = provisionedTester("ase-group-admin");

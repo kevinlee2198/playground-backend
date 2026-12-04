@@ -158,10 +158,8 @@ class UserPreferencesIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester viewerTester = authenticatedTester(VIEWER_USER_ID);
             provisionUser(viewerTester);
 
-            // Viewer follows target while still PUBLIC (instant follow)
             followUser(viewerTester, targetInternalId);
 
-            // Target sets profile PRIVATE after viewer already follows
             setTargetProfilePrivate(targetTester);
 
             viewerTester
@@ -209,13 +207,10 @@ class UserPreferencesIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester viewerTester = authenticatedTester(VIEWER_USER_ID + "-follower");
             provisionUser(viewerTester);
 
-            // Viewer follows target while still PUBLIC (instant follow)
             followUser(viewerTester, targetInternalId);
 
-            // Target sets profile PRIVATE after viewer already follows
             setTargetProfilePrivate(targetTester);
 
-            // Full profile is visible to follower
             viewerTester
                     .document("""
                             query {
@@ -286,7 +281,6 @@ class UserPreferencesIntegrationTest extends AbstractIntegrationTest {
             provisionUser(privateTester);
             Long privateInternalId = getCurrentUserId(privateTester);
 
-            // Set the editor's profile to PRIVATE
             privateTester
                     .document("""
                             mutation {
@@ -302,7 +296,6 @@ class UserPreferencesIntegrationTest extends AbstractIntegrationTest {
                     .entity(String.class)
                     .isEqualTo("PRIVATE");
 
-            // Create a game and add the private user as editor
             String gameId = createTennisSinglesGameAndGetId(ownerTester);
             ownerTester
                     .document("""
@@ -318,8 +311,6 @@ class UserPreferencesIntegrationTest extends AbstractIntegrationTest {
                     .path("addGameEditor.gameMember.id")
                     .hasValue();
 
-            // Owner queries game members — the private editor appears as partial User
-            // Owner is edges[0], editor (private) is edges[1] (members ordered by creation)
             ownerTester
                     .document("""
                             query {
@@ -362,14 +353,10 @@ class UserPreferencesIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester userCTester = authenticatedTester("vis-third-fol");
             provisionUser(userCTester);
 
-            // User B follows user A while still PUBLIC (instant follow)
             followUser(userBTester, userAInternalId);
 
-            // User A sets profile PRIVATE after user B is already a follower
             setTargetProfilePrivate(userATester);
 
-            // User C queries followers of user A — user B should appear (as full user),
-            // and the following entry's "following" (user A) should appear as partial user
             userCTester
                     .document("""
                             query {

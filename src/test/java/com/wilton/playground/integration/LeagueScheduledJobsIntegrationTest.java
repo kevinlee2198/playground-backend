@@ -37,19 +37,10 @@ import org.quartz.TriggerKey;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
-/**
- * PR 12 scheduled jobs end to end. The Quartz scheduler does not run in tests, so each scenario
- * drives the job (real clock) or its service (chosen {@code now}) directly, waits for every event
- * publication to complete, then asserts through the {@code notifications} query.
- */
 class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
 
     private static final ZoneId NEW_YORK = ZoneId.of("America/New_York");
 
-    /**
-     * {@code series.upcomingOccurrences} is selected only because it rejects non-members — a series
-     * leaked to a former member would fail the whole feed. The date range itself doesn't matter.
-     */
     private static final String NOTIFICATIONS_QUERY = """
             query {
               notifications(first: 50) { edges { node {
@@ -126,7 +117,6 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
 
             assertThat(selectString("SELECT status FROM season WHERE id = ?", seasonId))
                     .isEqualTo("COMPLETED");
-            // No actor: the admin is notified too, and only once despite the second run.
             for (HttpGraphQlTester recipient : List.of(admin, member)) {
                 Map<String, Object> changed = single(notifications(recipient), "SeasonStatusChangedNotification");
                 assertThat(id(changed, "season")).isEqualTo(String.valueOf(seasonId));
@@ -166,10 +156,6 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
                     .isEqualTo("ACTIVE");
         }
 
-        /**
-         * The archive completes the season quietly (PD-3). The test then puts the season back to ACTIVE by hand, so
-         * the job's own skip of an archived league stays pinned.
-         */
         @Test
         void pastEndDate_archivedLeague_completedAtArchive_andTheJobSkipsIt() {
             HttpGraphQlTester admin = provisionedTester("j-archived-season-admin");
@@ -271,8 +257,6 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
             }
             assertThat(typenames(notifications(fx.carol))).doesNotContain("GameSeriesOccurrenceReminderNotification");
 
-            // A former member keeps the notifications; the member-only links go null without failing
-            // the feed (series.upcomingOccurrences rejects non-members).
             fx.bob
                     .document("""
                             mutation { leaveGroup(groupId: "%s") { __typename } }
@@ -307,11 +291,8 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
             sendAllReminders(fx.start.minus(Duration.ofHours(1)));
             awaitNoIncompletePublications();
 
-            // #12 went out before materialization and was not repeated after it — not even to Maya, who
-            // is in both audiences.
             single(notifications(fx.bob), "GameSeriesOccurrenceUpcomingNotification");
             single(notifications(fx.maya), "GameSeriesOccurrenceUpcomingNotification");
-            // #13 after materialization: only the attendee (Maya said YES and is on the game).
             Map<String, Object> reminder = single(notifications(fx.maya), "GameSeriesOccurrenceReminderNotification");
             assertThat(link(link(reminder, "occurrence"), "materializedGame").get("id"))
                     .isEqualTo(gameId);
@@ -387,11 +368,6 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
             assertThat(typenames(notifications(admin))).doesNotContain("GameReminderNotification");
         }
     }
-
-    // -------------------------------------------------------------------------
-    // Group fixture: admin + Maya, Bob, Carol, Dan; weekly singles tennis series whose occurrence
-    // three days from now is the one under test (inside the 7-day materialization window).
-    // -------------------------------------------------------------------------
 
     private final class GroupFixture {
         final HttpGraphQlTester admin;
@@ -482,10 +458,6 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
-    // -------------------------------------------------------------------------
-    // Helpers — notifications
-    // -------------------------------------------------------------------------
-
     @SuppressWarnings("unchecked")
     private List<Map<String, Object>> notifications(HttpGraphQlTester tester) {
         return (List<Map<String, Object>>) (List<?>) tester.document(NOTIFICATIONS_QUERY)
@@ -499,7 +471,6 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
         return notifications.stream().map(n -> (String) n.get("__typename")).toList();
     }
 
-    /** The only notification of {@code typename}; fails when there are none or several. */
     private static Map<String, Object> single(List<Map<String, Object>> notifications, String typename) {
         List<Map<String, Object>> matches = notifications.stream()
                 .filter(n -> typename.equals(n.get("__typename")))
@@ -527,10 +498,6 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
                                 selectLong("SELECT count(*) FROM event_publication WHERE completion_date IS NULL"))
                         .isZero());
     }
-
-    // -------------------------------------------------------------------------
-    // Helpers — GraphQL seeds
-    // -------------------------------------------------------------------------
 
     private HttpGraphQlTester provisionedTester(String keycloakSub) {
         HttpGraphQlTester tester = authenticatedTester(keycloakSub);
@@ -628,7 +595,6 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("AcceptInvitationResponse");
     }
 
-    /** Invites {@code member} into the league, rosters them onto a new team as its captain. */
     private Long provisionLeagueMemberAsCaptain(
             HttpGraphQlTester admin, HttpGraphQlTester member, Long leagueId, Long seasonId, String teamName) {
         provisionUser(member);
@@ -656,10 +622,6 @@ class LeagueScheduledJobsIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("SetLeagueTeamCaptainResponse");
         return teamId;
     }
-
-    // -------------------------------------------------------------------------
-    // Helpers — raw SQL
-    // -------------------------------------------------------------------------
 
     private Long selectLong(String sql, Long... params) {
         return runInSession(conn -> {

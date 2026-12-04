@@ -26,12 +26,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
-/**
- * Pins the memo-invalidation contract for own-role writes whose effect no B2 GraphQL response
- * exposes (a new group/org has no games or leagues yet, and {@code OrganizationAdmin} has no
- * organization link). Each test drives the services with ONE {@link PlaygroundPrincipal} — exactly
- * what a single GraphQL request shares — and reads back through the memoised gate.
- */
 class SameRequestRoleMemoIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -50,8 +44,6 @@ class SameRequestRoleMemoIntegrationTest extends AbstractIntegrationTest {
     void createGroup_sameRequest_creatorReadsNewGroup() {
         PlaygroundPrincipal p = provisionedPrincipal("memo-group-creator");
 
-        // No explicit warm-up: createGroup's own CREATE check memoises the creator's pre-create
-        // (empty) group roles on p — the stale state this pins.
         Group created = groupService.createGroup(
                 new CreateGroupRequest("Memo Group", null, null, null, null, "America/New_York"), p);
 
@@ -100,7 +92,6 @@ class SameRequestRoleMemoIntegrationTest extends AbstractIntegrationTest {
         provisionUser(second);
         LeagueTestFixtures fixtures = new LeagueTestFixtures(admin);
         Long orgId = Long.parseLong(fixtures.createOrganization("Memo Removal Org"));
-        // A second admin so the sole-admin guard does not block the self-removal.
         fixtures.addOrgAdmin(orgId.toString(), getCurrentUserId(second));
 
         PlaygroundPrincipal p = principal(getCurrentUserId(admin), "memo-org-admin");
@@ -111,7 +102,6 @@ class SameRequestRoleMemoIntegrationTest extends AbstractIntegrationTest {
         assertThat(leaguePermissionContext.orgAdminIds(p)).doesNotContain(orgId);
     }
 
-    /** Provisions {@code sub} through GraphQL and returns a request-fresh principal for it. */
     private PlaygroundPrincipal provisionedPrincipal(String sub) {
         HttpGraphQlTester tester = authenticatedTester(sub);
         provisionUser(tester);

@@ -99,7 +99,6 @@ class GameContextGroupContributorGraphQlTest extends AbstractGraphQlTest {
         gameDto.setId(GAME_ID);
         gameDto.setSportType(SportType.BASKETBALL);
         gameDto.setGameStatus(GameStatus.SCHEDULED);
-        // One hour earlier than the series rule computes (23:00Z): the game is the materialized truth.
         gameDto.setStartDate(Instant.parse("2026-05-05T22:00:00Z"));
         gameDto.setVisibility(GameVisibility.PRIVATE);
         gameDto.setStatEntryMode(StatEntryMode.OPEN);

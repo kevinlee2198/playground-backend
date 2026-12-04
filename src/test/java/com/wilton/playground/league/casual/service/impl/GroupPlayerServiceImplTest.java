@@ -236,10 +236,6 @@ class GroupPlayerServiceImplTest {
         }
     }
 
-    /**
-     * Player writes on an archived group: the role answer comes first, then the archived answer, before any state
-     * check, no-op or write (D4). The decision is the share-locked row's, so the group entity here stays ACTIVE.
-     */
     @Nested
     class ArchivedGroup {
 
@@ -268,7 +264,6 @@ class GroupPlayerServiceImplTest {
             verify(playerRepository, never()).save(any());
         }
 
-        /** Archived precedes the real-user check, which would otherwise answer IllegalArgument. */
         @Test
         void updatePlaceholderPlayer_archived_realUserPlayer_throwsGroupArchived_notIllegalArgument() {
             stubPlayer(realUserPlayer());
@@ -312,7 +307,6 @@ class GroupPlayerServiceImplTest {
             verify(playerRepository, never()).delete(any(GroupPlayer.class));
         }
 
-        /** Archived precedes the real-user check, the first state check of a delete. */
         @Test
         void deletePlaceholderPlayer_archived_realUserPlayer_throwsGroupArchived_notIllegalArgument() {
             stubPlayer(realUserPlayer());
@@ -340,7 +334,6 @@ class GroupPlayerServiceImplTest {
             verify(playerRepository, never()).delete(any(GroupPlayer.class));
         }
 
-        /** Archived precedes the already-removed no-op, which would otherwise return the player unchanged. */
         @Test
         void removeGroupPlayer_archived_alreadyRemoved_throwsGroupArchived_notNoOp() {
             GroupPlayer already = realUserPlayer();

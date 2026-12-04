@@ -43,7 +43,6 @@ class UrlResolutionServiceImplTest {
 
         @Test
         void accepts_httpsUrls() {
-            // Should not throw
             service.validateScheme("https://example.com");
         }
     }
@@ -224,7 +223,6 @@ class UrlResolutionServiceImplTest {
         void accepts_urlsAtExactly2048Characters() {
             String exactUrl = "https://ex.com/" + "a".repeat(2033);
             assertThat(exactUrl.length()).isEqualTo(2048);
-            // Should not throw
             service.validateUrlLength(exactUrl);
         }
     }

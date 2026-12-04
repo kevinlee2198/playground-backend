@@ -41,7 +41,6 @@ class GameAuthScopeTest {
         assertThat(scope.groupId()).isEqualTo(50L);
     }
 
-    /** The projection, with its components named after the interface's accessors. */
     private record AuthRow(
             Long getId, GameStatus getGameStatus, GameVisibility getVisibility, Long getLeagueId, Long getGroupId)
             implements GameAuthRow {}

@@ -29,7 +29,6 @@ public final class OverlappingPublishes {
 
     private OverlappingPublishes() {}
 
-    /** A fresh publisher for one round: the stream its subscriber listens to, and how to publish to it. */
     public record Target<E>(Flux<E> events, Consumer<E> publish) {}
 
     /**

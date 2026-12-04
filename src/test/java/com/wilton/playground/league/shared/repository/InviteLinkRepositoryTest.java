@@ -116,7 +116,6 @@ class InviteLinkRepositoryTest extends AbstractDataJpaTest {
         return window.getContent().stream().map(InviteLink::getId).toList();
     }
 
-    /** {@code usesRemaining} null means unlimited ({@code maxUses} is then null too, per the table CHECK). */
     private Long save(OwnerType ownerType, Long ownerId, Integer usesRemaining, Instant expiresAt, Instant revokedAt) {
         InviteLink link = new InviteLink();
         link.setOwnerType(ownerType);

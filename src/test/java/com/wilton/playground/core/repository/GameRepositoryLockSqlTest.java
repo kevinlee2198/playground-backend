@@ -70,7 +70,6 @@ class GameRepositoryLockSqlTest extends AbstractDataJpaTest {
                 .doesNotContain("distinct");
     }
 
-    /** The single {@code select ... from game} statement logged since {@code start}. */
     private static String gameSelect(CapturedOutput output, int start) {
         List<String> selects = output.getOut()
                 .substring(start)

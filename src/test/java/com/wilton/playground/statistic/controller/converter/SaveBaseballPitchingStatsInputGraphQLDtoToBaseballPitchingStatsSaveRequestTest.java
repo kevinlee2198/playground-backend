@@ -18,7 +18,6 @@ class SaveBaseballPitchingStatsInputGraphQLDtoToBaseballPitchingStatsSaveRequest
 
     @Test
     void convert_mapsAllFieldsCorrectly_withInningsPitchedConversion() {
-        // 6.2f in baseball notation = 6 whole innings + 2 thirds = 20 thirds
         SaveBaseballPitchingStatsInputGraphQLDto input = new SaveBaseballPitchingStatsInputGraphQLDto(
                 20L,
                 7L,
@@ -41,7 +40,6 @@ class SaveBaseballPitchingStatsInputGraphQLDtoToBaseballPitchingStatsSaveRequest
         assertNotNull(result);
         assertEquals(20L, result.getUserId());
         assertEquals(7L, result.getGameId());
-        // 6.2f → 20 thirds
         assertEquals(20, result.getInningsPitchedThirds().value());
         assertEquals(5, result.getHitsAllowed().value());
         assertEquals(2, result.getRunsAllowed().value());
@@ -59,7 +57,6 @@ class SaveBaseballPitchingStatsInputGraphQLDtoToBaseballPitchingStatsSaveRequest
 
     @Test
     void convert_inningsPitched_6_1_maps_to_19_thirds() {
-        // 6.1f in baseball notation = 6 whole innings + 1 third = 19 thirds
         SaveBaseballPitchingStatsInputGraphQLDto input = new SaveBaseballPitchingStatsInputGraphQLDto(
                 20L,
                 7L,

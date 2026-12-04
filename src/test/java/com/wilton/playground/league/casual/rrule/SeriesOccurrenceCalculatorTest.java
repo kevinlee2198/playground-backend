@@ -18,7 +18,6 @@ class SeriesOccurrenceCalculatorTest {
     private final SeriesOccurrenceCalculator calculator =
             new SeriesOccurrenceCalculator(new RruleValidator(), new WeeklyRruleExpander());
 
-    /** Tuesdays 18:00 New York wall-clock, anchored in winter (EST, UTC-5). */
     private static GameSeries tuesdayEveningSeries() {
         GameSeries series = new GameSeries();
         series.setId(1L);
@@ -68,7 +67,6 @@ class SeriesOccurrenceCalculatorTest {
 
         @Test
         void lateEveningDtstart_usesGroupLocalDateNotUtcDate() {
-            // 22:00 Tuesday in New York is 03:00 Wednesday UTC: occurrences fall on Tuesdays.
             GameSeries series = tuesdayEveningSeries();
             series.setRrule("FREQ=WEEKLY");
             series.setDtstart(Instant.parse("2026-01-07T03:00:00Z"));
@@ -100,8 +98,6 @@ class SeriesOccurrenceCalculatorTest {
 
         @Test
         void untilDateOnFiveYearBoundary_storedRule_expandsWithoutThrowing() {
-            // dtstart's local date is 2026-01-06; the last allowed untilDate is 2031-01-06 (a Monday),
-            // stored as 23:59:59 New York — later than the instant dtstart + 5 years.
             GameSeries series = tuesdayEveningSeries();
             WeeklyRecurrence recurrence = new WeeklyRecurrence(
                     1, Set.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY), LocalDate.of(2031, 1, 6), null);
