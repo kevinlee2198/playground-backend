@@ -14,10 +14,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
-/**
- * {@code League.calendarFeed} / {@code Group.calendarFeed} through real Cerbos: readability comes only from
- * league roles via {@code readableLeagueIds}. No mocks.
- */
 class CalendarFeedIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -93,7 +89,6 @@ class CalendarFeedIntegrationTest extends AbstractIntegrationTest {
         assertThat(codec.verify(tokenOf(url), memberId, OwnerType.LEAGUE, Long.valueOf(leagueId), icalToken))
                 .isTrue();
 
-        // A non-reader never reaches the League object (C4), so its calendarFeed cannot be selected.
         calendarFeed(stranger, leagueId).path("league").valueIsNull();
     }
 
@@ -217,8 +212,6 @@ class CalendarFeedIntegrationTest extends AbstractIntegrationTest {
         assertThat(personalPath).contains("?token=");
         assertThat(http("GET", personalPath).body()).contains("BEGIN:VEVENT");
 
-        // Intended: a personal URL is a valid credential for a reader of a PUBLIC league too, so a
-        // subscription issued while UNLISTED keeps working after the league goes back to PUBLIC.
         setLeagueVisibility(leagueId, "PUBLIC");
 
         assertThat(http("GET", personalPath).body()).contains("BEGIN:VEVENT");

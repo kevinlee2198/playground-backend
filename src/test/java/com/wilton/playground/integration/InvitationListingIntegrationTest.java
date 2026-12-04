@@ -10,10 +10,6 @@ import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/**
- * I5: {@code League/Group.invitations} and {@code inviteLinks} are owner-admin listings gated by one {@code list}
- * check through the real batched Cerbos path (no mocks). Everyone else gets an empty connection, never an error.
- */
 class InvitationListingIntegrationTest extends AbstractIntegrationTest {
 
     private static final String NODE_FIELDS = """
@@ -31,8 +27,6 @@ class InvitationListingIntegrationTest extends AbstractIntegrationTest {
         provisionUser(tester);
         return tester;
     }
-
-    // ---------------- list allow ----------------
 
     @Test
     void leagueAdmin_seesInvitationsAndLinks() {
@@ -131,8 +125,6 @@ class InvitationListingIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo(groupId);
     }
 
-    // ---------------- list deny: empty connections ----------------
-
     @Test
     void member_getsEmptyConnections() {
         HttpGraphQlTester creator = provisioned("listing-member-creator");
@@ -167,8 +159,6 @@ class InvitationListingIntegrationTest extends AbstractIntegrationTest {
 
         assertEmpty(listings(graphQlTester, "league", leagueId, "", ""), "league");
     }
-
-    // ---------------- filters and paging ----------------
 
     @Test
     void statusFilter_defaultsToSent_andExplicitNullListsAll() {
@@ -273,8 +263,6 @@ class InvitationListingIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo(false);
     }
 
-    // ---------------- helpers ----------------
-
     private GraphQlTester.Response listings(
             GraphQlTester viewer, String ownerField, String ownerId, String invitationArgs, String linkArgs) {
         return viewer.document("query { %s(idOrSlug: \"%s\") { %s } }"
@@ -304,7 +292,6 @@ class InvitationListingIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
-    /** A PUBLIC league (readable by anyone) with one pending invitation and one active link. */
     private String publicLeagueWithListings(String creatorSub, String inviteeSub) {
         HttpGraphQlTester creator = provisioned(creatorSub);
         LeagueTestFixtures fixtures = new LeagueTestFixtures(creator);

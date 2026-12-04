@@ -22,10 +22,6 @@ import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-/**
- * Controller-level coverage for the placeholder-player mutations' union branches, including the
- * typed {@code InsufficientGroupRoleException → InsufficientGroupRoleError} mapping.
- */
 @GraphQlTest(GroupPlayerController.class)
 class GroupPlayerControllerGraphQlTest extends AbstractGraphQlTest {
 
@@ -184,10 +180,6 @@ class GroupPlayerControllerGraphQlTest extends AbstractGraphQlTest {
                 .entity(String.class)
                 .isEqualTo("REMOVED");
     }
-
-    // ============================================================================
-    // Archived group: the exception's group id is echoed, never an input id
-    // ============================================================================
 
     @Test
     void createGroupPlaceholderPlayer_groupArchived_returnsGroupArchivedError() {

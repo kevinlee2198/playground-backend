@@ -6,10 +6,6 @@ import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
 class GameInvitationIntegrationTest extends AbstractIntegrationTest {
 
-    // -------------------------------------------------------------------------
-    // Helper methods
-    // -------------------------------------------------------------------------
-
     private String createPrivateGame(HttpGraphQlTester tester) {
         return tester.document("""
                         mutation {
@@ -127,10 +123,6 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
                         }
                         """.formatted(gameId)).execute().path("endGame.game.id").hasValue();
     }
-
-    // -------------------------------------------------------------------------
-    // SendInvitation
-    // -------------------------------------------------------------------------
 
     @Nested
     class SendInvitation {
@@ -280,10 +272,6 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
-    // -------------------------------------------------------------------------
-    // AcceptInvitation
-    // -------------------------------------------------------------------------
-
     @Nested
     class AcceptInvitation {
 
@@ -333,7 +321,6 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
             String gameId = createTennisSinglesGameAndGetId(ownerTester);
             String invitationId = sendInvitation(ownerTester, gameId, inviteeId);
 
-            // Cancel the invitation so it is no longer PENDING
             cancelInvitation(ownerTester, invitationId);
 
             inviteeTester
@@ -354,10 +341,6 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
-    // -------------------------------------------------------------------------
-    // DeclineInvitation
-    // -------------------------------------------------------------------------
-
     @Nested
     class DeclineInvitation {
 
@@ -376,7 +359,6 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
 
             declineInvitation(inviteeTester, invitationId);
 
-            // After decline, the invitation is deleted; trying to accept it returns InvitationNotFoundError
             inviteeTester
                     .document("""
                             mutation {
@@ -406,7 +388,6 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
 
             declineInvitation(inviteeTester, firstInvitationId);
 
-            // Re-invite — service reuses the deleted record or creates a new one; either way it must succeed
             ownerTester
                     .document("""
                             mutation {
@@ -430,10 +411,6 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
                     .isEqualTo("PENDING");
         }
     }
-
-    // -------------------------------------------------------------------------
-    // CancelInvitation
-    // -------------------------------------------------------------------------
 
     @Nested
     class CancelInvitation {
@@ -485,7 +462,6 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
             String firstInvitationId = sendInvitation(ownerTester, gameId, inviteeId);
             cancelInvitation(ownerTester, firstInvitationId);
 
-            // Re-invite — must succeed and return PENDING
             String secondInvitationId = ownerTester
                     .document("""
                             mutation {
@@ -522,10 +498,6 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
                     .isEqualTo(secondInvitationId);
         }
     }
-
-    // -------------------------------------------------------------------------
-    // PrivateGameVisibility
-    // -------------------------------------------------------------------------
 
     @Nested
     class PrivateGameVisibility {
@@ -597,10 +569,8 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
             String invitationId = sendInvitation(ownerTester, gameId, inviteeId);
             acceptInvitation(inviteeTester, invitationId);
 
-            // Get the invitee's user ID
             String userId = getCurrentUserId(inviteeTester).toString();
 
-            // Invitee can self-join the private game as an individual participant
             inviteeTester
                     .document("""
                             mutation {
@@ -623,10 +593,6 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
                     .isEqualTo("AddGameParticipantResponse");
         }
     }
-
-    // -------------------------------------------------------------------------
-    // SearchFilters
-    // -------------------------------------------------------------------------
 
     @Nested
     class SearchFilters {
@@ -670,11 +636,9 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
             provisionUser(inviteeTester);
             Long inviteeId = getCurrentUserId(inviteeTester);
 
-            // Create a game and invite the invitee
             String gameId = createTennisSinglesGameAndGetId(ownerTester);
             sendInvitation(ownerTester, gameId, inviteeId);
 
-            // Invitee sees the game via myGames filter (pending invitation)
             inviteeTester
                     .document("""
                             query {
@@ -693,7 +657,6 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
                     .entity(String.class)
                     .isEqualTo(gameId);
 
-            // Owner also sees their own game via myGames
             ownerTester
                     .document("""
                             query {
@@ -713,10 +676,6 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
                     .isEqualTo(gameId);
         }
     }
-
-    // -------------------------------------------------------------------------
-    // InvitationNotification
-    // -------------------------------------------------------------------------
 
     @Nested
     class InvitationNotification {
@@ -772,10 +731,6 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
                     .isEqualTo(gameId);
         }
     }
-
-    // -------------------------------------------------------------------------
-    // ViewerInvitation
-    // -------------------------------------------------------------------------
 
     @Nested
     class ViewerInvitation {
@@ -841,10 +796,6 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
-    // -------------------------------------------------------------------------
-    // BlockedUser
-    // -------------------------------------------------------------------------
-
     @Nested
     class BlockedUser {
 
@@ -860,7 +811,6 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
 
             String gameId = createTennisSinglesGameAndGetId(ownerTester);
 
-            // Owner blocks the user
             ownerTester
                     .document("""
                             mutation {
@@ -876,7 +826,6 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
                     .entity(String.class)
                     .isEqualTo(String.valueOf(blockedId));
 
-            // Attempt to invite the blocked user
             ownerTester
                     .document("""
                             mutation {

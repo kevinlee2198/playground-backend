@@ -22,12 +22,6 @@ import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
-/**
- * {@code sendChatMessage} with a media message through the real controller, service transaction and
- * Cerbos: only a CHAT_MEDIA upload requested for the same room is linked, every other resource id is
- * a {@code ResourceNotFoundError} that leaves the row untouched and saves no message, and two concurrent
- * sends of one upload link it exactly once.
- */
 class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
 
     private static final String MIME = "image/png";
@@ -117,8 +111,6 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
         assertThat(fixtures.purpose(resourceId)).isEqualTo("USER_PROFILE_PICTURE");
         assertThat(fixtures.ownerEntityId(resourceId)).isEqualTo(getCurrentUserId(sender));
         assertThat(mediaMessageIds(roomA)).isEmpty();
-        // S4: before the fix the row became the PERMANENT profile picture of the user whose id equals the
-        // new message id. No user may have gained a profile picture.
         assertThat(jdbcTemplate.queryForObject(
                         "select count(*) from resource_metadata where purpose = 'USER_PROFILE_PICTURE'"
                                 + " and resource_status = 'PERMANENT'",
@@ -235,10 +227,6 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
         assertThat(fixtures.ownerEntityId(resourceId)).isEqualTo(messageIds.getFirst());
         assertThat(fixtures.status(resourceId)).isEqualTo("PERMANENT");
     }
-
-    // -------------------------------------------------------------------------
-    // Helpers
-    // -------------------------------------------------------------------------
 
     private String send(HttpGraphQlTester t, String chatRoomId, String resourceId) {
         return fixtures.typename(

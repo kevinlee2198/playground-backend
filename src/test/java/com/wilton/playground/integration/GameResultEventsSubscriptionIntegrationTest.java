@@ -12,11 +12,6 @@ import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import reactor.core.Disposable;
 
-/**
- * O20: report, dispute and forfeit are not covered by a status event of their own, so each pushes a
- * {@code GameResultChangedEvent} that tells an open game page to re-read {@code result}, {@code outcome} and
- * {@code viewerCan}.
- */
 class GameResultEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
 
     private static final Duration PUSH_TIMEOUT = Duration.ofSeconds(10);

@@ -34,15 +34,6 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.UnexpectedRollbackException;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/**
- * Through the real services: an archive and an update racing on the same League, Group or
- * Organization never revert either write. Each test is single-threaded: the outer transaction primes its
- * persistence context with {@code findById} (ACTIVE at v0), an inner {@code REQUIRES_NEW} transaction commits
- * the competing write, then the outer runs the real service on the primed, now-stale instance. The outer
- * holds no pending write while the inner runs, so nothing blocks. Its versioned UPDATE matches 0 rows on
- * {@code @Version} and fails: an update's at commit, an archive's at its own {@code saveAndFlush} inside the
- * call. Either way exactly the competing write (version v0 + 1) is left in the database.
- */
 class ArchiveUpdateRaceIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN_SUB = "race-admin";
@@ -88,10 +79,6 @@ class ArchiveUpdateRaceIntegrationTest extends AbstractIntegrationTest {
         innerTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
-    // ============================================================================
-    // An update that loaded before the archive committed fails; the archive stands
-    // ============================================================================
-
     @Test
     void staleUpdate_afterArchiveCommits_league_failsAndArchiveStands() {
         Long leagueId = Long.parseLong(leagues.createLeague(leagues.createOrganization("Metro"), "Hoops", "UNLISTED"));
@@ -105,8 +92,6 @@ class ArchiveUpdateRaceIntegrationTest extends AbstractIntegrationTest {
                     assertThat(updated).isSameAs(primed);
                     assertThat(updated.getStatus()).isEqualTo(LeagueStatus.ACTIVE);
                 }))
-                // The conflict surfaces at commit because the services do not flush. If a service starts
-                // flushing inside its own stale-write catch, these tests should assert StaleWriteException.
                 .isInstanceOfSatisfying(
                         ObjectOptimisticLockingFailureException.class,
                         e -> assertThat(e.getPersistentClassName()).isEqualTo(League.class.getName()));
@@ -163,10 +148,6 @@ class ArchiveUpdateRaceIntegrationTest extends AbstractIntegrationTest {
         assertThat(row).containsEntry("name", "Metro").containsEntry("version", v0 + 1);
     }
 
-    // ============================================================================
-    // An archive that loaded before the update committed fails; the update stands
-    // ============================================================================
-
     // The archive's saveAndFlush runs the versioned UPDATE inside the call. archive* has no stale-write catch,
     // so ObjectOptimisticLockingFailureException leaves the service unchanged; the service's transactional proxy
     // marks the shared outer transaction rollback-only, and the outer's commit then rolls back.
@@ -177,7 +158,7 @@ class ArchiveUpdateRaceIntegrationTest extends AbstractIntegrationTest {
         long v0 = version("league", leagueId);
 
         assertThatThrownBy(() -> outerTx.executeWithoutResult(outer -> {
-                    leagueRepository.findById(leagueId).orElseThrow(); // primed ACTIVE at v0
+                    leagueRepository.findById(leagueId).orElseThrow();
                     innerTx.executeWithoutResult(inner -> leagueService.updateLeague(
                             new UpdateLeagueRequest(leagueId, "Renamed", null, null, null, null), adminPrincipal()));
                     assertThatThrownBy(() -> leagueService.archiveLeague(leagueId, adminPrincipal()))
@@ -193,10 +174,6 @@ class ArchiveUpdateRaceIntegrationTest extends AbstractIntegrationTest {
                 .containsEntry("version", v0 + 1);
     }
 
-    /**
-     * The losing archive fails inside the call and everything rolls back: the group's series stays ACTIVE
-     * and its pending invitation and active link are untouched.
-     */
     @Test
     void staleArchive_afterUpdateCommits_group_failsAndUpdateStands() {
         GroupTestFixtures groups = new GroupTestFixtures(admin);
@@ -208,7 +185,7 @@ class ArchiveUpdateRaceIntegrationTest extends AbstractIntegrationTest {
         long v0 = version("casual_group", groupId);
 
         assertThatThrownBy(() -> outerTx.executeWithoutResult(outer -> {
-                    groupRepository.findById(groupId).orElseThrow(); // primed ACTIVE at v0
+                    groupRepository.findById(groupId).orElseThrow();
                     innerTx.executeWithoutResult(inner -> groupService.updateGroup(
                             new UpdateGroupRequest(groupId, "Renamed", null, null, null), adminPrincipal()));
                     assertThatThrownBy(() -> groupService.archiveGroup(groupId, adminPrincipal()))
@@ -233,7 +210,7 @@ class ArchiveUpdateRaceIntegrationTest extends AbstractIntegrationTest {
         long v0 = version("organization", orgId);
 
         assertThatThrownBy(() -> outerTx.executeWithoutResult(outer -> {
-                    organizationRepository.findById(orgId).orElseThrow(); // primed ACTIVE at v0
+                    organizationRepository.findById(orgId).orElseThrow();
                     innerTx.executeWithoutResult(inner -> organizationService.updateOrganization(
                             new UpdateOrganizationRequest(orgId, "Renamed", null, null), adminPrincipal()));
                     assertThatThrownBy(() -> organizationService.archiveOrganization(orgId, adminPrincipal()))
@@ -248,10 +225,6 @@ class ArchiveUpdateRaceIntegrationTest extends AbstractIntegrationTest {
         assertThat(row.get("archived_at")).isNull();
         assertThat(row).containsEntry("name", "Renamed").containsEntry("version", v0 + 1);
     }
-
-    // ============================================================================
-    // Helpers
-    // ============================================================================
 
     private Long provisionedUserId(String keycloakSub) {
         HttpGraphQlTester tester = authenticatedTester(keycloakSub);
@@ -287,12 +260,10 @@ class ArchiveUpdateRaceIntegrationTest extends AbstractIntegrationTest {
         return (Long) row(table, id).get("version");
     }
 
-    /** The persisted row, read past JPA; {@code table} is always a literal in this class. */
     private Map<String, Object> row(String table, Long id) {
         return jdbcTemplate.queryForMap("select * from " + table + " where id = ?", id);
     }
 
-    /** A fresh principal per service call, so no per-request role memo is shared between transactions. */
     private PlaygroundPrincipal adminPrincipal() {
         return new PlaygroundPrincipal(
                 adminId,

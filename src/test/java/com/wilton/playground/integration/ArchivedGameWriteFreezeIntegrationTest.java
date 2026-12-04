@@ -18,12 +18,6 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/**
- * An archived League's or Group's games can't be changed, through the real controllers, services and Cerbos. A caller
- * authorized for the write gets {@code GameReadOnlyError} whatever the game's state, and nothing is written;
- * everyone else gets the answer an active League gives them. Nobody opens a game or a series in an archived Group,
- * and leaving it stays open.
- */
 class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
 
     private static final ZoneId GROUP_ZONE = ZoneId.of("America/New_York");
@@ -55,10 +49,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         leagues = new LeagueTestFixtures(admin);
     }
 
-    // ============================================================================
-    // A game's lifecycle
-    // ============================================================================
-
     @Test
     void startGame_archived_admin_returnsGameReadOnlyError_gameStaysScheduled() {
         Competition competition = competition("UNLISTED");
@@ -68,7 +58,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(gameStatus(competition.gameId())).isEqualTo("SCHEDULED");
     }
 
-    /** Ending is refused too, so a game in progress when its league is archived stays in progress. */
     @Test
     void endGame_archived_inProgressGame_returnsGameReadOnlyError_gameStaysInProgress() {
         Competition competition = competition("UNLISTED");
@@ -90,7 +79,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(gameStatus(competition.gameId())).isEqualTo("COMPLETE");
     }
 
-    /** Reopening a confirmed game would clear its confirmation: a void in effect. */
     @Test
     void unfinalizeGameResults_archived_confirmedGame_returnsGameReadOnlyError_confirmationKept() {
         Competition competition = competition("UNLISTED");
@@ -115,7 +103,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(gameStatus(competition.gameId())).isEqualTo("SCHEDULED");
     }
 
-    /** Guard: a member has no game:start, so learns nothing of the archive. */
     @Test
     void startGame_member_sameAnswerForArchivedAndActiveLeague() {
         Competition archived = competition("UNLISTED");
@@ -130,7 +117,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(gameStatus(archived.gameId())).isEqualTo("SCHEDULED");
     }
 
-    /** Guard: a stranger who cannot read a PRIVATE game is told it is not found, archived or not. */
     @Test
     void cancelGame_stranger_privateGame_sameAnswerForArchivedAndActiveLeague() {
         Competition archived = competition("UNLISTED");
@@ -147,7 +133,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(gameStatus(archived.gameId())).isEqualTo("SCHEDULED");
     }
 
-    /** Guard: on an active league the admin's start goes through. */
     @Test
     void startGame_activeLeague_admin_stillStarts() {
         Competition competition = competition("UNLISTED");
@@ -156,10 +141,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                 .containsEntry("__typename", "StartGameResponse");
         assertThat(gameStatus(competition.gameId())).isEqualTo("IN_PROGRESS");
     }
-
-    // ============================================================================
-    // Editing and deleting a game
-    // ============================================================================
 
     @Test
     void updateGame_archived_admin_newStartDate_returnsGameReadOnlyError_startUnchanged() {
@@ -177,7 +158,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(startDate(competition.gameId())).isEqualTo(start);
     }
 
-    /** An archive leaves a past game SCHEDULED; moving it into the future would make it an upcoming game again. */
     @Test
     void updateGame_archived_pastGameIntoTheFuture_isRefused_soNoUpcomingGameReappears() {
         Competition competition = competition("UNLISTED");
@@ -192,7 +172,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(gameStatus(competition.gameId())).isEqualTo("SCHEDULED");
     }
 
-    /** The whole edit is refused, not only its time and place. */
     @Test
     void updateGame_archived_descriptionOnly_returnsGameReadOnlyError() {
         Competition competition = competition("UNLISTED");
@@ -204,7 +183,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(description(competition.gameId())).isNull();
     }
 
-    /** The admin who scheduled the game owns it, and only the owner may delete a game. */
     @Test
     void deleteGame_archived_owner_returnsGameReadOnlyError_gameStays() {
         Competition competition = competition("UNLISTED");
@@ -214,7 +192,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(gameStatus(competition.gameId())).isEqualTo("SCHEDULED");
     }
 
-    /** Guard: on an active league the admin's edit goes through. */
     @Test
     void updateGame_activeLeague_admin_stillUpdates() {
         Competition competition = competition("UNLISTED");
@@ -224,7 +201,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(description(competition.gameId())).isEqualTo("Moved indoors");
     }
 
-    /** Guard: a member can read the game but has no game:update, so learns nothing of the archive. */
     @Test
     void updateGame_member_sameAnswerForArchivedAndActiveLeague() {
         Competition archived = competition("UNLISTED");
@@ -241,10 +217,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(description(archived.gameId())).isNull();
     }
 
-    // ============================================================================
-    // Scores and team details
-    // ============================================================================
-
     @Test
     void updateGameParticipant_archived_admin_scoreEdit_returnsGameReadOnlyError_scoreUnchanged() {
         Competition competition = competition("UNLISTED");
@@ -259,7 +231,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(score(competition.homeTeamInstanceId())).isZero();
     }
 
-    /** On an active league the owner's edit after the confirmation moves the standings; on an archived one, nothing. */
     @Test
     void scoreEdit_archived_confirmedGame_isRefused_standingsDoNotMove() {
         Competition competition = competition("UNLISTED");
@@ -314,7 +285,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(teamInstanceName(competition.homeTeamInstanceId())).isEqualTo("Home");
     }
 
-    /** Guard: on an active league the admin's score edit goes through. */
     @Test
     void scoreEdit_activeLeague_admin_stillEdits() {
         Competition competition = competition("UNLISTED");
@@ -327,7 +297,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(score(competition.homeTeamInstanceId())).isEqualTo(5);
     }
 
-    /** Guard: a member has no team-instance:update, so learns nothing of the archive. */
     @Test
     void updateGameParticipant_member_sameAnswerForArchivedAndActiveLeague() {
         Competition archived = competition("UNLISTED");
@@ -344,14 +313,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(score(archived.homeTeamInstanceId())).isZero();
     }
 
-    // ============================================================================
-    // Rosters
-    // ============================================================================
-
-    /**
-     * Anyone may join a PUBLIC game's team, so a stranger to the UNLISTED league learns that the game is read-only;
-     * the league itself stays hidden from them.
-     */
     @Test
     void joinTeam_archived_stranger_publicGame_returnsGameReadOnlyError_rosterUnchanged_andTheLeagueStaysHidden() {
         Competition competition = competition("UNLISTED");
@@ -373,7 +334,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                 .containsEntry("league", null);
     }
 
-    /** History is not rewritten: a player cannot take themself off a past game of an archived league. */
     @Test
     void leaveTeam_archived_rosteredCaptain_returnsGameReadOnlyError_stillRostered() {
         Competition competition = competition("UNLISTED");
@@ -419,7 +379,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(teamInstanceNames(competition.gameId())).containsExactlyInAnyOrder("Home", "Away");
     }
 
-    /** Guard: nobody but an invitee or a manager may join a PRIVATE game, so the stranger learns nothing of the archive. */
     @Test
     void joinTeam_privateGame_stranger_sameAnswerForArchivedAndActiveLeague() {
         Competition archived = competition("UNLISTED");
@@ -439,10 +398,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(roster(archived.homeTeamInstanceId())).doesNotContain(strangerId);
     }
 
-    /**
-     * Guard: the schedule holds its league's share lock when it creates the game's two team instances, and their gate
-     * takes the same lock again without waiting; each team's roster is snapshotted onto its team instance.
-     */
     @Test
     void createScheduledGame_activeLeague_stillCreatesBothTeamInstances() {
         Competition competition = competition("UNLISTED");
@@ -451,10 +406,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(roster(competition.homeTeamInstanceId())).containsExactly(homeCaptainId);
         assertThat(roster(competition.awayTeamInstanceId())).containsExactly(awayCaptainId);
     }
-
-    // ============================================================================
-    // Stats
-    // ============================================================================
 
     @Test
     void saveBasketballStats_archived_admin_returnsGameReadOnlyError_noStatsRow() {
@@ -484,7 +435,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(statsRows(competition.gameId())).isZero();
     }
 
-    /** Guard: on an active league the admin's stat save goes through. */
     @Test
     void saveBasketballStats_activeLeague_admin_stillSaves() {
         Competition competition = competition("UNLISTED");
@@ -493,10 +443,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("SaveBasketballStatsResponse");
         assertThat(statsRows(competition.gameId())).isEqualTo(1);
     }
-
-    // ============================================================================
-    // Invitations, editors and media
-    // ============================================================================
 
     @Test
     void sendGameInvitations_archived_owner_returnsGameReadOnlyError_noInvitationRow() {
@@ -514,7 +460,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(invitationStatuses(competition.gameId())).isEmpty();
     }
 
-    /** Guard: answering an invitation already held stays open; this one was sent before the archive. */
     @Test
     void acceptGameInvitation_archived_invitee_stillAccepts() {
         Competition competition = competition("UNLISTED");
@@ -529,7 +474,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(invitationStatuses(competition.gameId())).containsExactly("ACCEPTED");
     }
 
-    /** Guard: an organizer may still withdraw an invitation sent before the archive. */
     @Test
     void cancelGameInvitation_archived_owner_stillCancels() {
         Competition competition = competition("UNLISTED");
@@ -544,7 +488,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(invitationStatuses(competition.gameId())).containsExactly("CANCELLED");
     }
 
-    /** Guard: managing a game's editors stays open, so an editor can still add or remove its media. */
     @Test
     void addGameEditor_archived_owner_stillAdds() {
         Competition competition = competition("UNLISTED");
@@ -559,7 +502,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(gameRole(competition.gameId(), memberId)).isEqualTo("EDITOR");
     }
 
-    /** Guard: media stays open; the game was started before the archive, so a rostered player may stream it. */
     @Test
     void startLivestream_archived_inProgressGame_participant_stillStarts() {
         Competition competition = competition("UNLISTED");
@@ -575,10 +517,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(mediaTypes(competition.gameId())).containsExactly("LIVESTREAM");
     }
 
-    // ============================================================================
-    // An archived Group: its games are read-only, and nobody opens a game or a series in it
-    // ============================================================================
-
     @Test
     void startGame_groupGame_archivedGroup_returnsGameReadOnlyError() {
         GroupGame groupGame = groupGame();
@@ -588,7 +526,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(gameStatus(groupGame.gameId())).isEqualTo("SCHEDULED");
     }
 
-    /** {@code member} owns the game, so may add themself to its team while the Group is active. */
     @Test
     void joinTeam_groupGame_archivedGroup_returnsGameReadOnlyError() {
         GroupGame groupGame = groupGame();
@@ -617,7 +554,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                 .isZero();
     }
 
-    /** Guard of the answer: the race rows pin that it is decided under the group's share lock. */
     @Test
     void createGameSeries_archivedGroup_returnsGroupArchivedError_noSeriesRow() {
         Long groupId = Long.parseLong(new GroupTestFixtures(admin).createGroup("Pickup"));
@@ -639,7 +575,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                 .isZero();
     }
 
-    /** Guard: leaving stays open on an archived Group; the departure locks the Group without refusing. */
     @Test
     void leaveGroup_archivedGroup_stillSucceeds() {
         GroupGame groupGame = groupGame();
@@ -650,7 +585,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(departed(groupGame.groupId(), memberId)).isTrue();
     }
 
-    /** Guard: an admin may still remove a member of an archived Group. */
     @Test
     void removeGroupMember_archivedGroup_stillSucceeds() {
         GroupGame groupGame = groupGame();
@@ -665,11 +599,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(departed(groupGame.groupId(), memberId)).isTrue();
     }
 
-    // ============================================================================
-    // Helpers
-    // ============================================================================
-
-    /** The ids of one competition: a league, its season, teams Home and Away, and one game between them. */
     private record Competition(
             Long leagueId,
             Long seasonId,
@@ -679,10 +608,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
             Long homeTeamInstanceId,
             Long awayTeamInstanceId) {}
 
-    /**
-     * A league of {@code visibility} with one season and teams Home and Away, each captained and rostered by its
-     * captain, {@code member} added with no role, and one PUBLIC game between them, SCHEDULED and started a day ago.
-     */
     private Competition competition(String visibility) {
         String name = "Game Freeze " + ++competitions;
         String leagueId = leagues.createLeague(leagues.createOrganization(name + " Org"), name, visibility);
@@ -711,19 +636,16 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                 Long.parseLong(leagues.teamInstanceId(gameId, "Away")));
     }
 
-    /** The competition's game, started by the admin (IN_PROGRESS). */
     private void inProgress(Competition competition) {
         assertThat(typename(admin, startGame(competition.gameId()), "startGame"))
                 .isEqualTo("StartGameResponse");
     }
 
-    /** The competition's game, started and then ended by the admin (COMPLETE). */
     private void complete(Competition competition) {
         inProgress(competition);
         assertThat(typename(admin, endGame(competition.gameId()), "endGame")).isEqualTo("EndGameResponse");
     }
 
-    /** Home 90, Away 80, reported by the home captain and confirmed by the away captain (FINALIZED). */
     private void confirmed(Competition competition) {
         leagues.reportWithScore(
                 homeCaptain,
@@ -740,7 +662,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(gameStatus(competition.gameId())).isEqualTo("FINALIZED");
     }
 
-    /** The competition's game made PRIVATE by the admin, while the league is active. */
     private void makePrivate(Competition competition) {
         assertThat(typename(
                         admin,
@@ -754,7 +675,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("ArchiveLeagueResponse");
     }
 
-    /** The admin, the game's owner, invites {@code inviteeId} to the competition's game; returns the invitation id. */
     private Long invite(Competition competition, Long inviteeId) {
         return Long.parseLong(admin.document("""
                         mutation { sendGameInvitation(input: { gameId: "%d", userId: "%d" }) {
@@ -767,16 +687,10 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                 .get());
     }
 
-    /** The ids of {@link #groupGame()}: a group, its series, the first occurrence's date and the game made from it. */
     private record GroupGame(Long groupId, Long seriesId, LocalDate occurrenceDate, Long gameId) {}
 
-    /** The ids of {@link #groupSeries()}: a group, its series and the date of its first occurrence. */
     private record GroupSeries(Long groupId, Long seriesId, LocalDate occurrenceDate) {}
 
-    /**
-     * A group created by {@code admin} with one weekly BASKETBALL series starting tomorrow and {@code member} added;
-     * no occurrence is materialized.
-     */
     private GroupSeries groupSeries() {
         GroupTestFixtures groups = new GroupTestFixtures(admin);
         String groupId = groups.createGroup("Pickup");
@@ -791,11 +705,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         return new GroupSeries(Long.parseLong(groupId), Long.parseLong(seriesId), occurrenceDate);
     }
 
-    /**
-     * A {@link #groupSeries()} whose first occurrence {@code member} answers YES for and then materializes, so
-     * {@code member} owns the game. The game is then moved a day into the past, so an archive of the group leaves it
-     * SCHEDULED.
-     */
     private GroupGame groupGame() {
         GroupSeries series = groupSeries();
         member.document("""
@@ -824,7 +733,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         return new GroupGame(series.groupId(), series.seriesId(), series.occurrenceDate(), Long.parseLong(gameId));
     }
 
-    /** A team named {@code name} added to the game by {@code caller}; returns its team instance id. */
     private static Long addTeam(HttpGraphQlTester caller, Long gameId, String name) {
         return Long.parseLong(caller.document("""
                         mutation { addGameParticipant(input: { teamInstance: { gameId: "%d", name: "%s" } }) {
@@ -870,7 +778,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         return "cancelGame(input: { gameId: \"%d\" })".formatted(gameId);
     }
 
-    /** {@code fields} is the input's fields after the id, in GraphQL syntax. */
     private static String updateGame(Long gameId, String fields) {
         return "updateGame(input: { id: \"%d\", %s })".formatted(gameId, fields);
     }
@@ -879,7 +786,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         return "deleteGame(input: { id: \"%d\" })".formatted(gameId);
     }
 
-    /** {@code fields} is the team instance input's fields after the id, in GraphQL syntax. */
     private static String updateTeamInstance(Long teamInstanceId, String fields) {
         return "updateGameParticipant(input: { teamInstance: { id: \"%d\", %s } })".formatted(teamInstanceId, fields);
     }
@@ -898,12 +804,10 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                 .formatted(teamInstanceId, userId);
     }
 
-    /** Five assists for {@code userId} on the game. */
     private static String saveBasketballStats(Long gameId, Long userId) {
         return "saveBasketballStats(input: { gameId: \"%d\", userId: \"%d\", assists: 5 })".formatted(gameId, userId);
     }
 
-    /** The game as {@code caller} reads it: its {@code id} and its {@code league}, null when hidden from them. */
     private static Map<String, Object> gameSeenBy(HttpGraphQlTester caller, Long gameId) {
         return caller.document("query { game(id: \"%d\") { id league { id } } }".formatted(gameId))
                 .execute()
@@ -912,7 +816,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    /** The competition's season standings as {@code name:rank:wins:losses}, in rank order. */
     private List<String> standings(Competition competition) {
         return admin
                 .document("""
@@ -934,10 +837,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                 .toList();
     }
 
-    /**
-     * Runs {@code call} as a mutation and returns its answer: the {@code __typename}, the {@code message} when it is
-     * an error, and the {@code gameId} when it is a {@code GameReadOnlyError}. For a union that has that member.
-     */
     private Map<String, Object> answer(HttpGraphQlTester caller, String call, String field) {
         return caller.document("mutation { " + call
                         + " { __typename ... on Error { message } ... on GameReadOnlyError { gameId } } }")
@@ -947,7 +846,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    /** Runs {@code call} as a mutation and returns only its {@code __typename}: valid for every union. */
     private static String typename(HttpGraphQlTester caller, String call, String field) {
         return caller.document("mutation { " + call + " { __typename } }")
                 .execute()
@@ -956,7 +854,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    /** Runs {@code call} as a mutation that answers with top-level errors only; returns their classifications. */
     private static List<String> topLevelErrors(HttpGraphQlTester caller, String call, String field) {
         List<String> classifications = new ArrayList<>();
         caller.document("mutation { " + call + " { __typename } }")
@@ -969,7 +866,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         return classifications;
     }
 
-    /** The answer with every id in its message masked, to compare answers about two different competitions. */
     private static Map<String, Object> withoutIds(Map<String, Object> answer) {
         Map<String, Object> masked = new HashMap<>(answer);
         masked.computeIfPresent("message", (key, message) -> ((String) message).replaceAll("\\d+", "#"));
@@ -1010,7 +906,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         return jdbcTemplate.queryForList("select name from team_instance where game_id = ?", String.class, gameId);
     }
 
-    /** The team instance's roster, as user ids in ascending order. */
     private List<Long> roster(Long teamInstanceId) {
         return jdbcTemplate.queryForList(
                 "select user_id from team_instance_members where team_instance_id = ? order by user_id",

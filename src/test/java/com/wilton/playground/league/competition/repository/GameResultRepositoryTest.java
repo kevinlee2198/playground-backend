@@ -279,30 +279,28 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
             leagueP = insertLeague(orgId);
 
             // League L, inserted in this order so ids ascend, except that B's id is taken before A's row is written
-            // and B's row after it: heap order is then not id order. Each game's comment names its bucket.
+            // and B's row after it: heap order is then not id order.
             gameB = nextGameId();
-            gameA = insertLeagueGame(leagueL, "SCHEDULED", tomorrow); // A: cancel
-            insertLeagueGame(gameB, leagueL, "SCHEDULED", tomorrow); // B: cancel
-            gameC = insertLeagueGame(leagueL, "SCHEDULED", tomorrow); // C: cancel, though reported early (PD-1)
+            gameA = insertLeagueGame(leagueL, "SCHEDULED", tomorrow);
+            insertLeagueGame(gameB, leagueL, "SCHEDULED", tomorrow);
+            gameC = insertLeagueGame(leagueL, "SCHEDULED", tomorrow);
             insertGameResult(gameC, false, null);
-            Long gameD = insertLeagueGame(leagueL, "FINALIZED", tomorrow); // D: none, confirmed
+            Long gameD = insertLeagueGame(leagueL, "FINALIZED", tomorrow);
             insertGameResult(gameD, true, null);
-            insertLeagueGame(leagueL, "SCHEDULED", yesterday); // E: unreported past
-            Long gameF = insertLeagueGame(leagueL, "COMPLETE", yesterday); // F: unconfirmed
+            insertLeagueGame(leagueL, "SCHEDULED", yesterday);
+            Long gameF = insertLeagueGame(leagueL, "COMPLETE", yesterday);
             insertGameResult(gameF, false, null);
-            insertLeagueGame(leagueL, "FINALIZED", yesterday); // G: unreported past (owner-finalized)
-            Long gameK = insertLeagueGame(leagueL, "FINALIZED", yesterday); // K: unconfirmed (finalized by core)
+            insertLeagueGame(leagueL, "FINALIZED", yesterday);
+            Long gameK = insertLeagueGame(leagueL, "FINALIZED", yesterday);
             insertGameResult(gameK, false, null);
-            insertLeagueGame(leagueL, "CANCELLED", tomorrow); // H: none
-            Long gameH2 = insertLeagueGame(leagueL, "CANCELLED", tomorrow); // H2: none, though reported
+            insertLeagueGame(leagueL, "CANCELLED", tomorrow);
+            Long gameH2 = insertLeagueGame(leagueL, "CANCELLED", tomorrow);
             insertGameResult(gameH2, false, null);
-            insertLeagueGame(leagueL, "CANCELLED", yesterday); // H3: none, cancelled before its start passed
-            insertLeagueGame(leagueL, "IN_PROGRESS", now.minus(1, ChronoUnit.HOURS)); // I: unreported past
-            Long gameJ = insertLeagueGame(leagueL, "FORFEITED", yesterday); // J: none, confirmed forfeit
+            insertLeagueGame(leagueL, "CANCELLED", yesterday);
+            insertLeagueGame(leagueL, "IN_PROGRESS", now.minus(1, ChronoUnit.HOURS));
+            Long gameJ = insertLeagueGame(leagueL, "FORFEITED", yesterday);
             insertGameResult(gameJ, true, insertTeamInstance(gameJ));
 
-            // Outside L: another league's game, a group game, and league P's one upcoming game with an unconfirmed
-            // report. League N has no games.
             leagueMGame = insertLeagueGame(leagueM, "SCHEDULED", tomorrow);
             groupGame = insertGroupGame(insertGroup(), tomorrow);
             Long leaguePGame = insertLeagueGame(leagueP, "SCHEDULED", tomorrow);
@@ -336,7 +334,6 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
 
             List<ArchivePreviewCountsRow> rows = gameResultRepository.countArchivePreview(List.of(leagueL), now);
 
-            // L's counts are (3, 2, 3) without the game starting now; it adds one to the unreported past games only.
             assertThat(rows)
                     .extracting(
                             ArchivePreviewCountsRow::getGamesToCancel,
@@ -369,8 +366,6 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
                                             + row.getUnconfirmedResults()
                                             + row.getUnreportedPastGames()));
 
-            // P's one game is upcoming with an unconfirmed report; L puts A, B, C, E, F, G, I, K in a bucket and
-            // D, H, H2, H3, J in none.
             assertThat(bucketTotals).containsOnly(entry(leagueP, 1L), entry(leagueL, 8L));
         }
 

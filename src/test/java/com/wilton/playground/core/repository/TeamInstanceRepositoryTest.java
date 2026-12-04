@@ -250,7 +250,6 @@ class TeamInstanceRepositoryTest extends AbstractDataJpaTest {
         }
     }
 
-    /** The individual-participant pre-read, beside the team-instance one it mirrors. */
     @Nested
     class IndividualParticipantGameIds {
 
@@ -269,7 +268,6 @@ class TeamInstanceRepositoryTest extends AbstractDataJpaTest {
             assertThat(result).containsExactlyInAnyOrder(gameId, otherGameId);
         }
 
-        /** An empty individuals batch reaches this read: an empty IN list must answer empty, not fail. */
         @Test
         void individualParticipant_findGameIdsByIdIn_emptyInput_returnsEmpty() {
             insertIndividualParticipant(gameId, user1Id);

@@ -64,7 +64,6 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
     @MockitoBean
     private ResourceService resourceService;
 
-    // Required by GameController
     @MockitoBean
     private GameService gameService;
 
@@ -82,10 +81,6 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private FollowingActivityFeedService followingActivityFeedService;
-
-    // =========================================================================
-    // Query: resolveUrl
-    // =========================================================================
 
     @Nested
     class ResolveUrl {
@@ -288,10 +283,6 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
                     .isEqualTo("99");
         }
     }
-
-    // =========================================================================
-    // Mutation: addGameMediaLink
-    // =========================================================================
 
     @Nested
     class AddGameMediaLink {
@@ -516,10 +507,6 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
         }
     }
 
-    // =========================================================================
-    // Mutation: deleteGameMedia
-    // =========================================================================
-
     @Nested
     class DeleteGameMedia {
 
@@ -569,10 +556,6 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
                     .matches(msg -> msg.contains("gameMedia"));
         }
     }
-
-    // =========================================================================
-    // Mutation: startLivestream
-    // =========================================================================
 
     @Nested
     class StartLivestream {
@@ -713,10 +696,6 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
         }
     }
 
-    // =========================================================================
-    // Mutation: endLivestream
-    // =========================================================================
-
     @Nested
     class EndLivestream {
 
@@ -779,10 +758,6 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
                     .matches(msg -> msg.contains("gameMedia"));
         }
     }
-
-    // =========================================================================
-    // Mutation: updateLivestream
-    // =========================================================================
 
     @Nested
     class UpdateLivestream {
@@ -856,10 +831,6 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
         }
     }
 
-    // =========================================================================
-    // Mutation: livestreamHeartbeat
-    // =========================================================================
-
     @Nested
     class LivestreamHeartbeat {
 
@@ -924,10 +895,6 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
         }
     }
 
-    // =========================================================================
-    // SchemaMapping: Game.media connection
-    // =========================================================================
-
     @Nested
     class GameMediaConnection {
 
@@ -937,7 +904,6 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
             setAuthentication(principal);
             stubNoBlockedUsers(70L);
 
-            // Set up the Game returned by the game query
             Game game = new Game();
             game.setId(400L);
             game.setSportType(SportType.BASKETBALL);
@@ -957,7 +923,6 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
             when(gameService.getGameStrict(eq(400L), eq(principal))).thenReturn(game);
             when(gameGraphQLDtoFactory.create(game)).thenReturn(gameDto);
 
-            // Set up the media items returned by the Game.media SchemaMapping
             GameMedia linkMedia = buildGameMedia(401L, MediaType.LINK);
             GameMedia videoMedia = buildGameMedia(402L, MediaType.VIDEO);
             GameMedia imageMedia = buildGameMedia(403L, MediaType.IMAGE);
@@ -1027,10 +992,6 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
                     .isEqualTo(false);
         }
     }
-
-    // =========================================================================
-    // Type resolution: __typename per MediaType
-    // =========================================================================
 
     @Nested
     class TypeResolution {
@@ -1211,10 +1172,6 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
         }
     }
 
-    // =========================================================================
-    // Mutation: confirmGameMediaUpload
-    // =========================================================================
-
     @Nested
     class ConfirmGameMediaUpload {
 
@@ -1350,10 +1307,6 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
                             && "FORBIDDEN".equals(error.getErrorType().toString()));
         }
     }
-
-    // =========================================================================
-    // Helpers
-    // =========================================================================
 
     private GameMedia buildGameMedia(Long id, MediaType type) {
         GameMedia gameMedia = new GameMedia();

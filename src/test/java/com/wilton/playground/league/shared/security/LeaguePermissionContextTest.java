@@ -44,8 +44,6 @@ class LeaguePermissionContextTest {
 
         assertThat(resource.getKind()).isEqualTo("game_result");
         assertThat(resource.getId()).isEqualTo("100");
-        // Children of a League carry the parent's visibility as leagueVisibility (not visibility) so a
-        // single attribute name is read by every league-derived Cerbos policy.
         assertThat(resource.getAttributes()).containsKeys("leagueId", "organizationId", "leagueVisibility", "teamIds");
     }
 
@@ -53,8 +51,6 @@ class LeaguePermissionContextTest {
     void gameResultResource_skipsNullSourceTeamIdsWithoutThrowing() {
         League league = league(200L, 300L, LeagueVisibility.UNLISTED);
 
-        // A team instance with a null sourceTeamId (e.g. an ad-hoc instance) must not NPE the
-        // teamIds attribute construction.
         assertThatCode(() -> permissionContext.gameResultResource(100L, league, Arrays.asList(400L, null, 401L)))
                 .doesNotThrowAnyException();
     }

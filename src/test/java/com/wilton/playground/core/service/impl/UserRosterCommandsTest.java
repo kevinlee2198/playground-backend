@@ -71,13 +71,9 @@ class UserRosterCommandsTest {
     private static final Long LEAGUE_ID = 40L;
     private static final Long OWNER_ID = 100L;
     private static final Long LEAGUE_GAME_OWNER_ID = 200L;
-    /** On {@link #GAME_ID}, with members 50 and 51. */
     private static final Long TEAM_ID = 10L;
-    /** On {@link #LEAGUE_GAME_ID}, with no members. */
     private static final Long LEAGUE_TEAM_ID = 11L;
-    /** A game with no auth row, as when it is deleted after its team's row was read. */
     private static final Long VANISHED_GAME_ID = 3L;
-    /** On {@link #VANISHED_GAME_ID}; its roster row is added by the tests that need it. */
     private static final Long VANISHED_GAME_TEAM_ID = 12L;
 
     private static final String TEAM_INSTANCE = "team-instance";
@@ -111,7 +107,6 @@ class UserRosterCommandsTest {
     private final PlaygroundPrincipal principal = TestConstants.principal(CALLER_ID);
     private final Map<Long, GameAuthRow> games = new HashMap<>();
     private final List<TeamRosterRow> rosterRows = new ArrayList<>();
-    /** Every resource sent to Cerbos, single or batched, in order. */
     private final List<PermissionResource> checked = new ArrayList<>();
 
     @BeforeEach
@@ -262,7 +257,6 @@ class UserRosterCommandsTest {
             verify(gameParticipantService).addUsersToTeamInstance(TEAM_ID, Set.of(), principal);
         }
 
-        /** Guard: an empty team's one row carries a null user, which is not a roster member. */
         @Test
         void addUsersToTeamInstance_emptyTeam_sendsAnEmptyRoster() {
             stubPermission(PlaygroundResourceAction.ADD_USER, true);
@@ -309,7 +303,6 @@ class UserRosterCommandsTest {
             assertThat(added).containsExactly(first, second, third);
         }
 
-        /** Guard. */
         @Test
         void updateTeamInstance_withoutUserIds_delegatesWithoutAnyCheckOrRead() {
             UpdateTeamInstanceRequest rename = renameUpdate(TEAM_ID);
@@ -325,7 +318,6 @@ class UserRosterCommandsTest {
             verify(gameParticipantService).updateTeamInstance(clearRoster, principal);
         }
 
-        /** Guard. */
         @Test
         void updateTeamInstances_withoutUserIds_delegatesWithoutAnyCheckOrRead() {
             List<UpdateTeamInstanceRequest> requests = List.of(renameUpdate(TEAM_ID));
@@ -336,7 +328,6 @@ class UserRosterCommandsTest {
             verify(gameParticipantService).updateTeamInstances(requests, principal);
         }
 
-        /** Guard (M2: today's empty response). */
         @Test
         void updateTeamInstances_withUserIds_noTeamFound_delegatesWithoutCheck() {
             List<UpdateTeamInstanceRequest> requests =
@@ -349,7 +340,6 @@ class UserRosterCommandsTest {
             verify(gameParticipantService).updateTeamInstances(requests, principal);
         }
 
-        /** A game deleted between the team read and the game read: the team counts as missing, as the service skips it. */
         @Test
         void updateTeamInstances_onlyTeamWhoseGameVanished_delegatesWithoutCheck() {
             rosterRows.add(new RosterRow(VANISHED_GAME_TEAM_ID, VANISHED_GAME_ID, 52L));
@@ -374,7 +364,6 @@ class UserRosterCommandsTest {
             verify(gameParticipantService).updateTeamInstances(requests, principal);
         }
 
-        /** The single-team paths answer as today for a team that does not exist: TeamInstanceNotFoundError. */
         @Test
         void teamWhoseGameVanished_addUserAndUpdate_throwTeamInstanceNotFound() {
             rosterRows.add(new RosterRow(VANISHED_GAME_TEAM_ID, VANISHED_GAME_ID, 52L));
@@ -441,7 +430,6 @@ class UserRosterCommandsTest {
                     gameParticipantService);
         }
 
-        /** Guard: the service answers an empty batch with an empty list, as today. */
         @Test
         void createTeamInstances_empty_delegatesWithoutAnyCheckOrRead() {
             List<CreateTeamInstanceRequest> requests = List.of();
@@ -481,7 +469,6 @@ class UserRosterCommandsTest {
             verify(followService).blockedAmong(Set.of(30L), Set.of(OWNER_ID));
         }
 
-        /** The game's owner is someone else, and is not part of the check. */
         @Test
         void editorAdds_checksAgainstTheCallerOnly_notTheOwner() {
             PlaygroundPrincipal editor = TestConstants.principal(EDITOR_ID);
@@ -495,7 +482,6 @@ class UserRosterCommandsTest {
             verify(gameParticipantService).createIndividualParticipant(request, editor);
         }
 
-        /** The teamInstances arm of addGameParticipants: one query over every team's accounts, minus the caller. */
         @Test
         void createTeamInstances_oneQueryOverEveryTeamsAccounts_refusesTheBlockedOne_delegatesNothing() {
             stubPermission(PlaygroundResourceAction.CREATE, true);
@@ -509,7 +495,6 @@ class UserRosterCommandsTest {
             verifyNoMoreInteractions(followService);
         }
 
-        /** Guard: a batch update whose only roster is cleared adds nobody, so it runs no query and still delegates. */
         @Test
         void updateTeamInstances_onlyRosterCleared_runsNoBlockQuery_andDelegates() {
             stubPermission(PlaygroundResourceAction.UPDATE, true);
@@ -576,10 +561,6 @@ class UserRosterCommandsTest {
             verify(gameParticipantService).updateTeamInstance(clear, principal);
         }
 
-        /**
-         * One query over both games' new accounts; a repeated team is checked on the union of its new accounts against
-         * the roster before the batch; unknown teams are skipped; one error lists every refused id.
-         */
         @Test
         void updateTeamInstances_acrossTwoGames_oneQueryOverBothGamesNewAccounts() {
             stubPermission(PlaygroundResourceAction.UPDATE, true);
@@ -596,7 +577,6 @@ class UserRosterCommandsTest {
             verifyNoMoreInteractions(followService);
         }
 
-        /** Every routed add, denied while the target is blocked: the same AccessDenied, and no block query. */
         @Test
         void denied_neverQueriesBlocks() {
             stubEveryPermission(false);
@@ -617,10 +597,6 @@ class UserRosterCommandsTest {
             verifyNoInteractions(followService, gameParticipantService);
         }
 
-        /**
-         * The block step runs before the delegate's read-only gate: a blocked account is refused as not addable, and an
-         * unblocked one still gets the read-only answer.
-         */
         @Test
         void archivedParent_blockedAccount_refusedBeforeTheReadOnlyGate() {
             stubPermission(PlaygroundResourceAction.ADD_USER, true);
@@ -634,11 +610,6 @@ class UserRosterCommandsTest {
         }
     }
 
-    // -------------------------------------------------------------------------
-    // Helpers
-    // -------------------------------------------------------------------------
-
-    /** Refused as not addable, listing exactly {@code userIds} in that order, and nothing was delegated. */
     private void assertNotAddable(ThrowingCallable call, Long... userIds) {
         assertThatThrownBy(call).isInstanceOfSatisfying(PlayerNotAddableException.class, e -> {
             assertThat(e.getUserIds()).containsExactly(userIds);
@@ -647,7 +618,6 @@ class UserRosterCommandsTest {
         verifyNoInteractions(gameParticipantService);
     }
 
-    /** The call is refused with {@code text}, and nothing was locked, loaded or written. */
     private void assertDenied(ThrowingCallable call, String text) {
         assertThatThrownBy(call).isInstanceOf(AccessDeniedException.class).hasMessage(text);
         verifyNoInteractions(gameParticipantService);
@@ -665,12 +635,10 @@ class UserRosterCommandsTest {
         });
     }
 
-    /** Answers every single and batched check for {@code action} with {@code allowed}, recording each resource. */
     private void stubPermission(PlaygroundResourceAction action, boolean allowed) {
         stubPermissions(Map.of(action, allowed));
     }
 
-    /** Answers every single and batched check, for any action, with {@code allowed}. */
     private void stubEveryPermission(boolean allowed) {
         Map<PlaygroundResourceAction, Boolean> answer = new EnumMap<>(PlaygroundResourceAction.class);
         for (PlaygroundResourceAction action : PlaygroundResourceAction.values()) {
@@ -713,7 +681,6 @@ class UserRosterCommandsTest {
         return request;
     }
 
-    /** A roster replacement of {@code teamId}; every other field omitted. */
     private static UpdateTeamInstanceRequest rosterUpdate(Long teamId, Set<Long> userIds) {
         UpdateTeamInstanceRequest request = new UpdateTeamInstanceRequest();
         request.setId(teamId);
@@ -721,7 +688,6 @@ class UserRosterCommandsTest {
         return request;
     }
 
-    /** A rename of {@code teamId}; every other field omitted. */
     private static UpdateTeamInstanceRequest renameUpdate(Long teamId) {
         UpdateTeamInstanceRequest request = new UpdateTeamInstanceRequest();
         request.setId(teamId);
@@ -729,7 +695,6 @@ class UserRosterCommandsTest {
         return request;
     }
 
-    /** An update of {@code teamId} with every field omitted. */
     private static UpdateTeamInstanceRequest emptyUpdate(Long teamId) {
         UpdateTeamInstanceRequest request = new UpdateTeamInstanceRequest();
         request.setId(teamId);
@@ -749,7 +714,6 @@ class UserRosterCommandsTest {
                 .toList();
     }
 
-    /** The projections, with their components named after the interfaces' accessors. */
     private record AuthRow(
             Long getId, GameStatus getGameStatus, GameVisibility getVisibility, Long getLeagueId, Long getGroupId)
             implements GameAuthRow {}

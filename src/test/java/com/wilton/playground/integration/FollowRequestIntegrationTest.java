@@ -76,10 +76,8 @@ class FollowRequestIntegrationTest extends AbstractIntegrationTest {
 
             setProfilePrivate(userB);
 
-            // user-a follows user-b → should get FollowRequestSentResponse
             String requestId = followPrivateUserAndGetRequestId(userA, userBId);
 
-            // Verify viewerSentFollowRequest is set on user-b's profile (from user-a's perspective)
             userA.document("""
                             query {
                               user(input: { id: %d }) {
@@ -117,7 +115,6 @@ class FollowRequestIntegrationTest extends AbstractIntegrationTest {
 
             String requestId = followPrivateUserAndGetRequestId(userA, userBId);
 
-            // user-b approves the request
             userB.document("""
                             mutation {
                               approveFollowRequest(input: { requestId: "%s" }) {
@@ -142,7 +139,6 @@ class FollowRequestIntegrationTest extends AbstractIntegrationTest {
                     .entity(String.class)
                     .isEqualTo(String.valueOf(userBId));
 
-            // Verify user-a now follows user-b
             userA.document("""
                             query {
                               user(input: { id: %d }) {
@@ -178,7 +174,6 @@ class FollowRequestIntegrationTest extends AbstractIntegrationTest {
 
             String requestId = followPrivateUserAndGetRequestId(userA, userBId);
 
-            // user-b declines the request
             userB.document("""
                             mutation {
                               declineFollowRequest(input: { requestId: "%s" }) {
@@ -197,7 +192,6 @@ class FollowRequestIntegrationTest extends AbstractIntegrationTest {
                     .entity(String.class)
                     .isEqualTo(requestId);
 
-            // user-a should have no pending request and can re-request
             userA.document("""
                             query {
                               user(input: { id: %d }) {
@@ -213,7 +207,6 @@ class FollowRequestIntegrationTest extends AbstractIntegrationTest {
                     .entity(Boolean.class)
                     .isEqualTo(false);
 
-            // user-a can re-send a follow request
             followPrivateUserAndGetRequestId(userA, userBId);
         }
     }
@@ -236,7 +229,6 @@ class FollowRequestIntegrationTest extends AbstractIntegrationTest {
 
             String requestId = followPrivateUserAndGetRequestId(userA, userBId);
 
-            // user-a cancels their own request
             userA.document("""
                             mutation {
                               cancelFollowRequest(input: { requestId: "%s" }) {
@@ -255,7 +247,6 @@ class FollowRequestIntegrationTest extends AbstractIntegrationTest {
                     .entity(String.class)
                     .isEqualTo(requestId);
 
-            // No pending request should exist; user-a can re-request
             userA.document("""
                             query {
                               user(input: { id: %d }) {
@@ -267,7 +258,6 @@ class FollowRequestIntegrationTest extends AbstractIntegrationTest {
                     .path("user.viewerSentFollowRequest")
                     .valueIsNull();
 
-            // user-a can re-send a follow request
             followPrivateUserAndGetRequestId(userA, userBId);
         }
     }
@@ -291,7 +281,6 @@ class FollowRequestIntegrationTest extends AbstractIntegrationTest {
 
             followPrivateUserAndGetRequestId(userA, userBId);
 
-            // user-b blocks user-a — should remove the pending request
             userB.document("""
                             mutation {
                               blockUser(input: { userId: %d }) {
@@ -306,7 +295,6 @@ class FollowRequestIntegrationTest extends AbstractIntegrationTest {
                     .entity(String.class)
                     .isEqualTo(String.valueOf(userAId));
 
-            // user-b's incoming follow requests should be empty
             userB.document("""
                             query {
                               followRequests(direction: INCOMING, first: 10) {
@@ -340,11 +328,9 @@ class FollowRequestIntegrationTest extends AbstractIntegrationTest {
 
             setProfilePrivate(userB);
 
-            // user-a and user-c both follow user-b → 2 pending requests
             followPrivateUserAndGetRequestId(userA, userBId);
             followPrivateUserAndGetRequestId(userC, userBId);
 
-            // Verify 2 incoming requests
             userB.document("""
                             query {
                               followRequests(direction: INCOMING, first: 10) {
@@ -357,10 +343,8 @@ class FollowRequestIntegrationTest extends AbstractIntegrationTest {
                     .entityList(Object.class)
                     .hasSize(2);
 
-            // user-b switches to PUBLIC → should bulk-approve all pending requests (async)
             setProfilePublic(userB);
 
-            // Bulk approve runs via @ApplicationModuleListener (async) — poll until complete
             Awaitility.await()
                     .atMost(Duration.ofSeconds(5))
                     .pollInterval(Duration.ofMillis(200))
@@ -429,7 +413,6 @@ class FollowRequestIntegrationTest extends AbstractIntegrationTest {
 
             String requestId = followPrivateUserAndGetRequestId(userA, userBId);
 
-            // user-b queries INCOMING follow requests
             userB.document("""
                             query {
                               followRequests(direction: INCOMING, first: 10) {
@@ -471,7 +454,6 @@ class FollowRequestIntegrationTest extends AbstractIntegrationTest {
 
             String requestId = followPrivateUserAndGetRequestId(userA, userBId);
 
-            // user-a queries OUTGOING follow requests
             userA.document("""
                             query {
                               followRequests(direction: OUTGOING, first: 10) {

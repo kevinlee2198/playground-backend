@@ -28,13 +28,6 @@ import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
-/**
- * Every way into an archived League, Group or Organization, through the real controllers, services and Cerbos:
- * the direct-add paths, sending and resending invitations, minting links, accepting an invitation and redeeming a
- * link, the {@code resolveInvite} preview and {@code Invitation.ownerArchived}. A caller who may add, or whose
- * invitation or link would otherwise work (including a former member re-using a link they redeemed), gets the
- * archived answer and nothing is written; everyone else gets the answer an active owner gives them.
- */
 class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
 
     private static final String LEAGUE_ARCHIVED_COPY = "This league is archived and isn't accepting new members.";
@@ -47,7 +40,6 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
-    /** Spied to count the batched lookups behind {@code Invitation.ownerArchived}. */
     @MockitoSpyBean
     private OwnerArchiveGate ownerArchiveGate;
 
@@ -71,10 +63,6 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
         leagues = new LeagueTestFixtures(admin);
         groups = new GroupTestFixtures(admin);
     }
-
-    // ============================================================================
-    // League
-    // ============================================================================
 
     @Test
     void addLeagueMember_archived_admin_returnsLeagueArchivedError() {
@@ -112,7 +100,6 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
         assertThat(memberRows("league_membership", "league_id", leagueId)).isZero();
     }
 
-    /** Guard: a stranger learns nothing from the archive. */
     @Test
     void addLeagueMember_stranger_sameAnswerForArchivedAndActiveUnlistedLeague() {
         String orgId = leagues.createOrganization("Metro");
@@ -126,10 +113,6 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
         assertThat(activeAnswer.toString()).contains("InsufficientLeagueRoleError");
         assertThat(archivedAnswer.toString()).isEqualTo(activeAnswer.toString());
     }
-
-    // ============================================================================
-    // Group
-    // ============================================================================
 
     @Test
     void addGroupMember_archived_admin_returnsGroupArchivedError() {
@@ -149,7 +132,6 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
         assertThat(memberRows("group_membership", "group_id", groupId)).isZero();
     }
 
-    /** Guard: a non-admin member gets the role error, archived or not. */
     @Test
     void addGroupMember_member_sameAnswerForArchivedAndActiveGroup() {
         String archivedGroupId = groups.createGroup("Old");
@@ -164,10 +146,6 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
         assertThat(activeAnswer.toString()).contains("InsufficientGroupRoleError");
         assertThat(archivedAnswer.toString()).isEqualTo(activeAnswer.toString());
     }
-
-    // ============================================================================
-    // Organization
-    // ============================================================================
 
     @Test
     void addOrganizationAdmin_archived_admin_returnsOrganizationArchivedError() {
@@ -187,7 +165,6 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
         assertThat(memberRows("organization_admin", "organization_id", orgId)).isZero();
     }
 
-    /** Guard: a non-admin gets the role error, archived or not. */
     @Test
     void addOrganizationAdmin_nonAdmin_returnsInsufficientRole() {
         String archivedOrgId = leagues.createOrganization("Old");
@@ -200,10 +177,6 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
         assertThat(activeAnswer.toString()).contains("InsufficientOrganizationRoleError");
         assertThat(archivedAnswer.toString()).isEqualTo(activeAnswer.toString());
     }
-
-    // ============================================================================
-    // Invitation send, resend and link creation (admin side)
-    // ============================================================================
 
     @Test
     void sendInvitations_archivedLeague_admin_returnsLeagueArchivedError() {
@@ -223,7 +196,6 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
         assertThat(invitationRows("LEAGUE", leagueId)).isZero();
     }
 
-    /** Guard: a non-admin member gets the role error for sendInvitations, archived or not. */
     @Test
     void sendInvitations_member_sameTypenameForArchivedAndActiveGroup() {
         String archivedGroupId = groups.createGroup("Old");
@@ -239,7 +211,6 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
         assertThat(archivedTypename).isEqualTo(activeTypename);
     }
 
-    /** Guard: a non-admin member gets the same resendInvitation answer for an archived and an active group. */
     @Test
     void resendInvitation_member_sameTypenameForArchivedAndActiveGroup() {
         String archivedGroupId = groups.createGroup("Old");
@@ -253,12 +224,10 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
         String archivedTypename = typenameOf(resendInvitation(member, archivedInvitationId), "resendInvitation");
         String activeTypename = typenameOf(resendInvitation(member, activeInvitationId), "resendInvitation");
 
-        // A non-admin member cannot read the group's invitations, so it is not-found on both.
         assertThat(activeTypename).isEqualTo("InvitationNotFoundError");
         assertThat(archivedTypename).isEqualTo(activeTypename);
     }
 
-    /** Guard: a stranger learns nothing from the archive. */
     @Test
     void sendInvitations_stranger_sameAnswerForArchivedAndActiveUnlistedLeague() {
         String orgId = leagues.createOrganization("Metro");
@@ -295,7 +264,6 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
                 .isZero();
     }
 
-    /** Guard: a non-admin member gets the role error, archived or not. */
     @Test
     void createInviteLink_member_sameAnswerForArchivedAndActiveGroup() {
         String archivedGroupId = groups.createGroup("Old");
@@ -328,7 +296,6 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
         assertThat(invitationStatus(invitationId)).isEqualTo("REVOKED");
     }
 
-    /** An owner archived before the revoke existed still holds a SENT row: resend answers archived, not REVOKED. */
     @Test
     void resendInvitation_sentRowOnLeagueArchivedWithoutRevoke_returnsLeagueArchivedError_rowStaysSent() {
         String leagueId = leagues.createLeague(leagues.createOrganization("Metro"), "Hoops", "UNLISTED");
@@ -345,11 +312,6 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
         assertThat(invitationStatus(invitationId)).isEqualTo("SENT");
     }
 
-    // ============================================================================
-    // Accept and redeem (recipient and link-holder side)
-    // ============================================================================
-
-    /** The invitee of an UNLISTED league cannot read it, so the answer names the owner type only. */
     @Test
     void acceptInvitation_archivedUnlistedLeague_answerCarriesTypeAndFixedCopyOnly() {
         String leagueId = leagues.createLeague(leagues.createOrganization("Metro"), "Hoops", "UNLISTED");
@@ -373,7 +335,6 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
     @Test
     void accept_byToken_archivedGroup_returnsInvitationOwnerArchivedError() {
         String groupId = groups.createGroup("Pickup");
-        // sendInvitations refuses email recipients, so the email row is inserted directly.
         String token = "archived-group-email-token";
         Long invitationId = jdbcTemplate.queryForObject(
                 "insert into invitation (owner_type, owner_id, email, invited_by_id, role, token, expires_at)"
@@ -407,7 +368,6 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
                 .isZero();
     }
 
-    /** Guard against over-disclosure: an expired invitation keeps today's answer on an archived owner. */
     @Test
     void accept_expiredInvitation_archivedLeague_returnsInvitationExpiredError() {
         String leagueId = leagues.createLeague(leagues.createOrganization("Metro"), "Hoops", "UNLISTED");
@@ -442,7 +402,6 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
                 .isZero();
     }
 
-    /** Guard against over-disclosure: a link an Admin revoked keeps today's answer on an archived owner. */
     @Test
     void redeem_adminRevokedLink_archivedLeague_returnsInviteLinkRevokedError() {
         String leagueId = leagues.createLeague(leagues.createOrganization("Metro"), "Hoops", "UNLISTED");
@@ -461,7 +420,6 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("InviteLinkRevokedError");
     }
 
-    /** Guard against over-disclosure: an expired link keeps today's answer on an archived owner. */
     @Test
     void redeem_expiredLink_archivedGroup_returnsInviteLinkExpiredError() {
         String groupId = groups.createGroup("Pickup");
@@ -475,7 +433,6 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("InviteLinkExpiredError");
     }
 
-    /** Guard against over-disclosure: a used-up link keeps today's answer, so the gate stays below exhausted. */
     @Test
     void redeem_exhaustedLink_archivedLeague_returnsInviteLinkExhaustedError() {
         String leagueId = leagues.createLeague(leagues.createOrganization("Metro"), "Hoops", "UNLISTED");
@@ -489,7 +446,6 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("InviteLinkExhaustedError");
     }
 
-    /** Someone who redeemed the link and then left is told the group is archived. */
     @Test
     void redeem_formerMemberReRedeems_archivedGroup_returnsInvitationOwnerArchivedError() {
         String groupId = groups.createGroup("Pickup");
@@ -533,7 +489,6 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
                 .isZero();
     }
 
-    /** A current member re-visiting the link after the archive revoked it still gets alreadyMember. */
     @Test
     void redeem_currentGroupMemberReVisits_archivedGroup_returnsAlreadyMember() {
         String groupId = groups.createGroup("Pickup");
@@ -561,10 +516,6 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
         assertThat(redemptionRows()).isEqualTo(redemptionsBefore);
     }
 
-    // ============================================================================
-    // resolveInvite (anonymous landing-page preview)
-    // ============================================================================
-
     @Test
     void resolveInvite_linkRevokedByArchive_returnsOwnerArchivedTrue() {
         String leagueId = leagues.createLeague(leagues.createOrganization("Metro"), "Hoops", "UNLISTED");
@@ -588,7 +539,6 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("Hoops");
     }
 
-    /** Guard against over-disclosure: a link an Admin revoked stays null, archived owner or not. */
     @Test
     void resolveInvite_adminRevokedLink_archivedLeague_isNull() {
         String leagueId = leagues.createLeague(leagues.createOrganization("Metro"), "Hoops", "UNLISTED");
@@ -608,11 +558,6 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
                 .valueIsNull();
     }
 
-    // ============================================================================
-    // Invitation.ownerArchived (the invitee's and the admin's in-app view)
-    // ============================================================================
-
-    /** The invitee of an UNLISTED league cannot read it: the archive revoke shows, owner stays null. */
     @Test
     void invitee_notificationInvitation_archiveRevoked_ownerArchivedTrue_ownerStaysNull() {
         String leagueId = leagues.createLeague(leagues.createOrganization("Metro"), "Hoops", "UNLISTED");
@@ -626,7 +571,6 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
         assertThat(invitation.get("owner")).isNull();
     }
 
-    /** Guard against over-disclosure: DECLINED and EXPIRED invitations read false on an archived owner. */
     @Test
     void ownerArchived_isFalseForDeclinedAndExpired() {
         String orgId = leagues.createOrganization("Metro");
@@ -651,10 +595,6 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
         assertThat(invitations.get(expiredId)).containsEntry("ownerArchived", false);
     }
 
-    /**
-     * An Admin-revoked invitation reads true on an archived owner, the accepted one-bit overlap with the archive's
-     * own revoke (the recipient is told the owner is archived either way); an ACCEPTED one reads false.
-     */
     @Test
     void ownerArchived_adminRevokedIsTrue_acceptedIsFalse() {
         String orgId = leagues.createOrganization("Metro");
@@ -691,14 +631,12 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
         String oldLeagueId = leagues.createLeague(orgId, "Old", "UNLISTED");
         Long activeInvitationId = sentInvitationId(activeLeagueId);
         Long oldInvitationId = sentInvitationId(oldLeagueId);
-        // Archived without the revoke: the invitation is still SENT.
         jdbcTemplate.update("update league set status = 'ARCHIVED' where id = ?", Long.parseLong(oldLeagueId));
 
         assertThat(listedOwnerArchived(activeLeagueId, activeInvitationId)).isFalse();
         assertThat(listedOwnerArchived(oldLeagueId, oldInvitationId)).isTrue();
     }
 
-    /** Several invitations over both owner types resolve with one lookup per owner type, not one per row. */
     @Test
     void ownerArchived_listOfInvitationsAcrossOwners_oneLookupPerOwnerType() {
         String orgId = leagues.createOrganization("Metro");
@@ -728,15 +666,6 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
         verify(ownerArchiveGate, times(2)).archivedIds(any(), any());
     }
 
-    // ============================================================================
-    // Helpers
-    // ============================================================================
-
-    /**
-     * The target's received-invitation notifications, with the invitation's archive fields, keyed by invitation id.
-     * The notifications are written by an async after-commit listener, so this polls (5 s, as
-     * {@code awaitNotificationCount} does) until every expected invitation id is present.
-     */
     private Map<Long, Map<String, Object>> receivedInvitations(HttpGraphQlTester invitee, Long... expectedIds) {
         Map<Long, Map<String, Object>> byId = new HashMap<>();
         Awaitility.await()
@@ -781,10 +710,6 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
         return (Boolean) rows.getFirst().get("ownerArchived");
     }
 
-    /**
-     * {@code input} is the body of {@code AcceptInvitationInput}, e.g. {@code token: "..."}. The guards pass no
-     * {@code extraSelection}, so they also run against a schema without {@code InvitationOwnerArchivedError}.
-     */
     private GraphQlTester.Response acceptInvitation(HttpGraphQlTester caller, String input, String extraSelection) {
         return caller.document("""
                         mutation { acceptInvitation(input: { %s }) {
@@ -855,7 +780,6 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
         return response.path(mutation + ".__typename").entity(String.class).get();
     }
 
-    /** Sends one invitation to the target user while the league is active. */
     private Long sentInvitationId(String leagueId) {
         return sendInvitation(admin, "leagueId", leagueId, "... on SendInvitationsResponse { invitations { id } }")
                 .path("sendInvitations.invitations[0].id")
@@ -880,10 +804,6 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
                 Long.parseLong(ownerId));
     }
 
-    /**
-     * The answer's fields with the owner id masked in {@code message} only, so two owners' answers can be compared
-     * for equality. The id must appear in the message exactly once as a whole number; any other field is kept as is.
-     */
     @SuppressWarnings("unchecked")
     private Map<String, Object> withoutId(Object answer, String ownerId) {
         Map<String, Object> fields = new LinkedHashMap<>((Map<String, Object>) answer);
@@ -906,10 +826,6 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
                         """.formatted(leagueId, targetUserId)).execute();
     }
 
-    /**
-     * {@code extraSelection} is spread into the result union. The guards pass none, so they also run against a
-     * schema whose {@code AddGroupMemberResult} lacks {@code GroupArchivedError}.
-     */
     private GraphQlTester.Response addGroupMember(HttpGraphQlTester caller, String groupId, String extraSelection) {
         return caller.document("""
                         mutation { addGroupMember(input: {
@@ -949,7 +865,6 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
                         typename -> assertThat(typename).startsWith("Archive").endsWith("Response"));
     }
 
-    /** Rows for the owner, read past the GraphQL layer; {@code table} and {@code column} are literals here. */
     private int memberRows(String table, String column, String ownerId) {
         return jdbcTemplate.queryForObject(
                 "select count(*) from " + table + " where " + column + " = ? and user_id = ?",

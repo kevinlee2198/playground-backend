@@ -66,10 +66,6 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
     @MockitoBean
     private GameGraphQLDtoFactory gameGraphQLDtoFactory;
 
-    // =========================================================================
-    // Query: game
-    // =========================================================================
-
     @Test
     void game_returnsGame() {
         var principal = TestConstants.principal(1L);
@@ -117,10 +113,6 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                 .entity(String.class)
                 .isEqualTo("SCHEDULED");
     }
-
-    // =========================================================================
-    // Query: games (paginated)
-    // =========================================================================
 
     @Test
     void games_returnsPaginatedResults() {
@@ -264,7 +256,6 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
         dto.setStartDate(Instant.parse("2026-03-09T10:00:00Z"));
         dto.setVisibility(GameVisibility.PUBLIC);
         dto.setStatEntryMode(StatEntryMode.OPEN);
-        // distance is null — no nearLocation filter
 
         GameSearchResult searchResult = new GameSearchResult(12L, Instant.parse("2026-03-09T10:00:00Z"), null);
         Window<GameSearchResult> searchWindow =
@@ -371,10 +362,6 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
         }
     }
 
-    // =========================================================================
-    // Mutation: createGame
-    // =========================================================================
-
     @Test
     void createGame_returnsResponse() {
         var principal = TestConstants.principal(3L);
@@ -461,10 +448,6 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                 .entity(String.class)
                 .isEqualTo("Invalid sport configuration");
     }
-
-    // =========================================================================
-    // Mutation: updateGame
-    // =========================================================================
 
     @Test
     void updateGame_returnsResponse() {
@@ -555,10 +538,6 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
         assertGameReadOnlyError("updateGame(input: { id: 7 })", "updateGame");
     }
 
-    // =========================================================================
-    // Mutation: deleteGame
-    // =========================================================================
-
     @Test
     void deleteGame_returnsResponse() {
         var principal = TestConstants.principal(7L);
@@ -616,10 +595,6 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
 
         assertGameReadOnlyError("deleteGame(input: { id: 7 })", "deleteGame");
     }
-
-    // =========================================================================
-    // Mutation: startGame
-    // =========================================================================
 
     @Test
     void startGame_returnsResponse() {
@@ -696,10 +671,6 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("COMPLETE");
     }
 
-    // =========================================================================
-    // Mutation: endGame
-    // =========================================================================
-
     @Test
     void endGame_returnsResponse() {
         var principal = TestConstants.principal(11L);
@@ -749,10 +720,6 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("COMPLETE");
     }
 
-    // =========================================================================
-    // Mutation: finalizeGameResults
-    // =========================================================================
-
     @Test
     void finalizeGameResults_returnsResponse() {
         var principal = TestConstants.principal(12L);
@@ -799,10 +766,6 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("FINALIZED");
     }
 
-    // =========================================================================
-    // Mutation: unfinalizeGameResults
-    // =========================================================================
-
     @Test
     void unfinalizeGameResults_returnsResponse() {
         var principal = TestConstants.principal(13L);
@@ -848,10 +811,6 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                 .entity(String.class)
                 .isEqualTo("COMPLETE");
     }
-
-    // =========================================================================
-    // Lifecycle mutations on a read-only game (its league or group is archived)
-    // =========================================================================
 
     @Test
     void startGame_readOnly_returnsGameReadOnlyError() {
@@ -908,10 +867,6 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                 .entity(String.class)
                 .isEqualTo("Game 7 is read-only: its league or group is archived");
     }
-
-    // =========================================================================
-    // Mutation: cancelGame
-    // =========================================================================
 
     @Nested
     class CancelGame {

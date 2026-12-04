@@ -13,16 +13,8 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
-/**
- * Centralized test constants and entity factories. All test files should import from here rather
- * than defining their own user/game ID constants or entity construction helpers.
- */
 public final class TestConstants {
     private TestConstants() {}
-
-    // =========================================================================
-    // User identity constants
-    // =========================================================================
 
     public static final Long USER_1_ID = 1L;
     public static final String USER_1_KEYCLOAK_SUB = "test-user-1-sub";
@@ -36,21 +28,11 @@ public final class TestConstants {
     public static final String USER_3_KEYCLOAK_SUB = "test-user-3-sub";
     public static final String USER_3_USERNAME = "testuser3";
 
-    // =========================================================================
-    // Common entity ID constants
-    // =========================================================================
-
     public static final Long GAME_1_ID = 200L;
     public static final Long GAME_2_ID = 201L;
 
-    /** Auditor ID for {@code @DataJpaTest} AuditorAware bean. */
     public static final Long TEST_AUDITOR_ID = 0L;
 
-    // =========================================================================
-    // PlaygroundUser factories
-    // =========================================================================
-
-    /** Creates a PlaygroundUser with the given id and keycloakSub. */
     public static PlaygroundUser playgroundUser(Long id, String keycloakSub) {
         PlaygroundUser user = new PlaygroundUser();
         user.setId(id);
@@ -70,11 +52,6 @@ public final class TestConstants {
         return playgroundUser(USER_3_ID, USER_3_KEYCLOAK_SUB);
     }
 
-    // =========================================================================
-    // PlaygroundPrincipal factories
-    // =========================================================================
-
-    /** Creates a principal with the given user ID and a default username/email/name. */
     public static PlaygroundPrincipal principal(Long userId) {
         return new PlaygroundPrincipal(
                 userId,
@@ -100,11 +77,6 @@ public final class TestConstants {
         return principal(USER_3_ID);
     }
 
-    // =========================================================================
-    // Game factories
-    // =========================================================================
-
-    /** Creates a Game with the given id, sport type, and status. */
     public static Game game(Long id, SportType sportType, GameStatus status) {
         Game game = new Game();
         game.setId(id);
@@ -114,7 +86,6 @@ public final class TestConstants {
         return game;
     }
 
-    /** Creates a scheduled basketball game with the given id. */
     public static Game basketballGame(Long id) {
         return game(id, SportType.BASKETBALL, GameStatus.SCHEDULED);
     }
@@ -127,11 +98,6 @@ public final class TestConstants {
         return basketballGame(GAME_2_ID);
     }
 
-    // =========================================================================
-    // GameMember factories
-    // =========================================================================
-
-    /** Creates a GameMember linking a user to a game with the given role. */
     public static GameMember gameMember(Long id, PlaygroundUser user, Game game, GameRole role) {
         GameMember member = new GameMember();
         member.setId(id);

@@ -44,7 +44,6 @@ class UploadRateLimiterTest {
                 catchThrowableOfType(UploadRateLimitException.class, () -> limiter.consume(1L));
 
         assertThat(thrown).isNotNull();
-        // 3 tokens refill over an hour, so one token takes about 1,200 seconds; the minute band would say 1.
         assertThat(thrown.getRetryAfterSeconds()).isBetween(1_000, 1_200);
     }
 

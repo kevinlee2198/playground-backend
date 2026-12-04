@@ -73,8 +73,6 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
                 .endsWith("END:VCALENDAR\r\n");
         assertThat(http("HEAD", league.feedPath()).statusCode()).isEqualTo(200);
 
-        // A rotated-away token reads as anonymous: public data stays visible rather than going stale.
-        // calendarFeed is tokenless for PUBLIC, so the scoped token is minted directly.
         String oldToken =
                 codec.issue(adminId, OwnerType.LEAGUE, league.id(), userIcalTokenService.getOrCreateIcalToken(adminId));
         rotateIcalToken(admin);
@@ -124,7 +122,6 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
         TestLeague league = createLeagueWithGame("UNLISTED");
         String pathA = groupFeedPath(admin, createGroup("Ical Group A"));
         String pathB = groupFeedPath(admin, createGroup("Ical Group B"));
-        // Each URL reads its own group (the admin owns both).
         assertThat(http("GET", pathA).body()).contains("\r\nX-WR-CALNAME:Ical Group A\r\n");
         assertThat(http("GET", pathB).body()).contains("\r\nX-WR-CALNAME:Ical Group B\r\n");
         String tokenA = pathA.substring(pathA.indexOf("?token="));
@@ -141,7 +138,6 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
     @Test
     void leagueToken_failsOnAnotherLeague_andOnAGroupFeed() {
         TestLeague league = createLeagueWithGame("UNLISTED");
-        // Same kind, other owner: the admin reads both leagues, so only the token's owner scope can reject it.
         TestLeague otherLeague = createLeagueWithGame("UNLISTED", " Other");
         String groupId = createGroup("Ical Group C");
         String leaguePath = leagueFeedPath(admin, league.idString());
@@ -239,7 +235,6 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
         String memberPath = groupFeedPath(member, groupId);
         String uidLine = "\r\nUID:series-" + seriesId + "-" + tomorrow + "@sports-playground.fyi\r\n";
 
-        // Virtual occurrence, linked to the group page.
         String virtual = http("GET", memberPath).body();
         assertThat(virtual)
                 .contains("\r\nX-WR-CALNAME:Ical Hoops\r\n")
@@ -247,7 +242,6 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
                 .contains("\r\nSUMMARY:Ical Run — Basketball\r\n")
                 .contains("\r\nLOCATION:Rec Center\r\n");
 
-        // Materialized: the same UID, once, now linking to the game.
         String gameId = admin.document("""
                         mutation {
                           createGameFromSeriesOccurrence(input: { seriesId: %s, occurrenceDate: "%s" }) {
@@ -263,18 +257,15 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
                 .containsOnlyOnce(uidLine)
                 .contains("\r\nURL:http://localhost:3000/game/" + gameId + "\r\n");
 
-        // Non-member: empty, indistinguishable from a feed that does not exist.
         assertSameAsUnknownFeed(
                 http("GET", withUnknownGroupSlug(memberPath)), http("GET", withUserId(memberPath, strangerId)));
 
-        // Rotation: the old URL stops working at once, the refetched one works.
         rotateIcalToken(member);
         String newPath = groupFeedPath(member, groupId);
         assertThat(newPath).isNotEqualTo(memberPath);
         assertSameAsUnknownFeed(http("GET", withUnknownGroupSlug(memberPath)), http("GET", memberPath));
         assertThat(http("GET", newPath).body()).contains(uidLine);
 
-        // Removed member: the next refresh is empty.
         admin.document("""
                         mutation {
                           removeGroupMember(input: { groupId: %s, userId: %d }) { __typename }
@@ -318,7 +309,6 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    /** A group owned by the admin; returns its id. */
     private String createGroup(String name) {
         return admin.document("""
                         mutation {
@@ -333,12 +323,10 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    /** An org + league (admin's) with one season, two teams and a game tomorrow. */
     private TestLeague createLeagueWithGame(String visibility) {
         return createLeagueWithGame(visibility, "");
     }
 
-    /** {@code nameSuffix} keeps the org and league names distinct when a test needs a second league. */
     private TestLeague createLeagueWithGame(String visibility, String nameSuffix) {
         String label = visibility + nameSuffix;
         var org = admin.document("""
@@ -412,7 +400,6 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
             return id.toString();
         }
 
-        /** The last path segment, for swapping in an unknown league slug. */
         String slugSegment() {
             return "/" + leagueSlug + ".ics";
         }

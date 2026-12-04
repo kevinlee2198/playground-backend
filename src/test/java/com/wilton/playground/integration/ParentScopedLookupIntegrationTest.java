@@ -6,10 +6,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
-/**
- * Parent-scoped child lookups (C7): {@code League.season(id)}, {@code League.team(id)} and
- * {@code Group.series(id)} resolve only children of the parent, and inherit the parent's read gate.
- */
 class ParentScopedLookupIntegrationTest extends AbstractIntegrationTest {
 
     private static final String MISSING_ID = "999999999";

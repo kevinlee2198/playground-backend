@@ -67,7 +67,6 @@ class OrganizationControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void organizationQuery_resolvesBySlug_noAuthRequired() {
-        // Anonymous read — no setAuthentication().
         stubOrganizationConverter();
         when(organizationService.resolveByIdOrSlug(anyString()))
                 .thenReturn(Optional.of(buildOrganization(42L, "my-org")));

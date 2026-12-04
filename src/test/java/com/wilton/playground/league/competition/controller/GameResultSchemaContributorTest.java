@@ -148,7 +148,6 @@ class GameResultSchemaContributorTest {
         return l;
     }
 
-    /** A TeamInstance in {@code GAME_ID} sourced from league team {@code TEAM_ID}. */
     private static TeamInstance sourceTeamInstance() {
         TeamInstance ti = new TeamInstance();
         ti.setId(TI_ID);
@@ -697,8 +696,6 @@ class GameResultSchemaContributorTest {
         }
     }
 
-    // GameResultGraphQLDto is keyed in @BatchMapping maps; value equality would let the DataLoader cache serve a
-    // stale winner across gameEvents pushes (design O6).
     @Nested
     class DtoIdentity {
 

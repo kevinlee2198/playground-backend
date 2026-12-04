@@ -142,9 +142,7 @@ class GameServiceImplTest {
                 gameWriteGate,
                 userPreferencesService);
 
-        // Default stub: resolveParticipantUserIds returns empty set for any game
         when(gameParticipantUserIdResolver.resolveParticipantUserIds(any())).thenReturn(Set.of());
-        // Default stub: invitee resolver returns empty lists for any game
         when(gameInviteeResolver.resolve(any())).thenReturn(new GameInviteeResolver.GameInvitees(List.of(), List.of()));
     }
 
@@ -443,7 +441,6 @@ class GameServiceImplTest {
 
         @BeforeEach
         void lockedLoadSeesTheSameGameAsFindById() {
-            // In production the locked row is the managed instance findById then returns.
             when(gameRepository.findWithLockById(any())).thenAnswer(inv -> gameRepository.findById(inv.getArgument(0)));
         }
 
@@ -459,8 +456,6 @@ class GameServiceImplTest {
 
             InOrder order = inOrder(gameRepository, permissionService);
             order.verify(gameRepository).findWithLockById(1L);
-            // Exactly the READ check and the UPDATE check run after the lock. Had the lock moved after
-            // getGameStrict, the READ check would precede it and only one check would follow it.
             order.verify(permissionService, times(2)).hasPermission(any(), any(PermissionActionsOnResource.class));
         }
 
@@ -529,7 +524,6 @@ class GameServiceImplTest {
 
             gameService.updateGame(request, TestConstants.principal(1L));
 
-            // captor.getValue() returns the last captured call (the UPDATE check)
             assertTrue(captor.getValue().getResource().getAttributes().containsKey("game_owner_id"));
             assertTrue(captor.getValue().getResource().getAttributes().containsKey("game_editor_ids"));
         }
@@ -633,7 +627,6 @@ class GameServiceImplTest {
             order.verify(gameRepository).findWithLockById(1L);
         }
 
-        /** A start after the end would be InvalidDateRangeError; read-only answers first. */
         @Test
         void update_readOnly_invalidDates_throwsGameReadOnly_notInvalidDateRange() {
             Game game = readOnlyLeagueGame(1L);
@@ -690,7 +683,6 @@ class GameServiceImplTest {
 
         @BeforeEach
         void lockedLoadSeesTheSameGameAsFindById() {
-            // In production the locked row is the managed instance findById then returns.
             when(gameRepository.findWithLockById(any())).thenAnswer(inv -> gameRepository.findById(inv.getArgument(0)));
         }
 
@@ -704,8 +696,6 @@ class GameServiceImplTest {
 
             gameService.deleteGame(1L, TestConstants.principal(1L));
 
-            // The game row lock comes before the load, both permission checks and the cascading delete, so
-            // the child rows are deleted only while the game row is already held.
             InOrder order = inOrder(gameRepository, permissionService);
             order.verify(gameRepository).findWithLockById(1L);
             order.verify(gameRepository).findById(1L);
@@ -744,7 +734,6 @@ class GameServiceImplTest {
 
             gameService.deleteGame(1L, TestConstants.principal(1L));
 
-            // captor.getValue() returns the last captured call (the DELETE check)
             assertTrue(captor.getValue().getResource().getAttributes().containsKey("game_owner_id"));
             assertTrue(captor.getValue().getResource().getAttributes().containsKey("game_editor_ids"));
         }
@@ -795,7 +784,6 @@ class GameServiceImplTest {
             verify(gameRepository, never()).deleteById(any());
         }
 
-        /** Guard: the pre-read finds no game, so the lock is empty, and a missing game is still not found. */
         @Test
         void delete_missingGame_returnsEmpty() {
             when(gameWriteGate.lockParentsOf(List.of(999L))).thenReturn(new GameParentLock(Map.of(), Set.of()));
@@ -845,7 +833,6 @@ class GameServiceImplTest {
         return game;
     }
 
-    /** A game of league 7, found by findById (and so by the locked load), whose parent lock reports it read-only. */
     private Game readOnlyLeagueGame(Long id) {
         Game game = createGame(id, 1L);
         game.setLeagueId(7L);
@@ -904,7 +891,6 @@ class GameServiceImplTest {
                     PermissionActionsOnResource check = invocation.getArgument(1);
                     PlaygroundResourceAction requested =
                             check.getResourceActions().iterator().next();
-                    // Deny only the target action; allow READ (for getGameStrict internal check)
                     if (requested == action) {
                         return Map.of(requested, false);
                     }

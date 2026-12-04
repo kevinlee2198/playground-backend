@@ -24,7 +24,6 @@ class SaveBaseballFieldingStatsDataGraphQLDtoToBaseballFieldingStatsSaveRequestT
 
         assertNotNull(result);
         assertEquals(15L, result.getUserId());
-        // gameId is not set by data converter (bulk use-case sets it separately)
         assertNull(result.getGameId());
         assertEquals(8, result.getPutouts().value());
         assertEquals(3, result.getAssists().value());

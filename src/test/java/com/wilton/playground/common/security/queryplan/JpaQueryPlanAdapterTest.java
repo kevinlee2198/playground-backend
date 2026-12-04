@@ -69,10 +69,8 @@ class JpaQueryPlanAdapterTest {
         MockitoAnnotations.openMocks(this);
     }
 
-    // Test entity placeholder
     private static class TestEntity {}
 
-    // Helper to build an eq expression with variable and string value
     private static Engine.PlanResourcesFilter buildConditionalEq(String variableName, String value) {
         Engine.PlanResourcesFilter.Expression.Operand variableOp =
                 Engine.PlanResourcesFilter.Expression.Operand.newBuilder()
@@ -95,7 +93,6 @@ class JpaQueryPlanAdapterTest {
                 .build();
     }
 
-    // Helper to build a single expression operand
     private static Engine.PlanResourcesFilter.Expression.Operand buildExpressionOperand(
             Engine.PlanResourcesFilter.Expression expression) {
         return Engine.PlanResourcesFilter.Expression.Operand.newBuilder()
@@ -146,7 +143,6 @@ class JpaQueryPlanAdapterTest {
 
     @Test
     void conditional_notInOperator_returnsConditional() {
-        // not(in(variable, [val1, val2]))
         Engine.PlanResourcesFilter.Expression.Operand variableOp =
                 Engine.PlanResourcesFilter.Expression.Operand.newBuilder()
                         .setVariable("request.resource.attr.status")
@@ -191,7 +187,6 @@ class JpaQueryPlanAdapterTest {
     @Test
     @SuppressWarnings("unchecked")
     void conditional_andOperator_returnsConditional() {
-        // and(eq(var1, val1), eq(var2, val2))
         Engine.PlanResourcesFilter.Expression.Operand eq1 =
                 buildExpressionOperand(Engine.PlanResourcesFilter.Expression.newBuilder()
                         .setOperator("eq")
@@ -337,7 +332,6 @@ class JpaQueryPlanAdapterTest {
 
         QueryPlanResult<TestEntity> result = JpaQueryPlanAdapter.toSpecification(filter, attrMap, Map.of());
 
-        // The IllegalArgumentException is thrown when the Specification is evaluated
         assertInstanceOf(QueryPlanResult.Conditional.class, result);
         QueryPlanResult.Conditional<TestEntity> conditional = (QueryPlanResult.Conditional<TestEntity>) result;
         Specification<TestEntity> spec = conditional.specification();

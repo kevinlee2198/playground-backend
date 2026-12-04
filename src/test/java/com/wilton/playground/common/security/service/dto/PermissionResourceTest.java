@@ -10,10 +10,6 @@ import org.junit.jupiter.api.Test;
 
 class PermissionResourceTest {
 
-    // ---------------------------------------------------------------------------
-    // withMergedAttributes
-    // ---------------------------------------------------------------------------
-
     @Test
     void withMergedAttributes_preservesKindFromBase() {
         PermissionResource base = PermissionResource.builder()
@@ -67,9 +63,6 @@ class PermissionResourceTest {
 
     @Test
     void withMergedAttributes_additionalAttributesOverwriteBaseOnCollision() {
-        // Use a boolean in the base and a string in the additional for the shared key.
-        // After merge, the shared key should hold a PermissionAttribute (non-null) and
-        // the merged map should have exactly 1 entry (one shared key, no duplication).
         PermissionResource base = PermissionResource.builder()
                 .kind("game")
                 .attributes(Map.of("shared", PermissionAttribute.boolValue(false)))
@@ -95,7 +88,6 @@ class PermissionResourceTest {
         PermissionResource.withMergedAttributes(
                 base, Map.of("added_key", PermissionAttribute.stringValue("added_val")));
 
-        // The base resource's attribute map should still have only the original key
         assertNotNull(base.getAttributes().get("base_key"));
     }
 
@@ -125,10 +117,6 @@ class PermissionResourceTest {
         assertEquals("game", merged.getKind());
         assertEquals("5", merged.getId());
     }
-
-    // ---------------------------------------------------------------------------
-    // Builder.putAttribute
-    // ---------------------------------------------------------------------------
 
     @Test
     void builderPutAttribute_addsSingleAttributeToResource() {

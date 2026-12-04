@@ -36,10 +36,6 @@ import software.amazon.awssdk.services.s3.model.DeleteObjectResponse;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
-/**
- * Logo uploads end to end, through the real controller, service transaction, {@code LogoUploadGuard} and Cerbos:
- * who may request, confirm and remove a league, group or organization logo, and what an archived target answers.
- */
 class LogoIntegrationTest extends AbstractIntegrationTest {
 
     private static final String PNG = "image/png";
@@ -61,7 +57,6 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private ResourceMetadataRepository resourceMetadataRepository;
 
-    /** Spied to count the batched lookups behind {@code logo}. */
     @MockitoSpyBean
     private ResourceService resourceService;
 
@@ -84,8 +79,6 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         assertThat(count).isZero();
     }
 
-    // ---- requestUpload ----
-
     @Test
     void leagueAdmin_leagueLogo_getsUrl_rowIsLeagueOwned() {
         LeagueSetup setup = leagueSetup("lg-req-admin", "PUBLIC");
@@ -101,7 +94,6 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
     }
 
-    /** PO-4: an organization admin holds league:update without being a member, even of an UNLISTED league. */
     @Test
     void orgAdmin_notMember_unlistedLeague_setsLogo() {
         LeagueSetup setup = leagueSetup("lg-req-orgadmin", "UNLISTED");
@@ -126,7 +118,6 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         assertThat(resourceRows()).isZero();
     }
 
-    /** Review Focus 4: an unknown id and an unreadable target answer identically, apart from the echoed id. */
     @Test
     void unknownAndUnreadableTargets_returnIdenticalErrors() {
         LeagueSetup setup = leagueSetup("lg-req-oracle", "UNLISTED");
@@ -168,7 +159,6 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         HttpGraphQlTester leagueAdmin = leagueAdmin(setup, "lg-req-org-nonadmin-a");
         HttpGraphQlTester stranger = provisioned("lg-req-org-nonadmin-s");
 
-        // A league admin is not an organization admin; organizations are readable by everyone.
         assertThat(requestLogo(leagueAdmin, organizationLogo(setup.orgId()), PNG, SIZE))
                 .containsEntry("__typename", "UploadNotPermittedError");
         assertThat(requestLogo(stranger, organizationLogo(setup.orgId()), PNG, SIZE))
@@ -244,7 +234,6 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         assertThat(resourceRows()).isZero();
     }
 
-    /** The declared-file policy end to end: exactly the limit is accepted, and so are JPEG and WebP. */
     @Test
     void exactly2MiB_isAccepted() {
         LeagueSetup setup = leagueSetup("lg-req-limit", "PUBLIC");
@@ -273,8 +262,6 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
                 .containsExactly(webp);
     }
 
-    // ---- confirmUpload ----
-
     @Test
     void admin_confirmsLeagueLogo_isPermanent() {
         LeagueSetup setup = leagueSetup("lg-conf-admin", "PUBLIC");
@@ -287,7 +274,6 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
                 .containsExactly(resourceId);
     }
 
-    /** Review Focus 1, real sequence (DS-M6): the guard re-runs at confirm, before any S3 call. */
     @Test
     void adminDemotedAfterRequest_confirm_returnsUploadNotPermittedError_nothingVerified() {
         LeagueSetup setup = leagueSetup("lg-conf-demoted", "PUBLIC");
@@ -305,7 +291,6 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         verify(s3Client, never()).headObject(any(HeadObjectRequest.class));
     }
 
-    /** Review Focus 1, real sequence: having left, the group is unreadable, so the target is not found. */
     @Test
     void adminLeftGroupAfterRequest_confirm_returnsUploadTargetNotFoundError() {
         GroupSetup group = groupSetup("lg-conf-left");
@@ -353,7 +338,6 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         verify(s3Client, never()).headObject(any(HeadObjectRequest.class));
     }
 
-    /** R3: a row whose uploader never held the role, which requestUpload itself would refuse. */
     @Test
     void nonAdminsPendingRow_confirm_returnsUploadNotPermittedError() {
         LeagueSetup setup = leagueSetup("lg-conf-seeded-member", "PUBLIC");
@@ -396,7 +380,6 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         verify(s3Client, never()).headObject(any(HeadObjectRequest.class));
     }
 
-    /** D12: only the uploader may confirm; another admin replaces the logo with their own upload instead. */
     @Test
     void otherAdmin_confirmsSomeoneElsesPendingLogo_returnsResourceNotFoundError() {
         LeagueSetup setup = leagueSetup("lg-conf-other", "PUBLIC");
@@ -408,11 +391,6 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
     }
 
-    /**
-     * Review Focus 3 (DB-M4): the owner and the uploader differ, so a slot or previous-row lookup keyed on the
-     * uploader would leave two current logos. {@code awaitWaiters(2)} itself fails if the slot were keyed on the
-     * uploader: B would not queue behind the league's slot.
-     */
     @Test
     void twoAdmins_confirmConcurrently_exactlyOneCurrentLogo() throws Exception {
         LeagueSetup setup = leagueSetup("lg-conf-race", "PUBLIC");
@@ -439,9 +417,6 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         verify(s3Client, times(1)).deleteObject(any(DeleteObjectRequest.class));
     }
 
-    // ---- deleteResource ----
-
-    /** D7: removal is open to any current *:update holder, not only the uploader. */
     @Test
     void secondAdmin_deletesFirstAdminsLogo() {
         LeagueSetup setup = leagueSetup("lg-del-second", "PUBLIC");
@@ -477,7 +452,6 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         verify(s3Client, never()).deleteObject(any(DeleteObjectRequest.class));
     }
 
-    /** DS-M7: the caller named a resource, so an unreadable owner looks like an unknown resource id. */
     @Test
     void unknownAndUnreadableLogoDeletes_returnIdenticalErrors() {
         GroupSetup group = groupSetup("lg-del-oracle");
@@ -496,7 +470,6 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         verify(s3Client, never()).deleteObject(any(DeleteObjectRequest.class));
     }
 
-    /** DS-M7 on an UNLISTED league: the stranger cannot read it, so the resource id looks unknown; the row stays. */
     @Test
     void stranger_deletesUnlistedLeaguesLogo_returnsResourceNotFoundError_rowStays() {
         LeagueSetup setup = leagueSetup("lg-del-unlisted", "UNLISTED");
@@ -509,7 +482,6 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         verify(s3Client, never()).deleteObject(any(DeleteObjectRequest.class));
     }
 
-    /** One round trip through real Cerbos for an organization: request, confirm, current, delete, gone. */
     @Test
     void orgAdmin_organizationLogo_roundTrip() {
         LeagueSetup setup = leagueSetup("lg-del-orgcycle", "PUBLIC");
@@ -523,7 +495,6 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         assertThat(rowCount(resourceId)).isZero();
     }
 
-    /** PO-U4-1: an archived league's logo can no longer be set, but it can still be taken down. */
     @Test
     void archivedLeague_admin_removesLogo() {
         LeagueSetup setup = leagueSetup("lg-del-archived", "PUBLIC");
@@ -536,8 +507,6 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         assertThat(permanentLogoIds(UploadPurpose.LEAGUE_LOGO, setup.leagueId()))
                 .isEmpty();
     }
-
-    // ---- reading the logo ----
 
     @Test
     void admin_setsReplacesAndRemovesLeagueLogo() {
@@ -562,7 +531,6 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         assertThat(leagueLogoOf(creator, leagueId)).isNull();
     }
 
-    /** Review §5: another admin's later upload replaces the first admin's logo. */
     @Test
     void secondAdmin_replacesFirstAdminsLogo() {
         LeagueSetup setup = leagueSetup("lg-read-second", "PUBLIC");
@@ -585,7 +553,6 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(logoOf(group.creator(), "group", group.groupId())).containsEntry("id", groupResource);
         assertThat(logoOf(setup.creator(), "organization", setup.orgId())).containsEntry("id", orgResource);
-        // A logo belongs to its owner: the league under the organization has none.
         assertThat(leagueLogoOf(setup.creator(), setup.leagueId())).isNull();
     }
 
@@ -599,7 +566,6 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         assertThat(logoOf(group.creator(), "group", group.groupId())).isNull();
     }
 
-    /** Read through league(idOrSlug); an archived league keeps its logo. */
     @Test
     void archivedLeague_keepsShowingItsLogo() {
         LeagueSetup setup = leagueSetup("lg-read-archived", "PUBLIC");
@@ -635,10 +601,6 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo(groupResource);
     }
 
-    /**
-     * The plan's unverified claim (D9): {@code Owner.logo} is served by the concrete types' batch mappings. Four
-     * owners, two with a logo, read in one query through the interface-typed {@code Invitation.owner}.
-     */
     @Test
     void ownerLogo_throughInvitationOwner_dispatchesAndBatchesOneLookupPerType() {
         LeagueSetup setup = leagueSetup("lg-read-batch", "PUBLIC");
@@ -657,7 +619,6 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         String groupInvitation1 = sendInvitation(admin, "groupId", groupWithLogo, inviteeId);
         String groupInvitation2 = sendInvitation(admin, "groupId", groupWithout, inviteeId);
         awaitNotificationCount(invitee, 4);
-        // An invitee can read a group's owner only once a member.
         acceptInvitation(invitee, groupInvitation1);
         acceptInvitation(invitee, groupInvitation2);
         clearInvocations(resourceService);
@@ -681,8 +642,6 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
                         argThat(ids -> Set.copyOf(ids)
                                 .equals(Set.of(Long.valueOf(groupWithLogo), Long.valueOf(groupWithout)))));
     }
-
-    // The two logo races (Review Focus 2). Current logo P (admin 1), pending A (admin 2); each ends with A current.
 
     @Test
     void logoReplaceQueuedFirst_removeIsResourceNotFound_newIsCurrent() throws Exception {
@@ -712,8 +671,6 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         assertThat(leagueLogoOf(admin1, setup.leagueId())).containsEntry("id", a);
     }
 
-    // ---- helpers ----
-
     private List<String> raceOnLeagueSlot(LeagueSetup setup, Callable<String> first, Callable<String> second)
             throws Exception {
         try (GameRowLockGate gate = GameRowLockGate.forOwnerSlot(
@@ -730,7 +687,6 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         return logoOf(t, "league", leagueId);
     }
 
-    /** {@code <root>(idOrSlug) { logo { __typename id } }}; null when the logo is null. */
     @SuppressWarnings("unchecked")
     private static Map<String, Object> logoOf(HttpGraphQlTester t, String root, String idOrSlug) {
         Map<String, Object> owner = t.document(
@@ -777,7 +733,6 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
                 t, "acceptInvitation(input: { invitationId: %s })".formatted(invitationId), "AcceptInvitationResponse");
     }
 
-    /** One query: the invitee's notifications, each invitation's {@code Owner}, as {@code Type:id -> logo id}. */
     @SuppressWarnings("unchecked")
     private static Map<String, String> ownerLogosFromNotifications(HttpGraphQlTester invitee) {
         List<Map<String, Object>> edges = invitee.document("""
@@ -809,7 +764,6 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
 
     private record GroupSetup(HttpGraphQlTester creator, GroupTestFixtures groups, String groupId) {}
 
-    /** An organization and one league of {@code visibility} under it, both created by {@code <prefix>-c}. */
     private LeagueSetup leagueSetup(String prefix, String visibility) {
         HttpGraphQlTester creator = provisioned(prefix + "-c");
         LeagueTestFixtures leagues = new LeagueTestFixtures(creator);
@@ -866,10 +820,6 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         return "organizationLogo: { organizationId: %s }".formatted(organizationId);
     }
 
-    /**
-     * Requests an upload for {@code contextLiteral}, fails on any top-level error, and returns the
-     * {@code requestUpload} result. Also selects {@code message}, so two errors compare in full.
-     */
     @SuppressWarnings("unchecked")
     private Map<String, Object> requestLogo(HttpGraphQlTester t, String contextLiteral, String mimeType, long size) {
         return t.document("""
@@ -913,7 +863,6 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         return resourceId;
     }
 
-    /** {@code confirmUpload}'s result with the fields its target errors carry; fails on any top-level error. */
     @SuppressWarnings("unchecked")
     private static Map<String, Object> confirm(HttpGraphQlTester t, String resourceId) {
         return t.document("""
@@ -941,7 +890,6 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         return fixtures.typename(t, "deleteResource", "resourceId: " + resourceId);
     }
 
-    /** Runs {@code mutation { <call> { __typename } }}, failing on any top-level error or another result type. */
     private static void assertMutation(HttpGraphQlTester t, String call, String expectedTypename) {
         t.document("mutation { result: %s { __typename } }".formatted(call))
                 .execute()

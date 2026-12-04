@@ -64,7 +64,6 @@ class StandingRsvpServiceImplTest {
     private static final Long GROUP_ID = 99L;
     private static final Long SERIES_ID = 300L;
 
-    /** Sunday 2026-05-10 in New York: the 14-day window holds the Mondays May 11 and May 18. */
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-05-10T12:00:00Z"), ZoneOffset.UTC);
 
     private static final LocalDate MAY_11 = LocalDate.of(2026, 5, 11);
@@ -235,7 +234,6 @@ class StandingRsvpServiceImplTest {
                 assertThat(r.getStatus()).isEqualTo(RsvpStatus.MAYBE);
                 assertThat(r.getSource()).isEqualTo(RsvpSource.STANDING_DERIVED);
             });
-            // Only the caller's standing is applied, not the whole series.
             verify(standingRsvpRepository, never()).findBySeriesId(any());
         }
 

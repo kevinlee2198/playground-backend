@@ -305,7 +305,6 @@ class GameMediaRepositoryTest extends AbstractDataJpaTest {
             entityManager.flush();
             entityManager.clear();
 
-            // Use a future threshold to match all existing rows (createdDate < future time)
             Instant futureThreshold = Instant.now().plus(1, ChronoUnit.HOURS);
             int updated = gameMediaRepository.transitionOldLivestreams(futureThreshold);
             entityManager.flush();
@@ -333,7 +332,6 @@ class GameMediaRepositoryTest extends AbstractDataJpaTest {
             entityManager.flush();
             entityManager.clear();
 
-            // Use a past threshold — no rows have createdDate before this time
             Instant pastThreshold = Instant.now().minus(2, ChronoUnit.HOURS);
             int updated = gameMediaRepository.transitionOldLivestreams(pastThreshold);
 
@@ -355,7 +353,6 @@ class GameMediaRepositoryTest extends AbstractDataJpaTest {
 
             assertThat(updated).isEqualTo(1);
 
-            // game1's livestream is now VIDEO
             Window<GameMedia> game1Livestreams = gameMediaRepository.findByGame_IdAndType(
                     gameId,
                     MediaType.LIVESTREAM,
@@ -368,7 +365,6 @@ class GameMediaRepositoryTest extends AbstractDataJpaTest {
                     gameId, MediaType.VIDEO, ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.DESC, "id"));
             assertThat(game1Videos.getContent()).hasSize(1);
 
-            // game2's livestream is unaffected
             Window<GameMedia> game2Livestreams = gameMediaRepository.findByGame_IdAndType(
                     game2Id,
                     MediaType.LIVESTREAM,

@@ -22,11 +22,6 @@ import org.springframework.core.convert.ConversionService;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-/**
- * Controller-level coverage for the membership mutations' union branches — most importantly the
- * {@code addGroupMember} authorization denial (PR-7 lesson) and the {@code LastAdminError.groupId}
- * slot added for Groups.
- */
 @GraphQlTest(GroupMembershipController.class)
 class GroupMembershipControllerGraphQlTest extends AbstractGraphQlTest {
 

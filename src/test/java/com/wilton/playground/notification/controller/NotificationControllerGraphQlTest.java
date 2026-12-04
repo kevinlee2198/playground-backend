@@ -50,10 +50,6 @@ class NotificationControllerGraphQlTest extends AbstractGraphQlTest {
     @MockitoBean
     private FollowRequestRepository followRequestRepository;
 
-    // =========================================================================
-    // Query: notifications
-    // =========================================================================
-
     @Test
     void notifications_returnsPaginatedResults() {
         var principal = TestConstants.principal(1L);
@@ -141,10 +137,6 @@ class NotificationControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo(false);
     }
 
-    // =========================================================================
-    // Mutation: readNotifications
-    // =========================================================================
-
     @Test
     void readNotifications_returnsResponse() {
         var principal = TestConstants.principal(1L);
@@ -227,8 +219,6 @@ class NotificationControllerGraphQlTest extends AbstractGraphQlTest {
         when(conversionService.convert(eq(approved), eq(NotificationGraphQLDto.class)))
                 .thenReturn(approvedDto);
 
-        // Regression: the Notification type resolver had no arm for these two DTOs, so any
-        // notifications page containing one failed type resolution.
         graphQlTester
                 .document("""
                         query {

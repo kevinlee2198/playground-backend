@@ -16,12 +16,6 @@ import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/**
- * An archived League's competition can't be changed, through the real controllers, services and Cerbos. A caller
- * authorized for the write gets {@code LeagueArchivedError} whatever the game's state, and nothing is written;
- * everyone else gets the answer an active League gives them. Reporting an issue with a game, leaving and removing a
- * member stay open. An archived Group's player writes answer {@code GroupArchivedError} the same way.
- */
 class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -53,10 +47,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         groups = new GroupTestFixtures(admin);
     }
 
-    // ============================================================================
-    // Reporting a result
-    // ============================================================================
-
     @Test
     void report_archived_homeCaptain_returnsLeagueArchivedError_noResultRow() {
         Competition competition = competition("UNLISTED");
@@ -66,7 +56,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(resultRows(competition.gameId())).isZero();
     }
 
-    /** A plain member may report (game_result.yaml grants report to league_member), so learns of the archive. */
     @Test
     void report_member_archived_returnsLeagueArchivedError_noResultRow() {
         Competition competition = competition("UNLISTED");
@@ -76,7 +65,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(resultRows(competition.gameId())).isZero();
     }
 
-    /** Guard: on an active league the member's report reaches the state checks (no score is entered yet). */
     @Test
     void report_member_activeLeague_reachesTheStateChecks() {
         Competition competition = competition("UNLISTED");
@@ -97,7 +85,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(maxBasketballScore(competition)).isZero();
     }
 
-    /** Archived precedes the state answers: a confirmed result would otherwise say AlreadyConfirmed. */
     @Test
     void report_archived_finalizedGame_admin_returnsLeagueArchivedError_notAlreadyConfirmed() {
         Competition competition = competition("UNLISTED");
@@ -112,7 +99,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(gameStatus(competition.gameId())).isEqualTo("FINALIZED");
     }
 
-    /** Guard: a stranger who cannot read the UNLISTED league learns nothing from the archive. */
     @Test
     void report_stranger_sameAnswerForArchivedAndActiveUnlistedLeague() {
         Competition archived = competition("UNLISTED");
@@ -127,7 +113,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(resultRows(archived.gameId())).isZero();
     }
 
-    /** Guard: on a PUBLIC league the stranger reads the game and fails the role check, archived or not. */
     @Test
     void report_stranger_publicLeague_sameAnswerForArchivedAndActive() {
         Competition archived = competition("PUBLIC");
@@ -141,10 +126,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(withoutIds(archivedAnswer)).isEqualTo(withoutIds(activeAnswer));
         assertThat(resultRows(archived.gameId())).isZero();
     }
-
-    // ============================================================================
-    // Confirming, disputing and voiding a result
-    // ============================================================================
 
     @Test
     void confirm_archived_awayCaptain_returnsLeagueArchivedError_resultStaysUnconfirmed() {
@@ -195,7 +176,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(gameStatus(competition.gameId())).isEqualTo("FINALIZED");
     }
 
-    /** Guard: confirm is captain or admin only (game_result.yaml), so a plain member never learns of the archive. */
     @Test
     void confirm_member_sameAnswerForArchivedAndActiveLeague() {
         Competition archived = competition("UNLISTED");
@@ -212,7 +192,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(resultRow(archived.gameId())).containsEntry("confirmed_at", null);
     }
 
-    /** Guard: dispute is captain or admin only (game_result.yaml), so a plain member never learns of the archive. */
     @Test
     void dispute_member_sameAnswerForArchivedAndActiveLeague() {
         Competition archived = competition("UNLISTED");
@@ -230,11 +209,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(resultRow(archived.gameId())).isEqualTo(reportedRow);
     }
 
-    // ============================================================================
-    // Scheduling, rescheduling, forfeits and team-instance refreshes
-    // ============================================================================
-
-    /** Guard: an unlocked status check gives the same answer; ArchiveCompetitionRaceIntegrationTest pins the lock. */
     @Test
     void createScheduledGame_archived_admin_returnsLeagueArchivedError_noNewGameRow() {
         Competition competition = competition("UNLISTED");
@@ -244,7 +218,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(gameRows(competition.leagueId())).isOne();
     }
 
-    /** Guard: the batch reaches the same gate through its per-row transaction and answers in the row's result. */
     @Test
     void createScheduledGames_archived_admin_rowReturnsLeagueArchivedError_noGameRow() {
         Competition competition = competition("UNLISTED");
@@ -300,7 +273,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(resultRows(competition.gameId())).isZero();
     }
 
-    /** The team is renamed while the league is active, so a refresh that got through would rename the game's side. */
     @Test
     void refreshTeamInstance_archived_admin_returnsLeagueArchivedError() {
         Competition competition = competition("UNLISTED");
@@ -324,7 +296,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("Home");
     }
 
-    /** Guard: forfeit needs league update, which is admin only, so a plain member never learns of the archive. */
     @Test
     void forfeitGame_member_sameAnswerForArchivedAndActiveLeague() {
         Competition archived = competition("UNLISTED");
@@ -339,10 +310,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(gameStatus(archived.gameId())).isEqualTo("SCHEDULED");
         assertThat(resultRows(archived.gameId())).isZero();
     }
-
-    // ============================================================================
-    // Seasons
-    // ============================================================================
 
     @Test
     void createSeason_archived_admin_returnsLeagueArchivedError_noSeasonRow() {
@@ -368,7 +335,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(seasonName(competition.seasonId())).isEqualTo("Spring");
     }
 
-    /** The archive completed the season (PD-3), so the refused call is a reopen. */
     @Test
     void setSeasonStatus_archived_admin_returnsLeagueArchivedError_statusUnchanged() {
         Competition competition = competition("UNLISTED");
@@ -384,7 +350,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(seasonStatus(competition.seasonId())).isEqualTo("COMPLETED");
     }
 
-    /** A delete that got through would remove the season and set its games' season to null. */
     @Test
     void deleteSeason_archived_admin_returnsLeagueArchivedError_gamesKeepTheirSeason() {
         Competition competition = competition("UNLISTED");
@@ -399,7 +364,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo(competition.seasonId());
     }
 
-    /** Guard: season writes are admin only (season.yaml), so a plain member never learns of the archive. */
     @Test
     void createSeason_member_sameAnswerForArchivedAndActiveLeague() {
         Competition archived = competition("UNLISTED");
@@ -413,10 +377,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(withoutIds(archivedAnswer)).isEqualTo(withoutIds(activeAnswer));
         assertThat(seasonRows(archived.leagueId())).isOne();
     }
-
-    // ============================================================================
-    // Teams
-    // ============================================================================
 
     @Test
     void createLeagueTeam_archived_admin_returnsLeagueArchivedError_noTeamRow() {
@@ -442,7 +402,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(teamName(competition.homeTeamId())).isEqualTo("Home");
     }
 
-    /** A clear that got through would leave Home without a captain. */
     @Test
     void setLeagueTeamCaptain_archived_admin_returnsLeagueArchivedError_captainUnchanged() {
         Competition competition = competition("UNLISTED");
@@ -458,7 +417,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(captainUserId(competition.homeTeamId())).isEqualTo(homeCaptainId);
     }
 
-    /** Home is in the game, so a delete that got through would soft-archive it. */
     @Test
     void deleteLeagueTeam_archived_admin_returnsLeagueArchivedError_teamStays() {
         Competition competition = competition("UNLISTED");
@@ -490,7 +448,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(teamRows(nextSeasonId)).isZero();
     }
 
-    /** Guard: team writes are admin only (league_team.yaml), so a plain member never learns of the archive. */
     @Test
     void createLeagueTeam_member_sameAnswerForArchivedAndActiveLeague() {
         Competition archived = competition("UNLISTED");
@@ -505,10 +462,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(teamRows(archived.seasonId())).isEqualTo(2);
     }
 
-    // ============================================================================
-    // Players
-    // ============================================================================
-
     @Test
     void createLeaguePlaceholderPlayer_archived_admin_returnsLeagueArchivedError_noPlayerRow() {
         Competition competition = competition("UNLISTED");
@@ -520,7 +473,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(playerRows(competition.leagueId())).isEqualTo(playersBefore);
     }
 
-    /** Home is in the game, so deleting it soft-archives it; the league's archived answer still comes first. */
     @Test
     void addPlayerToTeam_archivedLeagueAndTeam_returnsLeagueArchivedError_notArchivedTeamError() {
         Competition competition = competition("UNLISTED");
@@ -545,7 +497,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
                 .containsExactly(Long.parseLong(homeCaptainPlayerId));
     }
 
-    /** A swap that got through would take the home captain off Home and roster the member instead. */
     @Test
     void swapLeagueTeamPlayer_archived_admin_returnsLeagueArchivedError_rosterUnchanged() {
         Competition competition = competition("UNLISTED");
@@ -565,7 +516,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
                 .containsExactly(Long.parseLong(homeCaptainPlayerId));
     }
 
-    /** A removal that got through would also take the home captain off Home's roster. */
     @Test
     void removeLeaguePlayer_archived_admin_returnsLeagueArchivedError_playerStaysActive() {
         Competition competition = competition("UNLISTED");
@@ -584,7 +534,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
                 .containsExactly(Long.parseLong(homeCaptainPlayerId));
     }
 
-    /** Guard: player writes are admin only (league_player.yaml), so a plain member never learns of the archive. */
     @Test
     void createLeaguePlaceholderPlayer_member_sameAnswerForArchivedAndActiveLeague() {
         Competition archived = competition("UNLISTED");
@@ -601,10 +550,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(withoutIds(archivedAnswer)).isEqualTo(withoutIds(activeAnswer));
         assertThat(playerRows(archived.leagueId())).isEqualTo(playersBefore);
     }
-
-    // ============================================================================
-    // Group players
-    // ============================================================================
 
     @Test
     void createGroupPlaceholderPlayer_archivedGroup_admin_returnsGroupArchivedError_noRow() {
@@ -632,7 +577,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("ACTIVE");
     }
 
-    /** Guard: group player writes are admin only (group_player.yaml), so a plain member never learns of the archive. */
     @Test
     void createGroupPlaceholderPlayer_member_sameAnswerForArchivedAndActiveGroup() {
         String archivedGroupId = groups.createGroup("Pickup");
@@ -651,11 +595,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(groupPlayerRows(archivedGroupId)).isZero();
     }
 
-    // ============================================================================
-    // What stays open
-    // ============================================================================
-
-    /** Guard (R2): leaving clears the leaver's captaincy directly, never through the gated setLeagueTeamCaptain. */
     @Test
     void archivedLeague_captainLeaves_succeeds_andCaptaincyIsCleared() {
         Competition competition = competition("UNLISTED");
@@ -669,7 +608,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(playerStatus(competition.leagueId(), homeCaptainId)).isEqualTo("ACTIVE");
     }
 
-    /** Guard (R2): the removed member is the Away captain, so removal clears a captaincy too. */
     @Test
     void archivedLeague_adminRemovesMember_succeeds() {
         Competition competition = competition("UNLISTED");
@@ -686,7 +624,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         assertThat(playerStatus(competition.leagueId(), awayCaptainId)).isEqualTo("ACTIVE");
     }
 
-    /** Guard: reporting an issue with a game is not a competition write. */
     @Test
     void reportGameIssue_archivedLeague_member_stillSucceeds() {
         Competition competition = competition("UNLISTED");
@@ -700,11 +637,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
                 .containsEntry("__typename", "ReportGameIssueResponse");
     }
 
-    // ============================================================================
-    // Helpers
-    // ============================================================================
-
-    /** The ids of one competition: a league, its season, teams Home and Away, and one game between them. */
     private record Competition(
             Long leagueId,
             Long seasonId,
@@ -714,10 +646,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
             Long homeTeamInstanceId,
             Long awayTeamInstanceId) {}
 
-    /**
-     * A league of {@code visibility} with one season and teams Home and Away, each captained and rostered by its
-     * captain, {@code member} added with no role, and one PUBLIC game between them, SCHEDULED and started a day ago.
-     */
     private Competition competition(String visibility) {
         String name = "Freeze " + ++competitions;
         String leagueId = leagues.createLeague(leagues.createOrganization(name + " Org"), name, visibility);
@@ -751,10 +679,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
                 .containsEntry("__typename", "ArchiveLeagueResponse");
     }
 
-    /**
-     * Runs {@code call} as a mutation and returns its answer: the {@code __typename}, and the {@code message} when
-     * it is an error. Selected through the {@code Error} interface, so the document is valid for every union.
-     */
     private Map<String, Object> answer(HttpGraphQlTester caller, String call, String field) {
         return caller.document("mutation { " + call + " { __typename ... on Error { message } } }")
                 .execute()
@@ -763,7 +687,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    /** The answer with every id in its message masked, to compare answers about two different competitions. */
     private static Map<String, Object> withoutIds(Map<String, Object> answer) {
         Map<String, Object> masked = new HashMap<>(answer);
         masked.computeIfPresent("message", (key, message) -> ((String) message).replaceAll("\\d+", "#"));
@@ -792,7 +715,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         return "voidGameResult(input: { gameId: \"%d\", reason: \"Wrong score\" })".formatted(gameId);
     }
 
-    /** Home 90, Away 80, reported by the home captain while the league is active. */
     private void reportAsHomeCaptain(Competition competition) {
         leagues.reportWithScore(
                 homeCaptain,
@@ -815,12 +737,10 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
                 competition.gameId(), competition.homeTeamInstanceId(), home, competition.awayTeamInstanceId(), away);
     }
 
-    /** Another game between the competition's teams, starting in three days. */
     private static String createScheduledGame(Competition competition) {
         return "createScheduledGame(input: %s)".formatted(scheduledGameInput(competition));
     }
 
-    /** The input of another game between the competition's teams, starting in three days. */
     private static String scheduledGameInput(Competition competition) {
         return """
                 {
@@ -834,23 +754,19 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
                         Instant.now().plus(3, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS));
     }
 
-    /** A forfeit won by Home. */
     private static String forfeit(Competition competition) {
         return "forfeitGame(input: { gameId: \"%d\", winnerTeamInstanceId: \"%d\" })"
                 .formatted(competition.gameId(), competition.homeTeamInstanceId());
     }
 
-    /** Another season of the league, named Autumn. */
     private static String createSeason(Long leagueId) {
         return "createSeason(input: { leagueId: \"%d\", name: \"Autumn\" })".formatted(leagueId);
     }
 
-    /** A third team in the season, named Third. */
     private static String createTeam(Long seasonId) {
         return "createLeagueTeam(input: { seasonId: \"%d\", name: \"Third\" })".formatted(seasonId);
     }
 
-    /** A placeholder player named Ghost in the league. */
     private static String createPlaceholder(Long leagueId) {
         return "createLeaguePlaceholderPlayer(input: { leagueId: \"%d\", displayName: \"Ghost\" })".formatted(leagueId);
     }
@@ -866,7 +782,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
                 .containsEntry("message", "Group " + groupId + " is archived");
     }
 
-    /** A placeholder player named Ringer in the group. */
     private static String createGroupPlaceholder(String groupId) {
         return "createGroupPlaceholderPlayer(input: { groupId: \"%s\", displayName: \"Ringer\" })".formatted(groupId);
     }
@@ -935,7 +850,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
                 "select count(*) from league_player where league_id = ?", Integer.class, leagueId);
     }
 
-    /** The status of the user's one league_player row in the league. */
     private String playerStatus(Long leagueId, Long userId) {
         return jdbcTemplate.queryForObject(
                 "select status from league_player where league_id = ? and user_id = ?", String.class, leagueId, userId);
@@ -953,7 +867,6 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
                 "select count(*) from group_player where group_id = ?", Integer.class, Long.parseLong(groupId));
     }
 
-    /** The departure reason of the user's one membership row, null while they are still a member. */
     private String departureReason(Long leagueId, Long userId) {
         return jdbcTemplate.queryForObject(
                 "select departure_reason from league_membership where league_id = ? and user_id = ?",

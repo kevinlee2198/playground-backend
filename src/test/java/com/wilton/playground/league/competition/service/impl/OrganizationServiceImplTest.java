@@ -314,7 +314,6 @@ class OrganizationServiceImplTest {
             assertThat(service.resolveByIdOrSlug("metro")).contains(org);
         }
 
-        /** Guard: an unknown id or slug stays empty. */
         @Test
         void unknown_isEmpty() {
             when(organizationRepository.findById(anyLong())).thenReturn(Optional.empty());

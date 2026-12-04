@@ -12,10 +12,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/**
- * PO decision Q4: a manager's score edit on a FINALIZED league game with a confirmed result writes a
- * {@code SCORE_EDIT} audit row (before/after scores and winners) and sends no notification.
- */
 class ScoreEditAuditIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -61,7 +57,6 @@ class ScoreEditAuditIntegrationTest extends AbstractIntegrationTest {
         fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
         confirm(awayCaptain);
         assertThat(gameStatus()).isEqualTo("FINALIZED");
-        // Let the confirm fan-out settle so the notification baseline below is stable.
         sleepForFanOut();
         int homeBaseline = notificationCount(homeCaptain);
         int awayBaseline = notificationCount(awayCaptain);

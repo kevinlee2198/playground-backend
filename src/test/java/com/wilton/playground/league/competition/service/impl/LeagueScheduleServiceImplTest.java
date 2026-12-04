@@ -248,10 +248,6 @@ class LeagueScheduleServiceImplTest {
                 .requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
     }
 
-    // -------------------------------------------------------------------------
-    // createScheduledGame
-    // -------------------------------------------------------------------------
-
     @Nested
     class CreateScheduledGame {
 
@@ -270,7 +266,6 @@ class LeagueScheduleServiceImplTest {
             LeagueTeam away = team(AWAY_TEAM_ID, SEASON_ID);
             when(teamRepository.findById(HOME_TEAM_ID)).thenReturn(Optional.of(home));
             when(teamRepository.findById(AWAY_TEAM_ID)).thenReturn(Optional.of(away));
-            // season for league-membership check inside requireTeam
             when(seasonRepository.findById(SEASON_ID)).thenReturn(Optional.of(season(SEASON_ID, LEAGUE_ID)));
         }
 
@@ -304,18 +299,12 @@ class LeagueScheduleServiceImplTest {
 
             service.createScheduledGame(request(HOME_TEAM_ID, AWAY_TEAM_ID), principal());
 
-            // The request pins a season, so it is loaded and league-checked exactly once. requireTeam
-            // reuses that already-validated season for both home and away rather than re-fetching it
-            // per team (previously 3 findById calls: 1 for the request + 2 inside requireTeam).
             verify(seasonRepository, times(1)).findById(SEASON_ID);
         }
 
         @Test
         void unpinnedSeason_sharedByBothTeams_fetchedOnce() {
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
-            // Request pins no season, so requireTeam loads each team's own season to league-check it.
-            // Home and away share a season, so the shared computeIfAbsent cache fetches the row once
-            // (home loads it; away reuses the cached instance) instead of twice.
             when(teamRepository.findById(HOME_TEAM_ID)).thenReturn(Optional.of(team(HOME_TEAM_ID, SEASON_ID)));
             when(teamRepository.findById(AWAY_TEAM_ID)).thenReturn(Optional.of(team(AWAY_TEAM_ID, SEASON_ID)));
             when(seasonRepository.findById(SEASON_ID)).thenReturn(Optional.of(season(SEASON_ID, LEAGUE_ID)));
@@ -347,7 +336,6 @@ class LeagueScheduleServiceImplTest {
                     .isInstanceOf(LeagueNotFoundException.class);
         }
 
-        /** The decision is the share-locked row's: the entity read before the lock says ACTIVE. */
         @Test
         void leagueArchived_throwsLeagueArchived() {
             stubLeagueAndSeason();
@@ -366,7 +354,6 @@ class LeagueScheduleServiceImplTest {
             verify(eventPublisher, never()).publishEvent(any());
         }
 
-        /** An ARCHIVED entity read before the lock does not decide: the locked row (here ACTIVE) does. */
         @Test
         void archivedEntity_gatePasses_schedules() {
             stubTeams();
@@ -452,9 +439,7 @@ class LeagueScheduleServiceImplTest {
         @Test
         void teamNotInSeason_throwsInvalidScheduleInput() {
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
-            // season resolves correctly
             when(seasonRepository.findById(SEASON_ID)).thenReturn(Optional.of(season(SEASON_ID, LEAGUE_ID)));
-            // home team belongs to a different season
             Long otherSeasonId = 99L;
             LeagueTeam homeWrongSeason = team(HOME_TEAM_ID, otherSeasonId);
             when(teamRepository.findById(HOME_TEAM_ID)).thenReturn(Optional.of(homeWrongSeason));
@@ -466,12 +451,10 @@ class LeagueScheduleServiceImplTest {
         @Test
         void teamNotInLeague_throwsInvalidScheduleInput() {
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
-            // request has no season — only league-level check applies
             CreateScheduledGameRequest noSeasonRequest = new CreateScheduledGameRequest(
                     LEAGUE_ID, null, HOME_TEAM_ID, AWAY_TEAM_ID, START_DATE, null, null, GameVisibility.PUBLIC);
             LeagueTeam homeTeam = team(HOME_TEAM_ID, SEASON_ID);
             when(teamRepository.findById(HOME_TEAM_ID)).thenReturn(Optional.of(homeTeam));
-            // team's season belongs to a different league
             when(seasonRepository.findById(SEASON_ID)).thenReturn(Optional.of(season(SEASON_ID, OTHER_LEAGUE_ID)));
 
             assertThatThrownBy(() -> service.createScheduledGame(noSeasonRequest, principal()))
@@ -480,8 +463,6 @@ class LeagueScheduleServiceImplTest {
 
         @Test
         void nullGameDefaults_throwsIllegalState() {
-            // Defensive invariant: createLeague requires gameDefaults for every league, so a null
-            // here means a malformed row. The schedule path fails fast instead of NPEing downstream.
             League malformedLeague = league(LEAGUE_ID, LeagueStatus.ACTIVE);
             malformedLeague.setGameDefaults(null);
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(malformedLeague));
@@ -494,10 +475,6 @@ class LeagueScheduleServiceImplTest {
             verify(eventPublisher, never()).publishEvent(any());
         }
     }
-
-    // -------------------------------------------------------------------------
-    // createScheduledGames
-    // -------------------------------------------------------------------------
 
     @Nested
     class CreateScheduledGames {
@@ -582,10 +559,6 @@ class LeagueScheduleServiceImplTest {
         }
     }
 
-    // -------------------------------------------------------------------------
-    // rescheduleGame
-    // -------------------------------------------------------------------------
-
     @Nested
     class RescheduleGame {
 
@@ -627,7 +600,6 @@ class LeagueScheduleServiceImplTest {
             verify(gameRepository, never()).findById(any());
         }
 
-        /** Archived precedes the status check: a CANCELLED game would otherwise say it cannot be rescheduled. */
         @Test
         void archived_admin_throwsLeagueArchived_beforeStatusCheck() {
             Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.CANCELLED);
@@ -687,7 +659,6 @@ class LeagueScheduleServiceImplTest {
         void unreadableOrCasualGame_throwsGameNotFound_beforeAnyRoleCheck() {
             Game g = game(GAME_ID, null, null, GameStatus.SCHEDULED);
             when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
-            // A casual game has no league, so the gate locks nothing.
             when(ownerArchiveGate.lockLeagueOfGame(GAME_ID)).thenReturn(GameLeagueLock.NONE);
             doThrow(new GameNotFoundException(GAME_ID))
                     .when(leagueGameReadGate)
@@ -724,10 +695,6 @@ class LeagueScheduleServiceImplTest {
         }
     }
 
-    // -------------------------------------------------------------------------
-    // forfeitGame
-    // -------------------------------------------------------------------------
-
     @Nested
     class ForfeitGame {
 
@@ -754,7 +721,6 @@ class LeagueScheduleServiceImplTest {
             verify(gameRepository, never()).findById(any());
         }
 
-        /** Archived precedes the state checks: a FINALIZED game would otherwise be an invalid transition. */
         @Test
         void archived_admin_throwsLeagueArchived_resultRowNeverLocked() {
             Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.FINALIZED);
@@ -858,7 +824,6 @@ class LeagueScheduleServiceImplTest {
             when(teamInstanceRepository.findById(HOME_TI_ID)).thenReturn(Optional.of(winnerTi()));
             when(gameRepository.save(g)).thenReturn(g);
 
-            // B1 regression: pre-existing GameResult row returned from findWithLockById
             GameResult existingResult = new GameResult();
             existingResult.setId(GAME_ID);
             when(gameResultRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(existingResult));
@@ -869,7 +834,6 @@ class LeagueScheduleServiceImplTest {
             ArgumentCaptor<GameResult> resultCaptor = ArgumentCaptor.forClass(GameResult.class);
             verify(gameResultRepository).save(resultCaptor.capture());
             GameResult saved = resultCaptor.getValue();
-            // Must be the SAME instance (not a new object) — the upsert mutated the existing row
             assertThat(saved).isSameAs(existingResult);
             assertThat(saved.getForfeitWinnerTeamInstanceId()).isEqualTo(HOME_TI_ID);
         }
@@ -934,7 +898,6 @@ class LeagueScheduleServiceImplTest {
         void unreadableOrCasualGame_throwsGameNotFound_beforeRoleCheckAndWrites() {
             Game g = game(GAME_ID, null, null, GameStatus.SCHEDULED);
             when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
-            // A casual game has no league, so the gate locks nothing.
             when(ownerArchiveGate.lockLeagueOfGame(GAME_ID)).thenReturn(GameLeagueLock.NONE);
             doThrow(new GameNotFoundException(GAME_ID))
                     .when(leagueGameReadGate)
@@ -983,7 +946,6 @@ class LeagueScheduleServiceImplTest {
             Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED);
             when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
-            // TI belongs to a different game
             TeamInstance wrongGameTi = teamInstance(HOME_TI_ID, GAME_ID + 999);
             when(teamInstanceRepository.findById(HOME_TI_ID)).thenReturn(Optional.of(wrongGameTi));
 
@@ -1006,17 +968,12 @@ class LeagueScheduleServiceImplTest {
         }
     }
 
-    // -------------------------------------------------------------------------
-    // refreshTeamInstanceFromTeam
-    // -------------------------------------------------------------------------
-
     @Nested
     class RefreshTeamInstanceFromTeam {
 
         private TeamInstance tiWithSource(Long tiId, Long gameId, Long sourceTeamId) {
             TeamInstance ti = teamInstance(tiId, gameId);
             ti.setSourceTeamId(sourceTeamId);
-            // Set leagueId on the game the TI references
             ti.getGame().setLeagueId(LEAGUE_ID);
             return ti;
         }
@@ -1149,7 +1106,6 @@ class LeagueScheduleServiceImplTest {
             verify(teamInstanceRepository, never()).save(any());
         }
 
-        /** The input checks that run before authorization still come first (O-A2b1-2). */
         @Test
         void archived_noSourceTeam_throwsInvalidScheduleInput_notArchived() {
             TeamInstance ti = tiWithSource(HOME_TI_ID, GAME_ID, null);

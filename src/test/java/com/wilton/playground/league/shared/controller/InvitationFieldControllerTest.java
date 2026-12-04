@@ -47,7 +47,6 @@ class InvitationFieldControllerTest {
                 ownerReadGate, ownerArchiveGate, playgroundUserService, conversionService);
     }
 
-    /** A League and a Group can share an id: only the invitation whose own owner type is archived reads true. */
     @Test
     void ownerArchived_leagueAndGroupShareId_onlyTheArchivedOwnersInvitationIsTrue() {
         InvitationGraphQLDto leagueInvitation = invitation(1L, OwnerType.LEAGUE);
@@ -74,7 +73,6 @@ class InvitationFieldControllerTest {
         assertThat(result).containsEntry(leagueInvitation, true).containsEntry(groupInvitation, false);
     }
 
-    /** An invitation that cannot be told (expired) never reaches the lookup and reads false. */
     @Test
     void ownerArchived_expiredInvitation_notLookedUp_false() {
         InvitationGraphQLDto expired = new InvitationGraphQLDto(

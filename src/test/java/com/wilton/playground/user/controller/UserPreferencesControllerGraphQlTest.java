@@ -53,10 +53,6 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
     @MockitoBean
     private FollowRepository followRepository;
 
-    // =========================================================================
-    // Helpers
-    // =========================================================================
-
     private PlaygroundUser buildUser(Long id, String username) {
         PlaygroundUser user = new PlaygroundUser();
         user.setId(id);
@@ -66,10 +62,6 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
         user.setDisplayName("Test User");
         return user;
     }
-
-    // =========================================================================
-    // SchemaMapping: CurrentUser.preferences
-    // =========================================================================
 
     @Nested
     class Preferences {
@@ -150,10 +142,6 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
                     .isEqualTo(true);
         }
     }
-
-    // =========================================================================
-    // Mutation: updateUserPreferences
-    // =========================================================================
 
     @Nested
     class UpdateUserPreferences {
@@ -303,10 +291,6 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
             });
         }
     }
-
-    // =========================================================================
-    // BatchMapping: CurrentUser.profileVisibility
-    // =========================================================================
 
     @Nested
     class CurrentUserProfileVisibility {

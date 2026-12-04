@@ -125,7 +125,6 @@ class GameQueryBuilderTest {
             assertThat(result.sql()).contains("g.sport_type = :sportType");
             assertThat(result.sql()).contains("g.game_status = :gameStatus");
             assertThat(result.sql()).contains("g.start_date >= :startAfter");
-            // All fragments should be AND-ed
             assertThat(result.sql()).contains("WHERE");
             assertThat(result.sql()).contains("AND");
         }
@@ -157,9 +156,7 @@ class GameQueryBuilderTest {
             GameQueryBuilder.Result result =
                     GameQueryBuilder.build(request, cerbos, Set.of()).orElseThrow();
 
-            // lng parameter should be the longitude value
             assertThat(result.parameters()).containsEntry("lng", lng);
-            // lat parameter should be the latitude value
             assertThat(result.parameters()).containsEntry("lat", lat);
         }
 
@@ -241,24 +238,19 @@ class GameQueryBuilderTest {
             GameQueryBuilder.Result result =
                     GameQueryBuilder.build(request, cerbos, Set.of()).orElseThrow();
 
-            // Subquery A: viewer is on a team roster
             assertThat(result.sql())
                     .contains(
                             "EXISTS (SELECT 1 FROM team_instance_members tim JOIN team_instance ti ON ti.id = tim.team_instance_id WHERE ti.game_id = g.id AND tim.user_id = :viewerUserId)");
-            // Subquery B: viewer is an individual participant
             assertThat(result.sql())
                     .contains(
                             "EXISTS (SELECT 1 FROM individual_participant ip WHERE ip.game_id = g.id AND ip.user_id = :viewerUserId)");
-            // Subquery C: game member
             assertThat(result.sql())
                     .contains(
                             "EXISTS (SELECT 1 FROM game_member gm WHERE gm.game_id = g.id AND gm.user_id = :viewerUserId)");
-            // Subquery D: invitation PENDING or ACCEPTED
             assertThat(result.sql())
                     .contains(
                             "EXISTS (SELECT 1 FROM game_invitation gi WHERE gi.game_id = g.id AND gi.invitee_id = :viewerUserId AND gi.status IN ('PENDING', 'ACCEPTED'))");
             assertThat(result.parameters()).containsEntry("viewerUserId", 789L);
-            // All four subqueries must be grouped with OR, not AND
             assertThat(result.sql()).containsSubsequence("(", " OR ", " OR ", " OR ", ")");
         }
     }

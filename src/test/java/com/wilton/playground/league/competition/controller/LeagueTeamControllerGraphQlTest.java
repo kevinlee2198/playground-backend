@@ -326,10 +326,6 @@ class LeagueTeamControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("100");
     }
 
-    // ============================================================================
-    // Archived league: the exception's league id is echoed, never an input id
-    // ============================================================================
-
     @Test
     void createLeagueTeam_leagueArchived_returnsLeagueArchivedError() {
         PlaygroundPrincipal p = TestConstants.principal1();

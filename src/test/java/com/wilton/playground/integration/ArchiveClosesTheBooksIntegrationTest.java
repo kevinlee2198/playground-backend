@@ -24,23 +24,14 @@ import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 import reactor.test.StepVerifier;
 
-/**
- * Archiving a League closes its books, through the real controllers, services and Cerbos. The archive cancels every
- * upcoming game, reported or not, with no message per game; open game pages, calendar feeds and reminders follow the
- * cancelled rows. Games in progress, played, already cancelled and past unstarted games are left as they are, and
- * unconfirmed results stay unconfirmed and out of the standings. Archiving a Group cancels its upcoming games the same
- * way, and tells nobody.
- */
 class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
 
     private static final String ADMIN_SUB = "acb-admin";
 
     private static final Duration VERIFY_TIMEOUT = Duration.ofSeconds(10);
 
-    /** The timezone {@link GroupTestFixtures#createGroup} gives every group. */
     private static final ZoneId GROUP_ZONE = ZoneId.of("America/New_York");
 
-    /** Time for the WebSocket handshake, connection_init and subscription registration to complete. */
     private static final long SUBSCRIPTION_SETUP_MILLIS = 500;
 
     @Autowired
@@ -72,10 +63,6 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
         leagues = new LeagueTestFixtures(admin);
     }
 
-    // ============================================================================
-    // What the archive cancels, and what it leaves
-    // ============================================================================
-
     @Test
     void archive_cancelsEveryUpcomingGame_reportedOrNot() {
         Books books = books();
@@ -92,7 +79,6 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
                         Map.entry("cancelledBefore", "CANCELLED"));
     }
 
-    /** The sweep writes no game_result: the early report stays on the cancelled game, unconfirmed (PD-1). */
     @Test
     void archive_leavesTheEarlyReportOnTheCancelledGame_unconfirmed() {
         Books books = books();
@@ -126,11 +112,6 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
         assertThat(statuses(books)).isEqualTo(afterFirst);
     }
 
-    // ============================================================================
-    // Who hears of the cancels
-    // ============================================================================
-
-    /** The captains are on both rosters; their one GameCancelledNotification is for the game cancelled by hand. */
     @Test
     void archive_sendsNoGameCancelledNotificationForTheGamesItCancels() {
         Books books = books();
@@ -144,10 +125,6 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
-    /**
-     * Current members only, minus the archiving admin (PD-2): a user who joined and left is not told. Members can still
-     * read the archived league through real Cerbos, so the notification's league link resolves.
-     */
     @Test
     void archive_everyMemberButTheArchiverGetsOneLeagueArchivedNotification() {
         Books books = books();
@@ -181,7 +158,6 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
-    /** The home captain reported the cancelled upcomingReported and the frozen pastReported: told once, nothing more. */
     @Test
     void archive_frozenResultCaptain_getsNothingElse() {
         Books books = books();
@@ -195,7 +171,6 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
         assertThat(notificationTypenames(homeCaptain)).containsExactlyInAnyOrderElementsOf(expected);
     }
 
-    /** A second archive returns early and publishes nothing, so nobody is told twice. */
     @Test
     void archive_twice_secondNotifiesNobody() {
         Books books = books();
@@ -260,14 +235,6 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
         assertThat(reminderService.findDueGameIds(Instant.now())).doesNotContain(soon);
     }
 
-    // ============================================================================
-    // Seasons
-    // ============================================================================
-
-    /**
-     * Seasons have no draft state, so one that has not started yet is ACTIVE too, and the archive completes it with
-     * the running one (PD-3). Otherwise it would stay the league's current season for ever.
-     */
     @Test
     void archive_completesEveryActiveSeason_andNobodyGetsASeasonNotification() {
         Books books = books();
@@ -288,15 +255,6 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
-    // ============================================================================
-    // Standings
-    // ============================================================================
-
-    /**
-     * Guard (R8): standings count only confirmed results, so the archive changes nothing. Home won the confirmed
-     * upcoming game and Away the confirmed past one; the cancelled reported game and the unconfirmed past one, both
-     * won by Home, are in neither table.
-     */
     @Test
     void archive_standingsAreUnchanged_cancelledAndUnconfirmedGamesDoNotCount() {
         Books books = books();
@@ -305,7 +263,6 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
         reportAndConfirm(pastConfirmed, 1, 3);
         List<Map<String, Object>> before = standings(books);
 
-        // The extra game is past and FINALIZED, so the archive cancels only the books' two upcoming games.
         assertThat(archive(books.leagueId())).isEqualTo(2);
 
         List<Map<String, Object>> after = standings(books);
@@ -316,14 +273,6 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
                         Map.of("team", Map.of("name", "Away"), "wins", 1, "losses", 1, "gamesPlayed", 2));
     }
 
-    // ============================================================================
-    // The preview
-    // ============================================================================
-
-    /**
-     * R5 parity: the preview counts the games the archive then cancels. In PO-A2b2-7's flip set: flipped, the counts
-     * are 1, 2, 1, 1.
-     */
     @Test
     void archivePreview_admin_reportsWhatTheArchiveThenDoes() {
         Books books = books();
@@ -351,10 +300,6 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo(BOOKS_PREVIEW);
     }
 
-    /**
-     * The stranger and an anonymous viewer are asked on a PUBLIC league, which they can read, so the null is the
-     * preview's own.
-     */
     @Test
     void archivePreview_memberCaptainAndStranger_null() {
         Books books = books();
@@ -376,10 +321,6 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
         assertNoArchivePreview(admin, books.leagueId());
     }
 
-    // ============================================================================
-    // Groups: archiving a group cancels its upcoming games, and tells nobody
-    // ============================================================================
-
     @Test
     void archiveGroup_cancelsItsMaterializedUpcomingGame() {
         GroupGame groupGame = groupGame();
@@ -389,7 +330,6 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
         assertThat(gameStatus(groupGame.gameId())).isEqualTo("CANCELLED");
     }
 
-    /** Core does not re-check the owner of a game it cancels, so the id query's group scope is the only guard. */
     @Test
     void archiveGroup_leavesAnotherGroupsUpcomingGameScheduled() {
         GroupGame archived = groupGame();
@@ -401,7 +341,6 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
         assertThat(gameStatus(other.gameId())).isEqualTo("SCHEDULED");
     }
 
-    /** A withdraw changes the game's roster, so it is refused on the archived Group before the game is read. */
     @Test
     void archiveGroup_afterwardsWithdrawIsRefusedAsGroupArchived() {
         GroupGame groupGame = groupGame();
@@ -419,7 +358,6 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("GroupArchivedError");
     }
 
-    /** Guard: a casual cancel never notifies, and the group archive adds no notification of its own. */
     @Test
     void archiveGroup_noOneIsNotified() {
         GroupGame groupGame = groupGame();
@@ -436,17 +374,11 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
         assertThat(notificationTypenames(member))
                 .doesNotContain("GameCancelledNotification")
                 .containsExactlyInAnyOrderElementsOf(memberBefore);
-        // Not vacuous: the archive did cancel the member's game.
         assertThat(gameStatus(groupGame.gameId())).isEqualTo("CANCELLED");
     }
 
-    /** The ids of {@link #groupGame()}: a group, its series, the first occurrence's date and the game made from it. */
     private record GroupGame(Long groupId, Long seriesId, LocalDate occurrenceDate, Long gameId) {}
 
-    /**
-     * A group created by {@code admin}, with {@code member} added and a weekly series starting tomorrow. {@code member}
-     * answers YES for the first occurrence and then materializes it, so the game is SCHEDULED and starts tomorrow.
-     */
     private GroupGame groupGame() {
         GroupTestFixtures groups = new GroupTestFixtures(admin);
         String groupId = groups.createGroup("Pickup");
@@ -488,25 +420,12 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("ArchiveGroupResponse");
     }
 
-    // ============================================================================
-    // Fixture
-    // ============================================================================
-
-    /**
-     * The archive preview of {@link #books()}: it cancels {@code upcoming} and {@code upcomingReported}; the
-     * unconfirmed result is {@code pastReported}'s, the unreported past game {@code pastUnreported}, and the one
-     * season is ACTIVE. {@code upcomingConfirmed} (FINALIZED, confirmed) and {@code cancelledBefore} are in no count.
-     */
     private static final Map<String, Object> BOOKS_PREVIEW = Map.of(
             "gamesToCancelCount", 2,
             "unconfirmedResultCount", 1,
             "unreportedPastGameCount", 1,
             "activeSeasonCount", 1);
 
-    /**
-     * The ids of {@link #books()}: a league, its season, teams Home and Away, and six PUBLIC games between them. The
-     * archive cancels {@code upcoming} and {@code upcomingReported}.
-     */
     private record Books(
             Long leagueId,
             Long seasonId,
@@ -519,14 +438,6 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
             Long pastReported,
             Long cancelledBefore) {}
 
-    /**
-     * An UNLISTED league with one season and teams Home and Away, each rostered and captained by its captain, and
-     * {@code member} added with no role. Its six games: {@code upcoming} (in 3 days); {@code upcomingReported} (in 3
-     * days, reported by the home captain, unconfirmed); {@code upcomingConfirmed} (in 3 days, reported, then
-     * confirmed by the away captain, so FINALIZED); {@code pastUnreported} (a day ago); {@code pastReported} (a day
-     * ago, reported, unconfirmed); {@code cancelledBefore} (in 3 days, cancelled through {@code cancelGame}). Every
-     * report is Home 3, Away 1.
-     */
     private Books books() {
         String leagueId = leagues.createLeague(leagues.createOrganization("Books Org"), "Books", "UNLISTED");
         String seasonId = leagues.createSeason(leagueId);
@@ -567,7 +478,6 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
                 cancelledBefore);
     }
 
-    /** Another PUBLIC game between Home and Away in the books' league and season. */
     private Long scheduleGame(Books books, Instant start) {
         return scheduleGame(
                 books.leagueId().toString(),
@@ -581,7 +491,6 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
         return Long.parseLong(leagues.scheduleGame(leagueId, seasonId, homeTeamId, awayTeamId, "PUBLIC", start));
     }
 
-    /** Reports Home {@code home}, Away {@code away} as the home captain. */
     private void report(Long gameId, int home, int away) {
         String game = gameId.toString();
         leagues.reportWithScore(
@@ -593,7 +502,6 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
                 away);
     }
 
-    /** Reports as the home captain, then confirms as the away captain, which finalizes the game. */
     private void reportAndConfirm(Long gameId, int home, int away) {
         report(gameId, home, away);
         awayCaptain
@@ -604,7 +512,6 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("ConfirmGameResultResponse");
     }
 
-    /** Archives the league as {@code admin} and returns {@code cancelledGameCount}. */
     private int archive(Long leagueId) {
         return admin.document("""
                         mutation { archiveLeague(leagueId: "%d") {
@@ -620,11 +527,6 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    // ============================================================================
-    // Helpers
-    // ============================================================================
-
-    /** Each of the books' six games by fixture name, in fixture order, with its status. */
     private Map<String, String> statuses(Books books) {
         Map<String, String> statuses = new LinkedHashMap<>();
         statuses.put("upcoming", gameStatus(books.upcoming()));
@@ -640,7 +542,6 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
         return jdbcTemplate.queryForObject("select game_status from game where id = ?", String.class, gameId);
     }
 
-    /** The game's result row; fails when it has none. */
     private Map<String, Object> resultRow(Long gameId) {
         return jdbcTemplate.queryForMap("select reported_at, confirmed_at from game_result where id = ?", gameId);
     }
@@ -657,7 +558,6 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    /** The game ids of the recipient's GameCancelledNotifications. */
     private List<String> cancelledNotificationGameIds(HttpGraphQlTester recipient) {
         return recipient
                 .document("""
@@ -671,7 +571,6 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    /** The recipient's LeagueArchivedNotifications, each with its league id, leagueName, count and archivedBy id. */
     private List<Map<String, Object>> leagueArchivedNotifications(HttpGraphQlTester recipient) {
         return recipient
                 .document("""
@@ -688,7 +587,6 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    /** The recipient's notifications' {@code __typename}s. */
     private List<String> notificationTypenames(HttpGraphQlTester recipient) {
         return recipient
                 .document("query { notifications(first: 50) { edges { node { __typename } } } }")
@@ -698,7 +596,6 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    /** A new season, named Autumn, starting on {@code startDate}. */
     private Long createSeasonStarting(Long leagueId, LocalDate startDate) {
         return Long.parseLong(admin.document("""
                         mutation { createSeason(input: { leagueId: %d, name: "Autumn", startDate: "%s" }) {
@@ -711,13 +608,11 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
                 .get());
     }
 
-    /** The league's {@code currentSeason { id }}, as the admin sees it. */
     private GraphQlTester.Response currentSeason(Long leagueId) {
         return admin.document("query { league(idOrSlug: \"%d\") { currentSeason { id } } }".formatted(leagueId))
                 .execute();
     }
 
-    /** The league's {@code id} and {@code archivePreview}, as {@code viewer} sees them. */
     private GraphQlTester.Response archivePreview(HttpGraphQlTester viewer, Long leagueId) {
         return viewer.document("""
                         query { league(idOrSlug: "%d") { id archivePreview {
@@ -726,7 +621,6 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
                         """.formatted(leagueId)).execute();
     }
 
-    /** The viewer can read the league, and its archivePreview is null. */
     private void assertNoArchivePreview(HttpGraphQlTester viewer, Long leagueId) {
         archivePreview(viewer, leagueId)
                 .path("league.id")
@@ -744,7 +638,6 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
         return "game-" + gameId + "@sports-playground.fyi";
     }
 
-    /** The VEVENT block (BEGIN through END) carrying {@code uid}; fails when the feed has none. */
     private static String vevent(String feed, String uid) {
         int at = feed.indexOf("\r\nUID:" + uid + "\r\n");
         assertThat(at).as("VEVENT %s in feed:%n%s", uid, feed).isNotNegative();
@@ -753,7 +646,6 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
         return feed.substring(begin, end + "END:VEVENT\r\n".length());
     }
 
-    /** Waits until every Spring Modulith event publication, the notification fan-out's included, has completed. */
     private void awaitNoIncompletePublications() {
         Awaitility.await()
                 .atMost(Duration.ofSeconds(5))

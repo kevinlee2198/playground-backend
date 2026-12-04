@@ -90,20 +90,15 @@ class BasketballStatsIntegrationTest extends AbstractIntegrationTest {
         void owner_canSaveStats_whenUserIsParticipant() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID);
 
-            // 1. Get user ID
             String userId = getCurrentUserId(tester).toString();
 
-            // 2. Create basketball 5v5 game
             String gameId = createBasketball5v5GameAndGetId(tester);
 
-            // 3. Add team instance and add user to it (making them a game participant)
             String teamId = addTeamInstanceAndGetId(tester, gameId, "Team A");
             addUserToTeamInstance(tester, teamId, userId);
 
-            // 4. Start the game
             startGame(tester, gameId);
 
-            // 5. Save stats
             tester.document("""
                             mutation {
                               saveBasketballStats(input: {
@@ -154,7 +149,6 @@ class BasketballStatsIntegrationTest extends AbstractIntegrationTest {
             String gameId = createBasketball5v5GameAndGetId(tester);
             startGame(tester, gameId);
 
-            // User is NOT a participant -- should fail
             tester.document("""
                             mutation {
                               saveBasketballStats(input: {

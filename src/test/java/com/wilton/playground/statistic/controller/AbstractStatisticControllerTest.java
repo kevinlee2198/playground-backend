@@ -194,7 +194,6 @@ class AbstractStatisticControllerTest {
         return dto;
     }
 
-    // Test subclass to expose the protected methods
     static class TestStatisticController extends AbstractStatisticController {
         TestStatisticController(
                 PlaygroundUserRepository playgroundUserRepository,
@@ -215,7 +214,6 @@ class AbstractStatisticControllerTest {
         }
     }
 
-    // Minimal test DTO
     static class TestStatisticDto extends AbstractStatisticGraphQLDto {
         TestStatisticDto(Long userId, Long gameId) {
             setUserId(userId);

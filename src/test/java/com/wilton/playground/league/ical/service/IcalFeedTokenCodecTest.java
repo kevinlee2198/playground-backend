@@ -120,7 +120,6 @@ class IcalFeedTokenCodecTest {
 
     @Test
     void verify_usesPrefixKeyNotCurrentKey() {
-        // A v2-keyed MAC presented under the v1 prefix must not verify.
         IcalFeedTokenCodec rotated = codec(Map.of("v1", KEY_A, "v2", KEY_B));
         String v2Token = rotated.issue(42L, OwnerType.LEAGUE, 7L, ICAL_TOKEN);
         String relabelled = "v1." + v2Token.substring("v2.".length());

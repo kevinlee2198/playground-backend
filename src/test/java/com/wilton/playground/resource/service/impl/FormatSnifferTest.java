@@ -166,7 +166,6 @@ class FormatSnifferTest {
                 .doesNotThrowAnyException();
     }
 
-    /** A header whose DocType is the last element, with the final two bytes of its value cut off. */
     private static byte[] truncatedDocType() {
         byte[] full = SniffFixtures.ebmlHeader(SniffFixtures.element(new byte[] {0x42, (byte) 0x82}, ascii("webm")));
         return Arrays.copyOf(full, full.length - 2);

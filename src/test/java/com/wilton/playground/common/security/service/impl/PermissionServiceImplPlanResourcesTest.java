@@ -88,8 +88,6 @@ class PermissionServiceImplPlanResourcesTest {
 
             permissionService.planResources(principal, "team-instance", "read");
 
-            // The resource kind is baked into the Resource builder; verifying plan() was called
-            // with a Resource argument is sufficient — kind is set via Resource.newInstance(kind)
             verify(cerbosBlockingClient).plan(any(Principal.class), any(Resource.class), eq("read"));
         }
 
@@ -130,11 +128,6 @@ class PermissionServiceImplPlanResourcesTest {
 
             verify(cerbosBlockingClient).plan(any(Principal.class), any(Resource.class), eq("read"));
 
-            // The Cerbos SDK Principal builder does not expose attribute getters, so we
-            // verify at the highest accessible level: the captor confirms plan() was called
-            // with a fully-constructed (non-null) Principal. The implementation's
-            // withAttribute() loop is exercised by providing a non-empty attributes map on
-            // PermissionPrincipal, which the integration path validates end-to-end.
             Principal capturedPrincipal = principalCaptor.getValue();
             assertNotNull(capturedPrincipal, "plan() must be called with a non-null Principal");
         }

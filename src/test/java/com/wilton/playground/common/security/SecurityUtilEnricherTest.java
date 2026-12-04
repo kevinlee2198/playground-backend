@@ -49,10 +49,6 @@ class SecurityUtilEnricherTest {
                 new ConcurrentHashMap<>());
     }
 
-    // ---------------------------------------------------------------------------
-    // Stub entity for testing
-    // ---------------------------------------------------------------------------
-
     private static class TestEntity extends AbstractAuditingEntity<Long> {
         private final Long id;
 
@@ -66,10 +62,6 @@ class SecurityUtilEnricherTest {
             return id;
         }
     }
-
-    // ---------------------------------------------------------------------------
-    // buildPermissionActionsOnResource with enricher
-    // ---------------------------------------------------------------------------
 
     @Test
     void buildWithEnricher_enricherAttributesArePresentOnResource() {
@@ -119,7 +111,6 @@ class SecurityUtilEnricherTest {
                 SecurityUtil.buildPermissionActionsOnResource("game", null, PlaygroundResourceAction.CREATE, enricher);
 
         assertNotNull(result);
-        // id is null since no entity was provided
         assertTrue(result.getResource().getAttributes().containsKey("game_owner_id"));
     }
 
@@ -134,10 +125,6 @@ class SecurityUtilEnricherTest {
         assertTrue(result.getResource().getAttributes().isEmpty());
     }
 
-    // ---------------------------------------------------------------------------
-    // canUserPerformActionStrict with enricher — allowed case
-    // ---------------------------------------------------------------------------
-
     @Test
     void canUserPerformActionStrict_withEnricher_doesNotThrowWhenAllowed() {
         TestEntity entity = new TestEntity(1L, 1L);
@@ -147,14 +134,9 @@ class SecurityUtilEnricherTest {
         when(permissionService.hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
                 .thenReturn(Map.of(PlaygroundResourceAction.UPDATE, true));
 
-        // Should not throw
         SecurityUtil.canUserPerformActionStrict(
                 permissionService, principal, "game", entity, PlaygroundResourceAction.UPDATE, enricher);
     }
-
-    // ---------------------------------------------------------------------------
-    // canUserPerformActionStrict with enricher — denied case
-    // ---------------------------------------------------------------------------
 
     @Test
     void canUserPerformActionStrict_withEnricher_throwsAccessDeniedWhenNotAllowed() {
@@ -171,10 +153,6 @@ class SecurityUtilEnricherTest {
                         permissionService, principal, "game", entity, PlaygroundResourceAction.DELETE, enricher));
     }
 
-    // ---------------------------------------------------------------------------
-    // canUserPerformAction with enricher — boolean return
-    // ---------------------------------------------------------------------------
-
     @Test
     void canUserPerformAction_withEnricher_returnsTrueWhenAllowed() {
         TestEntity entity = new TestEntity(1L, 1L);
@@ -189,10 +167,6 @@ class SecurityUtilEnricherTest {
 
         assertTrue(result);
     }
-
-    // ---------------------------------------------------------------------------
-    // buildPrincipalWithBlockedIds
-    // ---------------------------------------------------------------------------
 
     @Test
     void buildPrincipalWithBlockedIds_emptySet_omitsAttribute() {

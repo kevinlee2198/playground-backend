@@ -105,10 +105,8 @@ class IcalFeedServiceImplTest {
     private final IcalFeedTokenCodec codec =
             new IcalFeedTokenCodec(new IcalProperties(Map.of("v1", "0123456789abcdef0123456789abcdef")));
 
-    /** {@link #USER_ID}'s token for the league feed. */
     private final String leagueToken = codec.issue(USER_ID, OwnerType.LEAGUE, LEAGUE_ID, ICAL_TOKEN);
 
-    /** {@link #USER_ID}'s token for the group feed. */
     private final String groupToken = codec.issue(USER_ID, OwnerType.GROUP, GROUP_ID, ICAL_TOKEN);
 
     private IcalFeedServiceImpl service;
@@ -159,7 +157,6 @@ class IcalFeedServiceImplTest {
                 .isAllowed(argThat(p -> p.id().equals(principalId)), any(), eq(PlaygroundResourceAction.READ));
     }
 
-    /** The one INFO line this request logged; it never carries the token or its MAC. */
     private void assertSingleInfoLog(String expected, String token) {
         assertThat(logs.list).hasSize(1);
         ILoggingEvent event = logs.list.getFirst();
@@ -326,7 +323,6 @@ class IcalFeedServiceImplTest {
                             argThat(p -> p.id().equals(SecurityConstants.ANONYMOUS_USER_ID)),
                             any(),
                             eq(PlaygroundResourceAction.READ));
-            // An absent token is not a rejection: tokenless PUBLIC polls must not log.
             assertSingleInfoLog("ical_feed_token_rejected userId=null kind=LEAGUE reason=MALFORMED", "rotated-away");
         }
 
@@ -362,7 +358,6 @@ class IcalFeedServiceImplTest {
             gym.setAddress(address);
             twoTeams.setLocation(gym);
             Game cancelled = game(101L, NOW.plus(Duration.ofDays(2)), GameStatus.CANCELLED);
-            // Started late: end before start → default duration.
             cancelled.setEndDate(cancelled.getStartDate().minus(Duration.ofMinutes(5)));
             Game forfeited = game(102L, NOW.plus(Duration.ofDays(3)), GameStatus.FORFEITED);
             forfeited.setEndDate(forfeited.getStartDate().plus(Duration.ofMinutes(45)));

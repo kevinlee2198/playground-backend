@@ -14,11 +14,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
-/**
- * Integration coverage for PR 5's competition-root GraphQL surface: createOrganization →
- * createLeague atomic flow, Cerbos denial on non-admin paths, anonymous PUBLIC league reads
- * (Gap 14), and myLeagues() membership visibility.
- */
 class LeagueIntegrationTest extends AbstractIntegrationTest {
 
     private static final String LEAVE_LEAGUE = """
@@ -39,28 +34,19 @@ class LeagueIntegrationTest extends AbstractIntegrationTest {
         HttpGraphQlTester admin = authenticatedTester(adminUserId);
         provisionUser(admin);
 
-        // 1. Admin creates an organization (becomes the sole OrganizationAdmin).
         Long organizationId = Long.parseLong(createOrganization(admin, "Test Org"));
 
-        // 2. Admin creates a League — the service atomically inserts the League, its
-        //    LeagueChatRoom, and the creator's LeagueMembership(ADMIN) + ChatRoomMember(ADMIN).
         String leagueIdStr = createLeague(admin, organizationId, "Test League");
         Long leagueId = Long.parseLong(leagueIdStr);
 
-        // 3. Verify the league-owned chat room was wired up in the DB (FK league.chat_room_id
-        //    → chat_room.id with discriminator LEAGUE + chat_room.league_id = leagueId).
         Long chatRoomId = queryLeagueChatRoomId(leagueId);
         assert chatRoomId != null : "League.chat_room_id must be populated post-create";
         assert "LEAGUE".equals(queryChatRoomType(chatRoomId)) : "ChatRoom must have type=LEAGUE";
         assert leagueId.equals(queryChatRoomLeagueId(chatRoomId)) : "ChatRoom.league_id must back-reference the League";
 
-        // 4. Creator has a ChatRoomMember(ADMIN) row — seeded inline in
-        //    ChatRoomService.createLeagueChatRoom (note: notification module doesn't assign
-        //    OWNER for league-owned chats).
         String creatorChatRole = queryChatRoomMemberRole(chatRoomId, getCurrentUserId(admin));
         assert "ADMIN".equals(creatorChatRole) : "Creator must be ADMIN in the league chat, got: " + creatorChatRole;
 
-        // 5. myLeagues returns the new league with ADMIN role.
         admin.document("""
                         query { myLeagues(role: ADMIN, first: 10) {
                           edges { node { id name status viewerIsAdmin } }
@@ -84,7 +70,6 @@ class LeagueIntegrationTest extends AbstractIntegrationTest {
         Long organizationId = Long.parseLong(createOrganization(admin, "Public Org"));
         String leagueIdStr = createLeague(admin, organizationId, "Public League");
 
-        // No authentication header — anonymous read should succeed for PUBLIC leagues.
         graphQlTester
                 .document("""
                         query { league(idOrSlug: "%s") { id name visibility viewerIsAdmin } }
@@ -124,8 +109,6 @@ class LeagueIntegrationTest extends AbstractIntegrationTest {
         LeagueMember seeded = leagueMemberOf("PUBLIC", "member-chat");
         Long chatRoomId = queryLeagueChatRoomId(Long.parseLong(seeded.leagueId()));
         Long memberId = getCurrentUserId(seeded.member());
-        // league.chatRoom resolves only for chat-room members, and LeagueChatRoomSyncListener
-        // adds the member's chat row asynchronously after the accept commits.
         Awaitility.await()
                 .atMost(Duration.ofSeconds(5))
                 .pollInterval(Duration.ofMillis(100))
@@ -175,7 +158,6 @@ class LeagueIntegrationTest extends AbstractIntegrationTest {
         provisionUser(admin);
 
         Long organizationId = Long.parseLong(createOrganization(admin, "Hidden Org"));
-        // Create league as UNLISTED.
         String leagueIdStr = admin.document("""
                         mutation {
                           createLeague(input: {
@@ -195,7 +177,6 @@ class LeagueIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .get();
 
-        // Anonymous read of UNLISTED league returns null — service-layer visibility filter.
         graphQlTester
                 .document("""
                         query { league(idOrSlug: "%s") { id } }
@@ -207,7 +188,6 @@ class LeagueIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void nonAdmin_cannotCreateLeague_cerbosDenial() {
-        // Admin owns the org, but Bob is a stranger attempting to create a League under it.
         HttpGraphQlTester admin = authenticatedTester("denial-admin");
         provisionUser(admin);
         Long organizationId = Long.parseLong(createOrganization(admin, "Admin Org"));
@@ -215,8 +195,6 @@ class LeagueIntegrationTest extends AbstractIntegrationTest {
         HttpGraphQlTester bob = authenticatedTester("bob-stranger");
         provisionUser(bob);
 
-        // Controller catches AccessDeniedException and maps to InsufficientOrganizationRoleError
-        // inside the CreateLeagueResult union.
         bob.document("""
                         mutation {
                           createLeague(input: {
@@ -236,10 +214,6 @@ class LeagueIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("InsufficientOrganizationRoleError");
     }
 
-    /**
-     * The leave and the back-ref read happen in ONE request, so the leave's Cerbos check has already
-     * memoised the pre-leave league roles on the principal — this fails unless leaveLeague clears it.
-     */
     @Test
     void leaveUnlistedLeague_sameRequest_membershipLeagueIsNull() {
         LeagueMember seeded = leagueMemberOf("UNLISTED", "leave-unlisted");
@@ -271,13 +245,8 @@ class LeagueIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo(seeded.leagueId());
     }
 
-    // -------------------------------------------------------------------------
-    // Helpers
-    // -------------------------------------------------------------------------
-
     private record LeagueMember(String leagueId, HttpGraphQlTester member) {}
 
-    /** Seeds an org + league with {@code visibility} plus a non-admin MEMBER of it. */
     private LeagueMember leagueMemberOf(String visibility, String subPrefix) {
         HttpGraphQlTester admin = authenticatedTester(subPrefix + "-admin");
         provisionUser(admin);

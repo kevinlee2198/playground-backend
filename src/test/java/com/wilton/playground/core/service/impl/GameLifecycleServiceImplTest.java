@@ -113,7 +113,6 @@ class GameLifecycleServiceImplTest {
                 gameWriteGate);
     }
 
-    /** The internal steps stay ungated: their callers decide under their own locks. */
     @Nested
     class InternalSteps {
 
@@ -559,7 +558,6 @@ class GameLifecycleServiceImplTest {
             order.verify(gameRepository).findWithLockById(1L);
         }
 
-        /** An end date before the start would be an IllegalArgumentException; read-only answers first. */
         @Test
         void end_readOnly_throwsGameReadOnly_beforeTheDateCheck() {
             Game game = readOnlyLeagueGame(1L, GameStatus.IN_PROGRESS);
@@ -778,7 +776,6 @@ class GameLifecycleServiceImplTest {
             order.verify(hookA).beforeUnfinalize(1L, 1L);
         }
 
-        /** Reopening would clear a confirmed result through the hooks, so read-only answers before them. */
         @Test
         void unfinalize_readOnly_hooksNeverRun() {
             Game game = readOnlyLeagueGame(1L, GameStatus.FINALIZED);
@@ -1114,7 +1111,6 @@ class GameLifecycleServiceImplTest {
         return game;
     }
 
-    /** A game of league 7, found by the locked load, whose parent lock reports it read-only. */
     private Game readOnlyLeagueGame(Long id, GameStatus status) {
         Game game = createGame(id, 1L, status);
         game.setLeagueId(7L);
@@ -1123,7 +1119,6 @@ class GameLifecycleServiceImplTest {
         return game;
     }
 
-    /** The parent lock of a fixture game with a league or group: covers its parent, read-only when asked. */
     private void stubParentLock(Game game, boolean readOnly) {
         when(gameWriteGate.lockParentsOf(List.of(game.getId())))
                 .thenReturn(parentLock(readOnly ? Set.of(game.getId()) : Set.of(), game));

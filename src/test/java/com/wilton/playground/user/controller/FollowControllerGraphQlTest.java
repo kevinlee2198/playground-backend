@@ -67,10 +67,6 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
     @MockitoBean
     private FollowRequestRepository followRequestRepository;
 
-    // =========================================================================
-    // Helpers
-    // =========================================================================
-
     private PlaygroundUser buildUser(Long id, String username) {
         PlaygroundUser user = new PlaygroundUser();
         user.setId(id);
@@ -115,10 +111,6 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
         when(userPreferencesService.isProfileVisibleTo(eq(prefs), any(), eq(userId)))
                 .thenReturn(true);
     }
-
-    // =========================================================================
-    // Mutation: followUser
-    // =========================================================================
 
     @Nested
     class FollowUser {
@@ -328,10 +320,6 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
         }
     }
 
-    // =========================================================================
-    // Mutation: unfollowUser
-    // =========================================================================
-
     @Nested
     class UnfollowUser {
 
@@ -484,10 +472,6 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
         }
     }
 
-    // =========================================================================
-    // Mutation: removeFollower
-    // =========================================================================
-
     @Nested
     class RemoveFollower {
 
@@ -546,10 +530,6 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
                     .isEqualTo("Cannot remove yourself as a follower");
         }
     }
-
-    // =========================================================================
-    // Mutation: blockUser
-    // =========================================================================
 
     @Nested
     class BlockUser {
@@ -640,10 +620,6 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
         }
     }
 
-    // =========================================================================
-    // Mutation: unblockUser
-    // =========================================================================
-
     @Nested
     class UnblockUser {
 
@@ -700,10 +676,6 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
                     .isEqualTo("BlockNotFoundError");
         }
     }
-
-    // =========================================================================
-    // SchemaMapping: User.followers
-    // =========================================================================
 
     @Nested
     class Followers {
@@ -762,10 +734,6 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
         }
     }
 
-    // =========================================================================
-    // SchemaMapping: User.following
-    // =========================================================================
-
     @Nested
     class Following {
 
@@ -823,10 +791,6 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
         }
     }
 
-    // =========================================================================
-    // BatchMapping: User.viewerFollowsUser
-    // =========================================================================
-
     @Nested
     class ViewerFollowsUser {
 
@@ -865,10 +829,6 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
                     .isEqualTo(true);
         }
     }
-
-    // =========================================================================
-    // BatchMapping: User.userFollowsViewer
-    // =========================================================================
 
     @Nested
     class UserFollowsViewer {
@@ -909,10 +869,6 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
         }
     }
 
-    // =========================================================================
-    // BatchMapping: User.followerCount
-    // =========================================================================
-
     @Nested
     class FollowerCount {
 
@@ -952,10 +908,6 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
         }
     }
 
-    // =========================================================================
-    // BatchMapping: User.followingCount
-    // =========================================================================
-
     @Nested
     class FollowingCount {
 
@@ -994,10 +946,6 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
                     .isEqualTo(15);
         }
     }
-
-    // =========================================================================
-    // BatchMapping: CurrentUser.followerCount / followingCount
-    // =========================================================================
 
     @Nested
     class CurrentUserFollowCounts {

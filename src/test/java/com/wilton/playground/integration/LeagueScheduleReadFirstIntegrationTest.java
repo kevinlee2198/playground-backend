@@ -8,10 +8,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
-/**
- * C2 read-first for {@code rescheduleGame} and {@code forfeitGame}: a game the caller cannot read, a casual game
- * and a missing id all answer {@code GameNotFoundError} before any league-role denial can reveal the game exists.
- */
 class LeagueScheduleReadFirstIntegrationTest extends AbstractIntegrationTest {
 
     private static final String NEW_START = "2030-01-01T18:00:00Z";
@@ -73,8 +69,6 @@ class LeagueScheduleReadFirstIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void forfeit_privateGameInPublicLeague_stranger_getsGameNotFound() {
-        // The PUBLIC league passes league:read but the PRIVATE game fails game:read, so the answer is not-found
-        // and never the InsufficientLeagueRoleError that would confirm the game exists.
         assertThat(forfeit(stranger, privateGameInPublicLeagueId, privateGameTi))
                 .containsEntry("__typename", "GameNotFoundError")
                 .containsEntry("gameId", privateGameInPublicLeagueId);
@@ -123,7 +117,6 @@ class LeagueScheduleReadFirstIntegrationTest extends AbstractIntegrationTest {
                 .containsEntry("__typename", "ForfeitGameResponse");
     }
 
-    /** Message with the id masked, so a casual id and a nonexistent id compare equal when only the id differs. */
     private static Map<String, Object> withoutId(Map<String, Object> error, String id) {
         return Map.of(
                 "__typename",

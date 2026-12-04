@@ -129,7 +129,6 @@ class StandingsServiceImplTest {
         @Test
         void forfeitGame_winnerTeamGetsWin_loserGetsLoss() {
             seedActiveTeams(team(TEAM_A, "Reds"), team(TEAM_B, "Blues"));
-            // TI_A's team is the forfeit winner
             StandingsRawRow rowA = row(GAME_1, "FORFEITED", TI_A, TEAM_A, TI_A);
             StandingsRawRow rowB = row(GAME_1, "FORFEITED", TI_B, TEAM_B, TI_A);
             when(gameResultRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA, rowB));
@@ -184,7 +183,6 @@ class StandingsServiceImplTest {
         @Test
         void forfeitWithoutResultRow_excluded_notDraw() {
             seedActiveTeams(team(TEAM_A, "Reds"), team(TEAM_B, "Blues"));
-            // Dispute deleted the result row: the left join yields no forfeit winner.
             StandingsRawRow rowA = row(GAME_1, "FORFEITED", TI_A, TEAM_A, null);
             StandingsRawRow rowB = row(GAME_1, "FORFEITED", TI_B, TEAM_B, null);
             when(gameResultRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA, rowB));
@@ -198,7 +196,6 @@ class StandingsServiceImplTest {
 
         @Test
         void archivedTeamWithGames_present_archivedTeamWithoutGames_absent() {
-            // Only TEAM_A is active; TEAM_D is archived but played. Another archived team is never loaded.
             seedActiveTeams(team(TEAM_A, "Reds"));
             StandingsRawRow rowA = row(GAME_1, "FINALIZED", TI_A, TEAM_A, null);
             StandingsRawRow rowD = row(GAME_1, "FINALIZED", TI_D, TEAM_D, null);
@@ -226,10 +223,8 @@ class StandingsServiceImplTest {
         @Test
         void mixedForfeitedAndConfirmed_standingsReflectBoth() {
             seedActiveTeams(team(TEAM_A, "Reds"), team(TEAM_B, "Blues"));
-            // Game 1: forfeited, TI_A wins
             StandingsRawRow rowA1 = row(GAME_1, "FORFEITED", TI_A, TEAM_A, TI_A);
             StandingsRawRow rowB1 = row(GAME_1, "FORFEITED", TI_B, TEAM_B, TI_A);
-            // Game 2: confirmed score, TI_D (Blues) wins
             StandingsRawRow rowA2 = row(GAME_2, "FINALIZED", TI_C, TEAM_A, null);
             StandingsRawRow rowB2 = row(GAME_2, "FINALIZED", TI_D, TEAM_B, null);
             when(gameResultRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA1, rowB1, rowA2, rowB2));
@@ -246,7 +241,6 @@ class StandingsServiceImplTest {
         @Test
         void skipsRowsWithoutSourceTeamId() {
             seedActiveTeams(team(TEAM_B, "Blues"));
-            // rowA has no sourceTeamId — should be skipped without NPE
             StandingsRawRow rowA = row(GAME_1, "FINALIZED", TI_A, null, null);
             StandingsRawRow rowB = row(GAME_1, "FINALIZED", TI_B, TEAM_B, null);
             when(gameResultRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA, rowB));
@@ -262,7 +256,6 @@ class StandingsServiceImplTest {
         @Test
         void skipsGamesWithWrongRowCount() {
             seedActiveTeams(team(TEAM_A, "Reds"));
-            // Only one row for GAME_1 — defensive skip
             StandingsRawRow rowA = row(GAME_1, "FINALIZED", TI_A, TEAM_A, null);
             when(gameResultRepository.findStandingsRawRows(SEASON_ID)).thenReturn(List.of(rowA));
             when(gameOutcomeService.getGameWinners(Set.of(GAME_1))).thenReturn(Map.of(GAME_1, Optional.of(TI_A)));
@@ -276,7 +269,6 @@ class StandingsServiceImplTest {
         @Test
         void threeWayCycle_allShareRankOne() {
             seedActiveTeams(team(TEAM_A, "Reds"), team(TEAM_B, "Blues"), team(TEAM_C, "Greens"));
-            // A beats B, B beats C, C beats A: every team is 1-1.
             StandingsRawRow g1a = row(GAME_1, "FINALIZED", TI_A, TEAM_A, null);
             StandingsRawRow g1b = row(GAME_1, "FINALIZED", TI_B, TEAM_B, null);
             StandingsRawRow g2a = row(GAME_2, "FINALIZED", TI_C, TEAM_B, null);
@@ -293,7 +285,6 @@ class StandingsServiceImplTest {
 
             assertThat(result).extracting(StandingRow::rank).containsExactly(1, 1, 1);
             assertThat(result).extracting(StandingRow::winPct).containsOnly(0.5);
-            // Display order within the tie: name case-insensitive ascending.
             assertThat(result).extracting(StandingRow::teamName).containsExactly("Blues", "Greens", "Reds");
         }
     }
@@ -324,7 +315,6 @@ class StandingsServiceImplTest {
 
         @Test
         void rank_sameWinPctDifferentRecord_doesNotShareRank() {
-            // 1-1 and 2-2 have the same winPct (0.5) but different wins: more wins ranks higher, no shared rank.
             List<StandingRow> ranked =
                     StandingsServiceImpl.rank(List.of(unranked(1L, "A", 1, 1), unranked(2L, "B", 2, 2)));
 

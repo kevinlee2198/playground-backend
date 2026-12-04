@@ -47,11 +47,6 @@ import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.slf4j.LoggerFactory;
 
-/**
- * Pins the guard's order (load, read, update, archived), its decision mapping and the attributes it sends; the
- * policy itself is exercised through real Cerbos in {@code LogoIntegrationTest}. Runs over a real
- * {@link LeaguePermissionContext} so the single Cerbos call it makes is the one captured here.
- */
 class LogoUploadGuardTest {
 
     private static final Long TARGET_ID = 7L;
@@ -162,7 +157,6 @@ class LogoUploadGuardTest {
         }
     }
 
-    /** The same contract for each logo purpose; subclasses stub their own repository. */
     abstract class LogoContract {
 
         private final UploadPurpose purpose;
@@ -200,7 +194,6 @@ class LogoUploadGuardTest {
                             "authz_denied principalId=1 kind=%s id=7 action=READ outcome=NOT_FOUND".formatted(kind));
         }
 
-        /** No verdict for the resource at all reads as unreadable, never as an exception. */
         @Test
         void noVerdictForTheResource_isNotFound() {
             stubTarget(false);
@@ -210,7 +203,6 @@ class LogoUploadGuardTest {
             assertThat(check()).isEqualTo(new UploadTargetDecision.NotFound());
         }
 
-        /** A verdict that answers READ but omits UPDATE reads as no update permission. */
         @Test
         void verdictWithoutUpdate_isDenied() {
             stubTarget(false);
@@ -245,7 +237,6 @@ class LogoUploadGuardTest {
 
             assertThat(outcome.decision())
                     .isEqualTo(new UploadTargetDecision.Unavailable(LogoUploadGuard.TARGET_ARCHIVED));
-            // A lifecycle answer, not a denial: nothing is logged.
             assertThat(outcome.warnings()).isEmpty();
         }
 
@@ -296,7 +287,6 @@ class LogoUploadGuardTest {
             return guard.check(purpose, TARGET_ID, principal);
         }
 
-        /** Answers the single batched call with the given verdicts for whichever resource it carries. */
         private void stubVerdicts(boolean read, boolean update) {
             when(permissionService.hasPermission(any(PermissionPrincipal.class), anyList()))
                     .thenAnswer(invocation -> {

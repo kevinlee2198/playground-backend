@@ -38,7 +38,6 @@ class SaveFootballSpecialTeamsStatsDataGraphQLDtoToFootballSpecialTeamsStatsSave
 
         assertNotNull(result);
         assertEquals(30L, result.getUserId());
-        // gameId is not set by data converter (bulk use-case sets it separately)
         assertNull(result.getGameId());
         assertEquals(3, result.getFieldGoalsMade().value());
         assertEquals(4, result.getFieldGoalsAttempted().value());

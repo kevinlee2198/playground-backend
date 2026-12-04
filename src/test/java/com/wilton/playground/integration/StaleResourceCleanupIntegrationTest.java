@@ -21,10 +21,6 @@ import software.amazon.awssdk.services.s3.model.DeleteObjectsRequest;
 import software.amazon.awssdk.services.s3.model.DeleteObjectsResponse;
 import software.amazon.awssdk.services.s3.model.S3Error;
 
-/**
- * {@code cleanupStaleResources} against real Postgres: it deletes more than one batch of stale rows, skips a row
- * another transaction holds locked, and keeps a row whose object S3 failed to delete so the next run retries it.
- */
 class StaleResourceCleanupIntegrationTest extends AbstractIntegrationTest {
 
     private static final int BATCH_SIZE = 1_000;
@@ -96,7 +92,6 @@ class StaleResourceCleanupIntegrationTest extends AbstractIntegrationTest {
         int deleted;
         try (GameRowLockGate gate = GameRowLockGate.forResourceMetadata(transactionManager, jdbcTemplate, lockedId)) {
             gate.hold();
-            // Without SKIP LOCKED this blocks on the held lock and fails on lock_timeout.
             deleted = resourceService.cleanupStaleResources(threshold);
         }
 
@@ -126,7 +121,6 @@ class StaleResourceCleanupIntegrationTest extends AbstractIntegrationTest {
     @Test
     void keptRowInTheFirstBatch_doesNotStopPagingToTheNextBatch() {
         seedStaleRequestedRows(BATCH_SIZE + 3);
-        // The last row of the first batch: paging must advance from it although it is kept.
         String failedKey = "stale/" + BATCH_SIZE;
         keysS3FailsToDelete.add(failedKey);
 

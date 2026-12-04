@@ -24,9 +24,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 class ChatRoomReadOnlyInvariantsTest extends AbstractDataJpaTest {
 
-    // The room types chat_room_read_only_by_type forbids. Every other concrete ChatRoom type can become
-    // read-only, so it must be @DynamicUpdate: a stale full-row update would write read_only_at back to NULL.
-    // A new archivable room type also needs the V1 read_only_at CHECK widened to allow it.
     private static final Set<String> NEVER_READ_ONLY_ROOM_TYPES = Set.of("DIRECT_MESSAGE", "GROUP");
 
     @Autowired
@@ -45,7 +42,7 @@ class ChatRoomReadOnlyInvariantsTest extends AbstractDataJpaTest {
                 .filter(t -> !NEVER_READ_ONLY_ROOM_TYPES.contains(discriminatorValueOf(t)))
                 .toList();
 
-        assertThat(readOnlyCapable).contains(LeagueChatRoom.class, CasualGroupChatRoom.class); // not vacuous
+        assertThat(readOnlyCapable).contains(LeagueChatRoom.class, CasualGroupChatRoom.class);
         // Runtime binding, not annotation presence: @DynamicUpdate is not inherited from the root.
         assertThat(readOnlyCapable)
                 .allSatisfy(t -> assertThat(metamodel.getEntityDescriptor(t).isDynamicUpdate())

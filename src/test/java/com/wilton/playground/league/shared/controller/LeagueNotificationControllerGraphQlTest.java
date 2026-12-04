@@ -80,15 +80,9 @@ import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-/**
- * The league notification types are served through {@code NotificationController.notifications}
- * (interface {@code Notification}) and their links are resolved by {@code LeagueNotificationController}
- * batch mappings — so both controllers are sliced together.
- */
 @GraphQlTest({NotificationController.class, LeagueNotificationController.class})
 class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
 
-    // NotificationController collaborators
     @MockitoBean
     private NotificationService notificationService;
 
@@ -110,7 +104,6 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
     @MockitoBean
     private FollowRequestRepository followRequestRepository;
 
-    // LeagueNotificationController collaborators
     @MockitoBean
     private LeagueService leagueService;
 
@@ -129,10 +122,8 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
     @MockitoBean
     private InviteLinkRepository inviteLinkRepository;
 
-    /** Season 3 belongs to this league; it resolves only while the league is readable. */
     private static final Long SEASON_LEAGUE_ID = 30L;
 
-    /** Ids each fake store "contains"; anything else resolves to null (deleted / filtered). */
     private final Set<Long> visibleGameIds = new HashSet<>(Set.of(200L));
 
     private final Set<Long> readableSeriesIds = new HashSet<>(Set.of(8L));
@@ -741,7 +732,6 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
         skipped.setOccurrenceDate(LocalDate.of(2026, 6, 9));
         add(skipped);
 
-        // Not returned by findOccurrences: unreadable, or no longer an occurrence.
         var reminder = new GameSeriesOccurrenceReminderNotificationGraphQLDto();
         reminder.setSeriesId(8L);
         reminder.setOccurrenceDate(LocalDate.of(2026, 6, 16));
@@ -815,7 +805,6 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void notifications_seriesOfAGroupYouAreNotIn_isNull_gameStillResolves() {
-        // A non-member on the game's roster (or a former member): series 9 is not readable.
         var reminder = new GameSeriesOccurrenceReminderNotificationGraphQLDto();
         reminder.setSeriesId(9L);
         reminder.setOccurrenceDate(LocalDate.of(2026, 6, 2));
@@ -868,7 +857,6 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
         return group;
     }
 
-    /** Appends a notification to the page; the converter stub hands back the given DTO. */
     private void add(NotificationGraphQLDto dto) {
         long id = page.size() + 1L;
         dto.setId(id);

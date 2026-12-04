@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.regex.Pattern;
 import org.springframework.graphql.test.tester.GraphQlTester;
 
-/** Feed URLs read from {@code calendarFeed { url }}, as request paths for {@link AbstractIntegrationTest#http}. */
 final class CalendarFeedUrls {
 
     private static final Pattern TOKEN_USER_ID = Pattern.compile("token=v1\\.\\d+\\.");
@@ -28,13 +27,11 @@ final class CalendarFeedUrls {
                 .get());
     }
 
-    /** {@code feedPath} with the token's userId segment swapped: claims to be that user, with someone else's MAC. */
     static String withUserId(String feedPath, Long userId) {
         assertThat(feedPath).containsPattern(TOKEN_USER_ID);
         return TOKEN_USER_ID.matcher(feedPath).replaceFirst("token=v1." + userId + ".");
     }
 
-    /** The same query (so the same token) on a group slug that does not exist. */
     static String withUnknownGroupSlug(String groupFeedPath) {
         return "/ical/group/no-such-group.ics" + groupFeedPath.substring(groupFeedPath.indexOf("?token="));
     }

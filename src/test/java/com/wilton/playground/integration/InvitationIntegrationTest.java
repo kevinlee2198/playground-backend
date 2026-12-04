@@ -19,18 +19,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.graphql.test.tester.WebSocketGraphQlTester;
 
-/**
- * Integration tests for the shared invitation flow (PR 4): send → accept via direct-add and
- * token-gate paths, Cerbos denial enforcement, token-mismatch, duplicate dedupe, expiry.
- *
- * <p>PR 4 does not yet ship the organization / league / group creation mutations (those land in
- * PR 5 / PR 8), so the owning-aggregate fixtures are inserted via raw SQL against the Testcontainer
- * DB. Everything else (user provisioning, invitation send / accept / decline) flows through
- * GraphQL. The no-op {@code LeagueMembershipFacade} / {@code LeaguePlayerFacade} /
- * {@code GroupMembershipFacade} beans from {@code LeagueFacadeDefaultConfiguration} stay in
- * place — accepted invitations therefore transition the {@code Invitation} row but do NOT create
- * membership rows in this PR (assertions reflect that).
- */
 class InvitationIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -43,30 +31,21 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
 
     @BeforeEach
     void setUpFixtures() {
-        // Provision the admin user via GraphQL so the JWT converter mints the row.
         adminUserId = "invite-admin";
         HttpGraphQlTester admin = authenticatedTester(adminUserId);
         provisionUser(admin);
         adminUserInternalId = getCurrentUserId(admin);
 
-        // Insert organization + league directly — the league-creation mutations land in PR 5.
         organizationId = insertOrganization(adminUserInternalId, "org-under-test");
         insertOrganizationAdmin(organizationId, adminUserInternalId);
         leagueId = insertLeague(organizationId, adminUserInternalId, "league-under-test");
     }
 
-    // =========================================================================
-    // Scenario 1: happy path — email invitation accepted by token with a verified matching email
-    // =========================================================================
-
     @Test
     void emailInvitation_acceptedByToken_transitionsToAccepted() {
-        // sendInvitations rejects email recipients (I5), so the row is inserted directly.
         String token = "email-accept-token";
         insertInvitation(null, "stranger@example.com", token);
 
-        // Stranger registers (provisions PlaygroundUser via JWT converter) with the invited email,
-        // verified, and accepts via token.
         HttpGraphQlTester stranger =
                 authenticatedTester("stranger-user", "stranger-user", "stranger@example.com", true);
         provisionUser(stranger);
@@ -88,19 +67,12 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
                 .path("acceptInvitation.invitation.status")
                 .entity(String.class)
                 .isEqualTo("ACCEPTED");
-        // NOTE: PR 4 ships no-op LeagueMembership/LeaguePlayer facades — membership rows are NOT
-        // created here. PR 5 wires the real facade and the acceptance will then produce rows.
     }
-
-    // =========================================================================
-    // Scenario 2: direct-add by userId, accepted via invitationId
-    // =========================================================================
 
     @Test
     void sendByUserId_acceptedByInvitationId_transitionsToAccepted() {
         HttpGraphQlTester admin = authenticatedTester(adminUserId);
 
-        // Invitee must exist before the direct-add send so we can pass their internal Long id.
         HttpGraphQlTester invitee = authenticatedTester("direct-add-invitee");
         provisionUser(invitee);
         Long inviteeInternalId = getCurrentUserId(invitee);
@@ -137,10 +109,6 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo("ACCEPTED");
     }
-
-    // =========================================================================
-    // Scenario 3: Cerbos denial — non-admin attempts to send to a league they can read
-    // =========================================================================
 
     @Test
     void nonAdminSend_onPublicLeague_returnsInsufficientLeagueRole() {
@@ -191,7 +159,6 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
         assertThat(countInvitations()).isEqualTo(before);
     }
 
-    /** The prior SENT row is revoked before the new one is inserted, so the pending unique index never sees two. */
     @Test
     void sendInvitations_toUserWithPendingInvitation_replacesIt() {
         HttpGraphQlTester admin = authenticatedTester(adminUserId);
@@ -227,10 +194,6 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
         assertThat(sentInvitationCount(inviteeId)).isOne();
     }
 
-    // =========================================================================
-    // Scenario 4: token mismatch / unknown token → InvitationNotFoundError
-    // =========================================================================
-
     @Test
     void acceptWithUnknownToken_returnsInvitationNotFoundError() {
         HttpGraphQlTester stranger = authenticatedTester("wrong-token-user");
@@ -248,10 +211,6 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo("InvitationNotFoundError");
     }
-
-    // =========================================================================
-    // Scenario 5: duplicate send collapses within batch
-    // =========================================================================
 
     @Test
     void duplicateRecipientsWithinBatch_areCollapsed() {
@@ -285,16 +244,10 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
                 .hasSize(1);
     }
 
-    // =========================================================================
-    // Scenario 6: expired invitation → InvitationExpiredError
-    // =========================================================================
-
     @Test
     void acceptExpiredInvitation_returnsInvitationExpiredError() {
         HttpGraphQlTester admin = authenticatedTester(adminUserId);
 
-        // Send a fresh invitation, then back-date its expiry via raw SQL so the next accept fails
-        // with the expired branch rather than not-found.
         HttpGraphQlTester invitee = authenticatedTester("expired-invitee");
         provisionUser(invitee);
         Long inviteeInternalId = getCurrentUserId(invitee);
@@ -331,12 +284,6 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("InvitationExpiredError");
     }
 
-    // =========================================================================
-    // Recipient binding (N9): a token accept needs the invitee, or a verified
-    // email matching the invitation's email. Rows are inserted directly so the
-    // fixtures do not depend on sendInvitations accepting email-only recipients.
-    // =========================================================================
-
     @Nested
     class RecipientBinding {
 
@@ -357,7 +304,6 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
         @Test
         void otherSignedInUserHoldingToken_getsRecipientMismatch() {
             insertInvitation(null, "invitee@example.com", "rb-token-other");
-            // Verified, so the denial can only come from the email mismatch.
             HttpGraphQlTester other = authenticatedTester("rb-other", "rb-other", "other@example.com", true);
             provisionUser(other);
 
@@ -414,8 +360,6 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
         @Test
         void storedEmailDiffersFromVerifiedJwtEmail_getsRecipientMismatch() {
             insertInvitation(null, "victim@example.com", "rb-token-stored");
-            // Provisioned with the default (unverified) email, then re-authenticated with the
-            // victim's email marked verified: the stored email still differs, so no EMAIL_VERIFIED.
             provisionUser(authenticatedTester("rb-stored", "rb-stored"));
             HttpGraphQlTester attacker = authenticatedTester("rb-stored", "rb-stored", "victim@example.com", true);
 
@@ -451,12 +395,6 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
                     .isEqualTo("ACCEPTED");
         }
     }
-
-    // =========================================================================
-    // Rule 0 (authorize before reveal): the read check runs first, then the
-    // action check, then the lifecycle check — so a caller learns an
-    // invitation's state, or a league's id, only once they are entitled to.
-    // =========================================================================
 
     @Nested
     class RuleZero {
@@ -744,10 +682,6 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
-    // =========================================================================
-    // Invite links: authorize before reveal, typed role and validation errors
-    // =========================================================================
-
     @Nested
     class InviteLinkAuthorization {
 
@@ -968,10 +902,6 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
-    // =========================================================================
-    // resolveInvite previews (anonymous-OK)
-    // =========================================================================
-
     @Nested
     class Preview {
 
@@ -1147,10 +1077,6 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
-    // -------------------------------------------------------------------------
-    // Helpers — raw SQL setup
-    // -------------------------------------------------------------------------
-
     private Long insertOrganization(Long creatorUserId, String slug) {
         return runInSession(conn -> {
             try (var stmt = conn.prepareStatement(
@@ -1184,7 +1110,6 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
     }
 
     private Long insertLeague(Long orgId, Long creatorUserId, String slug, String visibility) {
-        // league has NOT NULL chat_room_id FK; insert a scratch chat_room first.
         Long chatRoomId = runInSession(conn -> {
             try (var stmt =
                     conn.prepareStatement("INSERT INTO chat_room (name, room_type) VALUES (?, 'GROUP') RETURNING id")) {
@@ -1265,13 +1190,11 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
         });
     }
 
-    /** Inserts a SENT, unexpired LEAGUE invitation for exactly one of {@code inviteeUserId} / {@code email}. */
     private void insertInvitation(Long inviteeUserId, String email, String token) {
         insertInvitation(
                 leagueId, inviteeUserId, email, token, "SENT", Instant.now().plus(7, ChronoUnit.DAYS));
     }
 
-    /** Inserts a LEAGUE invitation in the given status for exactly one of {@code inviteeUserId} / {@code email}. */
     private Long insertInvitation(
             Long ownerLeagueId, Long inviteeUserId, String email, String token, String status, Instant expiresAt) {
         return runInSession(conn -> {
@@ -1323,7 +1246,6 @@ class InvitationIntegrationTest extends AbstractIntegrationTest {
         });
     }
 
-    /** SENT invitations for {@code inviteeId} on the league under test. */
     private long sentInvitationCount(Long inviteeId) {
         return runInSession(conn -> {
             try (var stmt = conn.prepareStatement("SELECT count(*) FROM invitation WHERE owner_type = 'LEAGUE'"

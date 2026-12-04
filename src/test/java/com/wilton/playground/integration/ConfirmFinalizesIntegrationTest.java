@@ -17,16 +17,11 @@ import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import reactor.core.Disposable;
 
-/**
- * N1: confirming a league result moves the game to FINALIZED under the game-row lock, so the existing FINALIZED
- * Cerbos lock keeps participants out of scores and stats while owners and league admins can still correct them.
- */
 class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
 
     private static final Duration PUSH_TIMEOUT = Duration.ofSeconds(10);
     private static final long SUBSCRIPTION_SETUP_MILLIS = 500;
 
-    /** How one league sport is configured, scored by {@code reportGameResultWithScore} and edited per team. */
     private record SportScenario(String sportType, String gameDefaults, String scoreKey, String teamMetadata) {
 
         String metadata(int score) {
@@ -45,10 +40,6 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
             "basketball",
             "basketball: { score: %d }");
 
-    /**
-     * Every sport a league can schedule games for (TENNIS and PICKLEBALL use their team DOUBLES format). SOFTBALL
-     * and SWIM are excluded because they have no game metadata variant, so a league cannot be created for them.
-     */
     static Stream<Arguments> leagueSports() {
         return Stream.of(
                         BASKETBALL,
@@ -77,7 +68,6 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
                 .map(Arguments::of);
     }
 
-    /** A scheduled league game plus the people around it. */
     private record Seeded(String leagueId, String gameId, String homeTi, String awayTi, Long participantUserId) {}
 
     private HttpGraphQlTester owner;
@@ -125,8 +115,6 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo("ConfirmGameResultResponse");
 
-        // O12: team_instance never grants `update` to participants, so this is denied before and after confirm;
-        // the per-player stat test below exercises the FINALIZED lock itself.
         updateTeamScore(owner, sport, seeded.homeTi(), 5)
                 .path("updateGameParticipant.__typename")
                 .entity(String.class)
@@ -189,7 +177,6 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo("ConfirmGameResultResponse");
 
-        // The game is now FINALIZED; the row checks run before the status check, so this is not GameNotReportable.
         confirm(coAdmin, seeded.gameId(), "")
                 .path("confirmGameResult.__typename")
                 .entity(String.class)
@@ -325,14 +312,6 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
-    // -------------------------------------------------------------------------
-    // Helpers
-    // -------------------------------------------------------------------------
-
-    /**
-     * An org, a league of {@code sport}, two teams (the participant rostered on Reds without captaincy) and a
-     * scheduled game owned by {@code owner}.
-     */
     private Seeded seed(SportScenario sport, String leagueVisibility) {
         String orgId = fixtures.createOrganization("Confirm Org");
         String leagueId = fixtures.createLeague(

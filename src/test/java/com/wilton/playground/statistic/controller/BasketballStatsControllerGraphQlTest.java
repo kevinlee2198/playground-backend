@@ -41,10 +41,6 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
     @MockitoBean
     private ConversionService conversionService;
 
-    // =========================================================================
-    // Query: basketballStats
-    // =========================================================================
-
     @Test
     void basketballStats_returnsPaginatedResults() {
         var principal = TestConstants.principal(1L);
@@ -107,10 +103,6 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
                 .entity(Boolean.class)
                 .isEqualTo(false);
     }
-
-    // =========================================================================
-    // Mutation: saveBasketballStats
-    // =========================================================================
 
     @Test
     void saveBasketballStats_returnsResponse() {
@@ -236,10 +228,6 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
                 .entity(String.class)
                 .isEqualTo("1");
     }
-
-    // =========================================================================
-    // Mutation: saveBasketballStatsBulk
-    // =========================================================================
 
     @Test
     void saveBasketballStatsBulk_returnsResponse() {

@@ -394,10 +394,6 @@ class GroupServiceImplTest {
             verify(eventPublisher, never()).publishEvent(any());
         }
 
-        /**
-         * The series are locked in id order before any game, so a materialization in flight commits first and its
-         * game is in the id query; the cancel uses the one instant the revokes use.
-         */
         @Test
         void archive_locksSeriesInIdOrder_thenCancelsUpcomingGames() {
             Group group = group(GROUP_ID, GroupStatus.ACTIVE);

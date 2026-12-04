@@ -15,11 +15,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/**
- * Persistence guarantees of the read-only flag: a stale writer (send / edit / delete saving the room to
- * bump {@code lastModifiedDate}) must not write {@code read_only_at} back to NULL, and marking a room
- * read-only must not move it up the members' chat lists.
- */
 class ChatRoomReadOnlyPersistenceIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired

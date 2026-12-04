@@ -13,10 +13,6 @@ class LeagueGameIndexCoverageTest extends AbstractDataJpaTest {
     @Autowired
     private JdbcTemplate jdbc;
 
-    /**
-     * Every single-column FK on these tables must lead an index. A partial index only counts when its predicate is
-     * exactly {@code <fk column> IS NOT NULL}, so it cannot exclude rows an FK scan needs.
-     */
     @Test
     void everyForeignKeyColumn_isLeadingColumnOfAnIndex() {
         List<String> unindexed = jdbc.queryForList("""

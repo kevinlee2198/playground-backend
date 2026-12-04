@@ -53,7 +53,6 @@ class FeedIntegrationTest extends AbstractIntegrationTest {
             provisionUser(user2);
             Long user2InternalId = getCurrentUserId(user2);
 
-            // user1 follows user2 — only need one-way follow for feed
             followUser(user1, user2InternalId);
 
             String userId = getCurrentUserId(user2).toString();
@@ -84,7 +83,6 @@ class FeedIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester user3 = authenticatedTester(USER3_ID + "-ex");
             provisionUser(user3);
 
-            // user3 creates game and joins as participant — but user1 does NOT follow user3
             String userId = getCurrentUserId(user3).toString();
             String gameId = createTennisSinglesGameAndGetId(user3);
             addIndividualParticipant(user3, gameId, userId);

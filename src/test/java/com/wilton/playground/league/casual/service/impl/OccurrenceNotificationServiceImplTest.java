@@ -54,14 +54,11 @@ class OccurrenceNotificationServiceImplTest {
     private static final Long GROUP_ID = 99L;
     private static final Long SERIES_ID = 300L;
     private static final Long GAME_ID = 900L;
-    /** Tuesdays 19:00 America/New_York (23:00Z in summer time). */
     private static final Instant DTSTART = Instant.parse("2026-04-21T23:00:00Z");
 
     private static final LocalDate DATE = LocalDate.of(2026, 5, 5);
     private static final Instant START = Instant.parse("2026-05-05T23:00:00Z");
-    /** One hour before START: inside the #13 window, outside the #12 window. */
     private static final Instant REMINDER_NOW = START.minus(Duration.ofHours(1));
-    /** Twenty hours before START: inside the #12 window. */
     private static final Instant UPCOMING_NOW = START.minus(Duration.ofHours(20));
 
     @Mock
@@ -120,7 +117,6 @@ class OccurrenceNotificationServiceImplTest {
         when(sentRepository.claim(any(), any(), anyString())).thenReturn(1);
         when(recipients.groupMembers(GROUP_ID)).thenReturn(Set.of(1L, 2L, 3L, 4L, 5L, 6L));
         when(recipients.gameRosters(any())).thenReturn(Set.of());
-        // 1 YES, 2 MAYBE, 3 NO, 4 WAITLIST, 5 and 6 silent; 7 left the group but still has a row.
         stubLiveRsvps(
                 rsvp(1L, RsvpStatus.YES),
                 rsvp(2L, RsvpStatus.MAYBE),
@@ -196,7 +192,6 @@ class OccurrenceNotificationServiceImplTest {
             assertThat(service.sendReminder(new Unmaterialized(SERIES_ID, DATE), REMINDER_NOW))
                     .isTrue();
 
-            // The re-check takes the series row lock, serializing with a concurrent skip / end.
             verify(gameSeriesRepository).findByIdForUpdate(SERIES_ID);
             verify(sentRepository).claim(SERIES_ID, DATE, "GAME_SERIES_OCCURRENCE_REMINDER");
             Map<String, Object> tokens = Map.of("seriesId", SERIES_ID, "occurrenceDate", "2026-05-05");
@@ -339,7 +334,6 @@ class OccurrenceNotificationServiceImplTest {
                 .thenReturn(new ArrayList<>(List.of(rsvps)));
     }
 
-    /** Captures the single publish call and checks template, exact recipients and each token map. */
     @SuppressWarnings("unchecked")
     private void assertPublished(NotificationTemplate template, Map<Long, Map<String, Object>> expected) {
         ArgumentCaptor<List<CreateNotificationRequest>> captor = ArgumentCaptor.forClass(List.class);

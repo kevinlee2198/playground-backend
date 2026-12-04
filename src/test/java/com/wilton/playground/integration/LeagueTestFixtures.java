@@ -4,10 +4,6 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
-/**
- * Shared league seeding for integration tests, all through GraphQL mutations issued by one league/org
- * admin. Extend this class with new methods rather than adding another league fixture.
- */
 final class LeagueTestFixtures {
 
     private final HttpGraphQlTester admin;
@@ -28,15 +24,10 @@ final class LeagueTestFixtures {
                 .get();
     }
 
-    /** A BASKETBALL league (FIVE_ON_FIVE, 4 periods, America/New_York) with the given visibility. */
     String createLeague(String orgId, String name, String visibility) {
         return createLeague(orgId, name, visibility, "BASKETBALL", "basketball: { format: FIVE_ON_FIVE, periods: 4 }");
     }
 
-    /**
-     * A league of {@code sportType} with the given visibility; {@code gameDefaultsBranch} is the body of the
-     * {@code gameDefaults} one-of, e.g. {@code tennis: { format: DOUBLES, bestOf: 3 }}.
-     */
     String createLeague(String orgId, String name, String visibility, String sportType, String gameDefaultsBranch) {
         return admin.document("""
                         mutation { createLeague(input: {
@@ -75,7 +66,6 @@ final class LeagueTestFixtures {
                 .get();
     }
 
-    /** Schedules a game three days out; each team's active roster is snapshotted onto its TeamInstance. */
     String scheduleGame(String leagueId, String seasonId, String homeTeamId, String awayTeamId, String visibility) {
         return scheduleGame(
                 leagueId,
@@ -86,7 +76,6 @@ final class LeagueTestFixtures {
                 Instant.now().plus(3, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS));
     }
 
-    /** Like the five-argument overload, but the game starts at {@code startDate}, which may be in the past. */
     String scheduleGame(
             String leagueId,
             String seasonId,
@@ -106,7 +95,6 @@ final class LeagueTestFixtures {
                 .get();
     }
 
-    /** The id of the game's TeamInstance named {@code teamName} (the snapshot of the scheduled team). */
     String teamInstanceId(String gameId, String teamName) {
         return admin.document("""
                         query { game(id: "%s") { participants(first: 10) { edges { node {
@@ -121,7 +109,6 @@ final class LeagueTestFixtures {
                 .getFirst();
     }
 
-    /** Invites {@code member} by user id and accepts; acceptance creates their LeaguePlayer. */
     void addMember(String leagueId, HttpGraphQlTester member, Long memberUserId) {
         String invitationId = admin.document("""
                         mutation { sendInvitations(input: {
@@ -155,7 +142,6 @@ final class LeagueTestFixtures {
                 .getFirst();
     }
 
-    /** Rosters {@code playerId} onto the team, then sets {@code captainUserId} as captain unless it is null. */
     void rosterAndCaptain(String teamId, String playerId, Long captainUserId) {
         admin.document("""
                         mutation { addLeaguePlayerToTeam(input: { teamId: "%s", playerId: "%s" }) { __typename } }
@@ -216,7 +202,6 @@ final class LeagueTestFixtures {
                 .isEqualTo("RemoveLeagueMemberResponse");
     }
 
-    /** Promotes an existing league member to league ADMIN. */
     void promoteToAdmin(String leagueId, Long userId) {
         admin.document("""
                         mutation { promoteToLeagueAdmin(input: { leagueId: "%s", userId: "%d" }) { __typename } }
@@ -227,7 +212,6 @@ final class LeagueTestFixtures {
                 .isEqualTo("PromoteToLeagueAdminResponse");
     }
 
-    /** Reports a BASKETBALL score as {@code reporter} and asserts the report was accepted. */
     void reportWithScore(
             HttpGraphQlTester reporter, String gameId, String homeTiId, int home, String awayTiId, int away) {
         reporter.document("""
@@ -245,10 +229,6 @@ final class LeagueTestFixtures {
                 .isEqualTo("ReportGameResultResponse");
     }
 
-    /**
-     * Mints an unlimited, non-expiring invite link on the owner ({@code ownerField} is {@code leagueId} or
-     * {@code groupId}) and returns its plaintext token.
-     */
     String createInviteLinkToken(String ownerField, String ownerId) {
         return admin.document("""
                         mutation { createInviteLink(input: { owner: { %s: %s } }) {
@@ -261,7 +241,6 @@ final class LeagueTestFixtures {
                 .get();
     }
 
-    /** Like {@link #createInviteLinkToken(String, String)}, but the link can be redeemed {@code maxUses} times. */
     String createInviteLinkToken(String ownerField, String ownerId, int maxUses) {
         return admin.document("""
                         mutation { createInviteLink(input: { owner: { %s: %s }, maxUses: %d }) {

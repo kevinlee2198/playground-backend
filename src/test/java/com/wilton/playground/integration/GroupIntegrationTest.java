@@ -10,12 +10,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
-/**
- * Integration coverage for PR 8's casual-Group GraphQL surface: createGroup atomic flow
- * (CasualGroupChatRoom + creator ADMIN membership), invitation accept creating a GroupMembership
- * via the real GroupMembershipFacade, the member-only read gate (real Cerbos policies),
- * sole-admin LastAdminError, and deterministic slug collisions.
- */
 class GroupIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -26,24 +20,17 @@ class GroupIntegrationTest extends AbstractIntegrationTest {
         HttpGraphQlTester admin = authenticatedTester("group-admin");
         provisionUser(admin);
 
-        // 1. Admin creates a Group — the service atomically inserts the Group, its
-        //    CasualGroupChatRoom, and the creator's GroupMembership(ADMIN) + ChatRoomMember(ADMIN).
         String groupIdStr = createGroup(admin, "Test Group");
         Long groupId = Long.parseLong(groupIdStr);
 
-        // 2. Verify the group-owned chat room was wired up in the DB (casual_group.chat_room_id
-        //    → chat_room.id with discriminator CASUAL_GROUP + chat_room.group_id back-reference).
         Long chatRoomId = queryGroupChatRoomId(groupId);
         assert chatRoomId != null : "casual_group.chat_room_id must be populated post-create";
         assert "CASUAL_GROUP".equals(queryChatRoomType(chatRoomId)) : "ChatRoom must have type=CASUAL_GROUP";
         assert groupId.equals(queryChatRoomGroupId(chatRoomId)) : "ChatRoom.group_id must back-reference the Group";
 
-        // 3. Creator has a ChatRoomMember(ADMIN) row — seeded inline in
-        //    ChatRoomService.createCasualGroupChatRoom.
         String creatorChatRole = queryChatRoomMemberRole(chatRoomId, getCurrentUserId(admin));
         assert "ADMIN".equals(creatorChatRole) : "Creator must be ADMIN in the group chat, got: " + creatorChatRole;
 
-        // 4. myGroups returns the new group with ADMIN role.
         admin.document("""
                         query { myGroups(role: ADMIN, first: 10) {
                           edges { node { id name status viewerIsAdmin } }
@@ -57,9 +44,6 @@ class GroupIntegrationTest extends AbstractIntegrationTest {
                 .entity(Boolean.class)
                 .isEqualTo(true);
 
-        // 5. Invite a second user by internal id and accept — the REAL GroupMembershipFacade
-        //    (GroupMembershipServiceImpl) must now create the GroupMembership row, replacing
-        //    PR 4's no-op default.
         HttpGraphQlTester invitee = authenticatedTester("group-invitee");
         provisionUser(invitee);
         Long inviteeId = getCurrentUserId(invitee);
@@ -92,8 +76,6 @@ class GroupIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo("ACCEPTED");
 
-        // 6. The invitee is now a member: the member-only read gate opens for them and
-        //    viewerMembership reflects the MEMBER role created through the facade.
         invitee.document("""
                         query { group(idOrSlug: "%s") {
                           id viewerIsAdmin viewerMembership { role }
@@ -134,15 +116,12 @@ class GroupIntegrationTest extends AbstractIntegrationTest {
         provisionUser(admin);
         String groupIdStr = createGroup(admin, "Gated Group");
 
-        // A different authenticated user with no membership gets null — the live Cerbos `read`
-        // check (group.yaml: group_member/group_admin only) is the gate, not a Java shortcut.
         HttpGraphQlTester stranger = authenticatedTester("gate-stranger");
         provisionUser(stranger);
         stranger.document("""
                         query { group(idOrSlug: "%s") { id } }
                         """.formatted(groupIdStr)).execute().path("group").valueIsNull();
 
-        // Anonymous gets null too.
         graphQlTester
                 .document("""
                         query { group(idOrSlug: "%s") { id } }
@@ -151,7 +130,6 @@ class GroupIntegrationTest extends AbstractIntegrationTest {
                 .path("group")
                 .valueIsNull();
 
-        // The member still resolves it (by id and by slug).
         admin.document("""
                         query { group(idOrSlug: "%s") { id slug } }
                         """.formatted(groupIdStr))
@@ -184,10 +162,6 @@ class GroupIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo(groupIdStr);
     }
 
-    /**
-     * The leave and the back-ref read happen in ONE request, so the leave's Cerbos check has already
-     * memoised the pre-leave group roles on the principal — this fails unless leaveGroup clears it.
-     */
     @Test
     void leaveGroup_sameRequest_membershipGroupIsNull() {
         HttpGraphQlTester admin = authenticatedTester("leave-group-admin");
@@ -229,10 +203,6 @@ class GroupIntegrationTest extends AbstractIntegrationTest {
         assert "slug-clash-2".equals(secondSlug) : "Second slug must get the -2 suffix, got: " + secondSlug;
     }
 
-    // -------------------------------------------------------------------------
-    // Helpers
-    // -------------------------------------------------------------------------
-
     private String createGroup(HttpGraphQlTester tester, String name) {
         return tester.document("""
                         mutation {
@@ -248,7 +218,6 @@ class GroupIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    /** Invites {@code member} by user id and accepts, making them a group MEMBER. */
     private void joinGroup(HttpGraphQlTester admin, String groupId, HttpGraphQlTester member, Long memberUserId) {
         String invitationId = admin.document("""
                         mutation { sendInvitations(input: {

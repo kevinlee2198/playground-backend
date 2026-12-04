@@ -74,7 +74,6 @@ class PlaygroundPrincipalJwtAuthenticationConverterTest {
         assertThat(principal.authorities())
                 .extracting(GrantedAuthority::getAuthority)
                 .contains(SecurityConstants.EMAIL_VERIFIED_AUTHORITY);
-        // authorities survive the per-operation attribute reset used on HTTP and WebSocket paths
         assertThat(principal.withEmptyAttributes().authorities())
                 .extracting(GrantedAuthority::getAuthority)
                 .contains(SecurityConstants.EMAIL_VERIFIED_AUTHORITY);

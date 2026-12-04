@@ -40,10 +40,6 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
     @MockitoBean
     private ConversionService conversionService;
 
-    // =========================================================================
-    // Query: chatRoom
-    // =========================================================================
-
     @Test
     void chatRoom_returnsChatRoom() {
         var principal = TestConstants.principal(1L);
@@ -76,10 +72,6 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
                 .entity(String.class)
                 .isEqualTo("1");
     }
-
-    // =========================================================================
-    // ChatRoom.viewerCan
-    // =========================================================================
 
     @Test
     void chatRoom_viewerCan_mapsServiceCapabilities() {
@@ -123,10 +115,6 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo(true);
     }
 
-    // =========================================================================
-    // Query: directMessageChatRoom
-    // =========================================================================
-
     @Test
     void directMessageChatRoom_returnsChatRoom() {
         var principal = TestConstants.principal(1L);
@@ -158,10 +146,6 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
                 .entity(String.class)
                 .isEqualTo("5");
     }
-
-    // =========================================================================
-    // Query: chatRooms
-    // =========================================================================
 
     @Test
     void chatRooms_returnsPaginatedResults() {
@@ -226,10 +210,6 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo(false);
     }
 
-    // =========================================================================
-    // Mutation: createDirectMessage
-    // =========================================================================
-
     @Test
     void createDirectMessage_returnsResponse() {
         var principal = TestConstants.principal(1L);
@@ -270,10 +250,6 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
                 .entity(String.class)
                 .isEqualTo("100");
     }
-
-    // =========================================================================
-    // Mutation: createGroupChat
-    // =========================================================================
 
     @Test
     void createGroupChat_returnsResponse() {
@@ -320,10 +296,6 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("Test Group");
     }
 
-    // =========================================================================
-    // Mutation: addChatRoomMember
-    // =========================================================================
-
     @Test
     void addChatRoomMember_returnsResponse() {
         var principal = TestConstants.principal(1L);
@@ -355,10 +327,6 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
                 .entity(String.class)
                 .isEqualTo("300");
     }
-
-    // =========================================================================
-    // Mutation: removeChatRoomMember
-    // =========================================================================
 
     @Test
     void removeChatRoomMember_returnsResponse() {
@@ -414,10 +382,6 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("Cannot remove the owner of the chat room");
     }
 
-    // =========================================================================
-    // Mutation: renameChatRoom
-    // =========================================================================
-
     @Test
     void renameChatRoom_returnsResponse() {
         var principal = TestConstants.principal(1L);
@@ -456,10 +420,6 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("New Name");
     }
 
-    // =========================================================================
-    // Mutation: leaveChatRoom
-    // =========================================================================
-
     @Test
     void leaveChatRoom_returnsResponse() {
         var principal = TestConstants.principal(1L);
@@ -480,10 +440,6 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
                 .entity(String.class)
                 .isEqualTo("1");
     }
-
-    // =========================================================================
-    // Mutation: updateChatRoomMemberRole
-    // =========================================================================
 
     @Test
     void updateChatRoomMemberRole_returnsResponse() {
@@ -519,10 +475,6 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
                 .entity(String.class)
                 .isEqualTo("500");
     }
-
-    // =========================================================================
-    // Managed (league / casual group) rooms: ManagedChatRoomError
-    // =========================================================================
 
     @Test
     void addChatRoomMember_returnsManagedChatRoomError() {

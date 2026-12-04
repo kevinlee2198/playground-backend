@@ -17,12 +17,6 @@ import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
-/**
- * I2: the league flags of {@code Game.viewerCan}. Each flag is one memoised Cerbos batch ANDed with the same
- * {@code GameResultStateRules} the mutations enforce, so every flag-true fixture is followed by its mutation
- * succeeding. Runs against the real Cerbos policies; the captain and league-admin cases depend on the batch call
- * carrying the principal attributes.
- */
 class LeagueGameViewerCanIntegrationTest extends AbstractIntegrationTest {
 
     private record Flags(
@@ -97,8 +91,6 @@ class LeagueGameViewerCanIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void reportedWithoutAWinner_confirmFalse_andConfirmReturnsScoreNotEntered() {
-        // Scores stay editable between report and confirm. A tie derives no winner, which confirm rejects, so the
-        // flag must not promise it.
         fixtures.reportWithScore(homeCaptain, gameId, homeTi, 2, awayTi, 1);
         owner.document("""
                         mutation { updateGameParticipant(input: { teamInstance: {
@@ -194,7 +186,6 @@ class LeagueGameViewerCanIntegrationTest extends AbstractIntegrationTest {
         HttpGraphQlTester plainMember = provisionedTester("vc-plain-member");
         fixtures.addMember(privateLeagueId, plainMember, getCurrentUserId(plainMember));
 
-        // The member reaches the PRIVATE game through Season.games, which does not filter by game:read.
         plainMember
                 .document(seasonGamesQuery(privateLeagueId))
                 .execute()
@@ -216,7 +207,6 @@ class LeagueGameViewerCanIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo("GameNotFoundError");
 
-        // A rostered captain reads the same game and keeps the flag.
         homeCaptain
                 .document(seasonGamesQuery(privateLeagueId))
                 .execute()
@@ -246,7 +236,6 @@ class LeagueGameViewerCanIntegrationTest extends AbstractIntegrationTest {
         useAPastGame();
         HttpGraphQlTester plainMember = provisionedTester("vc-archived-member");
         fixtures.addMember(leagueId, plainMember, getCurrentUserId(plainMember));
-        // Any member may report (F18), so the flag is true until the archive.
         assertThat(flags(plainMember, gameId).reportResult()).isTrue();
 
         archiveLeague();
@@ -269,8 +258,6 @@ class LeagueGameViewerCanIntegrationTest extends AbstractIntegrationTest {
                 .entity(Boolean.class)
                 .isEqualTo(true);
 
-        // The league read check (readableLeagueIds) is its own memoised batch; the capability batch is the one that
-        // carries game_result resources.
         verify(permissionContext, times(1))
                 .isAllowedMany(
                         any(),
@@ -300,10 +287,6 @@ class LeagueGameViewerCanIntegrationTest extends AbstractIntegrationTest {
                         error.getMessage() != null && error.getMessage().contains("FieldUndefined"))
                 .verify();
     }
-
-    // -------------------------------------------------------------------------
-    // Parity: a true flag means the mutation does not return an authorization or state error.
-    // -------------------------------------------------------------------------
 
     @Test
     void parity_reportResultTrue_reportSucceeds() {
@@ -408,10 +391,6 @@ class LeagueGameViewerCanIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo(leagueId);
     }
 
-    // -------------------------------------------------------------------------
-    // Helpers
-    // -------------------------------------------------------------------------
-
     private Flags flags(GraphQlTester tester, String forGameId) {
         GraphQlTester.Response response =
                 tester.document("""
@@ -446,11 +425,6 @@ class LeagueGameViewerCanIntegrationTest extends AbstractIntegrationTest {
                         """.formatted(gameId)).execute();
     }
 
-    /**
-     * Points {@code leagueId}, {@code seasonId} and {@code gameId} at a league of their own whose one game started a
-     * day ago. The archive cancels only upcoming games, so this game stays SCHEDULED: its flags are then false
-     * because the league is archived, not because the game was cancelled.
-     */
     private void useAPastGame() {
         leagueId = fixtures.createLeague(fixtures.createOrganization("Past Game Org"), "Past Game League", "PUBLIC");
         seasonId = fixtures.createSeason(leagueId);
@@ -461,7 +435,6 @@ class LeagueGameViewerCanIntegrationTest extends AbstractIntegrationTest {
                 Instant.now().minus(1, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS));
     }
 
-    /** Archives {@code leagueId} and checks that {@code gameId} is still SCHEDULED afterwards. */
     private void archiveLeague() {
         owner.document("""
                         mutation { archiveLeague(leagueId: "%s") { __typename } }
@@ -503,10 +476,6 @@ class LeagueGameViewerCanIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("FINALIZED");
     }
 
-    /**
-     * Two teams captained by homeCaptain and awayCaptain, and a scheduled game between them in {@code forLeagueId};
-     * sets {@code homeTi} / {@code awayTi} to that game's team instances.
-     */
     private String seedGame(String forLeagueId, String forSeasonId) {
         return seedGame(forLeagueId, forSeasonId, "PUBLIC");
     }

@@ -36,10 +36,6 @@ class ChatSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
     @MockitoBean
     private ConversionService conversionService;
 
-    // =========================================================================
-    // Subscription: chatEvents
-    // =========================================================================
-
     @Test
     void chatEvents_streamsEvents() {
         var principal = TestConstants.principal(1L);

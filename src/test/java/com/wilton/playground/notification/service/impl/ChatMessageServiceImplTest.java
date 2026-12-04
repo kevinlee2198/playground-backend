@@ -118,10 +118,6 @@ class ChatMessageServiceImplTest {
                 followService);
     }
 
-    // -------------------------------------------------------------------------
-    // sendChatMessage
-    // -------------------------------------------------------------------------
-
     @Nested
     class SendChatMessage {
 
@@ -332,10 +328,6 @@ class ChatMessageServiceImplTest {
         }
     }
 
-    // -------------------------------------------------------------------------
-    // updateChatMessage
-    // -------------------------------------------------------------------------
-
     @Nested
     class UpdateChatMessage {
 
@@ -385,10 +377,6 @@ class ChatMessageServiceImplTest {
             verify(chatMessageRepository, never()).save(any());
         }
     }
-
-    // -------------------------------------------------------------------------
-    // deleteMessage
-    // -------------------------------------------------------------------------
 
     @Nested
     class DeleteMessage {
@@ -485,10 +473,6 @@ class ChatMessageServiceImplTest {
         }
     }
 
-    // -------------------------------------------------------------------------
-    // getMessages
-    // -------------------------------------------------------------------------
-
     @Nested
     class GetMessages {
 
@@ -532,10 +516,6 @@ class ChatMessageServiceImplTest {
                     () -> chatMessageService.getMessages(1L, scrollable, TestConstants.principal(99L)));
         }
     }
-
-    // -------------------------------------------------------------------------
-    // getChatMessages (PlanResources)
-    // -------------------------------------------------------------------------
 
     @Nested
     class GetChatMessages {
@@ -623,10 +603,6 @@ class ChatMessageServiceImplTest {
         }
     }
 
-    // -------------------------------------------------------------------------
-    // Helper methods
-    // -------------------------------------------------------------------------
-
     private GroupChatRoom createGroupChatRoom(Long id) {
         GroupChatRoom chatRoom = new GroupChatRoom();
         chatRoom.setId(id);
@@ -658,9 +634,6 @@ class ChatMessageServiceImplTest {
         return msg;
     }
 
-    /**
-     * Stubs all permission checks to allow any action.
-     */
     private void stubPermissionAlwaysAllowed() {
         when(permissionService.hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
                 .thenAnswer(invocation -> {
@@ -673,9 +646,6 @@ class ChatMessageServiceImplTest {
                 });
     }
 
-    /**
-     * Stubs permission checks to deny the specified action and allow READ.
-     */
     private void stubPermissionDenied(PlaygroundResourceAction deniedAction) {
         when(permissionService.hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
                 .thenAnswer(invocation -> {

@@ -8,19 +8,16 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 
-/** Test support: parent locks for unit tests that stub {@link GameWriteGate#lockParentsOf}. */
 public final class GameParentLocks {
 
     private GameParentLocks() {}
 
-    /** A lock covering {@code gameIds}, each with no parent and none read-only. */
     public static GameParentLock writable(Collection<Long> gameIds) {
         Map<Long, GameParent> parents = new HashMap<>();
         gameIds.forEach(id -> parents.put(id, new GameParent(null, null)));
         return new GameParentLock(parents, Set.of());
     }
 
-    /** A lock covering {@code games} with the parents they have, {@code readOnlyGameIds} read-only. */
     public static GameParentLock parentLock(Set<Long> readOnlyGameIds, Game... games) {
         Map<Long, GameParent> parents = new HashMap<>();
         for (Game game : games) {

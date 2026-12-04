@@ -63,7 +63,6 @@ class ChatRoomIntegrationTest extends AbstractIntegrationTest {
 
             String chatRoomId = createDirectMessageAndGetId(user1, user2Id);
 
-            // Query the chat room
             user1.document("""
                             query {
                               chatRoom(id: %s) {
@@ -102,7 +101,6 @@ class ChatRoomIntegrationTest extends AbstractIntegrationTest {
             String firstId = createDirectMessageAndGetId(user1, user2Id);
             String secondId = createDirectMessageAndGetId(user1, user2Id);
 
-            // Should return the same chat room
             user1.document("""
                             query {
                               chatRoom(id: %s) { id }
@@ -201,12 +199,10 @@ class ChatRoomIntegrationTest extends AbstractIntegrationTest {
             Long member1Id = getCurrentUserId(member1);
             Long member3Id = getCurrentUserId(member3);
 
-            // Mutual follow required to add member3 to group chat
             makeMutualFollows(owner, ownerId, member3, member3Id);
 
             String chatRoomId = createGroupChatAndGetId(owner, "Add/Remove Group", member1Id);
 
-            // Add member3
             owner.document("""
                             mutation {
                               addChatRoomMember(input: { chatRoomId: %s, userId: %d }) {
@@ -227,7 +223,6 @@ class ChatRoomIntegrationTest extends AbstractIntegrationTest {
                     .entity(String.class)
                     .isEqualTo("MEMBER");
 
-            // Remove member1
             owner.document("""
                             mutation {
                               removeChatRoomMember(input: { chatRoomId: %s, userId: %d }) {

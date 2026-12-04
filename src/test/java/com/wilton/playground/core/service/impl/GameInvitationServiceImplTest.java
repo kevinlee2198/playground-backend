@@ -447,7 +447,6 @@ class GameInvitationServiceImplTest {
             order.verify(gameInvitationRepository).save(any(GameInvitation.class));
         }
 
-        /** A FINALIZED game would be GameCompleteError; read-only answers first. */
         @Test
         void send_readOnly_finalizedGame_throwsGameReadOnly_notGameComplete() {
             Game game = readOnlyLeagueGame(1L);
@@ -503,7 +502,6 @@ class GameInvitationServiceImplTest {
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(gameId))
                     .thenReturn(Set.of());
 
-            // Success case
             when(playgroundUserRepository.findById(successInviteeId))
                     .thenReturn(Optional.of(createUser(successInviteeId)));
             when(followService.isEitherUserBlocked(ownerId, successInviteeId)).thenReturn(false);
@@ -515,7 +513,6 @@ class GameInvitationServiceImplTest {
                     createInvitation(10L, game, successInviteeId, GameInvitationStatus.PENDING);
             when(gameInvitationRepository.save(any(GameInvitation.class))).thenReturn(savedInvitation);
 
-            // Failure case
             when(playgroundUserRepository.findById(failInviteeId)).thenReturn(Optional.empty());
 
             SendGameInvitationsServiceResult result =
@@ -563,10 +560,6 @@ class GameInvitationServiceImplTest {
             order.verify(gameInvitationRepository).save(any(GameInvitation.class));
         }
 
-        /**
-         * Both invitees could be invited, so only the refusal stops them. It is raised before the per-item loop,
-         * whose catch would otherwise turn it into one failed item per invitee.
-         */
         @Test
         void sendMany_readOnly_noInvitationWritten_noNotification() {
             readOnlyLeagueGame(1L);
@@ -582,7 +575,6 @@ class GameInvitationServiceImplTest {
             verifyNoInteractions(applicationEventPublisher);
         }
 
-        /** A FINALIZED game would be GameCompleteError; read-only answers first, as for a single invitation. */
         @Test
         void sendMany_readOnly_finalizedGame_throwsGameReadOnly_notGameComplete() {
             Game game = readOnlyLeagueGame(1L);
@@ -622,7 +614,6 @@ class GameInvitationServiceImplTest {
         }
     }
 
-    /** Answering an invitation already held, and withdrawing one, stay open on a read-only game. */
     @Nested
     class InvitationAnswers {
 
@@ -1011,7 +1002,6 @@ class GameInvitationServiceImplTest {
                 .thenReturn(Map.of(action, false));
     }
 
-    /** {@code inviteeId} exists, is not blocked by {@code inviterId} and has no invitation to the game yet. */
     private void stubInvitable(Long gameId, Long inviterId, Long inviteeId) {
         when(playgroundUserRepository.findById(inviteeId)).thenReturn(Optional.of(createUser(inviteeId)));
         when(followService.isEitherUserBlocked(inviterId, inviteeId)).thenReturn(false);
@@ -1022,7 +1012,6 @@ class GameInvitationServiceImplTest {
         when(gameInvitationRepository.save(any(GameInvitation.class))).thenAnswer(inv -> inv.getArgument(0));
     }
 
-    /** A game of league 7, found by findById, whose parent lock reports it read-only. */
     private Game readOnlyLeagueGame(Long id) {
         Game game = createGame(id);
         game.setLeagueId(7L);

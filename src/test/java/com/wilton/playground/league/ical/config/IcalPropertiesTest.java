@@ -180,7 +180,6 @@ class IcalPropertiesTest {
                 });
     }
 
-    /** Asserts startup failed with a cause chain containing {@code expected} and none of {@code absent}. */
     private static void assertFailsWith(ApplicationContextRunner configured, String expected, String... absent) {
         configured.run(context -> {
             assertThat(context).hasFailed();

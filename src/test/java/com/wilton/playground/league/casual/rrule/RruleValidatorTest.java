@@ -175,7 +175,6 @@ class RruleValidatorTest {
 
         private static final ZoneId NEW_YORK = ZoneId.of("America/New_York");
 
-        /** Wednesday 2025-01-08 10:00 in New York. */
         private static final LocalDate DTSTART_LOCAL_DATE = LocalDate.of(2025, 1, 8);
 
         @Test
@@ -221,7 +220,6 @@ class RruleValidatorTest {
 
         @Test
         void untilExactlyFiveYearsAfterDtstartLocalDate_accepted() {
-            // End of 2030-01-08 in New York is after the instant dtstart + 5 years: the cap is on local dates.
             assertThatCode(() -> validator.validate(
                             untilRule(DTSTART_LOCAL_DATE.plusYears(5)), DTSTART, NEW_YORK, RecurrenceField.UNTIL_DATE))
                     .doesNotThrowAnyException();
@@ -248,9 +246,6 @@ class RruleValidatorTest {
 
         @Test
         void untilOnDtstartLocalDay_acceptedWhenDtstartUtcDateIsLater() {
-            // 21:00 on 2025-01-08 in New York is 02:00 on 2025-01-09 UTC. Guards against comparing
-            // until's local date with dtstart's UTC date; a pure UTC-date comparison would also accept
-            // this (until is 2025-01-09T04:59:59Z) — the Tokyo case below discriminates that.
             Instant lateDtstart = Instant.parse("2025-01-09T02:00:00Z");
 
             assertThatCode(() -> validator.validate(
@@ -260,8 +255,6 @@ class RruleValidatorTest {
 
         @Test
         void untilBeforeDtstartLocalDay_rejectedEastOfUtc() {
-            // 08:00 on 2025-01-08 in Tokyo is 23:00 on 2025-01-07 UTC; end of 2025-01-07 in Tokyo is
-            // 14:59:59Z the same UTC day, so a UTC-date comparison would accept this rule.
             ZoneId tokyo = ZoneId.of("Asia/Tokyo");
             Instant dtstart = Instant.parse("2025-01-07T23:00:00Z");
             Instant until = ZonedDateTime.of(LocalDate.of(2025, 1, 7), LocalTime.of(23, 59, 59), tokyo)

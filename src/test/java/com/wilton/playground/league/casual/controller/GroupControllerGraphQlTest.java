@@ -38,10 +38,6 @@ import org.springframework.data.domain.Window;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-/**
- * Controller-level coverage for the Group query's member-only null contract and the
- * createGroup/updateGroup/archiveGroup union error branches.
- */
 @GraphQlTest(GroupController.class)
 class GroupControllerGraphQlTest extends AbstractGraphQlTest {
 

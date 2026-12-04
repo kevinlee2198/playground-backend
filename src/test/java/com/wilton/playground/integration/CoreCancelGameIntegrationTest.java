@@ -27,19 +27,12 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import reactor.test.StepVerifier;
 
-/**
- * Core {@code cancelGame} end to end against the real Cerbos policies: who may cancel (owner, group
- * admin, league admin), authorize-before-reveal on unreadable games, the {@code GameCancelledEvent}
- * push on {@code gameEvents}, the league-only cancellation notification, and the game-row lock that
- * keeps a concurrent {@code updateGame} from reverting the status.
- */
 class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
 
     private static final ZoneId NEW_YORK = ZoneId.of("America/New_York");
 
     private static final Duration VERIFY_TIMEOUT = Duration.ofSeconds(10);
 
-    /** Time for the WebSocket handshake, connection_init and subscription registration to complete. */
     private static final long SUBSCRIPTION_SETUP_MILLIS = 500;
 
     private static final String OWNER_SUB = "ccg-owner";
@@ -103,7 +96,6 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
         String groupId = createGroup(groupAdmin);
         addGroupMember(groupAdmin, groupId, getCurrentUserId(member));
         String seriesId = createSeries(groupAdmin, groupId);
-        // The member materializes, so the member (not the admin) owns the PRIVATE group game.
         String gameId = materializeToday(member, seriesId);
 
         cancel(groupAdmin, gameId)
@@ -132,7 +124,6 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
         fixtures.rosterAndCaptain(redsId, fixtures.leaguePlayerId(leagueId, rosterMemberId), null);
         String gameId = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC");
 
-        // The org admin neither scheduled the game nor holds a league membership.
         cancel(orgAdmin, gameId)
                 .path("cancelGame.__typename")
                 .entity(String.class)
@@ -195,12 +186,6 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
         assertThat(gameStatus(privateId)).isEqualTo("SCHEDULED");
     }
 
-    /**
-     * Over HTTP the filter chain gives an anonymous caller an {@code AnonymousAuthenticationToken}, so
-     * {@code @PreAuthorize} raises {@code AccessDeniedException}, which {@code GraphQLExceptionAdvice}
-     * classifies FORBIDDEN for every mutation (UNAUTHORIZED is only reached without that token, as in
-     * {@code GameControllerGraphQlTest}).
-     */
     @Test
     void anonymous_isRejectedWithTopLevelError() {
         String gameId = createTennisGame(owner, "PUBLIC");
@@ -243,7 +228,6 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
         verifier.verify(VERIFY_TIMEOUT);
     }
 
-    /** O9: the cancellation notification is league-only; a casual game's players are not notified. */
     @Test
     void casualGameCancel_sendsNoLeagueNotification() {
         HttpGraphQlTester player = provisionedTester("ccg-player");
@@ -260,17 +244,10 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
 
         cancel(owner, gameId).path("cancelGame.__typename").entity(String.class).isEqualTo("CancelGameResponse");
 
-        // The fan-out listener's publication completes only after it ran, so this is not a timed wait.
         awaitEventPublicationsCompleted();
         assertThat(notificationsOfType(player, "GameCancelledNotification")).isEmpty();
     }
 
-    /**
-     * Both writers queue behind a held game-row lock, cancel first, so cancel commits before
-     * {@code updateGame} writes. {@code updateGame} must then not put SCHEDULED back: its lock makes it
-     * read the committed CANCELLED row, and {@code @DynamicUpdate} keeps its UPDATE off
-     * {@code game_status}. Without both, its stale full-row UPDATE reverts the status.
-     */
     @Test
     void updateGameVsCancel_statusNotReverted() throws Exception {
         String gameId = createTennisGame(owner, "PUBLIC");
@@ -304,10 +281,6 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
         assertThat(row).containsEntry("game_status", "CANCELLED").containsEntry("description", "x");
     }
 
-    // -------------------------------------------------------------------------
-    // Helpers
-    // -------------------------------------------------------------------------
-
     private HttpGraphQlTester provisionedTester(String keycloakSub) {
         HttpGraphQlTester tester = authenticatedTester(keycloakSub);
         provisionUser(tester);
@@ -331,7 +304,6 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
         return cancel(tester, gameId).path("cancelGame").entity(Map.class).get();
     }
 
-    /** The payload with the echoed id removed from both the {@code gameId} field and the message. */
     private static Map<String, Object> withoutId(Map<String, Object> payload, String gameId) {
         Map<String, Object> normalized = new HashMap<>(payload);
         normalized.remove("gameId");
@@ -379,7 +351,6 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("AddGroupMemberResponse");
     }
 
-    /** Weekly on today's weekday at 18:00 New York, anchored two weeks back, so today is an occurrence. */
     private String createSeries(HttpGraphQlTester admin, String groupId) {
         String dtstart = ZonedDateTime.of(LocalDate.now(NEW_YORK).minusWeeks(2), LocalTime.of(18, 0), NEW_YORK)
                 .toInstant()
@@ -427,7 +398,6 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
                 .toList();
     }
 
-    /** Waits until every Spring Modulith event publication, including the fan-out listener's, completed. */
     private void awaitEventPublicationsCompleted() {
         Awaitility.await()
                 .atMost(Duration.ofSeconds(5))

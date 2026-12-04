@@ -11,11 +11,8 @@ class DefaultUtilTest {
     void testDefaultIntLessThan() {
         Integer defaultValue = 10;
 
-        // null case
         assertEquals(defaultValue, defaultIntLessThan(null, defaultValue));
-        // value is greater case
         assertEquals(defaultValue, defaultIntLessThan(100, defaultValue));
-        // value is lower case
         assertEquals(5, defaultIntLessThan(5, defaultValue));
     }
 }

@@ -98,10 +98,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
     @MockitoBean
     private PlaygroundUserService playgroundUserService;
 
-    // =========================================================================
-    // SchemaMapping: Game.participants (team sport)
-    // =========================================================================
-
     @Test
     void participants_returnsTeamInstances() {
         var principal = TestConstants.principal(1L);
@@ -168,10 +164,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("Team A");
     }
 
-    // =========================================================================
-    // SchemaMapping: Game.participants (individual sport)
-    // =========================================================================
-
     @Test
     void participants_returnsIndividualParticipants() {
         var principal = TestConstants.principal(2L);
@@ -234,10 +226,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("20");
     }
 
-    // =========================================================================
-    // Mutation: addGameParticipant (team instance)
-    // =========================================================================
-
     @Test
     void addGameParticipant_team_returnsResponse() {
         var principal = TestConstants.principal(3L);
@@ -292,10 +280,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("Team A");
     }
 
-    // =========================================================================
-    // Mutation: addGameParticipant (individual)
-    // =========================================================================
-
     @Test
     void addGameParticipant_individual_returnsResponse() {
         var principal = TestConstants.principal(4L);
@@ -345,10 +329,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("20");
     }
 
-    // =========================================================================
-    // Mutation: addGameParticipant returns GameNotFoundError
-    // =========================================================================
-
     @Test
     void addGameParticipant_returnsGameNotFoundError() {
         var principal = TestConstants.principal(5L);
@@ -378,10 +358,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .entity(String.class)
                 .isEqualTo("99");
     }
-
-    // =========================================================================
-    // Mutation: addGameParticipants (bulk)
-    // =========================================================================
 
     @Test
     void addGameParticipants_returnsResponse() {
@@ -460,10 +436,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("11");
     }
 
-    // =========================================================================
-    // Mutation: updateGameParticipant
-    // =========================================================================
-
     @Test
     void updateGameParticipant_returnsResponse() {
         var principal = TestConstants.principal(7L);
@@ -518,11 +490,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("Updated Team");
     }
 
-    // =========================================================================
-    // Mutation: updateGameParticipants (team instances)
-    // =========================================================================
-
-    /** The batch locks every affected game before authorizing, so its size is capped at 20. */
     @Test
     void updateGameParticipants_21TeamInstances_isTopLevelBadRequest() {
         setAuthentication(TestConstants.principal(7L));
@@ -556,11 +523,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         verify(userRosterCommands).updateTeamInstances(argThat(requests -> requests.size() == 20), eq(principal));
     }
 
-    // =========================================================================
-    // Batch roster adds and removes: each target is its own Cerbos check under the team row lock, so the
-    // batch is capped at 100 accounts.
-    // =========================================================================
-
     @Test
     void addUsersToTeamInstance_101Users_isTopLevelBadRequest() {
         setAuthentication(TestConstants.principal(7L));
@@ -583,11 +545,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 "addUsersToTeamInstance");
         verify(userRosterCommands).addUsersToTeamInstance(eq(10L), argThat(ids -> ids.size() == 100), eq(principal));
     }
-
-    // =========================================================================
-    // The other add paths that take a list of accounts are capped at 100 too, so no add does unbounded per-account
-    // work (the individual batch makes one Cerbos check per account). Nested and list-of-input shapes included.
-    // =========================================================================
 
     @Test
     void addGameParticipants_101Individuals_isTopLevelBadRequest() {
@@ -678,7 +635,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                         eq(CreateTeamInstanceRequest.class));
     }
 
-    /** Teams per add are capped at 20, so the accounts across a batch of teams are bounded too. */
     @Test
     void addGameParticipants_21Teams_isTopLevelBadRequest() {
         setAuthentication(TestConstants.principal(7L));
@@ -700,7 +656,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         verify(userRosterCommands).createTeamInstances(argThat(requests -> requests.size() == 20), eq(principal));
     }
 
-    /** {@code addGameParticipants} for game 7 with {@code count} teams named T1 … T{count}. */
     private static String addTeamsCall(int count) {
         String teams = IntStream.rangeClosed(1, count)
                 .mapToObj("{ name: \"T%d\" }"::formatted)
@@ -766,7 +721,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                         eq(UpdateTeamInstanceRequest.class));
     }
 
-    /** {@code getSportType} for game 7, which the add-many mutation reads before it adds. */
     private void stubSportTypeLookup(PlaygroundPrincipal principal) {
         Game game = new Game();
         game.setId(7L);
@@ -811,7 +765,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .pathDoesNotExist();
     }
 
-    /** {@code "1, 2, …, count"}. */
     private static String userIds(int count) {
         return IntStream.rangeClosed(1, count).mapToObj(Integer::toString).collect(Collectors.joining(", "));
     }
@@ -950,10 +903,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 "removeUsersFromTeamInstance");
     }
 
-    // =========================================================================
-    // PlayerNotAddableError: a routed add refused for a blocked account
-    // =========================================================================
-
     private static final PlayerNotAddableException NOT_ADDABLE = new PlayerNotAddableException(List.of(33L, 31L));
 
     @Test
@@ -1071,10 +1020,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 """.formatted(teamInstances);
     }
 
-    // =========================================================================
-    // Mutation: removeGameParticipant (team instance)
-    // =========================================================================
-
     @Test
     void removeGameParticipant_returnsResponse() {
         var principal = TestConstants.principal(8L);
@@ -1100,10 +1045,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .entity(String.class)
                 .isEqualTo("10");
     }
-
-    // =========================================================================
-    // Mutation: addUserToTeamInstance
-    // =========================================================================
 
     @Test
     void addUserToTeamInstance_returnsResponse() {
@@ -1154,11 +1095,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .entity(String.class)
                 .isEqualTo("Team A");
     }
-
-    // =========================================================================
-    // Guests: IndividualParticipant.participant guest branch, TeamInstance.guests,
-    // GuestParticipant.addedBy, addGuestToTeamInstance
-    // =========================================================================
 
     private GameGraphQLDto stubGame(Long id, SportType sport, ParticipationType participationType) {
         Game game = new Game();
@@ -1390,10 +1326,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("99");
     }
 
-    // =========================================================================
-    // Mutation: addUserToTeamInstance returns TeamInstanceNotFoundError
-    // =========================================================================
-
     @Test
     void addUserToTeamInstance_returnsTeamInstanceNotFoundError() {
         var principal = TestConstants.principal(10L);
@@ -1437,10 +1369,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                         && "FORBIDDEN".equals(error.getErrorType().toString()));
     }
 
-    // =========================================================================
-    // Mutation: addGameParticipants (individuals)
-    // =========================================================================
-
     @Test
     void addGameParticipants_individuals_callsAddIndividualParticipantsOnce() {
         var principal = TestConstants.principal(4L);
@@ -1476,10 +1404,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         verify(userRosterCommands).addIndividualParticipants(eq(7L), eq(Set.of(100L, 101L)), eq(principal));
         verifyNoInteractions(gameParticipantService);
     }
-
-    // =========================================================================
-    // Mutation: removeUserFromTeamInstance
-    // =========================================================================
 
     @Test
     void removeUserFromTeamInstance_returnsResponse() {

@@ -8,10 +8,6 @@ import com.wilton.playground.league.shared.domain.OwnerType;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 
-/**
- * Invitation and InviteLink DTOs are {@code @BatchMapping} keys reachable from {@code notificationEvents}; with
- * value equality, two pushes of the same row on one subscription would share a cached {@code owner} (C3).
- */
 class InvitationGraphQLDtoTest {
 
     private static final Instant NOW = Instant.parse("2026-01-01T00:00:00Z");

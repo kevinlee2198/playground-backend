@@ -28,12 +28,6 @@ import org.springframework.graphql.test.tester.WebSocketGraphQlTester;
 import reactor.core.Disposable;
 import reactor.core.Disposables;
 
-/**
- * PR 11 notification fan-out end to end: league events → {@code LeagueNotificationFanoutListener} →
- * {@code notification} rows → the typed {@code notifications} query with resolved links. Each
- * scenario waits for every event publication to complete before asserting, which both lets the
- * async listeners finish and makes "nobody else was notified" assertions meaningful.
- */
 class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
 
     private static final String NOTIFICATIONS_QUERY = """
@@ -56,10 +50,8 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
             }
             """;
 
-    /** Time for the WebSocket handshake, connection_init and subscription registration to complete. */
     private static final long SUBSCRIPTION_SETUP_MILLIS = 500;
 
-    /** Subscribers that each start with two buffered notifications replayed at once. */
     private static final int SESSIONS = 20;
 
     @Autowired
@@ -123,8 +115,6 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("LeaveLeagueResponse");
         awaitNoIncompletePublications();
 
-        // A removed member can no longer open the UNLISTED league — neither from the removal nor from
-        // the earlier "added" notification — but both still name it.
         List<Map<String, Object>> removedNotifications = notifications(removed);
         Map<String, Object> removal = single(removedNotifications, "LeagueMemberRemovedNotification");
         assertThat(removal.get("league")).isNull();
@@ -138,9 +128,6 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
         assertThat(typenames(notifications(admin)))
                 .containsExactly("InvitationAcceptedNotification", "InvitationAcceptedNotification");
     }
-
-    // A WebSocket session keeps one principal from connection_init; its memoised roles must not
-    // outlive a single query or a single subscription event.
 
     @Test
     void webSocketQuery_afterRemoval_seesCurrentRoles() {
@@ -189,7 +176,6 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
                 .subscribe(pushes::add);
         Thread.sleep(SUBSCRIPTION_SETUP_MILLIS);
 
-        // The "added" push resolves the league while the viewer is a member, loading their roles.
         acceptInvitation(member, sendInvitation(admin, leagueId, memberId));
         Map<String, Object> added = awaitPush(pushes, "LeagueMemberAddedNotification");
         assertThat(id(added, "league")).isEqualTo(String.valueOf(leagueId));
@@ -212,7 +198,6 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
         Long memberId = getCurrentUserId(member);
         acceptInvitation(member, sendInvitation(admin, unlistedId, memberId));
 
-        // Organization.leagues takes @AuthenticationPrincipal, so this pins the SecurityContext side.
         WebSocketGraphQlTester memberWs = authenticatedWsTester("n-ws-shared-member");
         List<Map<String, Object>> pushes = new CopyOnWriteArrayList<>();
         Disposable subscription = memberWs.document("""
@@ -231,8 +216,6 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
                 .subscribe(pushes::add);
         Thread.sleep(SUBSCRIPTION_SETUP_MILLIS);
 
-        // A second operation on the same connection loads the member's roles while they still
-        // belong to the UNLISTED league.
         memberWs.document("""
                         query { organization(idOrSlug: "%s") { leagues(first: 10) { edges { node { id } } } } }
                         """.formatted(orgId))
@@ -243,7 +226,6 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
 
         removeLeagueMember(admin, unlistedId, memberId);
         acceptInvitation(member, sendInvitation(admin, publicId, memberId));
-        // The UNLISTED league's own "added" push may also arrive on this subscription; skip it.
         Map<String, Object> added = awaitPush(
                 pushes,
                 push -> "LeagueMemberAddedNotification".equals(push.get("__typename"))
@@ -265,7 +247,6 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
         HttpGraphQlTester morty = authenticatedTester("n-morty");
         Long mortyTeamId = provisionLeagueMemberAsCaptain(admin, morty, leagueId, seasonId, "Blues");
         Long mortyId = getCurrentUserId(morty);
-        // Rick is both on a roster and a league admin: the confirmation must reach him once.
         admin.document("""
                         mutation { promoteToLeagueAdmin(input: { leagueId: "%d", userId: "%d" }) { __typename } }
                         """.formatted(leagueId, rickId))
@@ -276,7 +257,6 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
 
         Long gameId = createScheduledGame(admin, leagueId, seasonId, rickTeamId, mortyTeamId);
         awaitNoIncompletePublications();
-        // #8 reaches both rosters, not the scheduling admin.
         assertThat(id(single(notifications(rick), "GameScheduledNotification"), "game"))
                 .isEqualTo(String.valueOf(gameId));
         assertThat(id(single(notifications(morty), "GameScheduledNotification"), "game"))
@@ -309,7 +289,6 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void notificationEventsSubscriber_receivesDisputedAndVoided_withResolvedTypename() throws InterruptedException {
-        // Subscribe before the captains get any notification, so no event is published before the subscription exists.
         HttpGraphQlTester rick = provisionedTester("n-sub-rick");
         HttpGraphQlTester morty = provisionedTester("n-sub-morty");
         List<Map<String, Object>> reporterPushes = subscribeToResultNotifications("n-sub-rick");
@@ -338,9 +317,6 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
         Long adminId = getCurrentUserId(admin);
         Long leagueId = createLeague(admin, "Archive League");
         HttpGraphQlTester member = provisionedTester("n-archive-member");
-        // Subscribe before the member gets any notification, and let each setup push land before the next
-        // action: events published with no subscriber are replayed together on connect, and two events in
-        // flight on one subscription at once can be dropped or close the session.
         List<Map<String, Object>> pushes = new CopyOnWriteArrayList<>();
         Disposable subscription = authenticatedWsTester("n-archive-member")
                 .document("""
@@ -376,11 +352,8 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void notificationEventsSubscribers_eachWithTwoBufferedNotifications_allReceiveBoth() {
-        // Every member is notified twice before subscribing; both are replayed together on connect, so
-        // each subscription starts with two events in flight at once.
         HttpGraphQlTester admin = provisionedTester("n-burst-admin");
         for (int i = 0; i < SESSIONS; i++) {
-            // A league each: sendInvitations allows only 10 per inviter and league per hour.
             Long leagueId = createLeague(admin, "Burst League " + i);
             HttpGraphQlTester member = provisionedTester("n-burst-member-" + i);
             acceptInvitation(member, sendInvitation(admin, leagueId, getCurrentUserId(member)));
@@ -511,7 +484,6 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo("PromoteToLeagueAdminResponse");
 
-        // The scheduling admin is the game's only OWNER; add an EDITOR who is not a league admin.
         HttpGraphQlTester editor = provisionedTester("n-issue-editor");
         Long editorId = getCurrentUserId(editor);
         admin.document("""
@@ -615,10 +587,6 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
         assertThat(typenames(notifications(maya))).doesNotContain("RsvpWaitlistPromotedNotification");
     }
 
-    // -------------------------------------------------------------------------
-    // Helpers — dispute / void
-    // -------------------------------------------------------------------------
-
     private record DisputeScenario(
             HttpGraphQlTester admin,
             Long adminId,
@@ -628,12 +596,10 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
             Long mortyId,
             Long gameId) {}
 
-    /** A league with an admin and two captains, and one scheduled game between their teams. */
     private DisputeScenario disputeScenario(String prefix) {
         return disputeScenario(prefix, authenticatedTester(prefix + "-rick"), authenticatedTester(prefix + "-morty"));
     }
 
-    /** As above, for captains the caller already holds (so it can subscribe before they get any notification). */
     private DisputeScenario disputeScenario(String prefix, HttpGraphQlTester rick, HttpGraphQlTester morty) {
         HttpGraphQlTester admin = provisionedTester(prefix + "-admin");
         Long leagueId = createLeague(admin, prefix + " League");
@@ -705,10 +671,6 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
         return pushes;
     }
 
-    // -------------------------------------------------------------------------
-    // Helpers — notifications
-    // -------------------------------------------------------------------------
-
     @SuppressWarnings("unchecked")
     private List<Map<String, Object>> notifications(HttpGraphQlTester tester) {
         return (List<Map<String, Object>>) (List<?>) tester.document(NOTIFICATIONS_QUERY)
@@ -722,7 +684,6 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
         return notifications.stream().map(n -> (String) n.get("__typename")).toList();
     }
 
-    /** The only notification of {@code typename}; fails when there are none or several. */
     private static Map<String, Object> single(List<Map<String, Object>> notifications, String typename) {
         List<Map<String, Object>> matches = notifications.stream()
                 .filter(n -> typename.equals(n.get("__typename")))
@@ -738,7 +699,6 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
         return (String) target.get("id");
     }
 
-    /** The ids under {@code league.organization.leagues} of a pushed notification. */
     @SuppressWarnings("unchecked")
     private static List<String> organizationLeagueIds(Map<String, Object> notification) {
         Map<String, Object> league = (Map<String, Object>) notification.get("league");
@@ -768,10 +728,6 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
                 .pollInterval(Duration.ofMillis(100))
                 .untilAsserted(() -> assertThat(incompletePublications()).isZero());
     }
-
-    // -------------------------------------------------------------------------
-    // Helpers — GraphQL seeds
-    // -------------------------------------------------------------------------
 
     private HttpGraphQlTester provisionedTester(String keycloakSub) {
         HttpGraphQlTester tester = authenticatedTester(keycloakSub);
@@ -889,10 +845,6 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("AcceptInvitationResponse");
     }
 
-    /**
-     * Makes {@code member} a league member via invitation, rosters them onto a new team and sets
-     * them as its captain. Returns the team id.
-     */
     private Long provisionLeagueMemberAsCaptain(
             HttpGraphQlTester admin, HttpGraphQlTester member, Long leagueId, Long seasonId, String teamName) {
         provisionUser(member);
@@ -921,7 +873,6 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
         return teamId;
     }
 
-    /** Reports 90-80 for the game's two team instances. */
     private void reportWithScore(HttpGraphQlTester tester, Long gameId) {
         List<Long> teamInstanceIds = selectLongs("SELECT id FROM team_instance WHERE game_id = ? ORDER BY id", gameId);
         tester.document("""
@@ -952,10 +903,6 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo(expectedStatus);
     }
-
-    // -------------------------------------------------------------------------
-    // Helpers — raw SQL
-    // -------------------------------------------------------------------------
 
     private long incompletePublications() {
         return runInSession(conn -> {

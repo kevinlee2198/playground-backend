@@ -71,13 +71,11 @@ class LeagueCaptainDepartureIntegrationTest extends AbstractIntegrationTest {
         reportedGameId = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC");
         unreportedGameId = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC");
 
-        // The away captain reports the first game, leaving it awaiting the home captain's confirmation.
         reportScore(awayCaptain, reportedGameId)
                 .path("reportGameResultWithScore.__typename")
                 .entity(String.class)
                 .isEqualTo("ReportGameResultResponse");
 
-        // Seeding publishes its own captain-assignment events; only departure events matter to the tests.
         capturedCaptainEvents.clear();
     }
 
@@ -139,7 +137,6 @@ class LeagueCaptainDepartureIntegrationTest extends AbstractIntegrationTest {
         assertThat(event.newCaptainUserId()).isNull();
     }
 
-    /** The captain object of the named team in the current season; null when the team has no captain. */
     private Object captainOf(String teamName) {
         List<Map> edges = admin.document("""
                         query { league(idOrSlug: "%s") { currentSeason { teams(first: 10) { edges { node {

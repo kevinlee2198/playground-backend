@@ -229,8 +229,6 @@ class LeaguePlayerServiceImplTest {
             CreateLeaguePlaceholderPlayerRequest request =
                     new CreateLeaguePlaceholderPlayerRequest(LEAGUE_ID, "Ghost 42");
 
-            // Raw Cerbos denial must surface as the typed exception LeaguePlayerController maps to the
-            // InsufficientLeagueRoleError union member (a raw AccessDeniedException would escape it).
             assertThatThrownBy(() -> service.createPlaceholder(request, principal()))
                     .isInstanceOf(InsufficientLeagueRoleException.class);
             verify(playerRepository, never()).save(any());
@@ -582,10 +580,6 @@ class LeaguePlayerServiceImplTest {
         }
     }
 
-    /**
-     * Player writes on an archived league: the role answer comes first, then the archived answer, before any state
-     * check, no-op or write (D4). The decision is the share-locked row's, so the league entity here stays ACTIVE.
-     */
     @Nested
     class ArchivedLeague {
 
@@ -617,7 +611,6 @@ class LeaguePlayerServiceImplTest {
             verify(playerRepository, never()).save(any());
         }
 
-        /** Archived precedes the real-user check, which would otherwise answer IllegalArgument. */
         @Test
         void updatePlaceholder_archived_realUserPlayer_throwsLeagueArchived_notIllegalArgument() {
             stubPlayer(realUserPlayer(PLAYER_ID, LEAGUE_ID, USER_ID));
@@ -646,7 +639,6 @@ class LeaguePlayerServiceImplTest {
             verify(playerRepository, never()).save(any());
         }
 
-        /** Archived precedes the real-user check, the first state check of a delete. */
         @Test
         void deletePlaceholder_archived_realUserPlayer_throwsLeagueArchived_notIllegalArgument() {
             stubPlayer(realUserPlayer(PLAYER_ID, LEAGUE_ID, USER_ID));
@@ -661,7 +653,6 @@ class LeaguePlayerServiceImplTest {
             verify(playerRepository, never()).delete(any(LeaguePlayer.class));
         }
 
-        /** Archived precedes the reference count, which would otherwise answer PlaceholderHasReferences. */
         @Test
         void deletePlaceholder_archived_referencedPlaceholder_throwsLeagueArchived_notHasReferences() {
             stubPlayer(placeholder(PLAYER_ID, LEAGUE_ID));
@@ -691,7 +682,6 @@ class LeaguePlayerServiceImplTest {
             verify(playerRepository, never()).delete(any(LeaguePlayer.class));
         }
 
-        /** Archived precedes the team's own archived check, which would otherwise answer ArchivedLeagueTeam. */
         @Test
         void addPlayerToTeam_archived_archivedTeam_throwsLeagueArchived_notArchivedTeam() {
             stubTeamChain(archivedTeam(TEAM_ID, SEASON_ID));
@@ -721,7 +711,6 @@ class LeaguePlayerServiceImplTest {
             verify(rosterRepository, never()).save(any());
         }
 
-        /** The team is archived too, so the team's own archived check would otherwise answer first. */
         @Test
         void removePlayerFromTeam_archived_throwsLeagueArchived() {
             stubTeamChain(archivedTeam(TEAM_ID, SEASON_ID));
@@ -749,7 +738,6 @@ class LeaguePlayerServiceImplTest {
             verify(rosterRepository, never()).save(any());
         }
 
-        /** The team is archived too, so the team's own archived check would otherwise answer first. */
         @Test
         void swapTeamPlayer_archived_throwsLeagueArchived_noRosterWrite() {
             stubTeamChain(archivedTeam(TEAM_ID, SEASON_ID));
@@ -780,7 +768,6 @@ class LeaguePlayerServiceImplTest {
             verify(rosterRepository, never()).save(any());
         }
 
-        /** Archived precedes the already-removed no-op, which would otherwise return the player unchanged. */
         @Test
         void removePlayer_archived_alreadyRemoved_throwsLeagueArchived_notNoOp() {
             LeaguePlayer already = realUserPlayer(PLAYER_ID, LEAGUE_ID, USER_ID);
@@ -812,10 +799,6 @@ class LeaguePlayerServiceImplTest {
             verify(playerRepository, never()).save(any());
         }
 
-        /**
-         * Guard (R2): a join is refused upstream on an archived league, so the shared create-or-reactivate path
-         * never asks the gate, and a reactivation still writes.
-         */
         @Test
         void createOrReactivatePlayer_takesNoArchiveLock() {
             LeaguePlayer removed = realUserPlayer(PLAYER_ID, LEAGUE_ID, USER_ID);
@@ -832,7 +815,6 @@ class LeaguePlayerServiceImplTest {
             assertThat(removed.getStatus()).isEqualTo(PlayerStatus.ACTIVE);
         }
 
-        /** Stubs the player's row and league {@code LEAGUE_ID}, and returns the player. */
         private LeaguePlayer stubPlayer(LeaguePlayer player) {
             when(playerRepository.findById(player.getId())).thenReturn(Optional.of(player));
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID)));

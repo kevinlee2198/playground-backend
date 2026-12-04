@@ -13,12 +13,6 @@ import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/**
- * Archiving a League or Group revokes, in its own transaction, every invitation that is still {@code SENT} and
- * unexpired and every invite link that could still be redeemed. Archives go through the real mutations; rows are
- * read past JPA. An archive-revoked link keeps {@code revoked_by_id} null, which is how it differs from a link an
- * Admin revoked.
- */
 class ArchiveRevokesInvitesIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -64,7 +58,6 @@ class ArchiveRevokesInvitesIntegrationTest extends AbstractIntegrationTest {
         jdbcTemplate.update("update invite_link set expires_at = now() - interval '1 hour' where id = ?", expired);
         jdbcTemplate.update("update invite_link set uses_remaining = 0 where id = ?", exhausted);
 
-        // GROUP-owned rows whose owner_id equals the archived league's id: only the ownerType predicate spares them.
         Long sameIdInvitation = jdbcTemplate.queryForObject(
                 """
                         insert into invitation (owner_type, owner_id, invitee_user_id, invited_by_id, role, token,
@@ -134,12 +127,10 @@ class ArchiveRevokesInvitesIntegrationTest extends AbstractIntegrationTest {
         Map<String, Object> linkRow = row("invite_link", link);
         assertThat(linkRow.get("revoked_at")).isNotNull();
         assertThat(linkRow).containsEntry("revoked_by_id", null);
-        // A clearing @Modifying would discard the pending series update before commit.
         assertThat(row("game_series", seriesId)).containsEntry("status", "ENDED");
         assertThat(row("casual_group", Long.parseLong(groupId))).containsEntry("status", "ARCHIVED");
     }
 
-    /** Guard: a repeat archive returns before the revokes, so a row added in between stays pending. */
     @Test
     void archiveTwice_secondRevokesNothing() {
         String leagueId = leagues.createLeague(leagues.createOrganization("Metro"), "Hoops", "UNLISTED");
@@ -197,10 +188,6 @@ class ArchiveRevokesInvitesIntegrationTest extends AbstractIntegrationTest {
                 .valueIsNull();
     }
 
-    // ============================================================================
-    // Helpers
-    // ============================================================================
-
     private Long sendInvitation(String ownerField, String ownerId, Long inviteeId) {
         return Long.parseLong(admin.document("""
                         mutation { sendInvitations(input: {
@@ -237,7 +224,6 @@ class ArchiveRevokesInvitesIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("DECLINED");
     }
 
-    /** {@code extraInput} is appended to the input object, e.g. {@code maxUses: 5}. */
     private Long createInviteLink(String ownerField, String ownerId, String extraInput) {
         return Long.parseLong(admin.document("""
                         mutation { createInviteLink(input: { owner: { %s: %s } %s }) {
@@ -268,7 +254,6 @@ class ArchiveRevokesInvitesIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("ArchiveLeagueResponse");
     }
 
-    /** The persisted row, read past JPA; {@code table} is always a literal in this class. */
     private Map<String, Object> row(String table, Long id) {
         return jdbcTemplate.queryForMap("select * from " + table + " where id = ?", id);
     }

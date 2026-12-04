@@ -76,7 +76,6 @@ class WeeklyRecurrencesTest {
 
         @Test
         void fromSubset_emptyByDay_reportsDtstartWeekday() {
-            // Tuesday 21:00 in New York is already Wednesday 02:00 in UTC.
             ZonedDateTime dtstart = ZonedDateTime.parse("2026-01-06T21:00:00-05:00[America/New_York]");
 
             WeeklyRecurrence recurrence =

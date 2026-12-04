@@ -81,7 +81,6 @@ class ContentDispositionsTest {
 
         assertThat(decoded.getBytes(StandardCharsets.UTF_8)).hasSizeLessThanOrEqualTo(150);
         assertThat(decoded).endsWith(".png");
-        // 4 bytes per emoji: 146 bytes of base fits 36 whole code points; a split would leave U+FFFD or a surrogate
         assertThat(decoded).isEqualTo("😀".repeat(36) + ".png");
         assertThat(decoded).doesNotContain("�");
         assertThat(decoded.codePoints().noneMatch(cp -> cp >= 0xD800 && cp <= 0xDFFF))

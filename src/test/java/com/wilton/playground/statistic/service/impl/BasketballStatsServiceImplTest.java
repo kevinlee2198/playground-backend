@@ -81,7 +81,6 @@ class BasketballStatsServiceImplTest {
 
     private BasketballStatsService service;
 
-    /** The same service, spied, to verify that no statistic entity is built. */
     private BasketballStatsServiceImpl spiedService;
 
     @Mock
@@ -429,10 +428,6 @@ class BasketballStatsServiceImplTest {
             order.verify(basketballStatsRepository).saveAll(any());
         }
 
-        /**
-         * The writable game's request comes first and updates a statistic that exists, so a per-request check would
-         * already have changed it before reaching the read-only game.
-         */
         @Test
         void saveBulk_readOnly_permitted_throwsGameReadOnly_noEntityCreatedOrChanged() {
             Game writable = leagueGame(1L, 8L);
@@ -475,7 +470,6 @@ class BasketballStatsServiceImplTest {
             verify(basketballStatsRepository, never()).save(any());
         }
 
-        /** The user-in-game input check answers first, as for an active league, before any permission check. */
         @Test
         void save_readOnly_userNotInGame_inputCheckFirst() {
             stubGames(Set.of(1L), List.of(), leagueGame(1L, 7L));
@@ -490,7 +484,6 @@ class BasketballStatsServiceImplTest {
             verify(basketballStatsRepository, never()).save(any());
         }
 
-        /** The service accepts several games (the controller sends one): game 9's request comes first. */
         @Test
         void saveBulk_twoGames_namesTheLowestReadOnlyGame() {
             stubGames(Set.of(9L, 3L), List.of(), leagueGame(9L, 7L), leagueGame(3L, 7L));
@@ -506,7 +499,6 @@ class BasketballStatsServiceImplTest {
             verify(basketballStatsRepository, never()).saveAll(any());
         }
 
-        /** The mirror of the case above: the lowest read-only game's request comes first. */
         @Test
         void saveBulk_twoGames_namesTheLowestReadOnlyGame_lowestFirst() {
             stubGames(Set.of(9L, 3L), List.of(), leagueGame(9L, 7L), leagueGame(3L, 7L));
@@ -551,11 +543,6 @@ class BasketballStatsServiceImplTest {
             verify(basketballStatsRepository, never()).saveAll(any());
         }
 
-        /**
-         * The schema's size bound is not enforced (the input has no {@code @Valid}), so an empty batch reaches the
-         * service. This pins only that the gate is asked to lock the empty set (it takes no query or lock for it).
-         * What the method answers for an empty batch is a known defect, fixed separately, so it is not asserted here.
-         */
         @Test
         void saveBulk_emptyInput_asksTheGateToLockTheEmptySet() {
             when(gameService.getGames(eq(Set.of()), any(Scrollable.class), any(PlaygroundPrincipal.class), any()))
@@ -579,7 +566,6 @@ class BasketballStatsServiceImplTest {
             BasketballStats stats = createStats(100L, game, user);
             Window<BasketballStats> firstWindow = Window.from(List.of(stats), i -> ScrollPosition.offset(), false);
             Window<BasketballStats> emptyWindow = Window.from(List.of(), i -> ScrollPosition.offset(), false);
-            // Return stats on first call, then empty so the delete loop terminates.
             when(basketballStatsRepository.findBy(any(Specification.class), any()))
                     .thenReturn(firstWindow, emptyWindow);
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(1L)).thenReturn(Set.of(2L));
@@ -636,10 +622,6 @@ class BasketballStatsServiceImplTest {
                 .thenReturn(List.of());
     }
 
-    /**
-     * Stubs {@code games} as loaded, with user 10 in each and {@code existing} as the statistics already saved, and
-     * the parent lock over them with {@code readOnlyGameIds} read-only.
-     */
     private void stubGames(Set<Long> readOnlyGameIds, List<BasketballStats> existing, Game... games) {
         Set<Long> gameIds = Arrays.stream(games).map(Game::getId).collect(Collectors.toSet());
         when(gameWriteGate.lockParentsOf(gameIds)).thenReturn(parentLock(readOnlyGameIds, games));
@@ -657,14 +639,12 @@ class BasketballStatsServiceImplTest {
         when(basketballStatsRepository.findAll(any(Specification.class))).thenReturn(existing);
     }
 
-    /** A basketball game of {@code leagueId}, in progress, open stat entry. */
     private Game leagueGame(Long id, Long leagueId) {
         Game game = createGame(id, StatEntryMode.OPEN, false);
         game.setLeagueId(leagueId);
         return game;
     }
 
-    /** The requests in the given order: the service iterates its input set as given. */
     private static Set<BasketballStatsSaveRequest> requestsInOrder(BasketballStatsSaveRequest... requests) {
         return new LinkedHashSet<>(List.of(requests));
     }

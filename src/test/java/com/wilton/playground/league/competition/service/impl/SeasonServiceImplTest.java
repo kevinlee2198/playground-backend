@@ -85,7 +85,6 @@ class SeasonServiceImplTest {
     @Mock
     private OwnerArchiveGate ownerArchiveGate;
 
-    /** 07:30 UTC on Dec 1 — still Nov 30 in Los Angeles (UTC-8), already Dec 1 in Kiritimati (UTC+14). */
     private static final Instant NOW = Instant.parse("2026-12-01T07:30:00Z");
 
     private static final LocalDate NOV_29 = LocalDate.of(2026, 11, 29);
@@ -126,7 +125,6 @@ class SeasonServiceImplTest {
 
         @Test
         void reopenOnTheEndDateItself_isAllowed() {
-            // Nov 30 is still "today" in Los Angeles, so the season has not ended yet.
             stubLeague(LEAGUE_ID, "America/Los_Angeles");
             stubSeason(season(SEASON_ID, LEAGUE_ID, SeasonStatus.COMPLETED, NOV_30));
 
@@ -203,7 +201,6 @@ class SeasonServiceImplTest {
             verifyNoInteractions(leagueRepository);
         }
 
-        /** Read unlocked: this is a read-only transaction, and autoCompleteSeason decides under the lock. */
         @Test
         void skipsSeasonsOfArchivedLeagues() {
             stubLeagues(archivedLeague(100L), league(101L, "UTC"));
@@ -271,7 +268,6 @@ class SeasonServiceImplTest {
             verifyNoInteractions(eventPublisher);
         }
 
-        /** An archive committed after the unlocked candidate scan is still seen: the locked row decides. */
         @Test
         void decidesUnderTheLock_activeEntityButArchivedRow_returnsFalse() {
             stubLeague(LEAGUE_ID, "UTC");
@@ -284,10 +280,6 @@ class SeasonServiceImplTest {
         }
     }
 
-    /**
-     * Season writes on an archived league: the role answer comes first, then the archived answer, before any state
-     * check, no-op or write (D4). The decision is the share-locked row's, so the league entity here stays ACTIVE.
-     */
     @Nested
     class ArchivedLeague {
 
@@ -319,7 +311,6 @@ class SeasonServiceImplTest {
             verify(seasonRepository, never()).save(any());
         }
 
-        /** The date check runs before authorization and still comes first (O-A2b1-2). */
         @Test
         void createSeason_archived_invalidDates_throwsInvalidDateRange() {
             stubLeague(LEAGUE_ID, "UTC");
@@ -332,7 +323,6 @@ class SeasonServiceImplTest {
             verify(seasonRepository, never()).save(any());
         }
 
-        /** Archived precedes the version check, which would otherwise answer StaleWrite. */
         @Test
         void updateSeason_archived_staleVersion_throwsLeagueArchived_notStale() {
             stubLeague(LEAGUE_ID, "UTC");
@@ -365,7 +355,6 @@ class SeasonServiceImplTest {
             verify(seasonRepository, never()).save(any());
         }
 
-        /** Archived precedes the same-status no-op, which would otherwise return the season unchanged. */
         @Test
         void setSeasonStatus_archived_sameStatus_throwsLeagueArchived_notNoOp() {
             stubLeague(LEAGUE_ID, "UTC");
