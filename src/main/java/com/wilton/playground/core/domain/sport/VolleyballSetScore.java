@@ -12,10 +12,6 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 
-/**
- * Volleyball set score entity. Belongs to a team volleyball metadata.
- * Volleyball is team-only so there is a single FK.
- */
 @Entity
 @Table(name = "volleyball_set_score")
 public class VolleyballSetScore extends AbstractAuditingEntity<Long> {

@@ -64,10 +64,6 @@ public class GameSubscriptionController {
     public Flux<GameSubscriptionEventGraphQLDto> gameEvents(
             @Argument Long gameId, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         principal = Objects.requireNonNullElse(principal, SecurityUtil.getAnonymousUser());
-        // getGame() performs the full Cerbos READ check including visibility-based
-        // conditions. For PRIVATE games, this rejects subscriptions from users who
-        // are not a manager, participant, or invitee. Anonymous users can only
-        // subscribe to PUBLIC and PROTECTED games.
         gameService
                 .getGame(gameId, principal)
                 .orElseThrow(() -> new AccessDeniedException("Game not found or not accessible"));

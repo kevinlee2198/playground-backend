@@ -13,7 +13,6 @@ public class TennisIndividualMetadataToTennisParticipantMetadataGraphQLDto
     private final TennisSetScoreToTennisSetScoreGraphQLDto setScoreConverter =
             new TennisSetScoreToTennisSetScoreGraphQLDto();
 
-    // todo
     @Override
     public @Nullable TennisParticipantMetadataGraphQLDto convert(TennisIndividualMetadata source) {
         List<TennisSetScoreGraphQLDto> sets =

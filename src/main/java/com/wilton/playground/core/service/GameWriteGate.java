@@ -38,22 +38,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class GameWriteGate {
 
-    /**
-     * The kinds refused on a game whose parent is archived: the one server-side switch point for each default.
-     * "decided" marks a product decision; "default" marks a default the product owner may still override.
-     */
-    public static final Set<GameWriteKind> REFUSED_WHEN_PARENT_ARCHIVED = Collections.unmodifiableSet(EnumSet.of(
-            EDIT, // decided (time, place)
-            DELETE, // decided
-            START, // decided
-            END, // decided
-            CANCEL, // decided
-            FINALIZE, // default: marking results final changes the record
-            UNFINALIZE, // default: reopening results changes the record (a void in effect)
-            SCORES, // default: score edits change the record
-            STATS, // default: stat edits change the record
-            ROSTER, // decided
-            INVITE)); // default: a new invitation brings someone into the game
+    public static final Set<GameWriteKind> REFUSED_WHEN_PARENT_ARCHIVED = Collections.unmodifiableSet(
+            EnumSet.of(EDIT, DELETE, START, END, CANCEL, FINALIZE, UNFINALIZE, SCORES, STATS, ROSTER, INVITE));
 
     private final GameRepository gameRepository;
     private final GameParentArchiveLookup lookup;
@@ -81,10 +67,6 @@ public class GameWriteGate {
         return new GameParentLock(parentsByGameId, readOnly(parentsByGameId, archived));
     }
 
-    /**
-     * The read-only games among {@code games}, read without locks: for display only, never for a write decision. No
-     * query when no game has a parent.
-     */
     public Set<Long> readOnlyGameIds(Collection<Game> games) {
         Map<Long, GameParent> parentsByGameId = new HashMap<>();
         games.forEach(game -> parentsByGameId.put(game.getId(), new GameParent(game.getLeagueId(), game.getGroupId())));
@@ -117,7 +99,6 @@ public class GameWriteGate {
                 .collect(Collectors.toSet());
     }
 
-    /** A game's parent ids, as its columns hold them; at most one is set. */
     public record GameParent(Long leagueId, Long groupId) {
 
         private boolean isArchivedIn(ArchivedParents archived) {
@@ -126,7 +107,6 @@ public class GameWriteGate {
         }
     }
 
-    /** The parents locked for some games, by game id, and which of those games are read-only. */
     public record GameParentLock(Map<Long, GameParent> parentsByGameId, Set<Long> readOnlyGameIds) {
 
         public GameParentLock {

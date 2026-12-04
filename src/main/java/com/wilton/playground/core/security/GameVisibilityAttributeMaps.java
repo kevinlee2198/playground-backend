@@ -104,11 +104,6 @@ public final class GameVisibilityAttributeMaps {
         return Map.copyOf(map);
     }
 
-    /**
-     * Cerbos renders {@code game_group_id in principal.groupIds} (and likewise {@code game_league_id})
-     * as an {@code in} against a list of string ids (or, for a single-id comparison, one string);
-     * the column is a BIGINT.
-     */
     public static List<Long> toLongIds(Object cerbosValue) {
         if (cerbosValue instanceof Collection<?> values) {
             return values.stream().map(v -> Long.valueOf(v.toString())).toList();

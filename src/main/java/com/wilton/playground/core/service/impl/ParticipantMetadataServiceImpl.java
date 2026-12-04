@@ -293,7 +293,6 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
                                 "tennis-team-metadata", "teamInstanceId", teamInstanceId));
                 metadata.setSetsWon(metadataInput.tennis().setsWon());
 
-                // Replace sets: clear existing and add new ones
                 metadata.getSets().clear();
                 int setNumber = 1;
                 for (TennisSetScoreInputGraphQLDto setInput :
@@ -330,7 +329,6 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
                                 "pickleball-team-metadata", "teamInstanceId", teamInstanceId));
                 metadata.setGamesWon(metadataInput.pickleball().gamesWon());
 
-                // Replace games: clear existing and add new ones
                 metadata.getGames().clear();
                 int gameNumber = 1;
                 for (PickleballGameScoreInputGraphQLDto gameInput :
@@ -354,7 +352,6 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
                                 "volleyball-team-metadata", "teamInstanceId", teamInstanceId));
                 metadata.setSetsWon(metadataInput.volleyball().setsWon());
 
-                // Replace sets: clear existing and add new ones
                 metadata.getSets().clear();
                 int setNumber = 1;
                 for (VolleyballSetScoreInputGraphQLDto setInput :
@@ -459,7 +456,6 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
                                 "tennis-individual-metadata", "individualParticipantId", individualParticipantId));
                 metadata.setSetsWon(metadataInput.tennis().setsWon());
 
-                // Replace sets: clear existing and add new ones
                 metadata.getSets().clear();
                 int setNumber = 1;
                 for (TennisSetScoreInputGraphQLDto setInput :
@@ -484,7 +480,6 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
                                 "pickleball-individual-metadata", "individualParticipantId", individualParticipantId));
                 metadata.setGamesWon(metadataInput.pickleball().gamesWon());
 
-                // Replace games: clear existing and add new ones
                 metadata.getGames().clear();
                 int gameNumber = 1;
                 for (PickleballGameScoreInputGraphQLDto gameInput :

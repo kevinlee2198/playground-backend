@@ -13,8 +13,6 @@ import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
 
-// XOR uniqueness on (game_id, user_id) and (game_id, guest_participant_id) is enforced by
-// partial unique indexes in V1 — not expressible via JPA @UniqueConstraint.
 @Entity
 @Table(name = "individual_participant")
 public class IndividualParticipant extends AbstractAuditingEntity<Long> {

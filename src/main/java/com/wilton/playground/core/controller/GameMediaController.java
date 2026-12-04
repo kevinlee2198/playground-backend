@@ -195,9 +195,7 @@ public class GameMediaController {
     public Object addGameMediaLink(
             @Argument AddGameMediaLinkInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
-            // Phase 1: resolve URL (HTTP calls, oEmbed fetch) — outside the transaction
             var resolution = gameMediaService.resolveUrl(input.url(), input.gameId(), principal);
-            // Phase 2: persist the resolved metadata — @Transactional, pure DB work
             GameMedia gameMedia = gameMediaService.addGameMediaLink(resolution, input.gameId(), principal);
             return new AddGameMediaLinkResponseGraphQLDto(
                     conversionService.convert(gameMedia, GameMediaGraphQLDto.class));

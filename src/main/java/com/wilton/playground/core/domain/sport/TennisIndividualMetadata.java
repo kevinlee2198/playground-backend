@@ -18,9 +18,6 @@ import java.util.List;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
-/**
- * Tennis-specific individual participant metadata.
- */
 @Entity
 @Table(name = "tennis_individual_metadata")
 public final class TennisIndividualMetadata extends AbstractAuditingEntity<Long>

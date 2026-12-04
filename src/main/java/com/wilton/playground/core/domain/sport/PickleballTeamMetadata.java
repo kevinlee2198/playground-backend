@@ -18,9 +18,6 @@ import java.util.List;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
-/**
- * Pickleball-specific team participant metadata.
- */
 @Entity
 @Table(name = "pickleball_team_metadata")
 public final class PickleballTeamMetadata extends AbstractAuditingEntity<Long>

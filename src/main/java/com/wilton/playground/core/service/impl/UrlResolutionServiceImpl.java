@@ -100,7 +100,6 @@ public class UrlResolutionServiceImpl implements UrlResolutionService {
     private static final Pattern OG_IMAGE_PATTERN =
             Pattern.compile("<meta[^>]*property=\"og:image\"[^>]*content=\"([^\"]*)\"", Pattern.CASE_INSENSITIVE);
 
-    // Alternate patterns where content comes before property
     private static final Pattern OG_TITLE_PATTERN_ALT =
             Pattern.compile("<meta[^>]*content=\"([^\"]*)\"[^>]*property=\"og:title\"", Pattern.CASE_INSENSITIVE);
     private static final Pattern OG_DESCRIPTION_PATTERN_ALT =
@@ -233,10 +232,8 @@ public class UrlResolutionServiceImpl implements UrlResolutionService {
         }
         String path = uri.getPath() != null ? uri.getPath() : "";
 
-        // Normalize www prefix for known providers
         host = normalizeHost(host);
 
-        // Extract canonical ID for YouTube
         if (isYouTubeDomain(host)) {
             String videoId = extractYouTubeVideoId(url);
             if (videoId != null) {
@@ -244,7 +241,6 @@ public class UrlResolutionServiceImpl implements UrlResolutionService {
             }
         }
 
-        // Strip tracking params, sort remaining params, and omit fragment
         String query = buildNormalizedQuery(uri.getQuery());
 
         StringBuilder sb = new StringBuilder();
@@ -340,7 +336,6 @@ public class UrlResolutionServiceImpl implements UrlResolutionService {
                     "URL resolves to a private/reserved IP address", UrlResolutionErrorCode.SSRF_BLOCKED);
         }
 
-        // IPv4-mapped IPv6 (::ffff:x.x.x.x): validate the embedded IPv4 address too
         if (address instanceof Inet6Address inet6) {
             byte[] ipv4Bytes = extractMappedIpv4(inet6);
             if (ipv4Bytes != null) {
@@ -354,13 +349,8 @@ public class UrlResolutionServiceImpl implements UrlResolutionService {
         }
     }
 
-    /**
-     * Returns the embedded IPv4 bytes if the given IPv6 address is an IPv4-mapped address
-     * (::ffff:x.x.x.x), or null otherwise.
-     */
     private static byte[] extractMappedIpv4(Inet6Address inet6) {
         byte[] bytes = inet6.getAddress();
-        // Bytes 0-9 must be 0, bytes 10-11 must be 0xFF
         for (int i = 0; i < 10; i++) {
             if (bytes[i] != 0) {
                 return null;
@@ -377,7 +367,6 @@ public class UrlResolutionServiceImpl implements UrlResolutionService {
         if (bytes.length == 4) {
             int first = bytes[0] & 0xFF;
             int second = bytes[1] & 0xFF;
-            // 100.64.0.0/10
             return first == 100 && (second >= 64 && second <= 127);
         }
         return false;
@@ -392,27 +381,21 @@ public class UrlResolutionServiceImpl implements UrlResolutionService {
         int second = bytes[1] & 0xFF;
         int third = bytes[2] & 0xFF;
 
-        // 198.18.0.0/15 — benchmark testing (RFC 2544), also used by Tailscale
         if (first == 198 && (second == 18 || second == 19)) {
             return true;
         }
-        // 192.0.0.0/24 — IETF protocol assignments
         if (first == 192 && second == 0 && third == 0) {
             return true;
         }
-        // 192.0.2.0/24 — TEST-NET-1
         if (first == 192 && second == 0 && third == 2) {
             return true;
         }
-        // 198.51.100.0/24 — TEST-NET-2
         if (first == 198 && second == 51 && third == 100) {
             return true;
         }
-        // 203.0.113.0/24 — TEST-NET-3
         if (first == 203 && second == 0 && third == 113) {
             return true;
         }
-        // 240.0.0.0/4 — reserved for future use
         return first >= 240;
     }
 
@@ -440,7 +423,7 @@ public class UrlResolutionServiceImpl implements UrlResolutionService {
                 }
 
                 validateScheme(newUrl);
-                parseUri(newUrl); // validate URL format
+                parseUri(newUrl);
                 currentUrl = newUrl;
             } catch (UrlResolutionException e) {
                 throw e;

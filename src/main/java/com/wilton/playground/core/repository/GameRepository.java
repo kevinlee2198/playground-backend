@@ -61,19 +61,13 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
     @Query("select g.leagueId from Game g where g.id = :id")
     Optional<Long> findLeagueIdById(@Param("id") Long id);
 
-    /**
-     * Unlocked, scalar: each game's league_id and group_id, read without loading the entity so a caller can lock its
-     * league or group before the game. Both columns are written only at insert.
-     */
     @Query("select g.id as id, g.leagueId as leagueId, g.groupId as groupId from Game g where g.id in :ids")
     List<GameParentRow> findParentsByIdIn(@Param("ids") Collection<Long> ids);
 
-    /** Unlocked, scalar: what a permission check reads, without loading the entity (so a later findWithLockById is the first load). */
     @Query("select g.id as id, g.gameStatus as gameStatus, g.visibility as visibility, g.leagueId as leagueId,"
             + " g.groupId as groupId from Game g where g.id in :ids")
     List<GameAuthRow> findAuthRowsByIdIn(@Param("ids") Collection<Long> ids);
 
-    /** Unlocked, scalar ids for a caller that locks the games next (an archive). */
     @Query("select g.id from Game g where g.groupId = :groupId and g.gameStatus = :status and g.startDate > :after"
             + " order by g.id")
     List<Long> findIdsByGroupIdAndGameStatusAndStartDateAfter(
@@ -91,26 +85,21 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
     Window<Game> findByGroupIdAndGameStatus(
             Long groupId, GameStatus gameStatus, ScrollPosition position, Limit limit, Sort sort);
 
-    /** The game materialized from one series occurrence, if any (unique per game_series_occurrence_uidx). */
     Optional<Game> findBySourceSeriesIdAndSourceOccurrenceDate(Long sourceSeriesId, LocalDate sourceOccurrenceDate);
 
     List<Game> findBySourceSeriesIdAndSourceOccurrenceDateIn(
             Long sourceSeriesId, Collection<LocalDate> sourceOccurrenceDates);
 
-    /** Games materialized from a series, in one status, starting in {@code (after, atOrBefore]}. */
     List<Game> findBySourceSeriesIdIsNotNullAndGameStatusAndStartDateGreaterThanAndStartDateLessThanEqual(
             GameStatus gameStatus, Instant after, Instant atOrBefore);
 
-    /** League games in one status starting in {@code (after, atOrBefore]}. */
     List<Game> findByLeagueIdIsNotNullAndGameStatusAndStartDateGreaterThanAndStartDateLessThanEqual(
             GameStatus gameStatus, Instant after, Instant atOrBefore);
 
-    /** One league's games (every season and status) starting in {@code [from, to]}, for its calendar feed. */
     @EntityGraph(attributePaths = "location")
     List<Game> findWithLocationByLeagueIdAndStartDateBetweenOrderByStartDateAscIdAsc(
             Long leagueId, Instant from, Instant to);
 
-    /** One group's games (every status) starting in {@code [from, to]}, for its calendar feed. */
     @EntityGraph(attributePaths = "location")
     List<Game> findWithLocationByGroupIdAndStartDateBetweenOrderByStartDateAscIdAsc(
             Long groupId, Instant from, Instant to);

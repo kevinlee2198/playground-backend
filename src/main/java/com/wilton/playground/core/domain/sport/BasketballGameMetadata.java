@@ -15,10 +15,6 @@ import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
 
-/**
- * Basketball-specific game metadata.
- * Uses game_id as both PK and FK via @MapsId.
- */
 @Entity
 @Table(name = "basketball_game_metadata")
 public final class BasketballGameMetadata extends AbstractAuditingEntity<Long> implements GameMetadataEntity {

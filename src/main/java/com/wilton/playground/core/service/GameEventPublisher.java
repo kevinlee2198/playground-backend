@@ -15,11 +15,6 @@ public interface GameEventPublisher {
      */
     void publishAfterCommit(GameSubscriptionEvent event);
 
-    /**
-     * The after-commit half of {@link #publishAfterCommit}: pushes to the same sink as {@link #publish} once the
-     * current transaction commits, and publishes no application event, so no listener runs. For a change that is
-     * shown live but announced elsewhere (an owner archive's cancels).
-     */
     void pushAfterCommit(GameSubscriptionEvent event);
 
     /**

@@ -5,10 +5,6 @@ import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameAuthRow;
 
-/**
- * The game state a roster resource's Cerbos attributes read: status, visibility and the league and group scope.
- * The fields are in the same order as {@link GameAuthRow}'s.
- */
 record GameAuthScope(Long gameId, GameStatus status, GameVisibility visibility, Long leagueId, Long groupId) {
 
     static GameAuthScope of(Game game) {

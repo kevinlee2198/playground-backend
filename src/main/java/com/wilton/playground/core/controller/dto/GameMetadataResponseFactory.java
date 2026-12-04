@@ -37,9 +37,6 @@ public class GameMetadataResponseFactory {
     }
 
     public Object tennisMetadata(TennisFormat format, Integer bestOf, Boolean tiebreakFinalSet) {
-        // Schema exposes bestOf/tiebreakFinalSet as non-null; mirror the entity→DTO converter's
-        // null defaults (TennisGameMetadataToTennisGameMetadataGraphQLDto) so a league that omitted
-        // them at create time still renders.
         return new TennisGameMetadataGraphQLDto(
                 format, bestOf != null ? bestOf : 0, tiebreakFinalSet != null ? tiebreakFinalSet : false);
     }

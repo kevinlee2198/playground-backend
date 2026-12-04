@@ -62,7 +62,6 @@ public class GameMemberController {
         return members.map(this::toDto);
     }
 
-    /** The viewer's per-game management role (OWNER/EDITOR); null when none or anonymous. */
     @BatchMapping(typeName = "Game", field = "viewerGameRole")
     public Map<GameGraphQLDto, GameRole> viewerGameRole(
             List<GameGraphQLDto> games, @ContextValue(required = false) PlaygroundPrincipal principal) {

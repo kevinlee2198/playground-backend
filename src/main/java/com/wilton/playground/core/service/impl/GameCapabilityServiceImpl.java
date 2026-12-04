@@ -48,11 +48,6 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
     private static final String INDIVIDUAL_PARTICIPANT = "individual-participant";
     private static final String GAME_MEDIA = "game_media";
 
-    /**
-     * Cerbos stat resource per sport. All stat policies for a sport carry identical rules, so the first
-     * is representative. Core cannot import {@code statistic}, hence the literal map. SOFTBALL and SWIM
-     * have no stat policies, so their games never grant stat entry.
-     */
     static final Map<SportType, String> STAT_RESOURCE_BY_SPORT = Map.of(
             SportType.BASKETBALL, "basketball-stats",
             SportType.FOOTBALL, "football-offensive-stats",
@@ -63,15 +58,9 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
 
     private static final Set<GameStatus> TERMINAL_STATUSES = EnumSet.of(GameStatus.CANCELLED, GameStatus.FORFEITED);
 
-    /** Statuses {@code GameInvitationServiceImpl} refuses to send invitations in. */
     private static final Set<GameStatus> INVITATION_BLOCKED_STATUSES =
             EnumSet.of(GameStatus.COMPLETE, GameStatus.FINALIZED);
 
-    /**
-     * Each flag a read-only game turns off, by the kind of write it offers. {@code manageEditors}, {@code addMedia}
-     * and {@code moderateMedia} are absent: those writes stay open. No flag offers SCORES of its own: the score
-     * editor follows {@code update}.
-     */
     static final Map<String, GameWriteKind> FLAG_KINDS = Map.ofEntries(
             Map.entry("update", GameWriteKind.EDIT),
             Map.entry("delete", GameWriteKind.DELETE),
@@ -119,10 +108,6 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
         this.gameWriteGate = gameWriteGate;
     }
 
-    /**
-     * The resources checked for one game; a null resource means the game has no such check.
-     * {@code selfTeamInstanceResource} is the viewer's own team on a team game, for {@code leave}.
-     */
     record GameChecks(
             Game game,
             boolean viewerParticipates,
@@ -150,7 +135,6 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
             }
             return result;
         }
-        // Read without locks, for display only: each mutation decides again under its parent lock.
         Set<Long> readOnly = gameWriteGate.readOnlyGameIds(games);
 
         Map<Long, List<TeamInstance>> teamsByGame = new HashMap<>();
@@ -195,7 +179,6 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
         GameMetadataEntity metadata = gameMetadataService.getGameMetadata(game);
         ParticipationType participationType = metadata.getParticipationType();
         Integer maxTeamSize = metadata.getMaxTeamSize();
-        // Mirrors addUserToTeamInstance: the join is refused when every team is at max size.
         boolean joinableTeamExists = teams.stream()
                 .anyMatch(team -> maxTeamSize == null || team.getRoster().size() < maxTeamSize);
 
@@ -221,8 +204,6 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
                 PlaygroundResourceAction.ADD_EDITOR,
                 PlaygroundResourceAction.SEND_INVITATION);
 
-        // addParticipants is team-instance:create for both participation types (O10); join on a team game
-        // is team-instance:add_user targeting the viewer, with an empty roster.
         GameAuthScope scope = GameAuthScope.of(game);
         PermissionResource teamInstanceResource = add(
                 out,
@@ -235,8 +216,6 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
                         }
                         : new PlaygroundResourceAction[] {PlaygroundResourceAction.CREATE});
 
-        // leave on a team game is team-instance:remove_user with the viewer on the team and as the target, as
-        // removeUserFromTeamInstance checks it for a player taking themself off.
         PermissionResource selfTeamInstanceResource = null;
         if (participationType == ParticipationType.TEAM) {
             selfTeamInstanceResource = add(
@@ -338,14 +317,11 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
         Game game = c.game();
         GameStatus status = game.getGameStatus();
         if (!can(allowed, c.gameResource(), PlaygroundResourceAction.READ)) {
-            // The same game:read check every mutation path starts with: a game the viewer cannot read grants nothing.
             return GameCapabilities.none(game);
         }
         boolean terminal = TERMINAL_STATUSES.contains(status);
-        // A mapped flag stays on unless the game is read-only and its kind is refused.
         Predicate<String> open = flag -> !(readOnly && refused.contains(FLAG_KINDS.get(flag)));
 
-        // finalizeResults and unfinalizeResults follow this, not the EDIT-gated update flag.
         boolean updateAllowed = can(allowed, c.gameResource(), PlaygroundResourceAction.UPDATE) && !terminal;
         boolean joinAllowed = c.participationType() == ParticipationType.TEAM
                 ? c.joinableTeamExists() && can(allowed, c.teamInstanceResource(), PlaygroundResourceAction.ADD_USER)

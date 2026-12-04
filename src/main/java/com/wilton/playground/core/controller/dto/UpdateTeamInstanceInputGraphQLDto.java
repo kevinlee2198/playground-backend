@@ -6,7 +6,6 @@ import jakarta.validation.constraints.Size;
 import java.util.Set;
 import org.springframework.graphql.data.ArgumentValue;
 
-/** At most 100 users in a roster replacement, the cap on every list of accounts a roster add takes. */
 public record UpdateTeamInstanceInputGraphQLDto(
         @NotNull Long id,
         ArgumentValue<String> name,

@@ -39,7 +39,6 @@ public interface IndividualParticipantRepository extends JpaRepository<Individua
             """)
     Set<Long> findUserIdsInGame(@Param("gameId") Long gameId, @Param("userIds") Set<Long> userIds);
 
-    /** The distinct game ids of the given participants, read from the FK column without loading any {@code Game}. */
     @Query("select distinct ip.game.id from IndividualParticipant ip where ip.id in :ids")
     Set<Long> findGameIdsByIdIn(@Param("ids") Collection<Long> ids);
 }
