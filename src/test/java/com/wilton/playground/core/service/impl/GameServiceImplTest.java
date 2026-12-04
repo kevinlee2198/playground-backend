@@ -56,6 +56,7 @@ import com.wilton.playground.core.service.dto.UpdateGameRequest;
 import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
+import com.wilton.playground.user.service.UserPreferencesService;
 import dev.cerbos.sdk.PlanResourcesResult;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
@@ -118,6 +119,9 @@ class GameServiceImplTest {
     @Mock
     private GameWriteGate gameWriteGate;
 
+    @Mock
+    private UserPreferencesService userPreferencesService;
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
@@ -135,7 +139,8 @@ class GameServiceImplTest {
                 gameParticipantUserIdResolver,
                 gameInviteeResolver,
                 new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of()),
-                gameWriteGate);
+                gameWriteGate,
+                userPreferencesService);
 
         // Default stub: resolveParticipantUserIds returns empty set for any game
         when(gameParticipantUserIdResolver.resolveParticipantUserIds(any())).thenReturn(Set.of());
@@ -197,6 +202,24 @@ class GameServiceImplTest {
         }
 
         @Test
+        void viewerUserId_isSetForAnyPrincipal_withoutFlags() {
+            when(plan.isAlwaysDenied()).thenReturn(true);
+            when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
+                    .thenReturn(plan);
+            when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of());
+            QueryGameRequest request = new QueryGameRequest();
+
+            gameService.getGames(
+                    request,
+                    List.of(),
+                    ScrollSubrange.create(null, 10, true),
+                    TestConstants.principal(1L),
+                    blockedUserContext);
+
+            assertThat(request.getViewerUserId()).isEqualTo(1L);
+        }
+
+        @Test
         void viewerUserId_isNotSetForNullPrincipal() {
             when(plan.isAlwaysAllowed()).thenReturn(false);
             when(plan.isAlwaysDenied()).thenReturn(true);
@@ -211,6 +234,65 @@ class GameServiceImplTest {
             gameService.getGames(request, List.of(), subrange, null, blockedUserContext);
 
             assertNull(request.getViewerUserId());
+        }
+
+        @Test
+        void userIdFilter_hidden_returnsEmpty_withoutPlanningOrQuerying() {
+            when(userPreferencesService.filterGameHistoryVisible(Set.of(7L), TestConstants.principal(1L)))
+                    .thenReturn(Set.of());
+            ScrollSubrange subrange = ScrollSubrange.create(null, 10, true);
+            QueryGameRequest request = new QueryGameRequest();
+            request.setUserId(7L);
+
+            Window<GameSearchResult> result =
+                    gameService.getGames(request, List.of(), subrange, TestConstants.principal(1L), blockedUserContext);
+
+            assertThat(result.getContent()).isEmpty();
+            assertThat(result.hasNext()).isFalse();
+            verifyNoInteractions(permissionService, entityManager);
+        }
+
+        @Test
+        void userIdFilter_visible_proceedsToThePlan() {
+            when(userPreferencesService.filterGameHistoryVisible(Set.of(7L), TestConstants.principal(1L)))
+                    .thenReturn(Set.of(7L));
+            when(plan.isAlwaysDenied()).thenReturn(true);
+            when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
+                    .thenReturn(plan);
+            ScrollSubrange subrange = ScrollSubrange.create(null, 10, true);
+            QueryGameRequest request = new QueryGameRequest();
+            request.setUserId(7L);
+
+            gameService.getGames(request, List.of(), subrange, TestConstants.principal(1L), blockedUserContext);
+
+            verify(permissionService).planResources(any(PermissionPrincipal.class), any(), any());
+        }
+
+        @Test
+        void userIdFilter_anonymous_passesTheNullPrincipal() {
+            when(plan.isAlwaysDenied()).thenReturn(true);
+            when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
+                    .thenReturn(plan);
+            QueryGameRequest request = new QueryGameRequest();
+            request.setUserId(7L);
+
+            gameService.getGames(request, List.of(), ScrollSubrange.create(null, 10, true), null, null);
+
+            verify(userPreferencesService).filterGameHistoryVisible(Set.of(7L), null);
+        }
+
+        @Test
+        void noUserIdFilter_neverReadsPreferences() {
+            when(plan.isAlwaysDenied()).thenReturn(true);
+            when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
+                    .thenReturn(plan);
+            ScrollSubrange subrange = ScrollSubrange.create(null, 10, true);
+            QueryGameRequest request = new QueryGameRequest();
+            request.setMyGames(true);
+
+            gameService.getGames(request, List.of(), subrange, TestConstants.principal(1L), blockedUserContext);
+
+            verifyNoInteractions(userPreferencesService);
         }
     }
 

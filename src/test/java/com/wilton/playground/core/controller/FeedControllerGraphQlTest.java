@@ -1,7 +1,9 @@
 package com.wilton.playground.core.controller;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
@@ -54,7 +56,7 @@ class FeedControllerGraphQlTest extends AbstractGraphQlTest {
 
         Window<Game> gameWindow = Window.from(List.of(game), ScrollPosition::offset, false);
 
-        when(feedService.getFollowingActivityFeed(any(), any())).thenReturn(gameWindow);
+        when(feedService.getFollowingActivityFeed(any(), any(), any())).thenReturn(gameWindow);
         when(gameGraphQLDtoFactory.create(eq(game))).thenReturn(dto);
 
         graphQlTester
@@ -92,5 +94,27 @@ class FeedControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("followingActivityFeed.pageInfo.hasPreviousPage")
                 .entity(Boolean.class)
                 .isEqualTo(false);
+    }
+
+    @Test
+    void followingActivityFeed_passesTheBlockContext() {
+        setAuthentication(TestConstants.principal(1L));
+        stubBlockedUser(1L, 99L);
+        when(feedService.getFollowingActivityFeed(any(), any(), any()))
+                .thenReturn(Window.from(List.of(), ScrollPosition::offset, false));
+
+        graphQlTester
+                .document("""
+                        query {
+                          followingActivityFeed(first: 10) { edges { node { id } } }
+                        }
+                        """)
+                .execute()
+                .path("followingActivityFeed.edges")
+                .entityList(Object.class)
+                .hasSize(0);
+
+        verify(feedService)
+                .getFollowingActivityFeed(any(), any(), argThat(context -> context != null && context.isBlocked(99L)));
     }
 }

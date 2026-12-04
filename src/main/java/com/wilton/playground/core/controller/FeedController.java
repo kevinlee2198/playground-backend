@@ -2,6 +2,7 @@ package com.wilton.playground.core.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
@@ -11,6 +12,7 @@ import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
+import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.graphql.data.query.ScrollSubrange;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -32,13 +34,16 @@ public class FeedController {
     @PreAuthorize("isAuthenticated()")
     @QueryMapping
     public Window<GameGraphQLDto> followingActivityFeed(
-            ScrollSubrange subrange, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+            ScrollSubrange subrange,
+            @AuthenticationPrincipal PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
 
         ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
 
         return feedService
-                .getFollowingActivityFeed(new Scrollable(position, limit, Sort.unsorted()), principal)
+                .getFollowingActivityFeed(
+                        new Scrollable(position, limit, Sort.unsorted()), principal, blockedUserContext)
                 .map(gameGraphQLDtoFactory::create);
     }
 }

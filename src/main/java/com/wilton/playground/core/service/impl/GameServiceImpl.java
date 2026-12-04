@@ -46,6 +46,7 @@ import com.wilton.playground.core.service.dto.GameSearchResult;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
+import com.wilton.playground.user.service.UserPreferencesService;
 import dev.cerbos.sdk.PlanResourcesResult;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
@@ -158,6 +159,7 @@ public class GameServiceImpl implements GameService {
     private final GameInviteeResolver gameInviteeResolver;
     private final GamePermissionPrincipals gamePermissionPrincipals;
     private final GameWriteGate gameWriteGate;
+    private final UserPreferencesService userPreferencesService;
 
     @Autowired
     public GameServiceImpl(
@@ -172,7 +174,8 @@ public class GameServiceImpl implements GameService {
             GameParticipantUserIdResolver gameParticipantUserIdResolver,
             GameInviteeResolver gameInviteeResolver,
             GamePermissionPrincipals gamePermissionPrincipals,
-            GameWriteGate gameWriteGate) {
+            GameWriteGate gameWriteGate,
+            UserPreferencesService userPreferencesService) {
         this.entityManager = entityManager;
         this.gameRepository = gameRepository;
         this.permissionService = permissionService;
@@ -185,6 +188,7 @@ public class GameServiceImpl implements GameService {
         this.gameInviteeResolver = gameInviteeResolver;
         this.gamePermissionPrincipals = gamePermissionPrincipals;
         this.gameWriteGate = gameWriteGate;
+        this.userPreferencesService = userPreferencesService;
     }
 
     @Override
@@ -278,17 +282,18 @@ public class GameServiceImpl implements GameService {
             ScrollSubrange subrange,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext) {
-        // Set viewer ID BEFORE the anonymous substitution below, so anonymous users get null.
-        // The viewerUserId is needed by organizedByMe, invitedToMe, and myGames filters.
-        boolean needsViewerUserId = Boolean.TRUE.equals(request.getOrganizedByMe())
-                || Boolean.TRUE.equals(request.getInvitedToMe())
-                || Boolean.TRUE.equals(request.getMyGames());
-        if (needsViewerUserId && principal != null) {
-            request.setViewerUserId(principal.id());
+        Long userId = request.getUserId();
+        if (userId != null
+                && !userPreferencesService
+                        .filterGameHistoryVisible(Set.of(userId), principal)
+                        .contains(userId)) {
+            return KeysetWindows.empty();
         }
 
         if (principal == null) {
             principal = SecurityUtil.getAnonymousUser();
+        } else {
+            request.setViewerUserId(principal.id());
         }
 
         PermissionPrincipal permPrincipal = gamePermissionPrincipals.build(

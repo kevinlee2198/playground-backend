@@ -22,6 +22,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
+import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -71,6 +72,18 @@ public class UserPreferencesController {
     @BatchMapping(typeName = "User", field = "profileVisibility")
     public Map<UserGraphQLDto, ProfileVisibility> profileVisibility(List<UserGraphQLDto> users) {
         return resolveProfileVisibility(users);
+    }
+
+    @BatchMapping(typeName = "User", field = "gameHistoryVisible")
+    public Map<UserGraphQLDto, Boolean> gameHistoryVisible(
+            List<UserGraphQLDto> users, @ContextValue(required = false) PlaygroundPrincipal principal) {
+        Set<Long> userIds = users.stream().map(UserGraphQLDto::getId).collect(Collectors.toSet());
+        Set<Long> visibleIds = userPreferencesService.filterGameHistoryVisible(userIds, principal);
+        Map<UserGraphQLDto, Boolean> result = new HashMap<>();
+        for (UserGraphQLDto user : users) {
+            result.put(user, visibleIds.contains(user.getId()));
+        }
+        return result;
     }
 
     @BatchMapping(typeName = "CurrentUser", field = "profileVisibility")
