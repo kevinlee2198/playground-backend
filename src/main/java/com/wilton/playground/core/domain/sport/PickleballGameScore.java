@@ -12,10 +12,6 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 
-/**
- * Pickleball game score entity. Belongs to either a team or individual pickleball metadata.
- * The service layer ensures exactly one FK is set.
- */
 @Entity
 @Table(name = "pickleball_game_score")
 public class PickleballGameScore extends AbstractAuditingEntity<Long> {

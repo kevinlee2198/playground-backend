@@ -289,12 +289,6 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         return guestParticipantRepository.findAllById(guestParticipantIds);
     }
 
-    /**
-     * Guests are added by game managers ({@code GuestParticipant} is "added to a game by a
-     * manager"), so guest writes authorize as {@code update} on the game rather than the
-     * self-join-capable {@code individual-participant.create} / {@code team-instance.add_user}
-     * rules, which don't bind the added identity to the caller.
-     */
     private void assertCanManageGuests(Game game, PlaygroundPrincipal principal) {
         var ownership = gameOwnershipResolver.resolve(game.getId());
         canUserPerformActionStrict(
@@ -390,8 +384,6 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional
     public TeamInstance updateTeamInstance(UpdateTeamInstanceRequest request, PlaygroundPrincipal principal) {
-        // Lock the parents, then the game: before reading any game state or calling Cerbos (which reads game_status),
-        // so a concurrent confirm and this edit serialise. Taken for roster-only edits too.
         Long gameId = teamInstanceRepository
                 .findGameIdById(request.getId())
                 .orElseThrow(() -> new ResourceNotFoundException(TEAM_INSTANCE_RESOURCE_NAME, "id", request.getId()));
@@ -477,7 +469,6 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         Map<Long, TeamInstance> teamInstanceMap =
                 teamInstances.stream().collect(Collectors.toMap(TeamInstance::getId, Function.identity()));
 
-        // The whole batch is refused before any write: kinds are gathered per game across every request.
         Map<Long, Set<GameWriteKind>> kindsByGameId = new HashMap<>();
         for (UpdateTeamInstanceRequest request : requests) {
             TeamInstance teamInstance = teamInstanceMap.get(request.getId());
@@ -489,7 +480,6 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         }
         parentLock.requireWritable(kindsByGameId);
 
-        // Scores of each audited game as they stood before its first edit in this batch.
         Map<Long, Map<Long, Integer>> scoresBeforeByAuditedGameId = new LinkedHashMap<>();
         for (UpdateTeamInstanceRequest request : requests) {
             TeamInstance teamInstance = teamInstanceMap.get(request.getId());
@@ -530,7 +520,6 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         return game.getGameStatus() == GameStatus.FINALIZED && game.getLeagueId() != null;
     }
 
-    /** Re-reads the scores (the query auto-flushes the pending metadata write) and notifies the hooks if they changed. */
     private void runScoreEditHooks(Long gameId, Long actorId, Map<Long, Integer> scoresBefore) {
         Map<Long, Integer> scoresAfter = gameOutcomeService.getTeamScores(gameId);
         if (scoresBefore.equals(scoresAfter)) {
@@ -559,10 +548,6 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         return teamInstance;
     }
 
-    /**
-     * SCORES when the metadata is given, ROSTER when the name, description or roster is. An empty edit is answered
-     * like a score edit: on a read-only game, the read-only answer beats a no-op.
-     */
     private static Set<GameWriteKind> kindsOf(UpdateTeamInstanceRequest request) {
         Set<GameWriteKind> kinds = EnumSet.noneOf(GameWriteKind.class);
         if (!request.getMetadata().isOmitted()) {
@@ -980,10 +965,6 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         }
     }
 
-    /**
-     * Locks the parents, then the team instance; authorizes {@code action} once per account in
-     * {@code targetUserIds} (once without a target when there is none); refuses a read-only game.
-     */
     private TeamInstance lockTeamInstanceForRosterAction(
             Long teamInstanceId,
             PlaygroundPrincipal principal,
@@ -1030,7 +1011,6 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         return new BatchAuthContext(ownershipMap, inviteeMap);
     }
 
-    /** The create, update and delete checks: they carry neither a roster nor a target. */
     private ResourceAttributeEnricher teamInstanceEnricher(
             Game game, GameOwnershipResolver.GameOwnership ownership, GameInviteeResolver.GameInvitees invitees) {
         return RosterResources.teamInstance(GameAuthScope.of(game), ownership, invitees, null, null);

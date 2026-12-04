@@ -132,7 +132,6 @@ public class GameInvitationServiceImpl implements GameInvitationService {
                 game,
                 PlaygroundResourceAction.SEND_INVITATION,
                 ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()));
-        // Before the per-item loop below, whose catch would otherwise turn the refusal into one failed item each.
         parentLock.requireWritable(gameId, GameWriteKind.INVITE);
 
         if (INVITATION_BLOCKED_STATUSES.contains(game.getGameStatus())) {

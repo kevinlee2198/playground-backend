@@ -15,10 +15,6 @@ import org.springframework.data.domain.Window;
 
 public interface GameMediaService {
 
-    /**
-     * Statuses in which game media (links and uploads) may be added. {@code Game.viewerCan.addMedia} reads the same
-     * set, so flag and mutation cannot drift.
-     */
     Set<GameStatus> MEDIA_ADD_STATUSES =
             Collections.unmodifiableSet(EnumSet.of(GameStatus.IN_PROGRESS, GameStatus.COMPLETE, GameStatus.FINALIZED));
 
@@ -26,14 +22,6 @@ public interface GameMediaService {
 
     GameMedia addGameMediaLink(UrlResolutionResult resolution, Long gameId, PlaygroundPrincipal principal);
 
-    /**
-     * Confirm a pending game-media upload and create its {@link GameMedia}, in one transaction. Order (C2): lock the
-     * REQUESTED GAME upload, {@code game:read} (absent and unreadable games are the same not-found), {@code
-     * game_media:create} (access denied), game status in {@link #MEDIA_ADD_STATUSES}, verification of the stored bytes, then
-     * promote and insert. Any failure rolls back, so the upload stays REQUESTED. After {@code NOT_UPLOADED} the same
-     * id can be confirmed again; after {@code CONTENT_MISMATCH} the stored file is deleted and the client must
-     * request a new upload.
-     */
     GameMedia confirmUploadedMedia(Long resourceId, PlaygroundPrincipal principal);
 
     void deleteGameMedia(Long id, PlaygroundPrincipal principal);

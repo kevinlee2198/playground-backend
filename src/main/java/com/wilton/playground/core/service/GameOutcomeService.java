@@ -28,10 +28,5 @@ public interface GameOutcomeService {
      */
     Map<Long, Optional<Long>> getGameWinners(Collection<Long> gameIds);
 
-    /**
-     * The aggregate score of each of the game's team instances, keyed by {@code TeamInstance.id}: the values
-     * the winner resolution compares. Every team instance has an entry (0 when it has no score row, as in
-     * winner resolution). Empty when the game is missing.
-     */
     Map<Long, Integer> getTeamScores(Long gameId);
 }

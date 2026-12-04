@@ -122,7 +122,6 @@ public class GameOutcomeServiceImpl implements GameOutcomeService {
             teamInstanceIds.add(ti.getId());
         }
         Map<Long, Integer> stored = loadScores(game.getSportType(), teamInstanceIds);
-        // Every team instance gets an entry; a missing score counts as 0, as in resolveWinner.
         Map<Long, Integer> scores = new HashMap<>();
         for (Long teamInstanceId : teamInstanceIds) {
             scores.put(teamInstanceId, stored.getOrDefault(teamInstanceId, 0));
@@ -130,12 +129,6 @@ public class GameOutcomeServiceImpl implements GameOutcomeService {
         return scores;
     }
 
-    /**
-     * Returns the winning {@code TeamInstance.id}, or empty when the game does not have exactly
-     * two team instances or when the two scores are equal. None of the six current sports allow
-     * draws (see {@code Game.sportAllowsDraws}), so an equal score means "scores not yet
-     * entered" — equivalent to no determinable winner from the standings perspective.
-     */
     private Optional<Long> resolveWinner(List<Long> teamInstanceIds, Map<Long, Integer> scoreByTeamInstanceId) {
         if (teamInstanceIds.size() != 2) {
             return Optional.empty();
@@ -178,18 +171,10 @@ public class GameOutcomeServiceImpl implements GameOutcomeService {
                         teamInstanceIds,
                         PickleballTeamMetadata::getId,
                         PickleballTeamMetadata::getGamesWon);
-            // SOFTBALL and SWIM are declared in SportType but have no *TeamMetadata class yet.
-            // Return empty so the game degrades to "no winner determinable" downstream — same
-            // surface as a game where scores haven't been entered.
             case SOFTBALL, SWIM -> Map.of();
         };
     }
 
-    /**
-     * Imperative collector that tolerates a null score on the metadata row (which would NPE
-     * {@link java.util.stream.Collectors#toMap}). A null score is treated as "no value" and the
-     * row is omitted from the returned map.
-     */
     private static <T> Map<Long, Integer> collectScores(
             CrudRepository<T, Long> repo, Set<Long> ids, Function<T, Long> idFn, ToIntFunction<T> scoreFn) {
         Map<Long, Integer> out = new HashMap<>();

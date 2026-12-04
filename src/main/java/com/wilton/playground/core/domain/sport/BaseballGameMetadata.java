@@ -12,11 +12,6 @@ import jakarta.persistence.MapsId;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 
-/**
- * Baseball-specific game metadata.
- * Baseball has no format variants — it is always a team sport with no capped team size.
- * Uses game_id as both PK and FK via @MapsId.
- */
 @Entity
 @Table(name = "baseball_game_metadata")
 public final class BaseballGameMetadata extends AbstractAuditingEntity<Long> implements GameMetadataEntity {

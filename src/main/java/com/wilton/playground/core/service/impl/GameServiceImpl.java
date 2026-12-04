@@ -79,10 +79,6 @@ public class GameServiceImpl implements GameService {
     private static final Map<String, AttributeMapping<Game>> GAME_ATTR_MAP =
             GameVisibilityAttributeMaps.forJpa(root -> root);
 
-    /**
-     * Maps Cerbos resource attribute references to SQL fragments for translating
-     * planResources CONDITIONAL results into native SQL WHERE clauses.
-     */
     private static final Map<String, SqlAttributeMapping> GAME_SQL_ATTR_MAP = buildGameSqlAttrMap();
 
     private static Map<String, SqlAttributeMapping> buildGameSqlAttrMap() {
@@ -349,11 +345,9 @@ public class GameServiceImpl implements GameService {
                             .extractor(GameSearchResult::startDate);
                     (direction == Sort.Direction.DESC ? colBuilder.descending() : colBuilder.ascending()).done();
                 }
-                // GAME_STATUS sort does not need cursor support
             }
         }
 
-        // Always add ID as tiebreaker
         builder.column("id", Long.class)
                 .sqlColumn("g.id")
                 .extractor(GameSearchResult::id)
@@ -394,14 +388,12 @@ public class GameServiceImpl implements GameService {
 
         Game savedGame = gameRepository.save(gameToSave);
 
-        // Create OWNER membership for the creating user
         GameMember ownerMember = new GameMember();
         ownerMember.setGame(savedGame);
         ownerMember.setUser(playgroundUserRepository.getReferenceById(principal.id()));
         ownerMember.setRole(GameRole.OWNER);
         gameMemberRepository.save(ownerMember);
 
-        // Create sport-specific metadata
         gameMetadataService.createGameMetadata(savedGame, request.getMetadata());
 
         log.info("Game {} created", savedGame.getId());
@@ -411,7 +403,6 @@ public class GameServiceImpl implements GameService {
     @Override
     @Transactional
     public Game updateGame(UpdateGameRequest request, PlaygroundPrincipal principal) {
-        // Parent first, then the game: the read check below then returns this same managed entity.
         GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(request.getId()));
         Game locked = gameRepository
                 .findWithLockById(request.getId())
@@ -454,10 +445,6 @@ public class GameServiceImpl implements GameService {
             gameMetadataService.updateGameMetadata(game, metadata);
         });
 
-        // Visibility changes do not affect existing participants or invitees.
-        // Changing from PUBLIC to PRIVATE does not remove existing participants or
-        // invalidate outstanding invitations. Changing from PRIVATE to PUBLIC/PROTECTED
-        // does not cancel invitations; they remain valid but are no longer required for viewing.
         callIfNotOmitted(request.getVisibility(), game::setVisibility);
         callIfNotOmitted(request.getStatEntryMode(), game::setStatEntryMode);
         callIfNotOmitted(request.getDescription(), game::setDescription);
@@ -468,8 +455,6 @@ public class GameServiceImpl implements GameService {
     @Override
     @Transactional
     public Optional<Game> deleteGame(Long id, PlaygroundPrincipal principal) {
-        // Parent first, then the game: the cascade deletes team instances and metadata before the game row, so it
-        // must run while the game is already held, in the same game → children order as every other game writer.
         GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(id));
         Optional<Game> locked = gameRepository.findWithLockById(id);
         if (locked.isEmpty()) {

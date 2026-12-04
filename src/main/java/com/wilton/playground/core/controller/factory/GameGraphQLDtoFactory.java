@@ -29,21 +29,12 @@ public class GameGraphQLDtoFactory {
         this.gameMetadataService = gameMetadataService;
     }
 
-    /**
-     * Converts a single Game to a GameGraphQLDto, including participationType from metadata.
-     */
     public GameGraphQLDto create(Game game) {
         GameGraphQLDto dto = conversionService.convert(game, GameGraphQLDto.class);
         dto.setParticipationType(gameMetadataService.getGameMetadata(game).getParticipationType());
         return dto;
     }
 
-    /**
-     * Converts a collection of games to a Map of game ID to GameGraphQLDto.
-     * Groups by sport type, bulk-loads metadata, then converts and enriches.
-     * Null-checks metadata in case authorization filtering excluded some games.
-     * Returns an empty map for empty input.
-     */
     public Map<Long, GameGraphQLDto> createMap(Collection<Game> games) {
         if (games.isEmpty()) {
             return Map.of();

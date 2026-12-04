@@ -28,7 +28,6 @@ public final class GameQueryBuilder {
         Map<String, Object> parameters = new HashMap<>();
         List<String> whereClauses = new ArrayList<>();
 
-        // Hoist viewerUserId binding to avoid silent parameter collision
         boolean needsViewer = (Boolean.TRUE.equals(request.getOrganizedByMe())
                         || Boolean.TRUE.equals(request.getInvitedToMe())
                         || Boolean.TRUE.equals(request.getMyGames())
@@ -38,13 +37,11 @@ public final class GameQueryBuilder {
             parameters.put("viewerUserId", request.getViewerUserId());
         }
 
-        // 1. Sport type filter
         if (request.getSportType() != null) {
             whereClauses.add("g.sport_type = :sportType");
             parameters.put("sportType", request.getSportType().name());
         }
 
-        // 2. Date range filters
         if (request.getStartAfter() != null) {
             whereClauses.add("g.start_date >= :startAfter");
             parameters.put("startAfter", request.getStartAfter());
@@ -54,19 +51,16 @@ public final class GameQueryBuilder {
             parameters.put("startBefore", request.getStartBefore());
         }
 
-        // 3. Game status filter
         if (request.getGameStatus() != null) {
             whereClauses.add("g.game_status = :gameStatus");
             parameters.put("gameStatus", request.getGameStatus().name());
         }
 
-        // 4. Organized by me filter
         if (Boolean.TRUE.equals(request.getOrganizedByMe()) && request.getViewerUserId() != null) {
             whereClauses.add(
                     "EXISTS (SELECT 1 FROM game_member gm WHERE gm.game_id = g.id AND gm.user_id = :viewerUserId)");
         }
 
-        // 5. User ID filter — both team and individual paths
         if (request.getUserId() != null) {
             whereClauses.add(
                     "(EXISTS (SELECT 1 FROM team_instance_members tim JOIN team_instance ti ON ti.id = tim.team_instance_id"
@@ -76,33 +70,26 @@ public final class GameQueryBuilder {
             parameters.put("userId", request.getUserId());
         }
 
-        // 6. Invited to me filter — PENDING only
         if (Boolean.TRUE.equals(request.getInvitedToMe()) && request.getViewerUserId() != null) {
             whereClauses.add("EXISTS (SELECT 1 FROM game_invitation gi"
                     + " WHERE gi.game_id = g.id AND gi.invitee_id = :viewerUserId AND gi.status = 'PENDING')");
         }
 
-        // 7. My games filter — OR of four subqueries
         if (Boolean.TRUE.equals(request.getMyGames()) && request.getViewerUserId() != null) {
             whereClauses.add("("
-                    // Subquery A: viewer is on a team roster
                     + "EXISTS (SELECT 1 FROM team_instance_members tim"
                     + " JOIN team_instance ti ON ti.id = tim.team_instance_id"
                     + " WHERE ti.game_id = g.id AND tim.user_id = :viewerUserId)"
-                    // Subquery B: viewer is an individual participant
                     + " OR EXISTS (SELECT 1 FROM individual_participant ip"
                     + " WHERE ip.game_id = g.id AND ip.user_id = :viewerUserId)"
-                    // Subquery C: viewer is a game member
                     + " OR EXISTS (SELECT 1 FROM game_member gm"
                     + " WHERE gm.game_id = g.id AND gm.user_id = :viewerUserId)"
-                    // Subquery D: viewer has PENDING or ACCEPTED invitation
                     + " OR EXISTS (SELECT 1 FROM game_invitation gi"
                     + " WHERE gi.game_id = g.id AND gi.invitee_id = :viewerUserId"
                     + " AND gi.status IN ('PENDING', 'ACCEPTED'))"
                     + ")");
         }
 
-        // 8. Near location filter
         if (hasNearLocation) {
             whereClauses.add("ST_DWithin(l.geo, ST_MakePoint(:lng, :lat)::geography, :radiusMeters)");
             parameters.put("lng", request.getNearLocation().longitude());
@@ -110,13 +97,11 @@ public final class GameQueryBuilder {
             parameters.put("radiusMeters", request.getNearLocation().radiusMeters());
         }
 
-        // 9. Cerbos conditional
         if (cerbosResult instanceof SqlQueryPlanResult.Conditional conditional) {
             whereClauses.add(conditional.sql());
             parameters.putAll(conditional.parameters());
         }
 
-        // 10. Blocked users filter
         if (hasBlockedUsers) {
             String unlessTheViewerPlays = request.getViewerUserId() == null
                     ? ""
@@ -131,7 +116,6 @@ public final class GameQueryBuilder {
             parameters.put("blockedUserIds", blockedUserIds);
         }
 
-        // Assemble the SELECT
         // No DISTINCT: the location join is 1-to-1 and all subquery filters use EXISTS,
         // so duplicate rows cannot occur. Removing DISTINCT also lets PostgreSQL ORDER BY
         // expressions that are not in the select list (needed for keyset pagination on
@@ -152,7 +136,6 @@ public final class GameQueryBuilder {
                     """;
         }
 
-        // Assemble the WHERE clause
         String sql;
         if (whereClauses.isEmpty()) {
             sql = select.stripTrailing();

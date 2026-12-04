@@ -15,7 +15,6 @@ public interface GameMemberRepository extends JpaRepository<GameMember, Long> {
 
     Optional<GameMember> findByGame_IdAndUser_Id(Long gameId, Long userId);
 
-    /** Batch counterpart of {@link #findByGame_IdAndUser_Id} — used by Game.viewerGameRole. */
     List<GameMember> findByGame_IdInAndUser_Id(Collection<Long> gameIds, Long userId);
 
     @EntityGraph(attributePaths = "user")
@@ -23,6 +22,5 @@ public interface GameMemberRepository extends JpaRepository<GameMember, Long> {
 
     Window<GameMember> findByGame_Id(Long gameId, ScrollPosition position, Limit limit, Sort sort);
 
-    /** Unpaged OWNER + EDITOR members of one game — league notification recipients (#15). */
     List<GameMember> findByGame_Id(Long gameId);
 }

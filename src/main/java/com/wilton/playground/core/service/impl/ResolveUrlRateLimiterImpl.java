@@ -54,7 +54,6 @@ public class ResolveUrlRateLimiterImpl implements ResolveUrlRateLimiter {
         buckets.entrySet().removeIf(entry -> entry.getValue().lastAccessedAt.isBefore(threshold));
     }
 
-    // Package-private for testing
     Map<Long, BucketEntry> getBuckets() {
         return buckets;
     }

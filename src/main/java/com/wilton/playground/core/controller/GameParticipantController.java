@@ -517,18 +517,11 @@ public class GameParticipantController {
         return getSportTypes(Set.of(gameId), principal, null).get(gameId);
     }
 
-    /**
-     * Resolves the {@code IndividualParticipantWho} union: user-backed rows map to
-     * {@link UserGraphQLDto}, guest-backed rows to {@link GuestParticipantGraphQLDto} (the union
-     * type resolver strips the {@code GraphQLDto} suffix).
-     */
     @BatchMapping(typeName = "IndividualParticipant", field = "participant")
     public Map<IndividualParticipantGraphQLDto, Object> participant(
             List<IndividualParticipantGraphQLDto> individualParticipants,
             @ContextValue(required = false) PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        // A batch can contain the same userId across multiple games, so we must accumulate a
-        // List<> per userId rather than Collectors.toMap (which throws on duplicate keys).
         Map<Long, List<IndividualParticipantGraphQLDto>> participantsByUserId = new HashMap<>();
         Map<Long, List<IndividualParticipantGraphQLDto>> participantsByGuestId = new HashMap<>();
         for (IndividualParticipantGraphQLDto ip : individualParticipants) {
@@ -727,10 +720,6 @@ public class GameParticipantController {
         return result;
     }
 
-    /**
-     * Returns a minimal {@link UserGraphQLDto} containing only the ID when the user is blocked;
-     * otherwise returns the original DTO unchanged. Null-safe.
-     */
     private static UserGraphQLDto redactIfBlocked(UserGraphQLDto userDto, BlockedUserContext blockedUserContext) {
         if (userDto == null || userDto.getId() == null || !blockedUserContext.isBlocked(userDto.getId())) {
             return userDto;

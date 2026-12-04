@@ -133,7 +133,6 @@ public class FollowingActivityFeedServiceImpl implements FollowingActivityFeedSe
                 ? Map.of("userId", principal.id())
                 : Map.of("userId", principal.id(), "blockedUserIds", blockedUserIds);
 
-        // 1. Run keyset-paginated native query for lightweight projections
         Window<FeedGameResult> feedWindow = KeysetWindows.execute(
                 scrollable,
                 FEED_KEYSET,
@@ -146,19 +145,15 @@ public class FollowingActivityFeedServiceImpl implements FollowingActivityFeedSe
                         .resultClass(FeedGameResult.class)
                         .execute());
 
-        // 2. Batch-load full Game entities
         List<Long> gameIds = feedWindow.stream().map(FeedGameResult::id).toList();
         Map<Long, Game> gameMap = gameRepository.findAllById(gameIds).stream()
                 .collect(Collectors.toMap(Game::getId, Function.identity()));
 
-        // 3. Map back preserving cursor order — filter out games deleted between queries
         List<Game> orderedGames = feedWindow.stream()
                 .map(result -> gameMap.get(result.id()))
                 .filter(Objects::nonNull)
                 .toList();
 
-        // Preserve hasNext from the original keyset window (buildWindow would recompute it
-        // against the already-trimmed list, always yielding false)
         boolean hasNext = feedWindow.hasNext();
         return Window.from(
                 orderedGames,
@@ -179,21 +174,18 @@ public class FollowingActivityFeedServiceImpl implements FollowingActivityFeedSe
             return Map.of();
         }
 
-        // 1. Run batch query to get (user_id, game_id) rows
         List<Object[]> rows = entityManager
                 .createNativeQuery(VIEWER_FOLLOWING_USERS_QUERY)
                 .setParameter("userId", principal.id())
                 .setParameter("gameIds", gameIds)
                 .getResultList();
 
-        // 2. Collect all user IDs and batch-load PlaygroundUser entities
         Set<Long> userIds =
                 rows.stream().map(row -> ((Number) row[0]).longValue()).collect(Collectors.toSet());
 
         Map<Long, PlaygroundUser> userMap = playgroundUserRepository.findAllById(userIds).stream()
                 .collect(Collectors.toMap(PlaygroundUser::getId, Function.identity()));
 
-        // 3. Group by game ID
         Map<Long, List<PlaygroundUser>> usersByGame = new LinkedHashMap<>();
         for (Object[] row : rows) {
             Long userId = ((Number) row[0]).longValue();
@@ -204,7 +196,6 @@ public class FollowingActivityFeedServiceImpl implements FollowingActivityFeedSe
             }
         }
 
-        // 4. Build result map
         Map<Long, ViewerFollowingUsersResult> result = new LinkedHashMap<>();
         for (Map.Entry<Long, List<PlaygroundUser>> entry : usersByGame.entrySet()) {
             result.put(entry.getKey(), new ViewerFollowingUsersResult(entry.getValue()));

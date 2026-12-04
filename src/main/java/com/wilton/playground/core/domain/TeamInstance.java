@@ -19,10 +19,6 @@ import jakarta.validation.constraints.NotNull;
 import java.util.HashSet;
 import java.util.Set;
 
-/**
- * Represents an instance of a team that played in a game
- * Essentially a snapshot of a team for a game
- */
 @Entity
 @Table(
         name = "team_instance",

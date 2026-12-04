@@ -13,11 +13,6 @@ import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-/**
- * The one {@code game_media:create} check, shared by {@link GameMediaServiceImpl} and
- * {@link GameMediaUploadGuard}. The guard cannot inject {@code GameMediaService}: that service depends on
- * {@code ResourceService}, which depends on the guards.
- */
 @Component
 public class GameMediaCreateCheck {
     private static final String GAME_MEDIA_ENTITY_NAME = "game_media";

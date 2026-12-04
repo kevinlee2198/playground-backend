@@ -12,10 +12,6 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 
-/**
- * Tennis set score entity. Belongs to either a team or individual tennis metadata.
- * The service layer ensures exactly one FK is set.
- */
 @Entity
 @Table(name = "tennis_set_score")
 public class TennisSetScore extends AbstractAuditingEntity<Long> {

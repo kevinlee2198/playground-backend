@@ -190,7 +190,6 @@ public class GameMediaServiceImpl implements GameMediaService {
         gameMediaRepository.delete(gameMedia);
 
         if (shouldDeleteResource) {
-            // Authorized above by game_media:delete; the resource has no separate owner check here.
             resourceService.deleteForOwningModule(resource.getId());
         }
     }
@@ -237,8 +236,6 @@ public class GameMediaServiceImpl implements GameMediaService {
     public GameMedia endLivestream(Long id, PlaygroundPrincipal principal) {
         GameMedia gameMedia = findGameMediaOrThrow(id);
 
-        // If already VIDEO (e.g., race between manual end and heartbeat timeout),
-        // return as-is without error
         if (gameMedia.getType() == MediaType.VIDEO) {
             return gameMedia;
         }
@@ -363,7 +360,6 @@ public class GameMediaServiceImpl implements GameMediaService {
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_ENTITY_NAME, "id", gameId));
     }
 
-    /** Absent and unreadable games are indistinguishable to the caller (C2). */
     private Game requireReadableGame(Long gameId, PlaygroundPrincipal principal) {
         Game game = findGameOrThrow(gameId);
         if (!gameService.isReadable(game, principal)) {

@@ -13,9 +13,6 @@ import jakarta.persistence.Table;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
-/**
- * Football-specific team participant metadata.
- */
 @Entity
 @Table(name = "football_team_metadata")
 public final class FootballTeamMetadata extends AbstractAuditingEntity<Long> implements TeamParticipantMetadataEntity {

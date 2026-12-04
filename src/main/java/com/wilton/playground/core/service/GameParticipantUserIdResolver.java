@@ -8,11 +8,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Resolves the set of PlaygroundUser IDs of all users participating in a game
- * (across all teams or as individuals).
- * Used to populate the game_participant_ids Cerbos resource attribute.
- */
 @Service
 public class GameParticipantUserIdResolver {
 
@@ -27,13 +22,6 @@ public class GameParticipantUserIdResolver {
         this.individualParticipantRepository = individualParticipantRepository;
     }
 
-    /**
-     * Returns the union of all PlaygroundUser IDs of users in the game,
-     * regardless of whether the game uses team or individual participation.
-     *
-     * @param gameId the game to resolve participants for
-     * @return set of PlaygroundUser IDs
-     */
     @Transactional(readOnly = true)
     public Set<Long> resolveParticipantUserIds(Long gameId) {
         Set<Long> userIds = new HashSet<>();
