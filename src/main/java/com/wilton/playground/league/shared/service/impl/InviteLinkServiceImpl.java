@@ -55,7 +55,6 @@ public class InviteLinkServiceImpl implements InviteLinkService {
 
     private static final Logger log = LoggerFactory.getLogger(InviteLinkServiceImpl.class);
 
-    /** Cerbos resource kind — mirrors {@code cerbos/policies/invite_link.yaml}. */
     static final String INVITE_LINK_RESOURCE_KIND = ResourceKinds.INVITE_LINK;
 
     private static final int TOKEN_BYTES = 32;
@@ -112,20 +111,17 @@ public class InviteLinkServiceImpl implements InviteLinkService {
     @Override
     @Transactional
     public CreateInviteLinkResult createInviteLink(CreateInviteLinkRequest request, PlaygroundPrincipal principal) {
-        // Authorize before reveal: a caller who cannot read the owner learns nothing about it.
         ownerReadGate.requireReadable(
                 request.ownerType(),
                 request.ownerId(),
                 principal,
                 () -> new InvitationOwnerNotFoundException(request.ownerType(), request.ownerId()));
-        // Cerbos: only owner admins may mint links.
         permissionContext.assertOwnerAdmin(
                 principal,
                 ownerResource(request.ownerType(), request.ownerId(), null, Map.of()),
                 request.ownerType(),
                 request.ownerId(),
                 PlaygroundResourceAction.CREATE);
-        // Archived owners mint no links; the gate runs before validation and the rate limit.
         ownerArchiveGate.requireNotArchived(request.ownerType(), request.ownerId());
 
         if (request.maxUses() != null && request.maxUses() <= 0) {
@@ -159,7 +155,6 @@ public class InviteLinkServiceImpl implements InviteLinkService {
     public InviteLink revokeInviteLink(Long linkId, PlaygroundPrincipal principal) {
         InviteLink link =
                 inviteLinkRepository.findById(linkId).orElseThrow(() -> InviteLinkNotFoundException.byId(linkId));
-        // Authorize before reveal: invite links are readable by owner admins only.
         permissionContext.requireReadable(
                 principal, linkResource(link, Map.of()), () -> InviteLinkNotFoundException.byId(linkId));
         permissionContext.assertOwnerAdmin(
@@ -169,7 +164,6 @@ public class InviteLinkServiceImpl implements InviteLinkService {
                 link.getOwnerId(),
                 PlaygroundResourceAction.REVOKE);
         if (link.getRevokedAt() != null) {
-            // Idempotent per schema contract.
             return link;
         }
         link.setRevokedAt(Instant.now());
@@ -182,10 +176,6 @@ public class InviteLinkServiceImpl implements InviteLinkService {
     public RedeemInviteLinkResult redeemInviteLink(String token, PlaygroundPrincipal principal) {
         InviteLink link = inviteLinkRepository.findByToken(token).orElseThrow(InviteLinkNotFoundException::byToken);
 
-        // Explicit state checks BEFORE the atomic decrement so we can surface the precise error
-        // type (revoked vs expired vs exhausted). The atomic decrement is then the last line of
-        // defence against concurrent redeems. Only an Admin's revoke is answered here: a link the
-        // archive revoked (revokedById null) goes on to the owner gate below.
         if (link.getRevokedById() != null) {
             throw new InviteLinkRevokedException(link.getId());
         }
@@ -193,10 +183,6 @@ public class InviteLinkServiceImpl implements InviteLinkService {
             throw new InviteLinkExpiredException(link.getId());
         }
 
-        // Already-redeemed by this user → no-op (still success, no decrement). Per schema,
-        // re-visiting a link as a prior redeemer is silent success regardless of the current
-        // uses_remaining. A prior redeemer who has since left is told when the owner is archived;
-        // on an active owner they keep this answer.
         if (inviteLinkRedemptionRepository.existsByInviteLinkIdAndUserId(link.getId(), principal.id())) {
             if (!isCurrentMember(link, principal.id())) {
                 ownerArchiveGate.requireNotArchived(link.getOwnerType(), link.getOwnerId());
@@ -208,34 +194,23 @@ public class InviteLinkServiceImpl implements InviteLinkService {
             throw new InviteLinkExhaustedException(link.getId());
         }
 
-        // Cerbos: the policy grants `redeem` to any authenticated user once the service has
-        // confirmed the token is non-revoked, non-expired, and has uses remaining.
         Map<String, PermissionAttribute> tokenValidAttr = Map.of("tokenValid", PermissionAttribute.boolValue(true));
         permissionContext.assertAllowed(principal, linkResource(link, tokenValidAttr), PlaygroundResourceAction.REDEEM);
 
-        // The owner share lock comes before the link row locks below (the claim's foreign key check, the decrement),
-        // the order archive takes them in.
-        // An archive-revoked link on an owner the gate passes is still revoked.
         ownerArchiveGate.requireNotArchived(link.getOwnerType(), link.getOwnerId());
         if (link.getRevokedAt() != null) {
             throw new InviteLinkRevokedException(link.getId());
         }
 
-        // The redemption row is the claim, taken before the decrement: when the same user's overlapping request
-        // has already redeemed, this one is the prior-redeemer answer and uses nothing.
         if (inviteLinkRedemptionRepository.insertIfAbsent(link.getId(), principal.id(), Instant.now()) == 0) {
-            // The other request made the caller a member: drop the non-member roles memoised by the REDEEM check
-            // and show the link as that request left it, as a second visit would see it.
             principal.attributes().clear();
             entityManager.refresh(link);
             return new RedeemInviteLinkResult(link, true);
         }
 
-        // Capped link: atomic decrement. Unlimited link (usesRemaining == null): skip.
         if (link.getUsesRemaining() != null) {
             int updated = inviteLinkRepository.decrementUsesRemaining(link.getId());
             if (updated == 0) {
-                // Decrement failed — either exhausted (most likely) or a racing revoke/expiry.
                 throw new InviteLinkExhaustedException(link.getId());
             }
             // Re-read the row this transaction has just locked and decremented, so callers see the real
@@ -243,7 +218,6 @@ public class InviteLinkServiceImpl implements InviteLinkService {
             entityManager.refresh(link);
         }
 
-        // Create the membership (and, for a league, the redeemer's LeaguePlayer) in the owning aggregate.
         if (link.getOwnerType() == OwnerType.LEAGUE) {
             leagueMembershipFacade.createOrReactivate(
                     link.getOwnerId(), principal.id(), toLeagueRole(link.getRole()), link.getCreatedById());
@@ -257,7 +231,6 @@ public class InviteLinkServiceImpl implements InviteLinkService {
         eventPublisher.publishEvent(new InviteLinkRedeemedEvent(
                 link.getId(), link.getOwnerType(), link.getOwnerId(), link.getCreatedById(), principal.id()));
         log.debug("Invite link {} redeemed by user {}", link.getId(), principal.id());
-        // The caller gained a membership; drop the roles memoised by the REDEEM check above.
         principal.attributes().clear();
         return new RedeemInviteLinkResult(link, false);
     }
@@ -312,9 +285,6 @@ public class InviteLinkServiceImpl implements InviteLinkService {
         return role == MembershipRole.ADMIN ? GroupRole.ADMIN : GroupRole.MEMBER;
     }
 
-    // ---------------- Cerbos resource builders ----------------
-
-    /** Base invite_link resource with owner attrs. {@code extra} is overlaid on top. */
     private PermissionResource ownerResource(
             OwnerType ownerType, Long ownerId, Long resourceId, Map<String, PermissionAttribute> extra) {
         Map<String, PermissionAttribute> attrs = new HashMap<>(permissionContext.ownerAttributes(ownerType, ownerId));

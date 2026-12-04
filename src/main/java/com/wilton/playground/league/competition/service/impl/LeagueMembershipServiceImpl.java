@@ -84,10 +84,6 @@ public class LeagueMembershipServiceImpl implements LeagueMembershipService, Lea
         this.eventPublisher = eventPublisher;
     }
 
-    /**
-     * Facade entry bridging the primitive-long signature of {@link LeagueMembershipFacade} to the
-     * service's typed method. Called from {@code InvitationService.acceptInvitation}.
-     */
     @Override
     @Transactional
     public void createOrReactivate(long leagueId, long userId, LeagueRole role, long invitedById) {
@@ -125,9 +121,6 @@ public class LeagueMembershipServiceImpl implements LeagueMembershipService, Lea
     @Transactional
     public LeagueMembership addMember(Long leagueId, Long userId, LeagueRole role, PlaygroundPrincipal principal) {
         League league = requireLeague(leagueId);
-        // Admin gate: only league admins (or owning-org admins) may add members directly. The
-        // invitation-accept flow does NOT come through here — it calls createOrReactivate via the
-        // facade, where the invitee is authorized by the invitation token, not by an admin role.
         permissionContext.assertAllowed(principal, addMembershipResource(userId, league), PlaygroundResourceAction.ADD);
         LeagueMembership membership = createOrReactivate(leagueId, userId, role, principal.id());
         clearOwnRoleMemo(userId, principal);
@@ -217,11 +210,6 @@ public class LeagueMembershipServiceImpl implements LeagueMembershipService, Lea
                 leagueId, scrollable.position(), scrollable.limit(), scrollable.sort());
     }
 
-    /**
-     * Verdicts are memoised per principal in {@link LeaguePrincipalAttributes#ATTR_DEPARTED_VISIBLE_LEAGUES}, so only
-     * ids not yet checked in this request reach Cerbos — in one {@code isAllowedMany} call. A league that no longer
-     * exists is memoised as not visible.
-     */
     @Override
     @Transactional(readOnly = true)
     public Set<Long> departedVisibleLeagueIds(Set<Long> leagueIds, PlaygroundPrincipal principal) {
@@ -300,20 +288,13 @@ public class LeagueMembershipServiceImpl implements LeagueMembershipService, Lea
         return saved;
     }
 
-    /**
-     * The caller's league/group/org roles are memoised on the request principal; when the write targeted the
-     * caller, drop the memo so the same request's field resolvers re-load the post-write roles.
-     */
     private static void clearOwnRoleMemo(Long userId, PlaygroundPrincipal principal) {
         if (userId.equals(principal.id())) {
             principal.attributes().clear();
         }
     }
 
-    /**
-     * Nulls the departed user's captaincy on every team in the league. Load-and-save rather than a bulk
-     * UPDATE because {@code LeagueTeam} is {@code @Version}ed.
-     */
+    /** Load-and-save rather than a bulk UPDATE because {@code LeagueTeam} is {@code @Version}ed. */
     private void clearCaptaincy(Long leagueId, Long userId, Long actorId) {
         List<Long> seasonIds = seasonRepository.findByLeagueId(leagueId).stream()
                 .map(Season::getId)
@@ -339,7 +320,6 @@ public class LeagueMembershipServiceImpl implements LeagueMembershipService, Lea
         return principal == null || SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id());
     }
 
-    /** Denied or anonymous roster reads: an empty, last window — no rows are fetched, so paging stays keyset-correct. */
     private static Window<LeagueMembership> emptyWindow() {
         return Window.from(List.of(), _ -> ScrollPosition.keyset(), false);
     }
@@ -378,10 +358,6 @@ public class LeagueMembershipServiceImpl implements LeagueMembershipService, Lea
                 .build();
     }
 
-    /**
-     * Resource for the {@code add} action — no membership row exists yet, so there is no id. Carries
-     * {@code leagueId} + {@code organizationId} so the {@code league_admin} derived role resolves.
-     */
     private PermissionResource addMembershipResource(Long userId, League league) {
         return PermissionResource.builder()
                 .kind(MEMBERSHIP_RESOURCE_KIND)

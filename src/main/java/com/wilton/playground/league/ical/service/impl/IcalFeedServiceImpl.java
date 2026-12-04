@@ -61,7 +61,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class IcalFeedServiceImpl implements IcalFeedService {
 
     static final Duration WINDOW = Duration.ofDays(90);
-    /** League games carry no end time; neither may a game whose actual start overran its planned end. */
     static final Duration DEFAULT_DURATION = Duration.ofHours(2);
 
     private static final String UID_DOMAIN = "@sports-playground.fyi";
@@ -214,7 +213,6 @@ public class IcalFeedServiceImpl implements IcalFeedService {
                         location != null ? location : nonBlank(series.getLocationName())));
             }
         }
-        // Future only: an unmaterialized past date was never a game.
         for (GameSeriesOccurrence occurrence :
                 gameSeriesService.expandAllSeriesInWindow(group.getId(), group.getTimezone(), now, now.plus(WINDOW))) {
             events.add(occurrenceEvent(occurrence, group));
@@ -223,10 +221,6 @@ public class IcalFeedServiceImpl implements IcalFeedService {
         return new IcalCalendar(group.getName(), group.getTimezone(), events);
     }
 
-    /**
-     * Live Cerbos READ of an existing feed owner, as the token's user when the token is scoped to this {@code (kind,
-     * ownerId)} and signed over the user's current iCal token; otherwise as anonymous. Logs at most one INFO line.
-     */
     private boolean canRead(String token, OwnerType kind, Long ownerId, PermissionResource resource) {
         Optional<Long> userId = verifiedUserId(token, kind, ownerId);
         PlaygroundPrincipal principal =
@@ -238,7 +232,6 @@ public class IcalFeedServiceImpl implements IcalFeedService {
         return allowed;
     }
 
-    /** Empty, without logging, when there is no token: tokenless PUBLIC feeds are not a rejection. */
     private Optional<Long> verifiedUserId(String token, OwnerType kind, Long ownerId) {
         if (token == null || token.isBlank()) {
             return Optional.empty();
@@ -257,13 +250,11 @@ public class IcalFeedServiceImpl implements IcalFeedService {
         return userId;
     }
 
-    /** Never logs the token or its MAC. */
     private static Optional<Long> rejected(Long userId, OwnerType kind, TokenRejection reason) {
         log.info("ical_feed_token_rejected userId={} kind={} reason={}", userId, kind, reason);
         return Optional.empty();
     }
 
-    /** Only the id matters: Cerbos attributes are loaded from it. */
     private static PlaygroundPrincipal feedPrincipal(Long userId) {
         return new PlaygroundPrincipal(
                 userId,
@@ -283,7 +274,6 @@ public class IcalFeedServiceImpl implements IcalFeedService {
         MAC_MISMATCH
     }
 
-    /** In team-instance id order — home first, since scheduling creates the home team first (no flag is stored). */
     private Map<Long, List<String>> teamNamesByGameId(List<Game> games) {
         if (games.isEmpty()) {
             return Map.of();
@@ -356,13 +346,11 @@ public class IcalFeedServiceImpl implements IcalFeedService {
         return "series-" + series.getId() + "-" + date + UID_DOMAIN;
     }
 
-    /** {@code PICKLEBALL} → {@code Pickleball}. */
     static String sportName(SportType sportType) {
         String words = sportType.name().replace('_', ' ').toLowerCase(Locale.ROOT);
         return Character.toUpperCase(words.charAt(0)) + words.substring(1);
     }
 
-    /** Name, then {@code street, city, state postalCode, country}; blank parts skipped. Null if nothing. */
     static String formatLocation(Location location) {
         if (location == null) {
             return null;

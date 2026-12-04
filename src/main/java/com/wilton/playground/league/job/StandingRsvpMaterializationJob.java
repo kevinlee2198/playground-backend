@@ -9,11 +9,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 
-/**
- * Nightly: rolls the 14-day standing-RSVP window forward on every ACTIVE series (requirements §3.15).
- * One transaction per series ({@code sweepForSeries} takes the series lock); a failure is retried
- * next night.
- */
 @DisallowConcurrentExecution
 public class StandingRsvpMaterializationJob implements Job {
     private static final Logger log = LoggerFactory.getLogger(StandingRsvpMaterializationJob.class);

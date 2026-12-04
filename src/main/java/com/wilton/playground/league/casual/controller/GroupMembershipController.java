@@ -63,16 +63,10 @@ public class GroupMembershipController {
         this.conversionService = conversionService;
     }
 
-    // ============================================================================
-    // Mutations
-    // ============================================================================
-
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object addGroupMember(
             @Argument AddGroupMemberInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        // Direct-add path only. Email flow delegates to sendInvitations; the schema exposes
-        // SendInvitationsResponse in the result union for forward-compat.
         if (input.recipient() == null || input.recipient().userId() == null) {
             throw new UnsupportedOperationException("Email-based addGroupMember must go through sendInvitations");
         }
@@ -152,11 +146,6 @@ public class GroupMembershipController {
         }
     }
 
-    // ============================================================================
-    // Field resolvers — GroupMembership
-    // ============================================================================
-
-    /** Null when the viewer cannot read the group — e.g. their own membership after leaving it. */
     @BatchMapping(typeName = "GroupMembership", field = "group")
     public Map<GroupMembershipGraphQLDto, GroupGraphQLDto> membershipGroup(
             List<GroupMembershipGraphQLDto> sources, @ContextValue(required = false) PlaygroundPrincipal principal) {
@@ -202,10 +191,6 @@ public class GroupMembershipController {
                 playgroundUserService,
                 conversionService);
     }
-
-    // ============================================================================
-    // Helpers
-    // ============================================================================
 
     private GroupMembershipGraphQLDto toMembershipDto(GroupMembership membership) {
         return conversionService.convert(membership, GroupMembershipGraphQLDto.class);

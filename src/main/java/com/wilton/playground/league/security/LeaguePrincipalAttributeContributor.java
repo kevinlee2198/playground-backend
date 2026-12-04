@@ -21,12 +21,6 @@ import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-/**
- * Default {@link LeaguePrincipalAttributes} implementation backed by the league/casual
- * repositories. Loaders are invoked on demand by callers (typically a Cerbos facade) via
- * {@link com.wilton.playground.common.security.PlaygroundPrincipal#getAttribute} so each loader
- * runs at most once per request.
- */
 @Component
 public class LeaguePrincipalAttributeContributor
         implements LeaguePrincipalAttributes, GameGroupAccessLookup, GameLeagueAccessLookup {
@@ -83,7 +77,6 @@ public class LeaguePrincipalAttributeContributor
         return new HashSet<>(leagueTeamRepository.findIdsWhereCaptain(userId));
     }
 
-    /** {@link GameGroupAccessLookup} — group access for core's group-aware game authorization. */
     @Override
     public GroupAccess load(Long userId) {
         Map<Long, GroupRole> roles = loadGroupRoles(userId);
@@ -96,11 +89,6 @@ public class LeaguePrincipalAttributeContributor
         return new GroupAccess(roles.keySet(), adminGroupIds);
     }
 
-    /**
-     * {@link GameLeagueAccessLookup} — leagues the user administers, mirroring the {@code
-     * league_admin} derived role: active ADMIN membership, or active admin of the owning
-     * organization. Archived leagues are deliberately not filtered, as in the derived role.
-     */
     @Override
     public Set<Long> loadAdminLeagueIds(Long userId) {
         Set<Long> adminLeagueIds = new HashSet<>();

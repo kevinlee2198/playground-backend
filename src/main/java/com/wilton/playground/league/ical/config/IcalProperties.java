@@ -10,11 +10,6 @@ import java.util.regex.Pattern;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
-/**
- * Versioned keyring for signing calendar feed URLs: {@code playground.ical.feed-hmac-keys.<version>}. New tokens are
- * signed with {@link #currentVersion()}; every configured version still verifies. Keys are secrets and never appear in
- * exception messages or {@link #toString()}.
- */
 @Validated
 @ConfigurationProperties(prefix = "playground.ical")
 public record IcalProperties(@NotEmpty Map<String, String> feedHmacKeys) {
@@ -38,7 +33,6 @@ public record IcalProperties(@NotEmpty Map<String, String> feedHmacKeys) {
         }
     }
 
-    /** The highest configured version by its numeric part (so {@code v10} beats {@code v9}). */
     public String currentVersion() {
         return feedHmacKeys.keySet().stream()
                 .max(Comparator.comparing(IcalProperties::versionNumber))

@@ -6,11 +6,6 @@ import java.util.Set;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
-/**
- * {@code playground.api-base-url}: the public origin of this API, used to build absolute calendar feed URLs. Never
- * derived from request headers. Binds only that one property so it coexists with
- * {@code PlaygroundConfigurationProperties} on the same prefix.
- */
 @Validated
 @ConfigurationProperties(prefix = "playground")
 public record ApiBaseUrlProperties(@NotNull URI apiBaseUrl) {

@@ -84,10 +84,6 @@ public class LeaguePlayerController {
         this.conversionService = conversionService;
     }
 
-    // ============================================================================
-    // Mutations — placeholders
-    // ============================================================================
-
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object createLeaguePlaceholderPlayer(
@@ -142,10 +138,6 @@ public class LeaguePlayerController {
                     e.getMessage(), e.getPlayerId(), Math.toIntExact(e.getReferenceCount()));
         }
     }
-
-    // ============================================================================
-    // Mutations — roster
-    // ============================================================================
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
@@ -231,10 +223,6 @@ public class LeaguePlayerController {
         }
     }
 
-    // ============================================================================
-    // Field resolvers
-    // ============================================================================
-
     @SchemaMapping(typeName = "League", field = "players")
     public Window<LeaguePlayerGraphQLDto> leaguePlayers(LeagueGraphQLDto source, ScrollSubrange subrange) {
         ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
@@ -296,10 +284,6 @@ public class LeaguePlayerController {
         }
         return result;
     }
-
-    // ============================================================================
-    // Helpers
-    // ============================================================================
 
     private LeaguePlayerGraphQLDto toPlayerDto(LeaguePlayer player) {
         return conversionService.convert(player, LeaguePlayerGraphQLDto.class);

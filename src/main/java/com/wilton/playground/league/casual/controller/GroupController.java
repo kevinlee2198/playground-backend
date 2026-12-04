@@ -93,10 +93,6 @@ public class GroupController {
         this.gameGraphQLDtoFactory = gameGraphQLDtoFactory;
     }
 
-    // ============================================================================
-    // Queries — member-only (the service's live Cerbos read check is the gate)
-    // ============================================================================
-
     @QueryMapping
     public GroupGraphQLDto group(@Argument String idOrSlug, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         return groupService
@@ -116,10 +112,6 @@ public class GroupController {
                 .findMyGroups(principal, role, new Scrollable(position, limit, sort))
                 .map(this::toGroupDto);
     }
-
-    // ============================================================================
-    // Mutations
-    // ============================================================================
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
@@ -169,10 +161,6 @@ public class GroupController {
             return new InsufficientGroupRoleError(e.getMessage(), groupId);
         }
     }
-
-    // ============================================================================
-    // Field resolvers — Group
-    // ============================================================================
 
     @SchemaMapping(typeName = "Group", field = "members")
     public Window<GroupMembershipGraphQLDto> groupMembers(
@@ -246,10 +234,6 @@ public class GroupController {
         return BatchUserResolver.resolveBatch(
                 sources, GroupGraphQLDto::getCreatedByUserId, principal, playgroundUserService, conversionService);
     }
-
-    // ============================================================================
-    // Helpers
-    // ============================================================================
 
     private GroupGraphQLDto toGroupDto(Group group) {
         return conversionService.convert(group, GroupGraphQLDto.class);

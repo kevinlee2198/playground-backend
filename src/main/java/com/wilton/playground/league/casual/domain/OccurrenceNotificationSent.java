@@ -12,10 +12,6 @@ import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
 import java.time.LocalDate;
 
-/**
- * Claim that a scheduled notification ({@code #12} / {@code #13}) was sent for one series occurrence.
- * Keyed by occurrence rather than game, so a send before materialization is not repeated after it.
- */
 @Entity
 @Table(name = "game_series_occurrence_notification_sent")
 @IdClass(OccurrenceNotificationSentId.class)

@@ -2,13 +2,6 @@ package com.wilton.playground.league.exception;
 
 import com.wilton.playground.common.shared.SportType;
 
-/**
- * Thrown by {@code createLeague} / {@code createGameSeries} / {@code updateGameSeries} when the
- * {@code gameDefaults} branch selected does not match the target's {@code sportType} (e.g. a
- * BASKETBALL league with TENNIS defaults). Carries both the
- * expected and provided sports so the controller can surface a typed
- * {@code GameDefaultsSportMismatchError}.
- */
 public class GameDefaultsSportMismatchException extends RuntimeException {
 
     private final SportType expectedSport;

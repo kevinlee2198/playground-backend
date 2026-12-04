@@ -2,7 +2,6 @@ package com.wilton.playground.league.exception;
 
 import java.time.LocalDate;
 
-/** The caller has no YES or WAITLIST RSVP on the occurrence to withdraw. */
 public class OccurrenceRsvpNotFoundException extends RuntimeException {
 
     private final Long seriesId;

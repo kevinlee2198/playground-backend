@@ -19,8 +19,6 @@ public class LeagueGraphQLDto {
     private Long chatRoomId;
     private Long createdByUserId;
     private Long version;
-    // Carried from the entity so the gameDefaults field resolver can render the GameMetadata union
-    // without re-fetching the League. Non-null for any league created through the API.
     private GameDefaults gameDefaults;
 
     public Long getId() {

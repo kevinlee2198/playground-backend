@@ -28,10 +28,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-/**
- * Who may set, replace or remove a league, group or organization logo: load, then {@code read} and {@code update}
- * in one Cerbos call, then the archived check. Only a caller who holds {@code update} learns the target is archived.
- */
 @Component
 public class LogoUploadGuard implements UploadTargetGuard {
     private static final Logger log = LoggerFactory.getLogger(LogoUploadGuard.class);
@@ -103,7 +99,6 @@ public class LogoUploadGuard implements UploadTargetGuard {
                 organization.getArchivedAt() != null);
     }
 
-    /** C2 order on one batched verdict: unreadable is not found, then no update is denied, then archived. */
     private UploadTargetDecision decide(PlaygroundPrincipal principal, PermissionResource resource, boolean archived) {
         Map<PlaygroundResourceAction, Boolean> verdicts = permissionContext
                 .isAllowedMany(
@@ -125,7 +120,6 @@ public class LogoUploadGuard implements UploadTargetGuard {
         return new UploadTargetDecision.Allowed();
     }
 
-    /** The same attributes as {@code GroupServiceImpl.attrsFor} and {@code OrganizationServiceImpl.ownerAttrs}. */
     private static PermissionResource resource(String kind, Long id, String idAttribute) {
         return PermissionResource.builder()
                 .kind(kind)

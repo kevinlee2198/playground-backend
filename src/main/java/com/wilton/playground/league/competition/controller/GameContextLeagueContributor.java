@@ -20,13 +20,6 @@ import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * League-module contribution to the core-owned {@code Game} type. Resolves {@code Game.league} and
- * {@code Game.season} via batch mappings to avoid N+1 queries when a games connection is rendered.
- *
- * <p>A game can be readable when its league isn't (a PUBLIC game in an UNLISTED league), so both
- * fields are {@code null} unless the viewer may read the game's league.
- */
 @RestController
 public class GameContextLeagueContributor {
 

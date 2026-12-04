@@ -23,12 +23,6 @@ import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Casual-group fields on the core {@code Game} type. Unlike {@code GameContextLeagueContributor},
- * every field is filtered per row by a live member {@code read} check (deduped per group): a game
- * can be reachable by people who are not group members (e.g. its participants), and groups and
- * series are member-only. Do not "simplify" this toward the league contributor.
- */
 @RestController
 public class GameContextGroupContributor {
 
@@ -74,10 +68,6 @@ public class GameContextGroupContributor {
         return result;
     }
 
-    /**
-     * The occurrence's {@code materializedGame} is the game itself, and its {@code startInstant} is
-     * the game's start — the materialized truth, not a recomputation from the current rule.
-     */
     @BatchMapping(typeName = "Game", field = "sourceOccurrence")
     public Map<GameGraphQLDto, GameSeriesOccurrenceGraphQLDto> gameSourceOccurrence(
             List<GameGraphQLDto> games, @ContextValue(required = false) PlaygroundPrincipal principal) {

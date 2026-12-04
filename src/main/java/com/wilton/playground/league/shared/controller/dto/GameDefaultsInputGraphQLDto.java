@@ -7,15 +7,6 @@ import com.wilton.playground.core.domain.sport.PickleballScoringType;
 import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.core.domain.sport.VolleyballFormat;
 
-/**
- * League-module Java binding for the reused {@code GameMetadataInput @oneOf} schema input, shared
- * by competition ({@code CreateLeagueInput.gameDefaults}) and casual
- * ({@code CreateGameSeriesInput.gameDefaults}). The graphql-java engine enforces {@code @oneOf}
- * (exactly one branch non-null), so the converter just picks the set branch. Defined parallel to
- * the core {@code GameMetadataInput} DTO per the league module's isolation convention (mirrors
- * {@code SportScoreInputGraphQLDto}); the nested records map the per-sport input shapes from
- * {@code game.graphqls}.
- */
 public record GameDefaultsInputGraphQLDto(
         Basketball basketball,
         Football football,

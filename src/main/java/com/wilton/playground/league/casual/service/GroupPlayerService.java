@@ -14,16 +14,9 @@ public interface GroupPlayerService {
 
     GroupPlayer updatePlaceholderPlayer(UpdateGroupPlaceholderPlayerRequest request, PlaygroundPrincipal principal);
 
-    /**
-     * Hard-deletes a placeholder (no real user behind it). Unlike League there is no
-     * roster-reference guard — nothing references {@code group_player} rows yet (RSVP lands in
-     * PR 10). Real-user players must go through {@link #removeGroupPlayer} instead.
-     */
     void deletePlaceholderPlayer(Long playerId, PlaygroundPrincipal principal);
 
-    /** Idempotent soft-remove: sets {@code status = REMOVED}. */
     GroupPlayer removeGroupPlayer(Long playerId, PlaygroundPrincipal principal);
 
-    /** Paginated player roster; {@code status} filters when non-null. */
     Window<GroupPlayer> findPlayers(Long groupId, PlayerStatus status, Scrollable scrollable);
 }

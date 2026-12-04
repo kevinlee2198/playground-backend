@@ -18,11 +18,6 @@ import org.springframework.core.convert.ConversionService;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.stereotype.Controller;
 
-/**
- * The {@code logo} field of League, Group and Organization: the owner's current logo, one lookup per batch. The
- * parent DTO was already read-gated, so {@code logo} adds no check. {@code Owner.logo} needs no mapping of its own:
- * the interface field is served by the League and Group mappings, as the object type behind it is resolved.
- */
 @Controller
 public class LogoController {
 

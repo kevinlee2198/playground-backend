@@ -192,14 +192,6 @@ public class LeagueScheduleController {
         return conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
     }
 
-    /**
-     * Maps the same set of exceptions {@code createScheduledGame} raises into the
-     * {@code CreateScheduledGameResult} union variants. Reused per-row by
-     * {@code createScheduledGames} so each row gets the same typed error surface as the
-     * single-row mutation. An unrecognised exception is logged and surfaced as
-     * {@code InvalidScheduleInputError} so the per-row REQUIRES_NEW design is preserved (one bad
-     * row never aborts siblings).
-     */
     private CreateScheduledGameResult mapCreateScheduledGameError(Exception e, Long leagueId, Long seasonId) {
         return switch (e) {
             case LeagueNotFoundException ex -> new LeagueNotFoundError(ex.getMessage(), leagueId);

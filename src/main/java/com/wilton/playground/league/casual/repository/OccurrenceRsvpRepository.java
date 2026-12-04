@@ -33,29 +33,22 @@ public interface OccurrenceRsvpRepository extends JpaRepository<OccurrenceRsvp, 
     List<OccurrenceRsvp> findBySeriesIdAndLocalOccurrenceDateAndStatusAndTombstonedAtIsNull(
             Long seriesId, LocalDate localOccurrenceDate, RsvpStatus status);
 
-    /** Live rows for a batch of occurrences (cross product — callers filter to their exact pairs). */
     List<OccurrenceRsvp> findBySeriesIdInAndLocalOccurrenceDateInAndTombstonedAtIsNull(
             Collection<Long> seriesIds, Collection<LocalDate> localOccurrenceDates);
 
-    /** One user's live rows for a batch of occurrences ({@code GameSeriesOccurrence.myRsvp}). */
     List<OccurrenceRsvp> findBySeriesIdInAndLocalOccurrenceDateInAndUserIdAndTombstonedAtIsNull(
             Collection<Long> seriesIds, Collection<LocalDate> localOccurrenceDates, Long userId);
 
-    /** All rows of a series in a date window, tombstoned included (the standing sweep's preload). */
     List<OccurrenceRsvp> findBySeriesIdAndLocalOccurrenceDateIn(
             Long seriesId, Collection<LocalDate> localOccurrenceDates);
 
-    /** A user's unresolved rows of one source in a series, tombstoned included (standing-change reconciliation). */
     List<OccurrenceRsvp> findBySeriesIdAndUserIdAndSourceAndResolvedToGameIdIsNull(
             Long seriesId, Long userId, RsvpSource source);
 
-    /** A departing member's unresolved rows across series, tombstoned included. */
     List<OccurrenceRsvp> findBySeriesIdInAndUserIdAndResolvedToGameIdIsNull(Collection<Long> seriesIds, Long userId);
 
-    /** A departing member's frozen rows across series. */
     List<OccurrenceRsvp> findBySeriesIdInAndUserIdAndResolvedToGameIdIsNotNull(Collection<Long> seriesIds, Long userId);
 
-    /** Future, unresolved, live rows of one status in a series (which dates have a waitlist to drain). */
     List<OccurrenceRsvp>
             findBySeriesIdAndStatusAndResolvedToGameIdIsNullAndTombstonedAtIsNullAndLocalOccurrenceDateGreaterThanEqual(
                     Long seriesId, RsvpStatus status, LocalDate from);
@@ -75,7 +68,6 @@ public interface OccurrenceRsvpRepository extends JpaRepository<OccurrenceRsvp, 
             @Param("localOccurrenceDate") LocalDate localOccurrenceDate,
             @Param("now") Instant now);
 
-    /** Un-skip hook: restores every tombstoned row of the occurrence with its prior status. */
     @Modifying
     @Query("update OccurrenceRsvp r set r.tombstonedAt = null "
             + "where r.seriesId = :seriesId and r.localOccurrenceDate = :localOccurrenceDate "

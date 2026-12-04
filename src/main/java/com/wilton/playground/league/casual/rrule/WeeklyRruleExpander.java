@@ -27,14 +27,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class WeeklyRruleExpander {
 
-    /** Hard cap on occurrences returned per call; longer expansions are truncated (spec §2.2). */
     public static final int MAX_OCCURRENCES_PER_CALL = 100;
 
-    /**
-     * Returns the rule's occurrence dates within {@code [from, to]} (both inclusive), ascending,
-     * truncated to {@link #MAX_OCCURRENCES_PER_CALL}. {@code dtstart} carries both the anchor
-     * wall-clock date and the group's timezone.
-     */
     public List<LocalDate> expand(RruleSubset rule, ZonedDateTime dtstart, LocalDate from, LocalDate to) {
         LocalDate dtstartDate = dtstart.toLocalDate();
         if (to.isBefore(from) || to.isBefore(dtstartDate)) {
@@ -69,11 +63,6 @@ public class WeeklyRruleExpander {
         return occurrences;
     }
 
-    /**
-     * COUNT rules must walk from DTSTART so every match is counted; unbounded/UNTIL rules may
-     * fast-forward to the start of the parity week containing (or preceding) the window start,
-     * but never before DTSTART.
-     */
     private static LocalDate startCursor(
             RruleSubset rule, LocalDate dtstartDate, LocalDate anchorWeek, LocalDate from) {
         if (rule.count() != null || !from.isAfter(dtstartDate)) {

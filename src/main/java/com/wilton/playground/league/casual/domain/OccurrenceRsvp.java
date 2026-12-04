@@ -56,14 +56,9 @@ public class OccurrenceRsvp {
     @Column(name = "tombstoned_at")
     private Instant tombstonedAt;
 
-    /** When the row entered WAITLIST — the FIFO key. Non-null iff {@code status == WAITLIST} (DB CHECK). */
     @Column(name = "waitlisted_at")
     private Instant waitlistedAt;
 
-    /**
-     * The guest's {@code IndividualParticipant} created at materialization (INDIVIDUAL games only),
-     * so a withdrawal can remove the whole party. Null for TEAM games and guest-less rows.
-     */
     @Column(name = "promoted_guest_participant_id")
     private Long promotedGuestParticipantId;
 
@@ -111,11 +106,6 @@ public class OccurrenceRsvp {
         return status;
     }
 
-    /**
-     * The only status mutator (PR 10 spec §3.2): keeps {@code waitlistedAt} in step with the
-     * status — set on entry to WAITLIST, cleared on exit, untouched on WAITLIST → WAITLIST (a
-     * repeated request keeps its queue position). {@code source} is the caller's to set.
-     */
     public void changeStatus(RsvpStatus newStatus, Instant now) {
         if (newStatus == RsvpStatus.WAITLIST) {
             if (status != RsvpStatus.WAITLIST) {

@@ -2,10 +2,6 @@ package com.wilton.playground.league.exception;
 
 import java.time.LocalDate;
 
-/**
- * Thrown when materializing an occurrence outside {@code [earliest, latest]} — today ± the
- * materialization window in the group's timezone (PR 9 spec §3.3).
- */
 public class OccurrenceOutsideMaterializationWindowException extends RuntimeException {
 
     private final Long seriesId;

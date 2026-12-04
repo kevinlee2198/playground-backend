@@ -96,7 +96,6 @@ public class OccurrenceNotificationServiceImpl implements OccurrenceNotification
         return send(unit, now, NotificationTemplate.GAME_SERIES_OCCURRENCE_REMINDER);
     }
 
-    /** Units starting in {@code (after, atOrBefore]}: unmaterialized dates of ACTIVE series, then games. */
     private List<OccurrenceNotificationUnit> findDue(Instant after, Instant atOrBefore) {
         List<OccurrenceNotificationUnit> units = new ArrayList<>();
         Map<Long, String> timezoneByGroupId = new HashMap<>();
@@ -110,7 +109,6 @@ public class OccurrenceNotificationServiceImpl implements OccurrenceNotification
                     units.add(new Unmaterialized(series.getId(), date));
                 }
             } catch (RuntimeException e) {
-                // One broken series (e.g. an rrule that no longer validates) must not block the rest.
                 log.warn("Skipping series {} this run: {}", series.getId(), e.getMessage());
             }
         }
@@ -139,7 +137,6 @@ public class OccurrenceNotificationServiceImpl implements OccurrenceNotification
         if (dates.isEmpty()) {
             return dates;
         }
-        // Materialized dates are found through their game instead (its start may have moved).
         Set<LocalDate> materialized =
                 gameRepository.findBySourceSeriesIdAndSourceOccurrenceDateIn(series.getId(), dates).stream()
                         .map(Game::getSourceOccurrenceDate)
@@ -184,11 +181,6 @@ public class OccurrenceNotificationServiceImpl implements OccurrenceNotification
         return true;
     }
 
-    /**
-     * Re-checked inside the send transaction: the series may have ended, skipped or materialized the
-     * date. The series row lock serializes with those writes (they lock it first too), so a skip
-     * cannot tombstone the RSVPs between this check and the audience read.
-     */
     private DueOccurrence resolve(Unmaterialized unit) {
         GameSeries series =
                 gameSeriesRepository.findByIdForUpdate(unit.seriesId()).orElse(null);
@@ -213,7 +205,6 @@ public class OccurrenceNotificationServiceImpl implements OccurrenceNotification
                 null);
     }
 
-    /** Re-checked inside the send transaction: the game may have been cancelled, started or moved. */
     private DueOccurrence resolve(Materialized unit) {
         Game game = gameRepository.findById(unit.gameId()).orElse(null);
         if (game == null || game.getSourceSeriesId() == null || game.getGameStatus() != GameStatus.SCHEDULED) {
@@ -234,12 +225,6 @@ public class OccurrenceNotificationServiceImpl implements OccurrenceNotification
                 : ReminderWindows.inReminderWindow(start, now);
     }
 
-    /**
-     * After materialization: the attendees (YES responders and the game's roster) — nobody else can
-     * join. Before: every member except those who said NO (#12), or NO / WAITLIST (#13) — i.e. #13
-     * goes to YES, MAYBE and members who haven't answered. WAITLIST gets #12 (they may still get in)
-     * but never #13 (it implies a spot).
-     */
     private Set<Long> recipientsOf(DueOccurrence due, NotificationTemplate template) {
         Set<Long> members = recipients.groupMembers(due.groupId());
         List<OccurrenceRsvp> liveRsvps =
@@ -274,6 +259,5 @@ public class OccurrenceNotificationServiceImpl implements OccurrenceNotification
         return groupRepository.findById(groupId).map(Group::getTimezone).orElse(null);
     }
 
-    /** One occurrence resolved for sending; {@code gameId} is null before materialization. */
     private record DueOccurrence(Long seriesId, Long groupId, LocalDate occurrenceDate, Instant start, Long gameId) {}
 }

@@ -84,7 +84,6 @@ public class InviteLinkController {
         return inviteLinks(OwnerType.GROUP, group.getId(), null, includeInactive, subrange, principal);
     }
 
-    /** {@code includeInactive} defaults to false in the schema; an explicit null reads the same. */
     private Window<InviteLinkGraphQLDto> inviteLinks(
             OwnerType ownerType,
             Long ownerId,
@@ -158,7 +157,6 @@ public class InviteLinkController {
         } catch (InviteLinkExpiredException e) {
             return new InviteLinkExpiredError(e.getMessage(), e.getLinkId());
         } catch (LeagueArchivedException e) {
-            // Fixed copy, no owner id: a link holder may be anyone.
             return InvitationOwnerArchivedError.forOwner(OwnerType.LEAGUE);
         } catch (GroupArchivedException e) {
             return InvitationOwnerArchivedError.forOwner(OwnerType.GROUP);

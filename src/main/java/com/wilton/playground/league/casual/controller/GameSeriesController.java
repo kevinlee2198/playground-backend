@@ -101,10 +101,6 @@ public class GameSeriesController {
         this.rruleValidator = rruleValidator;
     }
 
-    // ============================================================================
-    // Mutations
-    // ============================================================================
-
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object createGameSeries(
@@ -192,10 +188,6 @@ public class GameSeriesController {
         }
     }
 
-    // ============================================================================
-    // Field resolvers
-    // ============================================================================
-
     @SchemaMapping(typeName = "Group", field = "gameSeries")
     public Window<GameSeriesGraphQLDto> groupGameSeries(
             GroupGraphQLDto source,
@@ -211,11 +203,6 @@ public class GameSeriesController {
                 .map(this::toDto);
     }
 
-    /**
-     * Deliberately skips Cerbos: a {@code GroupGraphQLDto} only reaches a caller who passed the group's member-only
-     * read gate (group.yaml and game_series.yaml read rules are identical). Any new path that exposes a
-     * GroupGraphQLDto to non-members must stay gated, or this field leaks series.
-     */
     @SchemaMapping(typeName = "Group", field = "series")
     public GameSeriesGraphQLDto groupSeries(GroupGraphQLDto source, @Argument Long id) {
         return gameSeriesService
@@ -229,7 +216,6 @@ public class GameSeriesController {
         return GameDefaultsToGameMetadataResponse.toResponse(gameMetadataResponseFactory, source.getGameDefaults());
     }
 
-    /** No auth filter: a series only resolves for members of its group, so its group is readable. */
     @BatchMapping(typeName = "GameSeries", field = "group")
     public Map<GameSeriesGraphQLDto, GroupGraphQLDto> seriesGroup(List<GameSeriesGraphQLDto> sources) {
         Set<Long> groupIds =
@@ -245,11 +231,6 @@ public class GameSeriesController {
         return result;
     }
 
-    /**
-     * Parsed in the group's timezone, so {@code untilDate} and the default {@code byDay} are local. One
-     * stored rule failing {@code parse()} (or a missing group) fails the whole batch; unreachable,
-     * because rules are validated when written and series never outlive their group.
-     */
     @BatchMapping(typeName = "GameSeries", field = "recurrence")
     public Map<GameSeriesGraphQLDto, WeeklyRecurrenceGraphQLDto> recurrence(List<GameSeriesGraphQLDto> sources) {
         Set<Long> groupIds =
@@ -299,10 +280,6 @@ public class GameSeriesController {
                 .toList();
     }
 
-    // ============================================================================
-    // Helpers
-    // ============================================================================
-
     private GameSeriesGraphQLDto toDto(GameSeries series) {
         return conversionService.convert(series, GameSeriesGraphQLDto.class);
     }
@@ -311,7 +288,6 @@ public class GameSeriesController {
         return principal != null ? principal : SecurityUtil.getAnonymousUser();
     }
 
-    /** Fixed copy per (field, code); the exception message is never exposed. */
     private static RecurrenceInvalidError recurrenceInvalidError(RecurrenceInvalidException e) {
         String message =
                 switch (e.getCode()) {

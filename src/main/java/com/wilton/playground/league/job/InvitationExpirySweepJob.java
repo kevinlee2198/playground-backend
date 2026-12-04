@@ -9,10 +9,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 
-/**
- * Hourly: persists {@code EXPIRED} on SENT invitations past {@code expiresAt}. Housekeeping only —
- * reads and writes already treat such invitations as expired.
- */
 @DisallowConcurrentExecution
 public class InvitationExpirySweepJob implements Job {
     private static final Logger log = LoggerFactory.getLogger(InvitationExpirySweepJob.class);

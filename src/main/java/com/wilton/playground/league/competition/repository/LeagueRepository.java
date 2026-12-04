@@ -48,7 +48,6 @@ public interface LeagueRepository extends JpaRepository<League, Long>, JpaSpecif
 
     List<League> findByIdIn(Collection<Long> ids);
 
-    /** The ids among {@code ids} whose league has {@code status}: a plain read that takes no lock. */
     @Query("select l.id from League l where l.id in :ids and l.status = :status")
     Set<Long> findIdsByIdInAndStatus(@Param("ids") Collection<Long> ids, @Param("status") LeagueStatus status);
 

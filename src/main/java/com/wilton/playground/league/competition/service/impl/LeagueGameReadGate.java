@@ -18,17 +18,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
 
-/**
- * Game-targeted league read (authorize-before-reveal): loads a game the caller may read and requires
- * its league to be readable by them, so a league game the caller cannot see is indistinguishable from
- * a game that does not exist. Shared by the result write paths and the schedule write paths.
- */
 @Component
 public class LeagueGameReadGate {
 
     private static final Logger log = LoggerFactory.getLogger(LeagueGameReadGate.class);
 
-    /** Cerbos resource kind of the core game policy that {@code GameService.getGame} checks. */
     private static final String GAME_KIND = "game";
 
     private final GameService gameService;
@@ -48,11 +42,6 @@ public class LeagueGameReadGate {
         this.permissionContext = permissionContext;
     }
 
-    /**
-     * Returns the game when it exists, is readable, and is a league game whose {@code game_result}
-     * resource the caller may read. Every other outcome — missing, unreadable, casual (no league) —
-     * throws {@link GameNotFoundException}.
-     */
     public Game requireReadableLeagueGame(Long gameId, PlaygroundPrincipal principal) {
         Game game = readableGame(gameId, principal).orElseThrow(() -> new GameNotFoundException(gameId));
         if (game.getLeagueId() == null) {

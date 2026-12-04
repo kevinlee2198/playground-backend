@@ -1,10 +1,5 @@
 package com.wilton.playground.league.exception;
 
-/**
- * Thrown when a batch mutation is invoked with more rows than the server-side per-call cap allows
- * (or with zero rows). Carries the submitted size and the maximum so the controller can surface a
- * typed {@code BatchCapExceededError}.
- */
 public class BatchCapExceededException extends RuntimeException {
 
     private final int submittedCount;

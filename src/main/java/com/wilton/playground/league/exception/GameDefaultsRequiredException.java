@@ -3,13 +3,6 @@ package com.wilton.playground.league.exception;
 import com.wilton.playground.common.shared.SportType;
 import java.util.Set;
 
-/**
- * Thrown by {@code createLeague} / {@code createGameSeries} when the request omitted
- * {@code gameDefaults}, or when the chosen sport has no game-defaults support at all. Carries the
- * offending sport plus the full set of sports that carry defaults so the controller can surface a
- * typed {@code GameDefaultsRequiredError} whose {@code supportedSports} clients render without
- * hardcoding the list.
- */
 public class GameDefaultsRequiredException extends RuntimeException {
 
     private final SportType sportType;

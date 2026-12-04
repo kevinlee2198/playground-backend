@@ -122,7 +122,6 @@ public class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlaye
         ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
 
         if (player.getUserId() != null) {
-            // Real-user display names come from PlaygroundUser, not the player row.
             throw new IllegalArgumentException(
                     "LeaguePlayer " + player.getId() + " is backed by a real user; updatePlaceholder is not allowed");
         }
@@ -220,9 +219,6 @@ public class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlaye
     @Transactional
     public SwapLeagueTeamPlayerResult swapTeamPlayer(
             Long teamId, Long fromPlayerId, Long toPlayerId, PlaygroundPrincipal principal) {
-        // Self-swap would soft-remove and re-insert the same (team, player) active row in one tx.
-        // PostgreSQL evaluates the partial unique index per-statement, so even with flush ordering
-        // the INSERT sees the still-visible UPDATE of the same logical key and trips the index.
         if (Objects.equals(fromPlayerId, toPlayerId)) {
             throw new IllegalArgumentException("fromPlayerId and toPlayerId must differ (got " + fromPlayerId + ")");
         }
@@ -243,9 +239,6 @@ public class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlaye
             throw new CrossLeaguePlayerException(toPlayer.getId(), league.getId());
         }
 
-        // Ordered writes: soft-remove fromPlayer first, then insert toPlayer. The partial unique
-        // index on (team_id, player_id) WHERE removed_at IS NULL cannot trip within the
-        // transaction because at most one active row per player exists at a time.
         LeagueTeamRoster fromEntry = rosterRepository
                 .findByTeamIdAndPlayerIdAndRemovedAtIsNull(team.getId(), fromPlayerId)
                 .orElseThrow(() -> new IllegalStateException(
@@ -281,8 +274,6 @@ public class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlaye
         if (player.getStatus() == PlayerStatus.REMOVED) {
             return player;
         }
-        // Cascade: soft-remove any active roster entries so the team-roster uniqueness invariant
-        // doesn't leave dangling active references to a REMOVED player.
         List<LeagueTeamRoster> active = rosterRepository.findByPlayerIdAndRemovedAtIsNull(player.getId());
         Instant now = Instant.now();
         for (LeagueTeamRoster entry : active) {
@@ -325,7 +316,6 @@ public class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlaye
         return saved;
     }
 
-    /** Facade bridge — PR-4 invitation accept flow delegates into the typed service method. */
     @Override
     @Transactional
     public void createOrReactivate(long leagueId, long userId, String displayName) {
@@ -369,12 +359,6 @@ public class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlaye
         return leagueRepository.findById(leagueId).orElseThrow(() -> new LeagueNotFoundException(leagueId));
     }
 
-    /**
-     * Runs the Cerbos check and translates a denial into a typed {@link InsufficientLeagueRoleException}
-     * (carrying the leagueId) so {@code LeaguePlayerController} maps it to the {@code
-     * InsufficientLeagueRoleError} union member instead of letting a raw {@code AccessDeniedException}
-     * escape as a top-level FORBIDDEN error outside the result union.
-     */
     private void assertLeagueAllowed(
             PlaygroundPrincipal principal,
             PermissionResource resource,

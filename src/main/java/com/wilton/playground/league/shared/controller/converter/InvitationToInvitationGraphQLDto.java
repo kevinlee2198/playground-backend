@@ -7,11 +7,6 @@ import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.convert.converter.Converter;
 
-/**
- * A {@code SENT} invitation past {@code expiresAt} reads as {@code EXPIRED} right away; the hourly
- * {@code InvitationExpirySweepJob} persists the status later. Same clock as the service's
- * expiry checks.
- */
 public class InvitationToInvitationGraphQLDto implements Converter<Invitation, InvitationGraphQLDto> {
 
     @Override

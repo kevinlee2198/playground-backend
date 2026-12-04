@@ -164,9 +164,6 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
 
         GameDefaults defaults = league.getGameDefaults();
         if (defaults == null) {
-            // Invariant: createLeague requires gameDefaults for every league sport, so this is
-            // non-null for any league created through the API. Guard defensively so a malformed
-            // league row fails fast instead of NPEing in GameMetadataServiceImpl.createGameMetadata.
             throw new IllegalStateException("League " + league.getId() + " has no gameDefaults to schedule with");
         }
 
@@ -223,7 +220,6 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
     @Override
     @Transactional
     public Game rescheduleGame(Long gameId, Instant newStartDate, PlaygroundPrincipal principal) {
-        // Lock order is league -> game; every check below runs under both locks.
         GameLeagueLock leagueLock = ownerArchiveGate.lockLeagueOfGame(gameId);
         Game game = gameRepository.findWithLockById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
         leagueLock.requireLockedFor(game);
@@ -253,7 +249,6 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
     @Override
     @Transactional
     public Game forfeitGame(Long gameId, Long winnerTeamInstanceId, PlaygroundPrincipal principal) {
-        // Lock order is league -> game -> game_result; every state check below runs after the rows are held.
         GameLeagueLock leagueLock = ownerArchiveGate.lockLeagueOfGame(gameId);
         Game game = gameRepository.findWithLockById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
         leagueLock.requireLockedFor(game);
@@ -266,11 +261,7 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
             throw new LeagueArchivedException(league.getId());
         }
 
-        // Upsert: pessimistic-lock the row if it already exists (e.g. someone reported but didn't
-        // confirm) so the admin forfeit overwrites cleanly without a PK violation.
         GameResult existing = gameResultRepository.findWithLockById(gameId).orElse(null);
-        // FSM enforces legal source states (SCHEDULED, IN_PROGRESS, COMPLETE → FORFEITED).
-        // FORFEITED, CANCELLED, FINALIZED reject.
         GameStatus next = game.getGameStatus().next(GameLifecycleEvent.FORFEIT);
         if (!GameResultStateRules.canForfeit(game.getGameStatus(), existing)) {
             throw new InvalidGameStatusTransitionException(game.getGameStatus());
@@ -359,11 +350,6 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
             throw new InvalidScheduleInputException(
                     "Team " + teamId + " does not belong to season " + requestSeason.getId());
         }
-        // Every team must belong to the request's league; teams sit under seasons which sit under
-        // leagues, so we verify via the team's season. When the request pinned a season it was
-        // already loaded and league-checked in createScheduledGame, and the team was just confirmed
-        // to be in it — reuse it with no extra query. Otherwise load the team's season once, caching
-        // it so home/away teams sharing a season don't re-fetch the same row.
         Season teamSeason = requestSeason != null
                 ? requestSeason
                 : seasonCache.computeIfAbsent(
@@ -386,11 +372,6 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
         gameParticipantService.createTeamInstance(tiRequest, principal);
     }
 
-    /**
-     * Snapshots the team's currently-active roster down to real-user IDs (placeholders excluded:
-     * a placeholder LeaguePlayer has {@code userId == null} so it cannot become a TeamInstance
-     * roster member, which is keyed by PlaygroundUser).
-     */
     private Set<Long> realUserIdsForTeam(Long teamId) {
         List<Long> playerIds = rosterRepository.findByTeamIdAndRemovedAtIsNull(teamId).stream()
                 .map(LeagueTeamRoster::getPlayerId)
@@ -401,12 +382,6 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
                 .collect(Collectors.toSet());
     }
 
-    /**
-     * Runs the Cerbos check and translates a denial into a typed {@link
-     * InsufficientLeagueRoleException} (carrying the leagueId) so the controller maps it to the
-     * {@code InsufficientLeagueRoleError} union member, instead of a raw {@code AccessDeniedException}
-     * escaping as a top-level FORBIDDEN error outside the result union.
-     */
     private void assertLeagueAllowed(PlaygroundPrincipal principal, League league, PlaygroundResourceAction action) {
         try {
             permissionContext.assertAllowed(principal, leagueResource(league.getId(), attrsFor(league)), action);

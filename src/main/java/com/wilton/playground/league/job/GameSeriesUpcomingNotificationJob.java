@@ -11,11 +11,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 
-/**
- * Hourly: #12 {@code GAME_SERIES_OCCURRENCE_UPCOMING} about a day before each occurrence. Each
- * occurrence is sent in its own transaction and claimed, so a failure is retried next run and a
- * re-run never sends twice.
- */
 @DisallowConcurrentExecution
 public class GameSeriesUpcomingNotificationJob implements Job {
     private static final Logger log = LoggerFactory.getLogger(GameSeriesUpcomingNotificationJob.class);

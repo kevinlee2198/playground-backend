@@ -86,7 +86,6 @@ public class GroupPlayerServiceImpl implements GroupPlayerService {
         ownerArchiveGate.requireNotArchived(OwnerType.GROUP, group.getId());
 
         if (player.getUserId() != null) {
-            // Real-user display names come from PlaygroundUser, not the player row.
             throw new IllegalArgumentException("GroupPlayer " + player.getId()
                     + " is backed by a real user; updatePlaceholderPlayer is not allowed");
         }
@@ -152,12 +151,6 @@ public class GroupPlayerServiceImpl implements GroupPlayerService {
         return groupRepository.findById(groupId).orElseThrow(() -> new GroupNotFoundException(groupId));
     }
 
-    /**
-     * Runs the Cerbos check and translates a denial into a typed {@link InsufficientGroupRoleException}
-     * (carrying the groupId) so the step-F controller maps it to the {@code InsufficientGroupRoleError}
-     * union member instead of letting a raw {@code AccessDeniedException} escape as a top-level
-     * FORBIDDEN error outside the result union. Mirrors {@code LeaguePlayerServiceImpl}.
-     */
     private void assertGroupAllowed(
             PlaygroundPrincipal principal, PermissionResource resource, Long groupId, PlaygroundResourceAction action) {
         try {

@@ -20,11 +20,6 @@ public interface GameSeriesRepository extends JpaRepository<GameSeries, Long> {
 
     Optional<GameSeries> findByIdAndGroupId(Long id, Long groupId);
 
-    /**
-     * Locks a group's series in id order in one statement (PR 10 spec §3.6): departure cleanup
-     * touches every ACTIVE series, and a fixed order means two departures in the same group
-     * cannot deadlock. Nothing is managed beforehand, so no lock upgrade / version check.
-     */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     List<GameSeries> findByGroupIdAndStatusOrderByIdAsc(Long groupId, GameSeriesStatus status);
 

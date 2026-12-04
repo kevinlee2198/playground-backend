@@ -28,19 +28,10 @@ public interface LeagueTeamService {
 
     LeagueTeam requireById(Long teamId);
 
-    /**
-     * {@code League.team(id)}: a team (archived included) in any season of the league; no Cerbos call, the
-     * parent league's read gate is inherited.
-     */
     Optional<LeagueTeam> findInLeague(Long teamId, Long leagueId);
 
     Window<LeagueTeam> findBySeason(Long seasonId, Scrollable scrollable);
 
-    /**
-     * A team's roster page. Removed entries are included only for viewers allowed to list departed members in the
-     * owning league; everyone else gets active entries only (the finder is chosen before paging, so cursors stay
-     * contiguous).
-     */
     Window<LeagueTeamRoster> findRoster(
             Long teamId, Long seasonId, Scrollable scrollable, PlaygroundPrincipal principal);
 

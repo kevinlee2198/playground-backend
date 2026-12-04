@@ -3,11 +3,6 @@ package com.wilton.playground.league.shared.controller.converter;
 import com.wilton.playground.core.controller.dto.GameMetadataResponseFactory;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
 
-/**
- * Renders stored {@link GameDefaults} as the reused {@code GameMetadata} union (for
- * {@code League.gameDefaults} and {@code GameSeries.gameDefaults}) by dispatching through
- * {@link GameMetadataResponseFactory}, whose per-sport DTOs the union's type resolver recognises.
- */
 public final class GameDefaultsToGameMetadataResponse {
 
     private GameDefaultsToGameMetadataResponse() {}

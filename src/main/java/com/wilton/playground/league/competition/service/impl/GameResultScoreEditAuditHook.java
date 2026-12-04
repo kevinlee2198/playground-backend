@@ -15,21 +15,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-/**
- * Records a {@code SCORE_EDIT} audit row when a manager edits the team scores of a FINALIZED league game whose
- * result is confirmed. Captains are not notified (PO decision Q4). Runs inside the edit's transaction, so the
- * audit row commits or rolls back with the score change.
- *
- * <p>Locking: the result row is read without a lock and never mutated. The edit locks the game row before it
- * writes team metadata, so the audit INSERT's foreign-key {@code FOR KEY SHARE} lock on the game is on a row
- * this transaction already holds. The lock order game → team metadata is the same as on the lifecycle paths.
- * The INSERT also takes {@code FOR KEY SHARE} on the winner team_instance row, which may be the opposing team's
- * and is not held by this transaction. That is harmless: the only team_instance lock it conflicts with is a
- * team instance DELETE ({@code FOR NO KEY UPDATE} row locks on team_instance do not conflict with
- * {@code FOR KEY SHARE}). {@code deleteTeamInstance(s)} never waits on the game row after its DELETE, and
- * {@code deleteGame} locks the game row before its cascade deletes team instances, so it queues behind this
- * edit on the game row instead of holding the team instance.
- */
 @Component
 public class GameResultScoreEditAuditHook implements GameScoreEditHook {
 
@@ -49,8 +34,6 @@ public class GameResultScoreEditAuditHook implements GameScoreEditHook {
     public void afterTeamScoreEdit(
             Long gameId, Long actorId, Map<Long, Integer> scoresBefore, Map<Long, Integer> scoresAfter) {
         GameResult row = gameResultRepository.findById(gameId).orElse(null);
-        // A forfeit row is confirmed by construction but its game is FORFEITED, not FINALIZED; the forfeit
-        // winner marks it, so it is never audited here.
         if (row == null || row.getConfirmedAt() == null || row.getForfeitWinnerTeamInstanceId() != null) {
             return;
         }
@@ -70,10 +53,6 @@ public class GameResultScoreEditAuditHook implements GameScoreEditHook {
         log.info("Game {} confirmed result score edited (actor {})", gameId, actorId);
     }
 
-    /**
-     * Same rule as {@code GameOutcomeServiceImpl.resolveWinner}: exactly two team instances and unequal scores;
-     * otherwise there is no winner.
-     */
     private static @Nullable Long winnerOf(Map<Long, Integer> scores) {
         if (scores.size() != 2) {
             return null;

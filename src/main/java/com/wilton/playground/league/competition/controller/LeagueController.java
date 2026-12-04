@@ -120,10 +120,6 @@ public class LeagueController {
         this.gameMetadataResponseFactory = gameMetadataResponseFactory;
     }
 
-    // ============================================================================
-    // Queries — readable without authentication for PUBLIC leagues
-    // ============================================================================
-
     @QueryMapping
     public LeagueGraphQLDto league(@Argument String idOrSlug, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         PlaygroundPrincipal effective = principal != null ? principal : SecurityUtil.getAnonymousUser();
@@ -158,10 +154,6 @@ public class LeagueController {
                 .findMyLeagues(principal, role, new Scrollable(position, limit, sort))
                 .map(this::toLeagueDto);
     }
-
-    // ============================================================================
-    // Mutations
-    // ============================================================================
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
@@ -227,8 +219,6 @@ public class LeagueController {
     @MutationMapping
     public Object addLeagueMember(
             @Argument AddLeagueMemberInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        // Direct-add path only. Email flow delegates to sendInvitations; the schema exposes
-        // SendInvitationsResponse in the result union for forward-compat.
         if (input.recipient() == null || input.recipient().userId() == null) {
             throw new UnsupportedOperationException("Email-based addLeagueMember must go through sendInvitations");
         }
@@ -308,15 +298,6 @@ public class LeagueController {
         }
     }
 
-    // ============================================================================
-    // Field resolvers — League
-    // ============================================================================
-
-    /**
-     * Renders {@code League.gameDefaults} as the reused {@code GameMetadata} union. Returns null only
-     * defensively — createLeague requires gameDefaults, so any league created through the API has
-     * them.
-     */
     @SchemaMapping(typeName = "League", field = "gameDefaults")
     public Object gameDefaults(LeagueGraphQLDto source) {
         GameDefaults defaults = source.getGameDefaults();
@@ -469,7 +450,6 @@ public class LeagueController {
                 sources, LeagueGraphQLDto::getCreatedByUserId, principal, playgroundUserService, conversionService);
     }
 
-    /** Null when the viewer cannot read the league — e.g. their own membership after leaving an UNLISTED league. */
     @BatchMapping(typeName = "LeagueMembership", field = "league")
     public Map<LeagueMembershipGraphQLDto, LeagueGraphQLDto> membershipLeague(
             List<LeagueMembershipGraphQLDto> sources, @ContextValue(required = false) PlaygroundPrincipal principal) {
@@ -508,7 +488,6 @@ public class LeagueController {
                 sources, LeagueMembershipGraphQLDto::getUserId, principal, playgroundUserService, conversionService);
     }
 
-    /** Null unless the viewer is a league admin ({@code list_departed}). */
     @BatchMapping(typeName = "LeagueMembership", field = "invitedBy")
     public Map<LeagueMembershipGraphQLDto, UserGraphQLDto> membershipInvitedBy(
             List<LeagueMembershipGraphQLDto> sources, @ContextValue(required = false) PlaygroundPrincipal principal) {
@@ -521,14 +500,12 @@ public class LeagueController {
                 conversionService);
     }
 
-    /** Null unless the viewer is a league admin ({@code list_departed}). */
     @BatchMapping(typeName = "LeagueMembership", field = "departedAt")
     public Map<LeagueMembershipGraphQLDto, Instant> membershipDepartedAt(
             List<LeagueMembershipGraphQLDto> sources, @ContextValue(required = false) PlaygroundPrincipal principal) {
         return departedVisible(sources, principal, LeagueMembershipGraphQLDto::getDepartedAt);
     }
 
-    /** Null unless the viewer is a league admin ({@code list_departed}). */
     @BatchMapping(typeName = "LeagueMembership", field = "departureReason")
     public Map<LeagueMembershipGraphQLDto, DepartureReason> membershipDepartureReason(
             List<LeagueMembershipGraphQLDto> sources, @ContextValue(required = false) PlaygroundPrincipal principal) {
@@ -562,15 +539,10 @@ public class LeagueController {
                 .map(this::toLeagueDto);
     }
 
-    // ============================================================================
-    // Helpers
-    // ============================================================================
-
     private LeagueGraphQLDto toLeagueDto(League league) {
         return conversionService.convert(league, LeagueGraphQLDto.class);
     }
 
-    /** Stable (enum-declaration) ordering for the {@code [SportType!]!} fields on the new errors. */
     private static List<SportType> sortedSports(Set<SportType> sports) {
         return sports.stream().sorted().toList();
     }

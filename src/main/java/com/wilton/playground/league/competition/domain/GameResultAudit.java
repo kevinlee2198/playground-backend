@@ -16,10 +16,6 @@ import java.util.Map;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/**
- * Append-only history row for a dispute, void, unfinalize or score edit on a game result. Rows are
- * never updated or deleted by application code; they go away only with their game (FK cascade).
- */
 @Entity
 @Table(name = "game_result_audit")
 public class GameResultAudit extends AbstractAuditingEntity<Long> {
@@ -46,7 +42,6 @@ public class GameResultAudit extends AbstractAuditingEntity<Long> {
     @Column(name = "reason")
     private String reason;
 
-    /** Set null by the database when the team instance is deleted; the snapshot keeps the id. */
     @Column(name = "winner_team_instance_id")
     private Long winnerTeamInstanceId;
 
@@ -74,11 +69,6 @@ public class GameResultAudit extends AbstractAuditingEntity<Long> {
         return audit;
     }
 
-    /**
-     * Captures the result row as it stood before the audited action. Null values are omitted
-     * (except the always-present {@code reportedById} / {@code reportedAt}); timestamps are ISO-8601
-     * strings.
-     */
     public static Map<String, Object> snapshotOf(GameResult row, Long winnerTeamInstanceId) {
         Map<String, Object> snapshot = new HashMap<>();
         snapshot.put("reportedById", row.getReportedById());

@@ -12,6 +12,5 @@ public interface StandingRsvpRepository extends JpaRepository<StandingRsvp, Long
 
     List<StandingRsvp> findBySeriesId(Long seriesId);
 
-    /** One user's standings across series ({@code GameSeries.myStandingRsvp} batch, departure cleanup). */
     List<StandingRsvp> findBySeriesIdInAndUserId(Collection<Long> seriesIds, Long userId);
 }

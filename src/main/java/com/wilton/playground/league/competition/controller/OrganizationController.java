@@ -78,10 +78,6 @@ public class OrganizationController {
         this.conversionService = conversionService;
     }
 
-    // ============================================================================
-    // Queries (readable without authentication — Gap 14)
-    // ============================================================================
-
     @QueryMapping
     public OrganizationGraphQLDto organization(@Argument String idOrSlug) {
         return organizationService.resolveByIdOrSlug(idOrSlug).map(this::toDto).orElse(null);
@@ -110,10 +106,6 @@ public class OrganizationController {
                 .findMyOrganizations(principal, new Scrollable(position, limit, sort))
                 .map(this::toDto);
     }
-
-    // ============================================================================
-    // Mutations
-    // ============================================================================
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
@@ -217,10 +209,6 @@ public class OrganizationController {
         }
     }
 
-    // ============================================================================
-    // Field resolvers
-    // ============================================================================
-
     @SchemaMapping(typeName = "Organization", field = "admins")
     public Window<OrganizationAdminGraphQLDto> organizationAdmins(
             OrganizationGraphQLDto source, ScrollSubrange subrange) {
@@ -294,10 +282,6 @@ public class OrganizationController {
                 playgroundUserService,
                 conversionService);
     }
-
-    // ============================================================================
-    // Helpers
-    // ============================================================================
 
     private OrganizationGraphQLDto toDto(Organization organization) {
         return conversionService.convert(organization, OrganizationGraphQLDto.class);

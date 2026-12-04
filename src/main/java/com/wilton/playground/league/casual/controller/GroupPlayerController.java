@@ -70,10 +70,6 @@ public class GroupPlayerController {
         this.conversionService = conversionService;
     }
 
-    // ============================================================================
-    // Mutations
-    // ============================================================================
-
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object createGroupPlaceholderPlayer(
@@ -142,10 +138,6 @@ public class GroupPlayerController {
         }
     }
 
-    // ============================================================================
-    // Field resolvers
-    // ============================================================================
-
     @SchemaMapping(typeName = "Group", field = "players")
     public Window<GroupPlayerGraphQLDto> groupPlayers(
             GroupGraphQLDto source, @Argument PlayerStatus status, ScrollSubrange subrange) {
@@ -184,10 +176,6 @@ public class GroupPlayerController {
         return BatchUserResolver.resolveBatch(
                 sources, GroupPlayerGraphQLDto::getUserId, principal, playgroundUserService, conversionService);
     }
-
-    // ============================================================================
-    // Helpers
-    // ============================================================================
 
     private GroupPlayerGraphQLDto toPlayerDto(GroupPlayer player) {
         return conversionService.convert(player, GroupPlayerGraphQLDto.class);

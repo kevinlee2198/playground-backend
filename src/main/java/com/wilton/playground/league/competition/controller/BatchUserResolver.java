@@ -15,11 +15,6 @@ import java.util.function.Function;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Window;
 
-/**
- * Shared User batch-resolution helper for league-module controllers. Stateless — each league
- * controller injects {@code PlaygroundUserService} + {@code ConversionService} and hands them to
- * this static helper from its {@code @BatchMapping} methods.
- */
 public final class BatchUserResolver {
 
     private BatchUserResolver() {}
