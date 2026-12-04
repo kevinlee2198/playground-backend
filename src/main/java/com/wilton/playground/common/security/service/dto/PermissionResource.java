@@ -32,16 +32,6 @@ public class PermissionResource {
         return attributes;
     }
 
-    /**
-     * Returns a new PermissionResource combining the base resource's attributes with
-     * the additional attributes. Values in {@code additionalAttributes} overwrite base
-     * attributes with the same key. The base resource and the additional map are not mutated.
-     *
-     * @param base                 the base resource whose kind, id, and attributes are used as
-     *                             the starting point
-     * @param additionalAttributes attributes to overlay on top of the base attributes
-     * @return a new PermissionResource with the merged attribute map
-     */
     public static PermissionResource withMergedAttributes(
             PermissionResource base, Map<String, PermissionAttribute> additionalAttributes) {
         Map<String, PermissionAttribute> merged = new HashMap<>(base.getAttributes());
@@ -79,15 +69,6 @@ public class PermissionResource {
             return this;
         }
 
-        /**
-         * Adds a single attribute entry to the resource. If no attributes map exists yet,
-         * one is initialized. This does not replace the entire attributes map; use
-         * {@link #attributes(Map)} to replace the entire map.
-         *
-         * @param key   the attribute key
-         * @param value the attribute value
-         * @return this builder
-         */
         public Builder putAttribute(String key, PermissionAttribute value) {
             if (this.attributes == null) {
                 this.attributes = new HashMap<>();

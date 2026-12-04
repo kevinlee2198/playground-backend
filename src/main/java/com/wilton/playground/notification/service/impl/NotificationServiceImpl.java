@@ -12,10 +12,6 @@ import org.springframework.data.domain.Window;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * This class does not need cerbos auth checks
- * See https://www.cerbos.dev/blog/filtering-database-results-with-cerbos-query-plans
- */
 @Service
 public class NotificationServiceImpl implements NotificationService {
     private final NotificationRepository notificationRepository;

@@ -7,10 +7,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
 import tools.jackson.databind.ObjectMapper;
 
-/**
- * Registers a {@link Jackson3JsonFormatMapper} with Hibernate so that {@code @JdbcTypeCode(SqlTypes.JSON)}
- * entity fields are correctly mapped to PostgreSQL {@code jsonb} columns using Jackson 3.x.
- */
 @Configuration
 @EnableJpaAuditing
 public class JpaConfiguration {

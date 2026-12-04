@@ -11,7 +11,6 @@ public class TextChatMessageToTextChatMessageGraphQLDto
     public @Nullable TextChatMessageGraphQLDto convert(TextChatMessage source) {
         TextChatMessageGraphQLDto destination = new TextChatMessageGraphQLDto();
 
-        // Common fields
         destination.setId(source.getId());
         destination.setChatRoomId(source.getRoom().getId());
         destination.setUserId(source.getSender().getId());
@@ -26,7 +25,6 @@ public class TextChatMessageToTextChatMessageGraphQLDto
             destination.setUpdatedDate(source.getLastModifiedDate());
         }
 
-        // Text-specific field
         destination.setContent(source.getContent());
         return destination;
     }

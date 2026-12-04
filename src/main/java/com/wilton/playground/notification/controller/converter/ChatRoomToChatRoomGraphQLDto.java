@@ -14,7 +14,6 @@ public class ChatRoomToChatRoomGraphQLDto implements Converter<ChatRoom, ChatRoo
     public ChatRoomGraphQLDto convert(ChatRoom source) {
         return switch (source) {
             case DirectMessageChatRoom dm -> new DirectMessageChatRoomToDirectMessageChatRoomGraphQLDto().convert(dm);
-            // League / casual-group rooms are named rooms: expose them through the GroupChatRoom type.
             case GroupChatRoom _, LeagueChatRoom _, CasualGroupChatRoom _ -> toGroupChatRoomDto(source);
             default -> null;
         };

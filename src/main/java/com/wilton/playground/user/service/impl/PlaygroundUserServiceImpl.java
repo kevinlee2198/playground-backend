@@ -73,7 +73,6 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
                       ) % :query
                     """;
 
-    // Define keyset config (can be a constant)
     private static final KeysetConfig<UserSearchResult> USER_SEARCH_KEYSET = KeysetConfig.builder(
                     UserSearchResult.class)
             .column("weighted_score", Double.class)

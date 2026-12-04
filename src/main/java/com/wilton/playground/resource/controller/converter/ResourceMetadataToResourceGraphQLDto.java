@@ -25,7 +25,6 @@ public class ResourceMetadataToResourceGraphQLDto implements Converter<ResourceM
         dto.setSize(source.getSize());
         dto.setMimeType(source.getMimeType());
         dto.setCreatedDate(source.getCreatedDate());
-        // downloadUrl is NOT set here — it's resolved lazily by a field resolver
         return dto;
     }
 }

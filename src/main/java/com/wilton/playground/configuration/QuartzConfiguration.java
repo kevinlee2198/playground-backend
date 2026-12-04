@@ -56,8 +56,6 @@ public class QuartzConfiguration {
                 .build();
     }
 
-    // --- League jobs: crons in UTC, minutes staggered so the hourly jobs don't share a tick -------
-
     @Bean
     public JobDetail seasonAutoTransitionJobDetail() {
         return durableJob(SeasonAutoTransitionJob.class, "seasonAutoTransitionJob");

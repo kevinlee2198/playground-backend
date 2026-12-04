@@ -176,7 +176,6 @@ public class FollowController {
         try {
             Optional<UnfollowResult> result = followService.unfollowUser(input.userId(), principal);
             if (result.isEmpty()) {
-                // Not following -- return success with current state (idempotent)
                 PlaygroundUser targetUser = playgroundUserService.getUserStrict(input.userId(), principal);
                 UserGraphQLDto userDto = conversionService.convert(targetUser, UserGraphQLDto.class);
                 return new UnfollowUserResponseGraphQLDto(userDto, false);

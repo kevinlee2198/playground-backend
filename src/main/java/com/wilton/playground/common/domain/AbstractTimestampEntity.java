@@ -8,9 +8,6 @@ import java.time.Instant;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.LastModifiedDate;
 
-/**
- * Base abstract class for entities which will hold definitions for created and last modified attributes.
- */
 @MappedSuperclass
 public abstract class AbstractTimestampEntity<T> implements Serializable {
     @Serial

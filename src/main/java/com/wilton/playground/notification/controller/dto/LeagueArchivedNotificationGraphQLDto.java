@@ -2,9 +2,7 @@ package com.wilton.playground.notification.controller.dto;
 
 public class LeagueArchivedNotificationGraphQLDto extends NotificationGraphQLDto {
     private Long leagueId;
-    /** The archiving admin. */
     private Long actorId;
-    /** League-wide, not per recipient. */
     private int cancelledGameCount;
 
     public Long getLeagueId() {

@@ -208,7 +208,6 @@ public class ChatMessageServiceImpl implements ChatMessageService {
                 .findById(request.getChatRoomId())
                 .orElseThrow(() -> new ResourceNotFoundException("chat-room", "id", request.getChatRoomId()));
 
-        // Membership first, so a non-member never learns whether the room is read-only.
         canUserPerformActionStrict(
                 permissionService,
                 principal,
@@ -221,7 +220,6 @@ public class ChatMessageServiceImpl implements ChatMessageService {
             throw new ChatRoomReadOnlyException(chatRoom.getId());
         }
 
-        // DM mutual-follow gate: block sending if the mutual follow is broken
         if (chatRoom instanceof DirectMessageChatRoom) {
             var s = Scrollable.unbounded();
             Long otherUserId =
@@ -239,8 +237,6 @@ public class ChatMessageServiceImpl implements ChatMessageService {
             }
         }
 
-        // Media must be a pending CHAT_MEDIA upload requested for this room. Locking it before the message is
-        // saved makes a concurrent send of the same id wait here, then find it no longer REQUESTED.
         ResourceMetadata pendingResource = null;
         if (request instanceof SendMediaChatMessageRequest mediaRequest) {
             pendingResource = resourceService.lockPendingUpload(
@@ -254,7 +250,6 @@ public class ChatMessageServiceImpl implements ChatMessageService {
             resourceService.verifyAndPromote(pendingResource, savedMessage.getId());
         }
 
-        // Update the chat room modified date
         chatRoom.setLastModifiedDate(Instant.now());
         chatRoomRepository.save(chatRoom);
 
@@ -290,7 +285,6 @@ public class ChatMessageServiceImpl implements ChatMessageService {
 
         TextChatMessage savedMessage = updateTextMessage(textChatMessage, textRequest);
 
-        // Update the chat room modified date
         chatRoom.setLastModifiedDate(Instant.now());
         chatRoomRepository.save(chatRoom);
 

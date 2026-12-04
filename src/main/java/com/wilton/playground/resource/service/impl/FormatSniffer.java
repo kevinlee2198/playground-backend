@@ -6,14 +6,9 @@ import java.util.Optional;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 
-/**
- * Detects a file's format from its leading bytes, recognising only the formats in {@link FileFormat}. Stateless,
- * does no I/O, reads only within the given array and never throws: anything malformed or unrecognised is empty.
- */
 @Component
 public class FormatSniffer {
 
-    /** How many leading bytes callers should read; enough for every signature and the EBML DocType. */
     public static final int WINDOW_BYTES = 8 * 1024;
 
     private static final Set<String> MP4_BRANDS = Set.of(
@@ -26,7 +21,6 @@ public class FormatSniffer {
     private static final int FTYP_MIN_SIZE = 16;
     private static final int EBML_DOCTYPE_ID = 0x4282;
 
-    /** The format the bytes' signature identifies, or empty when it is unrecognised, unsupported or malformed. */
     public Optional<FileFormat> sniff(byte[] prefix) {
         if (prefix == null) {
             return Optional.empty();
@@ -90,7 +84,6 @@ public class FormatSniffer {
         return compatibleMp4 ? Optional.of(FileFormat.MP4) : Optional.empty();
     }
 
-    /** Walks the EBML header's children for DocType; {@code webm} is WebM, everything else is refused. */
     private static Optional<FileFormat> sniffEbml(byte[] prefix) {
         int sizeOffset = 4;
         Vint header = readVint(prefix, sizeOffset, false);
@@ -127,7 +120,6 @@ public class FormatSniffer {
         return Optional.empty();
     }
 
-    /** An EBML variable-length integer: its value, its encoded byte length, and whether every value bit is set. */
     private record Vint(long value, int length, boolean unknownSize) {}
 
     /**

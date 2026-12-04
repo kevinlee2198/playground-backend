@@ -25,7 +25,6 @@ import org.springframework.web.bind.annotation.ControllerAdvice;
 public class GraphQLExceptionAdvice {
     private static final Logger log = LoggerFactory.getLogger(GraphQLExceptionAdvice.class);
 
-    // 1. Domain Logic Exceptions (e.g. ID not found)
     @GraphQlExceptionHandler
     public GraphQLError handleResourceNotFoundException(ResourceNotFoundException ex, DataFetchingEnvironment env) {
         log.debug("Resource not found: {}", ex.getMessage());
@@ -37,8 +36,6 @@ public class GraphQLExceptionAdvice {
                 .build();
     }
 
-    // 2. Permission Denied (User is logged in, but lacks role)
-    // Maps to "FORBIDDEN"
     @GraphQlExceptionHandler
     public GraphQLError handleAccessDeniedException(AccessDeniedException ex, DataFetchingEnvironment env) {
         log.warn("Access denied at path {}: {}", env.getExecutionStepInfo().getPath(), ex.getMessage());
@@ -50,8 +47,6 @@ public class GraphQLExceptionAdvice {
                 .build();
     }
 
-    // 3. User Not Logged In (Anonymous user hit @PreAuthorize)
-    // Maps to "UNAUTHORIZED"
     @GraphQlExceptionHandler
     public GraphQLError handleInsufficientAuthenticationException(
             InsufficientAuthenticationException ex, DataFetchingEnvironment env) {
@@ -64,7 +59,6 @@ public class GraphQLExceptionAdvice {
                 .build();
     }
 
-    // 4. Catch-all for other Auth failures inside the resolver
     @GraphQlExceptionHandler
     public GraphQLError handleAuthenticationException(AuthenticationException ex, DataFetchingEnvironment env) {
         log.warn("Authentication failed: {}", ex.getMessage());

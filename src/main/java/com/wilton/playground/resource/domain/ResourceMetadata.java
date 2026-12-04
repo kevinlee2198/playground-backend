@@ -38,10 +38,6 @@ public class ResourceMetadata extends AbstractAuditingEntity<Long> {
     @Column(name = "purpose")
     private UploadPurpose purpose;
 
-    /**
-     * USER_PROFILE_PICTURE: user id. GAME_MEDIA: game id. CHAT_MEDIA: chat room id while REQUESTED, chat message id
-     * once PERMANENT, so any CHAT_MEDIA read must filter on status. Logos: league, group or organization id.
-     */
     @NotNull
     @Column(name = "owner_entity_id")
     private Long ownerEntityId;
@@ -57,7 +53,7 @@ public class ResourceMetadata extends AbstractAuditingEntity<Long> {
 
     @NotNull
     @Column(name = "key")
-    private String key; // also known as the file uri
+    private String key;
 
     @Column(name = "size")
     private long size;
@@ -69,7 +65,7 @@ public class ResourceMetadata extends AbstractAuditingEntity<Long> {
     @NotNull
     @Enumerated(value = EnumType.STRING)
     @Column(name = "resource_status")
-    private ResourceStatus resourceStatus; // when creating S3 file, set to temp after generating the presigned URL
+    private ResourceStatus resourceStatus;
 
     public Long getId() {
         return id;

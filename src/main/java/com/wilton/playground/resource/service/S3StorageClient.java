@@ -37,18 +37,14 @@ import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignReques
 
 @Component
 public class S3StorageClient {
-    /** A per-request time budget: one attempt may take {@code attempt}, all retries together {@code call}. */
     record Budget(Duration attempt, Duration call) {
         Consumer<AwsRequestOverrideConfiguration.Builder> asOverride() {
             return o -> o.apiCallAttemptTimeout(attempt).apiCallTimeout(call);
         }
     }
 
-    /** S3 calls made while the confirm holds the pending row lock: at most 3 x 2 s, under the 10 s lock_timeout. */
     static final Budget CONFIRM = new Budget(Duration.ofSeconds(1), Duration.ofSeconds(2));
-    /** Deletes after the transaction commits: no lock is held, but the request thread waits. */
     static final Budget AFTER_COMMIT = new Budget(Duration.ofSeconds(2), Duration.ofSeconds(5));
-    /** The nightly batch delete, which holds its batch's row locks during the call. */
     static final Budget CLEANUP = new Budget(Duration.ofSeconds(5), Duration.ofSeconds(8));
 
     private static final Set<String> BROWSER_SET_HEADERS = Set.of("host", "content-length");
@@ -94,10 +90,6 @@ public class S3StorageClient {
         return new PresignedUpload(presigned.url().toString(), headers);
     }
 
-    /**
-     * Presigns a GET that S3 answers with the given {@code Content-Type} and {@code Content-Disposition}, whatever
-     * the object was stored with. Both are signed into the query string.
-     */
     public String generatePresignedDownloadUrl(String key, String contentType, String contentDisposition) {
         GetObjectRequest getObjectRequest = GetObjectRequest.builder()
                 .bucket(s3Properties.getBucketName())
@@ -114,10 +106,6 @@ public class S3StorageClient {
         return presigner.presignGetObject(presignRequest).url().toString();
     }
 
-    /**
-     * HEADs the object. Empty when S3 answers 404; rethrows any other {@link S3Exception}, such as 403, so a
-     * misconfiguration is not mistaken for a missing upload.
-     */
     public Optional<StoredObject> head(String key) {
         try {
             HeadObjectResponse response = s3Client.headObject(HeadObjectRequest.builder()
@@ -134,11 +122,6 @@ public class S3StorageClient {
         }
     }
 
-    /**
-     * Reads the first {@code bytes} bytes of the object, but only if its ETag is still {@code eTag}, so the bytes
-     * read are the bytes {@link #head} described. If the object changed or vanished after the HEAD, S3 answers 412
-     * or 404; that propagates as a server fault and the confirm can be retried.
-     */
     public byte[] readPrefix(String key, String eTag, int bytes) {
         return s3Client.getObjectAsBytes(GetObjectRequest.builder()
                         .bucket(s3Properties.getBucketName())
@@ -150,7 +133,6 @@ public class S3StorageClient {
                 .asByteArrayUnsafe();
     }
 
-    /** Deletes an object that failed verification, while the confirm still holds its row lock. */
     public void deleteRejectedObject(String key) {
         s3Client.deleteObject(DeleteObjectRequest.builder()
                 .bucket(s3Properties.getBucketName())

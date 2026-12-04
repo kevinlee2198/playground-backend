@@ -31,6 +31,5 @@ public final class ArgumentValueUtil {
         } else if (argumentValue.isPresent()) {
             consumer.accept(argumentValue.value());
         }
-        // If omitted do nothing
     }
 }

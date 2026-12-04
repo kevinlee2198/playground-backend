@@ -4,7 +4,6 @@ import java.util.Arrays;
 import java.util.Locale;
 import java.util.Optional;
 
-/** The closed set of file formats an upload may declare. */
 public enum FileFormat {
     JPEG("image/jpeg", "jpg", Category.IMAGE),
     PNG("image/png", "png", Category.IMAGE),

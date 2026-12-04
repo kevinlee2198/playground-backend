@@ -86,7 +86,6 @@ public class ResourceController {
         }
     }
 
-    /** A null field: the refusal is about the target, not an input value. Never build this via InvalidInputException. */
     private static InvalidInputError targetUnavailable(UploadTargetUnavailableException e) {
         return new InvalidInputError(InvalidInputError.messageFor(e.getCode()), null, e.getCode());
     }

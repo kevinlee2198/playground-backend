@@ -94,7 +94,6 @@ public class FollowServiceImpl implements FollowService {
             return new FollowUserResult.InstantFollow(existing.get());
         }
 
-        // Check if target is PRIVATE — route to follow request
         UserPreferences targetPrefs = userPreferencesService.getByUserId(targetUserId);
         if (targetPrefs.getProfileVisibility() == ProfileVisibility.PRIVATE) {
             Optional<FollowRequest> existingRequest =
@@ -111,13 +110,11 @@ public class FollowServiceImpl implements FollowService {
             };
         }
 
-        // PUBLIC target — instant follow
         Follow follow = new Follow();
         follow.setFollower(principalUser);
         follow.setFollowing(targetUser);
         Follow saved = followRepository.save(follow);
 
-        // TOCTOU re-check
         boolean blockedAfterSave = userBlockRepository.existsByBlocker_IdAndBlocked_IdOrBlocker_IdAndBlocked_Id(
                 principal.id(), targetUserId, targetUserId, principal.id());
         if (blockedAfterSave) {
@@ -219,7 +216,6 @@ public class FollowServiceImpl implements FollowService {
         Set<Long> mutualIds = followRepository.findByFollowing_IdAndFollower_IdIn(principal.id(), followingIds).stream()
                 .map(f -> f.getFollower().getId())
                 .collect(Collectors.toSet());
-        // Preserve original page order: iterate content, keep mutual entries, track original index
         List<PlaygroundUser> mutualUsers = new ArrayList<>();
         List<Integer> originalIndices = new ArrayList<>();
         for (int i = 0; i < content.size(); i++) {

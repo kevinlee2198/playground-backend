@@ -11,7 +11,6 @@ public class MediaChatMessageToMediaChatMessageGraphQLDto
     public @Nullable MediaChatMessageGraphQLDto convert(MediaChatMessage source) {
         MediaChatMessageGraphQLDto destination = new MediaChatMessageGraphQLDto();
 
-        // Common fields
         destination.setId(source.getId());
         destination.setChatRoomId(source.getRoom().getId());
         destination.setUserId(source.getSender().getId());
@@ -26,7 +25,6 @@ public class MediaChatMessageToMediaChatMessageGraphQLDto
             destination.setUpdatedDate(source.getLastModifiedDate());
         }
 
-        // Media-specific field
         destination.setCaption(source.getCaption());
         return destination;
     }

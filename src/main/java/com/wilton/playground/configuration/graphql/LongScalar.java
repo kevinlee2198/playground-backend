@@ -14,8 +14,8 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 public class LongScalar implements Coercing<Long, Object> {
-    private static final long JS_MAX_SAFE_INTEGER = 9007199254740991L; // 2^53 - 1
-    private static final long JS_MIN_SAFE_INTEGER = -9007199254740991L; // -(2^53 - 1)
+    private static final long JS_MAX_SAFE_INTEGER = 9007199254740991L;
+    private static final long JS_MIN_SAFE_INTEGER = -9007199254740991L;
 
     @Override
     public @Nullable Object serialize(

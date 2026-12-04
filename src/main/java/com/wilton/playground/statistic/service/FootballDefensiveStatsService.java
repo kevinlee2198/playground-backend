@@ -10,10 +10,6 @@ import java.util.Set;
 import org.springframework.data.domain.Window;
 
 public interface FootballDefensiveStatsService {
-    /**
-     * Get football defensive stats by games and/or users.
-     * At least one of gameIds and userIds must be non-null/non-empty.
-     */
     Window<FootballDefensiveStats> getStats(
             Set<Long> gameIds,
             Set<Long> userIds,

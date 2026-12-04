@@ -10,11 +10,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
-/**
- * Factory methods for common ResourceAttributeEnricher implementations.
- *
- * Use these instead of writing inline lambda maps for standard attribute patterns.
- */
 public final class ResourceAttributeEnrichers {
 
     private ResourceAttributeEnrichers() {}
@@ -51,15 +46,6 @@ public final class ResourceAttributeEnrichers {
     static final String TARGET_USER_ID = "target_user_id";
     static final String GAME_GROUP_ID = "game_group_id";
 
-    /**
-     * Decorates a game-scoped enricher with {@code game_group_id} — the casual group a game was
-     * materialized for — which the {@code game_group_member} / {@code game_group_admin} derived
-     * roles match against the principal's group ids. Omitted for non-group games, so those roles
-     * never match them.
-     *
-     * @param base    the enricher supplying the remaining game attributes
-     * @param groupId the game's {@code group_id}, or null
-     */
     public static ResourceAttributeEnricher withGameGroup(ResourceAttributeEnricher base, Long groupId) {
         if (groupId == null) {
             return base;
@@ -73,15 +59,6 @@ public final class ResourceAttributeEnrichers {
 
     public static final String GAME_LEAGUE_ID = "game_league_id";
 
-    /**
-     * Decorates a game-scoped enricher with {@code game_league_id} — the league a scheduled game
-     * belongs to — which the {@code game_league_admin} derived role matches against the principal's
-     * league-admin ids. Omitted for non-league games, so that role never matches them. The id must
-     * come from the loaded {@code Game} row, never from request input.
-     *
-     * @param base     the enricher supplying the remaining game attributes
-     * @param leagueId the game's {@code league_id}, or null
-     */
     public static ResourceAttributeEnricher withGameLeague(ResourceAttributeEnricher base, Long leagueId) {
         if (leagueId == null) {
             return base;
@@ -149,19 +126,6 @@ public final class ResourceAttributeEnrichers {
         return () -> Map.of(GAME_OWNER_ID, toUserIdAttribute(ownerUserId), GAME_EDITOR_IDS, editors);
     }
 
-    /**
-     * Enricher that sets game_owner_id, game_editor_ids, game_visibility,
-     * game_pending_invitee_ids, and game_accepted_invitee_ids attributes.
-     * Used for participant resources (IndividualParticipant, TeamInstance) where
-     * authorization depends on who owns the game, its visibility setting, and
-     * whether the acting user has an invitation.
-     *
-     * @param ownerUserId            user ID of the game owner
-     * @param editorUserIds          user IDs of game editors
-     * @param visibility             the game's visibility setting
-     * @param pendingInviteeUserIds  user IDs of users with PENDING invitations
-     * @param acceptedInviteeUserIds user IDs of users with ACCEPTED invitations
-     */
     public static ResourceAttributeEnricher participantGameContext(
             Long ownerUserId,
             List<Long> editorUserIds,
@@ -265,12 +229,6 @@ public final class ResourceAttributeEnrichers {
         };
     }
 
-    /**
-     * Enricher that sets the game_participant_ids attribute.
-     * userIds must be PlaygroundUser IDs (Long).
-     *
-     * @param userIds user IDs of all participants in the game
-     */
     public static ResourceAttributeEnricher gameParticipants(List<Long> userIds) {
         return singleList("game_participant_ids", userIds);
     }
@@ -293,23 +251,10 @@ public final class ResourceAttributeEnrichers {
                 GAME_PARTICIPANT_IDS, participantList);
     }
 
-    /**
-     * Enricher that sets the team_member_ids attribute.
-     * userIds must be PlaygroundUser IDs (Long).
-     *
-     * @param userIds user IDs of members on a specific TeamInstance
-     */
     public static ResourceAttributeEnricher teamMembers(List<Long> userIds) {
         return singleList(TEAM_MEMBER_IDS, userIds);
     }
 
-    /**
-     * Enricher that sets chat room role membership attributes.
-     *
-     * @param ownerUserIds  user IDs of members with role OWNER
-     * @param adminUserIds  user IDs of members with role ADMIN
-     * @param memberUserIds user IDs of all members (any role, including OWNER and ADMIN)
-     */
     public static ResourceAttributeEnricher chatRoomMembership(
             List<Long> ownerUserIds, List<Long> adminUserIds, List<Long> memberUserIds) {
         PermissionAttribute owners = toUserIdList(ownerUserIds);
@@ -344,24 +289,12 @@ public final class ResourceAttributeEnrichers {
             switch (roleExtractor.apply(m)) {
                 case OWNER -> ownerIds.add(uid);
                 case ADMIN -> adminIds.add(uid);
-                case MEMBER -> {
-                    // already in allMemberIds
-                }
+                case MEMBER -> {}
             }
         }
         return chatRoomMembership(ownerIds, adminIds, allMemberIds);
     }
 
-    /**
-     * Classifies a list of game members by role and delegates to
-     * {@link #gameOwnership(Long, List)}.
-     *
-     * @param members          the full list of game members
-     * @param userIdExtractor  function that returns the user ID from a member
-     * @param roleExtractor    function that returns the GameRole from a member
-     * @param <M>              the member type
-     * @return a ResourceAttributeEnricher with game_owner_id and game_editor_ids
-     */
     public static <M> ResourceAttributeEnricher gameMemberList(
             List<M> members, Function<M, Long> userIdExtractor, Function<M, GameRole> roleExtractor) {
         Long ownerId = null;
@@ -379,12 +312,6 @@ public final class ResourceAttributeEnrichers {
         return gameOwnership(ownerId, editorIds);
     }
 
-    /**
-     * Enricher that sets the subject_user_id attribute.
-     * Used for resources that are owned by a specific user (e.g., user profile).
-     *
-     * @param subjectUserId the user ID of the resource's primary user
-     */
     public static ResourceAttributeEnricher subjectUser(Long subjectUserId) {
         return singleUserId("subject_user_id", subjectUserId);
     }

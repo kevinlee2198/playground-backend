@@ -49,13 +49,12 @@ public class SecurityConfiguration {
                         .permitAll()
                         .requestMatchers(HttpMethod.GET, "/favicon.ico")
                         .permitAll()
-                        .requestMatchers(HttpMethod.GET, "/graphql") // WebSocket handshake
+                        .requestMatchers(HttpMethod.GET, "/graphql")
                         .permitAll()
                         .requestMatchers(HttpMethod.POST, "/graphql")
                         .permitAll()
                         .requestMatchers("/graphiql")
                         .permitAll()
-                        // actuator
                         .requestMatchers(HttpMethod.GET, "/actuator/**")
                         .permitAll()
                         // Calendar feeds: clients send no JWT; the ?token= query param is the credential.

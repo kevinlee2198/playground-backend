@@ -7,10 +7,6 @@ import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
 
-/**
- * A user's secret for calendar feed URLs. Written only through the native upserts on {@code
- * UserIcalTokenRepository}; kept off {@link PlaygroundUser} so saving the user row never touches it.
- */
 @Entity
 @Table(name = "user_ical_token")
 public class UserIcalToken {

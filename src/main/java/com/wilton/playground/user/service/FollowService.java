@@ -54,14 +54,12 @@ public interface FollowService {
     /** Batch check: do these users follow the viewer? Returns set of user IDs that follow the viewer. */
     Set<Long> filterFollowers(Long viewerId, Set<Long> userIds);
 
-    /** Check if two users mutually follow each other. */
     boolean areMutualFollows(Long userId1, Long userId2);
 
     UserBlock blockUser(Long targetUserId, PlaygroundPrincipal principal);
 
     void unblockUser(Long targetUserId, PlaygroundPrincipal principal);
 
-    /** Check if either user has blocked the other. */
     boolean isEitherUserBlocked(Long userId1, Long userId2);
 
     /**

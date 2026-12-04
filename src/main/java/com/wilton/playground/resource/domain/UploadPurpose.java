@@ -3,9 +3,6 @@ package com.wilton.playground.resource.domain;
 import java.util.EnumSet;
 import java.util.Set;
 
-/**
- * What each kind of upload may declare. The table lives in code so that a policy change is a reviewed diff.
- */
 public enum UploadPurpose {
     USER_PROFILE_PICTURE("user", FileFormats.STILL_IMAGES, 5 * Limits.MIB, 0, true, true),
     GAME_MEDIA("game", FileFormats.ALL, 10 * Limits.MIB, 100 * Limits.MIB, false, false),
@@ -44,28 +41,18 @@ public enum UploadPurpose {
         return formats.contains(format);
     }
 
-    /** The size limit for the format's category. */
     public long maxBytes(FileFormat format) {
         return format.category() == FileFormat.Category.VIDEO ? maxVideoBytes : maxImageBytes;
     }
 
-    /**
-     * Whether the generic {@code confirmUpload} and {@code deleteResource} serve this purpose; game and chat media
-     * are handled in their own modules.
-     */
     public boolean confirmedGenerically() {
         return confirmedGenerically;
     }
 
-    /**
-     * Whether an owner has at most one current (PERMANENT) file of this purpose: confirming a new one replaces the
-     * previous one. Must match the purpose list of {@code resource_metadata_single_current_uidx} in V1.
-     */
     public boolean single() {
         return single;
     }
 
-    /** The key of one owner's slot for this purpose, which a replacing confirm locks; {@code <PURPOSE>:<owner>}. */
     public String slotKey(Long ownerEntityId) {
         return name() + ":" + ownerEntityId;
     }

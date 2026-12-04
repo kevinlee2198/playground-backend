@@ -10,11 +10,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
-/**
- * Bucket4j-backed limiter for {@code rotateIcalToken}: 5 rotations per user per hour, refilled
- * greedily. Buckets are keyed {@code rotateIcalToken:{userId}}, created lazily and held in memory
- * only (they do not survive restarts).
- */
 @Component
 public class IcalTokenRateLimiter {
 
@@ -25,10 +20,6 @@ public class IcalTokenRateLimiter {
 
     private final Map<String, Bucket> buckets = new ConcurrentHashMap<>();
 
-    /**
-     * @throws IcalTokenRateLimitException if the user has used up their rotations; carries the
-     *     nanos until the next one is available.
-     */
     public void tryConsumeOrThrow(Long userId) {
         String bucketKey = "rotateIcalToken:" + userId;
         Bucket bucket = buckets.computeIfAbsent(bucketKey, key -> newBucket());

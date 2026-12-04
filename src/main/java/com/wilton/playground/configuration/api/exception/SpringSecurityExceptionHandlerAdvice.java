@@ -18,12 +18,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
-/**
- * Integrates Spring Security with Problem Details support into Spring Web
- * See <a href="https://www.baeldung.com/spring-security-exceptionhandler">Link</a>
- */
 @RestControllerAdvice
-@Order(2) // See https://stackoverflow.com/questions/19498378/setting-precedence-of-multiple-controlleradvice-exceptio
+@Order(2)
 public class SpringSecurityExceptionHandlerAdvice extends ResponseEntityExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(SpringSecurityExceptionHandlerAdvice.class);
 

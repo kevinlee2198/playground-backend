@@ -107,12 +107,6 @@ public final class KeysetQueryBuilder {
         this.entityManager = entityManager;
     }
 
-    /**
-     * Creates a new KeysetQueryBuilder.
-     *
-     * @param entityManager the JPA EntityManager for executing queries
-     * @return a new builder instance
-     */
     public static KeysetQueryBuilder create(EntityManager entityManager) {
         return new KeysetQueryBuilder(entityManager);
     }
@@ -134,85 +128,31 @@ public final class KeysetQueryBuilder {
         return this;
     }
 
-    /**
-     * Sets the keyset condition to inject into the query.
-     *
-     * <p>The condition's SQL fragment will be intelligently injected into the base SQL,
-     * and its parameters will be merged with user parameters when executing.
-     *
-     * @param condition the keyset condition from {@link KeysetConditionBuilder}
-     * @return this builder
-     */
     public KeysetQueryBuilder keysetCondition(KeysetConditionBuilder.KeysetCondition condition) {
         this.keysetCondition = condition;
         return this;
     }
 
-    /**
-     * Sets the ORDER BY clause directly.
-     *
-     * <p>The clause should not include the "ORDER BY" keywords - just the column list.
-     * This should match the keyset configuration's column order and directions.
-     *
-     * <p>Example: {@code "score DESC, id DESC"}
-     *
-     * @param orderBy the ORDER BY clause (without "ORDER BY" keyword)
-     * @return this builder
-     */
     public KeysetQueryBuilder orderBy(String orderBy) {
         this.orderByClause = orderBy;
         return this;
     }
 
-    /**
-     * Uses the keyset configuration to generate the ORDER BY clause.
-     *
-     * <p>This is the preferred method when you have a {@link KeysetConfig} available,
-     * as it ensures the ORDER BY clause exactly matches the keyset column configuration.
-     *
-     * @param config the keyset configuration
-     * @param <T> the entity type
-     * @return this builder
-     */
     public <T> KeysetQueryBuilder orderBy(KeysetConfig<T> config) {
         this.orderByClause = config.generateOrderByClause();
         return this;
     }
 
-    /**
-     * Sets the LIMIT clause for the query.
-     *
-     * @param limit the maximum number of rows to return (must be positive)
-     * @return this builder
-     */
     public KeysetQueryBuilder limit(int limit) {
         this.limit = limit;
         return this;
     }
 
-    /**
-     * Adds a named parameter to the query.
-     *
-     * <p>Use this method for all user-provided values to prevent SQL injection.
-     * Parameters are set on the JPA Query using {@link Query#setParameter(String, Object)}.
-     *
-     * @param name the parameter name (referenced as {@code :name} in SQL)
-     * @param value the parameter value
-     * @return this builder
-     */
     public KeysetQueryBuilder parameter(String name, Object value) {
         this.parameters.put(name, value);
         return this;
     }
 
-    /**
-     * Adds multiple named parameters to the query.
-     *
-     * <p>This is a convenience method for adding multiple parameters at once.
-     *
-     * @param params map of parameter names to values
-     * @return this builder
-     */
     public KeysetQueryBuilder parameters(Map<String, Object> params) {
         this.parameters.putAll(params);
         return this;
@@ -232,22 +172,6 @@ public final class KeysetQueryBuilder {
         return this;
     }
 
-    /**
-     * Builds and executes the query, returning results.
-     *
-     * <p>This method:
-     * <ol>
-     *   <li>Builds the complete SQL with WHERE, ORDER BY, and LIMIT clauses</li>
-     *   <li>Creates a native query using the EntityManager</li>
-     *   <li>Sets all user parameters and keyset parameters</li>
-     *   <li>Executes the query and returns results</li>
-     * </ol>
-     *
-     * <p>The built SQL is logged at TRACE level for debugging.
-     *
-     * @param <T> the result type
-     * @return list of query results
-     */
     @SuppressWarnings("unchecked")
     public <T> List<T> execute() {
         String sql = buildSql();
@@ -262,12 +186,10 @@ public final class KeysetQueryBuilder {
                 ? entityManager.createNativeQuery(sql, resultClass)
                 : entityManager.createNativeQuery(sql);
 
-        // Set user parameters
         for (Map.Entry<String, Object> entry : parameters.entrySet()) {
             query.setParameter(entry.getKey(), entry.getValue());
         }
 
-        // Set keyset parameters
         if (keysetCondition != null && !keysetCondition.isEmpty()) {
             for (Map.Entry<String, Object> entry : keysetCondition.parameters().entrySet()) {
                 query.setParameter(entry.getKey(), entry.getValue());
@@ -277,27 +199,10 @@ public final class KeysetQueryBuilder {
         return query.getResultList();
     }
 
-    /**
-     * Builds the complete SQL query without executing it.
-     *
-     * <p>This constructs the full SQL with WHERE clause injection, ORDER BY, and LIMIT.
-     * The WHERE clause injection logic:
-     * <ul>
-     *   <li>If base SQL contains WHERE, appends keyset condition with AND</li>
-     *   <li>If no WHERE exists, appends keyset condition with WHERE</li>
-     * </ul>
-     *
-     * @return the complete SQL query
-     */
     private String buildSql() {
         StringBuilder sql = new StringBuilder(baseSql);
 
-        // Inject keyset condition
         if (keysetCondition != null && !keysetCondition.isEmpty()) {
-            // Check if base SQL already has WHERE clause
-            // We use a simple uppercase check - this works for most cases
-            // More complex parsing would be needed to handle WHERE in subqueries,
-            // but that's beyond the scope of this helper
             String upperSql = baseSql.toUpperCase();
             if (upperSql.contains("WHERE")) {
                 sql.append(" AND ").append(keysetCondition.sql());
@@ -306,12 +211,10 @@ public final class KeysetQueryBuilder {
             }
         }
 
-        // Add ORDER BY
         if (orderByClause != null && !orderByClause.isBlank()) {
             sql.append(" ORDER BY ").append(orderByClause);
         }
 
-        // Add LIMIT
         if (limit > 0) {
             sql.append(" LIMIT ").append(limit);
         }
@@ -319,15 +222,6 @@ public final class KeysetQueryBuilder {
         return sql.toString();
     }
 
-    /**
-     * Returns the built SQL for debugging/logging purposes.
-     *
-     * <p>This is useful for logging or troubleshooting the generated query before execution.
-     * Note that parameter values are not substituted - the SQL contains parameter placeholders
-     * like {@code :name} and {@code :keyset_score}.
-     *
-     * @return the complete SQL query with parameter placeholders
-     */
     public String toSql() {
         return buildSql();
     }
