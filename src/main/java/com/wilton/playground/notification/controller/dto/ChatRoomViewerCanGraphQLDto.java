@@ -1,9 +1,5 @@
 package com.wilton.playground.notification.controller.dto;
 
-/**
- * Identity equality on purpose: the batch loader keys results by {@link ChatRoomGraphQLDto} and a value-equal
- * cached instance would serve stale capabilities on later pushes.
- */
 public class ChatRoomViewerCanGraphQLDto {
     private final boolean sendMessage;
     private final boolean addMember;

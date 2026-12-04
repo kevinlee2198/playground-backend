@@ -14,8 +14,6 @@ public class UserGraphQLDto {
     private LocalDate birthDate;
     private Float height;
     private Float weight;
-    // Not exposed on the `User` GraphQL type; carried for downstream visibility gating
-    // and inherited by CurrentUserGraphQLDto where the schema exposes it.
     private AthleticProfileVisibility athleticProfileVisibility;
 
     public Long getId() {

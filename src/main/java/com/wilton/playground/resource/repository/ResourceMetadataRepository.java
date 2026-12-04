@@ -49,10 +49,6 @@ public interface ResourceMetadataRepository
     /**
      * Serializes single-purpose replaces per owner; the lock is held until the transaction ends. Requires READ
      * COMMITTED: the read after this lock must see the previous holder's commit. Collisions only add waiting.
-     *
-     * <p>Taken by replace-on-confirm (after the pending row's lock) and by deleteResource (before the current
-     * row's). Never take a pending row's lock after this lock: a pending-row delete under the slot deadlocks
-     * against its confirm (D8).
      */
     @Transactional(propagation = Propagation.MANDATORY)
     @Query(value = "select 1 from pg_advisory_xact_lock(hashtextextended(:slotKey, 0))", nativeQuery = true)
@@ -60,10 +56,6 @@ public interface ResourceMetadataRepository
 
     Optional<ResourceMetadata> findByIdAndResourceStatus(Long id, ResourceStatus resourceStatus);
 
-    /**
-     * Like {@link #findByIdAndResourceStatus} but takes a {@code PESSIMISTIC_WRITE} row lock, so concurrent
-     * confirms of the same pending upload serialize and the loser sees the row already promoted.
-     */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<ResourceMetadata> findWithLockByIdAndResourceStatus(Long id, ResourceStatus resourceStatus);
 

@@ -174,18 +174,10 @@ public class BaseballPitchingStats extends AbstractStatistic {
         }
     }
 
-    /**
-     * Converts thirds-of-an-inning (e.g., 19) to baseball notation (e.g., 6.1f).
-     * In baseball notation, the decimal represents thirds: 6.1 = 6⅓, 6.2 = 6⅔.
-     */
     public static float thirdsToInningsPitched(int thirds) {
         return (thirds / 3) + (thirds % 3) * 0.1f;
     }
 
-    /**
-     * Converts baseball notation (e.g., 6.1f) to thirds-of-an-inning (e.g., 19).
-     * In baseball notation, the decimal represents thirds: 6.1 = 6⅓, 6.2 = 6⅔.
-     */
     public static int inningsPitchedToThirds(float inningsPitched) {
         int wholeInnings = (int) inningsPitched;
         int fractionalThirds = Math.round((inningsPitched % 1) * 10);

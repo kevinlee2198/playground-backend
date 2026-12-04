@@ -1,6 +1,5 @@
 package com.wilton.playground.resource.service.exception;
 
-/** The caller has requested too many uploads in a short time. */
 public class UploadRateLimitException extends RuntimeException {
 
     private final int retryAfterSeconds;

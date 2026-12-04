@@ -30,13 +30,6 @@ public interface ChatRoomService {
      */
     Map<Long, ChatRoom> findRoomsWhereMember(Set<Long> chatRoomIds, Long userId);
 
-    /**
-     * What {@code principal} may do in each of the given rooms, keyed by room id; every requested id is
-     * present. One room load, one member load, one mutual-follow batch for DMs and one Cerbos batch for
-     * all rooms. A {@code null} (anonymous) principal, a non-member, or an unknown id yields
-     * {@link ChatRoomCapabilities#NONE}. Direct-message, league and casual-group rooms never grant
-     * management flags.
-     */
     Map<Long, ChatRoomCapabilities> capabilitiesFor(Collection<Long> chatRoomIds, PlaygroundPrincipal principal);
 
     Window<ChatRoom> getChatRooms(Set<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal);
@@ -105,11 +98,6 @@ public interface ChatRoomService {
 
     ChatRoom renameChatRoom(Long chatRoomId, String name, PlaygroundPrincipal principal);
 
-    /**
-     * Unified role update operation. Covers promote (MEMBER→ADMIN), demote (ADMIN→MEMBER), and
-     * ownership transfer (X→OWNER, which also demotes the current Owner to MEMBER). Only the Owner
-     * can change roles. Not applicable to direct message chat rooms.
-     */
     UpdateChatRoomMemberRoleResult updateChatRoomMemberRole(
             Long chatRoomId, Long userId, ChatRoomRole newRole, PlaygroundPrincipal principal);
 

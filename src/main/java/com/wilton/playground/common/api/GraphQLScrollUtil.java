@@ -12,9 +12,6 @@ public final class GraphQLScrollUtil {
 
     private GraphQLScrollUtil() {}
 
-    /**
-     * Helper to convert GraphQL input to Spring Data Sort
-     */
     public static <T extends SortInputGraphQLDto> Sort buildSort(List<T> sortInputs) {
         Sort primarySort = Sort.unsorted();
 
@@ -29,16 +26,6 @@ public final class GraphQLScrollUtil {
         return primarySort;
     }
 
-    /**
-     * Returns the scroll position from the subrange, defaulting to keyset-based pagination.
-     *
-     * <p>Keyset pagination provides O(1) performance for deep pagination compared to offset's O(n).
-     * All queries in this codebase use keyset pagination.
-     *
-     * @param subrange the GraphQL scroll subrange containing cursor information
-     * @return the scroll position, defaulting to keyset-based if not specified
-     * @see com.wilton.playground.common.repository.keyset.KeysetWindows
-     */
     public static ScrollPosition defaultKeysetPosition(ScrollSubrange subrange) {
         return subrange.position().orElse(ScrollPosition.keyset());
     }

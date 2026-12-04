@@ -12,10 +12,6 @@ public interface BlockedUserContext {
 
     boolean isBlocked(Long userId);
 
-    /**
-     * Returns an empty context that reports no blocked users. Used for anonymous requests
-     * where no principal is available.
-     */
     static BlockedUserContext empty() {
         return EmptyBlockedUserContext.INSTANCE;
     }
@@ -24,10 +20,6 @@ public interface BlockedUserContext {
         return context != null ? context : empty();
     }
 
-    /**
-     * Factory for creating BlockedUserContext instances. Decouples consumers from the
-     * concrete implementation class.
-     */
     interface Factory {
         BlockedUserContext create(Long principalId);
     }

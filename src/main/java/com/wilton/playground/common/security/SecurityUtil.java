@@ -33,9 +33,6 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.util.StringUtils;
 
-/**
- * Utility class for Spring Security.
- */
 public final class SecurityUtil {
     private static final Logger log = LoggerFactory.getLogger(SecurityUtil.class);
 
@@ -152,16 +149,6 @@ public final class SecurityUtil {
                 new ConcurrentHashMap<>());
     }
 
-    /**
-     * Builds a {@link PermissionActionsOnResource} where all resource attributes are supplied by the
-     * given enricher. The enricher is the single source of truth for all Cerbos attributes.
-     *
-     * @param resourceName   the Cerbos resource kind
-     * @param entity         the entity being acted upon; may be null for CREATE checks
-     * @param resourceAction the action being checked
-     * @param enricher       supplies the complete set of resource attributes for the Cerbos check
-     * @return the constructed {@link PermissionActionsOnResource}
-     */
     public static PermissionActionsOnResource buildPermissionActionsOnResource(
             String resourceName,
             AbstractAuditingEntity<?> entity,
@@ -301,7 +288,6 @@ public final class SecurityUtil {
                 denyMessage);
     }
 
-    /** Variant for callers that build a principal carrying extra attributes. */
     public static <T extends AbstractAuditingEntity<?>> void assertBatchPermitted(
             PermissionService permissionService,
             PermissionPrincipal permPrincipal,

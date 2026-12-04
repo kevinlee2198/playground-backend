@@ -8,11 +8,6 @@ import graphql.execution.instrumentation.InstrumentationState;
 import graphql.execution.instrumentation.parameters.InstrumentationFieldParameters;
 import org.springframework.stereotype.Component;
 
-/**
- * Clears the principal's memoised attributes before each subscription event, so roles are re-loaded
- * per push and a member removed mid-subscription loses access on the next one. Safe because {@link
- * AuthenticationGraphQlInterceptor} gives every operation its own principal copy.
- */
 @Component
 public class SubscriptionEventPrincipalInstrumentation implements Instrumentation {
 

@@ -2,7 +2,6 @@ package com.wilton.playground.notification.controller.dto;
 
 public class LeagueMemberAddedNotificationGraphQLDto extends NotificationGraphQLDto {
     private Long leagueId;
-    /** Null when the membership change had no human actor. */
     private Long actorId;
 
     public Long getLeagueId() {

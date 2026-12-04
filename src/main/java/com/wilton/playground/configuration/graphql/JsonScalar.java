@@ -37,7 +37,6 @@ public class JsonScalar implements Coercing<Object, Object> {
     public @Nullable Object serialize(
             @NonNull Object dataFetcherResult, @NonNull GraphQLContext graphQLContext, @NonNull Locale locale)
             throws CoercingSerializeException {
-        // Ensure the object can be serialized to JSON
         try {
             return OBJECT_MAPPER.convertValue(dataFetcherResult, Map.class);
         } catch (IllegalArgumentException e) {
@@ -49,7 +48,6 @@ public class JsonScalar implements Coercing<Object, Object> {
     public @Nullable Object parseValue(
             @NonNull Object input, @NonNull GraphQLContext graphQLContext, @NonNull Locale locale)
             throws CoercingParseValueException {
-        // Input comes from variables
         if (input instanceof Map || input instanceof Iterable) {
             return input;
         }

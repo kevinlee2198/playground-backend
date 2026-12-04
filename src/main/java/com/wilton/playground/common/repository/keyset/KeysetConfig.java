@@ -78,25 +78,13 @@ import org.springframework.data.domain.Sort;
  * @param columns the ordered list of columns that form the keyset cursor
  */
 public record KeysetConfig<T>(Class<T> entityClass, List<KeysetColumn<T, ?>> columns) {
-    /**
-     * Compact constructor that validates inputs and makes the columns list immutable.
-     *
-     * @throws IllegalArgumentException if columns is null or empty
-     */
     public KeysetConfig {
         if (columns == null || columns.isEmpty()) {
             throw new IllegalArgumentException("At least one keyset column is required");
         }
-        columns = List.copyOf(columns); // Immutable copy
+        columns = List.copyOf(columns);
     }
 
-    /**
-     * Creates a builder for keyset configuration.
-     *
-     * @param <T> the entity type
-     * @param entityClass the class of the entity type
-     * @return a new builder instance
-     */
     public static <T> Builder<T> builder(Class<T> entityClass) {
         return new Builder<>(entityClass);
     }
@@ -125,19 +113,6 @@ public record KeysetConfig<T>(Class<T> entityClass, List<KeysetColumn<T, ?>> col
         return cursor;
     }
 
-    /**
-     * Generates the ORDER BY clause for this keyset configuration.
-     *
-     * <p>This produces the SQL fragment (without "ORDER BY" keywords) that can be used
-     * in native queries or JPQL queries.
-     *
-     * <p>Example output:
-     * <pre>
-     * similarity_score DESC NULLS FIRST, id DESC NULLS FIRST
-     * </pre>
-     *
-     * @return SQL ORDER BY clause (without the "ORDER BY" keywords)
-     */
     public String generateOrderByClause() {
         return columns.stream()
                 .map(KeysetColumn::getOrderByClause)
@@ -145,22 +120,10 @@ public record KeysetConfig<T>(Class<T> entityClass, List<KeysetColumn<T, ?>> col
                 .orElseThrow();
     }
 
-    /**
-     * Generates a Spring Data Sort object for this keyset configuration.
-     *
-     * <p>This can be used with Spring Data repositories that accept Sort parameters,
-     * or combined with Pageable for traditional offset-based pagination.
-     *
-     * <p>Note: The Sort uses the logical column names (not SQL column names).
-     * This is appropriate for JPA repositories where column names map to entity fields.
-     *
-     * @return a Sort object with proper direction and null handling
-     */
     public Sort toSort() {
         List<Sort.Order> orders = new ArrayList<>();
         for (KeysetColumn<T, ?> column : columns) {
             Sort.Order order = new Sort.Order(column.direction(), column.columnName());
-            // Apply null handling
             order = switch (column.nullHandling()) {
                 case NULLS_FIRST -> order.nullsFirst();
                 case NULLS_LAST -> order.nullsLast();
@@ -170,17 +133,6 @@ public record KeysetConfig<T>(Class<T> entityClass, List<KeysetColumn<T, ?>> col
         return Sort.by(orders);
     }
 
-    /**
-     * Fluent builder for constructing KeysetConfig instances.
-     *
-     * <p>Supports two patterns for adding columns:
-     * <ol>
-     *   <li>Simple: {@code .column(name, type, extractor)} - uses default configuration</li>
-     *   <li>Nested: {@code .column(name, type).extractor(...).descending().done()} - full control</li>
-     * </ol>
-     *
-     * @param <T> the entity type
-     */
     public static class Builder<T> {
         private final Class<T> entityClass;
         private final List<KeysetColumn<T, ?>> columns = new ArrayList<>();
@@ -189,22 +141,6 @@ public record KeysetConfig<T>(Class<T> entityClass, List<KeysetColumn<T, ?>> col
             this.entityClass = entityClass;
         }
 
-        /**
-         * Adds a column to the keyset with simple configuration (uses defaults).
-         *
-         * <p>This is a convenience method for adding columns quickly. The column will use:
-         * <ul>
-         *   <li>Default sort direction: DESC</li>
-         *   <li>Default null handling: NULLS_FIRST for DESC, NULLS_LAST for ASC</li>
-         *   <li>SQL column name same as logical name</li>
-         * </ul>
-         *
-         * @param <V> the column value type (must be Comparable)
-         * @param name the column name (used for both logical and SQL names)
-         * @param type the class of the value type
-         * @param extractor function to extract the value from an entity
-         * @return this builder
-         */
         public <V extends Comparable<? super V>> Builder<T> column(
                 String name, Class<V> type, Function<T, V> extractor) {
             columns.add(
@@ -243,25 +179,11 @@ public record KeysetConfig<T>(Class<T> entityClass, List<KeysetColumn<T, ?>> col
             return new KeysetConfig<>(entityClass, columns);
         }
 
-        /**
-         * Package-private method for ColumnBuilder to add a built column.
-         *
-         * @param column the built KeysetColumn
-         */
         void addColumn(KeysetColumn<T, ?> column) {
             columns.add(column);
         }
     }
 
-    /**
-     * Nested builder for configuring individual columns with full control.
-     *
-     * <p>This builder delegates to {@link KeysetColumn.Builder} but provides a fluent
-     * interface that returns to the parent {@link Builder} when {@code .done()} is called.
-     *
-     * @param <T> the entity type
-     * @param <V> the column value type (must be Comparable)
-     */
     public static class ColumnBuilder<T, V extends Comparable<? super V>> {
         private final Builder<T> parent;
         private final KeysetColumn.Builder<T, V> columnBuilder;
@@ -282,62 +204,31 @@ public record KeysetConfig<T>(Class<T> entityClass, List<KeysetColumn<T, ?>> col
             return this;
         }
 
-        /**
-         * Sets the function to extract the value from an entity.
-         *
-         * @param extractor the value extractor function
-         * @return this builder
-         */
         public ColumnBuilder<T, V> extractor(Function<T, V> extractor) {
             columnBuilder.extractor(extractor);
             return this;
         }
 
-        /**
-         * Sets the sort direction to ascending.
-         *
-         * @return this builder
-         */
         public ColumnBuilder<T, V> ascending() {
             columnBuilder.ascending();
             return this;
         }
 
-        /**
-         * Sets the sort direction to descending.
-         *
-         * @return this builder
-         */
         public ColumnBuilder<T, V> descending() {
             columnBuilder.descending();
             return this;
         }
 
-        /**
-         * Sets null handling to NULLS_FIRST.
-         *
-         * @return this builder
-         */
         public ColumnBuilder<T, V> nullsFirst() {
             columnBuilder.nullsFirst();
             return this;
         }
 
-        /**
-         * Sets null handling to NULLS_LAST.
-         *
-         * @return this builder
-         */
         public ColumnBuilder<T, V> nullsLast() {
             columnBuilder.nullsLast();
             return this;
         }
 
-        /**
-         * Finishes this column configuration and returns to the parent builder.
-         *
-         * @return the parent KeysetConfig builder
-         */
         public Builder<T> done() {
             parent.addColumn(columnBuilder.build());
             return parent;

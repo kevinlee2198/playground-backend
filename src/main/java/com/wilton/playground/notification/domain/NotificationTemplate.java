@@ -7,8 +7,6 @@ public enum NotificationTemplate {
     FOLLOW_REQUEST_RECEIVED,
     FOLLOW_REQUEST_APPROVED,
 
-    // League / group notifications (requirements §8). Published by the league module's
-    // LeagueNotificationFanoutListener, except #12 / #13, which its scheduled jobs publish.
     INVITATION_RECEIVED,
     INVITATION_ACCEPTED,
     INVITATION_DECLINED,

@@ -14,10 +14,6 @@ import org.springframework.security.web.authentication.AuthenticationFailureHand
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
-/**
- * Allows Spring Security to integrate with Problem Details support
- * See <a href="https://www.baeldung.com/spring-security-exceptionhandler">Link</a>
- */
 @Component
 public class PlaygroundDelegatingHandlerExceptionResolver
         implements AuthenticationEntryPoint, AccessDeniedHandler, AuthenticationFailureHandler {

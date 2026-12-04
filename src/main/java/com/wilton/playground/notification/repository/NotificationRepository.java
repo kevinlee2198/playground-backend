@@ -17,10 +17,6 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     Window<Notification> findByIdInAndUser_Id(
             Collection<Long> ids, Long userId, ScrollPosition position, Limit limit, Sort sort);
 
-    /**
-     * Delete unread FOLLOW_REQUEST_RECEIVED notifications for a specific requester→target pair.
-     * Used for spam prevention when cancelling a follow request. Native query needed to access JSON token_map field.
-     */
     @Modifying
     @Query(
             value = "DELETE FROM notification WHERE template = 'FOLLOW_REQUEST_RECEIVED' "

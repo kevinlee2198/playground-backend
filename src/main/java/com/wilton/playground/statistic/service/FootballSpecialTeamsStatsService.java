@@ -10,10 +10,6 @@ import java.util.Set;
 import org.springframework.data.domain.Window;
 
 public interface FootballSpecialTeamsStatsService {
-    /**
-     * Get football special teams stats by games and/or users.
-     * At least one of gameIds and userIds must be non-null/non-empty.
-     */
     Window<FootballSpecialTeamsStats> getStats(
             Set<Long> gameIds,
             Set<Long> userIds,

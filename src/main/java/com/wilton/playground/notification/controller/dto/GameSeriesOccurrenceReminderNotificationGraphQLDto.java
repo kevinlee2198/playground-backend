@@ -5,7 +5,6 @@ import java.time.LocalDate;
 public class GameSeriesOccurrenceReminderNotificationGraphQLDto extends NotificationGraphQLDto {
     private Long seriesId;
     private LocalDate occurrenceDate;
-    /** Null unless the occurrence was already materialized into a game when this was sent. */
     private Long gameId;
 
     public Long getSeriesId() {

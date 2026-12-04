@@ -12,9 +12,5 @@ public interface UserIcalTokenService {
     /** The user's token if one exists; never creates one. */
     Optional<String> findIcalToken(Long userId);
 
-    /**
-     * Replaces the user's token. The old one stops matching on the next feed request. Returns the instant the
-     * new token took effect; the token itself never leaves the service.
-     */
     Instant rotateIcalToken(Long userId);
 }

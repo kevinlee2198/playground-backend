@@ -19,39 +19,27 @@ public interface FollowRepository extends JpaRepository<Follow, Long> {
 
     boolean existsByFollower_IdAndFollowing_Id(Long followerId, Long followingId);
 
-    // Followers of a user (paginated)
     Window<Follow> findByFollowing_Id(Long followingId, ScrollPosition position, Limit limit, Sort sort);
 
-    // Users that a user follows (paginated)
     Window<Follow> findByFollower_Id(Long followerId, ScrollPosition position, Limit limit, Sort sort);
 
     long countByFollowing_Id(Long followingId);
 
     long countByFollower_Id(Long followerId);
 
-    // Batch count followers for multiple users — aggregation requires @Query
     @Query("SELECT f.following.id, COUNT(f) FROM Follow f WHERE f.following.id IN :userIds GROUP BY f.following.id")
     List<Object[]> countFollowersByFollowingIdIn(@Param("userIds") Set<Long> userIds);
 
-    // Batch count following for multiple users — aggregation requires @Query
     @Query("SELECT f.follower.id, COUNT(f) FROM Follow f WHERE f.follower.id IN :userIds GROUP BY f.follower.id")
     List<Object[]> countFollowingByFollowerIdIn(@Param("userIds") Set<Long> userIds);
 
-    // Delete all follows involving a user pair (for block cleanup — both directions)
     void deleteByFollower_IdAndFollowing_IdOrFollower_IdAndFollowing_Id(
             Long followerId1, Long followingId1, Long followerId2, Long followingId2);
 
-    // Batch check: does the viewer follow these users?
     List<Follow> findByFollower_IdAndFollowing_IdIn(Long followerId, Set<Long> followingIds);
 
-    // Batch check: do these users follow the viewer?
     List<Follow> findByFollowing_IdAndFollower_IdIn(Long followingId, Set<Long> followerIds);
 
-    /**
-     * Insert a follow row, ignoring duplicates. Used by bulk-approve for concurrent-approve safety.
-     * Returns 1 if inserted, 0 if the (follower_id, following_id) pair already exists.
-     * Derived queries cannot express ON CONFLICT, justifying the native @Query.
-     */
     @Modifying
     @Query(
             value = "INSERT INTO follow (id, follower_id, following_id, created_date, last_modified_date) "

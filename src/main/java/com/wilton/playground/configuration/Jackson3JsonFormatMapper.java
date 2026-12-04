@@ -5,17 +5,6 @@ import org.hibernate.type.format.AbstractJsonFormatMapper;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
-/**
- * Hibernate {@link org.hibernate.type.format.FormatMapper} implementation for Jackson 3.x.
- *
- * <p>Hibernate 7.2's built-in {@code JacksonJsonFormatMapper} relies on Jackson 2.x
- * ({@code com.fasterxml.jackson}), which is not on the classpath since Spring Boot 4.x ships
- * Jackson 3.x ({@code tools.jackson}). This class bridges the gap so that
- * {@code @JdbcTypeCode(SqlTypes.JSON)} columns are serialized/deserialized correctly.
- *
- * @see <a href="https://discourse.hibernate.org/t/missing-formatmapper-for-json-format-with-jackson-3-x-hibernate-7-x/11819">
- *     Hibernate Discourse — Missing FormatMapper for JSON format with Jackson 3.x</a>
- */
 public class Jackson3JsonFormatMapper extends AbstractJsonFormatMapper {
     private final ObjectMapper objectMapper;
 

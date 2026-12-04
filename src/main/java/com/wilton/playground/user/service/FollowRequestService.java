@@ -58,10 +58,8 @@ public class FollowRequestService {
 
     @Transactional
     public CreateFollowRequestResult create(PlaygroundUser requesterUser, PlaygroundUser targetUser) {
-        // TOCTOU: re-read profileVisibility inside this transaction
         UserPreferences prefs = userPreferencesService.getByUserId(targetUser.getId());
         if (prefs.getProfileVisibility() == ProfileVisibility.PUBLIC) {
-            // Target switched to PUBLIC — create instant follow
             Follow follow = new Follow();
             follow.setFollower(requesterUser);
             follow.setFollowing(targetUser);
@@ -74,7 +72,6 @@ public class FollowRequestService {
             return new CreateFollowRequestResult.InstantFollowCreated(saved);
         }
 
-        // Still PRIVATE — create follow request
         FollowRequest request = new FollowRequest();
         request.setRequester(requesterUser);
         request.setTarget(targetUser);
@@ -90,19 +87,14 @@ public class FollowRequestService {
         FollowRequest request = followRequestRepository
                 .findById(requestId)
                 .orElseThrow(() -> new ResourceNotFoundException("FollowRequest", "id", requestId));
-        // Oracle prevention: same error for "not found" and "not target"
         if (!request.getTarget().getId().equals(principal.id())) {
             throw new ResourceNotFoundException("FollowRequest", "id", requestId);
         }
-        // Insert follow before deleting request — if concurrent bulk-approve already inserted
-        // the follow, the unique index prevents duplicates and this whole transaction rolls back
-        // cleanly rather than losing the request without creating the follow.
         Follow follow = new Follow();
         follow.setFollower(request.getRequester());
         follow.setFollowing(request.getTarget());
         Follow saved = followRepository.save(follow);
         followRequestRepository.delete(request);
-        // TOCTOU block re-check
         boolean blocked = userBlockRepository.existsByBlocker_IdAndBlocked_IdOrBlocker_IdAndBlocked_Id(
                 request.getRequester().getId(),
                 principal.id(),

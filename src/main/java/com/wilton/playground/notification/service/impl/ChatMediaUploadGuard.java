@@ -21,10 +21,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-/**
- * Both Cerbos checks stay even though today's policies resolve them to the same derived role: they keep the
- * C2 order and survive a policy change. The DM mutual-follow gate stays in {@code sendChatMessage}.
- */
 @Component
 public class ChatMediaUploadGuard implements UploadTargetGuard {
     private static final Logger log = LoggerFactory.getLogger(ChatMediaUploadGuard.class);
@@ -87,7 +83,6 @@ public class ChatMediaUploadGuard implements UploadTargetGuard {
         return new UploadTargetDecision.Allowed();
     }
 
-    /** Loaded up front so that both checks share one query. */
     private ResourceAttributeEnricher loadMembership(Long chatRoomId) {
         var s = Scrollable.unbounded();
         var members = chatRoomMemberRepository

@@ -12,73 +12,13 @@ import java.util.Collection;
 import java.util.Map;
 import org.springframework.data.domain.Window;
 
-/**
- * Manages resource (file) metadata and coordinates with storage for persistence.
- *
- * <p>Upload follows a two-phase flow:
- * <ol>
- *   <li>{@link #requestUpload} — saves metadata as REQUESTED and generates a presigned PUT URL.</li>
- *   <li>{@link #confirmUpload} — verifies the file exists and transitions status to PERMANENT.</li>
- * </ol>
- *
- * <p>The client uploads directly to S3 using the presigned URL.
- *
- * <p>Stale REQUESTED resources (uploads that were never confirmed) are cleaned up by
- * {@link #cleanupStaleResources}, which is invoked by a scheduled job.
- */
 public interface ResourceService {
 
     /** Name used in {@code ResourceNotFoundException}s for resource metadata; also the Cerbos kind. */
     String RESOURCE_NAME = "resource_metadata";
 
-    /**
-     * Phase 1: save resource metadata as REQUESTED and generate a presigned PUT URL.
-     *
-     * <p>Checks, in order: the purpose's target guard (the target exists and the caller may upload to it, and
-     * it is accepting media), the declared file type and size, then the per-user rate limit, so a rejected
-     * request does not consume the limit. A stranger gets the same answer for a missing target as for one
-     * they cannot see.
-     *
-     * @param request   upload details (purpose, target, filename, mime type, size)
-     * @param principal the authenticated user requesting the upload
-     * @return presigned URL, S3 key, and the resource metadata ID
-     * @throws com.wilton.playground.resource.service.exception.UploadTargetNotFoundException if the target does
-     *         not exist or the caller may not know of it
-     * @throws com.wilton.playground.resource.service.exception.UploadNotPermittedException if the caller can see
-     *         the target but may not upload to it
-     * @throws com.wilton.playground.resource.service.exception.UploadTargetUnavailableException if the target is
-     *         not accepting media
-     * @throws com.wilton.playground.common.exception.InvalidInputException if the declared type is not allowed
-     *         ({@code mimeType}) or too large ({@code size})
-     * @throws com.wilton.playground.resource.service.exception.UploadRateLimitException if the caller has
-     *         requested too many uploads recently
-     */
     PresignedUrlResponse requestUpload(RequestUploadRequest request, PlaygroundPrincipal principal);
 
-    /**
-     * Phase 2: confirm that the client has finished uploading the file.
-     *
-     * <p>Serves every purpose that is confirmed generically (profile picture and the logos); game and chat
-     * resources return not-found. Checks, in order: the pending row is locked and is of such a purpose; the
-     * caller is the uploader; the purpose's target guard re-checks the row's target, as {@code requestUpload}
-     * did; then the stored bytes are verified (see {@link #verifyAndPromote}) and the status goes from
-     * {@code REQUESTED} to {@code PERMANENT}, replacing the owner's current file of a single-file purpose.
-     * The guard runs before any storage call.
-     *
-     * @param resourceId the ID of the resource metadata created in phase 1
-     * @param principal  the authenticated user confirming the upload
-     * @return the updated resource metadata
-     * @throws com.wilton.playground.common.exception.ResourceNotFoundException if no REQUESTED resource of a
-     *         generically confirmed purpose exists with this ID, or the caller is not the uploader
-     * @throws com.wilton.playground.resource.service.exception.UploadTargetNotFoundException if the target
-     *         no longer exists or the caller may no longer know of it
-     * @throws com.wilton.playground.resource.service.exception.UploadNotPermittedException if the caller can see
-     *         the target but may no longer change it
-     * @throws com.wilton.playground.resource.service.exception.UploadTargetUnavailableException if the target
-     *         is no longer accepting changes (for example archived)
-     * @throws UploadRejectedException if nothing is stored yet ({@code NOT_UPLOADED}) or the stored bytes are
-     *         not an allowed format of the declared kind ({@code CONTENT_MISMATCH}); the row stays REQUESTED
-     */
     ResourceMetadata confirmUpload(Long resourceId, PlaygroundPrincipal principal);
 
     /**
@@ -129,27 +69,6 @@ public interface ResourceService {
      */
     String generateDownloadUrl(Long resourceId);
 
-    /**
-     * Delete a confirmed resource's metadata now and its backing file after commit.
-     *
-     * <p>Only confirmed (PERMANENT) rows of {@link UploadPurpose#confirmedGenerically() generically confirmed}
-     * purposes. A pending row cannot be deleted safely: with the owner slot, the delete would deadlock against its
-     * confirm; without it, it would delete the file that confirm just promoted, leaving the owner no current file.
-     * Game and chat media are removed through their owning module, so their ids are reported as not found.
-     *
-     * <p>Authorized by the purpose's upload guard on the row's owner: a logo by any holder of its owner's
-     * {@code *:update}, an archived owner's included; a profile picture by its owner. Cerbos
-     * {@code resource_metadata:delete} is not consulted, so no {@code AccessDeniedException} is thrown. For a
-     * {@link UploadPurpose#single() single-file} purpose the owner's slot is taken first, so a concurrent replace
-     * either completes before the delete (which then reports not found) or finds no current file.
-     *
-     * @param resourceId the ID of the resource to delete
-     * @param principal  the authenticated user requesting deletion
-     * @throws com.wilton.playground.common.exception.ResourceNotFoundException if the resource is unknown, pending,
-     *         game or chat media, or its owner is not readable by the caller
-     * @throws com.wilton.playground.resource.service.exception.UploadNotPermittedException if the owner is readable
-     *         but the caller may not change its file
-     */
     void deleteResource(Long resourceId, PlaygroundPrincipal principal);
 
     /**
@@ -167,14 +86,6 @@ public interface ResourceService {
      */
     void deleteForOwningModule(Long resourceId);
 
-    /**
-     * Return PERMANENT resources belonging to the given owner with pagination.
-     *
-     * @param purpose       the upload purpose
-     * @param ownerEntityId the owner's entity ID
-     * @param scrollable    pagination parameters
-     * @return window of confirmed resources
-     */
     Window<ResourceMetadata> getResourcesByOwner(UploadPurpose purpose, Long ownerEntityId, Scrollable scrollable);
 
     /**
@@ -199,20 +110,6 @@ public interface ResourceService {
      */
     Map<Long, ResourceMetadata> getCurrentByOwners(UploadPurpose purpose, Collection<Long> ownerEntityIds);
 
-    /**
-     * Delete REQUESTED resources whose {@code createdDate} is before the given threshold.
-     *
-     * <p>Called by the stale-resource cleanup job. Deletes both metadata and backing files, in batches of 1,000
-     * that each lock their rows, so a row confirmed in the meantime is not deleted. Locked rows are skipped. Rows
-     * whose object S3 failed to delete are kept and retried next run; a kept row stays confirmable.
-     *
-     * <p>The whole run is a single transaction. If it fails part-way, every row delete rolls back, but the S3
-     * deletes of batches that already ran stand: those rows are left pointing at missing objects until the next
-     * run deletes them.
-     *
-     * @param threshold resources created before this instant are considered stale
-     * @return the number of deleted rows
-     */
     int cleanupStaleResources(Instant threshold);
 
     /**

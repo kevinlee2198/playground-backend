@@ -70,10 +70,6 @@ public class FollowRequestController {
         this.conversionService = conversionService;
     }
 
-    // =========================================================================
-    // Query
-    // =========================================================================
-
     @PreAuthorize("isAuthenticated()")
     @QueryMapping
     public Window<FollowRequestGraphQLDto> followRequests(
@@ -96,10 +92,6 @@ public class FollowRequestController {
         return window.map(req -> conversionService.convert(req, FollowRequestGraphQLDto.class));
     }
 
-    // =========================================================================
-    // Mutations
-    // =========================================================================
-
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object approveFollowRequest(
@@ -112,7 +104,6 @@ public class FollowRequestController {
         } catch (ResourceNotFoundException e) {
             return new FollowRequestNotFoundError(e.getMessage(), input.requestId());
         } catch (AccessDeniedException e) {
-            // TOCTOU block detected after request was already deleted — "not found" is accurate
             return new FollowRequestNotFoundError(e.getMessage(), input.requestId());
         }
     }
@@ -142,10 +133,6 @@ public class FollowRequestController {
             return new FollowRequestNotFoundError(e.getMessage(), input.requestId());
         }
     }
-
-    // =========================================================================
-    // Batch Mappings — FollowRequest fields
-    // =========================================================================
 
     @BatchMapping(typeName = "FollowRequest", field = "requester")
     public Map<FollowRequestGraphQLDto, UserGraphQLDto> requester(
@@ -181,10 +168,6 @@ public class FollowRequestController {
         }
         return response;
     }
-
-    // =========================================================================
-    // Batch Mappings — User fields
-    // =========================================================================
 
     @BatchMapping(typeName = "User", field = "viewerSentFollowRequest")
     public Map<UserGraphQLDto, FollowRequestGraphQLDto> viewerSentFollowRequest(

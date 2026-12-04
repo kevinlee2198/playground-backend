@@ -120,7 +120,6 @@ public class ResourceServiceImpl implements ResourceService {
         return new PresignedUrlResponse(upload.url(), upload.headers(), key, resourceMetadata.getId());
     }
 
-    /** The declared type must be allowed for the purpose, checked before the size so a video is never "too large". */
     private static FileFormat acceptedFormat(RequestUploadRequest request) {
         UploadPurpose purpose = request.purpose();
         FileFormat format = FileFormat.fromMime(request.mimeType())
@@ -147,7 +146,6 @@ public class ResourceServiceImpl implements ResourceService {
         return saved;
     }
 
-    /** Runs the purpose's guard on the target; anything but {@code Allowed} throws before any write or S3 call. */
     private void authorizeTarget(
             UploadPurpose purpose,
             Long targetId,
@@ -179,7 +177,6 @@ public class ResourceServiceImpl implements ResourceService {
                 .findWithLockByIdAndResourceStatus(resourceId, ResourceStatus.REQUESTED)
                 .orElseThrow(() -> new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId));
 
-        // Wrong context is indistinguishable from an unknown id, and is decided before the uploader check.
         if (!inContext.test(pending)) {
             throw new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId);
         }
@@ -273,8 +270,6 @@ public class ResourceServiceImpl implements ResourceService {
 
         Long owner = resourceMetadata.getOwnerEntityId();
         switch (uploadTargetGuards.forPurpose(purpose).check(purpose, owner, principal)) {
-            // PO-U4-1: an archived owner's logo may still be removed; only logo guards answer Unavailable for generic
-            // purposes.
             case UploadTargetDecision.Allowed _, UploadTargetDecision.Unavailable _ -> {}
             case UploadTargetDecision.NotFound _ ->
                 throw new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId);
@@ -307,7 +302,6 @@ public class ResourceServiceImpl implements ResourceService {
         log.debug("Resource {} deleted by owning module", resourceId);
     }
 
-    /** Deletes the stored object once the row delete has committed; a failure leaves an orphan and is only logged. */
     private void deleteBackingFileAfterCommit(ResourceMetadata resource) {
         Long id = resource.getId();
         String key = resource.getKey();
@@ -361,7 +355,6 @@ public class ResourceServiceImpl implements ResourceService {
         if (ownerEntityIds.isEmpty()) {
             return Map.of();
         }
-        // The partial unique index guarantees at most one PERMANENT row per owner.
         Map<Long, ResourceMetadata> current = new HashMap<>();
         for (ResourceMetadata resource : resourceMetadataRepository.findByPurposeAndOwnerEntityIdInAndResourceStatus(
                 purpose, ownerEntityIds, ResourceStatus.PERMANENT)) {

@@ -124,7 +124,6 @@ public class ChatMessageController {
 
         Scrollable scrollable = Scrollable.unbounded();
 
-        // The key is the child msg, the value is the parent
         Map<T, UserChatMessageGraphQLDto> response = new HashMap<>();
         Map<Long, List<T>> chatMessageByReplyToId = new HashMap<>();
         for (T chatMessageGraphQLDto : chatMessages) {

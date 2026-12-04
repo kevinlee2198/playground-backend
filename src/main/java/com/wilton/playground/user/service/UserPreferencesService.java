@@ -58,7 +58,6 @@ public class UserPreferencesService {
                 request.getNotificationsEnabled(), preferences::setNotificationsEnabled, "notificationsEnabled");
         callIfNotOmittedRejectNull(
                 request.getEmailDigestFrequency(), preferences::setEmailDigestFrequency, "emailDigestFrequency");
-        // Detect PRIVATE → PUBLIC transition before applying the update
         ProfileVisibility oldVisibility = preferences.getProfileVisibility();
         callIfNotOmittedRejectNull(
                 request.getProfileVisibility(), preferences::setProfileVisibility, "profileVisibility");

@@ -100,7 +100,6 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
 
         principal = Objects.requireNonNullElse(principal, SecurityUtil.getAnonymousUser());
 
-        // Group-aware principal: members of a casual group can read its PRIVATE games' stats.
         PermissionPrincipal permPrincipal = gamePermissionPrincipals.build(
                 principal, BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds());
         PlanResourcesResult statPlan = permissionService.planResources(permPrincipal, resourceName, "read");
@@ -173,7 +172,6 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
                     .computeIfAbsent(saveRequest.getGameId(), _ -> new HashSet<>())
                     .add(saveRequest.getUserId());
         }
-        // The games' parents are share-locked before any game is read: an archive locks its parent row first.
         GameParentLock parentLock = gameWriteGate.lockParentsOf(gameIds);
         Map<Long, Game> gameMap = getGamesAndValidateType(gameIds, sportType, principal, blockedUserContext);
         gameMap.values().forEach(parentLock::requireCovers);
@@ -205,10 +203,8 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
             }
         }
 
-        // Carries groupAdminIds / leagueAdminIds so the game_group_admin / game_league_admin roles can match.
         PermissionPrincipal permPrincipal = gamePermissionPrincipals.build(principal);
 
-        // Every request is authorized before the read-only check, so a permission failure answers first.
         for (S req : saveRequests) {
             T existingEntity = existingEntities.get(new StatisticEntityId(req.getUserId(), req.getGameId()));
             PlaygroundResourceAction requiredAction =
@@ -225,7 +221,6 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
                     permissionService, permPrincipal, resourceName, existingEntity, requiredAction, enricher);
         }
 
-        // The whole batch is refused before any entity is built or changed.
         Map<Long, Set<GameWriteKind>> kindsByGameId = new HashMap<>();
         gameIds.forEach(gameId -> kindsByGameId.put(gameId, Set.of(GameWriteKind.STATS)));
         parentLock.requireWritable(kindsByGameId);

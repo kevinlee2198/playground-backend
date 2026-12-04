@@ -12,10 +12,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-/**
- * Checks the bytes S3 actually stored against what the pending row declared. Runs in the caller's transaction, so
- * every S3 call here happens under the caller's row lock and carries the short {@code CONFIRM} budget.
- */
 @Component
 public class UploadVerifier {
     private static final Logger log = LoggerFactory.getLogger(UploadVerifier.class);
@@ -31,11 +27,6 @@ public class UploadVerifier {
         this.formatSniffer = formatSniffer;
     }
 
-    /**
-     * Returns the detected format and stored size when the object is acceptable. Throws
-     * {@link UploadRejectedException} with {@code NOT_UPLOADED} (nothing deleted) or {@code CONTENT_MISMATCH} (the
-     * object is deleted first). An S3 failure other than a missing object propagates as a server fault.
-     */
     public VerifiedUpload verify(ResourceMetadata pending) {
         String key = pending.getKey();
         FileFormat declared = FileFormat.fromMime(pending.getMimeType())
@@ -46,7 +37,6 @@ public class UploadVerifier {
             throw new UploadRejectedException(UploadRejectionReason.NOT_UPLOADED);
         }
 
-        // The signed Content-Length makes this unreachable, so reaching it means something is badly wrong.
         if (stored.size() != pending.getSize()) {
             log.error(
                     "upload_size_mismatch resourceId={} declared={} stored={}",
@@ -66,7 +56,6 @@ public class UploadVerifier {
         throw reject(pending, declared, detected.orElse(null));
     }
 
-    /** Deletes the rejected object, logs the rejection, and returns the exception to throw. {@code detected} may be null. */
     private UploadRejectedException reject(ResourceMetadata pending, FileFormat declared, FileFormat detected) {
         try {
             s3StorageClient.deleteRejectedObject(pending.getKey());

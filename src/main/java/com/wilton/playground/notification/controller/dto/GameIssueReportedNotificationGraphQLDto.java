@@ -1,9 +1,5 @@
 package com.wilton.playground.notification.controller.dto;
 
-/**
- * {@code concernType} is the league {@code GameIssueConcernType} constant name, held as a String
- * because the notification module may not depend on league types.
- */
 public class GameIssueReportedNotificationGraphQLDto extends NotificationGraphQLDto {
     private Long gameId;
     private Long reporterId;

@@ -133,8 +133,6 @@ public class PermissionServiceImpl implements PermissionService {
         return result;
     }
 
-    // Every Cerbos call (single, batch, plan) builds its principal here, so derived roles that read
-    // request.principal.attr see the same attributes on every path.
     private Principal initPrincipal(PermissionPrincipal permissionPrincipal) {
         Principal principal = Principal.newInstance(
                 permissionPrincipal.getId(), permissionPrincipal.getRoles().toArray(String[]::new));

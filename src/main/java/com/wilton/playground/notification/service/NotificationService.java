@@ -12,11 +12,5 @@ public interface NotificationService {
 
     Window<Notification> getNotifications(Set<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal);
 
-    /**
-     * Marks notifications as read
-     * @param ids
-     * @param principal
-     * @return
-     */
     List<Notification> readNotifications(Set<Long> ids, PlaygroundPrincipal principal);
 }

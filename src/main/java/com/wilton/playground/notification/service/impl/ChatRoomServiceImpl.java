@@ -87,7 +87,6 @@ public class ChatRoomServiceImpl implements ChatRoomService {
 
     private static final String CHAT_ROOM_RESOURCE_NAME = "chat-room";
 
-    /** League / casual-group (and DM) members can send but never manage: membership is owned elsewhere. */
     private static final ChatRoomCapabilities SEND_ONLY =
             new ChatRoomCapabilities(true, false, false, false, false, false);
 
@@ -321,18 +320,15 @@ public class ChatRoomServiceImpl implements ChatRoomService {
 
         Long otherUserId = request.getUserId();
 
-        // Check that neither user has blocked the other
         if (followService.isEitherUserBlocked(principal.id(), otherUserId)) {
             throw new AccessDeniedException("Cannot create direct message: one of the users has blocked the other");
         }
 
-        // Idempotent: return existing DM if one exists (regardless of follow state — FR-3.3)
         Optional<DirectMessageChatRoom> existingDm = findDirectMessageBetweenUsers(principal.id(), otherUserId);
         if (existingDm.isPresent()) {
             return existingDm.get();
         }
 
-        // Only for new DM creation: require mutual follows
         if (!followService.areMutualFollows(principal.id(), otherUserId)) {
             throw new MutualFollowRequiredException("Both users must follow each other to start a conversation");
         }
@@ -372,9 +368,6 @@ public class ChatRoomServiceImpl implements ChatRoomService {
     public LeagueChatRoom createLeagueChatRoom(Long leagueId, Long creatorUserId) {
         LeagueChatRoom chatRoom = new LeagueChatRoom();
         chatRoom.setLeagueId(leagueId);
-        // chk_group_chat_has_name requires name IS NOT NULL for non-DM rooms. The leagues module
-        // doesn't (yet) expose per-aggregate chat-room naming, so we seed a stable placeholder that
-        // the UI can override once a rename surface is added.
         chatRoom.setName("League " + leagueId);
         LeagueChatRoom saved = chatRoomRepository.save(chatRoom);
         createChatRoomMember(saved, ChatRoomRole.ADMIN, creatorUserId);
@@ -387,8 +380,6 @@ public class ChatRoomServiceImpl implements ChatRoomService {
     public CasualGroupChatRoom createCasualGroupChatRoom(Long groupId, Long creatorUserId) {
         CasualGroupChatRoom chatRoom = new CasualGroupChatRoom();
         chatRoom.setGroupId(groupId);
-        // chk_group_chat_has_name requires name IS NOT NULL for non-DM rooms. Same stable
-        // placeholder approach as createLeagueChatRoom until a rename surface exists.
         chatRoom.setName("Group " + groupId);
         CasualGroupChatRoom saved = chatRoomRepository.save(chatRoom);
         createChatRoomMember(saved, ChatRoomRole.ADMIN, creatorUserId);
@@ -437,12 +428,10 @@ public class ChatRoomServiceImpl implements ChatRoomService {
     @Transactional
     public void markReadOnly(Long chatRoomId) {
         requireAggregateChatRoom(chatRoomId);
-        // Idempotent: the first timestamp wins. Targeted update so lastModifiedDate is not bumped.
         chatRoomRepository.markReadOnly(chatRoomId, Instant.now());
         log.debug("Chat room {} marked read-only", chatRoomId);
     }
 
-    /** Sync is only defined for rooms that mirror a league / casual-group membership. */
     private ChatRoom requireAggregateChatRoom(Long chatRoomId) {
         ChatRoom chatRoom = chatRoomRepository
                 .findById(chatRoomId)
@@ -458,7 +447,6 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         return chatRoom instanceof LeagueChatRoom || chatRoom instanceof CasualGroupChatRoom;
     }
 
-    /** League / casual-group rooms mirror their aggregate's membership; users cannot change it by hand. */
     private void requireNotAggregate(ChatRoom chatRoom) {
         if (isAggregateChatRoom(chatRoom)) {
             throw new ManagedChatRoomException(
@@ -466,7 +454,6 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         }
     }
 
-    /** Saves the MEMBER_JOINED / MEMBER_LEFT system message and publishes the member + message events after commit. */
     private void publishMemberChange(
             Long chatRoomId, Long userId, SystemChatMessageType type, Instant memberEventDate) {
         SystemChatMessage savedSystemMessage =
@@ -581,16 +568,12 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         }
         requireNotAggregate(chatRoom);
 
-        // Step 1: Cerbos check - is the principal an Owner or Admin of the room?
         checkChatRoomPermission(chatRoom, PlaygroundResourceAction.REMOVE, principal);
 
         ChatRoomMember targetMember = chatRoomMemberRepository
                 .findByChatRoom_IdAndUser_Id(chatRoomId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("chat-room-member", "userId", userId));
 
-        // Step 2: Admin-on-Admin / Admin-on-Owner guard
-        // If the principal is not the Owner, they are an Admin.
-        // Admins cannot remove other Admins or the Owner.
         ChatRoomMember principalMember = chatRoomMemberRepository
                 .findByChatRoom_IdAndUser_Id(chatRoomId, principal.id())
                 .orElseThrow(() -> new AccessDeniedException("User is not a member of chat-room " + chatRoomId));
@@ -601,7 +584,6 @@ public class ChatRoomServiceImpl implements ChatRoomService {
             }
         }
 
-        // Step 3: Owner cannot be removed directly (they must transfer first or delete the room)
         if (targetMember.getRole() == ChatRoomRole.OWNER) {
             throw new IllegalArgumentException("The Owner cannot be removed. Transfer ownership or delete the room.");
         }
@@ -665,7 +647,6 @@ public class ChatRoomServiceImpl implements ChatRoomService {
             throw new InvalidRoleTransitionException("Member already has role " + newRole, currentRole, newRole);
         }
 
-        // Determine the Cerbos action based on the role transition
         PlaygroundResourceAction action =
                 switch (newRole) {
                     case ADMIN -> {
@@ -696,7 +677,6 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         ChatRoomMember previousOwner = null;
 
         if (newRole == ChatRoomRole.OWNER) {
-            // Transfer: demote current owner to Member
             ChatRoomMember currentOwnerMember = chatRoomMemberRepository
                     .findByChatRoom_IdAndUser_Id(chatRoomId, principal.id())
                     .orElseThrow(

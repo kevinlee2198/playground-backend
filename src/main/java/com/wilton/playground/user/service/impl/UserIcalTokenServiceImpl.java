@@ -15,7 +15,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class UserIcalTokenServiceImpl implements UserIcalTokenService {
 
-    /** 256 bits; hex-encoded to 64 chars, the column width. */
     private static final int TOKEN_BYTES = 32;
 
     private final UserIcalTokenRepository userIcalTokenRepository;
