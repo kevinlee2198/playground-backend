@@ -1,12 +1,3 @@
-# ============================================================================
-# Organization — top-level container for Leagues. Org admins implicitly hold
-# League admin on every League under the Org (Cerbos derived role
-# `org_derived_admin`).
-#
-# Organization membership for non-admins does not exist — regular participation
-# flows through League membership only (requirements §3.2).
-# ============================================================================
-
 """
 A container that owns one or more `League` aggregates. Created by any
 authenticated user; the creator auto-becomes the sole `OrganizationAdmin`.
@@ -89,10 +80,6 @@ input OrganizationFilterInput {
   nameContains: String
 }
 
-# ============================================================================
-# Input types
-# ============================================================================
-
 input CreateOrganizationInput {
   name: String!
   description: String
@@ -126,10 +113,6 @@ input RemoveOrganizationAdminInput {
   userId: ID!
 }
 
-# ============================================================================
-# Response types
-# ============================================================================
-
 type CreateOrganizationResponse {
   organization: Organization!
 }
@@ -153,10 +136,6 @@ type RemoveOrganizationAdminResponse {
 type LeaveOrganizationResponse {
   admin: OrganizationAdmin!
 }
-
-# ============================================================================
-# Error types
-# ============================================================================
 
 type OrganizationNotFoundError implements Error {
   message: String!
@@ -186,10 +165,6 @@ type InsufficientOrganizationRoleError implements Error & AuthorizationError {
   message: String!
   organizationId: ID!
 }
-
-# ============================================================================
-# Result unions
-# ============================================================================
 
 union CreateOrganizationResult =
     CreateOrganizationResponse
@@ -224,10 +199,6 @@ union LeaveOrganizationResult =
     LeaveOrganizationResponse
   | OrganizationNotFoundError
   | LastAdminError
-
-# ============================================================================
-# Query / Mutation extensions
-# ============================================================================
 
 extend type Query {
   """

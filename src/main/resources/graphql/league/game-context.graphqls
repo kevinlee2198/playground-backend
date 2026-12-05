@@ -1,17 +1,3 @@
-# ============================================================================
-# League contributions to the core-owned `Game` type. `Game.league` and
-# `Game.season` are resolved by
-# `league/competition/controller/GameContextLeagueContributor.java`;
-# `Game.viewerLeagueRole` by `GameResultSchemaContributor`.
-#
-# `Game.group` / `Game.sourceSeries` / `Game.sourceOccurrence` are
-# contributed by the casual track in `group/game-context.graphqls`.
-# `Game.result` and the league flags of `Game.viewerCan` (`extend type
-# GameViewerCan`) are defined in `league/game-result.graphqls` and also
-# resolved by `GameResultSchemaContributor`. `Game.viewerGameRole` (core,
-# `game.graphqls`) is the separate per-game management role.
-# ============================================================================
-
 """
 The viewer's league-derived relationship to a Game. Precedence:
 ADMIN > CAPTAIN > PARTICIPANT.

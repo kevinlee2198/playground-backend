@@ -1,38 +1,3 @@
-# ============================================================================
-# Game Media
-#
-# Unified content hub for game-related media: direct uploads, external video
-# embeds, livestreams, and rich link previews. Replaces the previous
-# Resource-based game.media connection and the separate Livestream entity.
-#
-# DESIGN: Interface + concrete types (not a single GameMedia type)
-#
-# Each content kind (image, video, livestream, link) has type-specific fields
-# that only make sense for that kind. Rather than a single type with ~5
-# nullable fields valid only for certain enum values, we use a GameMedia
-# interface with four concrete types. This follows GraphQL best practices:
-#
-#   - __typename is the type discriminator, replacing the MediaType enum on
-#     the entity. The runtime validates __typename; enums are unchecked.
-#   - Clients use inline fragments to access type-specific fields, which is
-#     self-documenting and IDE-friendly.
-#   - Adding a new media kind means adding a new concrete type without
-#     touching existing types.
-#
-# MediaStatus is also removed. A LivestreamMedia is always live by
-# definition. When it ends, the backend changes the entity's type to VIDEO,
-# and the GraphQL layer returns a VideoMedia. Status is implicit in
-# __typename, eliminating a redundant field.
-#
-# The frontend uses plain fetch() + json-to-graphql-query with no normalized
-# cache, so __typename changes during livestream-to-video transitions are
-# free -- no cache invalidation needed.
-# ============================================================================
-
-# ============================================================================
-# Enums
-# ============================================================================
-
 """
 Used ONLY on ResolveUrlResponse to tell the client what type of media was
 detected before the entity is created. NOT a field on GameMedia or any
@@ -55,10 +20,6 @@ enum MediaSource {
   INSTAGRAM
   CUSTOM_URL
 }
-
-# ============================================================================
-# GameMedia Interface + Concrete Types
-# ============================================================================
 
 """
 Common fields shared by all game media items. Clients query the interface
@@ -180,18 +141,6 @@ type GameMediaConnection implements Connection {
   pageInfo: PageInfo!
 }
 
-# ============================================================================
-# URL Resolution (Phase 1 of Add Link flow)
-#
-# Client submits a URL. Backend resolves redirects, detects the provider,
-# fetches oEmbed/OpenGraph data, checks for duplicates, and returns a
-# preview for the user to confirm before creating the GameMedia item.
-#
-# This is a Query, not a Mutation -- it is a read-only operation that does
-# not create or modify any state. The caller must have a role on the game
-# (participant, editor, or owner) to resolve URLs for that game.
-# ============================================================================
-
 input ResolveUrlInput {
   """The URL pasted by the user."""
   url: String!
@@ -236,14 +185,6 @@ union ResolveUrlResult =
   | UrlResolutionError
   | RateLimitedError
 
-# ============================================================================
-# Add Game Media Link (Phase 2 of Add Link flow)
-#
-# After the user confirms the preview, client calls this to create the
-# GameMedia record. The resolvedUrl is passed back so the backend can
-# re-validate and avoid a TOCTOU race.
-# ============================================================================
-
 input AddGameMediaLinkInput {
   gameId: ID!
   """The resolved URL from the ResolveUrlResponse."""
@@ -262,13 +203,6 @@ union AddGameMediaLinkResult =
   | UrlResolutionError
   | RateLimitedError
 
-# ============================================================================
-# Delete Game Media
-#
-# For UPLOAD sources: deletes the GameMedia record, the underlying Resource,
-# and the S3 object. For external sources: deletes just the GameMedia record.
-# ============================================================================
-
 input DeleteGameMediaInput {
   id: ID!
 }
@@ -280,14 +214,6 @@ type DeleteGameMediaResponse implements DeleteResponse {
 union DeleteGameMediaResult =
     DeleteGameMediaResponse
   | GameMediaNotFoundError
-
-# ============================================================================
-# Livestream Mutations (now operate on GameMedia)
-#
-# startLivestream creates a LivestreamMedia (type=LIVESTREAM in the DB).
-# endLivestream transitions it to a VideoMedia (type=VIDEO in the DB).
-# livestreamHeartbeat keeps it alive; missed heartbeats trigger auto-transition.
-# ============================================================================
 
 input StartLivestreamInput {
   gameId: ID!
@@ -362,15 +288,6 @@ union LivestreamHeartbeatResult =
     LivestreamHeartbeatResponse
   | GameMediaNotFoundError
 
-# ============================================================================
-# Confirm Game Media Upload
-#
-# Phase 2 of the upload flow specifically for game media.
-# After the client uploads the file to S3, call confirmGameMediaUpload
-# to transition the resource from REQUESTED to PERMANENT and create
-# the GameMedia record.
-# ============================================================================
-
 input ConfirmGameMediaUploadInput {
   resourceId: ID!
 }
@@ -380,10 +297,6 @@ type ConfirmGameMediaUploadResponse {
 }
 
 union ConfirmGameMediaUploadResult = ConfirmGameMediaUploadResponse | ResourceNotFoundError | GameNotFoundError | GameNotInProgressError | UploadRejectedError
-
-# ============================================================================
-# Error Types
-# ============================================================================
 
 """
 The resolved URL already exists as a GameMedia item in this game.

@@ -1,20 +1,3 @@
-# ============================================================================
-# Resource / File Management (v2)
-#
-# Resources are files (images, videos) stored in S3.
-# Clients interact with resources through fields on parent types
-# (User.profilePicture, Game.media, MediaChatMessage.resource,
-# League.logo, Group.logo, Organization.logo)
-# rather than through generic polymorphic queries.
-#
-# Backend-only concerns (purpose, resourceStatus) are not
-# exposed in the public schema.
-# ============================================================================
-
-# ============================================================================
-# Resource Types
-# ============================================================================
-
 """
 A stored file. Concrete types carry format-specific metadata.
 """
@@ -81,14 +64,6 @@ type ResourceConnection implements Connection {
   edges: [ResourceEdge!]!
   pageInfo: PageInfo!
 }
-
-# ============================================================================
-# Upload Flow — Phase 1: Request Upload
-#
-# Client calls requestUpload with file metadata and an upload context
-# that identifies what entity the resource will be attached to.
-# Server returns a presigned PUT URL for the client to upload directly to S3.
-# ============================================================================
 
 """
 Identifies what entity the resource will be attached to. The purpose it implies sets which declared file types and sizes requestUpload accepts, checked on the declared values at requestUpload and on the stored bytes at confirm.
@@ -188,16 +163,6 @@ type RequestUploadResponse {
   resourceId: ID!
 }
 
-# ============================================================================
-# Upload Flow — Phase 2: Confirm Upload
-#
-# After the client uploads the file to S3, it calls confirmUpload
-# to transition the resource from REQUESTED to PERMANENT.
-#
-# Exception: chat media resources are confirmed automatically when
-# sendChatMessage is called — no separate confirmUpload needed.
-# ============================================================================
-
 input ConfirmUploadInput {
   resourceId: ID!
 }
@@ -206,10 +171,6 @@ type ConfirmUploadResponse {
   resource: Resource!
 }
 
-# ============================================================================
-# Delete Resource
-# ============================================================================
-
 input DeleteResourceInput {
   resourceId: ID!
 }
@@ -217,10 +178,6 @@ input DeleteResourceInput {
 type DeleteResourceResponse implements DeleteResponse {
   id: ID!
 }
-
-# ============================================================================
-# Resource Result Unions
-# ============================================================================
 
 union RequestUploadResult = RequestUploadResponse | InvalidInputError | UploadTargetNotFoundError | UploadNotPermittedError | RateLimitedError
 union ConfirmUploadResult = ConfirmUploadResponse | ResourceNotFoundError | UploadRejectedError | UploadTargetNotFoundError | UploadNotPermittedError | InvalidInputError

@@ -6,14 +6,12 @@ resourcePolicy:
     - game_roles
   resource: "game"
   rules:
-    # Any authenticated user can create a game
     - actions:
         - create
       effect: EFFECT_ALLOW
       roles:
         - user
 
-    # PUBLIC and PROTECTED games are readable by any user (authenticated or anonymous)
     - actions:
         - read
       effect: EFFECT_ALLOW
@@ -32,8 +30,6 @@ resourcePolicy:
         match:
           expr: request.resource.attr.game_visibility != "PRIVATE"
 
-    # PRIVATE games are readable only by involved users — including members of the casual
-    # group a game was materialized for (PR 9: group games are PRIVATE).
     - actions:
         - read
       effect: EFFECT_ALLOW
@@ -47,9 +43,6 @@ resourcePolicy:
         - game_group_admin
         - game_league_admin
 
-    # Owner and editor can update, start, end. Group admins are the operational backstop for
-    # group games when the materializer (the owner) is unavailable; league admins likewise for
-    # league games when the scheduler (the owner) is unavailable.
     - actions:
         - update
         - start
@@ -61,7 +54,6 @@ resourcePolicy:
         - game_group_admin
         - game_league_admin
 
-    # Same manager set may cancel; the lifecycle FSM limits it to SCHEDULED games.
     - actions:
         - cancel
       effect: EFFECT_ALLOW
@@ -71,7 +63,6 @@ resourcePolicy:
         - game_group_admin
         - game_league_admin
 
-    # Owner and editor can send and cancel invitations
     - actions:
         - send_invitation
         - cancel_invitation
@@ -80,7 +71,6 @@ resourcePolicy:
         - game_owner
         - game_editor
 
-    # Only owner can delete, manage editors, transfer
     - actions:
         - delete
         - add_editor

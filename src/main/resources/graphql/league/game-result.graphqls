@@ -1,11 +1,3 @@
-# ============================================================================
-# Two-step report → confirm flow for league game results, plus dispute and
-# the Game-extension fields the league module contributes (`result`, ...).
-# Viewer capabilities live on `Game.viewerCan` (`GameViewerCan`, extended
-# below). Backed by `GameResultService` + `GameResultSchemaContributor`.
-# Forfeit lands via `forfeitGame` in `league/schedule.graphqls`.
-# ============================================================================
-
 type GameResult implements Node {
   id: ID!
   reportedBy: User
@@ -35,7 +27,6 @@ extend type Game {
   outcome: GameOutcome!
 }
 
-# League module's contribution to the core-owned GameViewerCan. All false when Game.league is null for the viewer or the League is archived.
 extend type GameViewerCan {
   """game_result:report AND no result row AND status reportable. False once the League is archived."""
   reportResult: Boolean!

@@ -6,15 +6,12 @@ resourcePolicy:
     - league_roles
   resource: "league_player"
   rules:
-    # System role can do everything.
     - actions:
         - "*"
       effect: EFFECT_ALLOW
       roles:
         - system
 
-    # Players inherit visibility from the parent League. The service layer supplies
-    # R.attr.leagueVisibility so anonymous / PUBLIC read mirrors the league gate.
     - actions:
         - read
         - list
@@ -28,7 +25,6 @@ resourcePolicy:
             has(request.resource.attr.leagueVisibility)
             && request.resource.attr.leagueVisibility == "PUBLIC"
 
-    # League members / admins can read any player, placeholder or real-user.
     - actions:
         - read
         - list
@@ -37,9 +33,6 @@ resourcePolicy:
         - league_member
         - league_admin
 
-    # All writes — placeholder CRUD, status flip to REMOVED — require league admin.
-    # createOrReactivate (triggered by invitation accept) runs under the system role
-    # inside the invitation acceptance transaction, not via this policy.
     - actions:
         - create
         - update

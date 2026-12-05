@@ -7,28 +7,24 @@ resourcePolicy:
     - chat_roles
   resource: "chat-room"
   rules:
-    # Anyone logged in can create a chat room
     - actions:
         - create
       effect: EFFECT_ALLOW
       roles:
         - user
 
-    # Any chat room member can read the room
     - actions:
         - read
       effect: EFFECT_ALLOW
       derivedRoles:
         - chat_room_member
 
-    # System role can do everything
     - actions:
         - "*"
       effect: EFFECT_ALLOW
       roles:
         - system
 
-    # Owner or Admin can rename and add members
     - actions:
         - update
         - add
@@ -37,7 +33,6 @@ resourcePolicy:
         - chat_room_owner
         - chat_room_admin
 
-    # Owner only: delete the room, promote/demote roles, transfer ownership
     - actions:
         - delete
         - promote
@@ -47,18 +42,12 @@ resourcePolicy:
       derivedRoles:
         - chat_room_owner
 
-    # Any member can leave (self-removal); Owner is blocked at the service layer
-    # The service enforces that the Owner cannot leave without transferring first.
-    # Cerbos allows the action for chat_room_member; the service adds the owner guard.
     - actions:
         - leave
       effect: EFFECT_ALLOW
       derivedRoles:
         - chat_room_member
 
-    # Admin can kick members; owner-on-admin and admin-on-admin restrictions
-    # are enforced at the service layer (see Section 4).
-    # Cerbos allows remove for owner and admin; service enforces target-role check.
     - actions:
         - remove
       effect: EFFECT_ALLOW

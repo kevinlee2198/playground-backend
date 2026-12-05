@@ -6,15 +6,12 @@ resourcePolicy:
     - league_roles
   resource: "league_membership"
   rules:
-    # System role can do everything.
     - actions:
         - "*"
       effect: EFFECT_ALLOW
       roles:
         - system
 
-    # Membership rows are visible to any league member (and by extension, org admins
-    # via the league_admin/league_member derived roles).
     - actions:
         - read
         - list
@@ -23,14 +20,12 @@ resourcePolicy:
         - league_member
         - league_admin
 
-    # Departed rows and the departedAt / departureReason / invitedBy fields are league-admin only.
     - actions:
         - list_departed
       effect: EFFECT_ALLOW
       derivedRoles:
         - league_admin
 
-    # Add / remove / role-change actions require league admin.
     - actions:
         - add
         - remove
@@ -40,7 +35,6 @@ resourcePolicy:
       derivedRoles:
         - league_admin
 
-    # Self-initiated leave — service layer enforces LastAdminError.
     - actions:
         - leave
       effect: EFFECT_ALLOW

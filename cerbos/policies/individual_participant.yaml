@@ -20,8 +20,6 @@ resourcePolicy:
         - game_owner
         - game_editor
 
-    # Group and league admins manage players on their group's or league's games (PR 9 backstop for
-    # the materializer).
     - actions:
         - create
         - delete
@@ -30,7 +28,6 @@ resourcePolicy:
         - game_group_admin
         - game_league_admin
 
-    # Any user can add themselves to a PUBLIC game when not finalized
     - actions:
         - create
       effect: EFFECT_ALLOW
@@ -44,7 +41,6 @@ resourcePolicy:
               - expr: request.resource.attr.game_visibility == "PUBLIC"
               - expr: has(request.resource.attr.participant_user_id) && request.resource.attr.participant_user_id == request.principal.id
 
-    # Accepted invitees can add themselves to PROTECTED and PRIVATE games when not finalized
     - actions:
         - create
       effect: EFFECT_ALLOW
@@ -65,7 +61,6 @@ resourcePolicy:
         - game_owner
         - game_editor
 
-    # Participants can self-update when not finalized
     - actions:
         - update
       effect: EFFECT_ALLOW
@@ -85,7 +80,6 @@ resourcePolicy:
         - game_owner
         - game_editor
 
-    # Participants can self-remove when not finalized
     - actions:
         - delete
       effect: EFFECT_ALLOW
