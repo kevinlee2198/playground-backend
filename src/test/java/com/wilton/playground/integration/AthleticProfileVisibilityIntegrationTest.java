@@ -235,11 +235,11 @@ class AthleticProfileVisibilityIntegrationTest extends AbstractIntegrationTest {
                 softly.assertThat(athleticFifteen)
                         .as("athletic statements for 15 users (5 users ran %d)", athleticFive)
                         .isEqualTo(athleticFive);
-                softly.assertThat(athleticFive).as("athletic statements").isLessThanOrEqualTo(3);
+                softly.assertThat(athleticFive).as("athletic statements").isEqualTo(3);
                 softly.assertThat(historyFifteen)
                         .as("game history statements for 15 users (5 users ran %d)", historyFive)
                         .isEqualTo(historyFive);
-                softly.assertThat(historyFive).as("game history statements").isLessThanOrEqualTo(2);
+                softly.assertThat(historyFive).as("game history statements").isEqualTo(2);
             });
         }
 
