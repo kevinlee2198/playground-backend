@@ -24,11 +24,15 @@ import com.wilton.playground.user.repository.UserPreferencesRepository;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import com.wilton.playground.user.service.UserPreferencesService;
 import com.wilton.playground.user.service.dto.UpdateUserPreferencesRequest;
+import java.time.LocalDate;
+import java.time.Period;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.authority.AuthorityUtils;
@@ -415,6 +419,91 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
             assertThat(queryGameHistoryVisible()).isTrue();
 
             verify(userPreferencesService).filterGameHistoryVisible(anyCollection(), isNull());
+        }
+    }
+
+    @Nested
+    class UserAthleticProfile {
+
+        private static final Long TARGET_ID = 2L;
+        private static final String TARGET_USERNAME = "target";
+        private static final LocalDate BIRTH_DATE = LocalDate.of(1990, 5, 15);
+
+        private void stubTargetUser() {
+            PlaygroundUser user = buildUser(TARGET_ID, TARGET_USERNAME);
+            UserGraphQLDto dto = new UserGraphQLDto();
+            dto.setId(TARGET_ID);
+            dto.setUsername(TARGET_USERNAME);
+            dto.setDisplayName("Test User");
+            dto.setBirthDate(BIRTH_DATE);
+            dto.setHeight(180.5f);
+            dto.setWeight(75.25f);
+            when(playgroundUserService.getUserByUsernameStrict(eq(TARGET_USERNAME), any()))
+                    .thenReturn(user);
+            when(conversionService.convert(user, UserGraphQLDto.class)).thenReturn(dto);
+        }
+
+        private Map<String, Object> queryAthleticFields() {
+            return graphQlTester
+                    .document("""
+                            query {
+                              user(input: { username: "%s" }) { birthDate age height weight }
+                            }
+                            """.formatted(TARGET_USERNAME))
+                    .execute()
+                    .path("user")
+                    .entity(new ParameterizedTypeReference<Map<String, Object>>() {})
+                    .get();
+        }
+
+        @Test
+        void visible_returnsAllFour_fromOneLookup() {
+            var principal = TestConstants.principal(1L);
+            setAuthentication(principal);
+            stubNoBlockedUsers(1L);
+            stubTargetUser();
+            when(userPreferencesService.filterAthleticProfileVisible(anyCollection(), any()))
+                    .thenReturn(Set.of(TARGET_ID));
+
+            Map<String, Object> fields = queryAthleticFields();
+
+            assertThat(fields)
+                    .containsEntry("birthDate", BIRTH_DATE.toString())
+                    .containsEntry(
+                            "age", Period.between(BIRTH_DATE, LocalDate.now()).getYears())
+                    .containsEntry("height", 180.5)
+                    .containsEntry("weight", 75.25);
+            verify(userPreferencesService).filterAthleticProfileVisible(eq(Set.of(TARGET_ID)), eq(principal));
+        }
+
+        @Test
+        void hidden_returnsAllFourNull() {
+            var principal = TestConstants.principal(1L);
+            setAuthentication(principal);
+            stubNoBlockedUsers(1L);
+            stubTargetUser();
+            when(userPreferencesService.filterAthleticProfileVisible(anyCollection(), any()))
+                    .thenReturn(Set.of());
+
+            assertThat(queryAthleticFields())
+                    .containsEntry("birthDate", null)
+                    .containsEntry("age", null)
+                    .containsEntry("height", null)
+                    .containsEntry("weight", null);
+        }
+
+        @Test
+        void anonymous_passesNoViewer() {
+            SecurityContextHolder.getContext()
+                    .setAuthentication(new AnonymousAuthenticationToken(
+                            "anonymous", "anonymousUser", AuthorityUtils.createAuthorityList("ROLE_ANONYMOUS")));
+            stubTargetUser();
+            when(userPreferencesService.filterAthleticProfileVisible(anyCollection(), any()))
+                    .thenReturn(Set.of());
+
+            assertThat(queryAthleticFields()).containsEntry("birthDate", null);
+
+            verify(userPreferencesService).filterAthleticProfileVisible(anyCollection(), isNull());
         }
     }
 }

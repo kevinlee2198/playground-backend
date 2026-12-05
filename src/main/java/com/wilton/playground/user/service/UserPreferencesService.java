@@ -5,11 +5,14 @@ import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitt
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityConstants;
+import com.wilton.playground.common.shared.AthleticProfileVisibility;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.Follow;
 import com.wilton.playground.user.domain.ProfileVisibility;
 import com.wilton.playground.user.domain.UserPreferences;
+import com.wilton.playground.user.repository.AthleticProfileVisibilityRow;
 import com.wilton.playground.user.repository.FollowRepository;
+import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.repository.UserPreferencesRepository;
 import com.wilton.playground.user.service.dto.UpdateUserPreferencesRequest;
 import java.util.Collection;
@@ -28,15 +31,18 @@ public class UserPreferencesService {
 
     private final UserPreferencesRepository userPreferencesRepository;
     private final FollowRepository followRepository;
+    private final PlaygroundUserRepository playgroundUserRepository;
     private final BulkFollowPublisher bulkFollowPublisher;
 
     @Autowired
     public UserPreferencesService(
             UserPreferencesRepository userPreferencesRepository,
             FollowRepository followRepository,
+            PlaygroundUserRepository playgroundUserRepository,
             BulkFollowPublisher bulkFollowPublisher) {
         this.userPreferencesRepository = userPreferencesRepository;
         this.followRepository = followRepository;
+        this.playgroundUserRepository = playgroundUserRepository;
         this.bulkFollowPublisher = bulkFollowPublisher;
     }
 
@@ -95,7 +101,7 @@ public class UserPreferencesService {
 
     @Transactional(readOnly = true)
     public Set<Long> filterGameHistoryVisible(Collection<Long> userIds, PlaygroundPrincipal viewer) {
-        Long viewerId = viewer != null && !SecurityConstants.ANONYMOUS_USER_ID.equals(viewer.id()) ? viewer.id() : null;
+        Long viewerId = signedInId(viewer);
         Set<Long> visible = new HashSet<>();
         Set<Long> others = new HashSet<>(userIds);
         if (viewerId != null && others.remove(viewerId)) {
@@ -126,6 +132,51 @@ public class UserPreferencesService {
             }
         }
         return visible;
+    }
+
+    @Transactional(readOnly = true)
+    public Set<Long> filterAthleticProfileVisible(Collection<Long> userIds, PlaygroundPrincipal viewer) {
+        Long viewerId = signedInId(viewer);
+        Set<Long> visible = new HashSet<>();
+        Set<Long> others = new HashSet<>(userIds);
+        if (viewerId != null && others.remove(viewerId)) {
+            visible.add(viewerId);
+        }
+        if (others.isEmpty()) {
+            return visible;
+        }
+
+        Set<Long> athleticPublic = new HashSet<>();
+        Set<Long> needsFollow = new HashSet<>();
+        for (AthleticProfileVisibilityRow row : playgroundUserRepository.findAthleticProfileVisibilityByIdIn(others)) {
+            if (row.getAthleticProfileVisibility() == AthleticProfileVisibility.PUBLIC) {
+                athleticPublic.add(row.getId());
+            } else if (row.getAthleticProfileVisibility() == AthleticProfileVisibility.FOLLOWERS_ONLY
+                    && viewerId != null) {
+                needsFollow.add(row.getId());
+            }
+        }
+        if (!athleticPublic.isEmpty()) {
+            Map<Long, UserPreferences> prefsById = preferencesByUserId(athleticPublic);
+            for (Long userId : athleticPublic) {
+                UserPreferences prefs = prefsById.get(userId);
+                if (prefs == null || prefs.getProfileVisibility() != ProfileVisibility.PRIVATE) {
+                    visible.add(userId);
+                } else if (viewerId != null) {
+                    needsFollow.add(userId);
+                }
+            }
+        }
+        if (!needsFollow.isEmpty()) {
+            for (Follow follow : followRepository.findByFollower_IdAndFollowing_IdIn(viewerId, needsFollow)) {
+                visible.add(follow.getFollowing().getId());
+            }
+        }
+        return visible;
+    }
+
+    private static Long signedInId(PlaygroundPrincipal viewer) {
+        return viewer != null && !SecurityConstants.ANONYMOUS_USER_ID.equals(viewer.id()) ? viewer.id() : null;
     }
 
     public void applyBatchMasking(Collection<UserGraphQLDto> dtos, PlaygroundPrincipal principal) {
