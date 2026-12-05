@@ -10,15 +10,14 @@ import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-class LeagueScheduleBatchUnexpectedErrorIntegrationTest extends AbstractIntegrationTest {
+class LeagueScheduleErrorMessageIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
     @Test
     void createScheduledGames_rowFailsUnexpectedly_returnsFixedMessage_siblingRowsStillScheduled() {
-        HttpGraphQlTester admin = authenticatedTester("lsbu-admin");
-        provisionUser(admin);
+        HttpGraphQlTester admin = provisionedTester("lsbu-admin");
         LeagueTestFixtures fixtures = new LeagueTestFixtures(admin);
         String orgId = fixtures.createOrganization("Batch Error Org");
         League healthy = league(fixtures, orgId, "Healthy League");
@@ -52,8 +51,7 @@ class LeagueScheduleBatchUnexpectedErrorIntegrationTest extends AbstractIntegrat
 
     @Test
     void createScheduledGames_singlesLeague_rowReturnsInvalidScheduleInputError_noGameRow() {
-        HttpGraphQlTester admin = authenticatedTester("lsbu-singles-batch-admin");
-        provisionUser(admin);
+        HttpGraphQlTester admin = provisionedTester("lsbu-singles-batch-admin");
         LeagueTestFixtures fixtures = new LeagueTestFixtures(admin);
         League singles = singlesLeague(fixtures, fixtures.createOrganization("Singles Batch Org"));
 
@@ -76,8 +74,7 @@ class LeagueScheduleBatchUnexpectedErrorIntegrationTest extends AbstractIntegrat
 
     @Test
     void createScheduledGame_singlesLeague_returnsInvalidScheduleInputError_noGameRow() {
-        HttpGraphQlTester admin = authenticatedTester("lsbu-singles-single-admin");
-        provisionUser(admin);
+        HttpGraphQlTester admin = provisionedTester("lsbu-singles-single-admin");
         LeagueTestFixtures fixtures = new LeagueTestFixtures(admin);
         League singles = singlesLeague(fixtures, fixtures.createOrganization("Singles Single Org"));
 
@@ -95,16 +92,24 @@ class LeagueScheduleBatchUnexpectedErrorIntegrationTest extends AbstractIntegrat
         assertThat(gameRows(singles.id())).isZero();
     }
 
+    private HttpGraphQlTester provisionedTester(String keycloakSub) {
+        HttpGraphQlTester tester = authenticatedTester(keycloakSub);
+        provisionUser(tester);
+        return tester;
+    }
+
     private static League singlesLeague(LeagueTestFixtures fixtures, String orgId) {
-        String leagueId = fixtures.createLeague(
-                orgId, "Singles League", "PUBLIC", "TENNIS", "tennis: { format: SINGLES, bestOf: 3 }");
-        String seasonId = fixtures.createSeason(leagueId);
-        return new League(
-                leagueId, seasonId, fixtures.createTeam(seasonId, "Home"), fixtures.createTeam(seasonId, "Away"));
+        return withSeasonAndTeams(
+                fixtures,
+                fixtures.createLeague(
+                        orgId, "Singles League", "PUBLIC", "TENNIS", "tennis: { format: SINGLES, bestOf: 3 }"));
     }
 
     private static League league(LeagueTestFixtures fixtures, String orgId, String name) {
-        String leagueId = fixtures.createLeague(orgId, name, "PUBLIC");
+        return withSeasonAndTeams(fixtures, fixtures.createLeague(orgId, name, "PUBLIC"));
+    }
+
+    private static League withSeasonAndTeams(LeagueTestFixtures fixtures, String leagueId) {
         String seasonId = fixtures.createSeason(leagueId);
         return new League(
                 leagueId, seasonId, fixtures.createTeam(seasonId, "Home"), fixtures.createTeam(seasonId, "Away"));
