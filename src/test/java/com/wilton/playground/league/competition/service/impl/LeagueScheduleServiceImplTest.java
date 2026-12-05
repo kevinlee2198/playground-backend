@@ -22,6 +22,7 @@ import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
+import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.service.GameEventPublisher;
@@ -472,6 +473,25 @@ class LeagueScheduleServiceImplTest {
                     .isInstanceOf(IllegalStateException.class);
 
             verify(gameService, never()).createGame(any(), any());
+            verify(eventPublisher, never()).publishEvent(any());
+        }
+
+        @Test
+        void singlesFormatLeague_throwsInvalidScheduleInput_afterAuthAndArchiveGate_noGameCreated() {
+            League singlesLeague = league(LEAGUE_ID, LeagueStatus.ACTIVE);
+            singlesLeague.setGameDefaults(new GameDefaults.Tennis(TennisFormat.SINGLES, 3, null));
+            when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(singlesLeague));
+            when(seasonRepository.findById(SEASON_ID)).thenReturn(Optional.of(season(SEASON_ID, LEAGUE_ID)));
+
+            assertThatThrownBy(() -> service.createScheduledGame(request(HOME_TEAM_ID, AWAY_TEAM_ID), principal()))
+                    .isInstanceOf(InvalidScheduleInputException.class)
+                    .hasMessage("Scheduled league games need a team format");
+
+            InOrder order = inOrder(permissionContext, ownerArchiveGate);
+            order.verify(permissionContext).assertAllowed(any(), any(), any());
+            order.verify(ownerArchiveGate).requireNotArchived(OwnerType.LEAGUE, LEAGUE_ID);
+            verify(gameService, never()).createGame(any(), any());
+            verify(gameParticipantService, never()).createTeamInstance(any(), any());
             verify(eventPublisher, never()).publishEvent(any());
         }
     }

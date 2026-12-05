@@ -10,6 +10,7 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.common.shared.GameLifecycleEvent;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
@@ -165,6 +166,9 @@ public class LeagueScheduleServiceImpl implements LeagueScheduleService {
         GameDefaults defaults = league.getGameDefaults();
         if (defaults == null) {
             throw new IllegalStateException("League " + league.getId() + " has no gameDefaults to schedule with");
+        }
+        if (defaults.participationType() != ParticipationType.TEAM) {
+            throw new InvalidScheduleInputException("Scheduled league games need a team format");
         }
 
         Map<Long, Season> seasonCache = new HashMap<>();

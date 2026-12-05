@@ -50,6 +50,59 @@ class LeagueScheduleBatchUnexpectedErrorIntegrationTest extends AbstractIntegrat
         assertThat(gameRows(broken.id())).isZero();
     }
 
+    @Test
+    void createScheduledGames_singlesLeague_rowReturnsInvalidScheduleInputError_noGameRow() {
+        HttpGraphQlTester admin = authenticatedTester("lsbu-singles-batch-admin");
+        provisionUser(admin);
+        LeagueTestFixtures fixtures = new LeagueTestFixtures(admin);
+        League singles = singlesLeague(fixtures, fixtures.createOrganization("Singles Batch Org"));
+
+        GraphQlTester.Response response =
+                admin.document("""
+                        mutation { createScheduledGames(input: { games: [%s] }) {
+                          ... on CreateScheduledGamesBatchResponse {
+                            results { rowIndex result { __typename ... on Error { message } } }
+                          }
+                        } }""".formatted(row(singles, 3))).execute();
+
+        response.path("createScheduledGames.results[0].result.__typename")
+                .entity(String.class)
+                .isEqualTo("InvalidScheduleInputError");
+        response.path("createScheduledGames.results[0].result.message")
+                .entity(String.class)
+                .isEqualTo("Scheduled league games need a team format");
+        assertThat(gameRows(singles.id())).isZero();
+    }
+
+    @Test
+    void createScheduledGame_singlesLeague_returnsInvalidScheduleInputError_noGameRow() {
+        HttpGraphQlTester admin = authenticatedTester("lsbu-singles-single-admin");
+        provisionUser(admin);
+        LeagueTestFixtures fixtures = new LeagueTestFixtures(admin);
+        League singles = singlesLeague(fixtures, fixtures.createOrganization("Singles Single Org"));
+
+        admin.document("""
+                        mutation { createScheduledGame(input: %s) {
+                          __typename ... on Error { message }
+                        } }""".formatted(row(singles, 3)))
+                .execute()
+                .path("createScheduledGame.__typename")
+                .entity(String.class)
+                .isEqualTo("InvalidScheduleInputError")
+                .path("createScheduledGame.message")
+                .entity(String.class)
+                .isEqualTo("Scheduled league games need a team format");
+        assertThat(gameRows(singles.id())).isZero();
+    }
+
+    private static League singlesLeague(LeagueTestFixtures fixtures, String orgId) {
+        String leagueId = fixtures.createLeague(
+                orgId, "Singles League", "PUBLIC", "TENNIS", "tennis: { format: SINGLES, bestOf: 3 }");
+        String seasonId = fixtures.createSeason(leagueId);
+        return new League(
+                leagueId, seasonId, fixtures.createTeam(seasonId, "Home"), fixtures.createTeam(seasonId, "Away"));
+    }
+
     private static League league(LeagueTestFixtures fixtures, String orgId, String name) {
         String leagueId = fixtures.createLeague(orgId, name, "PUBLIC");
         String seasonId = fixtures.createSeason(leagueId);
