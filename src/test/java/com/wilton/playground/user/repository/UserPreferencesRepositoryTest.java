@@ -64,6 +64,29 @@ class UserPreferencesRepositoryTest extends AbstractDataJpaTest {
     }
 
     @Nested
+    class FindByPlaygroundUser_IdIn {
+
+        @Test
+        void withSeveralSports_returnsOneRowWithAllSports() {
+            entityManager
+                    .createNativeQuery("INSERT INTO user_preferred_sport (user_preferences_id, sport_type) "
+                            + "VALUES (:id, 'BASKETBALL'), (:id, 'TENNIS'), (:id, 'PICKLEBALL')")
+                    .setParameter("id", preferencesId)
+                    .executeUpdate();
+            entityManager.flush();
+            entityManager.clear();
+
+            List<UserPreferences> result = userPreferencesRepository.findByPlaygroundUser_IdIn(List.of(TEST_USER_ID));
+
+            assertThat(result).singleElement().satisfies(prefs -> {
+                assertThat(prefs.getPlaygroundUser().getId()).isEqualTo(TEST_USER_ID);
+                assertThat(prefs.getPreferredSports())
+                        .containsExactlyInAnyOrder(SportType.BASKETBALL, SportType.TENNIS, SportType.PICKLEBALL);
+            });
+        }
+    }
+
+    @Nested
     class PreferredSports {
 
         @Test
@@ -83,25 +106,6 @@ class UserPreferencesRepositoryTest extends AbstractDataJpaTest {
                     .orElseThrow();
 
             assertThat(reloaded.getPreferredSports()).containsExactlyInAnyOrder(SportType.BASKETBALL, SportType.TENNIS);
-        }
-
-        @Test
-        void findByPlaygroundUser_IdIn_withSeveralSports_returnsOneRowWithAllSports() {
-            entityManager
-                    .createNativeQuery("INSERT INTO user_preferred_sport (user_preferences_id, sport_type) "
-                            + "VALUES (:id, 'BASKETBALL'), (:id, 'TENNIS'), (:id, 'PICKLEBALL')")
-                    .setParameter("id", preferencesId)
-                    .executeUpdate();
-            entityManager.flush();
-            entityManager.clear();
-
-            List<UserPreferences> result = userPreferencesRepository.findByPlaygroundUser_IdIn(List.of(TEST_USER_ID));
-
-            assertThat(result).singleElement().satisfies(prefs -> {
-                assertThat(prefs.getPlaygroundUser().getId()).isEqualTo(TEST_USER_ID);
-                assertThat(prefs.getPreferredSports())
-                        .containsExactlyInAnyOrder(SportType.BASKETBALL, SportType.TENNIS, SportType.PICKLEBALL);
-            });
         }
 
         @Test
