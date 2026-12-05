@@ -1,11 +1,22 @@
 package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
+import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.test.TestConstants;
+import com.wilton.playground.user.service.UserPreferencesService;
+import jakarta.persistence.EntityManagerFactory;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.Period;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import org.awaitility.Awaitility;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -29,6 +40,12 @@ class AthleticProfileVisibilityIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private UserPreferencesService userPreferencesService;
+
+    @Autowired
+    private EntityManagerFactory entityManagerFactory;
 
     @Nested
     class ProfileQuery {
@@ -181,6 +198,93 @@ class AthleticProfileVisibilityIntegrationTest extends AbstractIntegrationTest {
                     .filter(user -> account.id().toString().equals(user.get("id")))
                     .findFirst()
                     .orElseThrow();
+        }
+    }
+
+    @Nested
+    class StatementCount {
+
+        private Account viewer;
+
+        @BeforeEach
+        void provisionViewer() {
+            viewer = account("apv-sc-viewer");
+        }
+
+        @Test
+        void visibilityFilters_runTheSameStatementCountForFiveAndFifteenUsers() {
+            Set<Long> five = followedMix("apv-sc-a", 1);
+            Set<Long> fifteen = followedMix("apv-sc-b", 3);
+            PlaygroundPrincipal principal = TestConstants.principal(viewer.id());
+            awaitEventPublicationsCompleted();
+
+            long athleticFive = preparedStatements(
+                    () -> assertThat(userPreferencesService.filterAthleticProfileVisible(five, principal))
+                            .isEqualTo(five));
+            long athleticFifteen = preparedStatements(
+                    () -> assertThat(userPreferencesService.filterAthleticProfileVisible(fifteen, principal))
+                            .isEqualTo(fifteen));
+            long historyFive = preparedStatements(
+                    () -> assertThat(userPreferencesService.filterGameHistoryVisible(five, principal))
+                            .isEqualTo(five));
+            long historyFifteen = preparedStatements(
+                    () -> assertThat(userPreferencesService.filterGameHistoryVisible(fifteen, principal))
+                            .isEqualTo(fifteen));
+
+            assertSoftly(softly -> {
+                softly.assertThat(athleticFifteen)
+                        .as("athletic statements for 15 users (5 users ran %d)", athleticFive)
+                        .isEqualTo(athleticFive);
+                softly.assertThat(athleticFive).as("athletic statements").isLessThanOrEqualTo(3);
+                softly.assertThat(historyFifteen)
+                        .as("game history statements for 15 users (5 users ran %d)", historyFive)
+                        .isEqualTo(historyFive);
+                softly.assertThat(historyFive).as("game history statements").isLessThanOrEqualTo(2);
+            });
+        }
+
+        private Set<Long> followedMix(String prefix, int scale) {
+            Set<Long> ids = new HashSet<>();
+            for (int i = 0; i < scale; i++) {
+                Account publicProfile = account(prefix + "-public-" + i);
+                setAthleticProfile(publicProfile, "athleticProfileVisibility: PUBLIC");
+                ids.add(publicProfile.id());
+                for (int j = 0; j < 2; j++) {
+                    Account privateProfile = account(prefix + "-private-" + i + "-" + j);
+                    setAthleticProfile(privateProfile, "athleticProfileVisibility: PUBLIC");
+                    followUser(viewer.tester(), privateProfile.id());
+                    setProfilePrivate(privateProfile);
+                    ids.add(privateProfile.id());
+
+                    Account followersOnly = account(prefix + "-followers-only-" + i + "-" + j);
+                    setAthleticProfile(followersOnly, "athleticProfileVisibility: FOLLOWERS_ONLY");
+                    followUser(viewer.tester(), followersOnly.id());
+                    ids.add(followersOnly.id());
+                }
+            }
+            return ids;
+        }
+
+        private void awaitEventPublicationsCompleted() {
+            Awaitility.await()
+                    .atMost(Duration.ofSeconds(10))
+                    .until(() -> jdbcTemplate.queryForObject(
+                                    "SELECT count(*) FROM event_publication WHERE completion_date IS NULL", Long.class)
+                            == 0L);
+        }
+
+        private long preparedStatements(Runnable call) {
+            Statistics statistics =
+                    entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
+            boolean wasEnabled = statistics.isStatisticsEnabled();
+            statistics.setStatisticsEnabled(true);
+            statistics.clear();
+            try {
+                call.run();
+                return statistics.getPrepareStatementCount();
+            } finally {
+                statistics.setStatisticsEnabled(wasEnabled);
+            }
         }
     }
 

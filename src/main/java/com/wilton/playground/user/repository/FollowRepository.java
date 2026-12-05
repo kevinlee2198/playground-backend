@@ -8,6 +8,7 @@ import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -36,6 +37,7 @@ public interface FollowRepository extends JpaRepository<Follow, Long> {
     void deleteByFollower_IdAndFollowing_IdOrFollower_IdAndFollowing_Id(
             Long followerId1, Long followingId1, Long followerId2, Long followingId2);
 
+    @EntityGraph(attributePaths = {"follower", "following"})
     List<Follow> findByFollower_IdAndFollowing_IdIn(Long followerId, Set<Long> followingIds);
 
     List<Follow> findByFollowing_IdAndFollower_IdIn(Long followingId, Set<Long> followerIds);
