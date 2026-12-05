@@ -16,6 +16,7 @@ class GroupMembershipNonMemberIntegrationTest extends AbstractIntegrationTest {
     private HttpGraphQlTester admin;
     private HttpGraphQlTester member;
     private HttpGraphQlTester stranger;
+    private GroupTestFixtures fixtures;
     private Long adminId;
     private Long memberId;
     private Long peerId;
@@ -33,7 +34,7 @@ class GroupMembershipNonMemberIntegrationTest extends AbstractIntegrationTest {
         peerId = getCurrentUserId(provisionedTester("gm-peer"));
         outsiderId = getCurrentUserId(provisionedTester("gm-outsider"));
 
-        GroupTestFixtures fixtures = new GroupTestFixtures(admin);
+        fixtures = new GroupTestFixtures(admin);
         groupId = fixtures.createGroup("Members Only");
         fixtures.addGroupMember(groupId, memberId);
         fixtures.addGroupMember(groupId, peerId);
@@ -75,7 +76,7 @@ class GroupMembershipNonMemberIntegrationTest extends AbstractIntegrationTest {
     @ValueSource(strings = {"promoteToGroupAdmin", "demoteFromGroupAdmin", "removeGroupMember"})
     void admin_onMember_succeeds(String mutation) {
         if (mutation.equals("demoteFromGroupAdmin")) {
-            new GroupTestFixtures(admin).promoteToGroupAdmin(groupId, memberId);
+            fixtures.promoteToGroupAdmin(groupId, memberId);
         }
         assertThat(answer(admin, mutation, groupId, memberId)).containsEntry("__typename", responseType(mutation));
     }
