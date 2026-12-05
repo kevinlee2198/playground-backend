@@ -21,7 +21,7 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     @Query(
             value = "DELETE FROM notification WHERE template = 'FOLLOW_REQUEST_RECEIVED' "
                     + "AND user_id = :targetId AND is_read = false "
-                    + "AND token_map->>'requesterId' = :requesterId",
+                    + "AND token_map->>'requesterId' = CAST(:requesterId AS text)",
             nativeQuery = true)
     void deleteUnreadFollowRequestReceivedNotifications(
             @Param("targetId") Long targetId, @Param("requesterId") Long requesterId);

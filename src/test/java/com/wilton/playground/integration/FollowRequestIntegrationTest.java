@@ -1,12 +1,20 @@
 package com.wilton.playground.integration;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import java.time.Duration;
+import java.util.List;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 class FollowRequestIntegrationTest extends AbstractIntegrationTest {
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     private void setProfilePrivate(HttpGraphQlTester tester) {
         tester.document("""
@@ -260,6 +268,65 @@ class FollowRequestIntegrationTest extends AbstractIntegrationTest {
 
             followPrivateUserAndGetRequestId(userA, userBId);
         }
+
+        @Test
+        void cancelFollowRequest_removesTargetsUnreadNotification() {
+            HttpGraphQlTester userA = authenticatedTester(USER_A_SUB);
+            HttpGraphQlTester userB = authenticatedTester(USER_B_SUB);
+            provisionUser(userA);
+            provisionUser(userB);
+            Long userBId = getCurrentUserId(userB);
+
+            setProfilePrivate(userB);
+
+            String requestId = followPrivateUserAndGetRequestId(userA, userBId);
+            awaitEventPublicationsSettled();
+            assertThat(notificationTypenames(userB)).containsExactly("FollowRequestReceivedNotification");
+
+            userA.document("""
+                            mutation {
+                              cancelFollowRequest(input: { requestId: "%s" }) { __typename }
+                            }
+                            """.formatted(requestId))
+                    .execute()
+                    .path("cancelFollowRequest.__typename")
+                    .entity(String.class)
+                    .isEqualTo("CancelFollowRequestResponse");
+            awaitEventPublicationsSettled();
+
+            assertThat(notificationTypenames(userB)).isEmpty();
+            assertThat(failedEventPublications()).isEmpty();
+        }
+    }
+
+    private void awaitEventPublicationsSettled() {
+        Awaitility.await()
+                .atMost(Duration.ofSeconds(5))
+                .pollInterval(Duration.ofMillis(50))
+                .until(() -> jdbcTemplate.queryForObject(
+                                "SELECT count(*) FROM event_publication"
+                                        + " WHERE completion_date IS NULL AND COALESCE(status, '') <> 'FAILED'",
+                                Long.class)
+                        == 0L);
+    }
+
+    private List<String> failedEventPublications() {
+        return jdbcTemplate.queryForList(
+                "SELECT event_type FROM event_publication WHERE status = 'FAILED'", String.class);
+    }
+
+    private List<String> notificationTypenames(HttpGraphQlTester tester) {
+        return tester.document("""
+                        query {
+                          notifications(first: 10) {
+                            edges { node { __typename } }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("notifications.edges[*].node.__typename")
+                .entityList(String.class)
+                .get();
     }
 
     @Nested
