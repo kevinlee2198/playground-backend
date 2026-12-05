@@ -75,7 +75,7 @@ class LeagueMembershipNonMemberIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void stranger_demote_onOneAdminPublicLeague_getsTheRoleAnswer() {
+    void stranger_demote_onOneAdminPublicLeague_getsInsufficientLeagueRole() {
         String soloPublicLeagueId = fixtures.createLeague(orgId, "Solo Open", "PUBLIC");
 
         assertThat(answer(stranger, "demoteFromLeagueAdmin", soloPublicLeagueId, adminId))
