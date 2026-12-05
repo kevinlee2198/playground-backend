@@ -31,6 +31,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @GraphQlTest(LeagueScheduleController.class)
@@ -405,6 +406,56 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("createScheduledGames.results[2].result.__typename")
                 .entity(String.class)
                 .isEqualTo("CreateScheduledGameResponse");
+    }
+
+    @Test
+    void createScheduledGames_unexpectedRowFailures_returnFixedMessage_notTheExceptionText() {
+        PlaygroundPrincipal p = TestConstants.principal1();
+        setAuthentication(p);
+        stubNoBlockedUsers(p.id());
+        stubCreateRequestConverter();
+        stubGameConverter(GAME_ID);
+        CreateScheduledGamesServiceResult serviceResult = new CreateScheduledGamesServiceResult(List.of(
+                new CreateScheduledGamesServiceResult.Item.Success(0, buildGame(GAME_ID)),
+                new CreateScheduledGamesServiceResult.Item.Failure(
+                        1,
+                        new DataIntegrityViolationException("could not execute statement [ERROR: duplicate key value"
+                                + " violates unique constraint \"location_address_uq\" Detail: Key (street)=(SECRET-MARKER)"
+                                + " already exists.] [insert into location (city,country,geo,name) values (?,?,?,?)]")),
+                new CreateScheduledGamesServiceResult.Item.Failure(2, new NullPointerException())));
+        when(scheduleService.createScheduledGames(any(), any(PlaygroundPrincipal.class)))
+                .thenReturn(serviceResult);
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          createScheduledGames(input: { games: [
+                            { leagueId: "100", homeTeamId: "50", awayTeamId: "51", startDate: "2026-05-01T18:00:00Z" },
+                            { leagueId: "100", homeTeamId: "50", awayTeamId: "51", startDate: "2026-05-02T18:00:00Z" },
+                            { leagueId: "100", homeTeamId: "50", awayTeamId: "51", startDate: "2026-05-03T18:00:00Z" }
+                          ] }) {
+                            ... on CreateScheduledGamesBatchResponse {
+                              results { rowIndex result { __typename ... on Error { message } } }
+                            }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("createScheduledGames.results[0].result.__typename")
+                .entity(String.class)
+                .isEqualTo("CreateScheduledGameResponse")
+                .path("createScheduledGames.results[1].result.__typename")
+                .entity(String.class)
+                .isEqualTo("InvalidScheduleInputError")
+                .path("createScheduledGames.results[1].result.message")
+                .entity(String.class)
+                .isEqualTo("This game could not be scheduled. Try again.")
+                .path("createScheduledGames.results[2].result.__typename")
+                .entity(String.class)
+                .isEqualTo("InvalidScheduleInputError")
+                .path("createScheduledGames.results[2].result.message")
+                .entity(String.class)
+                .isEqualTo("This game could not be scheduled. Try again.");
     }
 
     @Test
