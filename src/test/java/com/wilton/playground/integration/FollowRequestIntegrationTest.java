@@ -68,6 +68,36 @@ class FollowRequestIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
+    private void awaitEventPublicationsSettled() {
+        Awaitility.await()
+                .atMost(Duration.ofSeconds(5))
+                .pollInterval(Duration.ofMillis(50))
+                .until(() -> jdbcTemplate.queryForObject(
+                                "SELECT count(*) FROM event_publication"
+                                        + " WHERE completion_date IS NULL AND COALESCE(status, '') <> 'FAILED'",
+                                Long.class)
+                        == 0L);
+    }
+
+    private List<String> failedEventPublications() {
+        return jdbcTemplate.queryForList(
+                "SELECT event_type FROM event_publication WHERE status = 'FAILED'", String.class);
+    }
+
+    private List<String> notificationTypenames(HttpGraphQlTester tester) {
+        return tester.document("""
+                        query {
+                          notifications(first: 10) {
+                            edges { node { __typename } }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("notifications.edges[*].node.__typename")
+                .entityList(String.class)
+                .get();
+    }
+
     @Nested
     class FollowPrivateUser {
 
@@ -297,36 +327,6 @@ class FollowRequestIntegrationTest extends AbstractIntegrationTest {
             assertThat(notificationTypenames(userB)).isEmpty();
             assertThat(failedEventPublications()).isEmpty();
         }
-    }
-
-    private void awaitEventPublicationsSettled() {
-        Awaitility.await()
-                .atMost(Duration.ofSeconds(5))
-                .pollInterval(Duration.ofMillis(50))
-                .until(() -> jdbcTemplate.queryForObject(
-                                "SELECT count(*) FROM event_publication"
-                                        + " WHERE completion_date IS NULL AND COALESCE(status, '') <> 'FAILED'",
-                                Long.class)
-                        == 0L);
-    }
-
-    private List<String> failedEventPublications() {
-        return jdbcTemplate.queryForList(
-                "SELECT event_type FROM event_publication WHERE status = 'FAILED'", String.class);
-    }
-
-    private List<String> notificationTypenames(HttpGraphQlTester tester) {
-        return tester.document("""
-                        query {
-                          notifications(first: 10) {
-                            edges { node { __typename } }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("notifications.edges[*].node.__typename")
-                .entityList(String.class)
-                .get();
     }
 
     @Nested

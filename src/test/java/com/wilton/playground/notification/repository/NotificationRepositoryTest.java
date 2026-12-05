@@ -40,19 +40,20 @@ class NotificationRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void deletesOnlyTheUnreadRequestNotificationForThePair() {
-            persist(TARGET_ID, NotificationTemplate.FOLLOW_REQUEST_RECEIVED, false, requestTokens(REQUESTER_ID));
-            Long otherRequester = persist(
+            insertNotification(
+                    TARGET_ID, NotificationTemplate.FOLLOW_REQUEST_RECEIVED, false, requestTokens(REQUESTER_ID));
+            Long otherRequester = insertNotification(
                     TARGET_ID, NotificationTemplate.FOLLOW_REQUEST_RECEIVED, false, requestTokens(OTHER_REQUESTER_ID));
-            Long otherTarget = persist(
+            Long otherTarget = insertNotification(
                     OTHER_TARGET_ID, NotificationTemplate.FOLLOW_REQUEST_RECEIVED, false, requestTokens(REQUESTER_ID));
-            Long alreadyRead =
-                    persist(TARGET_ID, NotificationTemplate.FOLLOW_REQUEST_RECEIVED, true, requestTokens(REQUESTER_ID));
-            Long otherTemplate =
-                    persist(TARGET_ID, NotificationTemplate.NEW_FOLLOWER, false, Map.of("requesterId", REQUESTER_ID));
-            Long withoutRequester =
-                    persist(TARGET_ID, NotificationTemplate.FOLLOW_REQUEST_RECEIVED, false, Map.of("requestId", 99L));
-            Long nonNumericRequester =
-                    persist(TARGET_ID, NotificationTemplate.FOLLOW_REQUEST_RECEIVED, false, Map.of("requesterId", "x"));
+            Long alreadyRead = insertNotification(
+                    TARGET_ID, NotificationTemplate.FOLLOW_REQUEST_RECEIVED, true, requestTokens(REQUESTER_ID));
+            Long otherTemplate = insertNotification(
+                    TARGET_ID, NotificationTemplate.NEW_FOLLOWER, false, requestTokens(REQUESTER_ID));
+            Long withoutRequester = insertNotification(
+                    TARGET_ID, NotificationTemplate.FOLLOW_REQUEST_RECEIVED, false, Map.of("requestId", 99L));
+            Long nonNumericRequester = insertNotification(
+                    TARGET_ID, NotificationTemplate.FOLLOW_REQUEST_RECEIVED, false, Map.of("requesterId", "x"));
             entityManager.flush();
             entityManager.clear();
 
@@ -73,7 +74,8 @@ class NotificationRepositoryTest extends AbstractDataJpaTest {
         return Map.of("requesterId", requesterId, "requestId", 10L + requesterId);
     }
 
-    private Long persist(Long userId, NotificationTemplate template, boolean read, Map<String, Object> tokenMap) {
+    private Long insertNotification(
+            Long userId, NotificationTemplate template, boolean read, Map<String, Object> tokenMap) {
         Notification notification = new Notification();
         notification.setUser(entityManager.getReference(PlaygroundUser.class, userId));
         notification.setTemplate(template);
