@@ -125,12 +125,7 @@ public class UserPreferencesService {
                 }
             }
         }
-        if (!privateWithHistoryShown.isEmpty()) {
-            for (Follow follow :
-                    followRepository.findByFollower_IdAndFollowing_IdIn(viewerId, privateWithHistoryShown)) {
-                visible.add(follow.getFollowing().getId());
-            }
-        }
+        visible.addAll(followedAmong(viewerId, privateWithHistoryShown));
         return visible;
     }
 
@@ -167,16 +162,23 @@ public class UserPreferencesService {
                 }
             }
         }
-        if (!needsFollow.isEmpty()) {
-            for (Follow follow : followRepository.findByFollower_IdAndFollowing_IdIn(viewerId, needsFollow)) {
-                visible.add(follow.getFollowing().getId());
-            }
-        }
+        visible.addAll(followedAmong(viewerId, needsFollow));
         return visible;
     }
 
     private static Long signedInId(PlaygroundPrincipal viewer) {
         return viewer != null && !SecurityConstants.ANONYMOUS_USER_ID.equals(viewer.id()) ? viewer.id() : null;
+    }
+
+    private Set<Long> followedAmong(Long viewerId, Set<Long> userIds) {
+        if (userIds.isEmpty()) {
+            return Set.of();
+        }
+        Set<Long> followed = new HashSet<>();
+        for (Follow follow : followRepository.findByFollower_IdAndFollowing_IdIn(viewerId, userIds)) {
+            followed.add(follow.getFollowing().getId());
+        }
+        return followed;
     }
 
     public void applyBatchMasking(Collection<UserGraphQLDto> dtos, PlaygroundPrincipal principal) {

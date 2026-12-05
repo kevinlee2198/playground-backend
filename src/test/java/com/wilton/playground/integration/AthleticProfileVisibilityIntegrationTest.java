@@ -25,7 +25,7 @@ class AthleticProfileVisibilityIntegrationTest extends AbstractIntegrationTest {
     private static final ParameterizedTypeReference<Map<String, Object>> USER_FIELDS =
             new ParameterizedTypeReference<>() {};
 
-    private record Account(HttpGraphQlTester tester, Long id, String username) {}
+    private record Account(HttpGraphQlTester tester, Long id) {}
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -186,7 +186,7 @@ class AthleticProfileVisibilityIntegrationTest extends AbstractIntegrationTest {
 
     private Account account(String sub) {
         HttpGraphQlTester tester = authenticatedTester(sub);
-        return new Account(tester, getCurrentUserId(tester), sub);
+        return new Account(tester, getCurrentUserId(tester));
     }
 
     private static void setAthleticProfile(Account account, String extraInput) {

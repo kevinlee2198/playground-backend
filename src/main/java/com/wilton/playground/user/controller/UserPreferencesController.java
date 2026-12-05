@@ -40,7 +40,7 @@ import reactor.core.publisher.Mono;
 @RestController
 public class UserPreferencesController {
 
-    private static final String ATHLETIC_PROFILE_VISIBLE = "athleticProfileVisible";
+    private static final String ATHLETIC_PROFILE_VISIBLE_LOADER = "athleticProfileVisible";
     private static final String PRINCIPAL_CONTEXT_KEY = "principal";
 
     private final UserPreferencesService userPreferencesService;
@@ -57,7 +57,7 @@ public class UserPreferencesController {
         this.userPreferencesRepository = userPreferencesRepository;
         this.conversionService = conversionService;
         batchLoaderRegistry
-                .<UserGraphQLDto, Boolean>forName(ATHLETIC_PROFILE_VISIBLE)
+                .<UserGraphQLDto, Boolean>forName(ATHLETIC_PROFILE_VISIBLE_LOADER)
                 .registerMappedBatchLoader((users, environment) -> Mono.fromCallable(() -> athleticProfileVisible(
                         users, environment.<GraphQLContext>getContext().get(PRINCIPAL_CONTEXT_KEY))));
     }
@@ -124,7 +124,7 @@ public class UserPreferencesController {
 
     private static <T> CompletableFuture<T> ifAthleticProfileVisible(
             UserGraphQLDto user, DataFetchingEnvironment environment, Function<UserGraphQLDto, T> field) {
-        DataLoader<UserGraphQLDto, Boolean> loader = environment.getDataLoader(ATHLETIC_PROFILE_VISIBLE);
+        DataLoader<UserGraphQLDto, Boolean> loader = environment.getDataLoader(ATHLETIC_PROFILE_VISIBLE_LOADER);
         return loader.load(user).thenApply(visible -> visible ? field.apply(user) : null);
     }
 
