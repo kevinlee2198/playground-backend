@@ -14,6 +14,9 @@ import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
 class LeagueMembershipNonMemberIntegrationTest extends AbstractIntegrationTest {
 
+    private static final Map<String, String> NOT_FOUND = Map.of(
+            "__typename", "LeagueNotFoundError", "message", "League {leagueId} not found", "leagueId", "{leagueId}");
+
     private HttpGraphQlTester admin;
     private HttpGraphQlTester member;
     private HttpGraphQlTester stranger;
@@ -53,20 +56,74 @@ class LeagueMembershipNonMemberIntegrationTest extends AbstractIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {"promoteToLeagueAdmin", "demoteFromLeagueAdmin", "removeLeagueMember", "addLeagueMember"})
     void stranger_onUnlistedLeague_getsTheMissingLeagueAnswer_whateverTheLeagueAndTarget(String mutation) {
-        Map<String, String> notFound = Map.of(
-                "__typename",
-                "LeagueNotFoundError",
-                "message",
-                "League {leagueId} not found",
-                "leagueId",
-                "{leagueId}");
-
         Map<String, String> onMember = answer(stranger, mutation, leagueId, memberId);
         Map<String, String> onAdmin = answer(stranger, mutation, leagueId, coAdminId);
         Map<String, String> onOutsider = answer(stranger, mutation, leagueId, outsiderId);
         Map<String, String> onMissingLeague = answer(stranger, mutation, missingLeagueId, memberId);
 
-        assertThat(List.of(onMember, onAdmin, onOutsider, onMissingLeague)).containsOnly(notFound);
+        assertThat(List.of(onMember, onAdmin, onOutsider, onMissingLeague)).containsOnly(NOT_FOUND);
+    }
+
+    @Test
+    void stranger_demote_onOneAdminUnlistedLeague_getsTheMissingLeagueAnswer() {
+        String soloLeagueId = fixtures.createLeague(orgId, "Solo", "UNLISTED");
+
+        Map<String, String> onSoleAdmin = answer(stranger, "demoteFromLeagueAdmin", soloLeagueId, adminId);
+        Map<String, String> onMissingLeague = answer(stranger, "demoteFromLeagueAdmin", missingLeagueId, adminId);
+
+        assertThat(List.of(onSoleAdmin, onMissingLeague)).containsOnly(NOT_FOUND);
+    }
+
+    @Test
+    void stranger_demote_onOneAdminPublicLeague_getsTheRoleAnswer() {
+        String soloPublicLeagueId = fixtures.createLeague(orgId, "Solo Open", "PUBLIC");
+
+        assertThat(answer(stranger, "demoteFromLeagueAdmin", soloPublicLeagueId, adminId))
+                .isEqualTo(denied(getCurrentUserId(stranger), "DEMOTE"));
+    }
+
+    @Test
+    void plainMember_demote_onOneAdminLeague_getsInsufficientLeagueRole() {
+        String soloLeagueId = fixtures.createLeague(orgId, "Solo", "UNLISTED");
+        fixtures.addMember(soloLeagueId, member, memberId);
+
+        assertThat(answer(member, "demoteFromLeagueAdmin", soloLeagueId, adminId))
+                .isEqualTo(denied(memberId, "DEMOTE"));
+    }
+
+    @Test
+    void soleAdmin_demotingSelf_onOneAdminLeague_getsLastAdminError() {
+        String soloLeagueId = fixtures.createLeague(orgId, "Solo", "UNLISTED");
+
+        assertThat(answer(admin, "demoteFromLeagueAdmin", soloLeagueId, adminId))
+                .isEqualTo(Map.of(
+                        "__typename",
+                        "LastAdminError",
+                        "message",
+                        "Cannot perform action: League {leagueId} has no other admin",
+                        "leagueId",
+                        "{leagueId}"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"promoteToLeagueAdmin", "demoteFromLeagueAdmin", "removeLeagueMember"})
+    void orgAdmin_notInTheLeague_onMember_succeeds(String mutation) {
+        HttpGraphQlTester orgAdmin = provisionedTester("lm-org-admin");
+        fixtures.addOrgAdmin(orgId, getCurrentUserId(orgAdmin));
+        Long target = mutation.equals("demoteFromLeagueAdmin") ? coAdminId : memberId;
+
+        assertThat(answer(orgAdmin, mutation, leagueId, target))
+                .isEqualTo(Map.of("__typename", responseType(mutation)));
+    }
+
+    @Test
+    void departedMember_promotingAMember_getsTheMissingLeagueAnswer() {
+        HttpGraphQlTester former = provisionedTester("lm-former");
+        Long formerId = getCurrentUserId(former);
+        fixtures.addMember(leagueId, former, formerId);
+        fixtures.removeMember(leagueId, formerId);
+
+        assertThat(answer(former, "promoteToLeagueAdmin", leagueId, memberId)).isEqualTo(NOT_FOUND);
     }
 
     @Test
@@ -104,6 +161,16 @@ class LeagueMembershipNonMemberIntegrationTest extends AbstractIntegrationTest {
     void admin_onMember_succeeds(String mutation) {
         Long target = mutation.equals("demoteFromLeagueAdmin") ? coAdminId : memberId;
         assertThat(answer(admin, mutation, leagueId, target)).containsEntry("__typename", responseType(mutation));
+    }
+
+    private static Map<String, String> denied(Long callerId, String action) {
+        return Map.of(
+                "__typename",
+                "InsufficientLeagueRoleError",
+                "message",
+                "User " + callerId + " is not permitted to " + action + " on league_membership",
+                "deniedLeagueId",
+                "{leagueId}");
     }
 
     private static String responseType(String mutation) {

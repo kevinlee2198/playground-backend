@@ -6,12 +6,16 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
 class GroupMembershipNonMemberIntegrationTest extends AbstractIntegrationTest {
+
+    private static final Map<String, String> NOT_FOUND =
+            Map.of("__typename", "GroupNotFoundError", "message", "Group {groupId} not found", "groupId", "{groupId}");
 
     private HttpGraphQlTester admin;
     private HttpGraphQlTester member;
@@ -44,14 +48,22 @@ class GroupMembershipNonMemberIntegrationTest extends AbstractIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {"promoteToGroupAdmin", "demoteFromGroupAdmin", "removeGroupMember", "addGroupMember"})
     void stranger_getsTheMissingGroupAnswer_whateverTheGroupAndTarget(String mutation) {
-        Map<String, String> notFound = Map.of(
-                "__typename", "GroupNotFoundError", "message", "Group {groupId} not found", "groupId", "{groupId}");
-
         Map<String, String> onMember = answer(stranger, mutation, groupId, memberId);
         Map<String, String> onOutsider = answer(stranger, mutation, groupId, outsiderId);
         Map<String, String> onMissingGroup = answer(stranger, mutation, missingGroupId, memberId);
 
-        assertThat(List.of(onMember, onOutsider, onMissingGroup)).containsOnly(notFound);
+        assertThat(List.of(onMember, onOutsider, onMissingGroup)).containsOnly(NOT_FOUND);
+    }
+
+    @Test
+    void departedMember_promotingAMember_getsTheMissingGroupAnswer() {
+        HttpGraphQlTester former = provisionedTester("gm-former");
+        Long formerId = getCurrentUserId(former);
+        fixtures.addGroupMember(groupId, formerId);
+        assertThat(answer(admin, "removeGroupMember", groupId, formerId))
+                .isEqualTo(Map.of("__typename", "RemoveGroupMemberResponse"));
+
+        assertThat(answer(former, "promoteToGroupAdmin", groupId, memberId)).isEqualTo(NOT_FOUND);
     }
 
     @ParameterizedTest
