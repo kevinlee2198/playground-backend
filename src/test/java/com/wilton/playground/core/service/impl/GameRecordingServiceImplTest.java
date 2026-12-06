@@ -264,6 +264,25 @@ class GameRecordingServiceImplTest {
         }
 
         @Test
+        void withScores_singles_updatesEachParticipantWithItsOwnScore() {
+            ParticipantMetadataInputGraphQLDto winner = tennisScore(2);
+            ParticipantMetadataInputGraphQLDto loser = tennisScore(0);
+
+            Game game = service.logGame(
+                    request(SINGLES, scored(side(null, me()), winner), scored(side(null, guest("Dave")), loser)),
+                    caller);
+
+            assertThat(game.isScoreRecorded()).isTrue();
+            ArgumentCaptor<IndividualParticipant> participants = ArgumentCaptor.forClass(IndividualParticipant.class);
+            verify(individualParticipantRepository, times(2)).save(participants.capture());
+            Long first = participants.getAllValues().get(0).getId();
+            Long second = participants.getAllValues().get(1).getId();
+            verify(participantMetadataService).updateIndividualMetadata(first, SportType.TENNIS, winner);
+            verify(participantMetadataService).updateIndividualMetadata(second, SportType.TENNIS, loser);
+            verify(participantMetadataService, never()).updateTeamMetadata(any(), any(), any());
+        }
+
+        @Test
         void teamSideNamedWithNoPlayers_isAccepted() {
             service.logGame(request(FIVE_ON_FIVE, side(null, me()), side("Rivals")), caller);
 

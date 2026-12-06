@@ -117,7 +117,7 @@ class GameRecordingIntegrationTest extends AbstractIntegrationTest {
                         query {
                           game(id: %s) {
                             gameStatus origin startDay startDate scoreRecorded statEntryMode visibility
-                            recording { recordedBy { id } recordedAt }
+                            recording { recordedBy { id firstName } recordedAt }
                             participants(first: 10) {
                               edges { node {
                                 ... on TeamInstance {
@@ -148,7 +148,8 @@ class GameRecordingIntegrationTest extends AbstractIntegrationTest {
                 .containsEntry("visibility", "PRIVATE");
         Map<String, Object> recording = map(game.get("recording"));
         assertThat(map(recording.get("recordedBy")))
-                .containsEntry("id", logger.id().toString());
+                .containsEntry("id", logger.id().toString())
+                .containsEntry("firstName", "Test");
         assertThat(recording.get("recordedAt")).isNotNull();
         assertThat(map(game.get("viewerCan")))
                 .containsEntry("join", false)
@@ -212,6 +213,11 @@ class GameRecordingIntegrationTest extends AbstractIntegrationTest {
                 .extracting(side -> map(side.get("participant")))
                 .extracting(participant -> participant.get("__typename"), participant -> participant.get("displayName"))
                 .containsExactly(tuple("GuestParticipant", "Dave"), tuple("GuestParticipant", "Ann"));
+        assertThat(nodes(game))
+                .extracting(side -> map(side.get("metadata")))
+                .containsExactly(
+                        Map.of("setsWon", 2, "sets", List.of(Map.of("gamesWon", 6), Map.of("gamesWon", 6))),
+                        Map.of("setsWon", 0, "sets", List.of(Map.of("gamesWon", 3), Map.of("gamesWon", 4))));
     }
 
     @Test
