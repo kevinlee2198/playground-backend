@@ -19,6 +19,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiFunction;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -80,40 +81,47 @@ public class UserPreferencesService {
 
     @Transactional(readOnly = true)
     public Set<Long> filterProfileVisible(Collection<Long> userIds, PlaygroundPrincipal viewer) {
+        return selfAndVisibleOthers(userIds, viewer, this::profileVisibleAmong);
+    }
+
+    @Transactional(readOnly = true)
+    public Set<Long> filterGameHistoryVisible(Collection<Long> userIds, PlaygroundPrincipal viewer) {
+        return selfAndVisibleOthers(userIds, viewer, this::gameHistoryVisibleAmong);
+    }
+
+    @Transactional(readOnly = true)
+    public Set<Long> filterAthleticProfileVisible(Collection<Long> userIds, PlaygroundPrincipal viewer) {
+        return selfAndVisibleOthers(userIds, viewer, this::athleticProfileVisibleAmong);
+    }
+
+    private static Set<Long> selfAndVisibleOthers(
+            Collection<Long> userIds,
+            PlaygroundPrincipal viewer,
+            BiFunction<Set<Long>, Long, Set<Long>> visibleAmongOthers) {
         Long viewerId = signedInId(viewer);
         Set<Long> visible = new HashSet<>();
         Set<Long> others = new HashSet<>(userIds);
         if (viewerId != null && others.remove(viewerId)) {
             visible.add(viewerId);
         }
-        if (others.isEmpty()) {
-            return visible;
+        if (!others.isEmpty()) {
+            visible.addAll(visibleAmongOthers.apply(others, viewerId));
         }
+        return visible;
+    }
 
+    private Set<Long> profileVisibleAmong(Set<Long> others, Long viewerId) {
         Set<Long> privateProfiles = privateProfiles(others);
-        for (Long userId : others) {
-            if (!privateProfiles.contains(userId)) {
-                visible.add(userId);
-            }
-        }
+        Set<Long> visible = new HashSet<>(others);
+        visible.removeAll(privateProfiles);
         if (viewerId != null) {
             visible.addAll(followedAmong(viewerId, privateProfiles));
         }
         return visible;
     }
 
-    @Transactional(readOnly = true)
-    public Set<Long> filterGameHistoryVisible(Collection<Long> userIds, PlaygroundPrincipal viewer) {
-        Long viewerId = signedInId(viewer);
+    private Set<Long> gameHistoryVisibleAmong(Set<Long> others, Long viewerId) {
         Set<Long> visible = new HashSet<>();
-        Set<Long> others = new HashSet<>(userIds);
-        if (viewerId != null && others.remove(viewerId)) {
-            visible.add(viewerId);
-        }
-        if (others.isEmpty()) {
-            return visible;
-        }
-
         Map<Long, UserPreferences> prefsById = preferencesByUserId(others);
         Set<Long> privateWithHistoryShown = new HashSet<>();
         for (Long userId : others) {
@@ -132,18 +140,8 @@ public class UserPreferencesService {
         return visible;
     }
 
-    @Transactional(readOnly = true)
-    public Set<Long> filterAthleticProfileVisible(Collection<Long> userIds, PlaygroundPrincipal viewer) {
-        Long viewerId = signedInId(viewer);
+    private Set<Long> athleticProfileVisibleAmong(Set<Long> others, Long viewerId) {
         Set<Long> visible = new HashSet<>();
-        Set<Long> others = new HashSet<>(userIds);
-        if (viewerId != null && others.remove(viewerId)) {
-            visible.add(viewerId);
-        }
-        if (others.isEmpty()) {
-            return visible;
-        }
-
         Set<Long> athleticPublic = new HashSet<>();
         Set<Long> needsFollow = new HashSet<>();
         for (AthleticProfileVisibilityRow row : playgroundUserRepository.findAthleticProfileVisibilityByIdIn(others)) {

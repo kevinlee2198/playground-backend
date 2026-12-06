@@ -120,27 +120,12 @@ class ProfileNameVisibilityIntegrationTest extends AbstractIntegrationTest {
             followUser(follower.tester(), publicUser.id());
             setProfileVisibility(target, "PRIVATE");
 
-            List<Map<String, Object>> strangerView = following(stranger.tester(), follower);
+            List<Map<String, Object>> strangerView = following(stranger.tester(), follower, NAME_FIELDS);
             assertNameFields(byId(strangerView, publicUser), true);
             assertNameFields(byId(strangerView, target), false);
 
-            List<Map<String, Object>> followerView = following(follower.tester(), follower);
+            List<Map<String, Object>> followerView = following(follower.tester(), follower, NAME_FIELDS);
             assertNameFields(byId(followerView, target), true);
-        }
-
-        private static List<Map<String, Object>> following(GraphQlTester reader, Account owner) {
-            GraphQlTester.Response response =
-                    reader.document("""
-                            query {
-                              user(input: { id: %d }) {
-                                following(first: 10) { edges { node { following { %s } } } }
-                              }
-                            }
-                            """.formatted(owner.id(), NAME_FIELDS)).execute();
-            response.errors().verify();
-            return response.path("user.following.edges[*].node.following")
-                    .entityList(USER_FIELDS)
-                    .get();
         }
     }
 
@@ -300,9 +285,9 @@ class ProfileNameVisibilityIntegrationTest extends AbstractIntegrationTest {
 
             assertSoftly(softly -> {
                 for (Mix mix : List.of(five, fifteen)) {
-                    long base = preparedStatements(() -> following(mix, "id"));
-                    long names = preparedStatements(() -> following(mix, NAME_FIELDS));
-                    long all = preparedStatements(() -> following(mix, NAME_FIELDS + " " + ATHLETIC_FIELDS));
+                    long base = preparedStatements(() -> viewerFollowing(mix, "id"));
+                    long names = preparedStatements(() -> viewerFollowing(mix, NAME_FIELDS));
+                    long all = preparedStatements(() -> viewerFollowing(mix, NAME_FIELDS + " " + ATHLETIC_FIELDS));
                     softly.assertThat(names - base)
                             .as("name statements for %d users", mix.ids().size())
                             .isEqualTo(2);
@@ -341,21 +326,8 @@ class ProfileNameVisibilityIntegrationTest extends AbstractIntegrationTest {
             return new Mix(viewer, ids, visible);
         }
 
-        private static void following(Mix mix, String fields) {
-            GraphQlTester.Response response = mix.viewer()
-                    .tester()
-                    .document("""
-                            query {
-                              user(input: { id: %d }) {
-                                following(first: 20) { edges { node { following { %s } } } }
-                              }
-                            }
-                            """.formatted(mix.viewer().id(), fields))
-                    .execute();
-            response.errors().verify();
-            assertThat(response.path("user.following.edges")
-                            .entityList(Object.class)
-                            .get())
+        private static void viewerFollowing(Mix mix, String fields) {
+            assertThat(following(mix.viewer().tester(), mix.viewer(), fields))
                     .hasSize(mix.visible().size());
         }
 
@@ -526,6 +498,21 @@ class ProfileNameVisibilityIntegrationTest extends AbstractIntegrationTest {
                         """.formatted(target.id(), NAME_FIELDS)).execute();
         response.errors().verify();
         return response.path("user").entity(USER_FIELDS).get();
+    }
+
+    private static List<Map<String, Object>> following(GraphQlTester reader, Account owner, String fields) {
+        GraphQlTester.Response response =
+                reader.document("""
+                        query {
+                          user(input: { id: %d }) {
+                            following(first: 20) { edges { node { following { %s } } } }
+                          }
+                        }
+                        """.formatted(owner.id(), fields)).execute();
+        response.errors().verify();
+        return response.path("user.following.edges[*].node.following")
+                .entityList(USER_FIELDS)
+                .get();
     }
 
     private static Map<String, Object> byId(List<Map<String, Object>> users, Account account) {
