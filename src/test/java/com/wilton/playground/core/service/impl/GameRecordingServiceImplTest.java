@@ -26,9 +26,15 @@ import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.dto.sport.ParticipantMetadataInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.sport.baseball.BaseballParticipantMetadataInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.basketball.BasketballParticipantMetadataInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.sport.football.FootballParticipantMetadataInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.sport.pickleball.PickleballGameScoreInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.sport.pickleball.PickleballParticipantMetadataInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.tennis.TennisParticipantMetadataInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.tennis.TennisSetScoreInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.sport.volleyball.VolleyballParticipantMetadataInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.sport.volleyball.VolleyballSetScoreInputGraphQLDto;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.domain.GameOrigin;
@@ -37,10 +43,17 @@ import com.wilton.playground.core.domain.GuestSource;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.domain.TeamInstance;
+import com.wilton.playground.core.domain.sport.BaseballGameMetadata;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.domain.sport.BasketballGameMetadata;
+import com.wilton.playground.core.domain.sport.FootballFormat;
+import com.wilton.playground.core.domain.sport.FootballGameMetadata;
+import com.wilton.playground.core.domain.sport.PickleballFormat;
+import com.wilton.playground.core.domain.sport.PickleballGameMetadata;
 import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.core.domain.sport.TennisGameMetadata;
+import com.wilton.playground.core.domain.sport.VolleyballFormat;
+import com.wilton.playground.core.domain.sport.VolleyballGameMetadata;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GuestParticipantRepository;
@@ -55,9 +68,13 @@ import com.wilton.playground.core.service.dto.GamePlayerRequest;
 import com.wilton.playground.core.service.dto.GameStart;
 import com.wilton.playground.core.service.dto.LogGameRequest;
 import com.wilton.playground.core.service.dto.LogGameSideRequest;
+import com.wilton.playground.core.service.dto.sport.BaseballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
+import com.wilton.playground.core.service.dto.sport.FootballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
+import com.wilton.playground.core.service.dto.sport.PickleballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.TennisGameMetadataRequest;
+import com.wilton.playground.core.service.dto.sport.VolleyballGameMetadataRequest;
 import com.wilton.playground.core.service.exception.InvalidSportConfigException;
 import com.wilton.playground.core.service.exception.RateLimitExceededException;
 import com.wilton.playground.user.domain.PlaygroundUser;
@@ -75,9 +92,13 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
@@ -416,6 +437,25 @@ class GameRecordingServiceImplTest {
                     request(FIVE_ON_FIVE, side(null, me()), scored(side(null, guest("Ann")), basketballScore(17))),
                     "sides[0].score",
                     "SCORE_INCOMPLETE");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("com.wilton.playground.core.service.impl.GameRecordingServiceImplTest#ownSportScores")
+        void scoreForTheGamesOwnSport_passesTheInputRules(
+                SportType sportType, GameMetadataRequest metadata, ParticipantMetadataInputGraphQLDto score) {
+            LogGameRequest request = new LogGameRequest(
+                    REQUEST_ID,
+                    sportType,
+                    metadata,
+                    YESTERDAY_IN_CHICAGO,
+                    List.of(scored(side(null, me()), score), scored(side(null, guest("Ann")), score)),
+                    null,
+                    null,
+                    GameVisibility.PRIVATE);
+
+            service.logGame(request, caller);
+
+            verify(gameRepository).saveAndFlush(any(Game.class));
         }
 
         @Test
@@ -760,8 +800,75 @@ class GameRecordingServiceImplTest {
                 null);
     }
 
+    static Stream<Arguments> ownSportScores() {
+        return Stream.of(
+                Arguments.of(SportType.BASEBALL, new BaseballGameMetadataRequest(null), baseballScore(5)),
+                Arguments.of(SportType.BASKETBALL, FIVE_ON_FIVE, basketballScore(21)),
+                Arguments.of(
+                        SportType.FOOTBALL,
+                        new FootballGameMetadataRequest(FootballFormat.FLAG_FOOTBALL, null),
+                        footballScore(14)),
+                Arguments.of(SportType.TENNIS, SINGLES, tennisScore(2)),
+                Arguments.of(
+                        SportType.PICKLEBALL,
+                        new PickleballGameMetadataRequest(PickleballFormat.DOUBLES, null, null, null, null),
+                        pickleballScore(2)),
+                Arguments.of(
+                        SportType.VOLLEYBALL,
+                        new VolleyballGameMetadataRequest(VolleyballFormat.INDOOR, null, null, null, null),
+                        volleyballScore(3)));
+    }
+
+    private static ParticipantMetadataInputGraphQLDto baseballScore(int score) {
+        return new ParticipantMetadataInputGraphQLDto(
+                new BaseballParticipantMetadataInputGraphQLDto(score), null, null, null, null, null);
+    }
+
+    private static ParticipantMetadataInputGraphQLDto footballScore(int score) {
+        return new ParticipantMetadataInputGraphQLDto(
+                null, null, null, new FootballParticipantMetadataInputGraphQLDto(score), null, null);
+    }
+
+    private static ParticipantMetadataInputGraphQLDto pickleballScore(int gamesWon) {
+        return new ParticipantMetadataInputGraphQLDto(
+                null,
+                null,
+                null,
+                null,
+                new PickleballParticipantMetadataInputGraphQLDto(
+                        gamesWon, List.of(new PickleballGameScoreInputGraphQLDto(11))),
+                null);
+    }
+
+    private static ParticipantMetadataInputGraphQLDto volleyballScore(int setsWon) {
+        return new ParticipantMetadataInputGraphQLDto(
+                null,
+                null,
+                null,
+                null,
+                null,
+                new VolleyballParticipantMetadataInputGraphQLDto(
+                        setsWon, List.of(new VolleyballSetScoreInputGraphQLDto(25))));
+    }
+
     private static Object metadataEntityFor(GameMetadataRequest request) {
         return switch (request) {
+            case BaseballGameMetadataRequest _ -> new BaseballGameMetadata();
+            case FootballGameMetadataRequest football -> {
+                FootballGameMetadata metadata = new FootballGameMetadata();
+                metadata.setFormat(football.format());
+                yield metadata;
+            }
+            case PickleballGameMetadataRequest pickleball -> {
+                PickleballGameMetadata metadata = new PickleballGameMetadata();
+                metadata.setFormat(pickleball.format());
+                yield metadata;
+            }
+            case VolleyballGameMetadataRequest volleyball -> {
+                VolleyballGameMetadata metadata = new VolleyballGameMetadata();
+                metadata.setFormat(volleyball.format());
+                yield metadata;
+            }
             case TennisGameMetadataRequest tennis -> {
                 TennisGameMetadata metadata = new TennisGameMetadata();
                 metadata.setFormat(tennis.format());
