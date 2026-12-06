@@ -1722,22 +1722,23 @@ class GameParticipantServiceImplTest {
 
         @Test
         void plannedSelfReportSingles_playerUpdatesOwnScore_stillAllowed() {
-            Game game = createGame(1L, OWNER_ID);
-            game.setSportType(SportType.TENNIS);
-            game.setGameStatus(GameStatus.COMPLETE);
-            game.setStatEntryMode(StatEntryMode.SELF_REPORT);
-            stubSinglesParticipant(game);
+            stubSinglesParticipant(selfReportSingles());
 
             service.updateIndividualParticipant(individualScoreRequest(100L), TestConstants.principal(PLAYER_ID));
 
             verify(participantMetadataService).updateIndividualMetadata(eq(100L), eq(SportType.TENNIS), any());
         }
 
-        private Game recordedSingles() {
+        private Game selfReportSingles() {
             Game game = createGame(1L, OWNER_ID);
             game.setSportType(SportType.TENNIS);
             game.setGameStatus(GameStatus.COMPLETE);
             game.setStatEntryMode(StatEntryMode.SELF_REPORT);
+            return game;
+        }
+
+        private Game recordedSingles() {
+            Game game = selfReportSingles();
             game.setVisibility(GameVisibility.PRIVATE);
             game.setOrigin(GameOrigin.LOGGED);
             game.setResultRecordedAt(Instant.parse("2025-06-01T14:00:00Z"));
