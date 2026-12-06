@@ -3,6 +3,7 @@ package com.wilton.playground.core.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -30,19 +31,24 @@ import com.wilton.playground.core.service.dto.GameStart;
 import com.wilton.playground.core.service.dto.LogGameRequest;
 import com.wilton.playground.core.service.dto.sport.TennisGameMetadataRequest;
 import com.wilton.playground.core.service.exception.InvalidSportConfigException;
+import com.wilton.playground.core.service.exception.RateLimitExceededException;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.service.PlaygroundUserService;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -151,6 +157,67 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("logGame.message")
                 .entity(String.class)
                 .isEqualTo("Unsupported tennis setup");
+    }
+
+    @Test
+    void logGame_rateLimited_mapsToRateLimitedError() {
+        setAuthentication(principal);
+        when(gameRecordingService.logGame(any(), eq(principal)))
+                .thenThrow(new RateLimitExceededException(
+                        "You have logged too many games in the last hour. Please try again later.", 3600));
+
+        graphQlTester
+                .document(logGame(REQUEST_ID, TWO_SIDES, ""))
+                .execute()
+                .path("logGame.__typename")
+                .entity(String.class)
+                .isEqualTo("RateLimitedError")
+                .path("logGame.message")
+                .entity(String.class)
+                .isEqualTo("You have logged too many games in the last hour. Please try again later.")
+                .path("logGame.retryAfterSeconds")
+                .entity(Integer.class)
+                .isEqualTo(3600);
+    }
+
+    @Test
+    void uniqueViolationOnRecordRequestIndex_returnsTheReReadGame() {
+        setAuthentication(principal);
+        Game game = stubLoggedGame(null);
+        when(gameRecordingService.logGame(any(), eq(principal))).thenThrow(uniqueViolation("game_record_request_uidx"));
+        when(gameRecordingService.findLoggedGame(1L, UUID.fromString(REQUEST_ID), principal))
+                .thenReturn(Optional.of(game));
+
+        graphQlTester
+                .document(logGame(REQUEST_ID, TWO_SIDES, ""))
+                .execute()
+                .path("logGame.__typename")
+                .entity(String.class)
+                .isEqualTo("LogGameResponse")
+                .path("logGame.game.id")
+                .entity(String.class)
+                .isEqualTo("30");
+    }
+
+    @Test
+    void uniqueViolationOnAnotherConstraint_isRethrown() {
+        setAuthentication(principal);
+        Game game = stubLoggedGame(null);
+        when(gameRecordingService.logGame(any(), eq(principal))).thenThrow(uniqueViolation("location_address_uq"));
+        when(gameRecordingService.findLoggedGame(any(), any(), any())).thenReturn(Optional.of(game));
+
+        expectTopLevelError(logGame(REQUEST_ID, TWO_SIDES, ""), "BAD_REQUEST");
+        verify(gameRecordingService, never()).findLoggedGame(any(), any(), any());
+    }
+
+    @Test
+    void uniqueViolation_reReadEmpty_isRethrown() {
+        setAuthentication(principal);
+        when(gameRecordingService.logGame(any(), eq(principal))).thenThrow(uniqueViolation("game_record_request_uidx"));
+        when(gameRecordingService.findLoggedGame(1L, UUID.fromString(REQUEST_ID), principal))
+                .thenReturn(Optional.empty());
+
+        expectTopLevelError(logGame(REQUEST_ID, TWO_SIDES, ""), "BAD_REQUEST");
     }
 
     @Test
@@ -267,6 +334,13 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
         return game;
     }
 
+    private static DataIntegrityViolationException uniqueViolation(String constraint) {
+        return new DataIntegrityViolationException(
+                "could not execute statement",
+                new ConstraintViolationException(
+                        "could not execute statement", new SQLException("duplicate key", "23505"), constraint));
+    }
+
     private void expectBadRequest(String document) {
         expectTopLevelError(document, "BAD_REQUEST");
         verifyNoInteractions(gameRecordingService);
@@ -307,6 +381,7 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
                     }
                     ... on InvalidInputError { message field code }
                     ... on InvalidSportConfigError { message }
+                    ... on RateLimitedError { message retryAfterSeconds }
                   }
                 }
                 """.formatted(requestId, sides, extra);

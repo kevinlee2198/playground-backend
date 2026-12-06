@@ -30,15 +30,18 @@ import com.wilton.playground.core.repository.IndividualParticipantRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameRecordingService;
+import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.ParticipantMetadataService;
 import com.wilton.playground.core.service.dto.GamePlayerRequest;
 import com.wilton.playground.core.service.dto.LogGameRequest;
 import com.wilton.playground.core.service.dto.LogGameSideRequest;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import com.wilton.playground.core.service.exception.InvalidSportConfigException;
+import com.wilton.playground.core.service.exception.RateLimitExceededException;
 import com.wilton.playground.core.service.impl.GameStartResolver.ResolvedStart;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -47,6 +50,7 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -55,8 +59,11 @@ public class GameRecordingServiceImpl implements GameRecordingService {
 
     private static final Logger log = LoggerFactory.getLogger(GameRecordingServiceImpl.class);
 
+    private static final int MAX_LOGGED_PER_HOUR = 20;
+
     private final PermissionService permissionService;
     private final GameRepository gameRepository;
+    private final GameService gameService;
     private final GameMemberRepository gameMemberRepository;
     private final PlaygroundUserRepository playgroundUserRepository;
     private final LocationService locationService;
@@ -71,6 +78,7 @@ public class GameRecordingServiceImpl implements GameRecordingService {
     public GameRecordingServiceImpl(
             PermissionService permissionService,
             GameRepository gameRepository,
+            GameService gameService,
             GameMemberRepository gameMemberRepository,
             PlaygroundUserRepository playgroundUserRepository,
             LocationService locationService,
@@ -82,6 +90,7 @@ public class GameRecordingServiceImpl implements GameRecordingService {
         this(
                 permissionService,
                 gameRepository,
+                gameService,
                 gameMemberRepository,
                 playgroundUserRepository,
                 locationService,
@@ -96,6 +105,7 @@ public class GameRecordingServiceImpl implements GameRecordingService {
     GameRecordingServiceImpl(
             PermissionService permissionService,
             GameRepository gameRepository,
+            GameService gameService,
             GameMemberRepository gameMemberRepository,
             PlaygroundUserRepository playgroundUserRepository,
             LocationService locationService,
@@ -107,6 +117,7 @@ public class GameRecordingServiceImpl implements GameRecordingService {
             Clock clock) {
         this.permissionService = permissionService;
         this.gameRepository = gameRepository;
+        this.gameService = gameService;
         this.gameMemberRepository = gameMemberRepository;
         this.playgroundUserRepository = playgroundUserRepository;
         this.locationService = locationService;
@@ -123,6 +134,10 @@ public class GameRecordingServiceImpl implements GameRecordingService {
     public Game logGame(LogGameRequest request, PlaygroundPrincipal principal) {
         canUserPerformActionStrict(
                 permissionService, principal, GAME_RESOURCE_NAME, null, PlaygroundResourceAction.CREATE, Map::of);
+        Optional<Game> replayed = findLoggedGame(principal.id(), request.requestId(), principal);
+        if (replayed.isPresent()) {
+            return replayed.get();
+        }
 
         ResolvedStart start = GameStartResolver.resolve(request.start(), clock);
         if (request.visibility() != GameVisibility.PRIVATE) {
@@ -135,6 +150,7 @@ public class GameRecordingServiceImpl implements GameRecordingService {
             requireFormat(rule, sides.get(i), i);
         }
         boolean scored = scoredOnBothSidesOrNeither(sides);
+        requireUnderTheHourlyLimit(principal.id());
 
         Game game = gameRepository.saveAndFlush(newLoggedGame(request, start, scored, principal.id()));
         if (request.location() != null) {
@@ -155,8 +171,23 @@ public class GameRecordingServiceImpl implements GameRecordingService {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Optional<Game> findLoggedGame(Long recorderId, UUID requestId, PlaygroundPrincipal principal) {
-        throw new UnsupportedOperationException();
+        Optional<Game> game = gameRepository.findByResultRecordedByIdAndRecordRequestId(recorderId, requestId);
+        if (game.isPresent() && !gameService.isReadable(game.get(), principal)) {
+            throw new AccessDeniedException(
+                    "User cannot " + PlaygroundResourceAction.READ + " on " + GAME_RESOURCE_NAME);
+        }
+        return game;
+    }
+
+    private void requireUnderTheHourlyLimit(Long callerId) {
+        long loggedInTheLastHour = gameRepository.countByResultRecordedByIdAndOriginAndResultRecordedAtAfter(
+                callerId, GameOrigin.LOGGED, clock.instant().minus(Duration.ofHours(1)));
+        if (loggedInTheLastHour >= MAX_LOGGED_PER_HOUR) {
+            throw new RateLimitExceededException(
+                    "You have logged too many games in the last hour. Please try again later.", 3600);
+        }
     }
 
     private static void requireTheCallerAtMostOnce(List<LogGameSideRequest> sides, Long callerId) {

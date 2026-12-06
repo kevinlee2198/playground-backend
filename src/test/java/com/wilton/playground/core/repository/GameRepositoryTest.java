@@ -7,12 +7,14 @@ import com.wilton.playground.common.repository.AbstractDataJpaTest;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameOrigin;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -215,6 +217,66 @@ class GameRepositoryTest extends AbstractDataJpaTest {
                     .containsExactlyInAnyOrder(
                             tuple(leagueGame, GameStatus.SCHEDULED, GameVisibility.PUBLIC, leagueId, null),
                             tuple(groupGame, GameStatus.COMPLETE, GameVisibility.PRIVATE, null, groupId));
+        }
+    }
+
+    @Nested
+    class Recordings {
+
+        private static final Long OTHER_USER_ID = 11L;
+        private static final UUID REQUEST_ID = UUID.fromString("5f3c9a1e-2b7d-4e8f-a6c1-9d0e2f4b6a83");
+
+        @BeforeEach
+        void insertOtherUser() {
+            entityManager
+                    .createNativeQuery(
+                            "INSERT INTO playground_user (id, keycloak_sub, username, first_name, last_name, locale) "
+                                    + "VALUES (:id, 'game-repo-other-sub', 'gamerepoother', 'Other', 'User', 'en')")
+                    .setParameter("id", OTHER_USER_ID)
+                    .executeUpdate();
+        }
+
+        @Test
+        void findByResultRecordedByIdAndRecordRequestId_findsOnlyThatRecorder() {
+            Long mine = insertRecordedGame(USER_ID, "LOGGED", REQUEST_ID, NOW);
+            Long theirs = insertRecordedGame(OTHER_USER_ID, "LOGGED", REQUEST_ID, NOW);
+
+            assertThat(gameRepository.findByResultRecordedByIdAndRecordRequestId(USER_ID, REQUEST_ID))
+                    .map(Game::getId)
+                    .contains(mine);
+            assertThat(gameRepository.findByResultRecordedByIdAndRecordRequestId(OTHER_USER_ID, REQUEST_ID))
+                    .map(Game::getId)
+                    .contains(theirs);
+            assertThat(gameRepository.findByResultRecordedByIdAndRecordRequestId(USER_ID, UUID.randomUUID()))
+                    .isEmpty();
+        }
+
+        @Test
+        void countByResultRecordedByIdAndOriginAndResultRecordedAtAfter_excludesPlannedGamesAndOlderThanTheBound() {
+            Instant bound = NOW.minus(Duration.ofHours(1));
+            insertRecordedGame(USER_ID, "LOGGED", UUID.randomUUID(), bound.plusSeconds(1));
+            insertRecordedGame(USER_ID, "LOGGED", UUID.randomUUID(), NOW);
+            insertRecordedGame(USER_ID, "LOGGED", UUID.randomUUID(), bound);
+            insertRecordedGame(USER_ID, "LOGGED", UUID.randomUUID(), bound.minus(Duration.ofHours(1)));
+            insertRecordedGame(USER_ID, "PLANNED", UUID.randomUUID(), NOW);
+            insertRecordedGame(OTHER_USER_ID, "LOGGED", UUID.randomUUID(), NOW);
+
+            assertThat(gameRepository.countByResultRecordedByIdAndOriginAndResultRecordedAtAfter(
+                            USER_ID, GameOrigin.LOGGED, bound))
+                    .isEqualTo(2);
+        }
+
+        private Long insertRecordedGame(Long recorderId, String origin, UUID requestId, Instant recordedAt) {
+            return id(entityManager
+                    .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date, visibility,"
+                            + " stat_entry_mode, origin, result_recorded_at, result_recorded_by_id,"
+                            + " record_request_id) VALUES ('TENNIS', 'COMPLETE', :startDate, 'PRIVATE',"
+                            + " 'SELF_REPORT', :origin, :recordedAt, :recorderId, :requestId) RETURNING id")
+                    .setParameter("startDate", Timestamp.from(NOW.minus(Duration.ofDays(1))))
+                    .setParameter("origin", origin)
+                    .setParameter("recordedAt", Timestamp.from(recordedAt))
+                    .setParameter("recorderId", recorderId)
+                    .setParameter("requestId", requestId));
         }
     }
 

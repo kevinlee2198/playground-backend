@@ -95,6 +95,7 @@ class GameRecordingIntegrationTest extends AbstractIntegrationTest {
                             __typename
                             ... on LogGameResponse { game { id } }
                             ... on InvalidInputError { code field }
+                            ... on RateLimitedError { retryAfterSeconds }
                           }
                         }
                         """.formatted(inputJson))
@@ -102,6 +103,94 @@ class GameRecordingIntegrationTest extends AbstractIntegrationTest {
                 .path("logGame")
                 .entity(MAP)
                 .get();
+    }
+
+    @Test
+    void replay_sameRequestId_returnsTheSameGameId_oneRow() {
+        Account logger = account("rec-replay");
+        UUID requestId = UUID.randomUUID();
+        String singles = singlesInput(logger, requestId, yesterdayInChicago());
+
+        String first = loggedGameId(logGameRaw(logger, singles));
+        String second = loggedGameId(logGameRaw(logger, singles));
+
+        assertThat(second).isEqualTo(first);
+        assertThat(gamesFor(logger, requestId)).isEqualTo(1);
+    }
+
+    @Test
+    void replay_afterTheHourlyLimitIsReached_returnsTheSavedGame() {
+        Account logger = account("rec-replay-limit");
+        for (int i = 0; i < 19; i++) {
+            logTennisSingles(logger, me(), guest("Dave"), false);
+        }
+        String twentieth = singlesInput(logger, UUID.randomUUID(), yesterdayInChicago());
+        String twentiethId = loggedGameId(logGameRaw(logger, twentieth));
+
+        Map<String, Object> retry = logGameRaw(logger, twentieth);
+        Map<String, Object> twentyFirst =
+                logGameRaw(logger, singlesInput(logger, UUID.randomUUID(), yesterdayInChicago()));
+
+        assertThat(loggedGameId(retry)).isEqualTo(twentiethId);
+        assertThat(twentyFirst)
+                .containsEntry("__typename", "RateLimitedError")
+                .containsEntry("retryAfterSeconds", 3600);
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT count(*) FROM game WHERE result_recorded_by_id = ?", Long.class, logger.id()))
+                .isEqualTo(20);
+    }
+
+    @Test
+    void replay_ofARefusedRequest_createsTheGameOnceFixed() {
+        Account logger = account("rec-replay-refused");
+        UUID requestId = UUID.randomUUID();
+
+        Map<String, Object> refused = logGameRaw(
+                logger,
+                singlesInput(logger, requestId, dateOnly(LocalDate.now(CHICAGO).plusDays(2), CHICAGO)));
+        Map<String, Object> fixed = logGameRaw(logger, singlesInput(logger, requestId, yesterdayInChicago()));
+
+        assertInvalidInput(refused, "DATE_IN_FUTURE", "start.date");
+        assertThat(fixed).containsEntry("__typename", "LogGameResponse");
+        assertThat(gamesFor(logger, requestId)).isEqualTo(1);
+    }
+
+    @Test
+    void replay_afterTheRecorderLostReadAccess_isRefused() {
+        Account dev = account("rec-replay-dev");
+        Account fay = account("rec-replay-fay");
+        UUID requestId = UUID.randomUUID();
+        String twoGuests = input(
+                requestId,
+                TENNIS_SINGLES,
+                yesterdayInChicago(),
+                side(dev, guest("Dave"), null),
+                side(dev, guest("Ann"), null),
+                "");
+        String gameId = loggedGameId(logGameRaw(dev, twoGuests));
+        assertThat(memberMutation(
+                        dev, "transferGameOwnership(input: { gameId: %s, userId: %s })".formatted(gameId, fay.id())))
+                .isEqualTo("TransferGameOwnershipResponse");
+        assertThat(memberMutation(
+                        fay, "removeGameEditor(input: { gameId: %s, userId: %s })".formatted(gameId, dev.id())))
+                .isEqualTo("RemoveGameEditorResponse");
+
+        dev.tester()
+                .document("""
+                        mutation {
+                          logGame(input: %s) {
+                            __typename
+                            ... on LogGameResponse { game { id } }
+                          }
+                        }
+                        """.formatted(twoGuests))
+                .execute()
+                .errors()
+                .expect(error -> error.getErrorType() != null
+                        && "FORBIDDEN".equals(error.getErrorType().toString()))
+                .verify()
+                .path("logGame")
+                .pathDoesNotExist();
     }
 
     @Test
@@ -408,6 +497,28 @@ class GameRecordingIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo(4);
     }
 
+    private String memberMutation(Account caller, String call) {
+        String field = call.substring(0, call.indexOf('('));
+        return caller.tester()
+                .document("mutation { " + call + " { __typename } }")
+                .execute()
+                .path(field + ".__typename")
+                .entity(String.class)
+                .get();
+    }
+
+    private long gamesFor(Account logger, UUID requestId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM game WHERE result_recorded_by_id = ? AND record_request_id = ?",
+                Long.class,
+                logger.id(),
+                requestId);
+    }
+
+    private static String singlesInput(Account logger, UUID requestId, String start) {
+        return input(requestId, TENNIS_SINGLES, start, side(logger, me(), null), side(logger, guest("Dave"), null), "");
+    }
+
     private List<String> strangerReadErrors(Account stranger, String gameId) {
         List<String> answer = new ArrayList<>();
         stranger.tester()
@@ -485,6 +596,10 @@ class GameRecordingIntegrationTest extends AbstractIntegrationTest {
     }
 
     private static String input(String sport, String start, String one, String two, String extra) {
+        return input(UUID.randomUUID(), sport, start, one, two, extra);
+    }
+
+    private static String input(UUID requestId, String sport, String start, String one, String two, String extra) {
         return """
                 {
                   requestId: "%s"
@@ -494,7 +609,7 @@ class GameRecordingIntegrationTest extends AbstractIntegrationTest {
                   visibility: PRIVATE
                   %s
                 }
-                """.formatted(UUID.randomUUID(), sport, start, one, two, extra);
+                """.formatted(requestId, sport, start, one, two, extra);
     }
 
     private static String dateOnly(LocalDate date, ZoneId zone) {

@@ -49,6 +49,7 @@ import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameMetadataService;
+import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.ParticipantMetadataService;
 import com.wilton.playground.core.service.dto.GamePlayerRequest;
 import com.wilton.playground.core.service.dto.GameStart;
@@ -58,10 +59,12 @@ import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataReques
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.TennisGameMetadataRequest;
 import com.wilton.playground.core.service.exception.InvalidSportConfigException;
+import com.wilton.playground.core.service.exception.RateLimitExceededException;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.lang.reflect.Constructor;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -69,6 +72,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
@@ -101,6 +105,9 @@ class GameRecordingServiceImplTest {
 
     @Mock
     private GameRepository gameRepository;
+
+    @Mock
+    private GameService gameService;
 
     @Mock
     private GameMemberRepository gameMemberRepository;
@@ -137,6 +144,7 @@ class GameRecordingServiceImplTest {
         service = new GameRecordingServiceImpl(
                 permissionService,
                 gameRepository,
+                gameService,
                 gameMemberRepository,
                 playgroundUserRepository,
                 locationService,
@@ -522,6 +530,122 @@ class GameRecordingServiceImplTest {
             service.logGame(request(FIVE_ON_FIVE, side("  Hoopers 　", me()), side("Rivals")), caller);
 
             assertThat(savedTeams().get(0).getName()).isEqualTo("Hoopers");
+        }
+    }
+
+    @Nested
+    class Replay {
+
+        private final Game saved = savedGame();
+
+        @Test
+        void replay_returnsTheSavedGame_beforeValidationAndRateLimit() {
+            when(gameRepository.findByResultRecordedByIdAndRecordRequestId(CALLER_ID, REQUEST_ID))
+                    .thenReturn(Optional.of(saved));
+            when(gameService.isReadable(saved, caller)).thenReturn(true);
+            LogGameRequest playedNextWeek = new LogGameRequest(
+                    REQUEST_ID,
+                    SportType.TENNIS,
+                    SINGLES,
+                    new GameStart(LocalDate.of(2026, 6, 22), null, "America/Chicago"),
+                    List.of(side(null, me()), side(null, guest("Dave"))),
+                    null,
+                    null,
+                    GameVisibility.PRIVATE);
+
+            assertThat(service.logGame(playedNextWeek, caller)).isSameAs(saved);
+
+            verify(gameRepository, never())
+                    .countByResultRecordedByIdAndOriginAndResultRecordedAtAfter(any(), any(), any());
+            verify(gameRepository, never()).saveAndFlush(any());
+            verifyNoInteractions(
+                    gameMemberRepository,
+                    gameMetadataService,
+                    teamInstanceRepository,
+                    individualParticipantRepository,
+                    guestParticipantRepository,
+                    locationService);
+        }
+
+        @Test
+        void replay_lookupIsByTheCaller_notTheRequestIdAlone() {
+            when(gameRepository.findByResultRecordedByIdAndRecordRequestId(8L, REQUEST_ID))
+                    .thenReturn(Optional.of(saved));
+            when(gameService.isReadable(any(Game.class), eq(caller))).thenReturn(true);
+
+            Game result = service.logGame(request(SINGLES, side(null, me()), side(null, guest("Dave"))), caller);
+
+            assertThat(result).isNotSameAs(saved);
+            assertThat(result.getRecordRequestId()).isEqualTo(REQUEST_ID);
+            verify(gameRepository).findByResultRecordedByIdAndRecordRequestId(CALLER_ID, REQUEST_ID);
+            verify(gameRepository).saveAndFlush(result);
+        }
+
+        @Test
+        void replay_unreadableGame_isAccessDenied() {
+            when(gameRepository.findByResultRecordedByIdAndRecordRequestId(CALLER_ID, REQUEST_ID))
+                    .thenReturn(Optional.of(saved));
+            when(gameService.isReadable(saved, caller)).thenReturn(false);
+
+            assertThatThrownBy(() ->
+                            service.logGame(request(SINGLES, side(null, me()), side(null, guest("Dave"))), caller))
+                    .isInstanceOf(AccessDeniedException.class);
+
+            verify(gameRepository, never()).saveAndFlush(any());
+            verify(gameRepository, never())
+                    .countByResultRecordedByIdAndOriginAndResultRecordedAtAfter(any(), any(), any());
+        }
+
+        @Test
+        void findLoggedGame_unreadableGame_isAccessDenied() {
+            when(gameRepository.findByResultRecordedByIdAndRecordRequestId(CALLER_ID, REQUEST_ID))
+                    .thenReturn(Optional.of(saved));
+            when(gameService.isReadable(saved, caller)).thenReturn(false);
+
+            assertThatThrownBy(() -> service.findLoggedGame(CALLER_ID, REQUEST_ID, caller))
+                    .isInstanceOf(AccessDeniedException.class);
+        }
+
+        private static Game savedGame() {
+            Game game = new Game();
+            game.setId(77L);
+            return game;
+        }
+    }
+
+    @Nested
+    class HourlyLimit {
+
+        @Test
+        void twentiethInTheHour_isAllowed_twentyFirstIsRateLimited_retryAfter3600() {
+            LogGameRequest request = request(SINGLES, side(null, me()), side(null, guest("Dave")));
+            when(gameRepository.countByResultRecordedByIdAndOriginAndResultRecordedAtAfter(any(), any(), any()))
+                    .thenReturn(19L, 20L);
+
+            service.logGame(request, caller);
+            assertThatThrownBy(() -> service.logGame(request, caller))
+                    .isInstanceOfSatisfying(RateLimitExceededException.class, e -> {
+                        assertThat(e.getRetryAfterSeconds()).isEqualTo(3600);
+                        assertThat(e.getMessage())
+                                .isEqualTo("You have logged too many games in the last hour. Please try again later.");
+                    });
+
+            verify(gameRepository, times(1)).saveAndFlush(any());
+        }
+
+        @Test
+        void rateLimit_countsFromClockMinusOneHour_loggedOnly() {
+            service.logGame(request(SINGLES, side(null, me()), side(null, guest("Dave"))), caller);
+
+            ArgumentCaptor<Long> recorder = ArgumentCaptor.forClass(Long.class);
+            ArgumentCaptor<GameOrigin> origin = ArgumentCaptor.forClass(GameOrigin.class);
+            ArgumentCaptor<Instant> after = ArgumentCaptor.forClass(Instant.class);
+            verify(gameRepository)
+                    .countByResultRecordedByIdAndOriginAndResultRecordedAtAfter(
+                            recorder.capture(), origin.capture(), after.capture());
+            assertThat(recorder.getValue()).isEqualTo(CALLER_ID);
+            assertThat(origin.getValue()).isEqualTo(GameOrigin.LOGGED);
+            assertThat(after.getValue()).isEqualTo(NOW.minus(Duration.ofHours(1)));
         }
     }
 
