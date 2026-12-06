@@ -362,6 +362,24 @@ class GameRecordingServiceImplTest {
         }
 
         @Test
+        void scoreWriteRefusedByTheMetadataService_isInvalidScore_atThatSide() {
+            ParticipantMetadataInputGraphQLDto refused = basketballScore(17);
+            when(participantMetadataService.updateTeamMetadata(any(), eq(SportType.BASKETBALL), eq(refused)))
+                    .thenThrow(new IllegalArgumentException("Score refused"));
+
+            assertThatThrownBy(() -> service.logGame(
+                            request(
+                                    FIVE_ON_FIVE,
+                                    scored(side(null, me()), basketballScore(21)),
+                                    scored(side(null, guest("Ann")), refused)),
+                            caller))
+                    .isInstanceOfSatisfying(InvalidInputException.class, e -> {
+                        assertThat(e.getField()).isEqualTo("sides[1].score");
+                        assertThat(e.getCode()).isEqualTo("INVALID_SCORE");
+                    });
+        }
+
+        @Test
         void location_isSavedAfterTheGameIsFlushed() {
             Location location = new Location();
             Location savedLocation = new Location();
