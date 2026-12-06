@@ -880,7 +880,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 "addGuestToTeamInstance");
     }
 
-    // catches: @Valid missing
     @Test
     void addGuestToTeamInstance_101Characters_isBadRequest_serviceNotCalled() {
         setAuthentication(TestConstants.principal(7L));
@@ -891,7 +890,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         verifyNoInteractions(gameParticipantService);
     }
 
-    // guard
     @Test
     void addGuestToTeamInstance_100Characters_reachesTheService() {
         var principal = TestConstants.principal(7L);

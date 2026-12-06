@@ -474,7 +474,6 @@ class GameParticipantServiceImplTest {
             assertEquals(77L, guest.getValue().getAddedByUserId());
         }
 
-        // catches: source inferred or defaulted
         @Test
         void createGuestParticipant_storesTheGivenSource_rsvp() {
             singlesTennisGame();

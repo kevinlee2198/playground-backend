@@ -236,7 +236,6 @@ class GameFromSeriesServiceImplTest {
             assertThat(participants.getAllValues())
                     .extracting(CreateIndividualParticipantRequest::getGameId)
                     .containsOnly(GAME_ID);
-            // catches: an RSVP caller passing ORGANIZER
             verify(gameParticipantService).createGuestParticipant(GAME_ID, "Dave", 20L, GuestSource.RSVP, principal());
             assertThat(withGuest.getPromotedGuestParticipantId()).isEqualTo(4242L);
             verify(occurrenceRsvpRepository).markResolvedToGame(SERIES_ID, TODAY_NY, GAME_ID);

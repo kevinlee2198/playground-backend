@@ -653,7 +653,6 @@ class OccurrenceRsvpServiceImplTest {
                     .createIndividualParticipant(added.capture(), argThat(OccurrenceRsvpServiceImplTest::isSystem));
             assertThat(added.getValue().getUserId()).isEqualTo(OTHER_ID);
             assertThat(added.getValue().getGameId()).isEqualTo(GAME_ID);
-            // catches: an RSVP caller passing ORGANIZER
             verify(gameParticipantService)
                     .createGuestParticipant(
                             eq(GAME_ID),

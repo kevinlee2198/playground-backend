@@ -144,7 +144,6 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
         assertViolates(row, "game_logged_shape");
     }
 
-    // catches: "recorded ⇒ standalone" left to Java (DC7)
     @Test
     void recordedPlannedGroupGame_violates_game_recorded_standalone() {
         Map<String, Object> row = recordedPlannedRow();
@@ -176,7 +175,6 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
         assertViolates(loggedRow(), "game_record_request_uidx");
     }
 
-    // guard
     @Test
     void sameRequestId_twoRecorders_accepted() {
         Map<String, Object> other = loggedRow();
@@ -208,7 +206,6 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
                 .hasMessageContaining("guest_participant_source_chk");
     }
 
-    // catches: field defaults dropped
     @Test
     void plannedGameInsertedByTheEntity_getsPlannedOriginAndScoreRecordedTrue() {
         Game game = new Game();

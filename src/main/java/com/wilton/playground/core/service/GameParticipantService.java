@@ -36,9 +36,7 @@ public interface GameParticipantService {
     /**
      * Adds a named, account-less guest to an INDIVIDUAL-participation game. Guests are added by
      * game managers, so this is authorized as {@code update} on the game (not the self-join
-     * {@code individual-participant.create} rules). The guest is attributed to {@code addedByUserId}
-     * rather than the caller, for system-driven adds on behalf of a member (e.g. a waitlist
-     * promotion), since the system principal is not a user row.
+     * {@code individual-participant.create} rules).
      */
     IndividualParticipant createGuestParticipant(
             Long gameId, String displayName, Long addedByUserId, GuestSource source, PlaygroundPrincipal principal);
