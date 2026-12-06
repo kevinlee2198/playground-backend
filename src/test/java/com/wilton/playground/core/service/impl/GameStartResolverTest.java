@@ -184,6 +184,26 @@ class GameStartResolverTest {
                     "start.at",
                     () -> GameStartResolver.resolve(new GameStart(NOV_21, NOW.plusSeconds(61), CHICAGO), CLOCK));
         }
+
+        @Test
+        void futureDate_withFutureAt_isDateInFuture() {
+            Instant nov22At0900Chicago = Instant.parse("2026-11-22T15:00:00Z");
+
+            assertInvalid(
+                    "DATE_IN_FUTURE",
+                    "start.date",
+                    () -> GameStartResolver.resolve(new GameStart(NOV_22, nov22At0900Chicago, CHICAGO), CLOCK));
+        }
+
+        @Test
+        void at_onTheNextDayAndAheadOfServer_isTimeNotOnDate() {
+            Instant nov22At0030Chicago = Instant.parse("2026-11-22T06:30:00Z");
+
+            assertInvalid(
+                    "TIME_NOT_ON_DATE",
+                    "start.at",
+                    () -> GameStartResolver.resolve(new GameStart(NOV_21, nov22At0030Chicago, CHICAGO), CLOCK));
+        }
     }
 
     @Nested
