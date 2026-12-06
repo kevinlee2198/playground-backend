@@ -108,6 +108,20 @@ class GameToGameGraphQLDtoTest {
     }
 
     @Test
+    void convert_recordedGameWhoseRecorderWasDeleted_keepsTheRecordingWithANullRecorder() {
+        Game game = createGame();
+        game.setOrigin(GameOrigin.LOGGED);
+        game.setResultRecordedAt(Instant.parse("2025-06-02T08:30:00Z"));
+        game.setResultRecordedById(null);
+
+        GameGraphQLDto result = converter.convert(game);
+
+        assertNotNull(result);
+        assertEquals(
+                new GameRecordingGraphQLDto(1L, null, Instant.parse("2025-06-02T08:30:00Z")), result.getRecording());
+    }
+
+    @Test
     void convert_plannedGame_hasNoRecording_andScoreRecorded() {
         GameGraphQLDto result = converter.convert(createGame());
 

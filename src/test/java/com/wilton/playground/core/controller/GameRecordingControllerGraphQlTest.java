@@ -42,6 +42,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -59,6 +61,7 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
     private static final String REQUEST_ID = "0b6f0c4e-8d1a-4c3e-9a57-2f1d6c9e4b11";
     private static final String TWO_SIDES =
             "[{ players: [{ userId: \"1\" }] }, { players: [{ newGuestName: \"Dave\" }] }]";
+    private static final String TENNIS_SINGLES = "{ tennis: { format: SINGLES } }";
 
     @MockitoBean
     private GameRecordingService gameRecordingService;
@@ -283,6 +286,79 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
+    void logGame_51PlayersOnASide_isBadRequest() {
+        setAuthentication(principal);
+        String guests = IntStream.range(0, 51)
+                .mapToObj(i -> "{ newGuestName: \"g%d\" }".formatted(i))
+                .collect(Collectors.joining(", "));
+
+        expectBadRequest(
+                logGame(REQUEST_ID, "[{ players: [{ userId: \"1\" }] }, { players: [%s] }]".formatted(guests), ""));
+    }
+
+    @Test
+    void logGame_sideName51_isBadRequest() {
+        setAuthentication(principal);
+
+        expectBadRequest(logGame(
+                REQUEST_ID,
+                "[{ players: [{ userId: \"1\" }] }, { name: \"%s\", players: [{ newGuestName: \"Dave\" }] }]"
+                        .formatted("n".repeat(51)),
+                ""));
+    }
+
+    @Test
+    void logGame_blankTimeZone_isBadRequest() {
+        setAuthentication(principal);
+
+        expectBadRequest(logGame(REQUEST_ID, TENNIS_SINGLES, startIn(""), TWO_SIDES, ""));
+    }
+
+    @Test
+    void logGame_timeZone65_isBadRequest() {
+        setAuthentication(principal);
+
+        expectBadRequest(logGame(REQUEST_ID, TENNIS_SINGLES, startIn("z".repeat(65)), TWO_SIDES, ""));
+    }
+
+    @Test
+    void logGame_emptyPlayer_isValidationError() {
+        setAuthentication(principal);
+
+        expectValidationError(
+                logGame(REQUEST_ID, "[{ players: [{}] }, { players: [{ newGuestName: \"Dave\" }] }]", ""));
+    }
+
+    @Test
+    void logGame_playerWithUserIdAndGuestName_isValidationError() {
+        setAuthentication(principal);
+
+        expectValidationError(logGame(
+                REQUEST_ID,
+                "[{ players: [{ userId: \"1\", newGuestName: \"Ann\" }] }, { players: [{ newGuestName: \"Dave\" }] }]",
+                ""));
+    }
+
+    @Test
+    void logGame_emptySport_isValidationError() {
+        setAuthentication(principal);
+
+        expectValidationError(logGame(REQUEST_ID, "{}", startIn("America/Chicago"), TWO_SIDES, ""));
+    }
+
+    @Test
+    void logGame_twoSports_isValidationError() {
+        setAuthentication(principal);
+
+        expectValidationError(logGame(
+                REQUEST_ID,
+                "{ tennis: { format: SINGLES }, basketball: { format: FIVE_ON_FIVE } }",
+                startIn("America/Chicago"),
+                TWO_SIDES,
+                ""));
+    }
+
+    @Test
     void logGame_anonymous_isUnauthorized() {
         expectTopLevelError(logGame(REQUEST_ID, TWO_SIDES, ""), "UNAUTHORIZED");
         verifyNoInteractions(gameRecordingService);
@@ -346,6 +422,11 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
         verifyNoInteractions(gameRecordingService);
     }
 
+    private void expectValidationError(String document) {
+        expectTopLevelError(document, "ValidationError");
+        verifyNoInteractions(gameRecordingService, conversionService);
+    }
+
     private void expectTopLevelError(String document, String errorType) {
         graphQlTester
                 .document(document)
@@ -359,12 +440,20 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     private static String logGame(String requestId, String sides, String extra) {
+        return logGame(requestId, TENNIS_SINGLES, startIn("America/Chicago"), sides, extra);
+    }
+
+    private static String startIn(String timeZone) {
+        return "{ date: \"2026-06-14\", timeZone: \"%s\" }".formatted(timeZone);
+    }
+
+    private static String logGame(String requestId, String sport, String start, String sides, String extra) {
         return """
                 mutation {
                   logGame(input: {
                     requestId: "%s"
-                    sport: { tennis: { format: SINGLES } }
-                    start: { date: "2026-06-14", timeZone: "America/Chicago" }
+                    sport: %s
+                    start: %s
                     sides: %s
                     visibility: PRIVATE
                     %s
@@ -384,6 +473,6 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
                     ... on RateLimitedError { message retryAfterSeconds }
                   }
                 }
-                """.formatted(requestId, sides, extra);
+                """.formatted(requestId, sport, start, sides, extra);
     }
 }

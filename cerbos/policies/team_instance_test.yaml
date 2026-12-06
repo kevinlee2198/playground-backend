@@ -183,6 +183,18 @@ resources:
       game_status: SCHEDULED
       team_member_ids: ["5", "6"]
       target_user_id: "9"
+  privSelf7NoRecordedAttr:
+    kind: team-instance
+    id: privSelf7NoRecordedAttr
+    attr:
+      game_owner_id: "1"
+      game_editor_ids: ["2"]
+      game_visibility: PRIVATE
+      game_pending_invitee_ids: []
+      game_accepted_invitee_ids: ["7"]
+      game_status: SCHEDULED
+      team_member_ids: ["5", "6"]
+      target_user_id: "7"
 
 tests:
   - name: pubSelf9 add_user
@@ -567,6 +579,41 @@ tests:
           add_user: EFFECT_DENY
       - principal: system
         resource: pubSelf9NoRecordedAttr
+        actions:
+          add_user: EFFECT_ALLOW
+
+  - name: privSelf7NoRecordedAttr add_user
+    input:
+      principals: [owner, editor, leagueAdmin, member, invitee, stranger, system]
+      resources: [privSelf7NoRecordedAttr]
+      actions: [add_user]
+    expected:
+      - principal: owner
+        resource: privSelf7NoRecordedAttr
+        actions:
+          add_user: EFFECT_ALLOW
+      - principal: editor
+        resource: privSelf7NoRecordedAttr
+        actions:
+          add_user: EFFECT_ALLOW
+      - principal: leagueAdmin
+        resource: privSelf7NoRecordedAttr
+        actions:
+          add_user: EFFECT_DENY
+      - principal: member
+        resource: privSelf7NoRecordedAttr
+        actions:
+          add_user: EFFECT_DENY
+      - principal: invitee
+        resource: privSelf7NoRecordedAttr
+        actions:
+          add_user: EFFECT_DENY
+      - principal: stranger
+        resource: privSelf7NoRecordedAttr
+        actions:
+          add_user: EFFECT_DENY
+      - principal: system
+        resource: privSelf7NoRecordedAttr
         actions:
           add_user: EFFECT_ALLOW
 
