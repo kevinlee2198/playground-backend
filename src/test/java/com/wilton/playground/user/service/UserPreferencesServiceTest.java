@@ -39,7 +39,6 @@ import org.springframework.graphql.data.ArgumentValue;
 class UserPreferencesServiceTest {
 
     private static final Long USER_ID = 123L;
-    private static final Long VIEWER_ID = 456L;
 
     private UserPreferencesService userPreferencesService;
 
@@ -175,74 +174,120 @@ class UserPreferencesServiceTest {
     }
 
     @Nested
-    class IsProfileVisibleTo {
+    class FilterProfileVisible {
 
-        private UserPreferences prefsWithVisibility(ProfileVisibility visibility) {
+        private static final Long VIEWER = 1L;
+        private static final Long NON_FOLLOWER = 2L;
+        private static final Long PUBLIC_PROFILE = 10L;
+        private static final Long PRIVATE_PROFILE = 11L;
+        private static final Long NO_ROW = 12L;
+
+        private UserPreferences prefs(Long userId, ProfileVisibility visibility) {
             UserPreferences prefs = defaultPreferences();
+            prefs.setPlaygroundUser(TestConstants.playgroundUser(userId, "sub-" + userId));
             prefs.setProfileVisibility(visibility);
             return prefs;
         }
 
-        @Test
-        void publicProfileVisibleToAnonymous() {
-            UserPreferences prefs = prefsWithVisibility(ProfileVisibility.PUBLIC);
+        private void stubPrefs(UserPreferences... prefs) {
+            when(userPreferencesRepository.findByPlaygroundUser_IdIn(any())).thenReturn(List.of(prefs));
+        }
 
-            boolean result = userPreferencesService.isProfileVisibleTo(prefs, null, USER_ID);
+        private void stubViewerFollows(Long... followingIds) {
+            List<Follow> follows = Arrays.stream(followingIds)
+                    .map(followingId -> {
+                        Follow follow = new Follow();
+                        follow.setFollower(TestConstants.playgroundUser(VIEWER, "sub-" + VIEWER));
+                        follow.setFollowing(TestConstants.playgroundUser(followingId, "sub-" + followingId));
+                        return follow;
+                    })
+                    .toList();
+            when(followRepository.findByFollower_IdAndFollowing_IdIn(eq(VIEWER), any()))
+                    .thenReturn(follows);
+        }
 
-            assertThat(result).isTrue();
+        private Set<Long> visibleTo(PlaygroundPrincipal viewer, Long... userIds) {
+            return userPreferencesService.filterProfileVisible(Set.of(userIds), viewer);
         }
 
         @Test
-        void publicProfileVisibleToAnyone() {
-            UserPreferences prefs = prefsWithVisibility(ProfileVisibility.PUBLIC);
-
-            boolean result =
-                    userPreferencesService.isProfileVisibleTo(prefs, TestConstants.principal(VIEWER_ID), USER_ID);
-
-            assertThat(result).isTrue();
+        void emptyInput_returnsEmpty_runsNoQuery() {
+            assertThat(visibleTo(TestConstants.principal(VIEWER))).isEmpty();
+            verifyNoInteractions(userPreferencesRepository, followRepository);
         }
 
         @Test
-        void privateProfileNotVisibleToAnonymous() {
-            UserPreferences prefs = prefsWithVisibility(ProfileVisibility.PRIVATE);
+        void self_isVisible_evenPrivate_runsNoQuery() {
+            stubPrefs(prefs(VIEWER, ProfileVisibility.PRIVATE));
 
-            boolean result = userPreferencesService.isProfileVisibleTo(prefs, null, USER_ID);
-
-            assertThat(result).isFalse();
+            assertThat(visibleTo(TestConstants.principal(VIEWER), VIEWER)).containsExactly(VIEWER);
+            verifyNoInteractions(userPreferencesRepository, followRepository);
         }
 
         @Test
-        void privateProfileVisibleToSelf() {
-            UserPreferences prefs = prefsWithVisibility(ProfileVisibility.PRIVATE);
+        void anonymousPrincipal_isNotSelf_forTheAnonymousId() {
+            Long anonymousId = SecurityUtil.getAnonymousUser().id();
+            stubPrefs(prefs(anonymousId, ProfileVisibility.PRIVATE));
 
-            boolean result =
-                    userPreferencesService.isProfileVisibleTo(prefs, TestConstants.principal(USER_ID), USER_ID);
-
-            assertThat(result).isTrue();
+            assertThat(visibleTo(SecurityUtil.getAnonymousUser(), anonymousId)).isEmpty();
+            verifyNoInteractions(followRepository);
         }
 
         @Test
-        void privateProfileVisibleToFollower() {
-            UserPreferences prefs = prefsWithVisibility(ProfileVisibility.PRIVATE);
-            when(followRepository.existsByFollower_IdAndFollowing_Id(VIEWER_ID, USER_ID))
-                    .thenReturn(true);
+        void publicProfile_isVisible_toNullViewerAnonymousAndAViewer_runsNoFollowQuery() {
+            stubPrefs(prefs(PUBLIC_PROFILE, ProfileVisibility.PUBLIC));
 
-            boolean result =
-                    userPreferencesService.isProfileVisibleTo(prefs, TestConstants.principal(VIEWER_ID), USER_ID);
-
-            assertThat(result).isTrue();
+            assertThat(visibleTo(null, PUBLIC_PROFILE)).containsExactly(PUBLIC_PROFILE);
+            assertThat(visibleTo(SecurityUtil.getAnonymousUser(), PUBLIC_PROFILE))
+                    .containsExactly(PUBLIC_PROFILE);
+            assertThat(visibleTo(TestConstants.principal(VIEWER), PUBLIC_PROFILE))
+                    .containsExactly(PUBLIC_PROFILE);
+            verifyNoInteractions(followRepository);
         }
 
         @Test
-        void privateProfileNotVisibleToNonFollower() {
-            UserPreferences prefs = prefsWithVisibility(ProfileVisibility.PRIVATE);
-            when(followRepository.existsByFollower_IdAndFollowing_Id(VIEWER_ID, USER_ID))
-                    .thenReturn(false);
+        void missingRow_isVisible_toAViewerAndToAnonymous() {
+            stubPrefs();
 
-            boolean result =
-                    userPreferencesService.isProfileVisibleTo(prefs, TestConstants.principal(VIEWER_ID), USER_ID);
+            assertThat(visibleTo(TestConstants.principal(VIEWER), NO_ROW)).containsExactly(NO_ROW);
+            assertThat(visibleTo(null, NO_ROW)).containsExactly(NO_ROW);
+        }
 
-            assertThat(result).isFalse();
+        @Test
+        void privateProfile_visibleToFollower_hiddenFromNonFollower() {
+            stubPrefs(prefs(PRIVATE_PROFILE, ProfileVisibility.PRIVATE));
+            stubViewerFollows(PRIVATE_PROFILE);
+
+            assertThat(visibleTo(TestConstants.principal(VIEWER), PRIVATE_PROFILE))
+                    .containsExactly(PRIVATE_PROFILE);
+            assertThat(visibleTo(TestConstants.principal(NON_FOLLOWER), PRIVATE_PROFILE))
+                    .isEmpty();
+        }
+
+        @Test
+        void privateProfile_hiddenFromNullViewerAndAnonymous_runsNoFollowQuery() {
+            stubPrefs(prefs(PRIVATE_PROFILE, ProfileVisibility.PRIVATE));
+
+            assertThat(visibleTo(null, PRIVATE_PROFILE)).isEmpty();
+            assertThat(visibleTo(SecurityUtil.getAnonymousUser(), PRIVATE_PROFILE))
+                    .isEmpty();
+            verifyNoInteractions(followRepository);
+        }
+
+        @Test
+        void mixedBatch_oneQueryEach_followQueryOverOnlyThePrivateIds() {
+            stubPrefs(
+                    prefs(PUBLIC_PROFILE, ProfileVisibility.PUBLIC), prefs(PRIVATE_PROFILE, ProfileVisibility.PRIVATE));
+            stubViewerFollows(PRIVATE_PROFILE);
+
+            Set<Long> result =
+                    visibleTo(TestConstants.principal(VIEWER), VIEWER, PUBLIC_PROFILE, PRIVATE_PROFILE, NO_ROW);
+
+            assertThat(result).containsExactlyInAnyOrder(VIEWER, PUBLIC_PROFILE, PRIVATE_PROFILE, NO_ROW);
+            verify(userPreferencesRepository)
+                    .findByPlaygroundUser_IdIn(Set.of(PUBLIC_PROFILE, PRIVATE_PROFILE, NO_ROW));
+            verify(followRepository).findByFollower_IdAndFollowing_IdIn(VIEWER, Set.of(PRIVATE_PROFILE));
+            verifyNoMoreInteractions(userPreferencesRepository, followRepository);
         }
     }
 

@@ -14,8 +14,6 @@ import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.Follow;
 import com.wilton.playground.user.domain.FollowRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;
-import com.wilton.playground.user.domain.ProfileVisibility;
-import com.wilton.playground.user.domain.UserPreferences;
 import com.wilton.playground.user.exception.SelfActionException;
 import com.wilton.playground.user.repository.FollowRepository;
 import com.wilton.playground.user.repository.FollowRequestRepository;
@@ -24,7 +22,6 @@ import com.wilton.playground.user.service.FollowRequestService;
 import com.wilton.playground.user.service.FollowService;
 import com.wilton.playground.user.service.FollowService.FollowUserResult;
 import com.wilton.playground.user.service.PlaygroundUserService;
-import com.wilton.playground.user.service.UserPreferencesService;
 import com.wilton.playground.user.service.dto.UnfollowResult;
 import java.time.Instant;
 import java.util.List;
@@ -51,9 +48,6 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private ConversionService conversionService;
-
-    @MockitoBean
-    private UserPreferencesService userPreferencesService;
 
     @MockitoBean
     private FollowRepository followRepository;
@@ -102,14 +96,6 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
         dto.setFollowingId(followingId);
         dto.setCreatedDate(Instant.parse("2026-01-01T00:00:00Z"));
         return dto;
-    }
-
-    private void stubPublicVisibility(Long userId) {
-        UserPreferences prefs = new UserPreferences();
-        prefs.setProfileVisibility(ProfileVisibility.PUBLIC);
-        when(userPreferencesService.getByUserId(userId)).thenReturn(prefs);
-        when(userPreferencesService.isProfileVisibleTo(eq(prefs), any(), eq(userId)))
-                .thenReturn(true);
     }
 
     @Nested
@@ -691,7 +677,6 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
 
             when(playgroundUserService.getUserStrict(eq(2L), any())).thenReturn(targetUser);
             when(conversionService.convert(targetUser, UserGraphQLDto.class)).thenReturn(targetUserDto);
-            stubPublicVisibility(2L);
 
             PlaygroundUser followerUser = buildUser(5L, "follower");
             Follow follow = buildFollow(1L, followerUser, targetUser);
@@ -748,7 +733,6 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
 
             when(playgroundUserService.getUserStrict(eq(1L), any())).thenReturn(sourceUser);
             when(conversionService.convert(sourceUser, UserGraphQLDto.class)).thenReturn(sourceUserDto);
-            stubPublicVisibility(1L);
 
             PlaygroundUser followingUser = buildUser(2L, "targetuser");
             Follow follow = buildFollow(2L, sourceUser, followingUser);
@@ -805,7 +789,6 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
 
             when(playgroundUserService.getUserStrict(eq(2L), any())).thenReturn(targetUser);
             when(conversionService.convert(targetUser, UserGraphQLDto.class)).thenReturn(targetUserDto);
-            stubPublicVisibility(2L);
             when(followService.filterFollowing(eq(10L), any())).thenReturn(Set.of(2L));
             when(followService.filterFollowers(eq(10L), any())).thenReturn(Set.of());
             when(followService.batchCountFollowers(any())).thenReturn(Map.of(2L, 1L));
@@ -844,7 +827,6 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
 
             when(playgroundUserService.getUserStrict(eq(2L), any())).thenReturn(targetUser);
             when(conversionService.convert(targetUser, UserGraphQLDto.class)).thenReturn(targetUserDto);
-            stubPublicVisibility(2L);
             when(followService.filterFollowing(eq(10L), any())).thenReturn(Set.of());
             when(followService.filterFollowers(eq(10L), any())).thenReturn(Set.of(2L));
             when(followService.batchCountFollowers(any())).thenReturn(Map.of(2L, 5L));
@@ -883,7 +865,6 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
 
             when(playgroundUserService.getUserStrict(eq(2L), any())).thenReturn(targetUser);
             when(conversionService.convert(targetUser, UserGraphQLDto.class)).thenReturn(targetUserDto);
-            stubPublicVisibility(2L);
             when(followService.filterFollowing(eq(10L), any())).thenReturn(Set.of());
             when(followService.filterFollowers(eq(10L), any())).thenReturn(Set.of());
             when(followService.batchCountFollowers(any())).thenReturn(Map.of(2L, 42L));
@@ -922,7 +903,6 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
 
             when(playgroundUserService.getUserStrict(eq(2L), any())).thenReturn(targetUser);
             when(conversionService.convert(targetUser, UserGraphQLDto.class)).thenReturn(targetUserDto);
-            stubPublicVisibility(2L);
             when(followService.filterFollowing(eq(10L), any())).thenReturn(Set.of());
             when(followService.filterFollowers(eq(10L), any())).thenReturn(Set.of());
             when(followService.batchCountFollowers(any())).thenReturn(Map.of(2L, 0L));

@@ -17,7 +17,6 @@ import com.wilton.playground.user.repository.UserPreferencesRepository;
 import com.wilton.playground.user.service.FollowRequestService;
 import com.wilton.playground.user.service.FollowService;
 import com.wilton.playground.user.service.PlaygroundUserService;
-import com.wilton.playground.user.service.UserPreferencesService;
 import java.time.Instant;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -39,9 +38,6 @@ class FollowRequestControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private ConversionService conversionService;
-
-    @MockitoBean
-    private UserPreferencesService userPreferencesService;
 
     @MockitoBean
     private FollowRequestRepository followRequestRepository;
