@@ -227,6 +227,20 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
     }
 
     @Test
+    void sendGameInvitations_onALoggedGame_gameCompleteError() {
+        String gameId = logTennisSingles(owner, me(), guest("Dave"), false);
+
+        assertThat(mutation(
+                        owner,
+                        "sendGameInvitations(input: { gameId: %s, userIds: [%s] })".formatted(gameId, other.id()),
+                        ""))
+                .containsEntry("__typename", "GameCompleteError");
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT count(*) FROM game_invitation WHERE game_id = ?", Long.class, Long.parseLong(gameId)))
+                .isZero();
+    }
+
+    @Test
     void updateGame_onALoggedGame_eachRuleReturnsItsCode() {
         String gameId = logTennisSingles(owner, me(), guest("Dave"), false);
         String before = gameRow(gameId);
