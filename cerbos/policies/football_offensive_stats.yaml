@@ -13,7 +13,6 @@ resourcePolicy:
         - anonymous
         - user
 
-    # Game owner/editor, and group and league admins, can always create/update stats regardless of mode or finalization
     - actions:
         - create
         - update
@@ -24,7 +23,6 @@ resourcePolicy:
         - game_group_admin
         - game_league_admin
 
-    # Participants can create/update in OPEN mode when not finalized
     - actions:
         - create
         - update
@@ -38,7 +36,6 @@ resourcePolicy:
               - expr: request.resource.attr.game_status != "FINALIZED"
               - expr: request.resource.attr.stat_entry_mode == "OPEN"
 
-    # Participants can create/update in SELF_REPORT mode when not finalized AND targeting their own stats
     - actions:
         - create
         - update
@@ -53,7 +50,6 @@ resourcePolicy:
               - expr: request.resource.attr.stat_entry_mode == "SELF_REPORT"
               - expr: request.resource.attr.target_user_id == request.principal.id
 
-    # Only the game owner can delete stats
     - actions:
         - delete
       effect: EFFECT_ALLOW

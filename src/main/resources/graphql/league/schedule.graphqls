@@ -1,11 +1,3 @@
-# ============================================================================
-# League scheduling — admin-driven Game lifecycle inside a League/Season.
-# Backed by `LeagueScheduleService`. The mutations here stamp `Game.leagueId`
-# (and optionally `seasonId`) on the core `Game` row, plus copy the source
-# `LeagueTeam` name + color + active roster onto the two `TeamInstance` rows
-# they create.
-# ============================================================================
-
 extend type Mutation {
   """
   Schedules a new Game between two LeagueTeams. The teams must belong to the

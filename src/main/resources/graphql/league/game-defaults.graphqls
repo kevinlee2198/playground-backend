@@ -1,12 +1,3 @@
-# ============================================================================
-# League game defaults — sport-format config set at league-create time and
-# snapshotted onto every Game scheduled in the league. Reuses the existing
-# `GameMetadata` union (output) and `GameMetadataInput @oneOf` (input) from
-# game.graphqls rather than introducing parallel league-specific types.
-# Backed by `League.gameDefaults` (JSONB) and applied by
-# `LeagueScheduleService.createScheduledGame`.
-# ============================================================================
-
 extend type League {
   """
   Sport-format defaults applied to every Game scheduled in this league.

@@ -1,11 +1,3 @@
-# ============================================================================
-# GameSeries — a Group's recurring game schedule (weekly RRULE subset). Each
-# occurrence can be materialized into a real `Game` by any group member.
-# Member-only: series are reachable only through `Group.series(id)`,
-# `Group.gameSeries`, `Game.sourceSeries` and occurrence fields, never through
-# a top-level query.
-# ============================================================================
-
 """
 Lifecycle of a GameSeries. `ENDED` is terminal: no further updates or
 materializations. Archiving a Group ends all of its series.
@@ -123,10 +115,6 @@ extend type Group {
   ): GameConnection!
 }
 
-# ============================================================================
-# Input types
-# ============================================================================
-
 """How a series ends. Omit the whole input for an open-ended series."""
 input RecurrenceEndInput @oneOf {
   untilDate: Date
@@ -192,10 +180,6 @@ input CreateGameFromSeriesOccurrenceInput {
   occurrenceDate: Date!
 }
 
-# ============================================================================
-# Response types
-# ============================================================================
-
 type CreateGameSeriesResponse {
   series: GameSeries!
 }
@@ -221,10 +205,6 @@ type CreateGameFromSeriesOccurrenceResponse {
   """False when the occurrence was already materialized and `game` is the existing one."""
   created: Boolean!
 }
-
-# ============================================================================
-# Error types
-# ============================================================================
 
 """The series does not exist, or the caller is not a member of its group."""
 type GameSeriesNotFoundError implements Error {
@@ -292,10 +272,6 @@ type OccurrenceOutsideMaterializationWindowError implements Error {
   latest: Date!
 }
 
-# ============================================================================
-# Result unions
-# ============================================================================
-
 union CreateGameSeriesResult =
     CreateGameSeriesResponse
   | GroupNotFoundError
@@ -341,10 +317,6 @@ union CreateGameFromSeriesOccurrenceResult =
   | OccurrenceOutsideMaterializationWindowError
   | OccurrenceSkippedError
   | InvalidOccurrenceDateError
-
-# ============================================================================
-# Mutations
-# ============================================================================
 
 extend type Mutation {
   """

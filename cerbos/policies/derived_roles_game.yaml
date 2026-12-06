@@ -39,11 +39,6 @@ derivedRoles:
         match:
           expr: request.principal.id in request.resource.attr.game_accepted_invitee_ids
 
-    # Casual-group roles for games materialized from a group's GameSeries (PR 9). The game
-    # carries game_group_id; the principal carries the user's active group ids, attached only by
-    # core's GamePermissionPrincipals (absent elsewhere → has() is false → no match). Principal-
-    # side ids keep query plans a plain `game_group_id in [...]` filter. size() > 0 lets the
-    # planner drop the branch for users in no groups.
     - name: game_group_member
       parentRoles: ["user"]
       condition:
@@ -64,10 +59,6 @@ derivedRoles:
               - expr: size(request.principal.attr.groupAdminIds) > 0
               - expr: request.resource.attr.game_group_id in request.principal.attr.groupAdminIds
 
-    # League admins (league ADMIN membership or admin of the owning organization) manage a
-    # league's games whoever scheduled them. The game carries game_league_id from the loaded Game
-    # row; the principal carries the user's league-admin ids, attached only by core's
-    # GamePermissionPrincipals (absent elsewhere → has() is false → no match).
     - name: game_league_admin
       parentRoles: ["user"]
       condition:

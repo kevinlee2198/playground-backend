@@ -1,15 +1,3 @@
-# ============================================================================
-# Shared types for the leagues module. Imported implicitly by every league
-# schema file (league/*, group/*, invite/*). These types are league-scoped:
-# they only apply to League and Group membership, not to game-level
-# invitations or other unrelated domains.
-#
-# Custom scalars used by this module (e.g. Date for LocalDate-typed
-# boundaries such as joinedDate or skipDates) are declared in the root
-# schema.graphqls and registered in configuration/graphql/. This file does
-# not redeclare them.
-# ============================================================================
-
 """
 Membership role within a League or Group.
 
@@ -104,11 +92,6 @@ extend type Group {
   """
   calendarFeed: CalendarFeed
 }
-
-# ============================================================================
-# Shared errors for the leagues module. Referenced by league/organization,
-# league/league, league/season schemas (and later by group/* in a future PR).
-# ============================================================================
 
 """
 A slug conflicts with an existing row in the same scope (global for

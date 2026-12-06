@@ -1,10 +1,3 @@
-# ============================================================================
-# Casual-group contributions to the core-owned `Game` type. Resolvers live in
-# `league/casual/controller/GameContextGroupContributor.java`; each field is
-# filtered per row by a live member `read` check, so all three are null for
-# non-members.
-# ============================================================================
-
 extend type Game {
   """The casual Group this Game was materialized for. Null for non-group Games and for non-members."""
   group: Group

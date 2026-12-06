@@ -111,16 +111,8 @@ type SaveBasketballStatsResponse {
     basketballStats: BasketballStats!
 }
 
-# ============================================================================
-# Statistic Result Unions
-# ============================================================================
-
 union SaveBasketballStatsResult = SaveBasketballStatsResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
 union SaveBasketballStatsBulkResult = SaveBasketballStatsBulkResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
-
-# ============================================================================
-# Football Offensive Stats
-# ============================================================================
 
 """
 Filter for football offensive stats by game and/or user.
@@ -242,10 +234,6 @@ type SaveFootballOffensiveStatsBulkResponse {
 union SaveFootballOffensiveStatsResult = SaveFootballOffensiveStatsResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
 union SaveFootballOffensiveStatsBulkResult = SaveFootballOffensiveStatsBulkResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
 
-# ============================================================================
-# Football Defensive Stats
-# ============================================================================
-
 """
 Filter for football defensive stats by game and/or user.
 At least one of gameIds or userIds must be provided.
@@ -354,10 +342,6 @@ type SaveFootballDefensiveStatsBulkResponse {
 
 union SaveFootballDefensiveStatsResult = SaveFootballDefensiveStatsResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
 union SaveFootballDefensiveStatsBulkResult = SaveFootballDefensiveStatsBulkResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
-
-# ============================================================================
-# Football Special Teams Stats
-# ============================================================================
 
 """
 Filter for football special teams stats by game and/or user.
@@ -472,10 +456,6 @@ type SaveFootballSpecialTeamsStatsBulkResponse {
 union SaveFootballSpecialTeamsStatsResult = SaveFootballSpecialTeamsStatsResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
 union SaveFootballSpecialTeamsStatsBulkResult = SaveFootballSpecialTeamsStatsBulkResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
 
-# ============================================================================
-# Pickleball Stats
-# ============================================================================
-
 """
 Filter for pickleball stats by game and/or user.
 At least one of gameIds or userIds must be provided.
@@ -583,10 +563,6 @@ type SavePickleballStatsBulkResponse {
 
 union SavePickleballStatsResult = SavePickleballStatsResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
 union SavePickleballStatsBulkResult = SavePickleballStatsBulkResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
-
-# ============================================================================
-# Tennis Stats
-# ============================================================================
 
 """
 Filter for tennis stats by game and/or user.
@@ -718,10 +694,6 @@ type SaveTennisStatsBulkResponse {
 union SaveTennisStatsResult = SaveTennisStatsResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
 union SaveTennisStatsBulkResult = SaveTennisStatsBulkResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
 
-# ============================================================================
-# Baseball Batting Stats
-# ============================================================================
-
 """
 Filter for baseball batting stats by game and/or user.
 At least one of gameIds or userIds must be provided.
@@ -830,10 +802,6 @@ type SaveBaseballBattingStatsBulkResponse {
 
 union SaveBaseballBattingStatsResult = SaveBaseballBattingStatsResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
 union SaveBaseballBattingStatsBulkResult = SaveBaseballBattingStatsBulkResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
-
-# ============================================================================
-# Baseball Pitching Stats
-# ============================================================================
 
 """
 Filter for baseball pitching stats by game and/or user.
@@ -944,10 +912,6 @@ type SaveBaseballPitchingStatsBulkResponse {
 union SaveBaseballPitchingStatsResult = SaveBaseballPitchingStatsResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
 union SaveBaseballPitchingStatsBulkResult = SaveBaseballPitchingStatsBulkResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
 
-# ============================================================================
-# Baseball Fielding Stats
-# ============================================================================
-
 """
 Filter for baseball fielding stats by game and/or user.
 At least one of gameIds or userIds must be provided.
@@ -1025,10 +989,6 @@ type SaveBaseballFieldingStatsBulkResponse {
 
 union SaveBaseballFieldingStatsResult = SaveBaseballFieldingStatsResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
 union SaveBaseballFieldingStatsBulkResult = SaveBaseballFieldingStatsBulkResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
-
-# ============================================================================
-# Volleyball Stats
-# ============================================================================
 
 """
 Filter for volleyball stats by game and/or user.

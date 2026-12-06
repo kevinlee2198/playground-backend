@@ -1,11 +1,3 @@
-# ============================================================================
-# LeaguePlayer — league-scoped roster entry. Either backed by a real user
-# (`user` non-null) or a pure placeholder (`user` null, `displayName` held
-# in the row itself). Placeholders are permanent — no merge/claim path.
-# Real-user players are auto-created when a LEAGUE Invitation or InviteLink
-# is accepted (see `Invitation.accept` in the shared invite schema).
-# ============================================================================
-
 """Lifecycle status of a `LeaguePlayer`."""
 enum PlayerStatus {
   ACTIVE
@@ -31,18 +23,10 @@ type LeaguePlayerConnection implements Connection {
   pageInfo: PageInfo!
 }
 
-# ============================================================================
-# Query extensions
-# ============================================================================
-
 extend type League {
   """Active LeaguePlayer roster (placeholder + real-user) for this League."""
   players(first: Int, after: String, last: Int, before: String): LeaguePlayerConnection!
 }
-
-# ============================================================================
-# Input types
-# ============================================================================
 
 input CreateLeaguePlaceholderPlayerInput {
   leagueId: ID!
@@ -74,10 +58,6 @@ input RemoveLeaguePlayerInput {
   playerId: ID!
 }
 
-# ============================================================================
-# Response types
-# ============================================================================
-
 type CreateLeaguePlaceholderPlayerResponse {
   player: LeaguePlayer!
 }
@@ -107,10 +87,6 @@ type SwapLeagueTeamPlayerResponse {
 type RemoveLeaguePlayerResponse {
   player: LeaguePlayer!
 }
-
-# ============================================================================
-# Result unions
-# ============================================================================
 
 union CreateLeaguePlaceholderPlayerResult =
     CreateLeaguePlaceholderPlayerResponse
@@ -161,10 +137,6 @@ union RemoveLeaguePlayerResult =
   | LeaguePlayerNotFoundError
   | LeagueArchivedError
   | InsufficientLeagueRoleError
-
-# ============================================================================
-# Mutation extensions
-# ============================================================================
 
 extend type Mutation {
   """

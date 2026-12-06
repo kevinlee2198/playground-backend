@@ -1,10 +1,3 @@
-# ============================================================================
-# Game issue reports (requirements §4.12). A report is not persisted: it is
-# delivered as notification #15 GAME_ISSUE_REPORTED to the owning league or
-# group admins plus the game's owner and editors. Backed by
-# `GameIssueReportService` + `GameIssueController`.
-# ============================================================================
-
 """What a game issue report is about."""
 enum GameIssueConcernType {
   INCORRECT_SCORE

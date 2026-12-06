@@ -22,10 +22,6 @@ enum FollowRequestDirection {
     OUTGOING
 }
 
-# ============================================================================
-# Mutations
-# ============================================================================
-
 input ApproveFollowRequestInput {
     requestId: ID!
 }
@@ -50,18 +46,10 @@ type CancelFollowRequestResponse implements DeleteResponse {
     id: ID!
 }
 
-# ============================================================================
-# Response Types
-# ============================================================================
-
 type FollowRequestSentResponse {
     """Returned when the target has a private profile and a follow request was created."""
     followRequest: FollowRequest!
 }
-
-# ============================================================================
-# Error Types
-# ============================================================================
 
 type FollowRequestNotFoundError implements Error {
     message: String!
@@ -82,10 +70,6 @@ type NotFollowRequestRequesterError implements Error {
     message: String!
     requestId: ID!
 }
-
-# ============================================================================
-# Result Unions
-# ============================================================================
 
 union ApproveFollowRequestResult = ApproveFollowRequestResponse | FollowRequestNotFoundError | NotFollowRequestTargetError
 union DeclineFollowRequestResult = DeclineFollowRequestResponse | FollowRequestNotFoundError | NotFollowRequestTargetError

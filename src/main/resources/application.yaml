@@ -38,7 +38,7 @@ spring:
         quartz:
           jobStore:
             driverDelegateClass: org.quartz.impl.jdbcjobstore.PostgreSQLDelegate
-            isClustered: false   # true if running multiple instances
+            isClustered: false
           scheduler:
             instanceId: AUTO
 
@@ -57,7 +57,6 @@ logging:
     console: "%d{ISO8601} [%thread] %-5level [rid:%X{requestId}] [uid:%X{userId}] %logger{36} - %msg%n"
 
 playground:
-  # Frontend origin for links the backend emits (calendar feed event URLs).
   web-base-url: 'http://localhost:3000'
   cerbos:
     server:

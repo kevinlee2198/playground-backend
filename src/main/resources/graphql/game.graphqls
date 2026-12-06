@@ -95,10 +95,6 @@ enum PickleballScoringType {
   RALLY
 }
 
-# ============================================================================
-# Game Metadata
-# ============================================================================
-
 """
 Sport-specific game configuration and rules.
 Clients branch on Game.sportType and use inline fragments for sport-specific fields.
@@ -167,10 +163,6 @@ type VolleyballGameMetadata {
   pointsPerFinalSet: Int
   winByTwo: Boolean
 }
-
-# ============================================================================
-# Participant Metadata
-# ============================================================================
 
 """
 Sport-specific participant result data (scores, set wins, etc.).
@@ -493,10 +485,6 @@ input GameSortInput {
   direction: SortDirection = ASC
 }
 
-# ============================================================================
-# Add Game Participant (Singular)
-# ============================================================================
-
 """
 Add a team instance to a game.
 Use for team sports (5v5 basketball, doubles tennis, football).
@@ -532,10 +520,6 @@ input AddGameParticipantInput @oneOf {
 type AddGameParticipantResponse {
   participant: GameParticipant!
 }
-
-# ============================================================================
-# Add Game Participants (Bulk)
-# ============================================================================
 
 """
 Team instance data for bulk add (gameId is at parent level).
@@ -578,10 +562,6 @@ input AddGameParticipantsInput @oneOf {
 type AddGameParticipantsResponse {
   participants: [GameParticipant!]!
 }
-
-# ============================================================================
-# Update Game Participant (Singular)
-# ============================================================================
 
 """
 Update a team instance.
@@ -627,10 +607,6 @@ type UpdateGameParticipantResponse {
   participant: GameParticipant!
 }
 
-# ============================================================================
-# Update Game Participants (Bulk)
-# ============================================================================
-
 """
 Update multiple team instances. 1 to 20 entries; more is rejected with a BAD_REQUEST error.
 """
@@ -657,10 +633,6 @@ input UpdateGameParticipantsInput @oneOf {
 type UpdateGameParticipantsResponse {
   participants: [GameParticipant!]!
 }
-
-# ============================================================================
-# Remove Game Participant (Singular)
-# ============================================================================
 
 """
 Remove a team instance from a game.
@@ -689,10 +661,6 @@ type RemoveGameParticipantResponse {
   id: ID!
 }
 
-# ============================================================================
-# Remove Game Participants (Bulk)
-# ============================================================================
-
 """
 Remove multiple team instances from a game.
 """
@@ -720,10 +688,6 @@ type RemoveGameParticipantsResponse {
   ids: [ID!]!
 }
 
-# ============================================================================
-# Add User to Team Instance (Singular)
-# ============================================================================
-
 """
 Add a user to an existing team instance.
 """
@@ -735,10 +699,6 @@ input AddUserToTeamInstanceInput {
 type AddUserToTeamInstanceResponse {
   teamInstance: TeamInstance!
 }
-
-# ============================================================================
-# Add Users to Team Instance (Bulk)
-# ============================================================================
 
 """
 Add multiple users to an existing team instance.
@@ -753,10 +713,6 @@ type AddUsersToTeamInstanceResponse {
   teamInstance: TeamInstance!
 }
 
-# ============================================================================
-# Add Guest to Team Instance
-# ============================================================================
-
 """
 Add a named guest (someone without an account) to an existing team instance.
 Guests do not count toward the team-size cap.
@@ -770,10 +726,6 @@ type AddGuestToTeamInstanceResponse {
   teamInstance: TeamInstance!
 }
 
-# ============================================================================
-# Remove User from Team Instance (Singular)
-# ============================================================================
-
 """
 Remove a user from a team instance.
 """
@@ -785,10 +737,6 @@ input RemoveUserFromTeamInstanceInput {
 type RemoveUserFromTeamInstanceResponse {
   teamInstance: TeamInstance!
 }
-
-# ============================================================================
-# Remove Users from Team Instance (Bulk)
-# ============================================================================
 
 """
 Remove multiple users from a team instance.
@@ -802,10 +750,6 @@ input RemoveUsersFromTeamInstanceInput {
 type RemoveUsersFromTeamInstanceResponse {
   teamInstance: TeamInstance!
 }
-
-# ============================================================================
-# Game Metadata Inputs
-# ============================================================================
 
 input CreateBaseballGameMetadataInput {
   innings: Int
@@ -879,10 +823,6 @@ input VolleyballGameMetadataInput {
   winByTwo: Boolean
 }
 
-# ============================================================================
-# Participant Metadata Inputs
-# ============================================================================
-
 input BaseballParticipantMetadataInput {
   score: Int!
 }
@@ -935,10 +875,6 @@ input ParticipantMetadataInput @oneOf {
   pickleball: PickleballParticipantMetadataInput
   volleyball: VolleyballParticipantMetadataInput
 }
-
-# ============================================================================
-# Create Game
-# ============================================================================
 
 """
 Sport-specific game configuration. Exactly one must be provided.
@@ -1167,10 +1103,6 @@ type CancelGameResponse {
   game: Game!
 }
 
-# ============================================================================
-# Result Unions
-# ============================================================================
-
 union CreateGameResult = CreateGameResponse | InvalidSportConfigError
 union UpdateGameResult = UpdateGameResponse | GameNotFoundError | InvalidSportConfigError | InvalidDateRangeError | GameReadOnlyError
 union DeleteGameResult = DeleteGameResponse | GameNotFoundError | GameReadOnlyError
@@ -1190,10 +1122,6 @@ union AddUsersToTeamInstanceResult = AddUsersToTeamInstanceResponse | TeamInstan
 union AddGuestToTeamInstanceResult = AddGuestToTeamInstanceResponse | TeamInstanceNotFoundError | GameReadOnlyError
 union RemoveUserFromTeamInstanceResult = RemoveUserFromTeamInstanceResponse | TeamInstanceNotFoundError | UserNotFoundError | GameReadOnlyError
 union RemoveUsersFromTeamInstanceResult = RemoveUsersFromTeamInstanceResponse | TeamInstanceNotFoundError | UserNotFoundError | GameReadOnlyError
-
-# ============================================================================
-# Game Editor Management
-# ============================================================================
 
 """
 Add a user as an editor to a game.
@@ -1236,18 +1164,12 @@ union AddGameEditorResult = AddGameEditorResponse | GameNotFoundError | UserNotF
 union RemoveGameEditorResult = RemoveGameEditorResponse | GameNotFoundError | UserNotFoundError
 union TransferGameOwnershipResult = TransferGameOwnershipResponse | GameNotFoundError | UserNotFoundError
 
-# ============================================================================
-# Game Subscription Events
-# ============================================================================
-
 interface GameEvent {
   """The game this event belongs to."""
   game: Game!
   """When the event occurred."""
   occurredAt: DateTime!
 }
-
-# --- Status events ---
 
 type GameStartedEvent implements GameEvent {
   game: Game!
@@ -1281,8 +1203,6 @@ type GameCancelledEvent implements GameEvent {
   occurredAt: DateTime!
 }
 
-# --- Score events ---
-
 """
 Emitted when a participant's score/metadata is updated.
 """
@@ -1292,8 +1212,6 @@ type GameScoreUpdatedEvent implements GameEvent {
   """The participant whose score changed."""
   participant: GameParticipant!
 }
-
-# --- Participant events ---
 
 type GameParticipantAddedEvent implements GameEvent {
   game: Game!
@@ -1308,8 +1226,6 @@ type GameParticipantRemovedEvent implements GameEvent {
   participantId: ID!
 }
 
-# --- Roster events ---
-
 type TeamRosterUpdatedEvent implements GameEvent {
   game: Game!
   occurredAt: DateTime!
@@ -1317,17 +1233,11 @@ type TeamRosterUpdatedEvent implements GameEvent {
   teamInstance: TeamInstance!
 }
 
-# --- Basketball stats events ---
-
 type BasketballStatsSavedEvent implements GameEvent {
   game: Game!
   occurredAt: DateTime!
   basketballStats: [BasketballStats!]!
 }
-
-# ============================================================================
-# Game Invitations
-# ============================================================================
 
 enum GameInvitationStatus {
   PENDING
@@ -1357,8 +1267,6 @@ type GameInvitationConnection implements Connection {
   edges: [GameInvitationEdge!]!
   pageInfo: PageInfo!
 }
-
-# --- Invitation Mutations ---
 
 input SendGameInvitationInput {
   gameId: ID!
@@ -1414,9 +1322,6 @@ type CancelGameInvitationResponse {
   invitation: GameInvitation!
 }
 
-# --- Invitation Errors ---
-# Note: UserBlockedError already exists in errors.graphqls and is reused here.
-
 type AlreadyInvitedError implements Error {
   message: String!
 }
@@ -1436,8 +1341,6 @@ type InvalidInvitationStatusError implements Error {
 type GameCompleteError implements Error {
   message: String!
 }
-
-# --- Invitation Result Unions ---
 
 union SendGameInvitationResult = SendGameInvitationResponse | GameNotFoundError | UserNotFoundError | AlreadyInvitedError | AlreadyParticipantError | UserBlockedError | GameCompleteError | GameReadOnlyError
 union SendGameInvitationsResult = SendGameInvitationsResponse | GameNotFoundError | GameCompleteError | GameReadOnlyError

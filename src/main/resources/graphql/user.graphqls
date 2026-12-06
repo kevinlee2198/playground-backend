@@ -308,25 +308,13 @@ type UpdateUserResponse {
 
 union UpdateUserResult = UpdateUserResponse | InvalidInputError
 
-# ============================================================================
-# Follow Result Unions
-# ============================================================================
-
 union FollowUserResult = FollowUserResponse | FollowRequestSentResponse | FollowRequestAlreadyExistsError | UserNotFoundError | SelfActionError | UserBlockedError
 union UnfollowUserResult = UnfollowUserResponse | SelfActionError | UserNotFoundError
 union RemoveFollowerResult = RemoveFollowerResponse | SelfActionError
 union BlockUserResult = BlockUserResponse | SelfActionError | UserNotFoundError
 union UnblockUserResult = UnblockUserResponse | BlockNotFoundError
 
-# ============================================================================
-# Notification Result Unions
-# ============================================================================
-
 union ReadNotificationsResult = ReadNotificationsResponse | NotificationNotFoundError
-
-# ============================================================================
-# Athletic Profile
-# ============================================================================
 
 """
 Controls who can see a user's athletic profile fields (birthDate, age, height, weight).

@@ -1,15 +1,5 @@
 services:
-  #  elasticsearch:
-  #    image: 'docker.elastic.co/elasticsearch/elasticsearch:7.17.10'
-  #    environment:
-  #      - 'ELASTIC_PASSWORD=secret'
-  #      - 'discovery.type=single-node'
-  #      - 'xpack.security.enabled=false'
-  #    ports:
-  #      - '9200'
-  #      - '9300'
 
-  # --- 1. APP DATABASE (Standard Port 5432) ---
   postgres:
     image: postgis/postgis:18-3.6
     container_name: playground-server-postgres
@@ -28,7 +18,6 @@ services:
       retries: 5
       start_period: 5s
 
-  # --- 2. KEYCLOAK DATABASE (Alternative Port 5433) ---
   keycloak-postgres:
     image: postgres:18.1
     container_name: keycloak-postgres
@@ -49,7 +38,6 @@ services:
       retries: 5
       start_period: 5s
 
-  # --- 3. KEYCLOAK SERVER ---
   keycloak:
     image: quay.io/keycloak/keycloak:26.5.0
     container_name: keycloak
@@ -62,13 +50,12 @@ services:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: admin
     ports:
-      - "8081:8080" # Host 8081 -> Container 8080 - might need to map 127.0.0.0 on macos
+      - "8081:8080"
     depends_on:
       keycloak-postgres:
         condition: service_healthy
     restart: unless-stopped
 
-  # --- 4. CERBOS ---
   cerbos:
     image: ghcr.io/cerbos/cerbos:0.50.0
     container_name: cerbos
@@ -80,13 +67,12 @@ services:
     command: server
     restart: unless-stopped
 
-  # --- 5. MAILPIT (Email Catcher) ---
   mailpit:
     image: axllent/mailpit:latest
     container_name: mailpit
     ports:
-      - "1025:1025"   # SMTP
-      - "8025:8025"   # Web UI
+      - "1025:1025"
+      - "8025:8025"
     restart: unless-stopped
 
 volumes:
