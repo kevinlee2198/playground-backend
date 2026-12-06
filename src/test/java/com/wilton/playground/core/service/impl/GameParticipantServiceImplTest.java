@@ -15,6 +15,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -34,6 +35,7 @@ import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.dto.sport.ParticipantMetadataInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.basketball.BasketballParticipantMetadataInputGraphQLDto;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameOrigin;
 import com.wilton.playground.core.domain.GuestParticipant;
 import com.wilton.playground.core.domain.GuestSource;
 import com.wilton.playground.core.domain.IndividualParticipant;
@@ -1685,6 +1687,69 @@ class GameParticipantServiceImplTest {
                     .isInstanceOf(GameParentLockMismatchException.class);
             verifyNoInteractions(permissionService);
             verify(participantMetadataService, never()).updateIndividualMetadata(any(), any(), any());
+        }
+    }
+
+    @Nested
+    class RecordedGameScore {
+
+        private static final Long OWNER_ID = 1L;
+        private static final Long EDITOR_ID = 2L;
+        private static final Long PLAYER_ID = 10L;
+
+        @Test
+        void recordedSingles_playerUpdatesOwnScore_isForbidden() {
+            stubSinglesParticipant(recordedSingles());
+
+            assertThatThrownBy(() -> service.updateIndividualParticipant(
+                            individualScoreRequest(100L), TestConstants.principal(PLAYER_ID)))
+                    .isInstanceOf(AccessDeniedException.class)
+                    .hasMessage("Only the game's organizers can change the score of a recorded game");
+            verify(participantMetadataService, never()).updateIndividualMetadata(any(), any(), any());
+            verifyNoInteractions(gameEventPublisher);
+        }
+
+        @Test
+        void recordedSingles_ownerOrEditorUpdatesScore_isAllowed() {
+            stubSinglesParticipant(recordedSingles());
+
+            service.updateIndividualParticipant(individualScoreRequest(100L), TestConstants.principal(OWNER_ID));
+            service.updateIndividualParticipant(individualScoreRequest(100L), TestConstants.principal(EDITOR_ID));
+
+            verify(participantMetadataService, times(2))
+                    .updateIndividualMetadata(eq(100L), eq(SportType.TENNIS), any());
+        }
+
+        @Test
+        void plannedSelfReportSingles_playerUpdatesOwnScore_stillAllowed() {
+            Game game = createGame(1L, OWNER_ID);
+            game.setSportType(SportType.TENNIS);
+            game.setGameStatus(GameStatus.COMPLETE);
+            game.setStatEntryMode(StatEntryMode.SELF_REPORT);
+            stubSinglesParticipant(game);
+
+            service.updateIndividualParticipant(individualScoreRequest(100L), TestConstants.principal(PLAYER_ID));
+
+            verify(participantMetadataService).updateIndividualMetadata(eq(100L), eq(SportType.TENNIS), any());
+        }
+
+        private Game recordedSingles() {
+            Game game = createGame(1L, OWNER_ID);
+            game.setSportType(SportType.TENNIS);
+            game.setGameStatus(GameStatus.COMPLETE);
+            game.setStatEntryMode(StatEntryMode.SELF_REPORT);
+            game.setVisibility(GameVisibility.PRIVATE);
+            game.setOrigin(GameOrigin.LOGGED);
+            game.setResultRecordedAt(Instant.parse("2025-06-01T14:00:00Z"));
+            return game;
+        }
+
+        private void stubSinglesParticipant(Game game) {
+            when(individualParticipantRepository.findWithGameById(100L))
+                    .thenReturn(Optional.of(createIndividualParticipant(100L, game, PLAYER_ID)));
+            when(gameOwnershipResolver.resolve(game.getId()))
+                    .thenReturn(new GameOwnershipResolver.GameOwnership(OWNER_ID, List.of(EDITOR_ID)));
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
         }
     }
 

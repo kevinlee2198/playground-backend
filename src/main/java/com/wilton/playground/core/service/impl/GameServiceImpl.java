@@ -5,6 +5,7 @@ import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitt
 import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmittedRejectNull;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.repository.keyset.KeysetConfig;
 import com.wilton.playground.common.repository.keyset.KeysetQueryBuilder;
@@ -25,10 +26,13 @@ import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.service.geo.LocationService;
 import com.wilton.playground.common.shared.GameRole;
+import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.controller.dto.GameSortFieldInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameSortInputGraphQLDto;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMember;
+import com.wilton.playground.core.domain.GameOrigin;
+import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
@@ -75,6 +79,8 @@ public class GameServiceImpl implements GameService {
     private static final Logger log = LoggerFactory.getLogger(GameServiceImpl.class);
 
     public static final String GAME_RESOURCE_NAME = GameVisibilityAttributeMaps.GAME_RESOURCE_NAME;
+
+    private static final int MAX_RECORDED_DESCRIPTION_LENGTH = 1000;
 
     private static final Map<String, AttributeMapping<Game>> GAME_ATTR_MAP =
             GameVisibilityAttributeMaps.forJpa(root -> root);
@@ -421,6 +427,9 @@ public class GameServiceImpl implements GameService {
                         game.getGroupId(),
                         game.getLeagueId()));
         parentLock.requireWritable(game.getId(), GameWriteKind.EDIT);
+        if (game.isRecorded()) {
+            requireRecordedGameEditable(game, request);
+        }
 
         callIfNotOmittedRejectNull(
                 request.getStartDate(),
@@ -450,6 +459,24 @@ public class GameServiceImpl implements GameService {
         callIfNotOmitted(request.getDescription(), game::setDescription);
 
         return gameRepository.save(game);
+    }
+
+    private static void requireRecordedGameEditable(Game game, UpdateGameRequest request) {
+        if (request.getStartDate().isPresent()) {
+            throw new InvalidInputException("startDate", "START_NOT_EDITABLE");
+        }
+        if (request.getStatEntryMode().isPresent() && request.getStatEntryMode().value() != StatEntryMode.SELF_REPORT) {
+            throw new InvalidInputException("statEntryMode", "STAT_ENTRY_MODE_FIXED");
+        }
+        if (game.getOrigin() == GameOrigin.LOGGED
+                && request.getVisibility().isPresent()
+                && request.getVisibility().value() != GameVisibility.PRIVATE) {
+            throw new InvalidInputException("visibility", "VISIBILITY_NOT_ALLOWED");
+        }
+        if (request.getDescription().isPresent()
+                && request.getDescription().value().length() > MAX_RECORDED_DESCRIPTION_LENGTH) {
+            throw new InvalidInputException("description", "DESCRIPTION_TOO_LONG");
+        }
     }
 
     @Override

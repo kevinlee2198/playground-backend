@@ -547,6 +547,18 @@ class GameCapabilityServiceImplTest {
     }
 
     @Test
+    void finalizeResults_falseOnARecordedGame_trueOnAPlannedCompleteOne() {
+        game(1L, GameStatus.COMPLETE).setResultRecordedAt(Instant.parse("2026-12-01T18:00:00Z"));
+        game(2L, GameStatus.COMPLETE);
+
+        Map<Long, GameCapabilities> result = service.capabilitiesFor(List.of(1L, 2L), viewer);
+
+        assertThat(result.get(1L).finalizeResults()).isFalse();
+        assertThat(result.get(1L).update()).isTrue();
+        assertThat(result.get(2L).finalizeResults()).isTrue();
+    }
+
+    @Test
     void mediaRequestIsGameLevel_noMediaCreator() {
         game(GAME_ID, GameStatus.IN_PROGRESS);
 

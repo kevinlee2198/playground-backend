@@ -387,7 +387,7 @@ type GameViewerCan {
   end: Boolean!
   """game:cancel AND gameStatus = SCHEDULED. False when the Game's League or Group is archived."""
   cancel: Boolean!
-  """game:update AND gameStatus = COMPLETE. False when the Game's League or Group is archived."""
+  """game:update AND gameStatus = COMPLETE AND the result was not entered after the game was played. False when the Game's League or Group is archived."""
   finalizeResults: Boolean!
   """game:update AND gameStatus = FINALIZED. On a league game with a confirmed result, unfinalizing reopens confirmation. False when the Game's League or Group is archived."""
   unfinalizeResults: Boolean!
@@ -1083,9 +1083,11 @@ type LogGameResponse {
 
 input UpdateGameInput {
   id: ID!
+  """On a game whose result was entered after it was played, at most 1,000 characters (InvalidInputError DESCRIPTION_TOO_LONG)."""
   description: String
   """
   Omit to leave the start date unchanged. An explicit null is rejected with a BAD_REQUEST error.
+  Not accepted on a game whose result was entered after it was played (InvalidInputError START_NOT_EDITABLE).
   """
   startDate: DateTime
   location: LocationInput
@@ -1094,13 +1096,9 @@ input UpdateGameInput {
   If null will not be updated.
   """
   metadata: GameMetadataInput
-  """
-  If null will not be updated.
-  """
+  """If null will not be updated. A LOGGED game accepts only PRIVATE (InvalidInputError VISIBILITY_NOT_ALLOWED)."""
   visibility: GameVisibility
-  """
-  If null will not be updated.
-  """
+  """If null will not be updated. Fixed at SELF_REPORT on a game whose result was entered after it was played (InvalidInputError STAT_ENTRY_MODE_FIXED)."""
   statEntryMode: StatEntryMode
 }
 
@@ -1192,7 +1190,7 @@ type CancelGameResponse {
 
 union CreateGameResult = CreateGameResponse | InvalidSportConfigError
 union LogGameResult = LogGameResponse | InvalidInputError | InvalidSportConfigError | RateLimitedError
-union UpdateGameResult = UpdateGameResponse | GameNotFoundError | InvalidSportConfigError | InvalidDateRangeError | GameReadOnlyError
+union UpdateGameResult = UpdateGameResponse | GameNotFoundError | InvalidSportConfigError | InvalidDateRangeError | GameReadOnlyError | InvalidInputError
 union DeleteGameResult = DeleteGameResponse | GameNotFoundError | GameReadOnlyError
 union StartGameResult = StartGameResponse | GameNotFoundError | InvalidGameStatusTransitionError | GameReadOnlyError
 union EndGameResult = EndGameResponse | GameNotFoundError | InvalidGameStatusTransitionError | GameReadOnlyError

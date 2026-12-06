@@ -438,6 +438,7 @@ type Mutation {
   When finalized, all scores, statistics, rosters, and participants are locked.
   Only the organizer (owner/editor) can modify data while finalized.
   Returns GameReadOnlyError once the Game's League or Group is archived.
+  Returns InvalidGameStatusTransitionError for a game whose result was entered after it was played; such a game is never finalized.
   """
   finalizeGameResults(input: FinalizeGameResultsInput!): FinalizeGameResultsResult!
   """

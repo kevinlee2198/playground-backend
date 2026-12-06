@@ -170,6 +170,113 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
         }
     }
 
+    @Test
+    void finalizeGameResults_onALoggedGame_invalidGameStatusTransitionError() {
+        String gameId = logTennisSingles(owner, me(), guest("Dave"), true);
+
+        Map<String, Object> result = mutation(
+                owner,
+                "finalizeGameResults(input: { id: %s })".formatted(gameId),
+                "... on InvalidGameStatusTransitionError { currentStatus }");
+
+        assertThat(result)
+                .containsEntry("__typename", "InvalidGameStatusTransitionError")
+                .containsEntry("currentStatus", "COMPLETE");
+        Map<String, Object> game = owner.tester()
+                .document("query { game(id: %s) { gameStatus viewerCan { finalizeResults } } }".formatted(gameId))
+                .execute()
+                .path("game")
+                .entity(MAP)
+                .get();
+        assertThat(game).containsEntry("gameStatus", "COMPLETE");
+        assertThat(map(game.get("viewerCan"))).containsEntry("finalizeResults", false);
+    }
+
+    @Test
+    void startEndCancelUnfinalize_onALoggedGame_allRefused() {
+        String gameId = logTennisSingles(owner, me(), guest("Dave"), true);
+
+        for (String call : List.of(
+                "startGame(input: { id: %s })",
+                "endGame(input: { id: %s })",
+                "cancelGame(input: { gameId: %s })",
+                "unfinalizeGameResults(input: { id: %s })")) {
+            assertThat(mutation(
+                            owner, call.formatted(gameId), "... on InvalidGameStatusTransitionError { currentStatus }"))
+                    .as(call)
+                    .containsEntry("__typename", "InvalidGameStatusTransitionError")
+                    .containsEntry("currentStatus", "COMPLETE");
+        }
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT game_status FROM game WHERE id = ?", String.class, Long.parseLong(gameId)))
+                .isEqualTo("COMPLETE");
+    }
+
+    @Test
+    void sendGameInvitation_onALoggedGame_gameCompleteError() {
+        String gameId = logTennisSingles(owner, me(), guest("Dave"), false);
+
+        assertThat(mutation(
+                        owner,
+                        "sendGameInvitation(input: { gameId: %s, userId: %s })".formatted(gameId, other.id()),
+                        ""))
+                .containsEntry("__typename", "GameCompleteError");
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT count(*) FROM game_invitation WHERE game_id = ?", Long.class, Long.parseLong(gameId)))
+                .isZero();
+    }
+
+    @Test
+    void updateGame_onALoggedGame_eachRuleReturnsItsCode() {
+        String gameId = logTennisSingles(owner, me(), guest("Dave"), false);
+        String before = gameRow(gameId);
+
+        assertThat(updateGame(gameId, "startDate: \"2026-01-01T00:00:00Z\", description: \"x\""))
+                .containsEntry("field", "startDate")
+                .containsEntry("code", "START_NOT_EDITABLE");
+        assertThat(updateGame(gameId, "statEntryMode: OPEN"))
+                .containsEntry("field", "statEntryMode")
+                .containsEntry("code", "STAT_ENTRY_MODE_FIXED");
+        assertThat(updateGame(gameId, "visibility: PUBLIC"))
+                .containsEntry("field", "visibility")
+                .containsEntry("code", "VISIBILITY_NOT_ALLOWED");
+        assertThat(updateGame(gameId, "description: \"%s\"".formatted("d".repeat(1001))))
+                .containsEntry("field", "description")
+                .containsEntry("code", "DESCRIPTION_TOO_LONG")
+                .containsEntry("message", "Use at most 1,000 characters.");
+        assertThat(gameRow(gameId)).isEqualTo(before);
+
+        assertThat(updateGame(gameId, "statEntryMode: SELF_REPORT, description: \"%s\"".formatted("d".repeat(1000))))
+                .containsEntry("__typename", "UpdateGameResponse");
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT length(description) FROM game WHERE id = ?", Integer.class, Long.parseLong(gameId)))
+                .isEqualTo(1000);
+    }
+
+    private Map<String, Object> updateGame(String gameId, String fields) {
+        return mutation(
+                owner,
+                "updateGame(input: { id: %s, %s })".formatted(gameId, fields),
+                "... on InvalidInputError { message field code }");
+    }
+
+    private String gameRow(String gameId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT concat_ws('|', start_date, stat_entry_mode, visibility, description) FROM game WHERE id = ?",
+                String.class,
+                Long.parseLong(gameId));
+    }
+
+    private static Map<String, Object> mutation(Account caller, String call, String selection) {
+        String field = call.substring(0, call.indexOf('('));
+        return caller.tester()
+                .document("mutation { " + call + " { __typename " + selection + " } }")
+                .execute()
+                .path(field)
+                .entity(MAP)
+                .get();
+    }
+
     private String loggerOnTeam1() {
         return logBasketball(owner, named("Hoopers", me()), named("Rivals", guest("Ann")), false);
     }

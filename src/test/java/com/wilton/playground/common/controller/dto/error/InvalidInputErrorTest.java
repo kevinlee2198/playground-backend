@@ -49,6 +49,16 @@ class InvalidInputErrorTest {
             assertThat(InvalidInputError.messageFor(code)).isEqualTo(message);
         }
 
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', quoteCharacter = '"', textBlock = """
+                START_NOT_EDITABLE    | The date of this game can't be changed here.
+                STAT_ENTRY_MODE_FIXED | Stat entry can't be changed on this game.
+                DESCRIPTION_TOO_LONG  | Use at most 1,000 characters.
+                """)
+        void recordedGameUpdateCodes(String code, String message) {
+            assertThat(InvalidInputError.messageFor(code)).isEqualTo(message);
+        }
+
         @Test
         void unknownCode_fallsBackToGenericMessage() {
             assertThat(InvalidInputError.messageFor("SOMETHING_ELSE")).isEqualTo("Invalid value.");

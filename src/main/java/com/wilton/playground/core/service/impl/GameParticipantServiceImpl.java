@@ -1015,14 +1015,18 @@ public class GameParticipantServiceImpl implements GameParticipantService {
 
     private void validateStatEntryModeForScoreUpdate(
             Game game, GameOwnershipResolver.GameOwnership ownership, PlaygroundPrincipal principal) {
-        if (game.getStatEntryMode() != StatEntryMode.MANAGER_ONLY) {
+        if (!game.isRecorded() && game.getStatEntryMode() != StatEntryMode.MANAGER_ONLY) {
             return;
         }
         boolean isManager = principal.id().equals(ownership.ownerId())
                 || ownership.editorIds().contains(principal.id());
-        if (!isManager) {
-            throw new AccessDeniedException("Stat entry mode is MANAGER_ONLY - only game managers can update scores");
+        if (isManager) {
+            return;
         }
+        if (game.isRecorded()) {
+            throw new AccessDeniedException("Only the game's organizers can change the score of a recorded game");
+        }
+        throw new AccessDeniedException("Stat entry mode is MANAGER_ONLY - only game managers can update scores");
     }
 
     private ResourceAttributeEnricher individualParticipantEnricher(

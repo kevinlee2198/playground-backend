@@ -707,6 +707,52 @@ class GameLifecycleServiceImplTest {
             verifyNoInteractions(permissionService, gameEventPublisher);
             verify(gameRepository, never()).save(any());
         }
+
+        @Test
+        void finalize_recordedGame_invalidTransition_nothingSaved() {
+            Game game = createGame(1L, 1L, GameStatus.COMPLETE);
+            game.setResultRecordedAt(Instant.parse("2025-06-01T14:00:00Z"));
+            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+
+            assertThatThrownBy(() -> lifecycleService.finalizeGameResults(1L, TestConstants.principal(1L)))
+                    .isInstanceOf(InvalidGameStatusTransitionException.class)
+                    .extracting(e -> ((InvalidGameStatusTransitionException) e).getCurrentStatus())
+                    .isEqualTo(GameStatus.COMPLETE);
+            assertThat(game.getGameStatus()).isEqualTo(GameStatus.COMPLETE);
+            verify(gameRepository, never()).save(any());
+            verifyNoInteractions(gameEventPublisher);
+        }
+
+        @Test
+        void finalize_recordedGame_nonOrganizer_isAccessDenied_notInvalidTransition() {
+            Game game = createGame(1L, 1L, GameStatus.COMPLETE);
+            game.setResultRecordedAt(Instant.parse("2025-06-01T14:00:00Z"));
+            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionDenied(PlaygroundResourceAction.UPDATE);
+
+            assertThrows(
+                    AccessDeniedException.class,
+                    () -> lifecycleService.finalizeGameResults(1L, TestConstants.principal(3L)));
+            verify(gameRepository, never()).save(any());
+        }
+
+        @Test
+        void finalize_plannedCompleteGame_unchanged() {
+            Game game = createGame(1L, 1L, GameStatus.COMPLETE);
+            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            Game result = lifecycleService.finalizeGameResults(1L, TestConstants.principal(1L));
+
+            assertThat(result.getGameStatus()).isEqualTo(GameStatus.FINALIZED);
+            verify(gameRepository).save(game);
+            verify(gameEventPublisher).publishAfterCommit(any(GameResultsFinalizedEvent.class));
+        }
     }
 
     @Nested

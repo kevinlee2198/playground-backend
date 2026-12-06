@@ -28,6 +28,9 @@ public record InvalidInputError(String message, String field, String code) {
             case "SCORE_INCOMPLETE" -> "Enter a score for both sides, or skip the score.";
             case "INVALID_SCORE" -> "This score doesn't match the game's sport.";
             case "VISIBILITY_NOT_ALLOWED" -> "This visibility isn't available for this game.";
+            case "START_NOT_EDITABLE" -> "The date of this game can't be changed here.";
+            case "STAT_ENTRY_MODE_FIXED" -> "Stat entry can't be changed on this game.";
+            case "DESCRIPTION_TOO_LONG" -> "Use at most 1,000 characters.";
             default -> "Invalid value.";
         };
     }
