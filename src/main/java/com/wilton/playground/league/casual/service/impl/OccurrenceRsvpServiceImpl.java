@@ -7,6 +7,7 @@ import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GuestSource;
 import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.repository.GameRepository;
@@ -433,7 +434,8 @@ public class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
         }
         if (party.getGuestName() != null) {
             party.setPromotedGuestParticipantId(gameParticipantService
-                    .createGuestParticipant(game.getId(), party.getGuestName(), party.getUserId(), system)
+                    .createGuestParticipant(
+                            game.getId(), party.getGuestName(), party.getUserId(), GuestSource.RSVP, system)
                     .getId());
         }
     }

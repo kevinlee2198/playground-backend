@@ -1,0 +1,308 @@
+package com.wilton.playground.core.repository;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.wilton.playground.common.repository.AbstractDataJpaTest;
+import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.core.domain.Game;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+class GameRecordingSchemaTest extends AbstractDataJpaTest {
+
+    private static final OffsetDateTime START_DATE = OffsetDateTime.parse("2026-04-19T10:00:00Z");
+    private static final LocalDate START_DAY = LocalDate.parse("2026-04-19");
+    private static final OffsetDateTime RECORDED_AT = OffsetDateTime.parse("2026-04-19T20:00:00Z");
+    private static final UUID REQUEST_ID = UUID.fromString("7d0f3c2e-5b1a-4c8e-9f6d-2a4b6c8e0f12");
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private GameRepository gameRepository;
+
+    private long recorderId;
+
+    @BeforeEach
+    void seedRecorder() {
+        recorderId = insertUser(70L, "recorder");
+    }
+
+    @Test
+    void loggedGame_notRecorded_violates_game_logged_is_recorded() {
+        Map<String, Object> row = loggedRow();
+        row.remove("result_recorded_at");
+
+        assertViolates(row, "game_logged_is_recorded");
+    }
+
+    @Test
+    void recordedAt_withoutRequestId_violates_game_recording_atomic() {
+        Map<String, Object> row = loggedRow();
+        row.remove("record_request_id");
+
+        assertViolates(row, "game_recording_atomic");
+    }
+
+    @Test
+    void recordedBy_withoutRecordedAt_violates_game_recording_atomic() {
+        Map<String, Object> row = plannedRow();
+        row.put("result_recorded_by_id", recorderId);
+
+        assertViolates(row, "game_recording_atomic");
+    }
+
+    @Test
+    void recorded_inProgress_violates_game_recorded_is_complete() {
+        Map<String, Object> row = loggedRow();
+        row.put("game_status", "IN_PROGRESS");
+
+        assertViolates(row, "game_recorded_is_complete");
+    }
+
+    @Test
+    void recorded_openStats_violates_game_recorded_self_report() {
+        Map<String, Object> row = loggedRow();
+        row.put("stat_entry_mode", "OPEN");
+
+        assertViolates(row, "game_recorded_self_report");
+    }
+
+    @Test
+    void unscored_planned_violates_game_unscored_is_recorded() {
+        Map<String, Object> row = plannedRow();
+        row.put("score_recorded", false);
+
+        assertViolates(row, "game_unscored_is_recorded");
+    }
+
+    @Test
+    void startDay_onPlannedGame_violates_game_start_day_recorded() {
+        Map<String, Object> row = plannedRow();
+        row.put("start_day", START_DAY);
+
+        assertViolates(row, "game_start_day_recorded");
+    }
+
+    @Test
+    void startDay_15hBeforeUtcMidnight_violates_game_start_day_matches_date() {
+        Map<String, Object> row = loggedRow();
+        row.put("start_date", OffsetDateTime.parse("2026-04-18T09:00:00Z"));
+
+        assertViolates(row, "game_start_day_matches_date");
+    }
+
+    @Test
+    void startDay_13hAfterUtcMidnight_violates_game_start_day_matches_date() {
+        Map<String, Object> row = loggedRow();
+        row.put("start_date", OffsetDateTime.parse("2026-04-19T13:00:00Z"));
+
+        assertViolates(row, "game_start_day_matches_date");
+    }
+
+    @Test
+    void startDay_14hBefore_accepted() {
+        Map<String, Object> row = loggedRow();
+        row.put("start_date", OffsetDateTime.parse("2026-04-18T10:00:00Z"));
+
+        assertThat(insertGame(row)).isEqualTo(1);
+    }
+
+    @Test
+    void startDay_12hAfter_accepted() {
+        Map<String, Object> row = loggedRow();
+        row.put("start_date", OffsetDateTime.parse("2026-04-19T12:00:00Z"));
+
+        assertThat(insertGame(row)).isEqualTo(1);
+    }
+
+    @Test
+    void loggedPublic_violates_game_logged_shape() {
+        Map<String, Object> row = loggedRow();
+        row.put("visibility", "PUBLIC");
+
+        assertViolates(row, "game_logged_shape");
+    }
+
+    @Test
+    void loggedWithGroup_violates_game_logged_shape() {
+        Map<String, Object> row = loggedRow();
+        row.put("group_id", seedCasualGroup());
+
+        assertViolates(row, "game_logged_shape");
+    }
+
+    // catches: "recorded ⇒ standalone" left to Java (DC7)
+    @Test
+    void recordedPlannedGroupGame_violates_game_recorded_standalone() {
+        Map<String, Object> row = recordedPlannedRow();
+        row.put("group_id", seedCasualGroup());
+
+        assertViolates(row, "game_recorded_standalone");
+    }
+
+    @Test
+    void recordedPlannedLeagueGame_violates_game_recorded_standalone() {
+        Map<String, Object> row = recordedPlannedRow();
+        row.put("league_id", seedLeague());
+
+        assertViolates(row, "game_recorded_standalone");
+    }
+
+    @Test
+    void origin_other_violates_game_origin_chk() {
+        Map<String, Object> row = loggedRow();
+        row.put("origin", "OTHER");
+
+        assertViolates(row, "game_origin_chk");
+    }
+
+    @Test
+    void duplicateRecorderAndRequestId_violates_game_record_request_uidx() {
+        insertGame(loggedRow());
+
+        assertViolates(loggedRow(), "game_record_request_uidx");
+    }
+
+    // guard
+    @Test
+    void sameRequestId_twoRecorders_accepted() {
+        Map<String, Object> other = loggedRow();
+        other.put("result_recorded_by_id", insertUser(71L, "other-recorder"));
+
+        insertGame(loggedRow());
+
+        assertThat(insertGame(other)).isEqualTo(1);
+    }
+
+    @Test
+    void guestName_101CodePoints_violates_guest_participant_display_name_len() {
+        assertThatThrownBy(() -> jdbc.update(
+                        "INSERT INTO guest_participant (display_name, added_by_user_id) VALUES (?, ?)",
+                        "a".repeat(101),
+                        recorderId))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("guest_participant_display_name_len");
+    }
+
+    @Test
+    void guestSource_other_violates_guest_participant_source_chk() {
+        assertThatThrownBy(() -> jdbc.update(
+                        "INSERT INTO guest_participant (display_name, added_by_user_id, source) VALUES (?, ?, ?)",
+                        "Dave",
+                        recorderId,
+                        "OTHER"))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("guest_participant_source_chk");
+    }
+
+    // catches: field defaults dropped
+    @Test
+    void plannedGameInsertedByTheEntity_getsPlannedOriginAndScoreRecordedTrue() {
+        Game game = new Game();
+        game.setSportType(SportType.BASKETBALL);
+        game.setGameStatus(GameStatus.SCHEDULED);
+        game.setStartDate(Instant.parse("2026-04-19T18:00:00Z"));
+        Long id = gameRepository.saveAndFlush(game).getId();
+
+        Map<String, Object> stored = jdbc.queryForMap("SELECT origin, score_recorded FROM game WHERE id = ?", id);
+
+        assertThat(stored).containsEntry("origin", "PLANNED").containsEntry("score_recorded", true);
+    }
+
+    private Map<String, Object> plannedRow() {
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("sport_type", "TENNIS");
+        row.put("game_status", "SCHEDULED");
+        row.put("start_date", START_DATE);
+        row.put("origin", "PLANNED");
+        return row;
+    }
+
+    private Map<String, Object> loggedRow() {
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("sport_type", "TENNIS");
+        row.put("game_status", "COMPLETE");
+        row.put("start_date", START_DATE);
+        row.put("start_day", START_DAY);
+        row.put("visibility", "PRIVATE");
+        row.put("stat_entry_mode", "SELF_REPORT");
+        row.put("origin", "LOGGED");
+        row.put("result_recorded_at", RECORDED_AT);
+        row.put("result_recorded_by_id", recorderId);
+        row.put("record_request_id", REQUEST_ID);
+        row.put("score_recorded", true);
+        return row;
+    }
+
+    private Map<String, Object> recordedPlannedRow() {
+        Map<String, Object> row = loggedRow();
+        row.put("origin", "PLANNED");
+        return row;
+    }
+
+    private int insertGame(Map<String, Object> cols) {
+        String columns = String.join(", ", cols.keySet());
+        String placeholders = String.join(", ", Collections.nCopies(cols.size(), "?"));
+        return jdbc.update(
+                "INSERT INTO game (" + columns + ") VALUES (" + placeholders + ")",
+                cols.values().toArray());
+    }
+
+    private void assertViolates(Map<String, Object> row, String constraint) {
+        assertThatThrownBy(() -> insertGame(row))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining(constraint);
+    }
+
+    private long insertUser(long id, String username) {
+        jdbc.update(
+                "INSERT INTO playground_user (id, keycloak_sub, username, locale) VALUES (?, ?, ?, 'en')",
+                id,
+                "recording-sub-" + id,
+                username);
+        return id;
+    }
+
+    private long seedCasualGroup() {
+        long creatorId = insertUser(72L, "recording-group-creator");
+        return jdbc.queryForObject(
+                "INSERT INTO casual_group (slug, name, timezone, chat_room_id, created_by_id) "
+                        + "VALUES ('recording-grp', 'Group', 'America/Los_Angeles', ?, ?) RETURNING id",
+                Long.class,
+                insertChatRoom("recording-grp-chat"),
+                creatorId);
+    }
+
+    private long seedLeague() {
+        long creatorId = insertUser(73L, "recording-league-creator");
+        Long orgId = jdbc.queryForObject(
+                "INSERT INTO organization (slug, name, created_by_id) VALUES ('recording-org', 'Org', ?) RETURNING id",
+                Long.class,
+                creatorId);
+        return jdbc.queryForObject(
+                "INSERT INTO league (organization_id, slug, name, sport_type, timezone, chat_room_id, created_by_id) "
+                        + "VALUES (?, 'recording-lg', 'League', 'TENNIS', 'America/Los_Angeles', ?, ?) RETURNING id",
+                Long.class,
+                orgId,
+                insertChatRoom("recording-lg-chat"),
+                creatorId);
+    }
+
+    private long insertChatRoom(String name) {
+        return jdbc.queryForObject(
+                "INSERT INTO chat_room (name, room_type) VALUES (?, 'GROUP') RETURNING id", Long.class, name);
+    }
+}

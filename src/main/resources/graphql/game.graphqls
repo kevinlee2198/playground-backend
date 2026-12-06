@@ -719,6 +719,7 @@ Guests do not count toward the team-size cap.
 """
 input AddGuestToTeamInstanceInput {
   teamInstanceId: ID!
+  """1 to 100 characters, not only spaces."""
   displayName: String!
 }
 

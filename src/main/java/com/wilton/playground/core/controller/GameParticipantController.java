@@ -372,7 +372,7 @@ public class GameParticipantController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object addGuestToTeamInstance(
-            @Argument AddGuestToTeamInstanceInputGraphQLDto input,
+            @Argument @Valid AddGuestToTeamInstanceInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
             TeamInstance teamInstance = gameParticipantService.addGuestToTeamInstance(

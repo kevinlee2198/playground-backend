@@ -35,6 +35,7 @@ import com.wilton.playground.core.controller.dto.sport.ParticipantMetadataInputG
 import com.wilton.playground.core.controller.dto.sport.basketball.BasketballParticipantMetadataInputGraphQLDto;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GuestParticipant;
+import com.wilton.playground.core.domain.GuestSource;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.domain.TeamInstance;
@@ -445,7 +446,8 @@ class GameParticipantServiceImplTest {
             when(individualParticipantRepository.save(any(IndividualParticipant.class)))
                     .thenAnswer(inv -> inv.getArgument(0));
 
-            IndividualParticipant result = service.createGuestParticipant(1L, "Dave", TestConstants.principal(1L));
+            IndividualParticipant result =
+                    service.createGuestParticipant(1L, "Dave", 1L, GuestSource.RSVP, TestConstants.principal(1L));
 
             ArgumentCaptor<GuestParticipant> guest = ArgumentCaptor.forClass(GuestParticipant.class);
             verify(guestParticipantRepository).save(guest.capture());
@@ -465,11 +467,27 @@ class GameParticipantServiceImplTest {
             when(individualParticipantRepository.save(any(IndividualParticipant.class)))
                     .thenAnswer(inv -> inv.getArgument(0));
 
-            service.createGuestParticipant(1L, "Dave", 77L, TestConstants.principal(1L));
+            service.createGuestParticipant(1L, "Dave", 77L, GuestSource.RSVP, TestConstants.principal(1L));
 
             ArgumentCaptor<GuestParticipant> guest = ArgumentCaptor.forClass(GuestParticipant.class);
             verify(guestParticipantRepository).save(guest.capture());
             assertEquals(77L, guest.getValue().getAddedByUserId());
+        }
+
+        // catches: source inferred or defaulted
+        @Test
+        void createGuestParticipant_storesTheGivenSource_rsvp() {
+            singlesTennisGame();
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+            when(guestParticipantRepository.save(any(GuestParticipant.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(individualParticipantRepository.save(any(IndividualParticipant.class)))
+                    .thenAnswer(inv -> inv.getArgument(0));
+
+            service.createGuestParticipant(1L, "Dave", 77L, GuestSource.RSVP, TestConstants.principal(1L));
+
+            ArgumentCaptor<GuestParticipant> guest = ArgumentCaptor.forClass(GuestParticipant.class);
+            verify(guestParticipantRepository).save(guest.capture());
+            assertThat(guest.getValue().getSource()).isEqualTo(GuestSource.RSVP);
         }
 
         @Test
@@ -483,7 +501,7 @@ class GameParticipantServiceImplTest {
             when(individualParticipantRepository.save(any(IndividualParticipant.class)))
                     .thenAnswer(inv -> inv.getArgument(0));
 
-            service.createGuestParticipant(1L, "Dave", TestConstants.principal(1L));
+            service.createGuestParticipant(1L, "Dave", 1L, GuestSource.RSVP, TestConstants.principal(1L));
 
             assertEquals("game", captor.getValue().getResource().getKind());
             assertEquals(
@@ -497,7 +515,8 @@ class GameParticipantServiceImplTest {
 
             assertThrows(
                     AccessDeniedException.class,
-                    () -> service.createGuestParticipant(1L, "Dave", TestConstants.principal(2L)));
+                    () -> service.createGuestParticipant(
+                            1L, "Dave", 2L, GuestSource.RSVP, TestConstants.principal(2L)));
             verify(guestParticipantRepository, never()).save(any());
             verify(individualParticipantRepository, never()).save(any());
         }
@@ -512,7 +531,8 @@ class GameParticipantServiceImplTest {
 
             assertThrows(
                     IllegalArgumentException.class,
-                    () -> service.createGuestParticipant(1L, "Dave", TestConstants.principal(1L)));
+                    () -> service.createGuestParticipant(
+                            1L, "Dave", 1L, GuestSource.RSVP, TestConstants.principal(1L)));
             verify(guestParticipantRepository, never()).save(any());
         }
 
@@ -523,7 +543,7 @@ class GameParticipantServiceImplTest {
 
             assertThrows(
                     IllegalArgumentException.class,
-                    () -> service.createGuestParticipant(1L, "  ", TestConstants.principal(1L)));
+                    () -> service.createGuestParticipant(1L, "  ", 1L, GuestSource.RSVP, TestConstants.principal(1L)));
             verify(guestParticipantRepository, never()).save(any());
         }
 
@@ -533,7 +553,8 @@ class GameParticipantServiceImplTest {
 
             assertThrows(
                     ResourceNotFoundException.class,
-                    () -> service.createGuestParticipant(1L, "Dave", TestConstants.principal(1L)));
+                    () -> service.createGuestParticipant(
+                            1L, "Dave", 1L, GuestSource.RSVP, TestConstants.principal(1L)));
         }
 
         @Test
@@ -544,7 +565,7 @@ class GameParticipantServiceImplTest {
             when(individualParticipantRepository.save(any(IndividualParticipant.class)))
                     .thenAnswer(inv -> inv.getArgument(0));
 
-            service.createGuestParticipant(1L, "Dave", 77L, TestConstants.principal(1L));
+            service.createGuestParticipant(1L, "Dave", 77L, GuestSource.RSVP, TestConstants.principal(1L));
 
             verifyNoInteractions(gameWriteGate);
         }
@@ -576,6 +597,17 @@ class GameParticipantServiceImplTest {
             assertEquals("Dave", guest.getDisplayName());
             assertEquals(1L, guest.getAddedByUserId());
             verify(teamInstanceRepository).save(ti);
+        }
+
+        @Test
+        void addGuestToTeamInstance_storesOrganizerSource() {
+            TeamInstance ti = lockedTeam();
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+            when(guestParticipantRepository.save(any(GuestParticipant.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            service.addGuestToTeamInstance(10L, "Dave", TestConstants.principal(1L));
+
+            assertThat(ti.getGuests()).extracting(GuestParticipant::getSource).containsExactly(GuestSource.ORGANIZER);
         }
 
         @Test

@@ -25,6 +25,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.UUID;
 import org.hibernate.annotations.DynamicUpdate;
 
 /**
@@ -92,6 +93,26 @@ public class Game extends AbstractAuditingEntity<Long> {
 
     @Column(name = "source_occurrence_date")
     private LocalDate sourceOccurrenceDate;
+
+    @NotNull
+    @Column(name = "origin", updatable = false)
+    @Enumerated(value = EnumType.STRING)
+    private GameOrigin origin = GameOrigin.PLANNED;
+
+    @Column(name = "start_day")
+    private LocalDate startDay;
+
+    @Column(name = "result_recorded_at")
+    private Instant resultRecordedAt;
+
+    @Column(name = "result_recorded_by_id")
+    private Long resultRecordedById;
+
+    @Column(name = "record_request_id")
+    private UUID recordRequestId;
+
+    @Column(name = "score_recorded")
+    private boolean scoreRecorded = true;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "location_id")
@@ -265,6 +286,58 @@ public class Game extends AbstractAuditingEntity<Long> {
 
     public void setSourceOccurrenceDate(LocalDate sourceOccurrenceDate) {
         this.sourceOccurrenceDate = sourceOccurrenceDate;
+    }
+
+    public GameOrigin getOrigin() {
+        return origin;
+    }
+
+    public void setOrigin(GameOrigin origin) {
+        this.origin = origin;
+    }
+
+    public LocalDate getStartDay() {
+        return startDay;
+    }
+
+    public void setStartDay(LocalDate startDay) {
+        this.startDay = startDay;
+    }
+
+    public Instant getResultRecordedAt() {
+        return resultRecordedAt;
+    }
+
+    public void setResultRecordedAt(Instant resultRecordedAt) {
+        this.resultRecordedAt = resultRecordedAt;
+    }
+
+    public boolean isRecorded() {
+        return resultRecordedAt != null;
+    }
+
+    public Long getResultRecordedById() {
+        return resultRecordedById;
+    }
+
+    public void setResultRecordedById(Long resultRecordedById) {
+        this.resultRecordedById = resultRecordedById;
+    }
+
+    public UUID getRecordRequestId() {
+        return recordRequestId;
+    }
+
+    public void setRecordRequestId(UUID recordRequestId) {
+        this.recordRequestId = recordRequestId;
+    }
+
+    public boolean isScoreRecorded() {
+        return scoreRecorded;
+    }
+
+    public void setScoreRecorded(boolean scoreRecorded) {
+        this.scoreRecorded = scoreRecorded;
     }
 
     public Set<GameMember> getGameMembers() {

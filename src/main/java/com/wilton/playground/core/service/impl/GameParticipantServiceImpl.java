@@ -16,6 +16,7 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GuestParticipant;
+import com.wilton.playground.core.domain.GuestSource;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.StatEntryMode;
@@ -214,18 +215,11 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional
     public IndividualParticipant createGuestParticipant(
-            Long gameId, String displayName, PlaygroundPrincipal principal) {
-        return createGuestParticipant(gameId, displayName, principal.id(), principal);
-    }
-
-    @Override
-    @Transactional
-    public IndividualParticipant createGuestParticipant(
-            Long gameId, String displayName, Long addedByUserId, PlaygroundPrincipal principal) {
+            Long gameId, String displayName, Long addedByUserId, GuestSource source, PlaygroundPrincipal principal) {
         Game game = requireIndividualParticipationGame(gameId);
         assertCanManageGuests(game, principal);
 
-        GuestParticipant guest = guestParticipantRepository.save(newGuest(displayName, addedByUserId));
+        GuestParticipant guest = guestParticipantRepository.save(newGuest(displayName, addedByUserId, source));
         IndividualParticipant individualParticipant = new IndividualParticipant();
         individualParticipant.setGuestParticipantId(guest.getId());
         return saveIndividualParticipant(game, individualParticipant);
@@ -266,7 +260,9 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         assertCanManageGuests(game, principal);
         parentLock.requireWritable(game.getId(), GameWriteKind.ROSTER);
 
-        teamInstance.getGuests().add(guestParticipantRepository.save(newGuest(displayName, principal.id())));
+        teamInstance
+                .getGuests()
+                .add(guestParticipantRepository.save(newGuest(displayName, principal.id(), GuestSource.ORGANIZER)));
         teamInstanceRepository.save(teamInstance);
 
         gameEventPublisher.publishAfterCommit(new TeamRosterUpdatedEvent(game.getId(), Instant.now(), teamInstanceId));
@@ -303,13 +299,14 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                         game.getLeagueId()));
     }
 
-    private static GuestParticipant newGuest(String displayName, Long addedByUserId) {
+    private static GuestParticipant newGuest(String displayName, Long addedByUserId, GuestSource source) {
         if (displayName == null || displayName.isBlank()) {
             throw new IllegalArgumentException("Guest displayName must not be blank");
         }
         GuestParticipant guest = new GuestParticipant();
         guest.setDisplayName(displayName.strip());
         guest.setAddedByUserId(addedByUserId);
+        guest.setSource(source);
         return guest;
     }
 

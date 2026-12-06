@@ -57,12 +57,15 @@ CREATE TABLE guest_participant (
     id                 BIGINT      PRIMARY KEY DEFAULT nextval('guest_participant_seq'),
     display_name       TEXT        NOT NULL,
     added_by_user_id   BIGINT      NOT NULL,
+    source             TEXT        NOT NULL DEFAULT 'ORGANIZER',
     created_by         BIGINT,
     last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
     CONSTRAINT fk_guest_participant_added_by FOREIGN KEY (added_by_user_id)
-        REFERENCES playground_user (id) ON DELETE CASCADE
+        REFERENCES playground_user (id) ON DELETE CASCADE,
+    CONSTRAINT guest_participant_source_chk CHECK (source IN ('ORGANIZER', 'RSVP')),
+    CONSTRAINT guest_participant_display_name_len CHECK (char_length(display_name) BETWEEN 1 AND 100)
 );
 CREATE INDEX guest_participant_added_by_idx ON guest_participant (added_by_user_id);
 
@@ -97,17 +100,40 @@ CREATE TABLE game
     location_id        BIGINT,
     visibility         TEXT        NOT NULL DEFAULT 'PUBLIC',
     stat_entry_mode    TEXT        NOT NULL DEFAULT 'OPEN',
+    origin                TEXT        NOT NULL DEFAULT 'PLANNED',
+    start_day             DATE,
+    result_recorded_at    TIMESTAMPTZ,
+    result_recorded_by_id BIGINT,
+    record_request_id     UUID,
+    score_recorded        BOOLEAN     NOT NULL DEFAULT TRUE,
     created_by         BIGINT,
     last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
 
-    CONSTRAINT fk_game_location FOREIGN KEY (location_id) REFERENCES location (id)
+    CONSTRAINT fk_game_location FOREIGN KEY (location_id) REFERENCES location (id),
+    CONSTRAINT game_origin_chk CHECK (origin IN ('PLANNED', 'LOGGED')),
+    CONSTRAINT game_recording_atomic CHECK (
+        (result_recorded_at IS NULL AND record_request_id IS NULL AND result_recorded_by_id IS NULL)
+     OR (result_recorded_at IS NOT NULL AND record_request_id IS NOT NULL)),
+    CONSTRAINT game_logged_is_recorded CHECK (origin = 'PLANNED' OR result_recorded_at IS NOT NULL),
+    CONSTRAINT game_start_day_recorded CHECK (start_day IS NULL OR result_recorded_at IS NOT NULL),
+    CONSTRAINT game_recorded_is_complete CHECK (result_recorded_at IS NULL OR game_status = 'COMPLETE'),
+    CONSTRAINT game_recorded_self_report CHECK (result_recorded_at IS NULL OR stat_entry_mode = 'SELF_REPORT'),
+    CONSTRAINT game_unscored_is_recorded CHECK (score_recorded OR result_recorded_at IS NOT NULL),
+    CONSTRAINT game_start_day_matches_date CHECK (start_day IS NULL OR start_date BETWEEN
+          (start_day::timestamp AT TIME ZONE 'UTC') - interval '14 hours'
+      AND (start_day::timestamp AT TIME ZONE 'UTC') + interval '12 hours'),
+    CONSTRAINT fk_game_result_recorded_by FOREIGN KEY (result_recorded_by_id)
+        REFERENCES playground_user (id) ON DELETE SET NULL
 );
 
 CREATE INDEX game_status_start_date_idx ON game (game_status, start_date);
 CREATE INDEX game_sport_start_date_idx ON game (sport_type, start_date);
 CREATE INDEX game_location_idx ON game (location_id) WHERE location_id IS NOT NULL;
+CREATE UNIQUE INDEX game_record_request_uidx ON game (result_recorded_by_id, record_request_id)
+    INCLUDE (result_recorded_at, origin)
+    WHERE result_recorded_by_id IS NOT NULL;
 
 
 CREATE SEQUENCE game_member_seq START WITH 1 INCREMENT BY 50 CACHE 50;
@@ -1644,6 +1670,10 @@ ALTER TABLE game ADD CONSTRAINT game_source_series_atomic
         OR (source_series_id IS NOT NULL AND source_occurrence_date IS NOT NULL));
 ALTER TABLE game ADD CONSTRAINT game_league_or_group_not_both
     CHECK (NOT (league_id IS NOT NULL AND group_id IS NOT NULL));
+ALTER TABLE game ADD CONSTRAINT game_logged_shape CHECK (origin = 'PLANNED' OR (
+    visibility = 'PRIVATE' AND league_id IS NULL AND group_id IS NULL AND source_series_id IS NULL));
+ALTER TABLE game ADD CONSTRAINT game_recorded_standalone CHECK (result_recorded_at IS NULL OR (
+    league_id IS NULL AND group_id IS NULL AND source_series_id IS NULL));
 CREATE INDEX game_league_season_idx ON game(league_id, season_id) WHERE league_id IS NOT NULL;
 CREATE INDEX game_season_idx ON game(season_id) WHERE season_id IS NOT NULL;
 CREATE INDEX game_league_start_idx ON game(league_id, start_date) WHERE league_id IS NOT NULL;

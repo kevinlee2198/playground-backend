@@ -3,6 +3,8 @@ package com.wilton.playground.core.domain;
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -24,6 +26,10 @@ public class GuestParticipant extends AbstractAuditingEntity<Long> {
 
     @Column(name = "added_by_user_id", nullable = false)
     private Long addedByUserId;
+
+    @Column(name = "source", nullable = false)
+    @Enumerated(value = EnumType.STRING)
+    private GuestSource source = GuestSource.ORGANIZER;
 
     public Long getId() {
         return id;
@@ -47,5 +53,13 @@ public class GuestParticipant extends AbstractAuditingEntity<Long> {
 
     public void setAddedByUserId(Long addedByUserId) {
         this.addedByUserId = addedByUserId;
+    }
+
+    public GuestSource getSource() {
+        return source;
+    }
+
+    public void setSource(GuestSource source) {
+        this.source = source;
     }
 }

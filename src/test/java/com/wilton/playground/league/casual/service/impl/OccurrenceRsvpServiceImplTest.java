@@ -22,6 +22,7 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GuestSource;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
@@ -631,7 +632,8 @@ class OccurrenceRsvpServiceImplTest {
                     .thenReturn(Optional.of(myParticipant));
             IndividualParticipant bobsParticipant = new IndividualParticipant();
             bobsParticipant.setId(5151L);
-            when(gameParticipantService.createGuestParticipant(eq(GAME_ID), eq("Bob"), eq(OTHER_ID), any()))
+            when(gameParticipantService.createGuestParticipant(
+                            eq(GAME_ID), eq("Bob"), eq(OTHER_ID), eq(GuestSource.RSVP), any()))
                     .thenReturn(bobsParticipant);
 
             WithdrawalResult result = service.withdrawFromOccurrence(SERIES_ID, DATE, caller());
@@ -651,9 +653,14 @@ class OccurrenceRsvpServiceImplTest {
                     .createIndividualParticipant(added.capture(), argThat(OccurrenceRsvpServiceImplTest::isSystem));
             assertThat(added.getValue().getUserId()).isEqualTo(OTHER_ID);
             assertThat(added.getValue().getGameId()).isEqualTo(GAME_ID);
+            // catches: an RSVP caller passing ORGANIZER
             verify(gameParticipantService)
                     .createGuestParticipant(
-                            eq(GAME_ID), eq("Bob"), eq(OTHER_ID), argThat(OccurrenceRsvpServiceImplTest::isSystem));
+                            eq(GAME_ID),
+                            eq("Bob"),
+                            eq(OTHER_ID),
+                            eq(GuestSource.RSVP),
+                            argThat(OccurrenceRsvpServiceImplTest::isSystem));
             assertThat(queued.getPromotedGuestParticipantId()).isEqualTo(5151L);
             assertThat(result.promotedUserId()).isEqualTo(OTHER_ID);
             verify(eventPublisher).publishEvent(new WaitlistPromotedEvent(SERIES_ID, DATE, OTHER_ID, GAME_ID));

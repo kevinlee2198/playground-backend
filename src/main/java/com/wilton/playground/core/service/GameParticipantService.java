@@ -4,6 +4,7 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.domain.GuestParticipant;
+import com.wilton.playground.core.domain.GuestSource;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
@@ -35,17 +36,12 @@ public interface GameParticipantService {
     /**
      * Adds a named, account-less guest to an INDIVIDUAL-participation game. Guests are added by
      * game managers, so this is authorized as {@code update} on the game (not the self-join
-     * {@code individual-participant.create} rules).
-     */
-    IndividualParticipant createGuestParticipant(Long gameId, String displayName, PlaygroundPrincipal principal);
-
-    /**
-     * As {@link #createGuestParticipant(Long, String, PlaygroundPrincipal)} but attributing the guest
-     * to {@code addedByUserId} rather than the caller — for system-driven adds on behalf of a member
-     * (e.g. a waitlist promotion), since the system principal is not a user row.
+     * {@code individual-participant.create} rules). The guest is attributed to {@code addedByUserId}
+     * rather than the caller, for system-driven adds on behalf of a member (e.g. a waitlist
+     * promotion), since the system principal is not a user row.
      */
     IndividualParticipant createGuestParticipant(
-            Long gameId, String displayName, Long addedByUserId, PlaygroundPrincipal principal);
+            Long gameId, String displayName, Long addedByUserId, GuestSource source, PlaygroundPrincipal principal);
 
     TeamInstance addGuestToTeamInstance(Long teamInstanceId, String displayName, PlaygroundPrincipal principal);
 
