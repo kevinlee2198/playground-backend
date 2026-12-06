@@ -84,10 +84,10 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
                 side(dev, guest("Ann"), null),
                 "");
         String gameId = loggedGameId(logGameRaw(dev, twoGuests));
-        assertThat(memberMutation(
+        assertThat(mutationTypename(
                         dev, "transferGameOwnership(input: { gameId: %s, userId: %s })".formatted(gameId, fay.id())))
                 .isEqualTo("TransferGameOwnershipResponse");
-        assertThat(memberMutation(
+        assertThat(mutationTypename(
                         fay, "removeGameEditor(input: { gameId: %s, userId: %s })".formatted(gameId, dev.id())))
                 .isEqualTo("RemoveGameEditorResponse");
 
@@ -231,14 +231,8 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
         ZoneId kiritimati = ZoneId.of("Pacific/Kiritimati");
         LocalDate today = LocalDate.now(kiritimati);
 
-        Map<String, Object> payload = logGameRaw(
-                logger,
-                input(
-                        TENNIS_SINGLES,
-                        dateOnly(today, kiritimati),
-                        side(logger, me(), null),
-                        side(logger, guest("Dave"), null),
-                        ""));
+        Map<String, Object> payload =
+                logGameRaw(logger, singlesInput(logger, UUID.randomUUID(), dateOnly(today, kiritimati)));
 
         Map<String, Object> game = readStart(logger, loggedGameId(payload));
         assertThat(game)
@@ -255,13 +249,11 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
 
         Map<String, Object> payload = logGameRaw(
                 logger,
-                input(
-                        TENNIS_SINGLES,
+                singlesInput(
+                        logger,
+                        UUID.randomUUID(),
                         "{ date: \"%s\", at: \"%s\", timeZone: \"Europe/London\" }"
-                                .formatted(at.atZone(london).toLocalDate(), at),
-                        side(logger, me(), null),
-                        side(logger, guest("Dave"), null),
-                        ""));
+                                .formatted(at.atZone(london).toLocalDate(), at)));
 
         Map<String, Object> game = readStart(logger, loggedGameId(payload));
         assertThat(game).containsEntry("startDay", null).containsEntry("startDate", at.toString());
@@ -274,12 +266,10 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
 
         Map<String, Object> payload = logGameRaw(
                 logger,
-                input(
-                        TENNIS_SINGLES,
-                        dateOnly(LocalDate.now(CHICAGO).plusDays(2), CHICAGO),
-                        side(logger, me(), null),
-                        side(logger, guest("Dave"), null),
-                        ""));
+                singlesInput(
+                        logger,
+                        UUID.randomUUID(),
+                        dateOnly(LocalDate.now(CHICAGO).plusDays(2), CHICAGO)));
 
         assertInvalidInput(payload, "DATE_IN_FUTURE", "start.date");
         assertThat(count("game")).isEqualTo(gamesBefore);
@@ -419,7 +409,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
         String gameId = logTennisSingles(logger, me(), guest("Dave"), false);
         assertThat(readSingles(logger, gameId)).containsEntry("scoreRecorded", false);
 
-        String answer = memberMutation(logger, """
+        String answer = mutationTypename(logger, """
                 updateGameParticipant(input: { individual: {
                   id: %s
                   metadata: { tennis: { setsWon: 2, sets: [{ gamesWon: 6 }, { gamesWon: 6 }] } }
@@ -434,7 +424,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
         Account logger = account("rec-add-side");
         String gameId = logBasketball(logger, named("Hoopers", me()), named("Rivals", guest("Ann")), false);
 
-        String answer = memberMutation(
+        String answer = mutationTypename(
                 logger,
                 "addGameParticipant(input: { teamInstance: { gameId: %s, name: \"Third\" } })".formatted(gameId));
 
@@ -452,7 +442,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
                 Long.class,
                 Long.parseLong(gameId));
 
-        String answer = memberMutation(
+        String answer = mutationTypename(
                 logger,
                 "updateGameParticipant(input: { teamInstance: { id: %s, metadata: { basketball: { score: 21 } } } })"
                         .formatted(hoopersId));
@@ -472,16 +462,6 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
                 Long.class,
                 Long.parseLong(gameId),
                 userId);
-    }
-
-    private String memberMutation(Account caller, String call) {
-        String field = call.substring(0, call.indexOf('('));
-        return caller.tester()
-                .document("mutation { " + call + " { __typename } }")
-                .execute()
-                .path(field + ".__typename")
-                .entity(String.class)
-                .get();
     }
 
     private long gamesFor(Account logger, UUID requestId) {

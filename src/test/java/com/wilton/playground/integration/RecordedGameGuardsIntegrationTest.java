@@ -86,11 +86,8 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
     void ownerNotOnASide_guestsOnlyBasketball_addsThemselvesToTeam2_succeeds() {
         Map<String, String> teams = teams(guestsOnlyBasketball());
 
-        assertTypename(
-                owner,
-                addUserCall(teams.get("Rivals"), owner),
-                "addUserToTeamInstance",
-                "AddUserToTeamInstanceResponse");
+        assertThat(mutationTypename(owner, addUserCall(teams.get("Rivals"), owner)))
+                .isEqualTo("AddUserToTeamInstanceResponse");
         assertThat(roster(teams.get("Rivals"))).containsExactly(owner.id());
     }
 
@@ -111,11 +108,8 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
         String gameId = guestsOnlyBasketball();
         Map<String, String> teams = teams(gameId);
         Account editor = editor(gameId);
-        assertTypename(
-                editor,
-                addUserCall(teams.get("Hoopers"), editor),
-                "addUserToTeamInstance",
-                "AddUserToTeamInstanceResponse");
+        assertThat(mutationTypename(editor, addUserCall(teams.get("Hoopers"), editor)))
+                .isEqualTo("AddUserToTeamInstanceResponse");
 
         assertNotAddable(editor, addUserCall(teams.get("Rivals"), editor), "addUserToTeamInstance", editor);
         assertThat(roster(teams.get("Rivals"))).isEmpty();
@@ -125,12 +119,11 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
     void owner_addGuestToTeamInstance_succeeds_guestIsOrganizer() {
         Map<String, String> teams = teams(loggerOnTeam1());
 
-        assertTypename(
-                owner,
-                "addGuestToTeamInstance(input: { teamInstanceId: %s, displayName: \"Cy\" })"
-                        .formatted(teams.get("Rivals")),
-                "addGuestToTeamInstance",
-                "AddGuestToTeamInstanceResponse");
+        assertThat(mutationTypename(
+                        owner,
+                        "addGuestToTeamInstance(input: { teamInstanceId: %s, displayName: \"Cy\" })"
+                                .formatted(teams.get("Rivals"))))
+                .isEqualTo("AddGuestToTeamInstanceResponse");
         assertThat(jdbcTemplate.queryForList(
                         "SELECT source FROM guest_participant WHERE display_name = 'Cy'", String.class))
                 .containsExactly("ORGANIZER");
@@ -281,16 +274,6 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
                 Long.parseLong(gameId));
     }
 
-    private static Map<String, Object> mutation(Account caller, String call, String selection) {
-        String field = call.substring(0, call.indexOf('('));
-        return caller.tester()
-                .document("mutation { " + call + " { __typename " + selection + " } }")
-                .execute()
-                .path(field)
-                .entity(MAP)
-                .get();
-    }
-
     private String loggerOnTeam1() {
         return logBasketball(owner, named("Hoopers", me()), named("Rivals", guest("Ann")), false);
     }
@@ -326,11 +309,9 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
     }
 
     private void addEditor(String gameId, Account editor) {
-        assertTypename(
-                owner,
-                "addGameEditor(input: { gameId: %s, userId: %s })".formatted(gameId, editor.id()),
-                "addGameEditor",
-                "AddGameEditorResponse");
+        assertThat(mutationTypename(
+                        owner, "addGameEditor(input: { gameId: %s, userId: %s })".formatted(gameId, editor.id())))
+                .isEqualTo("AddGameEditorResponse");
     }
 
     private List<Long> roster(String teamId) {
@@ -362,15 +343,6 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
         response.path(field + ".message").entity(String.class).isEqualTo("These accounts can't be added to this game.");
         assertThat(response.path(field + ".userIds").entityList(String.class).get())
                 .isEqualTo(expected);
-    }
-
-    private static void assertTypename(Account caller, String call, String field, String typename) {
-        caller.tester()
-                .document("mutation { " + call + " { __typename } }")
-                .execute()
-                .path(field + ".__typename")
-                .entity(String.class)
-                .isEqualTo(typename);
     }
 
     private static void assertForbidden(Account caller, String call) {

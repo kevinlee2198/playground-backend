@@ -95,6 +95,20 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
                 .get();
     }
 
+    static Map<String, Object> mutation(Account caller, String call, String selection) {
+        String field = call.substring(0, call.indexOf('('));
+        return caller.tester()
+                .document("mutation { " + call + " { __typename " + selection + " } }")
+                .execute()
+                .path(field)
+                .entity(MAP)
+                .get();
+    }
+
+    static String mutationTypename(Account caller, String call) {
+        return (String) mutation(caller, call, "").get("__typename");
+    }
+
     static String loggedGameId(Map<String, Object> payload) {
         assertThat(payload).containsEntry("__typename", "LogGameResponse");
         return (String) map(payload.get("game")).get("id");
