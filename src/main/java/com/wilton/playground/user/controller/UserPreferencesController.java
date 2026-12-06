@@ -20,6 +20,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.BiFunction;
@@ -83,11 +84,14 @@ public class UserPreferencesController {
             Set<UserGraphQLDto> users,
             BiFunction<Collection<Long>, PlaygroundPrincipal, Set<Long>> visibleIds,
             PlaygroundPrincipal principal) {
-        Set<Long> userIds = users.stream().map(UserGraphQLDto::getId).collect(Collectors.toSet());
+        Set<Long> userIds = users.stream()
+                .map(UserGraphQLDto::getId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
         Set<Long> visible = visibleIds.apply(userIds, principal);
         Map<UserGraphQLDto, Boolean> result = new HashMap<>();
         for (UserGraphQLDto user : users) {
-            result.put(user, visible.contains(user.getId()));
+            result.put(user, user.getId() != null && visible.contains(user.getId()));
         }
         return result;
     }
