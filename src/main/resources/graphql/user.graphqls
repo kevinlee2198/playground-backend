@@ -20,19 +20,20 @@ type User implements Node {
     gameHistoryVisible: Boolean!
     biography: String
     """
-    Birth date. Null when the user's athleticProfileVisibility gates this from the viewer.
+    Birth date. Always visible to yourself. Others see it when the user's athleticProfileVisibility is PUBLIC and their
+    profile is visible to them, or FOLLOWERS_ONLY and they follow the user; otherwise null.
     """
     birthDate: Date
     """
-    Age derived from birthDate. Null when birthDate is not visible.
+    Age derived from birthDate. Null when birthDate is null.
     """
     age: Int
     """
-    Height in cm. Null when the user's athleticProfileVisibility gates this from the viewer.
+    Height in cm. Visible under the same rule as birthDate; otherwise null.
     """
     height: Float
     """
-    Weight in kg. Null when the user's athleticProfileVisibility gates this from the viewer.
+    Weight in kg. Visible under the same rule as birthDate; otherwise null.
     """
     weight: Float
     """

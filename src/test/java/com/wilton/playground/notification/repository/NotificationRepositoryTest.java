@@ -1,0 +1,104 @@
+package com.wilton.playground.notification.repository;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.wilton.playground.common.repository.AbstractDataJpaTest;
+import com.wilton.playground.notification.domain.Notification;
+import com.wilton.playground.notification.domain.NotificationTemplate;
+import com.wilton.playground.user.domain.PlaygroundUser;
+import jakarta.persistence.EntityManager;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+class NotificationRepositoryTest extends AbstractDataJpaTest {
+
+    private static final Long TARGET_ID = 1L;
+    private static final Long REQUESTER_ID = 2L;
+    private static final Long OTHER_REQUESTER_ID = 3L;
+    private static final Long OTHER_TARGET_ID = 4L;
+
+    @Autowired
+    private NotificationRepository notificationRepository;
+
+    @Autowired
+    private EntityManager entityManager;
+
+    @BeforeEach
+    void setUp() {
+        insertUser(TARGET_ID, "target");
+        insertUser(REQUESTER_ID, "requester");
+        insertUser(OTHER_REQUESTER_ID, "other-requester");
+        insertUser(OTHER_TARGET_ID, "other-target");
+    }
+
+    @Nested
+    class DeleteUnreadFollowRequestReceivedNotifications {
+
+        @Test
+        void deletesOnlyTheUnreadRequestNotificationForThePair() {
+            insertNotification(
+                    TARGET_ID, NotificationTemplate.FOLLOW_REQUEST_RECEIVED, false, requestTokens(REQUESTER_ID));
+            Long otherRequester = insertNotification(
+                    TARGET_ID, NotificationTemplate.FOLLOW_REQUEST_RECEIVED, false, requestTokens(OTHER_REQUESTER_ID));
+            Long otherTarget = insertNotification(
+                    OTHER_TARGET_ID, NotificationTemplate.FOLLOW_REQUEST_RECEIVED, false, requestTokens(REQUESTER_ID));
+            Long alreadyRead = insertNotification(
+                    TARGET_ID, NotificationTemplate.FOLLOW_REQUEST_RECEIVED, true, requestTokens(REQUESTER_ID));
+            Long otherTemplate = insertNotification(
+                    TARGET_ID, NotificationTemplate.NEW_FOLLOWER, false, requestTokens(REQUESTER_ID));
+            Long withoutRequester = insertNotification(
+                    TARGET_ID, NotificationTemplate.FOLLOW_REQUEST_RECEIVED, false, Map.of("requestId", 99L));
+            Long nonNumericRequester = insertNotification(
+                    TARGET_ID, NotificationTemplate.FOLLOW_REQUEST_RECEIVED, false, Map.of("requesterId", "x"));
+            entityManager.flush();
+            entityManager.clear();
+
+            notificationRepository.deleteUnreadFollowRequestReceivedNotifications(TARGET_ID, REQUESTER_ID);
+
+            assertThat(remainingIds())
+                    .containsExactlyInAnyOrder(
+                            otherRequester,
+                            otherTarget,
+                            alreadyRead,
+                            otherTemplate,
+                            withoutRequester,
+                            nonNumericRequester);
+        }
+    }
+
+    private static Map<String, Object> requestTokens(Long requesterId) {
+        return Map.of("requesterId", requesterId, "requestId", 10L + requesterId);
+    }
+
+    private Long insertNotification(
+            Long userId, NotificationTemplate template, boolean read, Map<String, Object> tokenMap) {
+        Notification notification = new Notification();
+        notification.setUser(entityManager.getReference(PlaygroundUser.class, userId));
+        notification.setTemplate(template);
+        notification.setRead(read);
+        notification.setTokenMap(tokenMap);
+        entityManager.persist(notification);
+        return notification.getId();
+    }
+
+    private List<Long> remainingIds() {
+        return entityManager
+                .createQuery("SELECT n.id FROM Notification n", Long.class)
+                .getResultList();
+    }
+
+    private void insertUser(Long id, String username) {
+        entityManager
+                .createNativeQuery(
+                        "INSERT INTO playground_user (id, keycloak_sub, username, first_name, last_name, locale) "
+                                + "VALUES (:id, :keycloakSub, :username, :username, :username, 'en')")
+                .setParameter("id", id)
+                .setParameter("keycloakSub", "sub-" + id)
+                .setParameter("username", username)
+                .executeUpdate();
+    }
+}

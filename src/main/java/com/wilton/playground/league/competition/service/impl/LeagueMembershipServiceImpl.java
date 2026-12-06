@@ -120,7 +120,7 @@ public class LeagueMembershipServiceImpl implements LeagueMembershipService, Lea
     @Override
     @Transactional
     public LeagueMembership addMember(Long leagueId, Long userId, LeagueRole role, PlaygroundPrincipal principal) {
-        League league = requireLeague(leagueId);
+        League league = requireReadableLeague(leagueId, principal);
         permissionContext.assertAllowed(principal, addMembershipResource(userId, league), PlaygroundResourceAction.ADD);
         LeagueMembership membership = createOrReactivate(leagueId, userId, role, principal.id());
         clearOwnRoleMemo(userId, principal);
@@ -136,14 +136,13 @@ public class LeagueMembershipServiceImpl implements LeagueMembershipService, Lea
     @Override
     @Transactional
     public LeagueMembership demoteFromAdmin(Long leagueId, Long userId, PlaygroundPrincipal principal) {
-        requireNotSoleAdmin(leagueId);
         return changeRole(leagueId, userId, LeagueRole.MEMBER, principal, PlaygroundResourceAction.DEMOTE);
     }
 
     @Override
     @Transactional
     public LeagueMembership removeMember(Long leagueId, Long userId, PlaygroundPrincipal principal) {
-        League league = requireLeague(leagueId);
+        League league = requireReadableLeague(leagueId, principal);
         LeagueMembership member = requireActive(leagueId, userId);
         permissionContext.assertAllowed(principal, membershipResource(member, league), PlaygroundResourceAction.REMOVE);
         if (member.getRole() == LeagueRole.ADMIN) {
@@ -274,9 +273,12 @@ public class LeagueMembershipServiceImpl implements LeagueMembershipService, Lea
             LeagueRole newRole,
             PlaygroundPrincipal principal,
             PlaygroundResourceAction action) {
-        League league = requireLeague(leagueId);
+        League league = requireReadableLeague(leagueId, principal);
         LeagueMembership member = requireActive(leagueId, userId);
         permissionContext.assertAllowed(principal, membershipResource(member, league), action);
+        if (action == PlaygroundResourceAction.DEMOTE) {
+            requireNotSoleAdmin(leagueId);
+        }
         if (member.getRole() == newRole) {
             return member;
         }
@@ -326,6 +328,13 @@ public class LeagueMembershipServiceImpl implements LeagueMembershipService, Lea
 
     private League requireLeague(Long leagueId) {
         return leagueRepository.findById(leagueId).orElseThrow(() -> new LeagueNotFoundException(leagueId));
+    }
+
+    private League requireReadableLeague(Long leagueId, PlaygroundPrincipal principal) {
+        League league = requireLeague(leagueId);
+        permissionContext.requireReadable(
+                principal, permissionContext.leagueResource(league), () -> new LeagueNotFoundException(leagueId));
+        return league;
     }
 
     private LeagueMembership requireActive(Long leagueId, Long userId) {

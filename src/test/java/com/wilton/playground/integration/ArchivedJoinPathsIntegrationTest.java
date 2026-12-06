@@ -110,8 +110,8 @@ class ArchivedJoinPathsIntegrationTest extends AbstractIntegrationTest {
         Object archivedAnswer = answerOf(addLeagueMember(stranger, archivedLeagueId), "addLeagueMember");
         Object activeAnswer = answerOf(addLeagueMember(stranger, activeLeagueId), "addLeagueMember");
 
-        assertThat(activeAnswer.toString()).contains("InsufficientLeagueRoleError");
-        assertThat(archivedAnswer.toString()).isEqualTo(activeAnswer.toString());
+        assertThat(activeAnswer.toString()).contains("LeagueNotFoundError");
+        assertThat(withoutId(archivedAnswer, archivedLeagueId)).isEqualTo(withoutId(activeAnswer, activeLeagueId));
     }
 
     @Test
