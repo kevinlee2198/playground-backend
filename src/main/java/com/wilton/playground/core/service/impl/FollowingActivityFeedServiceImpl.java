@@ -65,6 +65,7 @@ public class FollowingActivityFeedServiceImpl implements FollowingActivityFeedSe
     private static final String OWNER_NOT_IN_A_BLOCK = """
             AND NOT EXISTS (SELECT 1 FROM game_member gm
                             WHERE gm.game_id = g.id AND gm.role = 'OWNER' AND gm.user_id IN (:blockedUserIds))
+            AND (g.result_recorded_by_id IS NULL OR g.result_recorded_by_id NOT IN (:blockedUserIds))
             """;
 
     private static final KeysetConfig<FeedGameResult> FEED_KEYSET = KeysetConfig.builder(FeedGameResult.class)
