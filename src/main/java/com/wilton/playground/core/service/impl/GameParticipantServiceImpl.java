@@ -260,9 +260,9 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         assertCanManageGuests(game, principal);
         parentLock.requireWritable(game.getId(), GameWriteKind.ROSTER);
 
-        teamInstance
-                .getGuests()
-                .add(guestParticipantRepository.save(newGuest(displayName, principal.id(), GuestSource.ORGANIZER)));
+        GuestParticipant guest =
+                guestParticipantRepository.save(newGuest(displayName, principal.id(), GuestSource.ORGANIZER));
+        teamInstance.getGuests().add(guest);
         teamInstanceRepository.save(teamInstance);
 
         gameEventPublisher.publishAfterCommit(new TeamRosterUpdatedEvent(game.getId(), Instant.now(), teamInstanceId));
