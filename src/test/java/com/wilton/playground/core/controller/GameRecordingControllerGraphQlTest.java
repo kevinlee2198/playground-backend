@@ -159,15 +159,7 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
         when(gameRecordingService.logGame(any(), eq(principal)))
                 .thenThrow(new IllegalArgumentException("something else"));
 
-        graphQlTester
-                .document(logGame(REQUEST_ID, TWO_SIDES, ""))
-                .execute()
-                .errors()
-                .expect(error -> error.getErrorType() != null
-                        && "BAD_REQUEST".equals(error.getErrorType().toString()))
-                .verify()
-                .path("logGame")
-                .pathDoesNotExist();
+        expectTopLevelError(logGame(REQUEST_ID, TWO_SIDES, ""), "BAD_REQUEST");
     }
 
     @Test
@@ -225,15 +217,7 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void logGame_anonymous_isUnauthorized() {
-        graphQlTester
-                .document(logGame(REQUEST_ID, TWO_SIDES, ""))
-                .execute()
-                .errors()
-                .expect(error -> error.getErrorType() != null
-                        && "UNAUTHORIZED".equals(error.getErrorType().toString()))
-                .verify()
-                .path("logGame")
-                .pathDoesNotExist();
+        expectTopLevelError(logGame(REQUEST_ID, TWO_SIDES, ""), "UNAUTHORIZED");
         verifyNoInteractions(gameRecordingService);
     }
 
@@ -284,16 +268,20 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     private void expectBadRequest(String document) {
+        expectTopLevelError(document, "BAD_REQUEST");
+        verifyNoInteractions(gameRecordingService);
+    }
+
+    private void expectTopLevelError(String document, String errorType) {
         graphQlTester
                 .document(document)
                 .execute()
                 .errors()
                 .expect(error -> error.getErrorType() != null
-                        && "BAD_REQUEST".equals(error.getErrorType().toString()))
+                        && errorType.equals(error.getErrorType().toString()))
                 .verify()
                 .path("logGame")
                 .pathDoesNotExist();
-        verifyNoInteractions(gameRecordingService);
     }
 
     private static String logGame(String requestId, String sides, String extra) {

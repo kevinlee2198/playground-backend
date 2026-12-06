@@ -23,8 +23,7 @@ class GameRecordingIntegrationTest extends AbstractIntegrationTest {
 
     private static final ZoneId CHICAGO = ZoneId.of("America/Chicago");
     private static final ParameterizedTypeReference<Map<String, Object>> MAP = new ParameterizedTypeReference<>() {};
-    private static final ParameterizedTypeReference<List<Map<String, Object>>> LIST_OF_MAPS =
-            new ParameterizedTypeReference<>() {};
+    private static final String TENNIS_SINGLES = "{ tennis: { format: SINGLES } }";
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -60,8 +59,8 @@ class GameRecordingIntegrationTest extends AbstractIntegrationTest {
         return loggedGameId(logGameRaw(
                 logger,
                 input(
-                        "{ tennis: { format: SINGLES } }",
-                        dateOnly(LocalDate.now(CHICAGO).minusDays(1), CHICAGO),
+                        TENNIS_SINGLES,
+                        yesterdayInChicago(),
                         side(
                                 logger,
                                 one,
@@ -82,7 +81,7 @@ class GameRecordingIntegrationTest extends AbstractIntegrationTest {
                 logger,
                 input(
                         "{ basketball: { format: FIVE_ON_FIVE } }",
-                        dateOnly(LocalDate.now(CHICAGO).minusDays(1), CHICAGO),
+                        yesterdayInChicago(),
                         side(logger, one, withScore ? "{ basketball: { score: 21 } }" : null),
                         side(logger, two, withScore ? "{ basketball: { score: 15 } }" : null),
                         "")));
@@ -224,7 +223,7 @@ class GameRecordingIntegrationTest extends AbstractIntegrationTest {
         Map<String, Object> payload = logGameRaw(
                 logger,
                 input(
-                        "{ tennis: { format: SINGLES } }",
+                        TENNIS_SINGLES,
                         dateOnly(today, kiritimati),
                         side(logger, me(), null),
                         side(logger, guest("Dave"), null),
@@ -246,7 +245,7 @@ class GameRecordingIntegrationTest extends AbstractIntegrationTest {
         Map<String, Object> payload = logGameRaw(
                 logger,
                 input(
-                        "{ tennis: { format: SINGLES } }",
+                        TENNIS_SINGLES,
                         "{ date: \"%s\", at: \"%s\", timeZone: \"Europe/London\" }"
                                 .formatted(at.atZone(london).toLocalDate(), at),
                         side(logger, me(), null),
@@ -265,16 +264,13 @@ class GameRecordingIntegrationTest extends AbstractIntegrationTest {
         Map<String, Object> payload = logGameRaw(
                 logger,
                 input(
-                        "{ tennis: { format: SINGLES } }",
+                        TENNIS_SINGLES,
                         dateOnly(LocalDate.now(CHICAGO).plusDays(2), CHICAGO),
                         side(logger, me(), null),
                         side(logger, guest("Dave"), null),
                         ""));
 
-        assertThat(payload)
-                .containsEntry("__typename", "InvalidInputError")
-                .containsEntry("code", "DATE_IN_FUTURE")
-                .containsEntry("field", "start.date");
+        assertInvalidInput(payload, "DATE_IN_FUTURE", "start.date");
         assertThat(count("game")).isEqualTo(gamesBefore);
     }
 
@@ -287,16 +283,13 @@ class GameRecordingIntegrationTest extends AbstractIntegrationTest {
         Map<String, Object> payload = logGameRaw(
                 logger,
                 input(
-                        "{ tennis: { format: SINGLES } }",
-                        dateOnly(LocalDate.now(CHICAGO).minusDays(1), CHICAGO),
+                        TENNIS_SINGLES,
+                        yesterdayInChicago(),
                         side(logger, me(), null),
                         "{ players: [{ userId: \"%s\" }] }".formatted(other.id()),
                         ""));
 
-        assertThat(payload)
-                .containsEntry("__typename", "InvalidInputError")
-                .containsEntry("code", "ACCOUNTS_NOT_SUPPORTED")
-                .containsEntry("field", "sides[1].players[0].userId");
+        assertInvalidInput(payload, "ACCOUNTS_NOT_SUPPORTED", "sides[1].players[0].userId");
         assertThat(count("game")).isEqualTo(gamesBefore);
     }
 
@@ -309,16 +302,13 @@ class GameRecordingIntegrationTest extends AbstractIntegrationTest {
         Map<String, Object> payload = logGameRaw(
                 logger,
                 input(
-                        "{ tennis: { format: SINGLES } }",
-                        dateOnly(LocalDate.now(CHICAGO).minusDays(1), CHICAGO),
+                        TENNIS_SINGLES,
+                        yesterdayInChicago(),
                         side(logger, me(), null),
                         side(logger, guest("　　"), null),
                         ""));
 
-        assertThat(payload)
-                .containsEntry("__typename", "InvalidInputError")
-                .containsEntry("code", "NAME_BLANK")
-                .containsEntry("field", "sides[1].players[0].newGuestName");
+        assertInvalidInput(payload, "NAME_BLANK", "sides[1].players[0].newGuestName");
         assertThat(count("game")).isEqualTo(gamesBefore);
         assertThat(count("guest_participant")).isEqualTo(guestsBefore);
     }
@@ -330,8 +320,8 @@ class GameRecordingIntegrationTest extends AbstractIntegrationTest {
         String gameId = loggedGameId(logGameRaw(
                 logger,
                 input(
-                        "{ tennis: { format: SINGLES } }",
-                        dateOnly(LocalDate.now(CHICAGO).minusDays(1), CHICAGO),
+                        TENNIS_SINGLES,
+                        yesterdayInChicago(),
                         side(logger, me(), null),
                         side(logger, guest("Dave"), null),
                         """
@@ -481,6 +471,13 @@ class GameRecordingIntegrationTest extends AbstractIntegrationTest {
         return (String) map(payload.get("game")).get("id");
     }
 
+    private static void assertInvalidInput(Map<String, Object> payload, String code, String field) {
+        assertThat(payload)
+                .containsEntry("__typename", "InvalidInputError")
+                .containsEntry("code", code)
+                .containsEntry("field", field);
+    }
+
     private static String input(String sport, String start, String one, String two, String extra) {
         return """
                 {
@@ -496,6 +493,10 @@ class GameRecordingIntegrationTest extends AbstractIntegrationTest {
 
     private static String dateOnly(LocalDate date, ZoneId zone) {
         return "{ date: \"%s\", timeZone: \"%s\" }".formatted(date, zone.getId());
+    }
+
+    private static String yesterdayInChicago() {
+        return dateOnly(LocalDate.now(CHICAGO).minusDays(1), CHICAGO);
     }
 
     private static String side(Account logger, LogSide side, String score) {
