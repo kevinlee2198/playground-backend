@@ -399,7 +399,7 @@ type GameViewerCan {
   enterStats: Boolean!
   """May enter or edit the viewer's OWN stats row (per-sport *_stats:create targeting the viewer, viewer is a participant: SELF_REPORT or OPEN mode while not FINALIZED). False on CANCELLED/FORFEITED. A row for user U is editable iff enterStats || (enterOwnStats && U is the viewer). False when the Game's League or Group is archived."""
   enterOwnStats: Boolean!
-  """individual_participant:create / team_instance:add_user for the viewer themself; not FINALIZED, CANCELLED or FORFEITED; false when already a participant, and on team games false unless some team still has room. False when the Game's League or Group is archived."""
+  """individual_participant:create / team_instance:add_user for the viewer themself; not FINALIZED, CANCELLED or FORFEITED; false on a game whose result was entered after it was played (for everyone, organizers included); false when already a participant, and on team games false unless some team still has room. False when the Game's League or Group is archived."""
   join: Boolean!
   """team_instance:remove_user / individual_participant:delete for the viewer themself, when the viewer is on the game. False when the Game's League or Group is archived."""
   leave: Boolean!

@@ -6,6 +6,7 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameAuthRow;
+import java.time.Instant;
 import org.junit.jupiter.api.Test;
 
 class GameAuthScopeTest {
@@ -30,7 +31,7 @@ class GameAuthScopeTest {
 
     @Test
     void ofGameAuthRow_mapsEveryFieldToItsOwnAccessor() {
-        GameAuthRow row = new AuthRow(10L, GameStatus.COMPLETE, GameVisibility.PRIVATE, 40L, 50L);
+        GameAuthRow row = new AuthRow(10L, GameStatus.COMPLETE, GameVisibility.PRIVATE, 40L, 50L, null);
 
         GameAuthScope scope = GameAuthScope.of(row);
 
@@ -41,7 +42,32 @@ class GameAuthScopeTest {
         assertThat(scope.groupId()).isEqualTo(50L);
     }
 
+    @Test
+    void ofGame_andOfRow_agreeOnRecorded() {
+        Instant recordedAt = Instant.parse("2026-12-01T18:00:00Z");
+        Game planned = new Game();
+        planned.setId(10L);
+        Game recorded = new Game();
+        recorded.setId(11L);
+        recorded.setResultRecordedAt(recordedAt);
+
+        assertThat(GameAuthScope.of(planned).recorded()).isFalse();
+        assertThat(GameAuthScope.of(recorded).recorded()).isTrue();
+        assertThat(GameAuthScope.of(new AuthRow(10L, GameStatus.COMPLETE, GameVisibility.PRIVATE, null, null, null))
+                        .recorded())
+                .isFalse();
+        assertThat(GameAuthScope.of(
+                                new AuthRow(11L, GameStatus.COMPLETE, GameVisibility.PRIVATE, null, null, recordedAt))
+                        .recorded())
+                .isTrue();
+    }
+
     private record AuthRow(
-            Long getId, GameStatus getGameStatus, GameVisibility getVisibility, Long getLeagueId, Long getGroupId)
+            Long getId,
+            GameStatus getGameStatus,
+            GameVisibility getVisibility,
+            Long getLeagueId,
+            Long getGroupId,
+            Instant getResultRecordedAt)
             implements GameAuthRow {}
 }

@@ -38,6 +38,7 @@ resources:
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
       game_status: SCHEDULED
+      game_recorded: false
       team_member_ids: ["5", "6"]
       target_user_id: "9"
   pubOther6:
@@ -50,6 +51,7 @@ resources:
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
       game_status: SCHEDULED
+      game_recorded: false
       team_member_ids: ["5", "6"]
       target_user_id: "6"
   pubNoTarget:
@@ -62,6 +64,7 @@ resources:
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
       game_status: SCHEDULED
+      game_recorded: false
       team_member_ids: ["5", "6"]
   pubFinalSelf9:
     kind: team-instance
@@ -73,6 +76,7 @@ resources:
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
       game_status: FINALIZED
+      game_recorded: false
       team_member_ids: ["5", "6"]
       target_user_id: "9"
   privSelf7:
@@ -85,6 +89,7 @@ resources:
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
       game_status: SCHEDULED
+      game_recorded: false
       team_member_ids: ["5", "6"]
       target_user_id: "7"
   privOther6:
@@ -97,6 +102,7 @@ resources:
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
       game_status: SCHEDULED
+      game_recorded: false
       team_member_ids: ["5", "6"]
       target_user_id: "6"
   protOther6:
@@ -109,6 +115,7 @@ resources:
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
       game_status: SCHEDULED
+      game_recorded: false
       team_member_ids: ["5", "6"]
       target_user_id: "6"
   leagueOther6:
@@ -121,6 +128,7 @@ resources:
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
       game_status: SCHEDULED
+      game_recorded: false
       game_league_id: "40"
       team_member_ids: ["5", "6"]
       target_user_id: "6"
@@ -134,8 +142,47 @@ resources:
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
       game_status: SCHEDULED
+      game_recorded: false
       team_member_ids: ["5", "6"]
       target_user_id: "5"
+  pubSelf9Recorded:
+    kind: team-instance
+    id: pubSelf9Recorded
+    attr:
+      game_owner_id: "1"
+      game_editor_ids: ["2"]
+      game_visibility: PUBLIC
+      game_pending_invitee_ids: []
+      game_accepted_invitee_ids: ["7"]
+      game_status: SCHEDULED
+      game_recorded: true
+      team_member_ids: ["5", "6"]
+      target_user_id: "9"
+  privSelf7Recorded:
+    kind: team-instance
+    id: privSelf7Recorded
+    attr:
+      game_owner_id: "1"
+      game_editor_ids: ["2"]
+      game_visibility: PRIVATE
+      game_pending_invitee_ids: []
+      game_accepted_invitee_ids: ["7"]
+      game_status: SCHEDULED
+      game_recorded: true
+      team_member_ids: ["5", "6"]
+      target_user_id: "7"
+  pubSelf9NoRecordedAttr:
+    kind: team-instance
+    id: pubSelf9NoRecordedAttr
+    attr:
+      game_owner_id: "1"
+      game_editor_ids: ["2"]
+      game_visibility: PUBLIC
+      game_pending_invitee_ids: []
+      game_accepted_invitee_ids: ["7"]
+      game_status: SCHEDULED
+      team_member_ids: ["5", "6"]
+      target_user_id: "9"
 
 tests:
   - name: pubSelf9 add_user
@@ -415,6 +462,111 @@ tests:
           add_user: EFFECT_DENY
       - principal: system
         resource: leagueOther6
+        actions:
+          add_user: EFFECT_ALLOW
+
+  - name: pubSelf9Recorded add_user
+    input:
+      principals: [owner, editor, leagueAdmin, member, invitee, stranger, system]
+      resources: [pubSelf9Recorded]
+      actions: [add_user]
+    expected:
+      - principal: owner
+        resource: pubSelf9Recorded
+        actions:
+          add_user: EFFECT_ALLOW
+      - principal: editor
+        resource: pubSelf9Recorded
+        actions:
+          add_user: EFFECT_ALLOW
+      - principal: leagueAdmin
+        resource: pubSelf9Recorded
+        actions:
+          add_user: EFFECT_DENY
+      - principal: member
+        resource: pubSelf9Recorded
+        actions:
+          add_user: EFFECT_DENY
+      - principal: invitee
+        resource: pubSelf9Recorded
+        actions:
+          add_user: EFFECT_DENY
+      - principal: stranger
+        resource: pubSelf9Recorded
+        actions:
+          add_user: EFFECT_DENY
+      - principal: system
+        resource: pubSelf9Recorded
+        actions:
+          add_user: EFFECT_ALLOW
+
+  - name: privSelf7Recorded add_user
+    input:
+      principals: [owner, editor, leagueAdmin, member, invitee, stranger, system]
+      resources: [privSelf7Recorded]
+      actions: [add_user]
+    expected:
+      - principal: owner
+        resource: privSelf7Recorded
+        actions:
+          add_user: EFFECT_ALLOW
+      - principal: editor
+        resource: privSelf7Recorded
+        actions:
+          add_user: EFFECT_ALLOW
+      - principal: leagueAdmin
+        resource: privSelf7Recorded
+        actions:
+          add_user: EFFECT_DENY
+      - principal: member
+        resource: privSelf7Recorded
+        actions:
+          add_user: EFFECT_DENY
+      - principal: invitee
+        resource: privSelf7Recorded
+        actions:
+          add_user: EFFECT_DENY
+      - principal: stranger
+        resource: privSelf7Recorded
+        actions:
+          add_user: EFFECT_DENY
+      - principal: system
+        resource: privSelf7Recorded
+        actions:
+          add_user: EFFECT_ALLOW
+
+  - name: pubSelf9NoRecordedAttr add_user
+    input:
+      principals: [owner, editor, leagueAdmin, member, invitee, stranger, system]
+      resources: [pubSelf9NoRecordedAttr]
+      actions: [add_user]
+    expected:
+      - principal: owner
+        resource: pubSelf9NoRecordedAttr
+        actions:
+          add_user: EFFECT_ALLOW
+      - principal: editor
+        resource: pubSelf9NoRecordedAttr
+        actions:
+          add_user: EFFECT_ALLOW
+      - principal: leagueAdmin
+        resource: pubSelf9NoRecordedAttr
+        actions:
+          add_user: EFFECT_DENY
+      - principal: member
+        resource: pubSelf9NoRecordedAttr
+        actions:
+          add_user: EFFECT_DENY
+      - principal: invitee
+        resource: pubSelf9NoRecordedAttr
+        actions:
+          add_user: EFFECT_DENY
+      - principal: stranger
+        resource: pubSelf9NoRecordedAttr
+        actions:
+          add_user: EFFECT_DENY
+      - principal: system
+        resource: pubSelf9NoRecordedAttr
         actions:
           add_user: EFFECT_ALLOW
 

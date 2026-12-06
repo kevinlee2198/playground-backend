@@ -44,6 +44,7 @@ public final class ResourceAttributeEnrichers {
     static final String GAME_STATUS = "game_status";
     static final String STAT_ENTRY_MODE = "stat_entry_mode";
     static final String TARGET_USER_ID = "target_user_id";
+    static final String GAME_RECORDED = "game_recorded";
     static final String GAME_GROUP_ID = "game_group_id";
 
     public static ResourceAttributeEnricher withGameGroup(ResourceAttributeEnricher base, Long groupId) {
@@ -145,7 +146,7 @@ public final class ResourceAttributeEnrichers {
 
     /**
      * Enricher that sets game_owner_id, game_editor_ids, game_visibility, participant_user_id,
-     * game_pending_invitee_ids, game_accepted_invitee_ids, and game_status attributes.
+     * game_pending_invitee_ids, game_accepted_invitee_ids, game_status, and game_recorded attributes.
      * Used for individual participant resources where authorization may depend on whether
      * the acting user is the participant themselves or an invitee.
      *
@@ -156,6 +157,7 @@ public final class ResourceAttributeEnrichers {
      * @param pendingInviteeUserIds  user IDs of users with PENDING invitations
      * @param acceptedInviteeUserIds user IDs of users with ACCEPTED invitations
      * @param gameStatus             the game's status name (e.g. "SCHEDULED", "IN_PROGRESS", "FINALIZED")
+     * @param gameRecorded           whether the game's result was entered after it was played
      */
     public static ResourceAttributeEnricher individualParticipantContext(
             Long ownerUserId,
@@ -164,7 +166,8 @@ public final class ResourceAttributeEnrichers {
             Long participantUserId,
             List<Long> pendingInviteeUserIds,
             List<Long> acceptedInviteeUserIds,
-            String gameStatus) {
+            String gameStatus,
+            boolean gameRecorded) {
         PermissionAttribute editors = toUserIdList(editorUserIds);
         PermissionAttribute pendingInvitees = toUserIdList(pendingInviteeUserIds);
         PermissionAttribute acceptedInvitees = toUserIdList(acceptedInviteeUserIds);
@@ -179,13 +182,14 @@ public final class ResourceAttributeEnrichers {
             attrs.put(GAME_PENDING_INVITEE_IDS, pendingInvitees);
             attrs.put(GAME_ACCEPTED_INVITEE_IDS, acceptedInvitees);
             attrs.put(GAME_STATUS, PermissionAttribute.stringValue(gameStatus));
+            attrs.put(GAME_RECORDED, PermissionAttribute.boolValue(gameRecorded));
             return attrs;
         };
     }
 
     /**
      * Enricher that sets game_owner_id, game_editor_ids, game_visibility, team_member_ids,
-     * game_pending_invitee_ids, game_accepted_invitee_ids, game_status, and target_user_id attributes.
+     * game_pending_invitee_ids, game_accepted_invitee_ids, game_status, target_user_id, and game_recorded attributes.
      * Used for team instance resources where authorization may depend on whether
      * the acting user is a member of the team or an invitee, and on whether the account being
      * added or removed is the acting user.
@@ -198,6 +202,7 @@ public final class ResourceAttributeEnrichers {
      * @param acceptedInviteeUserIds user IDs of users with ACCEPTED invitations
      * @param gameStatus             the game's status name (e.g. "SCHEDULED", "IN_PROGRESS", "FINALIZED")
      * @param targetUserId           the account being added or removed, or null
+     * @param gameRecorded           whether the game's result was entered after it was played
      */
     public static ResourceAttributeEnricher teamInstanceContext(
             Long ownerUserId,
@@ -207,7 +212,8 @@ public final class ResourceAttributeEnrichers {
             List<Long> pendingInviteeUserIds,
             List<Long> acceptedInviteeUserIds,
             String gameStatus,
-            Long targetUserId) {
+            Long targetUserId,
+            boolean gameRecorded) {
         PermissionAttribute editors = toUserIdList(editorUserIds);
         PermissionAttribute pendingInvitees = toUserIdList(pendingInviteeUserIds);
         PermissionAttribute acceptedInvitees = toUserIdList(acceptedInviteeUserIds);
@@ -225,6 +231,7 @@ public final class ResourceAttributeEnrichers {
             if (targetUserId != null) {
                 attrs.put(TARGET_USER_ID, toUserIdAttribute(targetUserId));
             }
+            attrs.put(GAME_RECORDED, PermissionAttribute.boolValue(gameRecorded));
             return attrs;
         };
     }

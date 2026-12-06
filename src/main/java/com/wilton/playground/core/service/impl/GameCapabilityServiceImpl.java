@@ -365,6 +365,7 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
                         && !terminal
                         && status != GameStatus.FINALIZED
                         && !c.viewerParticipates()
+                        && !game.isRecorded()
                         && open.test("join"),
                 leaveAllowed && c.viewerParticipates() && open.test("leave"),
                 can(allowed, c.teamInstanceResource(), PlaygroundResourceAction.CREATE)

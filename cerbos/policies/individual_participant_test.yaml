@@ -35,6 +35,7 @@ resources:
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
       game_status: SCHEDULED
+      game_recorded: false
       participant_user_id: "9"
   pubOther6:
     kind: individual-participant
@@ -46,6 +47,7 @@ resources:
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
       game_status: SCHEDULED
+      game_recorded: false
       participant_user_id: "6"
   pubNoUser:
     kind: individual-participant
@@ -57,6 +59,7 @@ resources:
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
       game_status: SCHEDULED
+      game_recorded: false
   privSelf7:
     kind: individual-participant
     id: privSelf7
@@ -67,6 +70,7 @@ resources:
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
       game_status: SCHEDULED
+      game_recorded: false
       participant_user_id: "7"
   privOther6:
     kind: individual-participant
@@ -78,6 +82,7 @@ resources:
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
       game_status: SCHEDULED
+      game_recorded: false
       participant_user_id: "6"
   protOther6:
     kind: individual-participant
@@ -89,7 +94,43 @@ resources:
       game_pending_invitee_ids: []
       game_accepted_invitee_ids: ["7"]
       game_status: SCHEDULED
+      game_recorded: false
       participant_user_id: "6"
+  pubSelf9Recorded:
+    kind: individual-participant
+    id: pubSelf9Recorded
+    attr:
+      game_owner_id: "1"
+      game_editor_ids: ["2"]
+      game_visibility: PUBLIC
+      game_pending_invitee_ids: []
+      game_accepted_invitee_ids: ["7"]
+      game_status: SCHEDULED
+      game_recorded: true
+      participant_user_id: "9"
+  privSelf7Recorded:
+    kind: individual-participant
+    id: privSelf7Recorded
+    attr:
+      game_owner_id: "1"
+      game_editor_ids: ["2"]
+      game_visibility: PRIVATE
+      game_pending_invitee_ids: []
+      game_accepted_invitee_ids: ["7"]
+      game_status: SCHEDULED
+      game_recorded: true
+      participant_user_id: "7"
+  pubSelf9NoRecordedAttr:
+    kind: individual-participant
+    id: pubSelf9NoRecordedAttr
+    attr:
+      game_owner_id: "1"
+      game_editor_ids: ["2"]
+      game_visibility: PUBLIC
+      game_pending_invitee_ids: []
+      game_accepted_invitee_ids: ["7"]
+      game_status: SCHEDULED
+      participant_user_id: "9"
 
 tests:
   - name: pubSelf9 create
@@ -275,6 +316,99 @@ tests:
           create: EFFECT_DENY
       - principal: system
         resource: protOther6
+        actions:
+          create: EFFECT_ALLOW
+
+  - name: pubSelf9Recorded create
+    input:
+      principals: [owner, editor, leagueAdmin, invitee, stranger, system]
+      resources: [pubSelf9Recorded]
+      actions: [create]
+    expected:
+      - principal: owner
+        resource: pubSelf9Recorded
+        actions:
+          create: EFFECT_ALLOW
+      - principal: editor
+        resource: pubSelf9Recorded
+        actions:
+          create: EFFECT_ALLOW
+      - principal: leagueAdmin
+        resource: pubSelf9Recorded
+        actions:
+          create: EFFECT_DENY
+      - principal: invitee
+        resource: pubSelf9Recorded
+        actions:
+          create: EFFECT_DENY
+      - principal: stranger
+        resource: pubSelf9Recorded
+        actions:
+          create: EFFECT_DENY
+      - principal: system
+        resource: pubSelf9Recorded
+        actions:
+          create: EFFECT_ALLOW
+
+  - name: privSelf7Recorded create
+    input:
+      principals: [owner, editor, leagueAdmin, invitee, stranger, system]
+      resources: [privSelf7Recorded]
+      actions: [create]
+    expected:
+      - principal: owner
+        resource: privSelf7Recorded
+        actions:
+          create: EFFECT_ALLOW
+      - principal: editor
+        resource: privSelf7Recorded
+        actions:
+          create: EFFECT_ALLOW
+      - principal: leagueAdmin
+        resource: privSelf7Recorded
+        actions:
+          create: EFFECT_DENY
+      - principal: invitee
+        resource: privSelf7Recorded
+        actions:
+          create: EFFECT_DENY
+      - principal: stranger
+        resource: privSelf7Recorded
+        actions:
+          create: EFFECT_DENY
+      - principal: system
+        resource: privSelf7Recorded
+        actions:
+          create: EFFECT_ALLOW
+
+  - name: pubSelf9NoRecordedAttr create
+    input:
+      principals: [owner, editor, leagueAdmin, invitee, stranger, system]
+      resources: [pubSelf9NoRecordedAttr]
+      actions: [create]
+    expected:
+      - principal: owner
+        resource: pubSelf9NoRecordedAttr
+        actions:
+          create: EFFECT_ALLOW
+      - principal: editor
+        resource: pubSelf9NoRecordedAttr
+        actions:
+          create: EFFECT_ALLOW
+      - principal: leagueAdmin
+        resource: pubSelf9NoRecordedAttr
+        actions:
+          create: EFFECT_DENY
+      - principal: invitee
+        resource: pubSelf9NoRecordedAttr
+        actions:
+          create: EFFECT_DENY
+      - principal: stranger
+        resource: pubSelf9NoRecordedAttr
+        actions:
+          create: EFFECT_DENY
+      - principal: system
+        resource: pubSelf9NoRecordedAttr
         actions:
           create: EFFECT_ALLOW
 

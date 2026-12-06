@@ -1,0 +1,265 @@
+package com.wilton.playground.integration;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.graphql.test.tester.GraphQlTester;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegrationTest {
+
+    private static final String NOT_ADDABLE = "PlayerNotAddableError";
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    private Account owner;
+    private Account other;
+
+    @BeforeEach
+    void provisionAccounts() {
+        owner = account("rgg-owner");
+        other = account("rgg-other");
+    }
+
+    @Test
+    void owner_addUserToTeamInstance_otherAccount_playerNotAddable() {
+        Map<String, String> teams = teams(loggerOnTeam1());
+
+        assertNotAddable(owner, addUserCall(teams.get("Rivals"), other), "addUserToTeamInstance", other);
+        assertThat(roster(teams.get("Rivals"))).isEmpty();
+    }
+
+    @Test
+    void owner_addGameParticipant_otherAccount_playerNotAddable() {
+        String gameId = logTennisSingles(owner, me(), guest("Dave"), false);
+
+        assertNotAddable(
+                owner,
+                "addGameParticipant(input: { individual: { gameId: %s, userId: %s } })".formatted(gameId, other.id()),
+                "addGameParticipant",
+                other);
+        assertThat(individualRowCount(gameId)).isEqualTo(2);
+    }
+
+    @Test
+    void owner_updateGameParticipant_rosterWithAnotherAccount_playerNotAddable() {
+        Map<String, String> teams = teams(loggerOnTeam1());
+
+        assertNotAddable(
+                owner,
+                "updateGameParticipant(input: { teamInstance: { id: %s, userIds: [%s, %s] } })"
+                        .formatted(teams.get("Hoopers"), owner.id(), other.id()),
+                "updateGameParticipant",
+                other);
+        assertThat(roster(teams.get("Hoopers"))).containsExactly(owner.id());
+    }
+
+    @Test
+    void owner_createTeamWithAnotherAccount_playerNotAddable() {
+        String gameId = loggerOnTeam1();
+
+        assertNotAddable(
+                owner,
+                "addGameParticipant(input: { teamInstance: { gameId: %s, name: \"Third\", userIds: [%s] } })"
+                        .formatted(gameId, other.id()),
+                "addGameParticipant",
+                other);
+        assertThat(teams(gameId)).containsOnlyKeys("Hoopers", "Rivals");
+    }
+
+    @Test
+    void ownerOnTeam1_addsThemselvesToTeam2_playerNotAddable() {
+        Map<String, String> teams = teams(loggerOnTeam1());
+
+        assertNotAddable(owner, addUserCall(teams.get("Rivals"), owner), "addUserToTeamInstance", owner);
+        assertThat(roster(teams.get("Rivals"))).isEmpty();
+    }
+
+    @Test
+    void ownerNotOnASide_guestsOnlyBasketball_addsThemselvesToTeam2_succeeds() {
+        Map<String, String> teams = teams(guestsOnlyBasketball());
+
+        assertTypename(
+                owner,
+                addUserCall(teams.get("Rivals"), owner),
+                "addUserToTeamInstance",
+                "AddUserToTeamInstanceResponse");
+        assertThat(roster(teams.get("Rivals"))).containsExactly(owner.id());
+    }
+
+    @Test
+    void owner_addsThemselvesAsAThirdSinglesSide_playerNotAddable() {
+        String gameId = logTennisSingles(owner, guest("Ann"), guest("Bo"), false);
+
+        assertNotAddable(
+                owner,
+                "addGameParticipant(input: { individual: { gameId: %s, userId: %s } })".formatted(gameId, owner.id()),
+                "addGameParticipant",
+                owner);
+        assertThat(individualRowCount(gameId)).isEqualTo(2);
+    }
+
+    @Test
+    void editor_addsThemselvesToALoggedGameAlreadyOnASide_playerNotAddable() {
+        String gameId = guestsOnlyBasketball();
+        Map<String, String> teams = teams(gameId);
+        Account editor = editor(gameId);
+        assertTypename(
+                editor,
+                addUserCall(teams.get("Hoopers"), editor),
+                "addUserToTeamInstance",
+                "AddUserToTeamInstanceResponse");
+
+        assertNotAddable(editor, addUserCall(teams.get("Rivals"), editor), "addUserToTeamInstance", editor);
+        assertThat(roster(teams.get("Rivals"))).isEmpty();
+    }
+
+    @Test
+    void owner_addGuestToTeamInstance_succeeds_guestIsOrganizer() {
+        Map<String, String> teams = teams(loggerOnTeam1());
+
+        assertTypename(
+                owner,
+                "addGuestToTeamInstance(input: { teamInstanceId: %s, displayName: \"Cy\" })"
+                        .formatted(teams.get("Rivals")),
+                "addGuestToTeamInstance",
+                "AddGuestToTeamInstanceResponse");
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT source FROM guest_participant WHERE display_name = 'Cy'", String.class))
+                .containsExactly("ORGANIZER");
+    }
+
+    @Test
+    void stranger_selfJoin_isForbidden() {
+        Account stranger = account("rgg-stranger");
+        Map<String, String> teams = teams(loggerOnTeam1());
+        String singlesId = logTennisSingles(owner, me(), guest("Dave"), false);
+
+        assertForbidden(stranger, addUserCall(teams.get("Rivals"), stranger));
+        assertForbidden(
+                stranger,
+                "addGameParticipant(input: { individual: { gameId: %s, userId: %s } })"
+                        .formatted(singlesId, stranger.id()));
+        assertThat(roster(teams.get("Rivals"))).isEmpty();
+        assertThat(individualRowCount(singlesId)).isEqualTo(2);
+    }
+
+    @Test
+    void viewerCanJoin_isFalse_forAnOwnerAndAnEditorNotOnASide() {
+        String singlesId = logTennisSingles(owner, guest("Ann"), guest("Bo"), false);
+        String basketballId = guestsOnlyBasketball();
+        Account editor = editor(singlesId);
+        addEditor(basketballId, editor);
+
+        for (String gameId : List.of(singlesId, basketballId)) {
+            for (Account viewer : List.of(owner, editor)) {
+                viewer.tester()
+                        .document("query { game(id: %s) { viewerCan { join } } }".formatted(gameId))
+                        .execute()
+                        .path("game.viewerCan.join")
+                        .entity(Boolean.class)
+                        .isEqualTo(false);
+            }
+        }
+    }
+
+    private String loggerOnTeam1() {
+        return logBasketball(owner, named("Hoopers", me()), named("Rivals", guest("Ann")), false);
+    }
+
+    private String guestsOnlyBasketball() {
+        return logBasketball(owner, named("Hoopers", guest("Ann")), named("Rivals", guest("Bo")), false);
+    }
+
+    private Map<String, String> teams(String gameId) {
+        List<Map<String, Object>> nodes = owner.tester()
+                .document("""
+                        query {
+                          game(id: %s) {
+                            participants(first: 10) { edges { node { ... on TeamInstance { id name } } } }
+                          }
+                        }
+                        """.formatted(gameId))
+                .execute()
+                .path("game.participants.edges[*].node")
+                .entityList(MAP)
+                .get();
+        Map<String, String> idsByName = new HashMap<>();
+        for (Map<String, Object> node : nodes) {
+            idsByName.put((String) node.get("name"), (String) node.get("id"));
+        }
+        return idsByName;
+    }
+
+    private Account editor(String gameId) {
+        Account editor = account("rgg-editor");
+        addEditor(gameId, editor);
+        return editor;
+    }
+
+    private void addEditor(String gameId, Account editor) {
+        assertTypename(
+                owner,
+                "addGameEditor(input: { gameId: %s, userId: %s })".formatted(gameId, editor.id()),
+                "addGameEditor",
+                "AddGameEditorResponse");
+    }
+
+    private List<Long> roster(String teamId) {
+        return jdbcTemplate.queryForList(
+                "SELECT user_id FROM team_instance_members WHERE team_instance_id = ? ORDER BY user_id",
+                Long.class,
+                Long.parseLong(teamId));
+    }
+
+    private long individualRowCount(String gameId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM individual_participant WHERE game_id = ?", Long.class, Long.parseLong(gameId));
+    }
+
+    private static String addUserCall(String teamId, Account account) {
+        return "addUserToTeamInstance(input: { teamInstanceId: %s, userId: %s })".formatted(teamId, account.id());
+    }
+
+    private static void assertNotAddable(Account caller, String call, String field, Account... refused) {
+        List<String> expected = Arrays.stream(refused)
+                .map(Account::id)
+                .sorted()
+                .map(String::valueOf)
+                .toList();
+        GraphQlTester.Response response = caller.tester()
+                .document("mutation { " + call + " { __typename ... on PlayerNotAddableError { message userIds } } }")
+                .execute();
+        response.path(field + ".__typename").entity(String.class).isEqualTo(NOT_ADDABLE);
+        response.path(field + ".message").entity(String.class).isEqualTo("These accounts can't be added to this game.");
+        assertThat(response.path(field + ".userIds").entityList(String.class).get())
+                .isEqualTo(expected);
+    }
+
+    private static void assertTypename(Account caller, String call, String field, String typename) {
+        caller.tester()
+                .document("mutation { " + call + " { __typename } }")
+                .execute()
+                .path(field + ".__typename")
+                .entity(String.class)
+                .isEqualTo(typename);
+    }
+
+    private static void assertForbidden(Account caller, String call) {
+        GraphQlTester.Response response = caller.tester()
+                .document("mutation { " + call + " { __typename } }")
+                .execute();
+        response.errors()
+                .satisfy(errors -> assertThat(errors)
+                        .extracting(error -> error.getExtensions().get("classification"))
+                        .containsExactly("FORBIDDEN"));
+        response.path("$.data").valueIsNull();
+    }
+}

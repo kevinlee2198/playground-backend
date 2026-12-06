@@ -41,6 +41,7 @@ import com.wilton.playground.user.domain.PlaygroundUser;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -511,6 +512,38 @@ class GameCapabilityServiceImplTest {
                         .get(GAME_ID)
                         .join())
                 .isFalse();
+    }
+
+    @Test
+    void join_falseOnARecordedGame_forAManagerNotOnASide_teamAndSingles() {
+        game(GAME_ID, GameStatus.COMPLETE).setResultRecordedAt(Instant.parse("2026-12-01T18:00:00Z"));
+
+        assertThat(service.capabilitiesFor(List.of(GAME_ID), viewer)
+                        .get(GAME_ID)
+                        .join())
+                .isFalse();
+
+        stubParticipation(ParticipationType.INDIVIDUAL);
+        assertThat(service.capabilitiesFor(List.of(GAME_ID), viewer)
+                        .get(GAME_ID)
+                        .join())
+                .isFalse();
+    }
+
+    @Test
+    void join_unchangedOnAPlannedCompleteGame_forAManagerNotOnASide() {
+        game(GAME_ID, GameStatus.COMPLETE);
+
+        assertThat(service.capabilitiesFor(List.of(GAME_ID), viewer)
+                        .get(GAME_ID)
+                        .join())
+                .isTrue();
+
+        stubParticipation(ParticipationType.INDIVIDUAL);
+        assertThat(service.capabilitiesFor(List.of(GAME_ID), viewer)
+                        .get(GAME_ID)
+                        .join())
+                .isTrue();
     }
 
     @Test
