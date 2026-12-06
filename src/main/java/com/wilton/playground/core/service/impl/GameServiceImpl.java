@@ -26,7 +26,6 @@ import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.service.geo.LocationService;
 import com.wilton.playground.common.shared.GameRole;
-import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.controller.dto.GameSortFieldInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameSortInputGraphQLDto;
 import com.wilton.playground.core.domain.Game;
@@ -79,8 +78,6 @@ public class GameServiceImpl implements GameService {
     private static final Logger log = LoggerFactory.getLogger(GameServiceImpl.class);
 
     public static final String GAME_RESOURCE_NAME = GameVisibilityAttributeMaps.GAME_RESOURCE_NAME;
-
-    private static final int MAX_RECORDED_DESCRIPTION_LENGTH = 1000;
 
     private static final Map<String, AttributeMapping<Game>> GAME_ATTR_MAP =
             GameVisibilityAttributeMaps.forJpa(root -> root);
@@ -470,11 +467,12 @@ public class GameServiceImpl implements GameService {
         }
         if (game.getOrigin() == GameOrigin.LOGGED
                 && request.getVisibility().isPresent()
-                && request.getVisibility().value() != GameVisibility.PRIVATE) {
+                && !LoggedGameRules.ALLOWED_VISIBILITIES.contains(
+                        request.getVisibility().value())) {
             throw new InvalidInputException("visibility", "VISIBILITY_NOT_ALLOWED");
         }
         if (request.getDescription().isPresent()
-                && request.getDescription().value().length() > MAX_RECORDED_DESCRIPTION_LENGTH) {
+                && request.getDescription().value().length() > LoggedGameRules.MAX_DESCRIPTION_LENGTH) {
             throw new InvalidInputException("description", "DESCRIPTION_TOO_LONG");
         }
     }

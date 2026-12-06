@@ -10,7 +10,6 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.common.service.geo.LocationService;
 import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.common.shared.GameStatus;
-import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.controller.dto.sport.ParticipantMetadataInputGraphQLDto;
 import com.wilton.playground.core.domain.Game;
@@ -140,7 +139,7 @@ public class GameRecordingServiceImpl implements GameRecordingService {
         }
 
         ResolvedStart start = GameStartResolver.resolve(request.start(), clock);
-        if (request.visibility() != GameVisibility.PRIVATE) {
+        if (!LoggedGameRules.ALLOWED_VISIBILITIES.contains(request.visibility())) {
             throw new InvalidInputException("visibility", "VISIBILITY_NOT_ALLOWED");
         }
         requireTheCallerAtMostOnce(request.sides(), principal.id());
