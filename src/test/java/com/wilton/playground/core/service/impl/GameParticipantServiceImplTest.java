@@ -1553,9 +1553,6 @@ class GameParticipantServiceImplTest {
         @Test
         void updateIndividualParticipant_standalone_locksTheGameBeforeLoadingTheParticipant() {
             Game game = createGame(1L, 1L);
-            when(individualParticipantRepository.findGameIdsByIdIn(List.of(100L)))
-                    .thenReturn(Set.of(1L));
-            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
             when(individualParticipantRepository.findWithGameById(100L))
                     .thenReturn(Optional.of(createIndividualParticipant(100L, game, 10L)));
             stubOwnershipResolve(1L, 1L);
@@ -1735,12 +1732,11 @@ class GameParticipantServiceImplTest {
             Game group = createGame(4L, 1L);
             group.setGroupId(5L);
             Set<Long> participantIds = Set.of(100L, 200L, 300L, 400L);
+            Set<Long> gameIds = Set.of(1L, 2L, 3L, 4L);
             when(individualParticipantRepository.findGameIdsByIdIn(participantIds))
-                    .thenReturn(Set.of(1L, 2L, 3L, 4L));
-            when(gameWriteGate.lockParentsOf(Set.of(1L, 2L, 3L, 4L)))
+                    .thenReturn(gameIds);
+            when(gameWriteGate.lockParentsOf(gameIds))
                     .thenReturn(parentLock(Set.of(), league, standalone, otherStandalone, group));
-            when(gameRepository.findWithLockByIdInOrderByIdAsc(Set.of(2L, 3L)))
-                    .thenReturn(List.of(standalone, otherStandalone));
             when(individualParticipantRepository.findWithGameByIdIn(eq(participantIds), any(), any(), any()))
                     .thenReturn(Window.from(
                             List.of(
@@ -1749,7 +1745,7 @@ class GameParticipantServiceImplTest {
                                     createIndividualParticipant(300L, otherStandalone, 30L),
                                     createIndividualParticipant(400L, group, 40L)),
                             p -> ScrollPosition.offset()));
-            for (Long gameId : List.of(1L, 2L, 3L, 4L)) {
+            for (Long gameId : gameIds) {
                 stubOwnershipResolve(gameId, 1L);
             }
             stubBatchPermissionAllowed(PlaygroundResourceAction.UPDATE);
@@ -1763,7 +1759,7 @@ class GameParticipantServiceImplTest {
                     TestConstants.principal(1L));
 
             InOrder order = inOrder(gameWriteGate, gameRepository, individualParticipantRepository);
-            order.verify(gameWriteGate).lockParentsOf(Set.of(1L, 2L, 3L, 4L));
+            order.verify(gameWriteGate).lockParentsOf(gameIds);
             order.verify(gameRepository).findWithLockByIdInOrderByIdAsc(Set.of(2L, 3L));
             order.verify(individualParticipantRepository).findWithGameByIdIn(eq(participantIds), any(), any(), any());
             verify(gameRepository).findWithLockByIdInOrderByIdAsc(any());
@@ -1917,7 +1913,6 @@ class GameParticipantServiceImplTest {
         }
 
         private Game updateTeam(Game game, UpdateTeamInstanceRequest request) {
-            when(teamInstanceRepository.findGameIdById(10L)).thenReturn(Optional.of(GAME_ID));
             when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(game));
             when(teamInstanceRepository.findById(10L)).thenReturn(Optional.of(createTeamInstance(10L, game)));
             when(teamInstanceRepository.save(any(TeamInstance.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -1929,11 +1924,8 @@ class GameParticipantServiceImplTest {
         }
 
         private Game updateTeams(Game game, UpdateTeamInstanceRequest request) {
-            when(teamInstanceRepository.findGameIdsByIdIn(Set.of(10L))).thenReturn(Set.of(GAME_ID));
-            when(gameRepository.findWithLockByIdInOrderByIdAsc(Set.of(GAME_ID))).thenReturn(List.of(game));
             when(teamInstanceRepository.findWithGameByIdIn(eq(Set.of(10L)), any(), any(), any()))
                     .thenReturn(Window.from(List.of(createTeamInstance(10L, game)), p -> ScrollPosition.offset()));
-            when(teamInstanceRepository.saveAll(any())).thenAnswer(inv -> List.copyOf(inv.getArgument(0)));
             stubOwnershipResolve(GAME_ID, 1L);
             stubBatchPermissionAllowed(PlaygroundResourceAction.UPDATE);
 
@@ -1942,9 +1934,6 @@ class GameParticipantServiceImplTest {
         }
 
         private Game updateSingles(Game game) {
-            when(individualParticipantRepository.findGameIdsByIdIn(List.of(100L)))
-                    .thenReturn(Set.of(GAME_ID));
-            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(game));
             when(individualParticipantRepository.findWithGameById(100L))
                     .thenReturn(Optional.of(createIndividualParticipant(100L, game, 10L)));
             stubOwnershipResolve(GAME_ID, 1L);
@@ -1955,9 +1944,6 @@ class GameParticipantServiceImplTest {
         }
 
         private Game updateSinglesBatch(Game game) {
-            when(individualParticipantRepository.findGameIdsByIdIn(Set.of(100L)))
-                    .thenReturn(Set.of(GAME_ID));
-            when(gameRepository.findWithLockByIdInOrderByIdAsc(Set.of(GAME_ID))).thenReturn(List.of(game));
             when(individualParticipantRepository.findWithGameByIdIn(eq(Set.of(100L)), any(), any(), any()))
                     .thenReturn(Window.from(
                             List.of(createIndividualParticipant(100L, game, 10L)), p -> ScrollPosition.offset()));

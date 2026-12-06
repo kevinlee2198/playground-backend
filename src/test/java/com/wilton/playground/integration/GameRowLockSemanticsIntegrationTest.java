@@ -111,30 +111,24 @@ class GameRowLockSemanticsIntegrationTest extends AbstractIntegrationTest {
     void singlesScoreUpdate_onAStandaloneGame_waitsOnTheGameLock() throws Exception {
         Long participantId = addOwnerAsPlayer(gameId);
 
-        String answer;
         try (ExecutorService pool = Executors.newSingleThreadExecutor();
-                GameRowLockGate gate = holdingTheGame(gameId)) {
+                GameRowLockGate gate = new GameRowLockGate(transactionManager, gameRepository, jdbc, gameId)) {
             gate.hold();
             Future<String> update = pool.submit(() -> updateSinglesScore(participantId));
             gate.awaitWaiterOn(SINGLE_GAME_LOCK);
             gate.release();
-            answer = update.get(WAITER_SECONDS, TimeUnit.SECONDS);
-        }
 
-        assertThat(answer).isEqualTo("UpdateGameParticipantResponse");
+            assertThat(update.get(WAITER_SECONDS, TimeUnit.SECONDS)).isEqualTo("UpdateGameParticipantResponse");
+        }
     }
 
     @Test
     void singlesScoreUpdate_onAGroupGame_doesNotWaitOnTheGameLock() throws Exception {
         Long groupGameId = groupSinglesGameWithTheOwnerPlaying();
-        Long participantId = jdbc.queryForObject(
-                "select id from individual_participant where game_id = ? and user_id = ?",
-                Long.class,
-                groupGameId,
-                getCurrentUserId(owner));
+        Long participantId = participantId(groupGameId, getCurrentUserId(owner));
 
         try (ExecutorService pool = Executors.newSingleThreadExecutor();
-                GameRowLockGate gate = holdingTheGame(groupGameId)) {
+                GameRowLockGate gate = new GameRowLockGate(transactionManager, gameRepository, jdbc, groupGameId)) {
             gate.hold();
 
             String answer =
@@ -142,14 +136,6 @@ class GameRowLockSemanticsIntegrationTest extends AbstractIntegrationTest {
 
             assertThat(answer).isEqualTo("UpdateGameParticipantResponse");
         }
-    }
-
-    private GameRowLockGate holdingTheGame(Long lockedGameId) {
-        return GameRowLockGate.holdingThenRollingBack(
-                transactionManager,
-                jdbc,
-                "Game " + lockedGameId,
-                () -> gameRepository.findWithLockById(lockedGameId).orElseThrow());
     }
 
     private Long addOwnerAsPlayer(Long singlesGameId) {
@@ -163,11 +149,15 @@ class GameRowLockSemanticsIntegrationTest extends AbstractIntegrationTest {
                 .path("addGameParticipant.__typename")
                 .entity(String.class)
                 .isEqualTo("AddGameParticipantResponse");
+        return participantId(singlesGameId, ownerId);
+    }
+
+    private Long participantId(Long participantGameId, Long userId) {
         return jdbc.queryForObject(
                 "select id from individual_participant where game_id = ? and user_id = ?",
                 Long.class,
-                singlesGameId,
-                ownerId);
+                participantGameId,
+                userId);
     }
 
     private Long groupSinglesGameWithTheOwnerPlaying() {
