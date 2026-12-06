@@ -65,6 +65,14 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
     }
 
     @Test
+    void recorded_withoutRecorder_accepted() {
+        Map<String, Object> row = loggedRow();
+        row.remove("result_recorded_by_id");
+
+        assertThat(insertGame(row)).isEqualTo(1);
+    }
+
+    @Test
     void recorded_inProgress_violates_game_recorded_is_complete() {
         Map<String, Object> row = loggedRow();
         row.put("game_status", "IN_PROGRESS");
@@ -193,6 +201,15 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
                         recorderId))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("guest_participant_display_name_len");
+    }
+
+    @Test
+    void guestName_100MultiByteCodePoints_accepted() {
+        assertThat(jdbc.update(
+                        "INSERT INTO guest_participant (display_name, added_by_user_id) VALUES (?, ?)",
+                        "é".repeat(100),
+                        recorderId))
+                .isEqualTo(1);
     }
 
     @Test
