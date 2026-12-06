@@ -58,6 +58,8 @@ public class LeagueScheduleController {
 
     private static final Logger log = LoggerFactory.getLogger(LeagueScheduleController.class);
 
+    private static final String UNEXPECTED_ROW_FAILURE_MESSAGE = "This game could not be scheduled. Try again.";
+
     private final LeagueScheduleService scheduleService;
     private final ConversionService conversionService;
 
@@ -204,8 +206,7 @@ public class LeagueScheduleController {
             case InvalidScheduleInputException ex -> new InvalidScheduleInputError(ex.getMessage());
             default -> {
                 log.error("Unexpected error scheduling game", e);
-                yield new InvalidScheduleInputError(
-                        e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+                yield new InvalidScheduleInputError(UNEXPECTED_ROW_FAILURE_MESSAGE);
             }
         };
     }
