@@ -4,6 +4,7 @@ import com.wilton.playground.common.api.HasLocationGraphQLDto;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.core.domain.GameOrigin;
 import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.StatEntryMode;
 import java.time.Instant;
@@ -26,6 +27,10 @@ public class GameGraphQLDto implements HasLocationGraphQLDto {
     private Long groupId;
     private Long sourceSeriesId;
     private LocalDate sourceOccurrenceDate;
+    private GameOrigin origin;
+    private LocalDate startDay;
+    private boolean scoreRecorded;
+    private GameRecordingGraphQLDto recording;
 
     public Long getId() {
         return id;
@@ -153,5 +158,37 @@ public class GameGraphQLDto implements HasLocationGraphQLDto {
 
     public void setSourceOccurrenceDate(LocalDate sourceOccurrenceDate) {
         this.sourceOccurrenceDate = sourceOccurrenceDate;
+    }
+
+    public GameOrigin getOrigin() {
+        return origin;
+    }
+
+    public void setOrigin(GameOrigin origin) {
+        this.origin = origin;
+    }
+
+    public LocalDate getStartDay() {
+        return startDay;
+    }
+
+    public void setStartDay(LocalDate startDay) {
+        this.startDay = startDay;
+    }
+
+    public boolean isScoreRecorded() {
+        return scoreRecorded;
+    }
+
+    public void setScoreRecorded(boolean scoreRecorded) {
+        this.scoreRecorded = scoreRecorded;
+    }
+
+    public GameRecordingGraphQLDto getRecording() {
+        return recording;
+    }
+
+    public void setRecording(GameRecordingGraphQLDto recording) {
+        this.recording = recording;
     }
 }

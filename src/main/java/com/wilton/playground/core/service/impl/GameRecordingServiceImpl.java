@@ -1,0 +1,343 @@
+package com.wilton.playground.core.service.impl;
+
+import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
+import static com.wilton.playground.core.service.impl.GameServiceImpl.GAME_RESOURCE_NAME;
+
+import com.wilton.playground.common.exception.InvalidInputException;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.service.PermissionService;
+import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.common.service.geo.LocationService;
+import com.wilton.playground.common.shared.GameRole;
+import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.common.shared.GameVisibility;
+import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.core.controller.dto.sport.ParticipantMetadataInputGraphQLDto;
+import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameMember;
+import com.wilton.playground.core.domain.GameOrigin;
+import com.wilton.playground.core.domain.GuestParticipant;
+import com.wilton.playground.core.domain.GuestSource;
+import com.wilton.playground.core.domain.IndividualParticipant;
+import com.wilton.playground.core.domain.ParticipationType;
+import com.wilton.playground.core.domain.StatEntryMode;
+import com.wilton.playground.core.domain.TeamInstance;
+import com.wilton.playground.core.domain.sport.GameMetadataEntity;
+import com.wilton.playground.core.repository.GameMemberRepository;
+import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.repository.GuestParticipantRepository;
+import com.wilton.playground.core.repository.IndividualParticipantRepository;
+import com.wilton.playground.core.repository.TeamInstanceRepository;
+import com.wilton.playground.core.service.GameMetadataService;
+import com.wilton.playground.core.service.GameRecordingService;
+import com.wilton.playground.core.service.ParticipantMetadataService;
+import com.wilton.playground.core.service.dto.GamePlayerRequest;
+import com.wilton.playground.core.service.dto.LogGameRequest;
+import com.wilton.playground.core.service.dto.LogGameSideRequest;
+import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
+import com.wilton.playground.core.service.exception.InvalidSportConfigException;
+import com.wilton.playground.core.service.impl.GameStartResolver.ResolvedStart;
+import com.wilton.playground.user.repository.PlaygroundUserRepository;
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class GameRecordingServiceImpl implements GameRecordingService {
+
+    private static final Logger log = LoggerFactory.getLogger(GameRecordingServiceImpl.class);
+
+    private final PermissionService permissionService;
+    private final GameRepository gameRepository;
+    private final GameMemberRepository gameMemberRepository;
+    private final PlaygroundUserRepository playgroundUserRepository;
+    private final LocationService locationService;
+    private final GameMetadataService gameMetadataService;
+    private final ParticipantMetadataService participantMetadataService;
+    private final TeamInstanceRepository teamInstanceRepository;
+    private final IndividualParticipantRepository individualParticipantRepository;
+    private final GuestParticipantRepository guestParticipantRepository;
+    private final Clock clock;
+
+    @Autowired
+    public GameRecordingServiceImpl(
+            PermissionService permissionService,
+            GameRepository gameRepository,
+            GameMemberRepository gameMemberRepository,
+            PlaygroundUserRepository playgroundUserRepository,
+            LocationService locationService,
+            GameMetadataService gameMetadataService,
+            ParticipantMetadataService participantMetadataService,
+            TeamInstanceRepository teamInstanceRepository,
+            IndividualParticipantRepository individualParticipantRepository,
+            GuestParticipantRepository guestParticipantRepository) {
+        this(
+                permissionService,
+                gameRepository,
+                gameMemberRepository,
+                playgroundUserRepository,
+                locationService,
+                gameMetadataService,
+                participantMetadataService,
+                teamInstanceRepository,
+                individualParticipantRepository,
+                guestParticipantRepository,
+                Clock.systemUTC());
+    }
+
+    GameRecordingServiceImpl(
+            PermissionService permissionService,
+            GameRepository gameRepository,
+            GameMemberRepository gameMemberRepository,
+            PlaygroundUserRepository playgroundUserRepository,
+            LocationService locationService,
+            GameMetadataService gameMetadataService,
+            ParticipantMetadataService participantMetadataService,
+            TeamInstanceRepository teamInstanceRepository,
+            IndividualParticipantRepository individualParticipantRepository,
+            GuestParticipantRepository guestParticipantRepository,
+            Clock clock) {
+        this.permissionService = permissionService;
+        this.gameRepository = gameRepository;
+        this.gameMemberRepository = gameMemberRepository;
+        this.playgroundUserRepository = playgroundUserRepository;
+        this.locationService = locationService;
+        this.gameMetadataService = gameMetadataService;
+        this.participantMetadataService = participantMetadataService;
+        this.teamInstanceRepository = teamInstanceRepository;
+        this.individualParticipantRepository = individualParticipantRepository;
+        this.guestParticipantRepository = guestParticipantRepository;
+        this.clock = clock;
+    }
+
+    @Override
+    @Transactional
+    public Game logGame(LogGameRequest request, PlaygroundPrincipal principal) {
+        canUserPerformActionStrict(
+                permissionService, principal, GAME_RESOURCE_NAME, null, PlaygroundResourceAction.CREATE, Map::of);
+
+        ResolvedStart start = GameStartResolver.resolve(request.start(), clock);
+        if (request.visibility() != GameVisibility.PRIVATE) {
+            throw new InvalidInputException("visibility", "VISIBILITY_NOT_ALLOWED");
+        }
+        requireTheCallerAtMostOnce(request.sides(), principal.id());
+        List<LogGameSideRequest> sides = stripNames(request.sides());
+        ParticipationRule rule = ParticipationRule.of(request.metadata());
+        for (int i = 0; i < sides.size(); i++) {
+            requireFormat(rule, sides.get(i), i);
+        }
+        boolean scored = scoredOnBothSidesOrNeither(sides);
+
+        Game game = gameRepository.saveAndFlush(newLoggedGame(request, start, scored, principal.id()));
+        if (request.location() != null) {
+            game.setLocation(locationService.saveLocation(request.location()));
+        }
+        saveOwner(game, principal.id());
+        requireStoredRule(rule, createMetadata(game, request.metadata()));
+        List<Long> sideIds = new ArrayList<>();
+        for (LogGameSideRequest side : sides) {
+            sideIds.add(saveSide(game, rule.type(), side, principal.id()));
+        }
+        if (scored) {
+            saveScores(game.getSportType(), rule.type(), sides, sideIds);
+        }
+
+        log.info("Game {} logged", game.getId());
+        return game;
+    }
+
+    @Override
+    public Optional<Game> findLoggedGame(Long recorderId, UUID requestId, PlaygroundPrincipal principal) {
+        throw new UnsupportedOperationException();
+    }
+
+    private static void requireTheCallerAtMostOnce(List<LogGameSideRequest> sides, Long callerId) {
+        boolean callerListed = false;
+        for (int i = 0; i < sides.size(); i++) {
+            List<GamePlayerRequest> players = sides.get(i).players();
+            for (int j = 0; j < players.size(); j++) {
+                Long userId = players.get(j).userId();
+                if (userId == null) {
+                    continue;
+                }
+                String field = playerField(i, j) + ".userId";
+                if (!userId.equals(callerId)) {
+                    throw new InvalidInputException(field, "ACCOUNTS_NOT_SUPPORTED");
+                }
+                if (callerListed) {
+                    throw new InvalidInputException(field, "DUPLICATE_PLAYER");
+                }
+                callerListed = true;
+            }
+        }
+    }
+
+    private static List<LogGameSideRequest> stripNames(List<LogGameSideRequest> sides) {
+        List<LogGameSideRequest> stripped = new ArrayList<>();
+        for (int i = 0; i < sides.size(); i++) {
+            LogGameSideRequest side = sides.get(i);
+            String name = side.name() == null ? null : requireNotBlank(side.name(), sideField(i) + ".name");
+            List<GamePlayerRequest> players = new ArrayList<>();
+            for (int j = 0; j < side.players().size(); j++) {
+                GamePlayerRequest player = side.players().get(j);
+                players.add(
+                        player.newGuestName() == null
+                                ? player
+                                : new GamePlayerRequest(
+                                        player.userId(),
+                                        requireNotBlank(player.newGuestName(), playerField(i, j) + ".newGuestName")));
+            }
+            stripped.add(new LogGameSideRequest(name, players, side.score()));
+        }
+        return stripped;
+    }
+
+    private static String requireNotBlank(String name, String field) {
+        String stripped = name.strip();
+        if (stripped.isEmpty()) {
+            throw new InvalidInputException(field, "NAME_BLANK");
+        }
+        return stripped;
+    }
+
+    private static void requireFormat(ParticipationRule rule, LogGameSideRequest side, int index) {
+        int players = side.players().size();
+        if (rule.type() == ParticipationType.INDIVIDUAL) {
+            requireSize(players, 1, index);
+            if (side.name() != null) {
+                throw new InvalidInputException(sideField(index) + ".name", "NAME_NOT_ALLOWED");
+            }
+        } else if (rule.maxTeamSize() != null) {
+            requireSize(players, rule.maxTeamSize(), index);
+        } else if (players == 0 && side.name() == null) {
+            throw new InvalidInputException(sideField(index), "SIDE_EMPTY");
+        }
+    }
+
+    private static void requireSize(int players, int max, int index) {
+        if (players == 0) {
+            throw new InvalidInputException(sideField(index), "SIDE_EMPTY");
+        }
+        if (players > max) {
+            throw new InvalidInputException(sideField(index), "SIDE_SIZE");
+        }
+    }
+
+    private static boolean scoredOnBothSidesOrNeither(List<LogGameSideRequest> sides) {
+        boolean first = sides.get(0).score() != null;
+        boolean second = sides.get(1).score() != null;
+        if (first != second) {
+            throw new InvalidInputException(sideField(first ? 1 : 0) + ".score", "SCORE_INCOMPLETE");
+        }
+        return first;
+    }
+
+    private Game newLoggedGame(LogGameRequest request, ResolvedStart start, boolean scored, Long callerId) {
+        Game game = new Game();
+        game.setSportType(request.sportType());
+        game.setGameStatus(GameStatus.COMPLETE);
+        game.setOrigin(GameOrigin.LOGGED);
+        game.setStatEntryMode(StatEntryMode.SELF_REPORT);
+        game.setStartDate(start.startDate());
+        game.setStartDay(start.startDay());
+        game.setDescription(request.description());
+        game.setVisibility(request.visibility());
+        game.setResultRecordedAt(clock.instant());
+        game.setResultRecordedById(callerId);
+        game.setRecordRequestId(request.requestId());
+        game.setScoreRecorded(scored);
+        return game;
+    }
+
+    private void saveOwner(Game game, Long callerId) {
+        GameMember owner = new GameMember();
+        owner.setGame(game);
+        owner.setUser(playgroundUserRepository.getReferenceById(callerId));
+        owner.setRole(GameRole.OWNER);
+        gameMemberRepository.save(owner);
+    }
+
+    private GameMetadataEntity createMetadata(Game game, GameMetadataRequest metadata) {
+        try {
+            return gameMetadataService.createGameMetadata(game, metadata);
+        } catch (IllegalArgumentException e) {
+            throw new InvalidSportConfigException(e.getMessage());
+        }
+    }
+
+    private static void requireStoredRule(ParticipationRule rule, GameMetadataEntity stored) {
+        if (!rule.equals(new ParticipationRule(stored.getParticipationType(), stored.getMaxTeamSize()))) {
+            throw new IllegalStateException("Stored game metadata does not match the logged format");
+        }
+    }
+
+    private Long saveSide(Game game, ParticipationType type, LogGameSideRequest side, Long callerId) {
+        if (type == ParticipationType.TEAM) {
+            TeamInstance team = new TeamInstance();
+            team.setGame(game);
+            team.setName(side.name());
+            for (GamePlayerRequest player : side.players()) {
+                if (player.userId() != null) {
+                    team.getRoster().add(playgroundUserRepository.getReferenceById(player.userId()));
+                } else {
+                    team.getGuests().add(saveGuest(player.newGuestName(), callerId));
+                }
+            }
+            TeamInstance saved = teamInstanceRepository.save(team);
+            participantMetadataService.createTeamMetadata(saved);
+            return saved.getId();
+        }
+        GamePlayerRequest player = side.players().getFirst();
+        IndividualParticipant participant = new IndividualParticipant();
+        participant.setGame(game);
+        if (player.userId() != null) {
+            participant.setUserId(player.userId());
+        } else {
+            participant.setGuestParticipantId(
+                    saveGuest(player.newGuestName(), callerId).getId());
+        }
+        IndividualParticipant saved = individualParticipantRepository.save(participant);
+        participantMetadataService.createIndividualMetadata(saved);
+        return saved.getId();
+    }
+
+    private GuestParticipant saveGuest(String displayName, Long callerId) {
+        GuestParticipant guest = new GuestParticipant();
+        guest.setDisplayName(displayName);
+        guest.setAddedByUserId(callerId);
+        guest.setSource(GuestSource.ORGANIZER);
+        return guestParticipantRepository.save(guest);
+    }
+
+    private void saveScores(
+            SportType sportType, ParticipationType type, List<LogGameSideRequest> sides, List<Long> sideIds) {
+        for (int i = 0; i < sides.size(); i++) {
+            ParticipantMetadataInputGraphQLDto score = sides.get(i).score();
+            try {
+                if (type == ParticipationType.TEAM) {
+                    participantMetadataService.updateTeamMetadata(sideIds.get(i), sportType, score);
+                } else {
+                    participantMetadataService.updateIndividualMetadata(sideIds.get(i), sportType, score);
+                }
+            } catch (IllegalArgumentException e) {
+                throw new InvalidInputException(sideField(i) + ".score", "INVALID_SCORE");
+            }
+        }
+    }
+
+    private static String sideField(int index) {
+        return "sides[" + index + "]";
+    }
+
+    private static String playerField(int side, int player) {
+        return sideField(side) + ".players[" + player + "]";
+    }
+}

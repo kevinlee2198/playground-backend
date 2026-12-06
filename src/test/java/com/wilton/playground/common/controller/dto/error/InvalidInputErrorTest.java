@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.wilton.playground.common.exception.InvalidInputException;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class InvalidInputErrorTest {
 
@@ -24,6 +26,27 @@ class InvalidInputErrorTest {
         @Test
         void mustBeFuture() {
             assertThat(InvalidInputError.messageFor("MUST_BE_FUTURE")).isEqualTo("Must be in the future.");
+        }
+
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', quoteCharacter = '"', textBlock = """
+                INVALID_TIME_ZONE      | Unknown time zone.
+                DATE_IN_FUTURE         | Pick a date that has already happened.
+                DATE_TOO_OLD           | Pick a date within the last 2 years.
+                TIME_NOT_ON_DATE       | The time must fall on the chosen date.
+                TIME_IN_FUTURE         | Pick a time that has already passed.
+                SIDE_EMPTY             | Give each side a name or add a player.
+                SIDE_SIZE              | This side has too many players.
+                NAME_NOT_ALLOWED       | Singles sides don't have names.
+                NAME_BLANK             | Enter a name.
+                DUPLICATE_PLAYER       | This person is already in this game.
+                ACCOUNTS_NOT_SUPPORTED | Only you and guests can be added for now.
+                SCORE_INCOMPLETE       | Enter a score for both sides, or skip the score.
+                INVALID_SCORE          | This score doesn't match the game's sport.
+                VISIBILITY_NOT_ALLOWED | This visibility isn't available for this game.
+                """)
+        void logGameCodes(String code, String message) {
+            assertThat(InvalidInputError.messageFor(code)).isEqualTo(message);
         }
 
         @Test

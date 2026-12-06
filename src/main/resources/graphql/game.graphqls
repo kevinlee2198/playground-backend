@@ -53,6 +53,21 @@ enum StatEntryMode {
   MANAGER_ONLY
 }
 
+"""How a game began."""
+enum GameOrigin {
+  """Created with createGame: planned, then possibly started and ended."""
+  PLANNED
+  """Created with logGame after it was played."""
+  LOGGED
+}
+
+"""That a game's result was entered after it was played, and by whom."""
+type GameRecording {
+  """Null if that account was deleted."""
+  recordedBy: User
+  recordedAt: DateTime!
+}
+
 """
 Sports supported by Playground. Every value supports league and series gameDefaults.
 """
@@ -285,6 +300,18 @@ type Game implements Node & HasLocation {
   Who can enter statistics for this game.
   """
   statEntryMode: StatEntryMode!
+  """How this game began."""
+  origin: GameOrigin!
+  """
+  The calendar day the game was played, when it was saved without a time; null when the time is known.
+  When non-null, show this date as it is in every time zone and never the time part of startDate,
+  which then holds the start of this day in the time zone of the person who saved it, for ordering only.
+  """
+  startDay: Date
+  """Null unless the result was entered after the game was played (logGame)."""
+  recording: GameRecording
+  """False only on a game saved without a score and not scored since. Show "No score recorded" then."""
+  scoreRecorded: Boolean!
   """
   Participants in a game. Relay / Connection pagination. Will either be teams or individuals
   """
@@ -995,6 +1022,65 @@ input CreateVolleyballGameInput {
   statEntryMode: StatEntryMode
 }
 
+"""When a game was played, read in timeZone."""
+input GameStartInput {
+  """The calendar day it was played in timeZone: today back to 2 years ago."""
+  date: Date!
+  """The exact start, when known. Must fall on date in timeZone and be in the past. Omit for a date-only game."""
+  at: DateTime
+  """IANA time zone of the person entering the date, for example "America/Chicago". At most 64 characters."""
+  timeZone: String!
+}
+
+"""One person on a side. Exactly one field."""
+input GamePlayerInput @oneOf {
+  """An account. For now only your own id; any other returns InvalidInputError ACCOUNTS_NOT_SUPPORTED."""
+  userId: ID
+  """A new guest, by name: at most 50 characters, stored trimmed; a name of only spaces returns InvalidInputError NAME_BLANK. Anyone who can see the game sees it."""
+  newGuestName: String
+}
+
+"""The sport and its format: the same options as createGame's metadata."""
+input LogGameSportInput @oneOf {
+  baseball: CreateBaseballGameMetadataInput
+  basketball: CreateBasketballGameMetadataInput
+  football: CreateFootballGameMetadataInput
+  tennis: CreateTennisGameMetadataInput
+  pickleball: CreatePickleballGameMetadataInput
+  volleyball: CreateVolleyballGameMetadataInput
+}
+
+"""One side of a logged game."""
+input LogGameSideInput {
+  """
+  Team formats only: at most 50 characters, stored trimmed; only spaces returns InvalidInputError NAME_BLANK. A team side needs a name or at least one player.
+  A singles side takes no name (InvalidInputError NAME_NOT_ALLOWED).
+  """
+  name: String
+  """Singles: exactly 1. Doubles: 1 or 2, guests included. Other team sports: 0 to 50."""
+  players: [GamePlayerInput!]!
+  """This side's final score, in the sport's usual fields. Give it for both sides or for neither ("Skip, no score")."""
+  score: ParticipantMetadataInput
+}
+
+input LogGameInput {
+  """A UUID the client generates and keeps for the life of the form. A retry with the same value returns the game the first call saved."""
+  requestId: ID!
+  sport: LogGameSportInput!
+  start: GameStartInput!
+  """Exactly 2."""
+  sides: [LogGameSideInput!]!
+  """Caption, at most 1,000 characters."""
+  description: String
+  location: LocationInput
+  """PRIVATE ("Only people in this game"). Any other value returns InvalidInputError VISIBILITY_NOT_ALLOWED."""
+  visibility: GameVisibility!
+}
+
+type LogGameResponse {
+  game: Game!
+}
+
 input UpdateGameInput {
   id: ID!
   description: String
@@ -1105,6 +1191,7 @@ type CancelGameResponse {
 }
 
 union CreateGameResult = CreateGameResponse | InvalidSportConfigError
+union LogGameResult = LogGameResponse | InvalidInputError | InvalidSportConfigError | RateLimitedError
 union UpdateGameResult = UpdateGameResponse | GameNotFoundError | InvalidSportConfigError | InvalidDateRangeError | GameReadOnlyError
 union DeleteGameResult = DeleteGameResponse | GameNotFoundError | GameReadOnlyError
 union StartGameResult = StartGameResponse | GameNotFoundError | InvalidGameStatusTransitionError | GameReadOnlyError
