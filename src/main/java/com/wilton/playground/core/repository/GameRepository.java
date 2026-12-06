@@ -108,6 +108,10 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
 
     Optional<Game> findByResultRecordedByIdAndRecordRequestId(Long resultRecordedById, UUID recordRequestId);
 
+    @Query("select count(*) from Game g where g.resultRecordedById = :resultRecordedById and g.origin = :origin"
+            + " and g.resultRecordedAt > :after")
     long countByResultRecordedByIdAndOriginAndResultRecordedAtAfter(
-            Long resultRecordedById, GameOrigin origin, Instant after);
+            @Param("resultRecordedById") Long resultRecordedById,
+            @Param("origin") GameOrigin origin,
+            @Param("after") Instant after);
 }

@@ -198,6 +198,7 @@ class GameRecordingServiceImplTest {
                     .isInstanceOf(AccessDeniedException.class);
             assertThatThrownBy(() -> service.logGame(request, caller)).isInstanceOf(AccessDeniedException.class);
 
+            verify(gameRepository, never()).findByResultRecordedByIdAndRecordRequestId(any(), any());
             verify(gameRepository, never()).saveAndFlush(any());
             verifyNoInteractions(
                     gameMemberRepository,
