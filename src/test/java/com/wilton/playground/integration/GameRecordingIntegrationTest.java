@@ -439,9 +439,31 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
                 "addGameParticipant(input: { teamInstance: { gameId: %s, name: \"Third\" } })".formatted(gameId));
 
         assertThat(answer).isEqualTo("AddGameParticipantResponse");
-        assertThat(jdbcTemplate.queryForObject(
-                        "SELECT score_recorded FROM game WHERE id = ?", Boolean.class, Long.parseLong(gameId)))
-                .isFalse();
+        assertThat(scoreRecordedColumn(gameId)).isFalse();
+    }
+
+    @Test
+    void unscoredTeamLog_ownerAddsScore_scoreRecordedTrue() {
+        Account logger = account("rec-team-score-later");
+        String gameId = logBasketball(logger, named("Hoopers", me()), named("Rivals", guest("Ann")), false);
+        assertThat(scoreRecordedColumn(gameId)).isFalse();
+        Long hoopersId = jdbcTemplate.queryForObject(
+                "SELECT id FROM team_instance WHERE game_id = ? AND name = 'Hoopers'",
+                Long.class,
+                Long.parseLong(gameId));
+
+        String answer = memberMutation(
+                logger,
+                "updateGameParticipant(input: { teamInstance: { id: %s, metadata: { basketball: { score: 21 } } } })"
+                        .formatted(hoopersId));
+
+        assertThat(answer).isEqualTo("UpdateGameParticipantResponse");
+        assertThat(scoreRecordedColumn(gameId)).isTrue();
+    }
+
+    private Boolean scoreRecordedColumn(String gameId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT score_recorded FROM game WHERE id = ?", Boolean.class, Long.parseLong(gameId));
     }
 
     private Long individualParticipantId(String gameId, Long userId) {
