@@ -90,8 +90,7 @@ public class UserRosterCommands {
         GameAccess game = gameAccess(request.getGameId());
         List<Long> userIds = List.of(request.getUserId());
         assertMayAddIndividuals(game, userIds, principal);
-        refuseOnRecordedSingles(game, userIds, principal);
-        admit(userIds, List.of(), principal);
+        admitIndividuals(game, userIds, principal);
         return gameParticipantService.createIndividualParticipant(request, principal);
     }
 
@@ -103,8 +102,7 @@ public class UserRosterCommands {
         }
         GameAccess game = gameAccess(gameId);
         assertMayAddIndividuals(game, userIds, principal);
-        refuseOnRecordedSingles(game, userIds, principal);
-        admit(userIds, List.of(), principal);
+        admitIndividuals(game, userIds, principal);
         List<IndividualParticipant> added = new ArrayList<>();
         for (Long userId : userIds) {
             CreateIndividualParticipantRequest request = new CreateIndividualParticipantRequest();
@@ -119,9 +117,7 @@ public class UserRosterCommands {
     public TeamInstance createTeamInstance(CreateTeamInstanceRequest request, PlaygroundPrincipal principal) {
         GameAccess game = gameAccess(request.getGameId());
         assertMayCreateTeam(game, principal);
-        Set<Long> userIds = SetUtils.emptyIfNull(request.getUserIds());
-        refuseOnRecordedTeams(List.of(new TeamAdd(game, userIds, List.of())), principal);
-        admit(userIds, List.of(), principal);
+        admitToTeam(game, SetUtils.emptyIfNull(request.getUserIds()), List.of(), principal);
         return gameParticipantService.createTeamInstance(request, principal);
     }
 
@@ -137,14 +133,11 @@ public class UserRosterCommands {
         }
         GameAccess game = gameAccess(gameId);
         assertMayCreateTeam(game, principal);
-        refuseOnRecordedTeams(
+        admitToTeams(
                 requests.stream()
                         .map(r -> new TeamAdd(game, SetUtils.emptyIfNull(r.getUserIds()), List.of()))
                         .toList(),
                 principal);
-        Set<Long> userIds = new HashSet<>();
-        requests.forEach(r -> userIds.addAll(SetUtils.emptyIfNull(r.getUserIds())));
-        admit(userIds, List.of(), principal);
         return gameParticipantService.createTeamInstances(requests, principal);
     }
 
@@ -159,9 +152,7 @@ public class UserRosterCommands {
                 PlaygroundResourceAction.UPDATE,
                 List.of(teamCheckWithoutRoster(request.getId(), team.game())),
                 principal);
-        refuseOnRecordedTeams(
-                List.of(new TeamAdd(team.game(), request.getUserIds().value(), team.rosterUserIds())), principal);
-        admit(request.getUserIds().value(), team.rosterUserIds(), principal);
+        admitToTeam(team.game(), request.getUserIds().value(), team.rosterUserIds(), principal);
         return gameParticipantService.updateTeamInstance(request, principal);
     }
 
@@ -187,12 +178,7 @@ public class UserRosterCommands {
                 adds.add(new TeamAdd(team.game(), request.getUserIds().value(), team.rosterUserIds()));
             }
         }
-        refuseOnRecordedTeams(adds, principal);
-        Set<Long> added = new HashSet<>();
-        for (TeamAdd add : adds) {
-            added.addAll(addedBySomeoneElse(add.userIds(), add.roster(), principal));
-        }
-        refuseBlocked(added, principal);
+        admitToTeams(adds, principal);
         return gameParticipantService.updateTeamInstances(requests, principal);
     }
 
@@ -200,8 +186,7 @@ public class UserRosterCommands {
     public TeamInstance addUserToTeamInstance(Long teamInstanceId, Long userId, PlaygroundPrincipal principal) {
         TeamAccess team = teamAccess(teamInstanceId);
         assertMayAddUsers(teamInstanceId, team, List.of(userId), principal);
-        refuseOnRecordedTeams(List.of(new TeamAdd(team.game(), List.of(userId), team.rosterUserIds())), principal);
-        admit(List.of(userId), team.rosterUserIds(), principal);
+        admitToTeam(team.game(), List.of(userId), team.rosterUserIds(), principal);
         return gameParticipantService.addUserToTeamInstance(teamInstanceId, userId, principal);
     }
 
@@ -209,10 +194,27 @@ public class UserRosterCommands {
     public TeamInstance addUsersToTeamInstance(Long teamInstanceId, Set<Long> userIds, PlaygroundPrincipal principal) {
         TeamAccess team = teamAccess(teamInstanceId);
         assertMayAddUsers(teamInstanceId, team, userIds, principal);
-        refuseOnRecordedTeams(
-                List.of(new TeamAdd(team.game(), SetUtils.emptyIfNull(userIds), team.rosterUserIds())), principal);
-        admit(SetUtils.emptyIfNull(userIds), team.rosterUserIds(), principal);
+        admitToTeam(team.game(), SetUtils.emptyIfNull(userIds), team.rosterUserIds(), principal);
         return gameParticipantService.addUsersToTeamInstance(teamInstanceId, userIds, principal);
+    }
+
+    private void admitIndividuals(GameAccess game, Collection<Long> userIds, PlaygroundPrincipal principal) {
+        refuseOnRecordedSingles(game, userIds, principal);
+        refuseBlocked(addedBySomeoneElse(userIds, List.of(), principal), principal);
+    }
+
+    private void admitToTeam(
+            GameAccess game, Collection<Long> userIds, Collection<Long> roster, PlaygroundPrincipal principal) {
+        admitToTeams(List.of(new TeamAdd(game, userIds, roster)), principal);
+    }
+
+    private void admitToTeams(List<TeamAdd> adds, PlaygroundPrincipal principal) {
+        refuseOnRecordedTeams(adds, principal);
+        Set<Long> added = new HashSet<>();
+        for (TeamAdd add : adds) {
+            added.addAll(addedBySomeoneElse(add.userIds(), add.roster(), principal));
+        }
+        refuseBlocked(added, principal);
     }
 
     private void refuseOnRecordedSingles(GameAccess game, Collection<Long> userIds, PlaygroundPrincipal principal) {
@@ -258,10 +260,6 @@ public class UserRosterCommands {
         if (!others.isEmpty()) {
             throw new PlayerNotAddableException(others);
         }
-    }
-
-    private void admit(Collection<Long> userIds, Collection<Long> roster, PlaygroundPrincipal principal) {
-        refuseBlocked(addedBySomeoneElse(userIds, roster, principal), principal);
     }
 
     private void refuseBlocked(Set<Long> added, PlaygroundPrincipal principal) {
