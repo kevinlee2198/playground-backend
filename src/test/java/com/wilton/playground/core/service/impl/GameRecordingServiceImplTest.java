@@ -378,6 +378,22 @@ class GameRecordingServiceImplTest {
         }
 
         @Test
+        void flushesAfterTheLastWrite_beforeReturning() {
+            service.logGame(
+                    request(
+                            FIVE_ON_FIVE,
+                            scored(side(null, me()), basketballScore(21)),
+                            scored(side(null, guest("Ann")), basketballScore(17))),
+                    caller);
+
+            InOrder order = inOrder(gameRepository, participantMetadataService);
+            order.verify(gameRepository).saveAndFlush(any(Game.class));
+            order.verify(participantMetadataService, times(2))
+                    .updateTeamMetadata(any(), eq(SportType.BASKETBALL), any());
+            order.verify(gameRepository).flush();
+        }
+
+        @Test
         void neverPublishesAGameStartedEvent() {
             for (Constructor<?> constructor : GameRecordingServiceImpl.class.getDeclaredConstructors()) {
                 assertThat(Arrays.asList(constructor.getParameterTypes()))
@@ -400,6 +416,34 @@ class GameRecordingServiceImplTest {
                     request(FIVE_ON_FIVE, side(null, me()), scored(side(null, guest("Ann")), basketballScore(17))),
                     "sides[0].score",
                     "SCORE_INCOMPLETE");
+        }
+
+        @Test
+        void wrongSportScore_isInvalidScore_beforeAnyWrite() {
+            assertRefused(
+                    request(
+                            FIVE_ON_FIVE,
+                            scored(side(null, me()), tennisScore(2)),
+                            scored(side(null, guest("Ann")), basketballScore(17))),
+                    "sides[0].score",
+                    "INVALID_SCORE");
+            assertRefused(
+                    request(
+                            SINGLES,
+                            scored(side(null, me()), tennisScore(2)),
+                            scored(side(null, guest("Ann")), basketballScore(17))),
+                    "sides[1].score",
+                    "INVALID_SCORE");
+
+            verify(gameRepository, never())
+                    .countByResultRecordedByIdAndOriginAndResultRecordedAtAfter(any(), any(), any());
+            verifyNoInteractions(
+                    gameMemberRepository,
+                    gameMetadataService,
+                    participantMetadataService,
+                    teamInstanceRepository,
+                    individualParticipantRepository,
+                    guestParticipantRepository);
         }
 
         @Test

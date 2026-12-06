@@ -12,6 +12,7 @@ final class GameStartResolver {
 
     private static final int MAX_AGE_YEARS = 2;
     private static final Duration CLOCK_SKEW_ALLOWANCE = Duration.ofSeconds(60);
+    private static final long SECONDS_PER_DAY = Duration.ofDays(1).toSeconds();
 
     private GameStartResolver() {}
 
@@ -35,12 +36,17 @@ final class GameStartResolver {
         if (at == null) {
             return new ResolvedStart(date.atStartOfDay(zone).toInstant(), date);
         }
-        if (!at.atZone(zone).toLocalDate().equals(date)) {
+        if (!isOnDate(at, date, zone)) {
             throw new InvalidInputException("start.at", "TIME_NOT_ON_DATE");
         }
         if (at.isAfter(clock.instant().plus(CLOCK_SKEW_ALLOWANCE))) {
             throw new InvalidInputException("start.at", "TIME_IN_FUTURE");
         }
         return new ResolvedStart(at, null);
+    }
+
+    private static boolean isOnDate(Instant at, LocalDate date, ZoneId zone) {
+        long utcDaysFromDate = Math.floorDiv(at.getEpochSecond(), SECONDS_PER_DAY) - date.toEpochDay();
+        return Math.abs(utcDaysFromDate) <= 1 && at.atZone(zone).toLocalDate().equals(date);
     }
 }

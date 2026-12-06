@@ -150,6 +150,7 @@ public class GameRecordingServiceImpl implements GameRecordingService {
             requireFormat(rule, sides.get(i), i);
         }
         boolean scored = scoredOnBothSidesOrNeither(sides);
+        requireScoresForTheSport(sides, request.sportType());
         requireUnderTheHourlyLimit(principal.id());
 
         Game game = gameRepository.saveAndFlush(newLoggedGame(request, start, scored, principal.id()));
@@ -166,6 +167,7 @@ public class GameRecordingServiceImpl implements GameRecordingService {
             saveScores(game.getSportType(), rule.type(), sides, sideIds);
         }
 
+        gameRepository.flush();
         log.info("Game {} logged", game.getId());
         return game;
     }
@@ -269,6 +271,27 @@ public class GameRecordingServiceImpl implements GameRecordingService {
             throw new InvalidInputException(sideField(first ? 1 : 0) + ".score", "SCORE_INCOMPLETE");
         }
         return first;
+    }
+
+    private static void requireScoresForTheSport(List<LogGameSideRequest> sides, SportType sportType) {
+        for (int i = 0; i < sides.size(); i++) {
+            ParticipantMetadataInputGraphQLDto score = sides.get(i).score();
+            if (score != null && !isForSport(score, sportType)) {
+                throw new InvalidInputException(sideField(i) + ".score", "INVALID_SCORE");
+            }
+        }
+    }
+
+    private static boolean isForSport(ParticipantMetadataInputGraphQLDto score, SportType sportType) {
+        return switch (sportType) {
+            case BASEBALL -> score.baseball() != null;
+            case BASKETBALL -> score.basketball() != null;
+            case TENNIS -> score.tennis() != null;
+            case FOOTBALL -> score.football() != null;
+            case PICKLEBALL -> score.pickleball() != null;
+            case VOLLEYBALL -> score.volleyball() != null;
+            case SOFTBALL, SWIM -> false;
+        };
     }
 
     private Game newLoggedGame(LogGameRequest request, ResolvedStart start, boolean scored, Long callerId) {

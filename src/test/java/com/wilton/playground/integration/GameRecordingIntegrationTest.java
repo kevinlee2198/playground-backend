@@ -276,6 +276,23 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
     }
 
     @Test
+    void logGame_atInTheMaxParsableYear_isTimeNotOnDate_nothingSaved() {
+        Account logger = account("rec-extreme-at");
+        long gamesBefore = count("game");
+
+        Map<String, Object> payload = logGameRaw(
+                logger,
+                singlesInput(
+                        logger,
+                        UUID.randomUUID(),
+                        "{ date: \"%s\", at: \"+999999999-12-31T23:59:59Z\", timeZone: \"Pacific/Kiritimati\" }"
+                                .formatted(LocalDate.now(ZoneId.of("Pacific/Kiritimati")))));
+
+        assertInvalidInput(payload, "TIME_NOT_ON_DATE", "start.at");
+        assertThat(count("game")).isEqualTo(gamesBefore);
+    }
+
+    @Test
     void logGame_otherAccount_isAccountsNotSupported_nothingSaved() {
         Account logger = account("rec-other-logger");
         Account other = account("rec-other-account");

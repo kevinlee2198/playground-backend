@@ -204,6 +204,77 @@ class GameStartResolverTest {
                     "start.at",
                     () -> GameStartResolver.resolve(new GameStart(NOV_21, nov22At0030Chicago, CHICAGO), CLOCK));
         }
+
+        @Test
+        void at_maxParsableYear_inKiritimati_isTimeNotOnDate() {
+            Instant at = Instant.parse("+999999999-12-31T23:59:59Z");
+
+            assertInvalid(
+                    "TIME_NOT_ON_DATE",
+                    "start.at",
+                    () -> GameStartResolver.resolve(new GameStart(NOV_21, at, "Pacific/Kiritimati"), CLOCK));
+        }
+
+        @Test
+        void at_minParsableYear_inEtcGmtPlus12_isTimeNotOnDate() {
+            Instant at = Instant.parse("-999999999-01-01T00:00:00Z");
+
+            assertInvalid(
+                    "TIME_NOT_ON_DATE",
+                    "start.at",
+                    () -> GameStartResolver.resolve(new GameStart(NOV_21, at, "Etc/GMT+12"), CLOCK));
+        }
+
+        @Test
+        void at_instantMaxAndMin_isTimeNotOnDate() {
+            for (Instant at : List.of(Instant.MAX, Instant.MIN)) {
+                assertInvalid(
+                        "TIME_NOT_ON_DATE",
+                        "start.at",
+                        () -> GameStartResolver.resolve(new GameStart(NOV_21, at, CHICAGO), CLOCK));
+            }
+        }
+
+        @Test
+        void at_firstInstantOfTheUtcDayBefore_isTimeNotOnDate() {
+            Instant at = Instant.parse("2026-11-20T00:00:00Z");
+
+            assertInvalid(
+                    "TIME_NOT_ON_DATE",
+                    "start.at",
+                    () -> GameStartResolver.resolve(new GameStart(NOV_21, at, "Pacific/Kiritimati"), CLOCK));
+        }
+
+        @Test
+        void at_lastInstantOfTheUtcDayAfter_isTimeNotOnDate() {
+            Instant at = Instant.parse("2026-11-22T23:59:59.999999999Z");
+
+            assertInvalid(
+                    "TIME_NOT_ON_DATE",
+                    "start.at",
+                    () -> GameStartResolver.resolve(new GameStart(NOV_21, at, "Etc/GMT+12"), CLOCK));
+        }
+
+        @Test
+        void at_localMidnightInKiritimati_onTheUtcDayBefore_isAccepted() {
+            Instant nov21At0000Kiritimati = Instant.parse("2026-11-20T10:00:00Z");
+
+            ResolvedStart resolved = GameStartResolver.resolve(
+                    new GameStart(NOV_21, nov21At0000Kiritimati, "Pacific/Kiritimati"), CLOCK);
+
+            assertThat(resolved.startDate()).isEqualTo(nov21At0000Kiritimati);
+        }
+
+        @Test
+        void at_lastSecondOfTheDayInEtcGmtPlus12_onTheUtcDayAfter_isAccepted() {
+            Clock clock = clockAt(Instant.parse("2026-11-22T18:00:00Z"));
+            Instant nov21At2359Minus12 = Instant.parse("2026-11-22T11:59:59Z");
+
+            ResolvedStart resolved =
+                    GameStartResolver.resolve(new GameStart(NOV_21, nov21At2359Minus12, "Etc/GMT+12"), clock);
+
+            assertThat(resolved.startDate()).isEqualTo(nov21At2359Minus12);
+        }
     }
 
     @Nested
