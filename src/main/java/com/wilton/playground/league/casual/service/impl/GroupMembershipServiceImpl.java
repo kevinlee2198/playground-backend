@@ -102,7 +102,7 @@ public class GroupMembershipServiceImpl implements GroupMembershipService, Group
     @Override
     @Transactional
     public GroupMembership addMember(Long groupId, Long userId, GroupRole role, PlaygroundPrincipal principal) {
-        Group group = requireGroup(groupId);
+        Group group = requireReadableGroup(groupId, principal);
         permissionContext.assertAllowed(principal, addMembershipResource(userId, group), PlaygroundResourceAction.ADD);
         return createOrReactivate(groupId, userId, role, principal.id());
     }
@@ -122,7 +122,7 @@ public class GroupMembershipServiceImpl implements GroupMembershipService, Group
     @Override
     @Transactional
     public GroupMembership removeGroupMember(Long groupId, Long userId, PlaygroundPrincipal principal) {
-        Group group = requireGroup(groupId);
+        Group group = requireReadableGroup(groupId, principal);
         GroupMembership member = requireActive(groupId, userId);
         permissionContext.assertAllowed(principal, membershipResource(member, group), PlaygroundResourceAction.REMOVE);
         if (member.getRole() == GroupRole.ADMIN) {
@@ -193,7 +193,7 @@ public class GroupMembershipServiceImpl implements GroupMembershipService, Group
             GroupRole newRole,
             PlaygroundPrincipal principal,
             PlaygroundResourceAction action) {
-        Group group = requireGroup(groupId);
+        Group group = requireReadableGroup(groupId, principal);
         GroupMembership member = requireActive(groupId, userId);
         permissionContext.assertAllowed(principal, membershipResource(member, group), action);
         if (action == PlaygroundResourceAction.DEMOTE && member.getRole() == GroupRole.ADMIN) {
@@ -218,6 +218,17 @@ public class GroupMembershipServiceImpl implements GroupMembershipService, Group
 
     private Group requireGroup(Long groupId) {
         return groupRepository.findById(groupId).orElseThrow(() -> new GroupNotFoundException(groupId));
+    }
+
+    private Group requireReadableGroup(Long groupId, PlaygroundPrincipal principal) {
+        Group group = requireGroup(groupId);
+        PermissionResource resource = PermissionResource.builder()
+                .kind(ResourceKinds.GROUP)
+                .id(groupId.toString())
+                .attributes(permissionContext.ownerAttributes(OwnerType.GROUP, groupId))
+                .build();
+        permissionContext.requireReadable(principal, resource, () -> new GroupNotFoundException(groupId));
+        return group;
     }
 
     private GroupMembership requireActive(Long groupId, Long userId) {
