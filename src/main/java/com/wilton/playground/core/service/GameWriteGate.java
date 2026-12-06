@@ -105,6 +105,10 @@ public class GameWriteGate {
             return leagueId != null && archived.leagueIds().contains(leagueId)
                     || groupId != null && archived.groupIds().contains(groupId);
         }
+
+        private boolean isStandalone() {
+            return leagueId == null && groupId == null;
+        }
     }
 
     public record GameParentLock(Map<Long, GameParent> parentsByGameId, Set<Long> readOnlyGameIds) {
@@ -143,6 +147,13 @@ public class GameWriteGate {
                     .ifPresent(gameId -> {
                         throw new GameReadOnlyException(gameId);
                     });
+        }
+
+        public Set<Long> standaloneGameIds() {
+            return parentsByGameId.entrySet().stream()
+                    .filter(entry -> entry.getValue().isStandalone())
+                    .map(Map.Entry::getKey)
+                    .collect(Collectors.toSet());
         }
 
         private boolean isRefused(Long gameId, Collection<GameWriteKind> kinds) {

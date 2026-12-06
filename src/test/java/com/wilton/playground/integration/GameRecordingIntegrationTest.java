@@ -413,6 +413,45 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
                 .isEqualTo(4);
     }
 
+    @Test
+    void unscoredLog_ownerAddsScore_scoreRecordedTrue() {
+        Account logger = account("rec-score-later");
+        String gameId = logTennisSingles(logger, me(), guest("Dave"), false);
+        assertThat(readSingles(logger, gameId)).containsEntry("scoreRecorded", false);
+
+        String answer = memberMutation(logger, """
+                updateGameParticipant(input: { individual: {
+                  id: %s
+                  metadata: { tennis: { setsWon: 2, sets: [{ gamesWon: 6 }, { gamesWon: 6 }] } }
+                } })""".formatted(individualParticipantId(gameId, logger.id())));
+
+        assertThat(answer).isEqualTo("UpdateGameParticipantResponse");
+        assertThat(readSingles(logger, gameId)).containsEntry("scoreRecorded", true);
+    }
+
+    @Test
+    void unscoredLog_addingATeamSide_staysFalse() {
+        Account logger = account("rec-add-side");
+        String gameId = logBasketball(logger, named("Hoopers", me()), named("Rivals", guest("Ann")), false);
+
+        String answer = memberMutation(
+                logger,
+                "addGameParticipant(input: { teamInstance: { gameId: %s, name: \"Third\" } })".formatted(gameId));
+
+        assertThat(answer).isEqualTo("AddGameParticipantResponse");
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT score_recorded FROM game WHERE id = ?", Boolean.class, Long.parseLong(gameId)))
+                .isFalse();
+    }
+
+    private Long individualParticipantId(String gameId, Long userId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT id FROM individual_participant WHERE game_id = ? AND user_id = ?",
+                Long.class,
+                Long.parseLong(gameId),
+                userId);
+    }
+
     private String memberMutation(Account caller, String call) {
         String field = call.substring(0, call.indexOf('('));
         return caller.tester()

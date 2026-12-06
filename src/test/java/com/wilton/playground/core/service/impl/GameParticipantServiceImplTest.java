@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -15,6 +16,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -1547,6 +1549,42 @@ class GameParticipantServiceImplTest {
             verifyNoInteractions(permissionService);
             verify(participantMetadataService, never()).updateIndividualMetadata(any(), any(), any());
         }
+
+        @Test
+        void updateIndividualParticipant_standalone_locksTheGameBeforeLoadingTheParticipant() {
+            Game game = createGame(1L, 1L);
+            when(individualParticipantRepository.findGameIdsByIdIn(List.of(100L)))
+                    .thenReturn(Set.of(1L));
+            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
+            when(individualParticipantRepository.findWithGameById(100L))
+                    .thenReturn(Optional.of(createIndividualParticipant(100L, game, 10L)));
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+
+            service.updateIndividualParticipant(individualScoreRequest(100L), TestConstants.principal(1L));
+
+            InOrder order = inOrder(gameWriteGate, gameRepository, individualParticipantRepository);
+            order.verify(gameWriteGate).lockParentsOf(Set.of(1L));
+            order.verify(gameRepository).findWithLockById(1L);
+            order.verify(individualParticipantRepository).findWithGameById(100L);
+        }
+
+        @Test
+        void updateIndividualParticipant_groupGame_takesNoGameLock() {
+            Game game = createGame(1L, 1L);
+            game.setGroupId(5L);
+            when(gameWriteGate.lockParentsOf(Set.of(1L))).thenReturn(parentLock(Set.of(), game));
+            when(individualParticipantRepository.findWithGameById(100L))
+                    .thenReturn(Optional.of(createIndividualParticipant(100L, game, 10L)));
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+
+            service.updateIndividualParticipant(individualScoreRequest(100L), TestConstants.principal(1L));
+
+            verify(participantMetadataService).updateIndividualMetadata(eq(100L), any(), any());
+            verify(gameRepository, never()).findWithLockById(any());
+            verify(gameRepository, never()).findWithLockByIdInOrderByIdAsc(any());
+        }
     }
 
     @Nested
@@ -1688,6 +1726,49 @@ class GameParticipantServiceImplTest {
             verifyNoInteractions(permissionService);
             verify(participantMetadataService, never()).updateIndividualMetadata(any(), any(), any());
         }
+
+        @Test
+        void updateIndividualParticipants_locksStandaloneGamesInIdOrder_only() {
+            Game league = leagueGame(1L, 7L);
+            Game standalone = createGame(2L, 1L);
+            Game otherStandalone = createGame(3L, 1L);
+            Game group = createGame(4L, 1L);
+            group.setGroupId(5L);
+            Set<Long> participantIds = Set.of(100L, 200L, 300L, 400L);
+            when(individualParticipantRepository.findGameIdsByIdIn(participantIds))
+                    .thenReturn(Set.of(1L, 2L, 3L, 4L));
+            when(gameWriteGate.lockParentsOf(Set.of(1L, 2L, 3L, 4L)))
+                    .thenReturn(parentLock(Set.of(), league, standalone, otherStandalone, group));
+            when(gameRepository.findWithLockByIdInOrderByIdAsc(Set.of(2L, 3L)))
+                    .thenReturn(List.of(standalone, otherStandalone));
+            when(individualParticipantRepository.findWithGameByIdIn(eq(participantIds), any(), any(), any()))
+                    .thenReturn(Window.from(
+                            List.of(
+                                    createIndividualParticipant(100L, league, 10L),
+                                    createIndividualParticipant(200L, standalone, 20L),
+                                    createIndividualParticipant(300L, otherStandalone, 30L),
+                                    createIndividualParticipant(400L, group, 40L)),
+                            p -> ScrollPosition.offset()));
+            for (Long gameId : List.of(1L, 2L, 3L, 4L)) {
+                stubOwnershipResolve(gameId, 1L);
+            }
+            stubBatchPermissionAllowed(PlaygroundResourceAction.UPDATE);
+
+            service.updateIndividualParticipants(
+                    List.of(
+                            individualScoreRequest(100L),
+                            individualScoreRequest(200L),
+                            individualScoreRequest(300L),
+                            individualScoreRequest(400L)),
+                    TestConstants.principal(1L));
+
+            InOrder order = inOrder(gameWriteGate, gameRepository, individualParticipantRepository);
+            order.verify(gameWriteGate).lockParentsOf(Set.of(1L, 2L, 3L, 4L));
+            order.verify(gameRepository).findWithLockByIdInOrderByIdAsc(Set.of(2L, 3L));
+            order.verify(individualParticipantRepository).findWithGameByIdIn(eq(participantIds), any(), any(), any());
+            verify(gameRepository).findWithLockByIdInOrderByIdAsc(any());
+            verify(gameRepository, never()).findWithLockById(any());
+        }
     }
 
     @Nested
@@ -1751,6 +1832,140 @@ class GameParticipantServiceImplTest {
             when(gameOwnershipResolver.resolve(game.getId()))
                     .thenReturn(new GameOwnershipResolver.GameOwnership(OWNER_ID, List.of(EDITOR_ID)));
             stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+        }
+    }
+
+    @Nested
+    class ScoreRecordedFlag {
+
+        private static final Long GAME_ID = 1L;
+
+        @Test
+        void scoreUpdate_onAnUnscoredRecordedGame_setsScoreRecorded() {
+            assertThat(updateTeam(unscoredRecorded(), teamScoreRequest(10L)).isScoreRecorded())
+                    .as("updateTeamInstance")
+                    .isTrue();
+            assertThat(updateTeams(unscoredRecorded(), teamScoreRequest(10L)).isScoreRecorded())
+                    .as("updateTeamInstances")
+                    .isTrue();
+            assertThat(updateSingles(unscoredRecorded()).isScoreRecorded())
+                    .as("updateIndividualParticipant")
+                    .isTrue();
+            assertThat(updateSinglesBatch(unscoredRecorded()).isScoreRecorded())
+                    .as("updateIndividualParticipants")
+                    .isTrue();
+        }
+
+        @Test
+        void scoreUpdate_onAScoredGame_neverTouchesTheFlag() {
+            List<Game> games = List.of(
+                    updateTeam(spy(scoredRecorded()), teamScoreRequest(10L)),
+                    updateTeams(spy(scoredRecorded()), teamScoreRequest(10L)),
+                    updateSingles(spy(scoredRecorded())),
+                    updateSinglesBatch(spy(scoredRecorded())));
+
+            verify(participantMetadataService, times(2)).updateTeamMetadata(eq(10L), any(), any());
+            verify(participantMetadataService, times(2)).updateIndividualMetadata(eq(100L), any(), any());
+            for (Game game : games) {
+                verify(game, never()).setScoreRecorded(anyBoolean());
+            }
+        }
+
+        @Test
+        void nameOnlyTeamUpdate_leavesTheFlagFalse() {
+            assertThat(updateTeam(unscoredRecorded(), teamRenameRequest(10L)).isScoreRecorded())
+                    .as("updateTeamInstance")
+                    .isFalse();
+            assertThat(updateTeams(unscoredRecorded(), teamRenameRequest(10L)).isScoreRecorded())
+                    .as("updateTeamInstances")
+                    .isFalse();
+            verify(participantMetadataService, never()).updateTeamMetadata(any(), any(), any());
+        }
+
+        @Test
+        void wrongSportArm_flagStaysFalse() {
+            IllegalArgumentException wrongArm = new IllegalArgumentException("Tennis metadata expected");
+            doThrow(wrongArm).when(participantMetadataService).updateTeamMetadata(any(), any(), any());
+            doThrow(wrongArm).when(participantMetadataService).updateIndividualMetadata(any(), any(), any());
+            Game team = unscoredRecorded();
+            Game teams = unscoredRecorded();
+            Game singles = unscoredRecorded();
+            Game singlesBatch = unscoredRecorded();
+
+            assertThatThrownBy(() -> updateTeam(team, teamScoreRequest(10L))).isSameAs(wrongArm);
+            assertThatThrownBy(() -> updateTeams(teams, teamScoreRequest(10L))).isSameAs(wrongArm);
+            assertThatThrownBy(() -> updateSingles(singles)).isSameAs(wrongArm);
+            assertThatThrownBy(() -> updateSinglesBatch(singlesBatch)).isSameAs(wrongArm);
+
+            assertThat(List.of(team, teams, singles, singlesBatch)).noneMatch(Game::isScoreRecorded);
+        }
+
+        private Game unscoredRecorded() {
+            Game game = scoredRecorded();
+            game.setScoreRecorded(false);
+            return game;
+        }
+
+        private Game scoredRecorded() {
+            Game game = createGame(GAME_ID, 1L);
+            game.setGameStatus(GameStatus.COMPLETE);
+            game.setStatEntryMode(StatEntryMode.SELF_REPORT);
+            game.setVisibility(GameVisibility.PRIVATE);
+            game.setOrigin(GameOrigin.LOGGED);
+            game.setResultRecordedAt(Instant.parse("2025-06-01T14:00:00Z"));
+            return game;
+        }
+
+        private Game updateTeam(Game game, UpdateTeamInstanceRequest request) {
+            when(teamInstanceRepository.findGameIdById(10L)).thenReturn(Optional.of(GAME_ID));
+            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(game));
+            when(teamInstanceRepository.findById(10L)).thenReturn(Optional.of(createTeamInstance(10L, game)));
+            when(teamInstanceRepository.save(any(TeamInstance.class))).thenAnswer(inv -> inv.getArgument(0));
+            stubOwnershipResolve(GAME_ID, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+
+            service.updateTeamInstance(request, TestConstants.principal(1L));
+            return game;
+        }
+
+        private Game updateTeams(Game game, UpdateTeamInstanceRequest request) {
+            when(teamInstanceRepository.findGameIdsByIdIn(Set.of(10L))).thenReturn(Set.of(GAME_ID));
+            when(gameRepository.findWithLockByIdInOrderByIdAsc(Set.of(GAME_ID))).thenReturn(List.of(game));
+            when(teamInstanceRepository.findWithGameByIdIn(eq(Set.of(10L)), any(), any(), any()))
+                    .thenReturn(Window.from(List.of(createTeamInstance(10L, game)), p -> ScrollPosition.offset()));
+            when(teamInstanceRepository.saveAll(any())).thenAnswer(inv -> List.copyOf(inv.getArgument(0)));
+            stubOwnershipResolve(GAME_ID, 1L);
+            stubBatchPermissionAllowed(PlaygroundResourceAction.UPDATE);
+
+            service.updateTeamInstances(List.of(request), TestConstants.principal(1L));
+            return game;
+        }
+
+        private Game updateSingles(Game game) {
+            when(individualParticipantRepository.findGameIdsByIdIn(List.of(100L)))
+                    .thenReturn(Set.of(GAME_ID));
+            when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(game));
+            when(individualParticipantRepository.findWithGameById(100L))
+                    .thenReturn(Optional.of(createIndividualParticipant(100L, game, 10L)));
+            stubOwnershipResolve(GAME_ID, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+
+            service.updateIndividualParticipant(individualScoreRequest(100L), TestConstants.principal(1L));
+            return game;
+        }
+
+        private Game updateSinglesBatch(Game game) {
+            when(individualParticipantRepository.findGameIdsByIdIn(Set.of(100L)))
+                    .thenReturn(Set.of(GAME_ID));
+            when(gameRepository.findWithLockByIdInOrderByIdAsc(Set.of(GAME_ID))).thenReturn(List.of(game));
+            when(individualParticipantRepository.findWithGameByIdIn(eq(Set.of(100L)), any(), any(), any()))
+                    .thenReturn(Window.from(
+                            List.of(createIndividualParticipant(100L, game, 10L)), p -> ScrollPosition.offset()));
+            stubOwnershipResolve(GAME_ID, 1L);
+            stubBatchPermissionAllowed(PlaygroundResourceAction.UPDATE);
+
+            service.updateIndividualParticipants(List.of(individualScoreRequest(100L)), TestConstants.principal(1L));
+            return game;
         }
     }
 

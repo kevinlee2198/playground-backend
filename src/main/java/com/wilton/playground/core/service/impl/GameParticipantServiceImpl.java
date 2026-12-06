@@ -411,6 +411,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         callIfNotOmitted(request.getMetadata(), metadataInput -> {
             participantMetadataService.updateTeamMetadata(
                     teamInstance.getId(), teamInstance.getGame().getSportType(), metadataInput);
+            markScoreRecorded(game);
         });
         if (auditScoreEdit) {
             runScoreEditHooks(game.getId(), principal.id(), scoresBefore);
@@ -494,6 +495,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 callIfNotOmitted(request.getMetadata(), metadataInput -> {
                     participantMetadataService.updateTeamMetadata(
                             teamInstance.getId(), teamInstance.getGame().getSportType(), metadataInput);
+                    markScoreRecorded(teamInstance.getGame());
                 });
                 Long tiGameId = teamInstance.getGame().getId();
                 Long tiId = teamInstance.getId();
@@ -511,6 +513,12 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 (auditedGameId, scoresBefore) -> runScoreEditHooks(auditedGameId, principal.id(), scoresBefore));
 
         return teamInstanceRepository.saveAll(teamInstanceMap.values());
+    }
+
+    private static void markScoreRecorded(Game game) {
+        if (!game.isScoreRecorded()) {
+            game.setScoreRecorded(true);
+        }
     }
 
     private static boolean isFinalizedLeagueGame(Game game) {
@@ -578,6 +586,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             UpdateIndividualParticipantRequest request, PlaygroundPrincipal principal) {
         GameParentLock parentLock = gameWriteGate.lockParentsOf(
                 individualParticipantRepository.findGameIdsByIdIn(List.of(request.getId())));
+        parentLock.standaloneGameIds().forEach(gameRepository::findWithLockById);
         IndividualParticipant individualParticipant = individualParticipantRepository
                 .findWithGameById(request.getId())
                 .orElseThrow(() ->
@@ -604,6 +613,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                     individualParticipant.getId(),
                     individualParticipant.getGame().getSportType(),
                     metadataInput);
+            markScoreRecorded(individualParticipant.getGame());
         });
         if (!request.getMetadata().isOmitted()) {
             gameEventPublisher.publishAfterCommit(new GameScoreUpdatedEvent(
@@ -622,6 +632,10 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         Set<Long> ids =
                 requests.stream().map(UpdateIndividualParticipantRequest::getId).collect(Collectors.toSet());
         GameParentLock parentLock = gameWriteGate.lockParentsOf(individualParticipantRepository.findGameIdsByIdIn(ids));
+        Set<Long> standaloneGameIds = parentLock.standaloneGameIds();
+        if (!standaloneGameIds.isEmpty()) {
+            gameRepository.findWithLockByIdInOrderByIdAsc(standaloneGameIds);
+        }
         var s = Scrollable.ofSize(ids.size());
         List<IndividualParticipant> individualParticipants = individualParticipantRepository
                 .findWithGameByIdIn(ids, s.position(), s.limit(), s.sort())
@@ -662,6 +676,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 callIfNotOmitted(request.getMetadata(), metadataInput -> {
                     participantMetadataService.updateIndividualMetadata(
                             participant.getId(), participant.getGame().getSportType(), metadataInput);
+                    markScoreRecorded(participant.getGame());
                 });
                 if (!request.getMetadata().isOmitted()) {
                     gameEventPublisher.publishAfterCommit(new GameScoreUpdatedEvent(
