@@ -1,11 +1,3 @@
-# ============================================================================
-# Group — casual-track aggregate (Group → GameSeries → Game). Each Group owns
-# its own `CasualGroupChatRoom` (notification module), a roster of
-# `GroupMembership` rows, and a `GroupPlayer` pool. Unlike League there is no
-# parent Organization and no PUBLIC visibility — all Groups are UNLISTED and
-# readable by members only.
-# ============================================================================
-
 """
 Role within a Group membership row.
 
@@ -171,10 +163,6 @@ type GroupPlayerConnection implements Connection {
   pageInfo: PageInfo!
 }
 
-# ============================================================================
-# Input types
-# ============================================================================
-
 input CreateGroupInput {
   name: String!
   sportType: SportType
@@ -218,10 +206,6 @@ input UpdateGroupPlaceholderPlayerInput {
 input RemoveGroupPlayerInput {
   playerId: ID!
 }
-
-# ============================================================================
-# Response types
-# ============================================================================
 
 type CreateGroupResponse {
   group: Group!
@@ -276,10 +260,6 @@ type RemoveGroupPlayerResponse {
   player: GroupPlayer!
 }
 
-# ============================================================================
-# Error types
-# ============================================================================
-
 type GroupNotFoundError implements Error {
   message: String!
   groupId: ID
@@ -294,10 +274,6 @@ type GroupPlayerNotFoundError implements Error {
   message: String!
   playerId: ID
 }
-
-# ============================================================================
-# Result unions
-# ============================================================================
 
 union CreateGroupResult =
     CreateGroupResponse
@@ -369,10 +345,6 @@ union RemoveGroupPlayerResult =
   | GroupPlayerNotFoundError
   | GroupArchivedError
   | InsufficientGroupRoleError
-
-# ============================================================================
-# Query / Mutation extensions
-# ============================================================================
 
 extend type Query {
   """

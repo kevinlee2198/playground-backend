@@ -6,14 +6,12 @@ resourcePolicy:
     - league_roles
   resource: "invite_link"
   rules:
-    # System role can do everything (maintenance, background jobs).
     - actions:
         - "*"
       effect: EFFECT_ALLOW
       roles:
         - system
 
-    # Invite links are PRIVATE: only owner admins can read them.
     - actions:
         - read
       effect: EFFECT_ALLOW
@@ -21,8 +19,6 @@ resourcePolicy:
         - league_admin
         - group_admin
 
-    # Owner-level listing (League/Group.inviteLinks): no single row, so the resource carries only the
-    # owner attributes. Only owner admins can list; everyone else gets an empty connection.
     - actions:
         - list
       effect: EFFECT_ALLOW
@@ -30,7 +26,6 @@ resourcePolicy:
         - league_admin
         - group_admin
 
-    # Only owner admins can create invite links.
     - actions:
         - create
       effect: EFFECT_ALLOW
@@ -38,7 +33,6 @@ resourcePolicy:
         - league_admin
         - group_admin
 
-    # Only owner admins can revoke invite links.
     - actions:
         - revoke
       effect: EFFECT_ALLOW
@@ -46,14 +40,6 @@ resourcePolicy:
         - league_admin
         - group_admin
 
-    # Redeem (token-gated): any authenticated user whose supplied token is valid.
-    # The service pre-validates the token by checking:
-    #   (1) token hash matches,
-    #   (2) link is not revoked,
-    #   (3) link has not expired,
-    #   (4) uses_remaining > 0.
-    # Only if all four hold does the service populate R.attr.tokenValid = true.
-    # Cerbos then just confirms the authenticated-user + token-valid condition.
     - actions:
         - redeem
       effect: EFFECT_ALLOW

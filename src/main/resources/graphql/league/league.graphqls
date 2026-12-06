@@ -1,9 +1,3 @@
-# ============================================================================
-# League — organized competition aggregate (Organization → League → Season →
-# Team → Game). Each League owns its own `LeagueChatRoom` (notification
-# module), a roster of `LeagueMembership` rows, and a `LeaguePlayer` pool.
-# ============================================================================
-
 """
 Role within a League membership row.
 
@@ -218,10 +212,6 @@ input LeagueFilterInput {
   organizationId: ID
 }
 
-# ============================================================================
-# Input types
-# ============================================================================
-
 input CreateLeagueInput {
   organizationId: ID!
   name: String!
@@ -257,10 +247,6 @@ input AddLeagueMemberInput {
   recipient: InvitationRecipientInput!
   role: LeagueRole = MEMBER
 }
-
-# ============================================================================
-# Response types
-# ============================================================================
 
 type CreateLeagueResponse {
   league: League!
@@ -304,10 +290,6 @@ type LeaveLeagueResponse {
   membership: LeagueMembership!
 }
 
-# ============================================================================
-# Error types
-# ============================================================================
-
 type LeagueNotFoundError implements Error {
   message: String!
   leagueId: ID
@@ -334,10 +316,6 @@ type SportTypeImmutableError implements Error {
   message: String!
   leagueId: ID!
 }
-
-# ============================================================================
-# Result unions
-# ============================================================================
 
 union CreateLeagueResult =
     CreateLeagueResponse
@@ -393,10 +371,6 @@ union LeaveLeagueResult =
     LeaveLeagueResponse
   | LeagueNotFoundError
   | LastAdminError
-
-# ============================================================================
-# Query / Mutation extensions
-# ============================================================================
 
 extend type Query {
   """

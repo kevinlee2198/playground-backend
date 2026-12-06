@@ -23,9 +23,6 @@ extra["springModulithVersion"] = "2.0.3"
 
 dependencies {
 	implementation("org.springframework.boot:spring-boot-starter-actuator")
-//	implementation("org.springframework.boot:spring-boot-starter-batch")
-//	implementation("org.springframework.boot:spring-boot-starter-cache")
-//	implementation("org.springframework.boot:spring-boot-starter-data-elasticsearch")
 	implementation("org.springframework.boot:spring-boot-starter-data-jpa")
 	implementation("org.springframework.boot:spring-boot-starter-flyway")
 	implementation("org.springframework.boot:spring-boot-starter-graphql")
@@ -57,20 +54,15 @@ dependencies {
 		exclude(group = "org.geolatte", module = "geom")
 	}
 
-	// AWS
 	implementation(platform("software.amazon.awssdk:bom:2.41.23"))
 	implementation("software.amazon.awssdk:s3")
 
 	developmentOnly("org.springframework.boot:spring-boot-devtools")
 	developmentOnly("org.springframework.boot:spring-boot-docker-compose")
-//	runtimeOnly("com.h2database:h2")
 	runtimeOnly("org.postgresql:postgresql")
 	runtimeOnly("org.springframework.modulith:spring-modulith-actuator")
 	runtimeOnly("org.springframework.modulith:spring-modulith-observability")
 	testImplementation("org.springframework.boot:spring-boot-starter-actuator-test")
-//	testImplementation("org.springframework.boot:spring-boot-starter-batch-test")
-//	testImplementation("org.springframework.boot:spring-boot-starter-cache-test")
-//	testImplementation("org.springframework.boot:spring-boot-starter-data-elasticsearch-test")
 	testImplementation("org.springframework.boot:spring-boot-starter-data-jpa-test")
 	testImplementation("org.springframework.boot:spring-boot-starter-flyway-test")
 	testImplementation("org.springframework.boot:spring-boot-starter-graphql-test")
@@ -108,9 +100,7 @@ tasks.withType<Test> {
 
 spotless {
     java {
-        // Use palantir-java-format engine
         palantirJavaFormat("2.89.0")
-        // Optionally, you can enforce removing unused imports and final newlines
         removeUnusedImports()
         endWithNewline()
     }

@@ -1,13 +1,6 @@
--- ===============================
--- Extensions
--- ===============================
--- Enable pg_trgm extension for similarity search
 CREATE
 EXTENSION IF NOT EXISTS pg_trgm;
 
--- ===============================
--- Sequences
--- ===============================
 CREATE SEQUENCE playground_user_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE guest_participant_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE game_seq START WITH 1 INCREMENT BY 50 CACHE 50;
@@ -35,10 +28,6 @@ CREATE SEQUENCE baseball_pitching_stats_seq START WITH 1 INCREMENT BY 50 CACHE 5
 CREATE SEQUENCE baseball_fielding_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE user_preferences_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 
-
--- ===============================
--- Tables
--- ===============================
 CREATE TABLE playground_user
 (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('playground_user_seq'),
@@ -61,8 +50,6 @@ CREATE TABLE playground_user
     CONSTRAINT playground_user_athletic_visibility_ck CHECK (athletic_profile_visibility IN ('PUBLIC','FOLLOWERS_ONLY','PRIVATE'))
 );
 
--- Create GIN index on playground_user for trigram similarity search
--- This index will speed up similarity searches across multiple text columns
 CREATE INDEX playground_user_search_idx ON playground_user
     USING gin ((COALESCE(first_name, '') || ' ' || COALESCE(last_name, '') || ' ' || COALESCE(display_name, '') || ' ' || COALESCE(email, '')) gin_trgm_ops);
 
@@ -711,12 +698,6 @@ CREATE TABLE baseball_fielding_stats
 CREATE INDEX baseball_fielding_stats_game_id_idx ON baseball_fielding_stats (game_id);
 CREATE INDEX baseball_fielding_stats_user_id_idx ON baseball_fielding_stats (user_id);
 
-
--- ===============================
--- Sport-Specific Metadata Tables
--- ===============================
-
--- Baseball
 CREATE TABLE baseball_game_metadata
 (
     game_id            BIGINT PRIMARY KEY,
@@ -741,7 +722,6 @@ CREATE TABLE baseball_team_metadata
     CONSTRAINT fk_baseball_team_metadata_team FOREIGN KEY (team_instance_id) REFERENCES team_instance (id) ON DELETE CASCADE
 );
 
--- Basketball
 CREATE TABLE basketball_game_metadata
 (
     game_id            BIGINT PRIMARY KEY,
@@ -779,7 +759,6 @@ CREATE TABLE basketball_individual_metadata
     CONSTRAINT fk_basketball_individual_metadata_participant FOREIGN KEY (individual_participant_id) REFERENCES individual_participant (id) ON DELETE CASCADE
 );
 
--- Football
 CREATE TABLE football_game_metadata
 (
     game_id            BIGINT PRIMARY KEY,
@@ -805,7 +784,6 @@ CREATE TABLE football_team_metadata
     CONSTRAINT fk_football_team_metadata_team FOREIGN KEY (team_instance_id) REFERENCES team_instance (id) ON DELETE CASCADE
 );
 
--- Tennis
 CREATE TABLE tennis_game_metadata
 (
     game_id            BIGINT PRIMARY KEY,
@@ -868,7 +846,6 @@ CREATE TABLE tennis_set_score
 CREATE INDEX idx_tennis_set_score_individual ON tennis_set_score (tennis_individual_metadata_id);
 CREATE INDEX idx_tennis_set_score_team ON tennis_set_score (tennis_team_metadata_id);
 
--- Pickleball
 CREATE TABLE pickleball_game_metadata
 (
     game_id            BIGINT PRIMARY KEY,
@@ -932,8 +909,6 @@ CREATE TABLE pickleball_game_score
 CREATE INDEX idx_pickleball_game_score_individual ON pickleball_game_score (pickleball_individual_metadata_id);
 CREATE INDEX idx_pickleball_game_score_team ON pickleball_game_score (pickleball_team_metadata_id);
 
-
--- Volleyball
 CREATE SEQUENCE volleyball_set_score_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE volleyball_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 
@@ -1051,7 +1026,6 @@ CREATE TABLE resource_metadata
 CREATE INDEX resource_metadata_owner_idx ON resource_metadata (purpose, owner_entity_id);
 CREATE INDEX resource_metadata_cleanup_idx ON resource_metadata (resource_status, created_date);
 CREATE INDEX resource_metadata_user_idx ON resource_metadata (user_id);
--- At most one current file per owner for single-file purposes; confirmUpload replaces the previous one.
 CREATE UNIQUE INDEX resource_metadata_single_current_uidx ON resource_metadata (purpose, owner_entity_id)
     WHERE resource_status = 'PERMANENT'
       AND purpose IN ('USER_PROFILE_PICTURE', 'LEAGUE_LOGO', 'GROUP_LOGO', 'ORGANIZATION_LOGO');
@@ -1091,11 +1065,7 @@ CREATE UNIQUE INDEX game_media_live_per_game_uniq ON game_media (game_id) WHERE 
 CREATE INDEX game_media_user_idx ON game_media (user_id);
 CREATE INDEX game_media_resource_idx ON game_media (resource_id) WHERE resource_id IS NOT NULL;
 
-
--- ===============================
--- Quartz Scheduler Tables
 -- https://github.com/quartz-scheduler/quartz/blob/main/quartz/src/main/resources/org/quartz/impl/jdbcjobstore/tables_postgres.sql
--- ===============================
 CREATE TABLE qrtz_job_details
 (
     sched_name        TEXT    NOT NULL,
@@ -1277,11 +1247,6 @@ CREATE INDEX idx_qrtz_ft_jg ON qrtz_fired_triggers (sched_name, job_group);
 CREATE INDEX idx_qrtz_ft_t_g ON qrtz_fired_triggers (sched_name, trigger_name, trigger_group);
 CREATE INDEX idx_qrtz_ft_tg ON qrtz_fired_triggers (sched_name, trigger_group);
 
--- ============================================================================
--- LEAGUES MODULE — appended per CLAUDE.md "always add changes to V1 flyway"
--- ============================================================================
-
--- 1. Sequences
 CREATE SEQUENCE organization_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE organization_admin_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE league_seq START WITH 1 INCREMENT BY 50 CACHE 50;
@@ -1299,7 +1264,6 @@ CREATE SEQUENCE standing_rsvp_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE invitation_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE invite_link_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 
--- 2. organization
 CREATE TABLE organization (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('organization_seq'),
     slug               TEXT NOT NULL UNIQUE,
@@ -1316,7 +1280,6 @@ CREATE TABLE organization (
 CREATE INDEX organization_slug_idx ON organization(slug);
 CREATE INDEX organization_active_idx ON organization(id) WHERE archived_at IS NULL;
 
--- 3. organization_admin
 CREATE TABLE organization_admin (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('organization_admin_seq'),
     organization_id    BIGINT NOT NULL REFERENCES organization(id) ON DELETE CASCADE,
@@ -1334,7 +1297,6 @@ CREATE UNIQUE INDEX organization_admin_active_uidx
     ON organization_admin(organization_id, user_id) WHERE departed_at IS NULL;
 CREATE INDEX organization_admin_user_idx ON organization_admin(user_id);
 
--- 4. league
 CREATE TABLE league (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('league_seq'),
     organization_id    BIGINT NOT NULL REFERENCES organization(id) ON DELETE RESTRICT,
@@ -1346,15 +1308,8 @@ CREATE TABLE league (
     visibility         TEXT NOT NULL DEFAULT 'PUBLIC',
     status             TEXT NOT NULL DEFAULT 'ACTIVE',
     timezone           TEXT NOT NULL,
-    -- chat_room_id is nullable for the brief window during createLeague/createGroup: the parent
-    -- row is inserted first (so the chat room's FK can resolve), then the ChatRoom is inserted,
-    -- then chat_room_id is set via UPDATE, all within the same transaction.
     chat_room_id       BIGINT UNIQUE REFERENCES chat_room(id) ON DELETE RESTRICT,
     created_by_id      BIGINT NOT NULL REFERENCES playground_user(id),
-    -- Sport-format defaults (basketball format/periods, tennis bestOf, etc.) snapshotted onto
-    -- every Game scheduled in this league. NULL for SOFTBALL/SWIM leagues which lack metadata
-    -- entities and cannot be scheduled via the league API. {sport: ..., ...} discriminator JSON.
-    -- Property names are snake_case (Spring SNAKE_CASE strategy on the shared ObjectMapper).
     game_defaults      JSONB,
     created_date       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     last_modified_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -1366,7 +1321,6 @@ CREATE UNIQUE INDEX league_slug_in_org_uidx ON league(organization_id, slug);
 CREATE INDEX league_sport_idx ON league(sport_type);
 CREATE INDEX league_status_idx ON league(status) WHERE status = 'ACTIVE';
 
--- 5. league_membership
 CREATE TABLE league_membership (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('league_membership_seq'),
     league_id          BIGINT NOT NULL REFERENCES league(id) ON DELETE CASCADE,
@@ -1386,7 +1340,6 @@ CREATE UNIQUE INDEX league_membership_active_uidx
 CREATE INDEX league_membership_user_idx ON league_membership(user_id);
 CREATE INDEX league_membership_league_departed_idx ON league_membership(league_id, id) WHERE departed_at IS NOT NULL;
 
--- 6. season
 CREATE TABLE season (
     id                       BIGINT PRIMARY KEY DEFAULT nextval('season_seq'),
     league_id                BIGINT NOT NULL REFERENCES league(id) ON DELETE CASCADE,
@@ -1394,9 +1347,6 @@ CREATE TABLE season (
     status                   TEXT NOT NULL DEFAULT 'ACTIVE',
     start_date               DATE,
     end_date                 DATE,
-    -- Reserved for per-Season override of league.game_defaults. JPA-mapped, no service writes
-    -- yet (no resolver, no mutation). Migrating with the league.game_defaults column to avoid a
-    -- follow-up schema bump when the override path activates.
     game_defaults_override   JSONB,
     created_date             TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     last_modified_date       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -1408,11 +1358,10 @@ CREATE TABLE season (
 CREATE INDEX season_league_idx ON season(league_id);
 CREATE INDEX season_end_date_idx ON season(end_date) WHERE status = 'ACTIVE';
 
--- 7. league_player (must precede league_team_roster due to FK)
 CREATE TABLE league_player (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('league_player_seq'),
     league_id          BIGINT NOT NULL REFERENCES league(id) ON DELETE CASCADE,
-    user_id            BIGINT REFERENCES playground_user(id),  -- NULL = placeholder
+    user_id            BIGINT REFERENCES playground_user(id),
     display_name       TEXT NOT NULL,
     status             TEXT NOT NULL DEFAULT 'ACTIVE',
     created_date       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -1424,7 +1373,6 @@ CREATE UNIQUE INDEX league_player_user_active_uidx
     ON league_player(league_id, user_id) WHERE user_id IS NOT NULL AND status != 'REMOVED';
 CREATE INDEX league_player_league_idx ON league_player(league_id);
 
--- 8. league_team
 CREATE TABLE league_team (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('league_team_seq'),
     season_id          BIGINT NOT NULL REFERENCES season(id) ON DELETE CASCADE,
@@ -1441,7 +1389,6 @@ CREATE TABLE league_team (
 CREATE INDEX league_team_season_idx ON league_team(season_id);
 CREATE INDEX league_team_captain_idx ON league_team(captain_user_id) WHERE captain_user_id IS NOT NULL;
 
--- 9. league_team_roster
 CREATE TABLE league_team_roster (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('league_team_roster_seq'),
     team_id            BIGINT NOT NULL REFERENCES league_team(id) ON DELETE CASCADE,
@@ -1457,7 +1404,6 @@ CREATE UNIQUE INDEX league_team_roster_active_uidx
     ON league_team_roster(team_id, player_id) WHERE removed_at IS NULL;
 CREATE INDEX league_team_roster_player_idx ON league_team_roster(player_id);
 
--- 10. casual_group (physical table name; JPA @Table("casual_group") — 'group' is reserved)
 CREATE TABLE casual_group (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('casual_group_seq'),
     slug               TEXT NOT NULL UNIQUE,
@@ -1468,9 +1414,6 @@ CREATE TABLE casual_group (
     visibility         TEXT NOT NULL DEFAULT 'UNLISTED',
     status             TEXT NOT NULL DEFAULT 'ACTIVE',
     timezone           TEXT NOT NULL,
-    -- chat_room_id is nullable for the brief window during createLeague/createGroup: the parent
-    -- row is inserted first (so the chat room's FK can resolve), then the ChatRoom is inserted,
-    -- then chat_room_id is set via UPDATE, all within the same transaction.
     chat_room_id       BIGINT UNIQUE REFERENCES chat_room(id) ON DELETE RESTRICT,
     created_by_id      BIGINT NOT NULL REFERENCES playground_user(id),
     created_date       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -1481,7 +1424,6 @@ CREATE TABLE casual_group (
 );
 CREATE INDEX casual_group_slug_idx ON casual_group(slug);
 
--- 11. group_membership
 CREATE TABLE group_membership (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('group_membership_seq'),
     group_id           BIGINT NOT NULL REFERENCES casual_group(id) ON DELETE CASCADE,
@@ -1500,7 +1442,6 @@ CREATE UNIQUE INDEX group_membership_active_uidx
     ON group_membership(group_id, user_id) WHERE departed_at IS NULL;
 CREATE INDEX group_membership_user_idx ON group_membership(user_id);
 
--- 12. group_player
 CREATE TABLE group_player (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('group_player_seq'),
     group_id           BIGINT NOT NULL REFERENCES casual_group(id) ON DELETE CASCADE,
@@ -1516,7 +1457,6 @@ CREATE UNIQUE INDEX group_player_user_active_uidx
     ON group_player(group_id, user_id) WHERE user_id IS NOT NULL AND status != 'REMOVED';
 CREATE INDEX group_player_group_idx ON group_player(group_id);
 
--- 13. game_series
 CREATE TABLE game_series (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('game_series_seq'),
     group_id           BIGINT NOT NULL REFERENCES casual_group(id) ON DELETE CASCADE,
@@ -1541,7 +1481,6 @@ CREATE INDEX game_series_group_idx ON game_series(group_id);
 CREATE INDEX game_series_status_idx ON game_series(status) WHERE status = 'ACTIVE';
 CREATE INDEX game_series_geo_idx ON game_series USING GIST(location_geo);
 
--- 14. occurrence_rsvp
 CREATE TABLE occurrence_rsvp (
     id                    BIGINT PRIMARY KEY DEFAULT nextval('occurrence_rsvp_seq'),
     series_id             BIGINT NOT NULL REFERENCES game_series(id) ON DELETE CASCADE,
@@ -1552,10 +1491,7 @@ CREATE TABLE occurrence_rsvp (
     guest_name            TEXT,
     resolved_to_game_id   BIGINT REFERENCES game(id) ON DELETE SET NULL,
     tombstoned_at         TIMESTAMPTZ,
-    -- When the row entered WAITLIST (FIFO key; re-entry gets a fresh value). NULL otherwise.
     waitlisted_at         TIMESTAMPTZ,
-    -- The guest's individual_participant row created at materialization (INDIVIDUAL games),
-    -- so a later withdrawal can remove the whole party.
     promoted_guest_participant_id BIGINT REFERENCES individual_participant(id) ON DELETE SET NULL,
     created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -1574,7 +1510,6 @@ CREATE INDEX occurrence_rsvp_standing_derived_sweep_idx
     ON occurrence_rsvp(series_id, user_id, local_occurrence_date)
     WHERE source = 'STANDING_DERIVED' AND tombstoned_at IS NULL AND resolved_to_game_id IS NULL;
 
--- 15. standing_rsvp
 CREATE TABLE standing_rsvp (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('standing_rsvp_seq'),
     series_id          BIGINT NOT NULL REFERENCES game_series(id) ON DELETE CASCADE,
@@ -1588,7 +1523,6 @@ CREATE TABLE standing_rsvp (
 );
 CREATE UNIQUE INDEX standing_rsvp_uidx ON standing_rsvp(series_id, user_id);
 
--- 16. invitation
 CREATE TABLE invitation (
     id                  BIGINT PRIMARY KEY DEFAULT nextval('invitation_seq'),
     owner_type          TEXT NOT NULL,
@@ -1618,7 +1552,6 @@ CREATE UNIQUE INDEX invitation_pending_user_uidx
 CREATE INDEX invitation_owner_status_idx ON invitation(owner_type, owner_id, status, id);
 CREATE INDEX invitation_expiry_sweep_idx ON invitation(expires_at) WHERE status = 'SENT';
 
--- 17. invite_link
 CREATE TABLE invite_link (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('invite_link_seq'),
     owner_type         TEXT NOT NULL,
@@ -1648,7 +1581,6 @@ CREATE TABLE invite_link_redemption (
     PRIMARY KEY (invite_link_id, user_id)
 );
 
--- 18. game_result (@MapsId — PK is game_id)
 CREATE TABLE game_result (
     id                              BIGINT PRIMARY KEY REFERENCES game(id) ON DELETE CASCADE,
     reported_by_id                  BIGINT NOT NULL REFERENCES playground_user(id),
@@ -1666,9 +1598,6 @@ CREATE INDEX game_result_confirmed_by_idx   ON game_result (confirmed_by_id) WHE
 CREATE INDEX game_result_forfeit_winner_idx ON game_result (forfeit_winner_team_instance_id)
     WHERE forfeit_winner_team_instance_id IS NOT NULL;
 
--- 18a. game_result_audit: append-only history of dispute / void / unfinalize / score-edit actions.
--- winner_team_instance_id is ON DELETE SET NULL so deleting a voided game (JPA removes its
--- team_instance rows before the game row cascades these rows) does not fail; the snapshot keeps the id.
 CREATE SEQUENCE game_result_audit_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE TABLE game_result_audit (
     id                      BIGINT PRIMARY KEY DEFAULT nextval('game_result_audit_seq'),
@@ -1690,9 +1619,6 @@ CREATE INDEX game_result_audit_game_idx ON game_result_audit (game_id, created_d
 CREATE INDEX game_result_audit_winner_idx ON game_result_audit (winner_team_instance_id) WHERE winner_team_instance_id IS NOT NULL;
 CREATE INDEX game_result_audit_actor_idx ON game_result_audit (actor_id);
 
--- 19. Quartz notification claims: a row is inserted in the same transaction that publishes the
--- notification, so each notification is sent at most once.
--- Group series: keyed by occurrence, so a send before materialization is not repeated after it.
 CREATE TABLE game_series_occurrence_notification_sent (
     series_id             BIGINT NOT NULL REFERENCES game_series(id) ON DELETE CASCADE,
     local_occurrence_date DATE NOT NULL,
@@ -1703,13 +1629,11 @@ CREATE TABLE game_series_occurrence_notification_sent (
         CHECK (template IN ('GAME_SERIES_OCCURRENCE_UPCOMING', 'GAME_SERIES_OCCURRENCE_REMINDER'))
 );
 
--- League games: one pre-game reminder per game.
 CREATE TABLE game_reminder_sent (
     game_id BIGINT PRIMARY KEY REFERENCES game(id) ON DELETE CASCADE,
     sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 20. Alterations to existing tables
 ALTER TABLE game ADD COLUMN league_id              BIGINT REFERENCES league(id)       ON DELETE SET NULL;
 ALTER TABLE game ADD COLUMN group_id               BIGINT REFERENCES casual_group(id) ON DELETE SET NULL;
 ALTER TABLE game ADD COLUMN season_id              BIGINT REFERENCES season(id)       ON DELETE SET NULL;
@@ -1722,22 +1646,19 @@ ALTER TABLE game ADD CONSTRAINT game_league_or_group_not_both
     CHECK (NOT (league_id IS NOT NULL AND group_id IS NOT NULL));
 CREATE INDEX game_league_season_idx ON game(league_id, season_id) WHERE league_id IS NOT NULL;
 CREATE INDEX game_season_idx ON game(season_id) WHERE season_id IS NOT NULL;
--- Calendar feeds read one league / group by start window (the league feed spans seasons).
 CREATE INDEX game_league_start_idx ON game(league_id, start_date) WHERE league_id IS NOT NULL;
 CREATE INDEX game_group_start_idx ON game(group_id, start_date) WHERE group_id IS NOT NULL;
 CREATE UNIQUE INDEX game_series_occurrence_uidx
     ON game(source_series_id, source_occurrence_date)
     WHERE source_series_id IS NOT NULL;
 
-ALTER TABLE team_instance ADD COLUMN source_team_id BIGINT;  -- loose reference to league_team.id
+ALTER TABLE team_instance ADD COLUMN source_team_id BIGINT;
 ALTER TABLE team_instance ADD COLUMN color          TEXT;
 CREATE INDEX team_instance_source_team_idx
     ON team_instance(source_team_id) WHERE source_team_id IS NOT NULL;
 
 ALTER TABLE location ADD COLUMN timezone TEXT;
 
--- Per-user secret for calendar feed URLs (/ical/...?token=). Its own table so saving the user row
--- can never resurrect a rotated-away token.
 CREATE TABLE user_ical_token (
     user_id    BIGINT PRIMARY KEY REFERENCES playground_user(id) ON DELETE CASCADE,
     token      VARCHAR(64) NOT NULL UNIQUE,

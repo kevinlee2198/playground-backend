@@ -6,15 +6,12 @@ resourcePolicy:
     - league_roles
   resource: "group_player"
   rules:
-    # System role can do everything.
     - actions:
         - "*"
       effect: EFFECT_ALLOW
       roles:
         - system
 
-    # Player rows inherit the group's member-only visibility — no public branch
-    # (groups are UNLISTED-only).
     - actions:
         - read
         - list
@@ -23,7 +20,6 @@ resourcePolicy:
         - group_member
         - group_admin
 
-    # All writes — placeholder CRUD, status flip to REMOVED — require group admin.
     - actions:
         - create
         - update

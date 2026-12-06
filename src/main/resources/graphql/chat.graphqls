@@ -411,10 +411,6 @@ type UpdateChatRoomMemberRoleResponse {
     previousOwner: ChatRoomMember
 }
 
-# ============================================================================
-# Chat Result Unions
-# ============================================================================
-
 union CreateDirectMessageResult = CreateDirectMessageResponse | UserBlockedError | MutualFollowRequiredError
 union CreateGroupChatResult = CreateGroupChatResponse | EmptyChatRoomError
 union AddChatRoomMemberResult = AddChatRoomMemberResponse | ChatRoomNotFoundError | DirectMessageNotAllowedError | ManagedChatRoomError | MutualFollowRequiredError

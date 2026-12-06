@@ -1,10 +1,3 @@
-# ============================================================================
-# LeagueTeam — season-scoped roster container. Teams do not persist across
-# seasons; `copyTeamsFromPreviousSeason` seeds new teams from a prior
-# season's rosters. `captainUserId` is a display field — no special Cerbos
-# role is granted by being a captain.
-# ============================================================================
-
 """
 A team within a single Season. Teams are archived (soft-deleted) when they
 are referenced by a Game via `TeamInstance.sourceTeamId`; otherwise they
@@ -60,10 +53,6 @@ type LeagueTeamRosterConnection implements Connection {
   pageInfo: PageInfo!
 }
 
-# ============================================================================
-# Query extensions
-# ============================================================================
-
 extend type Season {
   """Active (non-archived) teams in this Season."""
   teams(first: Int, after: String, last: Int, before: String): LeagueTeamConnection!
@@ -79,10 +68,6 @@ extend type League {
   """Team in any season of THIS league. Includes archived teams. Null if unknown or in another league."""
   team(id: ID!): LeagueTeam
 }
-
-# ============================================================================
-# Input types
-# ============================================================================
 
 input CreateLeagueTeamInput {
   seasonId: ID!
@@ -118,10 +103,6 @@ input CopyTeamsFromPreviousSeasonInput {
   """
   dryRun: Boolean! = false
 }
-
-# ============================================================================
-# Response types
-# ============================================================================
 
 type CreateLeagueTeamResponse {
   team: LeagueTeam!
@@ -165,10 +146,6 @@ type AppliedCopyResponse {
   createdTeams: [LeagueTeam!]!
 }
 
-# ============================================================================
-# Result unions
-# ============================================================================
-
 union CreateLeagueTeamResult =
     CreateLeagueTeamResponse
   | SeasonNotFoundError
@@ -203,10 +180,6 @@ union CopyTeamsFromPreviousSeasonResult =
   | LeagueArchivedError
   | InsufficientLeagueRoleError
   | CrossLeaguePlayerError
-
-# ============================================================================
-# Mutation extensions
-# ============================================================================
 
 extend type Mutation {
   """

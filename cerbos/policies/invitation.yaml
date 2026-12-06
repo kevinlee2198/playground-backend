@@ -6,14 +6,12 @@ resourcePolicy:
     - league_roles
   resource: "invitation"
   rules:
-    # System role can do everything (maintenance, background jobs).
     - actions:
         - "*"
       effect: EFFECT_ALLOW
       roles:
         - system
 
-    # The invitee (recipient) can read their own invitation.
     - actions:
         - read
       effect: EFFECT_ALLOW
@@ -26,9 +24,6 @@ resourcePolicy:
             && request.resource.attr.inviteeUserId != null
             && request.resource.attr.inviteeUserId == request.principal.id
 
-    # Owner admins (League admin OR Group admin) can read any invitation for the owner.
-    # The service populates R.attr.leagueId / groupId / organizationId based on the
-    # invitation's ownerType so the appropriate derived role matches.
     - actions:
         - read
       effect: EFFECT_ALLOW
@@ -36,8 +31,6 @@ resourcePolicy:
         - league_admin
         - group_admin
 
-    # Owner-level listing (League/Group.invitations): no single row, so the resource carries only the
-    # owner attributes. Only owner admins can list; everyone else gets an empty connection.
     - actions:
         - list
       effect: EFFECT_ALLOW
@@ -45,7 +38,6 @@ resourcePolicy:
         - league_admin
         - group_admin
 
-    # Only owner admins can send invitations.
     - actions:
         - send
       effect: EFFECT_ALLOW
@@ -53,9 +45,6 @@ resourcePolicy:
         - league_admin
         - group_admin
 
-    # Only owner admins can revoke. Lifecycle (only a SENT invitation can be revoked) is
-    # enforced by the service after this check, so an admin revoking an answered invitation
-    # gets InvitationAlreadyRespondedError rather than a denial.
     - actions:
         - revoke
       effect: EFFECT_ALLOW
@@ -63,8 +52,6 @@ resourcePolicy:
         - league_admin
         - group_admin
 
-    # Accept / decline: the invitee can answer their own invitation. Lifecycle (SENT, not
-    # expired) is checked by the service after this authorization call.
     - actions:
         - accept
         - decline
@@ -78,13 +65,6 @@ resourcePolicy:
             && R.attr.inviteeUserId != null
             && R.attr.inviteeUserId == P.id
 
-    # Accept by token: the caller must hold the token AND be the email recipient. There is
-    # no stored hash yet — tokens are compared in plaintext until hashing ships with email
-    # delivery. The service sets R.attr.tokenMatches = true only when the supplied token
-    # equals the stored one, and R.attr.recipientMatches = true only when the principal has
-    # the EMAIL_VERIFIED authority and its email equals the invitation's email (ignoring
-    # case); both are computed from the persisted row and the principal, never request input.
-    # Decline takes no token today, so the service always sends tokenMatches = false for it.
     - actions:
         - accept
         - decline
