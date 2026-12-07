@@ -197,7 +197,7 @@ public class GameMediaServiceImpl implements GameMediaService {
     @Override
     @Transactional
     public GameMedia startLivestream(StartLivestreamRequest request, PlaygroundPrincipal principal) {
-        Game game = findGameOrThrow(request.gameId());
+        Game game = requireReadableGame(request.gameId(), principal);
         validateGameStatusForLivestream(game);
 
         Set<Long> participantUserIds = gameParticipantUserIdResolver.resolveParticipantUserIds(game.getId());
@@ -235,12 +235,11 @@ public class GameMediaServiceImpl implements GameMediaService {
     @Transactional
     public GameMedia endLivestream(Long id, PlaygroundPrincipal principal) {
         GameMedia gameMedia = findGameMediaOrThrow(id);
+        authorizeGameMediaAction(gameMedia, principal, PlaygroundResourceAction.END);
 
         if (gameMedia.getType() == MediaType.VIDEO) {
             return gameMedia;
         }
-
-        authorizeGameMediaAction(gameMedia, principal, PlaygroundResourceAction.END);
 
         gameMedia.setType(MediaType.VIDEO);
         gameMedia.setLastHeartbeatAt(null);
