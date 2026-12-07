@@ -432,7 +432,21 @@ class GroupPlayerServiceImplTest {
                     .isInstanceOf(GroupPlayerNotFoundException.class)
                     .hasMessage("GroupPlayer " + PLAYER_ID + " not found");
 
-            verifyStoppedAtGroupRead();
+            verifyStoppedAtPlayerRead();
+            verify(playerRepository, never()).save(any());
+        }
+
+        @Test
+        void updatePlaceholderPlayer_unreadable_withoutDisplayName_throwsPlayerNotFound_beforeRoleGateAndWrite() {
+            stubPlayer(placeholder());
+            denyRead();
+
+            assertThatThrownBy(() -> service.updatePlaceholderPlayer(
+                            new UpdateGroupPlaceholderPlayerRequest(PLAYER_ID, null), principal()))
+                    .isInstanceOf(GroupPlayerNotFoundException.class)
+                    .hasMessage("GroupPlayer " + PLAYER_ID + " not found");
+
+            verifyStoppedAtPlayerRead();
             verify(playerRepository, never()).save(any());
         }
 
@@ -445,7 +459,7 @@ class GroupPlayerServiceImplTest {
                     .isInstanceOf(GroupPlayerNotFoundException.class)
                     .hasMessage("GroupPlayer " + PLAYER_ID + " not found");
 
-            verifyStoppedAtGroupRead();
+            verifyStoppedAtPlayerRead();
             verify(playerRepository, never()).delete(any(GroupPlayer.class));
         }
 
@@ -460,7 +474,7 @@ class GroupPlayerServiceImplTest {
                     .isInstanceOf(GroupPlayerNotFoundException.class)
                     .hasMessage("GroupPlayer " + PLAYER_ID + " not found");
 
-            verifyStoppedAtGroupRead();
+            verifyStoppedAtPlayerRead();
             verify(playerRepository, never()).save(any());
         }
 
@@ -523,13 +537,31 @@ class GroupPlayerServiceImplTest {
         }
 
         private void verifyStoppedAtGroupRead() {
+            PermissionResource resource = stoppedAtRead();
+            assertThat(resource.getKind()).isEqualTo(ResourceKinds.GROUP);
+            assertThat(resource.getId()).isEqualTo(GROUP_ID.toString());
+            assertThat(resource.getAttributes()).isEqualTo(groupAttributes);
+        }
+
+        private void verifyStoppedAtPlayerRead() {
+            PermissionResource resource = stoppedAtRead();
+            assertThat(resource.getKind()).isEqualTo(ResourceKinds.GROUP_PLAYER);
+            assertThat(resource.getId()).isEqualTo(PLAYER_ID.toString()).isNotEqualTo(GROUP_ID.toString());
+            assertThat(resource.getAttributes()).containsOnlyKeys("groupId");
+            assertThat(resource.getAttributes()
+                            .get("groupId")
+                            .getAttributeValue()
+                            .toValue()
+                            .getStringValue())
+                    .isEqualTo(GROUP_ID.toString());
+        }
+
+        private PermissionResource stoppedAtRead() {
             ArgumentCaptor<PermissionResource> resource = ArgumentCaptor.forClass(PermissionResource.class);
             verify(permissionContext).requireReadable(any(), resource.capture(), any());
-            assertThat(resource.getValue().getKind()).isEqualTo(ResourceKinds.GROUP);
-            assertThat(resource.getValue().getId()).isEqualTo(GROUP_ID.toString());
-            assertThat(resource.getValue().getAttributes()).isEqualTo(groupAttributes);
             verify(permissionContext, never()).assertAllowed(any(), any(), any());
             verifyNoInteractions(ownerArchiveGate);
+            return resource.getValue();
         }
 
         private void verifyReadThenRole(PlaygroundResourceAction action) {
