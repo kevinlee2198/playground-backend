@@ -481,8 +481,8 @@ class GameServiceImplTest {
                     catchThrowable(() -> gameService.getGameStrict(1L, TestConstants.principal(9L), wrongToken));
             Throwable missing = catchThrowable(() -> gameService.getGameStrict(1L, TestConstants.principal(9L), null));
 
-            assertThat(checks.getAllValues()).hasSize(2);
             assertThat(checks.getAllValues())
+                    .hasSize(2)
                     .allSatisfy(check -> assertThat(linkAccess(check)).isFalse());
             assertThat(wrong).isInstanceOf(AccessDeniedException.class);
             assertThat(missing).isInstanceOf(AccessDeniedException.class);
@@ -510,12 +510,10 @@ class GameServiceImplTest {
             assertThat(sqlFor(GameServiceImpl.GAME_SQL_ATTR_MAP_LINKED, linkAccess))
                     .isEqualTo("TRUE");
             assertThat(sqlFor(GameServiceImpl.GAME_SQL_ATTR_MAP, linkAccess)).isEqualTo("FALSE");
-            assertThat(GameServiceImpl.GAME_SQL_ATTR_MAP.get("request.resource.attr.game_origin"))
-                    .isEqualTo(new SqlAttributeMapping.ColumnMapping("g.origin"));
-            assertThat(GameServiceImpl.GAME_SQL_ATTR_MAP_LINKED.get("request.resource.attr.game_origin"))
-                    .isEqualTo(new SqlAttributeMapping.ColumnMapping("g.origin"));
             for (Map<String, SqlAttributeMapping> map :
                     List.of(GameServiceImpl.GAME_SQL_ATTR_MAP, GameServiceImpl.GAME_SQL_ATTR_MAP_LINKED)) {
+                assertThat(map.get("request.resource.attr.game_origin"))
+                        .isEqualTo(new SqlAttributeMapping.ColumnMapping("g.origin"));
                 SqlFragmentFactory factory = ((SqlAttributeMapping.SqlFragmentMapping) map.get(linkAccess)).factory();
                 assertThatThrownBy(() -> factory.create("ne", true, "p0")).isInstanceOf(IllegalArgumentException.class);
                 assertThatThrownBy(() -> factory.create("eq", false, "p0"))

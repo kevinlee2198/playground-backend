@@ -101,7 +101,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 .containsExactlyInAnyOrder(
                         Map.of("__typename", "User", "id", String.valueOf(logger.id())),
                         Map.of("__typename", "GuestParticipant", "displayName", "Dave"));
-        assertThat(edges(map(game.get("media")))).hasSize(1);
+        assertThat(nodes(map(game.get("media")))).hasSize(1);
     }
 
     @Test
@@ -274,13 +274,13 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     private static List<Map<String, Object>> participants(Map<String, Object> game) {
-        return edges(map(game.get("participants"))).stream()
+        return nodes(map(game.get("participants"))).stream()
                 .map(node -> map(node.get("participant")))
                 .toList();
     }
 
     @SuppressWarnings("unchecked")
-    private static List<Map<String, Object>> edges(Map<String, Object> connection) {
+    private static List<Map<String, Object>> nodes(Map<String, Object> connection) {
         return ((List<Map<String, Object>>) connection.get("edges"))
                 .stream().map(edge -> map(edge.get("node"))).toList();
     }
