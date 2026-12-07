@@ -2,6 +2,7 @@ package com.wilton.playground.common.api.geo.controller;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.api.geo.dto.AddressGraphQLDto;
@@ -107,7 +108,7 @@ class LocationControllerGraphQlTest extends AbstractGraphQlTest {
 
         Window<Location> locationWindow = Window.from(List.of(location), ScrollPosition::offset, false);
 
-        when(gameService.getGameStrict(eq(1L), eq(principal))).thenReturn(game);
+        when(gameService.getGameStrict(eq(1L), eq(principal), isNull())).thenReturn(game);
         when(gameGraphQLDtoFactory.create(game)).thenReturn(gameDto);
         when(locationService.getLocations(eq(Set.of(10L)), any(Scrollable.class)))
                 .thenReturn(locationWindow);
@@ -192,7 +193,7 @@ class LocationControllerGraphQlTest extends AbstractGraphQlTest {
 
         Window<Location> locationWindow = Window.from(List.of(location), ScrollPosition::offset, false);
 
-        when(gameService.getGameStrict(eq(2L), eq(principal))).thenReturn(game);
+        when(gameService.getGameStrict(eq(2L), eq(principal), isNull())).thenReturn(game);
         when(gameGraphQLDtoFactory.create(game)).thenReturn(gameDto);
         when(locationService.getLocations(eq(Set.of(20L)), any(Scrollable.class)))
                 .thenReturn(locationWindow);

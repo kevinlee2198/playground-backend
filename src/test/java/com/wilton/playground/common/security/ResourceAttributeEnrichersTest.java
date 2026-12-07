@@ -39,6 +39,30 @@ class ResourceAttributeEnrichersTest {
     }
 
     @Test
+    void gameReadContext_carriesOriginAndLinkAccess() {
+        Map<String, PermissionAttribute> attrs = ResourceAttributeEnrichers.gameReadContext(
+                        1L, List.of(), GameVisibility.PUBLIC, List.of(), List.of(), List.of(), "LOGGED", true)
+                .enrich();
+
+        assertEquals(
+                "LOGGED", attrs.get("game_origin").getAttributeValue().toValue().getStringValue());
+        assertTrue(attrs.get("link_access").getAttributeValue().toValue().getBoolValue());
+    }
+
+    @Test
+    void gameReadContext_withoutTheLink_sendsLinkAccessFalse() {
+        Map<String, PermissionAttribute> attrs = ResourceAttributeEnrichers.gameReadContext(
+                        1L, List.of(), GameVisibility.PUBLIC, List.of(), List.of(), List.of(), "PLANNED", false)
+                .enrich();
+
+        assertEquals(
+                "PLANNED",
+                attrs.get("game_origin").getAttributeValue().toValue().getStringValue());
+        assertNotNull(attrs.get("link_access"));
+        assertTrue(!attrs.get("link_access").getAttributeValue().toValue().getBoolValue());
+    }
+
+    @Test
     void withGameGroup_addsGameGroupIdWhenGameBelongsToAGroup() {
         Map<String, PermissionAttribute> attrs = ResourceAttributeEnrichers.withGameGroup(
                         ResourceAttributeEnrichers.gameOwnership(1L, List.of()), 42L)

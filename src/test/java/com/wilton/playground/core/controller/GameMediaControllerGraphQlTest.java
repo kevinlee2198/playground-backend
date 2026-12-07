@@ -2,6 +2,7 @@ package com.wilton.playground.core.controller;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 
@@ -920,7 +921,7 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
             gameDto.setVisibility(GameVisibility.PUBLIC);
             gameDto.setStatEntryMode(StatEntryMode.OPEN);
 
-            when(gameService.getGameStrict(eq(400L), eq(principal))).thenReturn(game);
+            when(gameService.getGameStrict(eq(400L), eq(principal), isNull())).thenReturn(game);
             when(gameGraphQLDtoFactory.create(game)).thenReturn(gameDto);
 
             GameMedia linkMedia = buildGameMedia(401L, MediaType.LINK);

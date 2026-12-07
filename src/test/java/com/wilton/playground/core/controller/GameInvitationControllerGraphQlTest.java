@@ -2,6 +2,7 @@ package com.wilton.playground.core.controller;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
@@ -132,7 +133,7 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
 
     private void stubGameQuery(Long gameId, PlaygroundPrincipal principal, GameGraphQLDto gameDto) {
         Game game = buildGame(gameId);
-        when(gameService.getGameStrict(eq(gameId), eq(principal))).thenReturn(game);
+        when(gameService.getGameStrict(eq(gameId), eq(principal), isNull())).thenReturn(game);
         when(gameGraphQLDtoFactory.create(game)).thenReturn(gameDto);
     }
 

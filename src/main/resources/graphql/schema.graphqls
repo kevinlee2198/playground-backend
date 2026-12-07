@@ -145,9 +145,10 @@ type Query {
     before: String
   ): GameConnection!
   """
-  Get a game by ID
+  Get a game by ID. A LOGGED game that is PUBLIC opens for someone not in it only with its token (Game.shareToken);
+  without it, or with a wrong one, the answer is the same as for a PRIVATE game.
   """
-  game(id: ID!): Game
+  game(id: ID!, token: String): Game
   """
   Query and filter games
   Filters are AND-ed together
@@ -817,6 +818,7 @@ type Subscription {
   Subscribe to real-time events for a specific game.
   Receives score updates, status changes, participant/roster changes, and basketball stats updates.
   Does not require the subscriber to be a participant — anyone viewing the game can subscribe.
+  Someone not in a LOGGED game cannot subscribe to it, even with its token.
   """
   gameEvents(gameId: ID!): GameEvent!
 }

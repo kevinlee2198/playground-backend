@@ -46,6 +46,8 @@ public final class ResourceAttributeEnrichers {
     static final String TARGET_USER_ID = "target_user_id";
     static final String GAME_RECORDED = "game_recorded";
     static final String GAME_GROUP_ID = "game_group_id";
+    static final String GAME_ORIGIN = "game_origin";
+    static final String LINK_ACCESS = "link_access";
 
     public static ResourceAttributeEnricher withGameGroup(ResourceAttributeEnricher base, Long groupId) {
         if (groupId == null) {
@@ -85,8 +87,9 @@ public final class ResourceAttributeEnrichers {
 
     /**
      * Enricher that sets game_owner_id, game_editor_ids, game_visibility, game_participant_ids,
-     * game_pending_invitee_ids, and game_accepted_invitee_ids attributes. Used for game READ checks
-     * where Cerbos needs to evaluate PRIVATE visibility conditions and invitee-based access.
+     * game_pending_invitee_ids, game_accepted_invitee_ids, game_origin and link_access attributes.
+     * Used for game READ checks where Cerbos needs to evaluate PRIVATE visibility conditions,
+     * invitee-based access, and whether someone not in a LOGGED game presented its link.
      *
      * @param ownerUserId             user ID of the game owner
      * @param editorUserIds           user IDs of game editors
@@ -94,6 +97,8 @@ public final class ResourceAttributeEnrichers {
      * @param participantUserIds      user IDs of all participants in the game
      * @param pendingInviteeUserIds   user IDs of users with PENDING invitations
      * @param acceptedInviteeUserIds  user IDs of users with ACCEPTED invitations
+     * @param origin                  the name of the game's origin ("PLANNED" or "LOGGED")
+     * @param linkAccess              true only when the caller presented the game's own share token
      */
     public static ResourceAttributeEnricher gameReadContext(
             Long ownerUserId,
@@ -101,18 +106,30 @@ public final class ResourceAttributeEnrichers {
             GameVisibility visibility,
             List<Long> participantUserIds,
             List<Long> pendingInviteeUserIds,
-            List<Long> acceptedInviteeUserIds) {
+            List<Long> acceptedInviteeUserIds,
+            String origin,
+            boolean linkAccess) {
         PermissionAttribute editors = toUserIdList(editorUserIds);
         PermissionAttribute participants = toUserIdList(participantUserIds);
         PermissionAttribute pendingInvitees = toUserIdList(pendingInviteeUserIds);
         PermissionAttribute acceptedInvitees = toUserIdList(acceptedInviteeUserIds);
         return () -> Map.of(
-                GAME_OWNER_ID, toUserIdAttribute(ownerUserId),
-                GAME_EDITOR_IDS, editors,
-                GAME_VISIBILITY, PermissionAttribute.stringValue(visibility.name()),
-                GAME_PARTICIPANT_IDS, participants,
-                GAME_PENDING_INVITEE_IDS, pendingInvitees,
-                GAME_ACCEPTED_INVITEE_IDS, acceptedInvitees);
+                GAME_OWNER_ID,
+                toUserIdAttribute(ownerUserId),
+                GAME_EDITOR_IDS,
+                editors,
+                GAME_VISIBILITY,
+                PermissionAttribute.stringValue(visibility.name()),
+                GAME_PARTICIPANT_IDS,
+                participants,
+                GAME_PENDING_INVITEE_IDS,
+                pendingInvitees,
+                GAME_ACCEPTED_INVITEE_IDS,
+                acceptedInvitees,
+                GAME_ORIGIN,
+                PermissionAttribute.stringValue(origin),
+                LINK_ACCESS,
+                PermissionAttribute.boolValue(linkAccess));
     }
 
     /**

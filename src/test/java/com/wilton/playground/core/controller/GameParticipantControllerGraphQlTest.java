@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -131,7 +132,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
 
         Window<TeamInstance> teamInstanceWindow = Window.from(List.of(teamInstance), ScrollPosition::offset, false);
 
-        when(gameService.getGameStrict(eq(1L), eq(principal))).thenReturn(game);
+        when(gameService.getGameStrict(eq(1L), eq(principal), isNull())).thenReturn(game);
         when(gameGraphQLDtoFactory.create(game)).thenReturn(gameDto);
         when(gameParticipantService.getTeamInstancesByGameId(eq(1L), any(Scrollable.class), eq(principal)))
                 .thenReturn(teamInstanceWindow);
@@ -197,7 +198,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         Window<IndividualParticipant> individualWindow =
                 Window.from(List.of(individual), ScrollPosition::offset, false);
 
-        when(gameService.getGameStrict(eq(2L), eq(principal))).thenReturn(game);
+        when(gameService.getGameStrict(eq(2L), eq(principal), isNull())).thenReturn(game);
         when(gameGraphQLDtoFactory.create(game)).thenReturn(gameDto);
         when(gameParticipantService.getIndividualParticipantsByGameId(eq(2L), any(Scrollable.class), eq(principal)))
                 .thenReturn(individualWindow);
@@ -1138,7 +1139,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         gameDto.setStatEntryMode(StatEntryMode.OPEN);
         gameDto.setParticipationType(participationType);
 
-        when(gameService.getGameStrict(eq(id), any())).thenReturn(game);
+        when(gameService.getGameStrict(eq(id), any(), isNull())).thenReturn(game);
         when(gameGraphQLDtoFactory.create(game)).thenReturn(gameDto);
         return gameDto;
     }

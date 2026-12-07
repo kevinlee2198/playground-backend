@@ -3,6 +3,7 @@ package com.wilton.playground.core.service.impl;
 import static com.wilton.playground.core.service.GameParentLocks.parentLock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -18,11 +19,15 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.google.protobuf.Value;
 import com.wilton.playground.common.domain.geo.Location;
 import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
+import com.wilton.playground.common.security.queryplan.SqlAttributeMapping;
+import com.wilton.playground.common.security.queryplan.SqlFragment;
+import com.wilton.playground.common.security.queryplan.SqlFragmentFactory;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
@@ -435,6 +440,115 @@ class GameServiceImplTest {
 
             assertThat(gameService.isReadable(game, null)).isTrue();
             assertThat(captor.getValue().getRoles()).containsExactly("anonymous");
+        }
+    }
+
+    @Nested
+    class LinkRead {
+
+        private final ArgumentCaptor<PermissionActionsOnResource> checks =
+                ArgumentCaptor.forClass(PermissionActionsOnResource.class);
+
+        @Test
+        void getGameStrict_validToken_readsWithLinkAccessTrue_marksNothingInTheService() {
+            Game game = loggedGame(1L);
+            String token = game.getShareToken();
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, 1L);
+            when(permissionService.hasPermission(any(PermissionPrincipal.class), checks.capture()))
+                    .thenReturn(Map.of(PlaygroundResourceAction.READ, true));
+
+            Game result = gameService.getGameStrict(1L, TestConstants.principal(9L), token);
+
+            assertThat(result).isSameAs(game);
+            assertThat(result.getShareToken().equals(token)).isTrue();
+            assertThat(linkAccess(checks.getValue())).isTrue();
+            assertThat(attribute(checks.getValue(), "game_origin").getStringValue())
+                    .isEqualTo("LOGGED");
+            verify(gameRepository, never()).save(any());
+        }
+
+        @Test
+        void getGameStrict_wrongOrNullToken_linkAccessFalse() {
+            Game game = loggedGame(1L);
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, 1L);
+            when(permissionService.hasPermission(any(PermissionPrincipal.class), checks.capture()))
+                    .thenReturn(Map.of(PlaygroundResourceAction.READ, false));
+            String wrongToken = ShareTokens.newToken();
+
+            Throwable wrong =
+                    catchThrowable(() -> gameService.getGameStrict(1L, TestConstants.principal(9L), wrongToken));
+            Throwable missing = catchThrowable(() -> gameService.getGameStrict(1L, TestConstants.principal(9L), null));
+
+            assertThat(checks.getAllValues()).hasSize(2);
+            assertThat(checks.getAllValues())
+                    .allSatisfy(check -> assertThat(linkAccess(check)).isFalse());
+            assertThat(wrong).isInstanceOf(AccessDeniedException.class);
+            assertThat(missing).isInstanceOf(AccessDeniedException.class);
+            assertThat(wrong.getMessage()).isEqualTo(missing.getMessage());
+        }
+
+        @Test
+        void twoArgumentIsReadable_alwaysPassesLinkAccessFalse() {
+            Game game = loggedGame(1L);
+            stubOwnershipResolve(1L, 1L);
+            when(permissionService.hasPermission(any(PermissionPrincipal.class), checks.capture()))
+                    .thenReturn(Map.of(PlaygroundResourceAction.READ, true));
+
+            gameService.isReadable(game, TestConstants.principal(9L));
+
+            assertThat(linkAccess(checks.getValue())).isFalse();
+            assertThat(attribute(checks.getValue(), "game_origin").getStringValue())
+                    .isEqualTo("LOGGED");
+        }
+
+        @Test
+        void sqlMap_linkScoped_mapsLinkAccessToTrue_otherwiseFalse() {
+            String linkAccess = "request.resource.attr.link_access";
+
+            assertThat(sqlFor(GameServiceImpl.GAME_SQL_ATTR_MAP_LINKED, linkAccess))
+                    .isEqualTo("TRUE");
+            assertThat(sqlFor(GameServiceImpl.GAME_SQL_ATTR_MAP, linkAccess)).isEqualTo("FALSE");
+            assertThat(GameServiceImpl.GAME_SQL_ATTR_MAP.get("request.resource.attr.game_origin"))
+                    .isEqualTo(new SqlAttributeMapping.ColumnMapping("g.origin"));
+            assertThat(GameServiceImpl.GAME_SQL_ATTR_MAP_LINKED.get("request.resource.attr.game_origin"))
+                    .isEqualTo(new SqlAttributeMapping.ColumnMapping("g.origin"));
+            for (Map<String, SqlAttributeMapping> map :
+                    List.of(GameServiceImpl.GAME_SQL_ATTR_MAP, GameServiceImpl.GAME_SQL_ATTR_MAP_LINKED)) {
+                SqlFragmentFactory factory = ((SqlAttributeMapping.SqlFragmentMapping) map.get(linkAccess)).factory();
+                assertThatThrownBy(() -> factory.create("ne", true, "p0")).isInstanceOf(IllegalArgumentException.class);
+                assertThatThrownBy(() -> factory.create("eq", false, "p0"))
+                        .isInstanceOf(IllegalArgumentException.class);
+            }
+        }
+
+        private Game loggedGame(Long id) {
+            Game game = createGame(id, 1L);
+            game.setOrigin(GameOrigin.LOGGED);
+            game.setShareToken(ShareTokens.newToken());
+            return game;
+        }
+
+        private static String sqlFor(Map<String, SqlAttributeMapping> map, String attribute) {
+            SqlAttributeMapping mapping = map.get(attribute);
+            assertThat(mapping).isInstanceOf(SqlAttributeMapping.SqlFragmentMapping.class);
+            SqlFragment fragment =
+                    ((SqlAttributeMapping.SqlFragmentMapping) mapping).factory().create("eq", true, "p0");
+            assertThat(fragment.parameters()).isEmpty();
+            return fragment.sql();
+        }
+
+        private static boolean linkAccess(PermissionActionsOnResource check) {
+            return attribute(check, "link_access").getBoolValue();
+        }
+
+        private static Value attribute(PermissionActionsOnResource check, String name) {
+            return check.getResource()
+                    .getAttributes()
+                    .get(name)
+                    .getAttributeValue()
+                    .toValue();
         }
     }
 

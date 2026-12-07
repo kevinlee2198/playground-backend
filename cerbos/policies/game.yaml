@@ -19,7 +19,10 @@ resourcePolicy:
         - user
       condition:
         match:
-          expr: request.resource.attr.game_visibility != "PRIVATE"
+          all:
+            of:
+              - expr: request.resource.attr.game_visibility != "PRIVATE"
+              - expr: request.resource.attr.game_origin != "LOGGED" || request.resource.attr.link_access == true
 
     - actions:
         - read
@@ -28,7 +31,10 @@ resourcePolicy:
         - anonymous
       condition:
         match:
-          expr: request.resource.attr.game_visibility != "PRIVATE"
+          all:
+            of:
+              - expr: request.resource.attr.game_visibility != "PRIVATE"
+              - expr: request.resource.attr.game_origin != "LOGGED" || request.resource.attr.link_access == true
 
     - actions:
         - read

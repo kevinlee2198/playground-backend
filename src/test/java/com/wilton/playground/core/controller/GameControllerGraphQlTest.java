@@ -3,6 +3,7 @@ package com.wilton.playground.core.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -20,6 +21,7 @@ import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameOrigin;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.exception.InsufficientGameRoleException;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
@@ -42,6 +44,7 @@ import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.execution.ErrorType;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @GraphQlTest(GameController.class)
@@ -89,7 +92,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
         dto.setVisibility(GameVisibility.PUBLIC);
         dto.setStatEntryMode(StatEntryMode.OPEN);
 
-        when(gameService.getGameStrict(eq(1L), eq(principal))).thenReturn(game);
+        when(gameService.getGameStrict(eq(1L), eq(principal), isNull())).thenReturn(game);
         when(gameGraphQLDtoFactory.create(game)).thenReturn(dto);
 
         graphQlTester
@@ -114,6 +117,85 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("game.gameStatus")
                 .entity(String.class)
                 .isEqualTo("SCHEDULED");
+    }
+
+    @Test
+    void game_withToken_passesItToTheService_marksTheDto() {
+        var principal = TestConstants.principal(9L);
+        setAuthentication(principal);
+        Game linked = loggedGame(1L, "link-token-one");
+        Game unlinked = loggedGame(2L, "link-token-two");
+        GameGraphQLDto linkedDto = gameDto(1L);
+        GameGraphQLDto unlinkedDto = gameDto(2L);
+        when(gameService.getGameStrict(eq(1L), eq(principal), eq("link-token-one")))
+                .thenReturn(linked);
+        when(gameService.getGameStrict(eq(2L), eq(principal), eq("not-the-token")))
+                .thenReturn(unlinked);
+        when(gameGraphQLDtoFactory.create(linked)).thenReturn(linkedDto);
+        when(gameGraphQLDtoFactory.create(unlinked)).thenReturn(unlinkedDto);
+
+        graphQlTester
+                .document("query { game(id: 1, token: \"link-token-one\") { id } }")
+                .execute()
+                .path("game.id")
+                .entity(String.class)
+                .isEqualTo("1");
+        graphQlTester
+                .document("query { game(id: 2, token: \"not-the-token\") { id } }")
+                .execute()
+                .path("game.id")
+                .entity(String.class)
+                .isEqualTo("2");
+
+        assertThat(linkedDto.isLinkAuthorized()).isTrue();
+        assertThat(unlinkedDto.isLinkAuthorized()).isFalse();
+    }
+
+    @Test
+    void game_tokenNeverAppearsInAnErrorMessage() {
+        var principal = TestConstants.principal(9L);
+        setAuthentication(principal);
+        String token = "presented-link-token";
+        when(gameService.getGameStrict(eq(1L), eq(principal), eq(token)))
+                .thenThrow(new AccessDeniedException("User cannot READ on game"));
+
+        graphQlTester
+                .document("query { game(id: 1, token: \"presented-link-token\") { id } }")
+                .execute()
+                .errors()
+                .satisfy(errors -> {
+                    assertThat(errors).hasSize(1);
+                    assertThat(errors.getFirst().getErrorType()).isEqualTo(ErrorType.FORBIDDEN);
+                    assertThat(errors.getFirst().getMessage())
+                            .isEqualTo("You do not have permission to access this resource.");
+                    assertThat(errors.toString().contains(token)).isFalse();
+                })
+                .path("game")
+                .valueIsNull();
+    }
+
+    private static Game loggedGame(Long id, String shareToken) {
+        Game game = new Game();
+        game.setId(id);
+        game.setSportType(SportType.TENNIS);
+        game.setGameStatus(GameStatus.COMPLETE);
+        game.setStartDate(Instant.parse("2026-03-09T10:00:00Z"));
+        game.setVisibility(GameVisibility.PUBLIC);
+        game.setStatEntryMode(StatEntryMode.OPEN);
+        game.setOrigin(GameOrigin.LOGGED);
+        game.setShareToken(shareToken);
+        return game;
+    }
+
+    private static GameGraphQLDto gameDto(Long id) {
+        GameGraphQLDto dto = new GameGraphQLDto();
+        dto.setId(id);
+        dto.setSportType(SportType.TENNIS);
+        dto.setGameStatus(GameStatus.COMPLETE);
+        dto.setStartDate(Instant.parse("2026-03-09T10:00:00Z"));
+        dto.setVisibility(GameVisibility.PUBLIC);
+        dto.setStatEntryMode(StatEntryMode.OPEN);
+        return dto;
     }
 
     @Test

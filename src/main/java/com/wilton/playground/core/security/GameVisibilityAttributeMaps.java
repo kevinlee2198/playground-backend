@@ -18,11 +18,14 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 
 public final class GameVisibilityAttributeMaps {
 
     public static final String GAME_RESOURCE_NAME = "game";
+
+    public static final String LINK_ACCESS = "request.resource.attr.link_access";
 
     private GameVisibilityAttributeMaps() {}
 
@@ -40,21 +43,39 @@ public final class GameVisibilityAttributeMaps {
      *   <li>{@code game_accepted_invitee_ids} — subquery on {@code game_invitation} with ACCEPTED status.</li>
      *   <li>{@code game_group_id} — {@code groupId IN (...)} on the game; matches nothing when the list is empty.</li>
      *   <li>{@code game_league_id} — {@code leagueId IN (...)} on the game; matches nothing when the list is empty.</li>
+     *   <li>{@code game_origin} — path to the {@code origin} column on the game.</li>
+     *   <li>{@code link_access} — {@code id IN (linkGrantedGameIds)} on the game; matches nothing when the set is
+     *       empty. Accepts only {@code == true}.</li>
      * </ul>
      *
      * @param gamePathFromRoot function that, given the entity root, returns the JPA path
      *                         to the game entity (e.g., {@code root -> root} for Game queries,
      *                         {@code root -> root.get("game")} for statistic queries)
+     * @param linkGrantedGameIds ids of the games this read may open through their link; empty for none
      * @param <T> the root entity type
      * @return immutable attribute map suitable for {@link JpaQueryPlanAdapter#toSpecification}
      */
-    public static <T> Map<String, AttributeMapping<T>> forJpa(Function<Root<T>, Path<?>> gamePathFromRoot) {
+    public static <T> Map<String, AttributeMapping<T>> forJpa(
+            Function<Root<T>, Path<?>> gamePathFromRoot, Set<Long> linkGrantedGameIds) {
         Map<String, AttributeMapping<T>> map = new HashMap<>();
 
         map.put(
                 "request.resource.attr.game_visibility",
                 new AttributeMapping.PathMapping<>(
                         root -> gamePathFromRoot.apply(root).get("visibility")));
+
+        map.put(
+                "request.resource.attr.game_origin",
+                new AttributeMapping.PathMapping<>(
+                        root -> gamePathFromRoot.apply(root).get("origin")));
+
+        Set<Long> grant = Set.copyOf(linkGrantedGameIds);
+        map.put(LINK_ACCESS, new AttributeMapping.PredicateMapping<>((cb, root, op, val) -> {
+            requireEqTrue(op, val);
+            return grant.isEmpty()
+                    ? cb.disjunction()
+                    : gamePathFromRoot.apply(root).get("id").in(grant);
+        }));
 
         map.put("request.resource.attr.game_owner_id", gameMemberByRole(gamePathFromRoot, GameRole.OWNER));
         map.put("request.resource.attr.game_editor_ids", gameMemberByRole(gamePathFromRoot, GameRole.EDITOR));
@@ -102,6 +123,12 @@ public final class GameVisibilityAttributeMaps {
         }));
 
         return Map.copyOf(map);
+    }
+
+    public static void requireEqTrue(String operator, Object value) {
+        if (!"eq".equals(operator) || !Boolean.TRUE.equals(value)) {
+            throw new IllegalArgumentException("link_access supports only == true");
+        }
     }
 
     public static List<Long> toLongIds(Object cerbosValue) {

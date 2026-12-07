@@ -65,6 +65,7 @@ import com.wilton.playground.core.service.dto.GameSearchResult;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
 import com.wilton.playground.core.service.dto.ViewerFollowingUsersResult;
+import com.wilton.playground.core.service.impl.ShareTokens;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import graphql.relay.Edge;
 import graphql.schema.DataFetchingEnvironment;
@@ -122,12 +123,15 @@ public class GameController {
     }
 
     @QueryMapping
-    public GameGraphQLDto game(@Argument Long id, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+    public GameGraphQLDto game(
+            @Argument Long id, @Argument String token, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         if (principal == null) {
             principal = SecurityUtil.getAnonymousUser();
         }
-        Game game = gameService.getGameStrict(id, principal);
-        return gameGraphQLDtoFactory.create(game);
+        Game game = gameService.getGameStrict(id, principal, token);
+        GameGraphQLDto dto = gameGraphQLDtoFactory.create(game);
+        dto.setLinkAuthorized(ShareTokens.matches(game.getShareToken(), token));
+        return dto;
     }
 
     @QueryMapping

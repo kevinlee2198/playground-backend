@@ -120,7 +120,8 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
             Set<Long> gameIds, Set<Long> userIds, Scrollable scrollable, PermissionPrincipal permPrincipal) {
         PlanResourcesResult gamePlan =
                 permissionService.planResources(permPrincipal, GameVisibilityAttributeMaps.GAME_RESOURCE_NAME, "read");
-        Map<String, AttributeMapping<T>> gameAttrMap = GameVisibilityAttributeMaps.forJpa(root -> root.get("game"));
+        Map<String, AttributeMapping<T>> gameAttrMap =
+                GameVisibilityAttributeMaps.forJpa(root -> root.get("game"), Set.of());
         QueryPlanResult<T> gameResult = JpaQueryPlanAdapter.toSpecification(gamePlan, gameAttrMap);
 
         Specification<T> spec = buildBaseSpec(gameIds, userIds);

@@ -2,6 +2,7 @@ package com.wilton.playground.league.casual.controller;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
@@ -105,7 +106,7 @@ class GameContextGroupContributorGraphQlTest extends AbstractGraphQlTest {
         gameDto.setGroupId(GROUP_ID);
         gameDto.setSourceSeriesId(SERIES_ID);
         gameDto.setSourceOccurrenceDate(OCCURRENCE);
-        when(gameService.getGameStrict(eq(GAME_ID), any())).thenReturn(game);
+        when(gameService.getGameStrict(eq(GAME_ID), any(), isNull())).thenReturn(game);
         when(gameGraphQLDtoFactory.create(game)).thenReturn(gameDto);
 
         series = new GameSeries();
