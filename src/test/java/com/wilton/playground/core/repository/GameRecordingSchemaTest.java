@@ -174,6 +174,14 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
     }
 
     @Test
+    void token23Chars_violates_game_share_token_format() {
+        Map<String, Object> row = loggedRow();
+        row.put("share_token", ShareTokens.newToken() + "A");
+
+        assertViolates(row, "game_share_token_format");
+    }
+
+    @Test
     void tokenWithAPlus_violates_game_share_token_format() {
         Map<String, Object> row = loggedRow();
         row.put("share_token", "+" + ShareTokens.newToken().substring(1));

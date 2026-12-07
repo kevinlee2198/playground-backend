@@ -267,6 +267,27 @@ class GameRepositoryTest extends AbstractDataJpaTest {
                     .isEqualTo(2);
         }
 
+        @Test
+        void managedEntityWithAChangedToken_flushDoesNotWriteIt() {
+            Long gameId = insertRecordedGame(USER_ID, "LOGGED", REQUEST_ID, NOW);
+            String before = shareTokenColumn(gameId);
+            Game game = gameRepository.findById(gameId).orElseThrow();
+
+            game.setShareToken(ShareTokens.newToken());
+            entityManager.flush();
+
+            String after = shareTokenColumn(gameId);
+            assertThat(before).isNotNull();
+            assertThat(after.equals(before)).isTrue();
+        }
+
+        private String shareTokenColumn(Long gameId) {
+            return (String) entityManager
+                    .createNativeQuery("SELECT share_token FROM game WHERE id = :id")
+                    .setParameter("id", gameId)
+                    .getSingleResult();
+        }
+
         private Long insertRecordedGame(Long recorderId, String origin, UUID requestId, Instant recordedAt) {
             return id(entityManager
                     .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date, visibility,"

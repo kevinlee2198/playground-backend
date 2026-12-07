@@ -469,7 +469,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
     }
 
     @Test
-    void staleEntitySave_neverChangesTheToken() {
+    void updateGame_leavesTheTokenUnchanged() {
         Account logger = account("rec-token-stale");
         String gameId = logTennisSingles(logger, me(), guest("Dave"), false);
         String token = shareTokenColumn(gameId);
