@@ -8,6 +8,7 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameOrigin;
+import com.wilton.playground.core.service.impl.ShareTokens;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
 import java.sql.Timestamp;
@@ -270,13 +271,15 @@ class GameRepositoryTest extends AbstractDataJpaTest {
             return id(entityManager
                     .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date, visibility,"
                             + " stat_entry_mode, origin, result_recorded_at, result_recorded_by_id,"
-                            + " record_request_id) VALUES ('TENNIS', 'COMPLETE', :startDate, 'PRIVATE',"
-                            + " 'SELF_REPORT', :origin, :recordedAt, :recorderId, :requestId) RETURNING id")
+                            + " record_request_id, share_token) VALUES ('TENNIS', 'COMPLETE', :startDate, 'PRIVATE',"
+                            + " 'SELF_REPORT', :origin, :recordedAt, :recorderId, :requestId, :shareToken)"
+                            + " RETURNING id")
                     .setParameter("startDate", Timestamp.from(NOW.minus(Duration.ofDays(1))))
                     .setParameter("origin", origin)
                     .setParameter("recordedAt", Timestamp.from(recordedAt))
                     .setParameter("recorderId", recorderId)
-                    .setParameter("requestId", requestId));
+                    .setParameter("requestId", requestId)
+                    .setParameter("shareToken", "LOGGED".equals(origin) ? ShareTokens.newToken() : null));
         }
     }
 

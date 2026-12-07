@@ -264,6 +264,16 @@ class GameRecordingServiceImplTest {
         }
 
         @Test
+        void logGame_setsAShareToken() {
+            service.logGame(request(SINGLES, side(null, me()), side(null, guest("Dave"))), caller);
+
+            ArgumentCaptor<Game> saved = ArgumentCaptor.forClass(Game.class);
+            verify(gameRepository).saveAndFlush(saved.capture());
+            String token = saved.getValue().getShareToken();
+            assertThat(token != null && token.matches("^[A-Za-z0-9_-]{22}$")).isTrue();
+        }
+
+        @Test
         void withoutScores_scoreRecordedFalse_andNoMetadataUpdate() {
             Game game = service.logGame(request(SINGLES, side(null, me()), side(null, guest("Dave"))), caller);
 

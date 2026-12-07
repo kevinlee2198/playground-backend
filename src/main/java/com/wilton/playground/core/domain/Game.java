@@ -114,6 +114,9 @@ public class Game extends AbstractAuditingEntity<Long> {
     @Column(name = "score_recorded")
     private boolean scoreRecorded = true;
 
+    @Column(name = "share_token", updatable = false)
+    private String shareToken;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "location_id")
     private Location location;
@@ -338,6 +341,14 @@ public class Game extends AbstractAuditingEntity<Long> {
 
     public void setScoreRecorded(boolean scoreRecorded) {
         this.scoreRecorded = scoreRecorded;
+    }
+
+    public String getShareToken() {
+        return shareToken;
+    }
+
+    public void setShareToken(String shareToken) {
+        this.shareToken = shareToken;
     }
 
     public Set<GameMember> getGameMembers() {

@@ -307,6 +307,7 @@ public class GameRecordingServiceImpl implements GameRecordingService {
         game.setResultRecordedById(callerId);
         game.setRecordRequestId(request.requestId());
         game.setScoreRecorded(scored);
+        game.setShareToken(ShareTokens.newToken());
         return game;
     }
 

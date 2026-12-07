@@ -468,6 +468,28 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
         assertThat(scoreRecordedColumn(gameId)).isTrue();
     }
 
+    @Test
+    void staleEntitySave_neverChangesTheToken() {
+        Account logger = account("rec-token-stale");
+        String gameId = logTennisSingles(logger, me(), guest("Dave"), false);
+        String token = shareTokenColumn(gameId);
+
+        String answer = mutationTypename(logger, """
+                updateGame(input: { id: %s, location: {
+                  name: "Court 3"
+                  address: { street: "1 Lakeshore Dr", city: "Chicago", state: "IL", postalCode: "60601", country: "US" }
+                } })""".formatted(gameId));
+
+        assertThat(answer).isEqualTo("UpdateGameResponse");
+        assertThat(token.matches("^[A-Za-z0-9_-]{22}$")).isTrue();
+        assertThat(shareTokenColumn(gameId).equals(token)).isTrue();
+    }
+
+    private String shareTokenColumn(String gameId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT share_token FROM game WHERE id = ?", String.class, Long.parseLong(gameId));
+    }
+
     private Boolean scoreRecordedColumn(String gameId) {
         return jdbcTemplate.queryForObject(
                 "SELECT score_recorded FROM game WHERE id = ?", Boolean.class, Long.parseLong(gameId));
