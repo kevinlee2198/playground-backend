@@ -4,6 +4,7 @@ public abstract class AbstractStatisticGraphQLDto {
     private Long id;
     private Long userId;
     private Long gameId;
+    private boolean linkGranted;
 
     public Long getId() {
         return id;
@@ -27,5 +28,13 @@ public abstract class AbstractStatisticGraphQLDto {
 
     public void setGameId(Long gameId) {
         this.gameId = gameId;
+    }
+
+    public boolean isLinkGranted() {
+        return linkGranted;
+    }
+
+    public void setLinkGranted(boolean linkGranted) {
+        this.linkGranted = linkGranted;
     }
 }

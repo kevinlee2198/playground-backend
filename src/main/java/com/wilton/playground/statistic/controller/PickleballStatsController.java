@@ -25,6 +25,7 @@ import com.wilton.playground.statistic.service.PickleballStatsService;
 import com.wilton.playground.statistic.service.dto.PickleballStatsSaveRequest;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
+import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -62,7 +63,7 @@ public class PickleballStatsController extends AbstractStatisticController {
 
     @QueryMapping
     public Window<PickleballStatsGraphQLDto> pickleballStats(
-            @Argument PickleballStatsFilterInputGraphQLDto input,
+            @Argument @Valid PickleballStatsFilterInputGraphQLDto input,
             @Argument List<PickleballStatsSortInputGraphQLDto> sort,
             ScrollSubrange subrange,
             @AuthenticationPrincipal PlaygroundPrincipal principal,
@@ -75,14 +76,18 @@ public class PickleballStatsController extends AbstractStatisticController {
         Sort sortObj = buildSort(sort);
         ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
+        Set<Long> linkGrantedGameIds = linkGrants(input.shareTokens());
 
         Window<PickleballStats> stats = pickleballStatsService.getStats(
                 input.gameIds(),
                 input.userIds(),
                 new Scrollable(position, limit, sortObj),
                 principal,
-                blockedUserContext);
-        return stats.map(stat -> conversionService.convert(stat, PickleballStatsGraphQLDto.class));
+                blockedUserContext,
+                linkGrantedGameIds);
+        return markLinkGranted(
+                stats.map(stat -> conversionService.convert(stat, PickleballStatsGraphQLDto.class)),
+                linkGrantedGameIds);
     }
 
     @BatchMapping(typeName = "PickleballStats", field = "user")

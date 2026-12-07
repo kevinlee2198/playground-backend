@@ -74,8 +74,9 @@ public class VolleyballStatsServiceImpl extends AbstractStatisticService<Volleyb
             Set<Long> userIds,
             Scrollable scrollable,
             PlaygroundPrincipal principal,
-            BlockedUserContext blockedUserContext) {
-        return super.getStatistics(gameIds, userIds, scrollable, principal, blockedUserContext);
+            BlockedUserContext blockedUserContext,
+            Set<Long> linkGrantedGameIds) {
+        return super.getStatistics(gameIds, userIds, scrollable, principal, blockedUserContext, linkGrantedGameIds);
     }
 
     @Override

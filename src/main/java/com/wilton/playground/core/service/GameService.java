@@ -10,6 +10,7 @@ import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.GameSearchResult;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -47,6 +48,8 @@ public interface GameService {
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext,
             Set<Long> linkGrantedGameIds);
+
+    Set<Long> findLinkedGameIds(Collection<String> tokens);
 
     boolean isLinkScoped(QueryGameRequest request, PlaygroundPrincipal principal);
 

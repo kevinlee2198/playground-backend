@@ -5,6 +5,8 @@ At least one of gameIds or userIds must be provided.
 input BasketballStatsFilterInput {
     gameIds: [ID!]
     userIds: [ID!]
+    """Tokens (Game.shareToken) of LOGGED games to include for a viewer who is not in them. At most 20."""
+    shareTokens: [String!]
 }
 
 """
@@ -121,6 +123,8 @@ At least one of gameIds or userIds must be provided.
 input FootballOffensiveStatsFilterInput {
     gameIds: [ID!]
     userIds: [ID!]
+    """Tokens (Game.shareToken) of LOGGED games to include for a viewer who is not in them. At most 20."""
+    shareTokens: [String!]
 }
 
 """
@@ -241,6 +245,8 @@ At least one of gameIds or userIds must be provided.
 input FootballDefensiveStatsFilterInput {
     gameIds: [ID!]
     userIds: [ID!]
+    """Tokens (Game.shareToken) of LOGGED games to include for a viewer who is not in them. At most 20."""
+    shareTokens: [String!]
 }
 
 """
@@ -350,6 +356,8 @@ At least one of gameIds or userIds must be provided.
 input FootballSpecialTeamsStatsFilterInput {
     gameIds: [ID!]
     userIds: [ID!]
+    """Tokens (Game.shareToken) of LOGGED games to include for a viewer who is not in them. At most 20."""
+    shareTokens: [String!]
 }
 
 """
@@ -463,6 +471,8 @@ At least one of gameIds or userIds must be provided.
 input PickleballStatsFilterInput {
     gameIds: [ID!]
     userIds: [ID!]
+    """Tokens (Game.shareToken) of LOGGED games to include for a viewer who is not in them. At most 20."""
+    shareTokens: [String!]
 }
 
 """
@@ -571,6 +581,8 @@ At least one of gameIds or userIds must be provided.
 input TennisStatsFilterInput {
     gameIds: [ID!]
     userIds: [ID!]
+    """Tokens (Game.shareToken) of LOGGED games to include for a viewer who is not in them. At most 20."""
+    shareTokens: [String!]
 }
 
 """
@@ -701,6 +713,8 @@ At least one of gameIds or userIds must be provided.
 input BaseballBattingStatsFilterInput {
     gameIds: [ID!]
     userIds: [ID!]
+    """Tokens (Game.shareToken) of LOGGED games to include for a viewer who is not in them. At most 20."""
+    shareTokens: [String!]
 }
 
 """
@@ -810,6 +824,8 @@ At least one of gameIds or userIds must be provided.
 input BaseballPitchingStatsFilterInput {
     gameIds: [ID!]
     userIds: [ID!]
+    """Tokens (Game.shareToken) of LOGGED games to include for a viewer who is not in them. At most 20."""
+    shareTokens: [String!]
 }
 
 """
@@ -919,6 +935,8 @@ At least one of gameIds or userIds must be provided.
 input BaseballFieldingStatsFilterInput {
     gameIds: [ID!]
     userIds: [ID!]
+    """Tokens (Game.shareToken) of LOGGED games to include for a viewer who is not in them. At most 20."""
+    shareTokens: [String!]
 }
 
 """
@@ -997,6 +1015,8 @@ At least one of gameIds or userIds must be provided.
 input VolleyballStatsFilterInput {
     gameIds: [ID!]
     userIds: [ID!]
+    """Tokens (Game.shareToken) of LOGGED games to include for a viewer who is not in them. At most 20."""
+    shareTokens: [String!]
 }
 
 """

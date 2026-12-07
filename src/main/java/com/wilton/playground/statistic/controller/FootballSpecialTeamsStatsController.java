@@ -25,6 +25,7 @@ import com.wilton.playground.statistic.service.FootballSpecialTeamsStatsService;
 import com.wilton.playground.statistic.service.dto.FootballSpecialTeamsStatsSaveRequest;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
+import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -62,7 +63,7 @@ public class FootballSpecialTeamsStatsController extends AbstractStatisticContro
 
     @QueryMapping
     public Window<FootballSpecialTeamsStatsGraphQLDto> footballSpecialTeamsStats(
-            @Argument FootballSpecialTeamsStatsFilterInputGraphQLDto input,
+            @Argument @Valid FootballSpecialTeamsStatsFilterInputGraphQLDto input,
             @Argument List<FootballSpecialTeamsStatsSortInputGraphQLDto> sort,
             ScrollSubrange subrange,
             @AuthenticationPrincipal PlaygroundPrincipal principal,
@@ -75,14 +76,18 @@ public class FootballSpecialTeamsStatsController extends AbstractStatisticContro
         Sort sortObj = buildSort(sort);
         ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
+        Set<Long> linkGrantedGameIds = linkGrants(input.shareTokens());
 
         Window<FootballSpecialTeamsStats> stats = footballSpecialTeamsStatsService.getStats(
                 input.gameIds(),
                 input.userIds(),
                 new Scrollable(position, limit, sortObj),
                 principal,
-                blockedUserContext);
-        return stats.map(s -> conversionService.convert(s, FootballSpecialTeamsStatsGraphQLDto.class));
+                blockedUserContext,
+                linkGrantedGameIds);
+        return markLinkGranted(
+                stats.map(s -> conversionService.convert(s, FootballSpecialTeamsStatsGraphQLDto.class)),
+                linkGrantedGameIds);
     }
 
     @BatchMapping(typeName = "FootballSpecialTeamsStats", field = "user")

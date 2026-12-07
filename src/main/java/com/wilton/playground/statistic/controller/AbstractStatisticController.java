@@ -14,6 +14,7 @@ import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,6 +39,16 @@ public abstract class AbstractStatisticController {
         this.gameService = gameService;
         this.gameGraphQLDtoFactory = gameGraphQLDtoFactory;
         this.conversionService = conversionService;
+    }
+
+    protected Set<Long> linkGrants(Collection<String> tokens) {
+        return tokens == null ? Set.of() : gameService.findLinkedGameIds(tokens);
+    }
+
+    protected <T extends AbstractStatisticGraphQLDto> Window<T> markLinkGranted(
+            Window<T> statDtos, Set<Long> linkGrantedGameIds) {
+        statDtos.forEach(dto -> dto.setLinkGranted(linkGrantedGameIds.contains(dto.getGameId())));
+        return statDtos;
     }
 
     protected <T extends AbstractStatisticGraphQLDto> Map<T, UserGraphQLDto> batchMapUser(
@@ -78,6 +89,8 @@ public abstract class AbstractStatisticController {
     protected <T extends AbstractStatisticGraphQLDto> Map<T, GameGraphQLDto> batchMapGame(
             List<T> scoreDtos, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
         Set<Long> gameIds = scoreDtos.stream().map(T::getGameId).collect(Collectors.toSet());
+        Set<Long> linkGrantedGameIds =
+                scoreDtos.stream().filter(T::isLinkGranted).map(T::getGameId).collect(Collectors.toSet());
 
         Scrollable scrollable = Scrollable.unbounded();
 
@@ -91,9 +104,11 @@ public abstract class AbstractStatisticController {
 
         boolean hasNext;
         do {
-            Window<Game> window = gameService.getGames(gameIds, scrollable, principal, blockedUserContext);
+            Window<Game> window =
+                    gameService.getGames(gameIds, scrollable, principal, blockedUserContext, linkGrantedGameIds);
             Map<Long, GameGraphQLDto> dtoByGameId = gameGraphQLDtoFactory.createMap(window.getContent());
             for (Map.Entry<Long, GameGraphQLDto> entry : dtoByGameId.entrySet()) {
+                entry.getValue().setLinkAuthorized(linkGrantedGameIds.contains(entry.getKey()));
                 List<T> dtos = gameIdToScoreDto.get(entry.getKey());
                 if (dtos != null) {
                     dtos.forEach(scoreDto -> response.put(scoreDto, entry.getValue()));

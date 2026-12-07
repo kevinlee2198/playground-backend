@@ -55,6 +55,7 @@ import com.wilton.playground.user.service.UserPreferencesService;
 import dev.cerbos.sdk.PlanResourcesResult;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -315,6 +316,15 @@ public class GameServiceImpl implements GameService {
                 query -> query.sortBy(scrollable.sort())
                         .limit(scrollable.limit().max())
                         .scroll(scrollable.position()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<Long> findLinkedGameIds(Collection<String> tokens) {
+        if (tokens.isEmpty()) {
+            return Set.of();
+        }
+        return Set.copyOf(gameRepository.findLinkedGameIds(tokens));
     }
 
     @Override

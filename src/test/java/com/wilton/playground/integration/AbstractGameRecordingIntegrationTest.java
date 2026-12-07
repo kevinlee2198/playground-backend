@@ -9,8 +9,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationTest {
 
@@ -40,9 +42,70 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
         return new LogSide(teamName, all);
     }
 
+    @Autowired
+    JdbcTemplate jdbcTemplate;
+
     Account account(String sub) {
         HttpGraphQlTester tester = authenticatedTester(sub);
         return new Account(tester, getCurrentUserId(tester));
+    }
+
+    String loggedPublic(Account logger, String sport, LogSide one, LogSide two) {
+        String gameId = loggedGameId(logGameRaw(
+                logger, input(sport, yesterdayInChicago(), side(logger, one, null), side(logger, two, null), "")));
+        jdbcTemplate.update("UPDATE game SET visibility = 'PUBLIC' WHERE id = ?", Long.parseLong(gameId));
+        return gameId;
+    }
+
+    String tokenOf(Account member, String gameId) {
+        Map<String, Object> game = member.tester()
+                .document("query($id: ID!) { game(id: $id) { shareToken } }")
+                .variable("id", gameId)
+                .execute()
+                .path("game")
+                .entity(MAP)
+                .get();
+        String token = (String) game.get("shareToken");
+        assertThat(token).isNotNull();
+        return token;
+    }
+
+    String storedTokenOf(String gameId) {
+        String token = jdbcTemplate.queryForObject(
+                "SELECT share_token FROM game WHERE id = ?", String.class, Long.parseLong(gameId));
+        assertThat(token).isNotNull();
+        return token;
+    }
+
+    static void saveOwnStats(Account player, String mutation, String gameId, String values) {
+        String expected = Character.toUpperCase(mutation.charAt(0)) + mutation.substring(1) + "Response";
+        assertThat(mutationTypename(
+                        player,
+                        "%s(input: { userId: %s, gameId: %s, %s })".formatted(mutation, player.id(), gameId, values)))
+                .isEqualTo(expected);
+    }
+
+    static List<String> statGameIds(
+            HttpGraphQlTester reader, String query, List<String> gameIds, List<String> userIds, List<String> tokens) {
+        Map<String, Object> response = reader.document("""
+                        query($gameIds: [ID!], $userIds: [ID!], $tokens: [String!]) {
+                          %s(input: { gameIds: $gameIds, userIds: $userIds, shareTokens: $tokens }, first: 50) {
+                            edges { node { game { id } } }
+                          }
+                        }
+                        """.formatted(query))
+                .variable("gameIds", gameIds)
+                .variable("userIds", userIds)
+                .variable("tokens", tokens)
+                .execute()
+                .returnResponse()
+                .toMap();
+        assertThat(response.get("errors")).isNull();
+        return ((List<?>) map(map(response.get("data")).get(query)).get("edges"))
+                .stream()
+                        .map(edge -> (String)
+                                map(map(map(edge).get("node")).get("game")).get("id"))
+                        .toList();
     }
 
     String logTennisSingles(Account logger, LogSide one, LogSide two, boolean withScore) {

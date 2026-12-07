@@ -9,11 +9,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.graphql.test.tester.WebSocketGraphQlTester;
-import org.springframework.jdbc.core.JdbcTemplate;
 import reactor.core.publisher.Flux;
 import reactor.test.StepVerifier;
 
@@ -48,9 +46,6 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
             "moderateMedia");
 
     private record Answer(String message, List<Object> path, List<String> locations, Map<String, Object> extensions) {}
-
-    @Autowired
-    private JdbcTemplate jdbcTemplate;
 
     @Test
     void stranger_noToken_getsThePrivateGameAnswer() {
@@ -339,32 +334,40 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
         assertThat(listedIds(stranger.tester(), "userId: " + logger.id())).isEmpty();
     }
 
+    @Test
+    void tennisStats_byGameId_withToken() {
+        Account logger = account("link-tennis-stats-logger");
+        Account stranger = account("link-tennis-stats-stranger");
+        String gameId = logged(logger, GameVisibility.PUBLIC);
+        saveOwnStats(logger, "saveTennisStats", gameId, "aces: 3");
+
+        assertThat(statGameIds(stranger.tester(), "tennisStats", List.of(gameId), null, null))
+                .isEmpty();
+        assertThat(statGameIds(
+                        stranger.tester(), "tennisStats", List.of(gameId), null, List.of(tokenOf(logger, gameId))))
+                .containsExactly(gameId);
+    }
+
+    @Test
+    void pickleballStats_byGameId_withToken() {
+        Account logger = account("link-pickleball-stats-logger");
+        Account stranger = account("link-pickleball-stats-stranger");
+        String gameId = loggedPublic(logger, "{ pickleball: { format: SINGLES } }", me(), guest("Dave"));
+        saveOwnStats(logger, "savePickleballStats", gameId, "aces: 3");
+
+        assertThat(statGameIds(stranger.tester(), "pickleballStats", List.of(gameId), null, null))
+                .isEmpty();
+        assertThat(statGameIds(
+                        stranger.tester(), "pickleballStats", List.of(gameId), null, List.of(tokenOf(logger, gameId))))
+                .containsExactly(gameId);
+    }
+
     String logged(Account logger, GameVisibility v) {
         String gameId = logTennisSingles(logger, me(), guest("Dave"), true);
         if (v != GameVisibility.PRIVATE) {
             jdbcTemplate.update("UPDATE game SET visibility = ? WHERE id = ?", v.name(), Long.parseLong(gameId));
         }
         return gameId;
-    }
-
-    String tokenOf(Account member, String gameId) {
-        Map<String, Object> game = member.tester()
-                .document("query($id: ID!) { game(id: $id) { shareToken } }")
-                .variable("id", gameId)
-                .execute()
-                .path("game")
-                .entity(MAP)
-                .get();
-        String token = (String) game.get("shareToken");
-        assertThat(token).isNotNull();
-        return token;
-    }
-
-    String storedTokenOf(String gameId) {
-        String token = jdbcTemplate.queryForObject(
-                "SELECT share_token FROM game WHERE id = ?", String.class, Long.parseLong(gameId));
-        assertThat(token).isNotNull();
-        return token;
     }
 
     private String loggedAtTheCourt(Account logger) {

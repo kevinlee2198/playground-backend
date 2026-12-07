@@ -10,12 +10,22 @@ import java.util.Set;
 import org.springframework.data.domain.Window;
 
 public interface BaseballBattingStatsService {
+    default Window<BaseballBattingStats> getStats(
+            Set<Long> gameIds,
+            Set<Long> userIds,
+            Scrollable scrollable,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext) {
+        return getStats(gameIds, userIds, scrollable, principal, blockedUserContext, Set.of());
+    }
+
     Window<BaseballBattingStats> getStats(
             Set<Long> gameIds,
             Set<Long> userIds,
             Scrollable scrollable,
             PlaygroundPrincipal principal,
-            BlockedUserContext blockedUserContext);
+            BlockedUserContext blockedUserContext,
+            Set<Long> linkGrantedGameIds);
 
     BaseballBattingStats saveStats(
             BaseballBattingStatsSaveRequest request,

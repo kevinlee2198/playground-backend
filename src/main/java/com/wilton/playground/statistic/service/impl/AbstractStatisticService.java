@@ -93,7 +93,8 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
             Set<Long> userIds,
             Scrollable scrollable,
             PlaygroundPrincipal principal,
-            BlockedUserContext blockedUserContext) {
+            BlockedUserContext blockedUserContext,
+            Set<Long> linkGrantedGameIds) {
         if (CollectionUtils.isEmpty(gameIds) && CollectionUtils.isEmpty(userIds)) {
             return Window.from(Collections.emptyList(), _ -> ScrollPosition.keyset());
         }
@@ -109,7 +110,7 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
             case QueryPlanResult.AlwaysDenied<?> _ ->
                 Window.from(Collections.emptyList(), _ -> ScrollPosition.keyset(), false);
             case QueryPlanResult.AlwaysAllowed<?> _ ->
-                executeWithGameVisibility(gameIds, userIds, scrollable, permPrincipal);
+                executeWithGameVisibility(gameIds, userIds, scrollable, permPrincipal, linkGrantedGameIds);
             case QueryPlanResult.Conditional<?> _ ->
                 throw new IllegalStateException("Unexpected CONDITIONAL plan result for " + resourceName + " READ. "
                         + "Statistic policies should produce ALWAYS_ALLOWED for read.");
@@ -117,11 +118,15 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
     }
 
     private Window<T> executeWithGameVisibility(
-            Set<Long> gameIds, Set<Long> userIds, Scrollable scrollable, PermissionPrincipal permPrincipal) {
+            Set<Long> gameIds,
+            Set<Long> userIds,
+            Scrollable scrollable,
+            PermissionPrincipal permPrincipal,
+            Set<Long> linkGrantedGameIds) {
         PlanResourcesResult gamePlan =
                 permissionService.planResources(permPrincipal, GameVisibilityAttributeMaps.GAME_RESOURCE_NAME, "read");
         Map<String, AttributeMapping<T>> gameAttrMap =
-                GameVisibilityAttributeMaps.forJpa(root -> root.get("game"), Set.of());
+                GameVisibilityAttributeMaps.forJpa(root -> root.get("game"), linkGrantedGameIds);
         QueryPlanResult<T> gameResult = JpaQueryPlanAdapter.toSpecification(gamePlan, gameAttrMap);
 
         Specification<T> spec = buildBaseSpec(gameIds, userIds);

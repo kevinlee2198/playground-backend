@@ -1,10 +1,13 @@
 package com.wilton.playground.integration;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.List;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
-class FootballDefensiveStatsIntegrationTest extends AbstractIntegrationTest {
+class FootballDefensiveStatsIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private String createFootballFlagGameAndGetId(HttpGraphQlTester tester) {
         return tester.document("""
@@ -79,6 +82,25 @@ class FootballDefensiveStatsIntegrationTest extends AbstractIntegrationTest {
                 .path("startGame.game.gameStatus")
                 .entity(String.class)
                 .isEqualTo("IN_PROGRESS");
+    }
+
+    @Test
+    void byGameId_withToken() {
+        Account logger = account("fb-def-link-logger");
+        Account stranger = account("fb-def-link-stranger");
+        String gameId = loggedPublic(
+                logger, "{ football: { format: FLAG_FOOTBALL } }", named("Hawks", me()), named("Owls", guest("Ann")));
+        saveOwnStats(logger, "saveFootballDefensiveStats", gameId, "soloTackles: 2");
+
+        assertThat(statGameIds(stranger.tester(), "footballDefensiveStats", List.of(gameId), null, null))
+                .isEmpty();
+        assertThat(statGameIds(
+                        stranger.tester(),
+                        "footballDefensiveStats",
+                        List.of(gameId),
+                        null,
+                        List.of(tokenOf(logger, gameId))))
+                .containsExactly(gameId);
     }
 
     @Nested

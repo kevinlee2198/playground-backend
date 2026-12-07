@@ -1,10 +1,13 @@
 package com.wilton.playground.integration;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.List;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
-class BaseballFieldingStatsIntegrationTest extends AbstractIntegrationTest {
+class BaseballFieldingStatsIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private String createBaseballGameAndGetId(HttpGraphQlTester tester) {
         return tester.document("""
@@ -79,6 +82,25 @@ class BaseballFieldingStatsIntegrationTest extends AbstractIntegrationTest {
                 .path("startGame.game.gameStatus")
                 .entity(String.class)
                 .isEqualTo("IN_PROGRESS");
+    }
+
+    @Test
+    void byGameId_withToken() {
+        Account logger = account("bb-field-link-logger");
+        Account stranger = account("bb-field-link-stranger");
+        String gameId =
+                loggedPublic(logger, "{ baseball: { innings: 9 } }", named("Cubs", me()), named("Sox", guest("Ann")));
+        saveOwnStats(logger, "saveBaseballFieldingStats", gameId, "putouts: 3");
+
+        assertThat(statGameIds(stranger.tester(), "baseballFieldingStats", List.of(gameId), null, null))
+                .isEmpty();
+        assertThat(statGameIds(
+                        stranger.tester(),
+                        "baseballFieldingStats",
+                        List.of(gameId),
+                        null,
+                        List.of(tokenOf(logger, gameId))))
+                .containsExactly(gameId);
     }
 
     @Nested

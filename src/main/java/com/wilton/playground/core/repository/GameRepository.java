@@ -83,6 +83,10 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
     @Query("select g.id as id, g.shareToken as shareToken from Game g where g.id in :ids and g.shareToken is not null")
     List<GameShareTokenRow> findShareTokenRowsByIdIn(@Param("ids") Collection<Long> ids);
 
+    @Query("select g.id from Game g where g.shareToken in :tokens"
+            + " and g.origin = com.wilton.playground.core.domain.GameOrigin.LOGGED")
+    List<Long> findLinkedGameIds(@Param("tokens") Collection<String> tokens);
+
     @Query("select g.id from Game g where g.groupId = :groupId and g.gameStatus = :status and g.startDate > :after"
             + " order by g.id")
     List<Long> findIdsByGroupIdAndGameStatusAndStartDateAfter(
