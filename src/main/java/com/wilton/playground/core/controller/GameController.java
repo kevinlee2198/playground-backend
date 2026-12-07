@@ -78,7 +78,6 @@ import jakarta.validation.Valid;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -298,35 +297,30 @@ public class GameController {
     public Map<GameGraphQLDto, String> shareToken(
             List<GameGraphQLDto> games, @ContextValue(required = false) PlaygroundPrincipal principal) {
         boolean signedIn = principal != null && !SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id());
-        Set<Long> markedIds = new HashSet<>();
-        Set<Long> candidateIds = new HashSet<>();
-        for (GameGraphQLDto game : games) {
-            if (!isPublicLogged(game)) {
-                continue;
-            }
-            if (game.isLinkAuthorized()) {
-                markedIds.add(game.getId());
-            } else if (signedIn) {
-                candidateIds.add(game.getId());
-            }
-        }
-
+        List<GameGraphQLDto> publicLogged =
+                games.stream().filter(GameController::isPublicLogged).toList();
+        Set<Long> candidateIds = signedIn
+                ? publicLogged.stream()
+                        .filter(game -> !game.isLinkAuthorized())
+                        .map(GameGraphQLDto::getId)
+                        .collect(Collectors.toSet())
+                : Set.of();
         Set<Long> memberIds = candidateIds.isEmpty()
                 ? Set.of()
                 : Set.copyOf(gameRepository.findMemberGameIds(candidateIds, principal.id()));
-        Set<Long> eligibleIds = new HashSet<>(markedIds);
-        eligibleIds.addAll(memberIds);
-        Map<Long, String> tokenById = new HashMap<>();
-        if (!eligibleIds.isEmpty()) {
-            for (GameShareTokenRow row : gameRepository.findShareTokenRowsByIdIn(eligibleIds)) {
-                tokenById.put(row.getId(), row.getShareToken());
-            }
+        List<GameGraphQLDto> eligible = publicLogged.stream()
+                .filter(game -> game.isLinkAuthorized() || memberIds.contains(game.getId()))
+                .toList();
+        if (eligible.isEmpty()) {
+            return Map.of();
         }
 
+        Set<Long> eligibleIds = eligible.stream().map(GameGraphQLDto::getId).collect(Collectors.toSet());
+        Map<Long, String> tokenById = gameRepository.findShareTokenRowsByIdIn(eligibleIds).stream()
+                .collect(Collectors.toMap(GameShareTokenRow::getId, GameShareTokenRow::getShareToken));
         Map<GameGraphQLDto, String> result = new HashMap<>();
-        for (GameGraphQLDto game : games) {
-            boolean eligible = isPublicLogged(game) && (game.isLinkAuthorized() || memberIds.contains(game.getId()));
-            result.put(game, eligible ? tokenById.get(game.getId()) : null);
+        for (GameGraphQLDto game : eligible) {
+            result.put(game, tokenById.get(game.getId()));
         }
         return result;
     }
