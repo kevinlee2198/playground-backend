@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -14,6 +15,8 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.service.dto.PermissionAttribute;
+import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.league.casual.domain.Group;
 import com.wilton.playground.league.casual.domain.GroupPlayer;
@@ -24,20 +27,25 @@ import com.wilton.playground.league.casual.repository.GroupRepository;
 import com.wilton.playground.league.casual.service.dto.CreateGroupPlaceholderPlayerRequest;
 import com.wilton.playground.league.casual.service.dto.UpdateGroupPlaceholderPlayerRequest;
 import com.wilton.playground.league.exception.GroupArchivedException;
+import com.wilton.playground.league.exception.GroupNotFoundException;
 import com.wilton.playground.league.exception.GroupPlayerNotFoundException;
 import com.wilton.playground.league.exception.InsufficientGroupRoleException;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.domain.PlayerStatus;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
+import com.wilton.playground.league.shared.security.ResourceKinds;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
@@ -387,6 +395,148 @@ class GroupPlayerServiceImplTest {
 
         private static UpdateGroupPlaceholderPlayerRequest renameRequest() {
             return new UpdateGroupPlaceholderPlayerRequest(PLAYER_ID, "New Name");
+        }
+    }
+
+    @Nested
+    class GroupReadCheck {
+
+        private final Map<String, PermissionAttribute> groupAttributes =
+                Map.of("groupId", PermissionAttribute.stringValue(GROUP_ID.toString()));
+
+        @BeforeEach
+        void stubGroupAttributes() {
+            when(permissionContext.ownerAttributes(OwnerType.GROUP, GROUP_ID)).thenReturn(groupAttributes);
+        }
+
+        @Test
+        void createPlaceholderPlayer_unreadable_throwsGroupNotFound_beforeRoleGateAndWrite() {
+            denyRead();
+
+            assertThatThrownBy(() -> service.createPlaceholderPlayer(
+                            new CreateGroupPlaceholderPlayerRequest(GROUP_ID, "Ringer"), principal()))
+                    .isInstanceOf(GroupNotFoundException.class)
+                    .hasMessage("Group " + GROUP_ID + " not found");
+
+            verifyStoppedAtGroupRead();
+            verify(playerRepository, never()).save(any());
+        }
+
+        @Test
+        void updatePlaceholderPlayer_unreadable_realUserPlayer_throwsPlayerNotFound_beforeRoleGateAndWrite() {
+            stubPlayer(realUserPlayer());
+            denyRead();
+
+            assertThatThrownBy(() -> service.updatePlaceholderPlayer(
+                            new UpdateGroupPlaceholderPlayerRequest(PLAYER_ID, "New Name"), principal()))
+                    .isInstanceOf(GroupPlayerNotFoundException.class)
+                    .hasMessage("GroupPlayer " + PLAYER_ID + " not found");
+
+            verifyStoppedAtGroupRead();
+            verify(playerRepository, never()).save(any());
+        }
+
+        @Test
+        void deletePlaceholderPlayer_unreadable_realUserPlayer_throwsPlayerNotFound_beforeRoleGateAndWrite() {
+            stubPlayer(realUserPlayer());
+            denyRead();
+
+            assertThatThrownBy(() -> service.deletePlaceholderPlayer(PLAYER_ID, principal()))
+                    .isInstanceOf(GroupPlayerNotFoundException.class)
+                    .hasMessage("GroupPlayer " + PLAYER_ID + " not found");
+
+            verifyStoppedAtGroupRead();
+            verify(playerRepository, never()).delete(any(GroupPlayer.class));
+        }
+
+        @Test
+        void removeGroupPlayer_unreadable_alreadyRemoved_throwsPlayerNotFound_beforeRoleGateAndEarlyReturn() {
+            GroupPlayer already = realUserPlayer();
+            already.setStatus(PlayerStatus.REMOVED);
+            stubPlayer(already);
+            denyRead();
+
+            assertThatThrownBy(() -> service.removeGroupPlayer(PLAYER_ID, principal()))
+                    .isInstanceOf(GroupPlayerNotFoundException.class)
+                    .hasMessage("GroupPlayer " + PLAYER_ID + " not found");
+
+            verifyStoppedAtGroupRead();
+            verify(playerRepository, never()).save(any());
+        }
+
+        @Test
+        void createPlaceholderPlayer_readableWithoutRole_throwsInsufficientGroupRole_afterRead() {
+            denyRole();
+
+            assertThatThrownBy(() -> service.createPlaceholderPlayer(
+                            new CreateGroupPlaceholderPlayerRequest(GROUP_ID, "Ringer"), principal()))
+                    .isInstanceOf(InsufficientGroupRoleException.class);
+
+            verifyReadThenRole(PlaygroundResourceAction.CREATE);
+        }
+
+        @Test
+        void updatePlaceholderPlayer_readableWithoutRole_throwsInsufficientGroupRole_afterRead() {
+            stubPlayer(placeholder());
+            denyRole();
+
+            assertThatThrownBy(() -> service.updatePlaceholderPlayer(
+                            new UpdateGroupPlaceholderPlayerRequest(PLAYER_ID, "New Name"), principal()))
+                    .isInstanceOf(InsufficientGroupRoleException.class);
+
+            verifyReadThenRole(PlaygroundResourceAction.UPDATE);
+        }
+
+        @Test
+        void deletePlaceholderPlayer_readableWithoutRole_throwsInsufficientGroupRole_afterRead() {
+            stubPlayer(placeholder());
+            denyRole();
+
+            assertThatThrownBy(() -> service.deletePlaceholderPlayer(PLAYER_ID, principal()))
+                    .isInstanceOf(InsufficientGroupRoleException.class);
+
+            verifyReadThenRole(PlaygroundResourceAction.DELETE);
+        }
+
+        @Test
+        void removeGroupPlayer_readableWithoutRole_throwsInsufficientGroupRole_afterRead() {
+            stubPlayer(realUserPlayer());
+            denyRole();
+
+            assertThatThrownBy(() -> service.removeGroupPlayer(PLAYER_ID, principal()))
+                    .isInstanceOf(InsufficientGroupRoleException.class);
+
+            verifyReadThenRole(PlaygroundResourceAction.REMOVE);
+        }
+
+        private void denyRead() {
+            doAnswer(invocation -> {
+                        Supplier<? extends RuntimeException> notFound = invocation.getArgument(2);
+                        throw notFound.get();
+                    })
+                    .when(permissionContext)
+                    .requireReadable(any(), any(), any());
+        }
+
+        private void denyRole() {
+            doThrow(new AccessDeniedException("nope")).when(permissionContext).assertAllowed(any(), any(), any());
+        }
+
+        private void verifyStoppedAtGroupRead() {
+            ArgumentCaptor<PermissionResource> resource = ArgumentCaptor.forClass(PermissionResource.class);
+            verify(permissionContext).requireReadable(any(), resource.capture(), any());
+            assertThat(resource.getValue().getKind()).isEqualTo(ResourceKinds.GROUP);
+            assertThat(resource.getValue().getId()).isEqualTo(GROUP_ID.toString());
+            assertThat(resource.getValue().getAttributes()).isEqualTo(groupAttributes);
+            verify(permissionContext, never()).assertAllowed(any(), any(), any());
+            verifyNoInteractions(ownerArchiveGate);
+        }
+
+        private void verifyReadThenRole(PlaygroundResourceAction action) {
+            InOrder order = inOrder(permissionContext);
+            order.verify(permissionContext).requireReadable(any(), any(), any());
+            order.verify(permissionContext).assertAllowed(any(), any(), eq(action));
+            verifyNoInteractions(ownerArchiveGate);
         }
     }
 

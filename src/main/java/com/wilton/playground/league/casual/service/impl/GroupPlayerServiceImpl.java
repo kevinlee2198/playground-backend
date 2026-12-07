@@ -21,6 +21,7 @@ import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.security.ResourceKinds;
 import java.util.Map;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,7 +58,8 @@ public class GroupPlayerServiceImpl implements GroupPlayerService {
     @Transactional
     public GroupPlayer createPlaceholderPlayer(
             CreateGroupPlaceholderPlayerRequest request, PlaygroundPrincipal principal) {
-        Group group = requireGroup(request.groupId());
+        Group group =
+                requireReadableGroup(request.groupId(), principal, () -> new GroupNotFoundException(request.groupId()));
         assertGroupAllowed(
                 principal, playerResource(null, attrsFor(group)), group.getId(), PlaygroundResourceAction.CREATE);
         ownerArchiveGate.requireNotArchived(OwnerType.GROUP, group.getId());
@@ -77,7 +79,7 @@ public class GroupPlayerServiceImpl implements GroupPlayerService {
     public GroupPlayer updatePlaceholderPlayer(
             UpdateGroupPlaceholderPlayerRequest request, PlaygroundPrincipal principal) {
         GroupPlayer player = requireById(request.playerId());
-        Group group = requireGroup(player.getGroupId());
+        Group group = requireReadableGroupOf(player, principal);
         assertGroupAllowed(
                 principal,
                 playerResource(player.getId(), attrsFor(group)),
@@ -99,7 +101,7 @@ public class GroupPlayerServiceImpl implements GroupPlayerService {
     @Transactional
     public void deletePlaceholderPlayer(Long playerId, PlaygroundPrincipal principal) {
         GroupPlayer player = requireById(playerId);
-        Group group = requireGroup(player.getGroupId());
+        Group group = requireReadableGroupOf(player, principal);
         assertGroupAllowed(
                 principal,
                 playerResource(player.getId(), attrsFor(group)),
@@ -118,7 +120,7 @@ public class GroupPlayerServiceImpl implements GroupPlayerService {
     @Transactional
     public GroupPlayer removeGroupPlayer(Long playerId, PlaygroundPrincipal principal) {
         GroupPlayer player = requireById(playerId);
-        Group group = requireGroup(player.getGroupId());
+        Group group = requireReadableGroupOf(player, principal);
         assertGroupAllowed(
                 principal,
                 playerResource(player.getId(), attrsFor(group)),
@@ -149,6 +151,23 @@ public class GroupPlayerServiceImpl implements GroupPlayerService {
 
     private Group requireGroup(Long groupId) {
         return groupRepository.findById(groupId).orElseThrow(() -> new GroupNotFoundException(groupId));
+    }
+
+    private Group requireReadableGroupOf(GroupPlayer player, PlaygroundPrincipal principal) {
+        return requireReadableGroup(
+                player.getGroupId(), principal, () -> new GroupPlayerNotFoundException(player.getId()));
+    }
+
+    private Group requireReadableGroup(
+            Long groupId, PlaygroundPrincipal principal, Supplier<? extends RuntimeException> notFound) {
+        Group group = requireGroup(groupId);
+        PermissionResource resource = PermissionResource.builder()
+                .kind(ResourceKinds.GROUP)
+                .id(groupId.toString())
+                .attributes(permissionContext.ownerAttributes(OwnerType.GROUP, groupId))
+                .build();
+        permissionContext.requireReadable(principal, resource, notFound);
+        return group;
     }
 
     private void assertGroupAllowed(
