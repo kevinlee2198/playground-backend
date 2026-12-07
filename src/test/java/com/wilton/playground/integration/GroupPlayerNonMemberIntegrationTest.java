@@ -77,25 +77,11 @@ class GroupPlayerNonMemberIntegrationTest extends AbstractIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {UPDATE, DELETE, REMOVE})
-    void stranger_getsTheMissingPlayerAnswer_onPlaceholderRealUserAndMissingPlayers(String mutation) {
-        Map<String, String> onPlaceholder = answer(stranger, mutation, placeholderId);
-        Map<String, String> onRealUserPlayer = answer(stranger, mutation, realUserPlayerId);
-        Map<String, String> onMissingPlayer = answer(stranger, mutation, missingPlayerId);
-
-        assertThat(List.of(onPlaceholder, onRealUserPlayer, onMissingPlayer)).containsOnly(PLAYER_NOT_FOUND);
-        assertThat(List.of(onPlaceholder, onRealUserPlayer)).noneMatch(this::mentionsGroupId);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {UPDATE, DELETE, REMOVE})
-    void stranger_onArchivedGroup_getsTheMissingPlayerAnswer(String mutation) {
+    void stranger_getsTheMissingPlayerAnswer_onRealArchivedAndMissingPlayers(String mutation) {
+        assertThat(answer(stranger, mutation, missingPlayerId)).isEqualTo(PLAYER_NOT_FOUND);
+        assertMissingPlayerAnswerOnRealPlayers(stranger, mutation);
         archiveGroup(groupId);
-
-        Map<String, String> onPlaceholder = answer(stranger, mutation, placeholderId);
-        Map<String, String> onRealUserPlayer = answer(stranger, mutation, realUserPlayerId);
-
-        assertThat(List.of(onPlaceholder, onRealUserPlayer)).containsOnly(PLAYER_NOT_FOUND);
-        assertThat(List.of(onPlaceholder, onRealUserPlayer)).noneMatch(this::mentionsGroupId);
+        assertMissingPlayerAnswerOnRealPlayers(stranger, mutation);
     }
 
     @Test
@@ -113,10 +99,7 @@ class GroupPlayerNonMemberIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(answer(former, CREATE, groupId)).isEqualTo(GROUP_NOT_FOUND);
         for (String mutation : List.of(UPDATE, DELETE, REMOVE)) {
-            Map<String, String> onPlaceholder = answer(former, mutation, placeholderId);
-            Map<String, String> onRealUserPlayer = answer(former, mutation, realUserPlayerId);
-            assertThat(List.of(onPlaceholder, onRealUserPlayer)).containsOnly(PLAYER_NOT_FOUND);
-            assertThat(List.of(onPlaceholder, onRealUserPlayer)).noneMatch(this::mentionsGroupId);
+            assertMissingPlayerAnswerOnRealPlayers(former, mutation);
         }
     }
 
@@ -180,6 +163,12 @@ class GroupPlayerNonMemberIntegrationTest extends AbstractIntegrationTest {
                 .containsExactly(
                         Map.of("id", Long.parseLong(placeholderId), "display_name", "Ringer", "status", "ACTIVE"),
                         Map.of("id", Long.parseLong(realUserPlayerId), "display_name", "Regular", "status", "ACTIVE"));
+    }
+
+    private void assertMissingPlayerAnswerOnRealPlayers(HttpGraphQlTester caller, String mutation) {
+        assertThat(List.of(answer(caller, mutation, placeholderId), answer(caller, mutation, realUserPlayerId)))
+                .containsOnly(PLAYER_NOT_FOUND)
+                .noneMatch(this::mentionsGroupId);
     }
 
     private boolean mentionsGroupId(Map<String, String> answer) {
