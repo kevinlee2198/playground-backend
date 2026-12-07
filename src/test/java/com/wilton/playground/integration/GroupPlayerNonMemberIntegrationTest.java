@@ -55,12 +55,22 @@ class GroupPlayerNonMemberIntegrationTest extends AbstractIntegrationTest {
         fixtures = new GroupTestFixtures(admin);
         groupId = fixtures.createGroup("Members Only");
         fixtures.addGroupMember(groupId, memberId);
-        placeholderId = fixtures.createPlaceholderPlayer(groupId, "Ringer");
-        realUserPlayerId = fixtures.createPlaceholderPlayer(groupId, "Regular");
+        placeholderId = placeholderNotNumberedLikeTheGroup("Ringer");
+        realUserPlayerId = placeholderNotNumberedLikeTheGroup("Regular");
         jdbcTemplate.update(
                 "update group_player set user_id = ? where id = ?", memberId, Long.parseLong(realUserPlayerId));
         missingGroupId = String.valueOf(Long.parseLong(groupId) + 1_000_000);
         missingPlayerId = String.valueOf(Long.parseLong(realUserPlayerId) + 1_000_000);
+        assertThat(groupId).isNotIn(placeholderId, realUserPlayerId);
+    }
+
+    private String placeholderNotNumberedLikeTheGroup(String displayName) {
+        String playerId = fixtures.createPlaceholderPlayer(groupId, displayName);
+        if (!playerId.equals(groupId)) {
+            return playerId;
+        }
+        jdbcTemplate.update("delete from group_player where id = ?", Long.parseLong(playerId));
+        return fixtures.createPlaceholderPlayer(groupId, displayName);
     }
 
     @Test
@@ -82,6 +92,27 @@ class GroupPlayerNonMemberIntegrationTest extends AbstractIntegrationTest {
         assertMissingPlayerAnswerOnRealPlayers(stranger, mutation);
         archiveGroup(groupId);
         assertMissingPlayerAnswerOnRealPlayers(stranger, mutation);
+    }
+
+    @Test
+    void stranger_updateWithoutDisplayName_getsTheMissingPlayerAnswer() {
+        for (String playerId : List.of(placeholderId, realUserPlayerId, missingPlayerId)) {
+            GraphQlResponse response =
+                    send(stranger, UPDATE, "updateGroupPlaceholderPlayer(input: { playerId: %s })".formatted(playerId));
+            assertThat(response.toMap().toString()).doesNotContainPattern(wholeWord(groupId));
+            assertThat(normalized(response, UPDATE, playerId)).isEqualTo(PLAYER_NOT_FOUND);
+        }
+    }
+
+    @Test
+    void stranger_onRemovedPlayers_getsTheMissingPlayerAnswer() {
+        for (String playerId : List.of(placeholderId, realUserPlayerId)) {
+            assertThat(answer(admin, REMOVE, playerId)).containsEntry("__typename", "RemoveGroupPlayerResponse");
+        }
+
+        for (String mutation : List.of(UPDATE, DELETE, REMOVE)) {
+            assertMissingPlayerAnswerOnRealPlayers(stranger, mutation);
+        }
     }
 
     @Test
@@ -166,15 +197,15 @@ class GroupPlayerNonMemberIntegrationTest extends AbstractIntegrationTest {
     }
 
     private void assertMissingPlayerAnswerOnRealPlayers(HttpGraphQlTester caller, String mutation) {
-        assertThat(List.of(answer(caller, mutation, placeholderId), answer(caller, mutation, realUserPlayerId)))
-                .containsOnly(PLAYER_NOT_FOUND)
-                .noneMatch(this::mentionsGroupId);
+        for (String playerId : List.of(placeholderId, realUserPlayerId)) {
+            GraphQlResponse response = fullResponse(caller, mutation, playerId);
+            assertThat(response.toMap().toString()).doesNotContainPattern(wholeWord(groupId));
+            assertThat(normalized(response, mutation, playerId)).isEqualTo(PLAYER_NOT_FOUND);
+        }
     }
 
-    private boolean mentionsGroupId(Map<String, String> answer) {
-        Pattern groupIdToken = Pattern.compile("\\b" + Pattern.quote(groupId) + "\\b");
-        return answer.values().stream()
-                .anyMatch(value -> groupIdToken.matcher(value).find());
+    private static Pattern wholeWord(String id) {
+        return Pattern.compile("\\b" + Pattern.quote(id) + "\\b");
     }
 
     private void archiveGroup(String id) {
@@ -187,7 +218,10 @@ class GroupPlayerNonMemberIntegrationTest extends AbstractIntegrationTest {
     }
 
     private Map<String, String> answer(HttpGraphQlTester caller, String mutation, String targetId) {
-        GraphQlResponse response = fullResponse(caller, mutation, targetId);
+        return normalized(fullResponse(caller, mutation, targetId), mutation, targetId);
+    }
+
+    private static Map<String, String> normalized(GraphQlResponse response, String mutation, String targetId) {
         assertThat(response.toMap()).containsOnlyKeys("data");
         Map<String, Object> raw = response.field(mutation).getValue();
         String token = mutation.equals(CREATE) ? "{groupId}" : "{playerId}";
@@ -205,6 +239,10 @@ class GroupPlayerNonMemberIntegrationTest extends AbstractIntegrationTest {
     }
 
     private GraphQlResponse fullResponse(HttpGraphQlTester caller, String mutation, String targetId) {
+        return send(caller, mutation, call(mutation, targetId));
+    }
+
+    private static GraphQlResponse send(HttpGraphQlTester caller, String mutation, String call) {
         return caller.document("""
                         mutation { %s {
                           __typename
@@ -215,9 +253,7 @@ class GroupPlayerNonMemberIntegrationTest extends AbstractIntegrationTest {
                           ... on GroupArchivedError { archivedGroupId: groupId }
                         } }
                         """.formatted(
-                                call(mutation, targetId),
-                                responseType(mutation) + responseSelection(mutation),
-                                notFoundSelection(mutation)))
+                        call, responseType(mutation) + responseSelection(mutation), notFoundSelection(mutation)))
                 .execute()
                 .returnResponse();
     }
