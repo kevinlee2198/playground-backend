@@ -99,8 +99,7 @@ class GroupPlayerNonMemberIntegrationTest extends AbstractIntegrationTest {
         for (String playerId : List.of(placeholderId, realUserPlayerId, missingPlayerId)) {
             GraphQlResponse response =
                     send(stranger, UPDATE, "updateGroupPlaceholderPlayer(input: { playerId: %s })".formatted(playerId));
-            assertThat(response.toMap().toString()).doesNotContainPattern(wholeWord(groupId));
-            assertThat(normalized(response, UPDATE, playerId)).isEqualTo(PLAYER_NOT_FOUND);
+            assertMissingPlayerAnswer(response, UPDATE, playerId);
         }
     }
 
@@ -198,10 +197,13 @@ class GroupPlayerNonMemberIntegrationTest extends AbstractIntegrationTest {
 
     private void assertMissingPlayerAnswerOnRealPlayers(HttpGraphQlTester caller, String mutation) {
         for (String playerId : List.of(placeholderId, realUserPlayerId)) {
-            GraphQlResponse response = fullResponse(caller, mutation, playerId);
-            assertThat(response.toMap().toString()).doesNotContainPattern(wholeWord(groupId));
-            assertThat(normalized(response, mutation, playerId)).isEqualTo(PLAYER_NOT_FOUND);
+            assertMissingPlayerAnswer(fullResponse(caller, mutation, playerId), mutation, playerId);
         }
+    }
+
+    private void assertMissingPlayerAnswer(GraphQlResponse response, String mutation, String playerId) {
+        assertThat(response.toMap().toString()).doesNotContainPattern(wholeWord(groupId));
+        assertThat(normalized(response, mutation, playerId)).isEqualTo(PLAYER_NOT_FOUND);
     }
 
     private static Pattern wholeWord(String id) {
