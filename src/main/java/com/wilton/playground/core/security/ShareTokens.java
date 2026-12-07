@@ -1,4 +1,4 @@
-package com.wilton.playground.core.service.impl;
+package com.wilton.playground.core.security;
 
 import static java.nio.charset.StandardCharsets.US_ASCII;
 

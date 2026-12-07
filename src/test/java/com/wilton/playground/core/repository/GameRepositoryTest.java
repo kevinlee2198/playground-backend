@@ -8,7 +8,7 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameOrigin;
-import com.wilton.playground.core.service.impl.ShareTokens;
+import com.wilton.playground.core.security.ShareTokens;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
 import java.sql.Timestamp;

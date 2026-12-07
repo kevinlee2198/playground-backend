@@ -22,7 +22,7 @@ resourcePolicy:
           all:
             of:
               - expr: request.resource.attr.game_visibility != "PRIVATE"
-              - expr: request.resource.attr.game_origin != "LOGGED" || request.resource.attr.link_access == true
+              - expr: request.resource.attr.game_origin == "PLANNED" || request.resource.attr.link_access == true
 
     - actions:
         - read
@@ -34,7 +34,7 @@ resourcePolicy:
           all:
             of:
               - expr: request.resource.attr.game_visibility != "PRIVATE"
-              - expr: request.resource.attr.game_origin != "LOGGED" || request.resource.attr.link_access == true
+              - expr: request.resource.attr.game_origin == "PLANNED" || request.resource.attr.link_access == true
 
     - actions:
         - read

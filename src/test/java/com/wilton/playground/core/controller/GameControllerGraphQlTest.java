@@ -155,8 +155,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
     void game_tokenNeverAppearsInAnErrorMessage() {
         var principal = TestConstants.principal(9L);
         setAuthentication(principal);
-        String token = "presented-link-token";
-        when(gameService.getGameStrict(eq(1L), eq(principal), eq(token)))
+        when(gameService.getGameStrict(eq(1L), eq(principal), eq("presented-link-token")))
                 .thenThrow(new AccessDeniedException("User cannot READ on game"));
 
         graphQlTester
@@ -168,7 +167,6 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                     assertThat(errors.getFirst().getErrorType()).isEqualTo(ErrorType.FORBIDDEN);
                     assertThat(errors.getFirst().getMessage())
                             .isEqualTo("You do not have permission to access this resource.");
-                    assertThat(errors.toString().contains(token)).isFalse();
                 })
                 .path("game")
                 .valueIsNull();

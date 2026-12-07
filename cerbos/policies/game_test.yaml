@@ -1,6 +1,6 @@
 ---
 name: GameReadLinkSuite
-description: A LOGGED game is readable by someone not in it only when it is not PRIVATE and the read carries link_access; a missing attribute fails closed.
+description: A game that is not PLANNED is readable by someone not in it only when it is not PRIVATE and the read carries link_access; a missing attribute fails closed.
 
 principals:
   owner:
@@ -77,6 +77,30 @@ resources:
       game_accepted_invitee_ids: []
       game_origin: LOGGED
       link_access: true
+  unknownOriginPublic:
+    kind: game
+    id: unknownOriginPublic
+    attr:
+      game_owner_id: "1"
+      game_editor_ids: []
+      game_visibility: PUBLIC
+      game_participant_ids: ["5"]
+      game_pending_invitee_ids: []
+      game_accepted_invitee_ids: []
+      game_origin: SOMETHING_ELSE
+      link_access: false
+  unknownOriginPublicLinked:
+    kind: game
+    id: unknownOriginPublicLinked
+    attr:
+      game_owner_id: "1"
+      game_editor_ids: []
+      game_visibility: PUBLIC
+      game_participant_ids: ["5"]
+      game_pending_invitee_ids: []
+      game_accepted_invitee_ids: []
+      game_origin: SOMETHING_ELSE
+      link_access: true
   loggedPublicNoAttrs:
     kind: game
     id: loggedPublicNoAttrs
@@ -135,6 +159,29 @@ tests:
         resource: loggedPublicNoAttrs
         actions:
           read: EFFECT_DENY
+
+  - name: an unknown origin needs the link
+    input:
+      principals: [stranger, anonymous]
+      resources: [unknownOriginPublic, unknownOriginPublicLinked]
+      actions: [read]
+    expected:
+      - principal: stranger
+        resource: unknownOriginPublic
+        actions:
+          read: EFFECT_DENY
+      - principal: stranger
+        resource: unknownOriginPublicLinked
+        actions:
+          read: EFFECT_ALLOW
+      - principal: anonymous
+        resource: unknownOriginPublic
+        actions:
+          read: EFFECT_DENY
+      - principal: anonymous
+        resource: unknownOriginPublicLinked
+        actions:
+          read: EFFECT_ALLOW
 
   - name: owner reads a logged public game without the link
     input:

@@ -4,7 +4,7 @@ import static com.wilton.playground.integration.ArchiveRaceSupport.GAME_INSERT;
 import static com.wilton.playground.integration.ArchiveRaceSupport.WAITER_SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.wilton.playground.core.service.impl.ShareTokens;
+import com.wilton.playground.core.security.ShareTokens;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;

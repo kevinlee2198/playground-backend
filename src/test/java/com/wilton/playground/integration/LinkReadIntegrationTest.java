@@ -3,7 +3,7 @@ package com.wilton.playground.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.shared.GameVisibility;
-import com.wilton.playground.core.service.impl.ShareTokens;
+import com.wilton.playground.core.security.ShareTokens;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -20,7 +20,11 @@ import reactor.test.StepVerifier;
 class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static final String YOUTUBE_URL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
-    private static final String FORBIDDEN_ANSWER = "FORBIDDEN: You do not have permission to access this resource.";
+    private static final Answer FORBIDDEN_ANSWER = new Answer(
+            "You do not have permission to access this resource.",
+            List.of("game"),
+            List.of("2:3"),
+            Map.of("classification", "FORBIDDEN"));
     private static final List<String> VIEWER_CAN_FIELDS = List.of(
             "update",
             "delete",
@@ -39,6 +43,8 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
             "addMedia",
             "moderateMedia");
 
+    private record Answer(String message, List<Object> path, List<String> locations, Map<String, Object> extensions) {}
+
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
@@ -48,7 +54,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
         Account stranger = account("link-nt-stranger");
         String gameId = logged(logger, GameVisibility.PUBLIC);
 
-        List<String> answer = answerOf(stranger.tester(), gameId, null);
+        List<Answer> answer = answerOf(stranger.tester(), gameId, null);
 
         assertThat(answer).isEqualTo(answerOf(stranger.tester(), plannedPrivateGame(logger), null));
         assertThat(answer).containsExactly(FORBIDDEN_ANSWER);
@@ -62,8 +68,12 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
         String wrongToken = ShareTokens.newToken();
         assertThat(wrongToken.equals(tokenOf(logger, gameId))).isFalse();
 
-        List<String> answer = answerOf(stranger.tester(), gameId, wrongToken);
+        GraphQlTester.Response response = readGame(stranger.tester(), gameId, wrongToken);
+        String raw = String.valueOf(response.returnResponse().toMap());
+        List<Answer> answer = answerOf(response);
 
+        assertThat(raw.contains(wrongToken)).isFalse();
+        assertThat(answer).isEqualTo(answerOf(stranger.tester(), gameId, null));
         assertThat(answer).isEqualTo(answerOf(stranger.tester(), plannedPrivateGame(logger), null));
         assertThat(answer).containsExactly(FORBIDDEN_ANSWER);
     }
@@ -73,7 +83,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
         Account logger = account("link-anon-nt-logger");
         String gameId = logged(logger, GameVisibility.PUBLIC);
 
-        List<String> answer = answerOf(graphQlTester, gameId, null);
+        List<Answer> answer = answerOf(graphQlTester, gameId, null);
 
         assertThat(answer).isEqualTo(answerOf(graphQlTester, plannedPrivateGame(logger), null));
         assertThat(answer).containsExactly(FORBIDDEN_ANSWER);
@@ -128,7 +138,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
         String gameId = logged(logger, GameVisibility.PUBLIC);
         String otherGameId = logged(logger, GameVisibility.PUBLIC);
 
-        List<String> answer = answerOf(stranger.tester(), gameId, tokenOf(logger, otherGameId));
+        List<Answer> answer = answerOf(stranger.tester(), gameId, tokenOf(logger, otherGameId));
 
         assertThat(answer).containsExactly(FORBIDDEN_ANSWER);
     }
@@ -150,7 +160,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
         Account stranger = account("link-priv-stranger");
         String gameId = logged(logger, GameVisibility.PRIVATE);
 
-        List<String> answer = answerOf(stranger.tester(), gameId, tokenOf(logger, gameId));
+        List<Answer> answer = answerOf(stranger.tester(), gameId, tokenOf(logger, gameId));
 
         assertThat(answer).containsExactly(FORBIDDEN_ANSWER);
     }
@@ -209,8 +219,10 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     String tokenOf(Account member, String gameId) {
-        return jdbcTemplate.queryForObject(
+        String token = jdbcTemplate.queryForObject(
                 "SELECT share_token FROM game WHERE id = ?", String.class, Long.parseLong(gameId));
+        assertThat(token).isNotNull();
+        return token;
     }
 
     GraphQlTester.Response readGame(HttpGraphQlTester who, String id, String tokenOrNull) {
@@ -244,12 +256,20 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 .execute();
     }
 
-    private List<String> answerOf(HttpGraphQlTester who, String id, String tokenOrNull) {
-        List<String> answer = new ArrayList<>();
-        GraphQlTester.Response response = readGame(who, id, tokenOrNull);
+    private List<Answer> answerOf(HttpGraphQlTester who, String id, String tokenOrNull) {
+        return answerOf(readGame(who, id, tokenOrNull));
+    }
+
+    private static List<Answer> answerOf(GraphQlTester.Response response) {
+        List<Answer> answer = new ArrayList<>();
         response.errors()
-                .satisfy(errors -> errors.forEach(
-                        error -> answer.add(error.getExtensions().get("classification") + ": " + error.getMessage())));
+                .satisfy(errors -> errors.forEach(error -> answer.add(new Answer(
+                        error.getMessage(),
+                        error.getParsedPath(),
+                        error.getLocations().stream()
+                                .map(location -> location.getLine() + ":" + location.getColumn())
+                                .toList(),
+                        error.getExtensions()))));
         response.path("game").valueIsNull();
         return answer;
     }

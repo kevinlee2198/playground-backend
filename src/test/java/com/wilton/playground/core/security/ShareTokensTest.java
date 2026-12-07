@@ -1,4 +1,4 @@
-package com.wilton.playground.core.service.impl;
+package com.wilton.playground.core.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 

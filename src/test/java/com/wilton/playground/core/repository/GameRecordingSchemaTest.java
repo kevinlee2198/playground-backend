@@ -7,7 +7,7 @@ import com.wilton.playground.common.repository.AbstractDataJpaTest;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.service.impl.ShareTokens;
+import com.wilton.playground.core.security.ShareTokens;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;

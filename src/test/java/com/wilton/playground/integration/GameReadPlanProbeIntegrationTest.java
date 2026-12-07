@@ -25,7 +25,7 @@ class GameReadPlanProbeIntegrationTest extends AbstractIntegrationTest {
     private record Leaf(String operator, String variable, Value value) {}
 
     @Test
-    void readPlan_carriesOriginUnderNe_andLinkAccessUnderEqTrue() {
+    void readPlan_carriesOriginUnderEqPlanned_andLinkAccessUnderEqTrue() {
         PermissionPrincipal signedIn =
                 PermissionPrincipal.builder().id("42").roles(Set.of("user")).build();
 
@@ -36,17 +36,16 @@ class GameReadPlanProbeIntegrationTest extends AbstractIntegrationTest {
         collectLeaves(condition, leaves);
         String shape = shapeOf(condition);
 
-        assertThat(leaves)
+        assertThat(leaves.stream().filter(leaf -> leaf.variable().equals(GAME_ORIGIN)))
                 .as(shape)
-                .contains(
-                        new Leaf(
-                                "ne",
-                                GAME_ORIGIN,
-                                Value.newBuilder().setStringValue("LOGGED").build()),
-                        new Leaf(
-                                "eq",
-                                LINK_ACCESS,
-                                Value.newBuilder().setBoolValue(true).build()));
+                .containsExactly(new Leaf(
+                        "eq",
+                        GAME_ORIGIN,
+                        Value.newBuilder().setStringValue("PLANNED").build()));
+        assertThat(leaves.stream().filter(leaf -> leaf.variable().equals(LINK_ACCESS)))
+                .as(shape)
+                .containsExactly(new Leaf(
+                        "eq", LINK_ACCESS, Value.newBuilder().setBoolValue(true).build()));
     }
 
     private static void collectLeaves(Operand operand, List<Leaf> out) {

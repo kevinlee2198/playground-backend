@@ -21,6 +21,7 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameOrigin;
 import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.domain.sport.BasketballGameMetadata;
@@ -338,6 +339,22 @@ class GameCapabilityServiceImplTest {
         assertThat(caps).isEqualTo(GameCapabilities.none(game));
         assertThat(caps.readable()).isFalse();
         assertThat(requestsOfKind("game").get(0).getResourceActions()).contains(PlaygroundResourceAction.READ);
+    }
+
+    @Test
+    void gameReadCheck_neverCarriesTheLink() {
+        game(GAME_ID, GameStatus.COMPLETE).setOrigin(GameOrigin.LOGGED);
+
+        service.capabilitiesFor(List.of(GAME_ID), viewer);
+
+        PermissionResource read = requestsOfKind("game").getFirst().getResource();
+        assertThat(stringAttribute(read, "game_origin")).isEqualTo("LOGGED");
+        assertThat(read.getAttributes()
+                        .get("link_access")
+                        .getAttributeValue()
+                        .toValue()
+                        .getBoolValue())
+                .isFalse();
     }
 
     @Test
