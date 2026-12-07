@@ -1,8 +1,5 @@
 package com.wilton.playground.integration;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
-import java.util.List;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
@@ -341,11 +338,7 @@ class VolleyballIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 logger, "{ volleyball: { format: INDOOR } }", named("Spikers", me()), named("Diggers", guest("Ann")));
         saveOwnStats(logger, "saveVolleyballStats", gameId, "kills: 4");
 
-        assertThat(statGameIds(stranger.tester(), "volleyballStats", List.of(gameId), null, null))
-                .isEmpty();
-        assertThat(statGameIds(
-                        stranger.tester(), "volleyballStats", List.of(gameId), null, List.of(tokenOf(logger, gameId))))
-                .containsExactly(gameId);
+        assertStatsReadableOnlyWithToken(logger, stranger, "volleyballStats", gameId);
     }
 
     @Nested

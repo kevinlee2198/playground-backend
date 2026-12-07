@@ -108,6 +108,13 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
                         .toList();
     }
 
+    void assertStatsReadableOnlyWithToken(Account member, Account stranger, String query, String gameId) {
+        assertThat(statGameIds(stranger.tester(), query, List.of(gameId), null, null))
+                .isEmpty();
+        assertThat(statGameIds(stranger.tester(), query, List.of(gameId), null, List.of(tokenOf(member, gameId))))
+                .containsExactly(gameId);
+    }
+
     String logTennisSingles(Account logger, LogSide one, LogSide two, boolean withScore) {
         return loggedGameId(logGameRaw(
                 logger,

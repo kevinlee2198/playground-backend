@@ -341,11 +341,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
         String gameId = logged(logger, GameVisibility.PUBLIC);
         saveOwnStats(logger, "saveTennisStats", gameId, "aces: 3");
 
-        assertThat(statGameIds(stranger.tester(), "tennisStats", List.of(gameId), null, null))
-                .isEmpty();
-        assertThat(statGameIds(
-                        stranger.tester(), "tennisStats", List.of(gameId), null, List.of(tokenOf(logger, gameId))))
-                .containsExactly(gameId);
+        assertStatsReadableOnlyWithToken(logger, stranger, "tennisStats", gameId);
     }
 
     @Test
@@ -355,11 +351,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
         String gameId = loggedPublic(logger, "{ pickleball: { format: SINGLES } }", me(), guest("Dave"));
         saveOwnStats(logger, "savePickleballStats", gameId, "aces: 3");
 
-        assertThat(statGameIds(stranger.tester(), "pickleballStats", List.of(gameId), null, null))
-                .isEmpty();
-        assertThat(statGameIds(
-                        stranger.tester(), "pickleballStats", List.of(gameId), null, List.of(tokenOf(logger, gameId))))
-                .containsExactly(gameId);
+        assertStatsReadableOnlyWithToken(logger, stranger, "pickleballStats", gameId);
     }
 
     String logged(Account logger, GameVisibility v) {

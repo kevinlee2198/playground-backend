@@ -28,7 +28,7 @@ import java.util.Map;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.ScrollPosition;
@@ -118,9 +118,8 @@ class StatsShareTokensValidationGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(Window.from(List.of(), ScrollPosition::offset, false));
     }
 
-    @ParameterizedTest
-    @ValueSource(
-            strings = {
+    static List<String> statsQueries() {
+        return List.of(
                 "basketballStats",
                 "footballOffensiveStats",
                 "footballDefensiveStats",
@@ -130,8 +129,11 @@ class StatsShareTokensValidationGraphQlTest extends AbstractGraphQlTest {
                 "baseballBattingStats",
                 "baseballPitchingStats",
                 "baseballFieldingStats",
-                "volleyballStats"
-            })
+                "volleyballStats");
+    }
+
+    @ParameterizedTest
+    @MethodSource("statsQueries")
     void twentyOneTokens_isBadRequest_serviceNotCalled(String query) {
         GraphQlTester.Response response = request(query, tokensOf22(21));
 
@@ -143,19 +145,7 @@ class StatsShareTokensValidationGraphQlTest extends AbstractGraphQlTest {
     }
 
     @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "basketballStats",
-                "footballOffensiveStats",
-                "footballDefensiveStats",
-                "footballSpecialTeamsStats",
-                "pickleballStats",
-                "tennisStats",
-                "baseballBattingStats",
-                "baseballPitchingStats",
-                "baseballFieldingStats",
-                "volleyballStats"
-            })
+    @MethodSource("statsQueries")
     void aTwentyThreeCharacterToken_isBadRequest(String query) {
         GraphQlTester.Response response = request(query, List.of("a".repeat(23)));
 
@@ -167,19 +157,7 @@ class StatsShareTokensValidationGraphQlTest extends AbstractGraphQlTest {
     }
 
     @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "basketballStats",
-                "footballOffensiveStats",
-                "footballDefensiveStats",
-                "footballSpecialTeamsStats",
-                "pickleballStats",
-                "tennisStats",
-                "baseballBattingStats",
-                "baseballPitchingStats",
-                "baseballFieldingStats",
-                "volleyballStats"
-            })
+    @MethodSource("statsQueries")
     void twentyTokensOf22_reachTheService(String query) {
         request(query, tokensOf22(20))
                 .errors()

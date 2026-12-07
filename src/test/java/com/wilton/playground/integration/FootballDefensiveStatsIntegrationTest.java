@@ -1,8 +1,5 @@
 package com.wilton.playground.integration;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
-import java.util.List;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
@@ -92,15 +89,7 @@ class FootballDefensiveStatsIntegrationTest extends AbstractGameRecordingIntegra
                 logger, "{ football: { format: FLAG_FOOTBALL } }", named("Hawks", me()), named("Owls", guest("Ann")));
         saveOwnStats(logger, "saveFootballDefensiveStats", gameId, "soloTackles: 2");
 
-        assertThat(statGameIds(stranger.tester(), "footballDefensiveStats", List.of(gameId), null, null))
-                .isEmpty();
-        assertThat(statGameIds(
-                        stranger.tester(),
-                        "footballDefensiveStats",
-                        List.of(gameId),
-                        null,
-                        List.of(tokenOf(logger, gameId))))
-                .containsExactly(gameId);
+        assertStatsReadableOnlyWithToken(logger, stranger, "footballDefensiveStats", gameId);
     }
 
     @Nested
