@@ -353,14 +353,10 @@ public class GameMediaServiceImpl implements GameMediaService {
                         List.copyOf(participantUserIds)));
     }
 
-    private Game findGameOrThrow(Long gameId) {
-        return gameRepository
+    private Game requireReadableGame(Long gameId, PlaygroundPrincipal principal) {
+        Game game = gameRepository
                 .findById(gameId)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_ENTITY_NAME, "id", gameId));
-    }
-
-    private Game requireReadableGame(Long gameId, PlaygroundPrincipal principal) {
-        Game game = findGameOrThrow(gameId);
         if (!gameService.isReadable(game, principal)) {
             logDenied(principal, gameId, PlaygroundResourceAction.READ, "NOT_FOUND");
             throw new ResourceNotFoundException(GAME_ENTITY_NAME, "id", gameId);

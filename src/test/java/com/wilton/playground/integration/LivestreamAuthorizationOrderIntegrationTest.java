@@ -19,6 +19,9 @@ class LivestreamAuthorizationOrderIntegrationTest extends AbstractIntegrationTes
     private static final String SECRET_SLUG = "closeddoorvod";
     private static final String LIVE_SLUG = "stillgoinglive";
 
+    private static final String NOT_IN_PROGRESS_SCHEDULED =
+            "Livestreams can only be started for games that are in progress. Current status: SCHEDULED";
+
     private static final Map<String, String> MISSING_GAME = Map.of(
             "__typename", "GameNotFoundError", "message", "game not found with id : '{gameId}'", "gameId", "{gameId}");
 
@@ -138,9 +141,7 @@ class LivestreamAuthorizationOrderIntegrationTest extends AbstractIntegrationTes
 
             assertThat(startAnswer(stranger, gameId))
                     .containsEntry("__typename", "GameNotInProgressError")
-                    .containsEntry(
-                            "message",
-                            "Livestreams can only be started for games that are in progress. Current status: SCHEDULED");
+                    .containsEntry("message", NOT_IN_PROGRESS_SCHEDULED);
         }
 
         @Test
@@ -165,9 +166,7 @@ class LivestreamAuthorizationOrderIntegrationTest extends AbstractIntegrationTes
             for (HttpGraphQlTester caller : List.of(owner, participant)) {
                 assertThat(startAnswer(caller, gameId))
                         .containsEntry("__typename", "GameNotInProgressError")
-                        .containsEntry(
-                                "message",
-                                "Livestreams can only be started for games that are in progress. Current status: SCHEDULED");
+                        .containsEntry("message", NOT_IN_PROGRESS_SCHEDULED);
             }
 
             startGame(gameId);
@@ -304,13 +303,12 @@ class LivestreamAuthorizationOrderIntegrationTest extends AbstractIntegrationTes
                         }
                         """.formatted(gameId)).execute().returnResponse();
         assertThat(response.getErrors()).isEmpty();
-        List<Object> edges = response.field("game.media.edges").getValue();
+        List<Map<String, Map<String, String>>> edges =
+                response.field("game.media.edges").getValue();
         Map<String, String> types = new HashMap<>();
-        for (int i = 0; i < edges.size(); i++) {
-            types.put(
-                    response.field("game.media.edges[%d].node.id".formatted(i)).getValue(),
-                    response.field("game.media.edges[%d].node.__typename".formatted(i))
-                            .getValue());
+        for (Map<String, Map<String, String>> edge : edges) {
+            Map<String, String> node = edge.get("node");
+            types.put(node.get("id"), node.get("__typename"));
         }
         return types;
     }
