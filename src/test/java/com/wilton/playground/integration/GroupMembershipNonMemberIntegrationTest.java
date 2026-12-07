@@ -102,22 +102,13 @@ class GroupMembershipNonMemberIntegrationTest extends AbstractIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"updateGroup", "archiveGroup"})
-    void stranger_writingTheGroup_getsTheMissingGroupAnswer(String mutation) {
-        Map<String, String> onGroup = writeAnswer(stranger, mutation, groupId);
-        Map<String, String> onMissingGroup = writeAnswer(stranger, mutation, missingGroupId);
-
-        assertThat(List.of(onGroup, onMissingGroup)).containsOnly(NOT_FOUND);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"updateGroup", "archiveGroup"})
-    void stranger_writingAnArchivedGroup_getsTheMissingGroupAnswer(String mutation) {
+    void stranger_writingTheGroup_getsTheMissingGroupAnswer_activeOrArchived(String mutation) {
+        Map<String, String> onActiveGroup = writeAnswer(stranger, mutation, groupId);
         archiveAsAdmin();
-
         Map<String, String> onArchivedGroup = writeAnswer(stranger, mutation, groupId);
         Map<String, String> onMissingGroup = writeAnswer(stranger, mutation, missingGroupId);
 
-        assertThat(List.of(onArchivedGroup, onMissingGroup)).containsOnly(NOT_FOUND);
+        assertThat(List.of(onActiveGroup, onArchivedGroup, onMissingGroup)).containsOnly(NOT_FOUND);
     }
 
     @ParameterizedTest
