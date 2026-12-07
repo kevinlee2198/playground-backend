@@ -16,11 +16,14 @@ import com.wilton.playground.user.service.dto.UpdateUserPreferencesRequest;
 import graphql.GraphQLContext;
 import graphql.schema.DataFetchingEnvironment;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.dataloader.DataLoader;
@@ -40,6 +43,7 @@ import reactor.core.publisher.Mono;
 @RestController
 public class UserPreferencesController {
 
+    private static final String PROFILE_VISIBLE_LOADER = "profileVisible";
     private static final String ATHLETIC_PROFILE_VISIBLE_LOADER = "athleticProfileVisible";
     private static final String PRINCIPAL_CONTEXT_KEY = "principal";
 
@@ -56,10 +60,40 @@ public class UserPreferencesController {
         this.userPreferencesService = userPreferencesService;
         this.userPreferencesRepository = userPreferencesRepository;
         this.conversionService = conversionService;
+        registerVisibilityLoader(
+                batchLoaderRegistry, PROFILE_VISIBLE_LOADER, userPreferencesService::filterProfileVisible);
+        registerVisibilityLoader(
+                batchLoaderRegistry,
+                ATHLETIC_PROFILE_VISIBLE_LOADER,
+                userPreferencesService::filterAthleticProfileVisible);
+    }
+
+    private static void registerVisibilityLoader(
+            BatchLoaderRegistry batchLoaderRegistry,
+            String name,
+            BiFunction<Collection<Long>, PlaygroundPrincipal, Set<Long>> visibleIds) {
         batchLoaderRegistry
-                .<UserGraphQLDto, Boolean>forName(ATHLETIC_PROFILE_VISIBLE_LOADER)
-                .registerMappedBatchLoader((users, environment) -> Mono.fromCallable(() -> athleticProfileVisible(
-                        users, environment.<GraphQLContext>getContext().get(PRINCIPAL_CONTEXT_KEY))));
+                .<UserGraphQLDto, Boolean>forName(name)
+                .registerMappedBatchLoader((users, environment) -> Mono.fromCallable(() -> visibleByUser(
+                        users,
+                        visibleIds,
+                        environment.<GraphQLContext>getContext().get(PRINCIPAL_CONTEXT_KEY))));
+    }
+
+    private static Map<UserGraphQLDto, Boolean> visibleByUser(
+            Set<UserGraphQLDto> users,
+            BiFunction<Collection<Long>, PlaygroundPrincipal, Set<Long>> visibleIds,
+            PlaygroundPrincipal principal) {
+        Set<Long> userIds = users.stream()
+                .map(UserGraphQLDto::getId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Set<Long> visible = visibleIds.apply(userIds, principal);
+        Map<UserGraphQLDto, Boolean> result = new HashMap<>();
+        for (UserGraphQLDto user : users) {
+            result.put(user, user.getId() != null && visible.contains(user.getId()));
+        }
+        return result;
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -102,41 +136,48 @@ public class UserPreferencesController {
         return result;
     }
 
+    @SchemaMapping(typeName = "User", field = "firstName")
+    public CompletableFuture<String> firstName(UserGraphQLDto user, DataFetchingEnvironment environment) {
+        return ifVisible(PROFILE_VISIBLE_LOADER, user, environment, UserGraphQLDto::getFirstName);
+    }
+
+    @SchemaMapping(typeName = "User", field = "lastName")
+    public CompletableFuture<String> lastName(UserGraphQLDto user, DataFetchingEnvironment environment) {
+        return ifVisible(PROFILE_VISIBLE_LOADER, user, environment, UserGraphQLDto::getLastName);
+    }
+
+    @SchemaMapping(typeName = "User", field = "biography")
+    public CompletableFuture<String> biography(UserGraphQLDto user, DataFetchingEnvironment environment) {
+        return ifVisible(PROFILE_VISIBLE_LOADER, user, environment, UserGraphQLDto::getBiography);
+    }
+
     @SchemaMapping(typeName = "User", field = "birthDate")
     public CompletableFuture<LocalDate> birthDate(UserGraphQLDto user, DataFetchingEnvironment environment) {
-        return ifAthleticProfileVisible(user, environment, UserGraphQLDto::getBirthDate);
+        return ifVisible(ATHLETIC_PROFILE_VISIBLE_LOADER, user, environment, UserGraphQLDto::getBirthDate);
     }
 
     @SchemaMapping(typeName = "User", field = "age")
     public CompletableFuture<Integer> age(UserGraphQLDto user, DataFetchingEnvironment environment) {
-        return ifAthleticProfileVisible(user, environment, UserGraphQLDto::getAge);
+        return ifVisible(ATHLETIC_PROFILE_VISIBLE_LOADER, user, environment, UserGraphQLDto::getAge);
     }
 
     @SchemaMapping(typeName = "User", field = "height")
     public CompletableFuture<Float> height(UserGraphQLDto user, DataFetchingEnvironment environment) {
-        return ifAthleticProfileVisible(user, environment, UserGraphQLDto::getHeight);
+        return ifVisible(ATHLETIC_PROFILE_VISIBLE_LOADER, user, environment, UserGraphQLDto::getHeight);
     }
 
     @SchemaMapping(typeName = "User", field = "weight")
     public CompletableFuture<Float> weight(UserGraphQLDto user, DataFetchingEnvironment environment) {
-        return ifAthleticProfileVisible(user, environment, UserGraphQLDto::getWeight);
+        return ifVisible(ATHLETIC_PROFILE_VISIBLE_LOADER, user, environment, UserGraphQLDto::getWeight);
     }
 
-    private static <T> CompletableFuture<T> ifAthleticProfileVisible(
-            UserGraphQLDto user, DataFetchingEnvironment environment, Function<UserGraphQLDto, T> field) {
-        DataLoader<UserGraphQLDto, Boolean> loader = environment.getDataLoader(ATHLETIC_PROFILE_VISIBLE_LOADER);
+    private static <T> CompletableFuture<T> ifVisible(
+            String loaderName,
+            UserGraphQLDto user,
+            DataFetchingEnvironment environment,
+            Function<UserGraphQLDto, T> field) {
+        DataLoader<UserGraphQLDto, Boolean> loader = environment.getDataLoader(loaderName);
         return loader.load(user).thenApply(visible -> visible ? field.apply(user) : null);
-    }
-
-    private Map<UserGraphQLDto, Boolean> athleticProfileVisible(
-            Set<UserGraphQLDto> users, PlaygroundPrincipal principal) {
-        Set<Long> userIds = users.stream().map(UserGraphQLDto::getId).collect(Collectors.toSet());
-        Set<Long> visibleIds = userPreferencesService.filterAthleticProfileVisible(userIds, principal);
-        Map<UserGraphQLDto, Boolean> result = new HashMap<>();
-        for (UserGraphQLDto user : users) {
-            result.put(user, visibleIds.contains(user.getId()));
-        }
-        return result;
     }
 
     @BatchMapping(typeName = "CurrentUser", field = "profileVisibility")

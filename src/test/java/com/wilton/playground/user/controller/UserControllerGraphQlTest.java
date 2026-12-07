@@ -1,6 +1,7 @@
 package com.wilton.playground.user.controller;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
@@ -17,6 +18,7 @@ import com.wilton.playground.user.service.PlaygroundUserService;
 import com.wilton.playground.user.service.UserPreferencesService;
 import com.wilton.playground.user.service.dto.UpdateUserRequest;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
@@ -43,11 +45,8 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
     private UserPreferencesRepository userPreferencesRepository;
 
     private void stubPublicVisibility(Long userId) {
-        UserPreferences prefs = new UserPreferences();
-        prefs.setProfileVisibility(ProfileVisibility.PUBLIC);
-        when(userPreferencesService.getByUserId(userId)).thenReturn(prefs);
-        when(userPreferencesService.isProfileVisibleTo(eq(prefs), any(), eq(userId)))
-                .thenReturn(true);
+        when(userPreferencesService.filterProfileVisible(anyCollection(), any()))
+                .thenReturn(Set.of(userId));
     }
 
     @Test
@@ -196,9 +195,8 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
 
         when(playgroundUserService.getUserStrict(eq(30L), any())).thenReturn(user);
         when(conversionService.convert(user, UserGraphQLDto.class)).thenReturn(dto);
-        when(userPreferencesService.getByUserId(30L)).thenReturn(privatePrefs);
-        when(userPreferencesService.isProfileVisibleTo(eq(privatePrefs), any(), eq(30L)))
-                .thenReturn(false);
+        when(userPreferencesService.filterProfileVisible(anyCollection(), any()))
+                .thenReturn(Set.of());
         when(userPreferencesRepository.findByPlaygroundUser_IdIn(any())).thenReturn(List.of(privatePrefs));
         stubNoBlockedUsers(13L);
 

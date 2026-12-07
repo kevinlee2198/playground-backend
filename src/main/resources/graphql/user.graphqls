@@ -4,9 +4,9 @@ A Playground user
 type User implements Node {
     id: ID!
     username: String!
-    """Null when the profile is private and viewer is not a follower."""
+    """Null when the profile is private and viewer is not a follower. Always visible to yourself."""
     firstName: String
-    """Null when the profile is private and viewer is not a follower."""
+    """Null when the profile is private and viewer is not a follower. Always visible to yourself."""
     lastName: String
     displayName: String!
     """The user's profile visibility setting."""
@@ -18,6 +18,7 @@ type User implements Node {
     in a block with you, except games you play in.
     """
     gameHistoryVisible: Boolean!
+    """Null when the profile is private and viewer is not a follower. Always visible to yourself."""
     biography: String
     """
     Birth date. Always visible to yourself. Others see it when the user's athleticProfileVisibility is PUBLIC and their

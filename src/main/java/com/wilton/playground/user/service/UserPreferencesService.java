@@ -6,7 +6,6 @@ import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.shared.AthleticProfileVisibility;
-import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.Follow;
 import com.wilton.playground.user.domain.ProfileVisibility;
 import com.wilton.playground.user.domain.UserPreferences;
@@ -18,10 +17,9 @@ import com.wilton.playground.user.service.dto.UpdateUserPreferencesRequest;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
+import java.util.function.BiFunction;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -82,35 +80,48 @@ public class UserPreferencesService {
     }
 
     @Transactional(readOnly = true)
-    public boolean isProfileVisibleTo(Long targetUserId, PlaygroundPrincipal principal) {
-        return isProfileVisibleTo(getByUserId(targetUserId), principal, targetUserId);
-    }
-
-    public boolean isProfileVisibleTo(UserPreferences prefs, PlaygroundPrincipal principal, Long targetUserId) {
-        if (prefs.getProfileVisibility() != ProfileVisibility.PRIVATE) {
-            return true;
-        }
-        if (principal == null) {
-            return false;
-        }
-        if (principal.id().equals(targetUserId)) {
-            return true;
-        }
-        return followRepository.existsByFollower_IdAndFollowing_Id(principal.id(), targetUserId);
+    public Set<Long> filterProfileVisible(Collection<Long> userIds, PlaygroundPrincipal viewer) {
+        return selfAndVisibleOthers(userIds, viewer, this::profileVisibleAmong);
     }
 
     @Transactional(readOnly = true)
     public Set<Long> filterGameHistoryVisible(Collection<Long> userIds, PlaygroundPrincipal viewer) {
+        return selfAndVisibleOthers(userIds, viewer, this::gameHistoryVisibleAmong);
+    }
+
+    @Transactional(readOnly = true)
+    public Set<Long> filterAthleticProfileVisible(Collection<Long> userIds, PlaygroundPrincipal viewer) {
+        return selfAndVisibleOthers(userIds, viewer, this::athleticProfileVisibleAmong);
+    }
+
+    private static Set<Long> selfAndVisibleOthers(
+            Collection<Long> userIds,
+            PlaygroundPrincipal viewer,
+            BiFunction<Set<Long>, Long, Set<Long>> visibleAmongOthers) {
         Long viewerId = signedInId(viewer);
         Set<Long> visible = new HashSet<>();
         Set<Long> others = new HashSet<>(userIds);
         if (viewerId != null && others.remove(viewerId)) {
             visible.add(viewerId);
         }
-        if (others.isEmpty()) {
-            return visible;
+        if (!others.isEmpty()) {
+            visible.addAll(visibleAmongOthers.apply(others, viewerId));
         }
+        return visible;
+    }
 
+    private Set<Long> profileVisibleAmong(Set<Long> others, Long viewerId) {
+        Set<Long> privateProfiles = privateProfiles(others);
+        Set<Long> visible = new HashSet<>(others);
+        visible.removeAll(privateProfiles);
+        if (viewerId != null) {
+            visible.addAll(followedAmong(viewerId, privateProfiles));
+        }
+        return visible;
+    }
+
+    private Set<Long> gameHistoryVisibleAmong(Set<Long> others, Long viewerId) {
+        Set<Long> visible = new HashSet<>();
         Map<Long, UserPreferences> prefsById = preferencesByUserId(others);
         Set<Long> privateWithHistoryShown = new HashSet<>();
         for (Long userId : others) {
@@ -129,18 +140,8 @@ public class UserPreferencesService {
         return visible;
     }
 
-    @Transactional(readOnly = true)
-    public Set<Long> filterAthleticProfileVisible(Collection<Long> userIds, PlaygroundPrincipal viewer) {
-        Long viewerId = signedInId(viewer);
+    private Set<Long> athleticProfileVisibleAmong(Set<Long> others, Long viewerId) {
         Set<Long> visible = new HashSet<>();
-        Set<Long> others = new HashSet<>(userIds);
-        if (viewerId != null && others.remove(viewerId)) {
-            visible.add(viewerId);
-        }
-        if (others.isEmpty()) {
-            return visible;
-        }
-
         Set<Long> athleticPublic = new HashSet<>();
         Set<Long> needsFollow = new HashSet<>();
         for (AthleticProfileVisibilityRow row : playgroundUserRepository.findAthleticProfileVisibilityByIdIn(others)) {
@@ -152,10 +153,9 @@ public class UserPreferencesService {
             }
         }
         if (!athleticPublic.isEmpty()) {
-            Map<Long, UserPreferences> prefsById = preferencesByUserId(athleticPublic);
+            Set<Long> privateProfiles = privateProfiles(athleticPublic);
             for (Long userId : athleticPublic) {
-                UserPreferences prefs = prefsById.get(userId);
-                if (prefs == null || prefs.getProfileVisibility() != ProfileVisibility.PRIVATE) {
+                if (!privateProfiles.contains(userId)) {
                     visible.add(userId);
                 } else if (viewerId != null) {
                     needsFollow.add(userId);
@@ -181,34 +181,6 @@ public class UserPreferencesService {
         return followed;
     }
 
-    public void applyBatchMasking(Collection<UserGraphQLDto> dtos, PlaygroundPrincipal principal) {
-        List<Long> userIds = dtos.stream()
-                .filter(Objects::nonNull)
-                .map(UserGraphQLDto::getId)
-                .filter(Objects::nonNull)
-                .distinct()
-                .toList();
-
-        if (userIds.isEmpty()) {
-            return;
-        }
-
-        Map<Long, UserPreferences> prefsById = preferencesByUserId(userIds);
-        for (UserGraphQLDto dto : dtos) {
-            if (dto == null) {
-                continue;
-            }
-            Long dtoUserId = dto.getId();
-            if (dtoUserId == null) {
-                continue;
-            }
-            UserPreferences prefs = prefsById.get(dtoUserId);
-            if (prefs != null && !isProfileVisibleTo(prefs, principal, dtoUserId)) {
-                applyPartialUserMasking(dto);
-            }
-        }
-    }
-
     private Map<Long, UserPreferences> preferencesByUserId(Collection<Long> userIds) {
         Map<Long, UserPreferences> prefsById = new HashMap<>();
         for (UserPreferences prefs : userPreferencesRepository.findByPlaygroundUser_IdIn(userIds)) {
@@ -217,9 +189,13 @@ public class UserPreferencesService {
         return prefsById;
     }
 
-    public static void applyPartialUserMasking(UserGraphQLDto dto) {
-        dto.setFirstName(null);
-        dto.setLastName(null);
-        dto.setBiography(null);
+    private Set<Long> privateProfiles(Collection<Long> userIds) {
+        Set<Long> privateIds = new HashSet<>();
+        for (UserPreferences prefs : userPreferencesRepository.findByPlaygroundUser_IdIn(userIds)) {
+            if (prefs.getProfileVisibility() == ProfileVisibility.PRIVATE) {
+                privateIds.add(prefs.getPlaygroundUser().getId());
+            }
+        }
+        return privateIds;
     }
 }

@@ -3,8 +3,10 @@ package com.wilton.playground.user.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -26,8 +28,11 @@ import com.wilton.playground.user.service.UserPreferencesService;
 import com.wilton.playground.user.service.dto.UpdateUserPreferencesRequest;
 import java.time.LocalDate;
 import java.time.Period;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -504,6 +509,137 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
             assertThat(queryAthleticFields()).containsEntry("birthDate", null);
 
             verify(userPreferencesService).filterAthleticProfileVisible(anyCollection(), isNull());
+        }
+    }
+
+    @Nested
+    class UserProfileFields {
+
+        private static final Long TARGET_ID = 2L;
+        private static final String TARGET_USERNAME = "target";
+        private static final LocalDate BIRTH_DATE = LocalDate.of(1990, 5, 15);
+
+        private UserGraphQLDto stubTargetUser() {
+            PlaygroundUser user = buildUser(TARGET_ID, TARGET_USERNAME);
+            UserGraphQLDto dto = new UserGraphQLDto();
+            dto.setId(TARGET_ID);
+            dto.setUsername(TARGET_USERNAME);
+            dto.setFirstName("Alice");
+            dto.setLastName("Smith");
+            dto.setDisplayName("Alice Smith");
+            dto.setBiography("A biography");
+            dto.setBirthDate(BIRTH_DATE);
+            dto.setHeight(180.5f);
+            dto.setWeight(75.25f);
+            when(playgroundUserService.getUserByUsernameStrict(eq(TARGET_USERNAME), any()))
+                    .thenReturn(user);
+            when(conversionService.convert(user, UserGraphQLDto.class)).thenReturn(dto);
+            return dto;
+        }
+
+        private Map<String, Object> queryUser(String fields) {
+            return graphQlTester
+                    .document("""
+                            query {
+                              user(input: { username: "%s" }) { %s }
+                            }
+                            """.formatted(TARGET_USERNAME, fields))
+                    .execute()
+                    .path("user")
+                    .entity(new ParameterizedTypeReference<Map<String, Object>>() {})
+                    .get();
+        }
+
+        @Test
+        void visible_returnsAllThree_fromOneLookup() {
+            var principal = TestConstants.principal(1L);
+            setAuthentication(principal);
+            stubNoBlockedUsers(1L);
+            stubTargetUser();
+            when(userPreferencesService.filterProfileVisible(anyCollection(), any()))
+                    .thenReturn(Set.of(TARGET_ID));
+
+            assertThat(queryUser("firstName lastName biography displayName"))
+                    .containsEntry("firstName", "Alice")
+                    .containsEntry("lastName", "Smith")
+                    .containsEntry("biography", "A biography")
+                    .containsEntry("displayName", "Alice Smith");
+            verify(userPreferencesService).filterProfileVisible(eq(Set.of(TARGET_ID)), eq(principal));
+        }
+
+        @Test
+        void hidden_returnsAllThreeNull_keepsDisplayName() {
+            var principal = TestConstants.principal(1L);
+            setAuthentication(principal);
+            stubNoBlockedUsers(1L);
+            stubTargetUser();
+            when(userPreferencesService.filterProfileVisible(anyCollection(), any()))
+                    .thenReturn(Set.of());
+
+            assertThat(queryUser("firstName lastName biography displayName"))
+                    .containsEntry("firstName", null)
+                    .containsEntry("lastName", null)
+                    .containsEntry("biography", null)
+                    .containsEntry("displayName", "Alice Smith");
+        }
+
+        @Test
+        void allSevenFields_runEachLookupOnce() {
+            var principal = TestConstants.principal(1L);
+            setAuthentication(principal);
+            stubNoBlockedUsers(1L);
+            stubTargetUser();
+            when(userPreferencesService.filterProfileVisible(anyCollection(), any()))
+                    .thenReturn(Set.of(TARGET_ID));
+            when(userPreferencesService.filterAthleticProfileVisible(anyCollection(), any()))
+                    .thenReturn(Set.of());
+
+            assertThat(queryUser("firstName lastName biography birthDate age height weight"))
+                    .containsEntry("firstName", "Alice")
+                    .containsEntry("biography", "A biography")
+                    .containsEntry("birthDate", null)
+                    .containsEntry("age", null);
+            verify(userPreferencesService, times(1)).filterProfileVisible(anyCollection(), any());
+            verify(userPreferencesService, times(1)).filterAthleticProfileVisible(anyCollection(), any());
+        }
+
+        @Test
+        void anonymous_passesNoViewer() {
+            SecurityContextHolder.getContext()
+                    .setAuthentication(new AnonymousAuthenticationToken(
+                            "anonymous", "anonymousUser", AuthorityUtils.createAuthorityList("ROLE_ANONYMOUS")));
+            stubTargetUser();
+            when(userPreferencesService.filterProfileVisible(anyCollection(), any()))
+                    .thenReturn(Set.of());
+
+            assertThat(queryUser("firstName")).containsEntry("firstName", null);
+
+            verify(userPreferencesService).filterProfileVisible(anyCollection(), isNull());
+        }
+
+        @Test
+        void userWithoutAnId_hidesAllSeven_andNeverAsksAboutANullId() {
+            var principal = TestConstants.principal(1L);
+            setAuthentication(principal);
+            stubNoBlockedUsers(1L);
+            stubTargetUser().setId(null);
+            when(userPreferencesService.filterProfileVisible(anyCollection(), any()))
+                    .thenAnswer(invocation -> new HashSet<>(invocation.<Collection<Long>>getArgument(0)));
+            when(userPreferencesService.filterAthleticProfileVisible(anyCollection(), any()))
+                    .thenAnswer(invocation -> new HashSet<>(invocation.<Collection<Long>>getArgument(0)));
+
+            assertThat(queryUser("firstName lastName biography birthDate age height weight"))
+                    .containsEntry("firstName", null)
+                    .containsEntry("lastName", null)
+                    .containsEntry("biography", null)
+                    .containsEntry("birthDate", null)
+                    .containsEntry("age", null)
+                    .containsEntry("height", null)
+                    .containsEntry("weight", null);
+            verify(userPreferencesService, never())
+                    .filterProfileVisible(argThat(ids -> ids.stream().anyMatch(Objects::isNull)), any());
+            verify(userPreferencesService, never())
+                    .filterAthleticProfileVisible(argThat(ids -> ids.stream().anyMatch(Objects::isNull)), any());
         }
     }
 }

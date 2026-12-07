@@ -32,7 +32,6 @@ import com.wilton.playground.user.exception.SelfActionException;
 import com.wilton.playground.user.service.FollowService;
 import com.wilton.playground.user.service.FollowService.FollowUserResult;
 import com.wilton.playground.user.service.PlaygroundUserService;
-import com.wilton.playground.user.service.UserPreferencesService;
 import com.wilton.playground.user.service.dto.UnfollowResult;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -70,18 +69,15 @@ public class FollowController {
     private final FollowService followService;
     private final PlaygroundUserService playgroundUserService;
     private final ConversionService conversionService;
-    private final UserPreferencesService userPreferencesService;
 
     @Autowired
     public FollowController(
             FollowService followService,
             PlaygroundUserService playgroundUserService,
-            ConversionService conversionService,
-            UserPreferencesService userPreferencesService) {
+            ConversionService conversionService) {
         this.followService = followService;
         this.playgroundUserService = playgroundUserService;
         this.conversionService = conversionService;
-        this.userPreferencesService = userPreferencesService;
     }
 
     @SchemaMapping(typeName = "User", field = "followers")
@@ -341,8 +337,6 @@ public class FollowController {
                 scrollable = scrollable.withPosition(window.positionAt(window.size() - 1));
             }
         } while (hasNext);
-
-        userPreferencesService.applyBatchMasking(response.values(), principal);
 
         return response;
     }
