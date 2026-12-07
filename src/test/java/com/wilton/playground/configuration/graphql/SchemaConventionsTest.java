@@ -105,8 +105,8 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
 
     static final Pattern TOKEN_OR_SECRET_FIELD = Pattern.compile("token|secret", Pattern.CASE_INSENSITIVE);
 
-    static final Set<String> TOKEN_OR_SECRET_FIELD_ALLOWLIST =
-            Set.of("InviteLink.tokenPreview", "CreateInviteLinkResponse.token", "Mutation.rotateIcalToken");
+    static final Set<String> TOKEN_OR_SECRET_FIELD_ALLOWLIST = Set.of(
+            "InviteLink.tokenPreview", "CreateInviteLinkResponse.token", "Mutation.rotateIcalToken", "Game.shareToken");
 
     static final Map<String, Supplier<Object>> EXPLICIT_RESOLVER_SAMPLES = Map.of(
             "ImageMedia", () -> gameMediaOfType(MediaType.IMAGE),

@@ -57,7 +57,7 @@ enum StatEntryMode {
 enum GameOrigin {
   """Created with createGame: planned, then possibly started and ended."""
   PLANNED
-  """Created with logGame after it was played."""
+  """Created with logGame after it was played. Never listed in Discover; while PUBLIC, someone not in it opens it only with its link."""
   LOGGED
 }
 
@@ -313,6 +313,12 @@ type Game implements Node & HasLocation {
   """False only on a game saved without a score and not scored since. Show "No score recorded" then."""
   scoreRecorded: Boolean!
   """
+  The secret part of this LOGGED game's link: pass it to game(id, token). Returned while the game is PUBLIC to its owner,
+  editors and players, and to viewers who reached it through its link, the Activity Feed or a player's game list; null
+  otherwise, while the game is PRIVATE, and on every other game. Anyone who has it can view the game while it is PUBLIC.
+  """
+  shareToken: String
+  """
   Participants in a game. Relay / Connection pagination. Will either be teams or individuals
   """
   participants(
@@ -446,6 +452,7 @@ input NearLocationInput {
 """
 Fields to filter games by.
 At least one filter must be provided — querying all games without any filter is not allowed.
+Games created with logGame are returned only to a signed-in viewer, and only when userId, myGames, organizedByMe or invitedToMe is applied.
 """
 input GameFilterInput {
   """

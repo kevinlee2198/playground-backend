@@ -34,6 +34,7 @@ import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.exception.PlayerNotAddableException;
+import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
 import com.wilton.playground.core.service.GameCapabilityService;
 import com.wilton.playground.core.service.GameLifecycleService;
@@ -86,6 +87,9 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private GameGraphQLDtoFactory gameGraphQLDtoFactory;
+
+    @MockitoBean
+    private GameRepository gameRepository;
 
     @MockitoBean
     private FollowingActivityFeedService followingActivityFeedService;

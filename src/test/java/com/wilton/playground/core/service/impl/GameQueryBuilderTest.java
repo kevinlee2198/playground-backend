@@ -8,6 +8,7 @@ import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.core.service.dto.QueryGameRequest.NearLocation;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -334,7 +335,8 @@ class GameQueryBuilderTest {
                             + " JOIN team_instance_members tim ON tim.team_instance_id = ti.id"
                             + " WHERE ti.game_id = gm.game_id AND tim.user_id = :viewerUserId)"
                             + " AND NOT EXISTS (SELECT 1 FROM individual_participant ip"
-                            + " WHERE ip.game_id = gm.game_id AND ip.user_id = :viewerUserId))");
+                            + " WHERE ip.game_id = gm.game_id AND ip.user_id = :viewerUserId))"
+                            + "\nAND g.origin = 'PLANNED'");
             assertThat(result.parameters())
                     .containsOnlyKeys("viewerUserId", "blockedUserIds")
                     .containsEntry("viewerUserId", 5L)
@@ -388,6 +390,86 @@ class GameQueryBuilderTest {
                     GameQueryBuilder.build(request, cerbos, null).orElseThrow();
 
             assertThat(result.sql()).doesNotContain("blockedUserIds");
+        }
+    }
+
+    @Nested
+    class DiscoverExclusion {
+
+        private static final String PLANNED_ONLY = "\nAND g.origin = 'PLANNED'";
+
+        @Test
+        void noPersonClause_appendsOriginPlanned() {
+            QueryGameRequest request = emptyRequest();
+            request.setViewerUserId(5L);
+            request.setSportType(SportType.TENNIS);
+
+            GameQueryBuilder.Result result = GameQueryBuilder.build(
+                            request,
+                            new SqlQueryPlanResult.Conditional("g.visibility != 'PRIVATE'", Map.of()),
+                            Set.of())
+                    .orElseThrow();
+
+            assertThat(result.sql())
+                    .endsWith("\nWHERE g.sport_type = :sportType\nAND g.visibility != 'PRIVATE'" + PLANNED_ONLY);
+            assertThat(result.parameters()).containsOnlyKeys("sportType");
+        }
+
+        @Test
+        void viewerWithUserIdMyGamesOrganizedOrInvited_noOriginFilter() {
+            QueryGameRequest byUser = emptyRequest();
+            byUser.setUserId(42L);
+            QueryGameRequest mine = emptyRequest();
+            mine.setMyGames(true);
+            QueryGameRequest organized = emptyRequest();
+            organized.setOrganizedByMe(true);
+            QueryGameRequest invited = emptyRequest();
+            invited.setInvitedToMe(true);
+
+            for (QueryGameRequest request : List.of(byUser, mine, organized, invited)) {
+                request.setViewerUserId(5L);
+
+                String sql = GameQueryBuilder.build(request, new SqlQueryPlanResult.AlwaysAllowed(), Set.of())
+                        .orElseThrow()
+                        .sql();
+
+                assertThat(sql).doesNotContain("origin");
+            }
+        }
+
+        @Test
+        void myGamesFalse_stillExcludesLogged() {
+            QueryGameRequest mine = emptyRequest();
+            mine.setMyGames(false);
+            QueryGameRequest organized = emptyRequest();
+            organized.setOrganizedByMe(false);
+            QueryGameRequest invited = emptyRequest();
+            invited.setInvitedToMe(false);
+
+            for (QueryGameRequest request : List.of(mine, organized, invited)) {
+                request.setViewerUserId(5L);
+
+                String sql = GameQueryBuilder.build(request, new SqlQueryPlanResult.AlwaysAllowed(), Set.of())
+                        .orElseThrow()
+                        .sql();
+
+                assertThat(sql).endsWith("\nWHERE g.origin = 'PLANNED'");
+            }
+        }
+
+        @Test
+        void personFlagsWithoutViewer_stillExcludesLogged() {
+            QueryGameRequest request = emptyRequest();
+            request.setUserId(42L);
+            request.setMyGames(true);
+            request.setOrganizedByMe(true);
+            request.setInvitedToMe(true);
+
+            String sql = GameQueryBuilder.build(request, new SqlQueryPlanResult.AlwaysAllowed(), Set.of())
+                    .orElseThrow()
+                    .sql();
+
+            assertThat(sql).endsWith(PLANNED_ONLY);
         }
     }
 }

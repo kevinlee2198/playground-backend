@@ -48,6 +48,8 @@ public interface GameService {
             BlockedUserContext blockedUserContext,
             Set<Long> linkGrantedGameIds);
 
+    boolean isLinkScoped(QueryGameRequest request, PlaygroundPrincipal principal);
+
     Window<GameSearchResult> getGames(
             QueryGameRequest request,
             List<GameSortInputGraphQLDto> sort,

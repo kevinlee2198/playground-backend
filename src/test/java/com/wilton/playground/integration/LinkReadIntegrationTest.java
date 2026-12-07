@@ -20,6 +20,10 @@ import reactor.test.StepVerifier;
 class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static final String YOUTUBE_URL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+    private static final double COURT_LATITUDE = 41.8781;
+    private static final double COURT_LONGITUDE = -87.6298;
+    private static final String NEAR_THE_COURT = "nearLocation: { latitude: %s, longitude: %s, radiusMeters: 1000 }"
+            .formatted(COURT_LATITUDE, COURT_LONGITUDE);
     private static final Answer FORBIDDEN_ANSWER = new Answer(
             "You do not have permission to access this resource.",
             List.of("game"),
@@ -160,7 +164,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
         Account stranger = account("link-priv-stranger");
         String gameId = logged(logger, GameVisibility.PRIVATE);
 
-        List<Answer> answer = answerOf(stranger.tester(), gameId, tokenOf(logger, gameId));
+        List<Answer> answer = answerOf(stranger.tester(), gameId, storedTokenOf(gameId));
 
         assertThat(answer).containsExactly(FORBIDDEN_ANSWER);
     }
@@ -210,6 +214,131 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
         StepVerifier.create(events).expectError().verify(Duration.ofSeconds(10));
     }
 
+    @Test
+    void discover_neverListsLoggedGames_signedInOrAnonymous_anyFilter() {
+        Account logger = account("link-disc-logger");
+        Account stranger = account("link-disc-stranger");
+        String loggedId = loggedAtTheCourt(logger);
+        String plannedId = plannedAtTheCourt(logger);
+
+        for (HttpGraphQlTester reader : List.of(stranger.tester(), graphQlTester)) {
+            for (String filter : List.of("", "sportType: TENNIS", NEAR_THE_COURT)) {
+                assertThat(listedIds(reader, filter)).contains(plannedId).doesNotContain(loggedId);
+            }
+            assertThat(listedIds(reader, "gameStatus: COMPLETE")).doesNotContain(loggedId);
+        }
+        assertThat(listedIds(graphQlTester, "myGames: true")).doesNotContain(loggedId);
+    }
+
+    @Test
+    void discover_ownLoggedGame_notListed_evenForTheLogger() {
+        Account logger = account("link-disc-own-logger");
+        String loggedId = loggedAtTheCourt(logger);
+        String plannedId = plannedAtTheCourt(logger);
+
+        for (String filter : List.of("", "sportType: TENNIS", NEAR_THE_COURT)) {
+            assertThat(listedIds(logger.tester(), filter)).contains(plannedId).doesNotContain(loggedId);
+        }
+        assertThat(listedIds(logger.tester(), "gameStatus: COMPLETE")).doesNotContain(loggedId);
+    }
+
+    @Test
+    void myGames_organizedByMe_listTheLoggersOwnLoggedGame() {
+        Account logger = account("link-mine-logger");
+        String publicId = logged(logger, GameVisibility.PUBLIC);
+        String privateId = logged(logger, GameVisibility.PRIVATE);
+
+        assertThat(listedIds(logger.tester(), "myGames: true")).containsExactlyInAnyOrder(publicId, privateId);
+        assertThat(listedIds(logger.tester(), "organizedByMe: true")).containsExactlyInAnyOrder(publicId, privateId);
+    }
+
+    @Test
+    void userIdList_visibleHistory_listsTheLoggedGame_withItsToken() {
+        Account logger = account("link-ul-logger");
+        Account stranger = account("link-ul-stranger");
+        String gameId = logged(logger, GameVisibility.PUBLIC);
+        String token = tokenOf(logger, gameId);
+
+        List<Map<String, Object>> listed = listedNodes(stranger.tester(), "userId: " + logger.id());
+
+        assertThat(idsOf(listed)).containsExactly(gameId);
+        assertThat(token.equals(listed.getFirst().get("shareToken"))).isTrue();
+    }
+
+    @Test
+    void userIdList_hiddenHistory_empty() {
+        Account logger = account("link-ul-hidden-logger");
+        Account stranger = account("link-ul-hidden-stranger");
+        logged(logger, GameVisibility.PUBLIC);
+        setShowGameHistory(logger, false);
+
+        assertThat(listedIds(stranger.tester(), "userId: " + logger.id())).isEmpty();
+    }
+
+    @Test
+    void userIdList_anonymous_noLoggedGame() {
+        Account logger = account("link-ul-anon-logger");
+        String loggedId = logged(logger, GameVisibility.PUBLIC);
+        String plannedId = plannedGameWith(logger);
+
+        assertThat(listedIds(graphQlTester, "userId: " + logger.id()))
+                .contains(plannedId)
+                .doesNotContain(loggedId);
+    }
+
+    @Test
+    void userIdList_privateLoggedGame_strangerNotListed() {
+        Account logger = account("link-ul-priv-logger");
+        Account stranger = account("link-ul-priv-stranger");
+        String loggedId = logged(logger, GameVisibility.PRIVATE);
+        String plannedId = plannedGameWith(logger);
+
+        assertThat(listedIds(stranger.tester(), "userId: " + logger.id()))
+                .contains(plannedId)
+                .doesNotContain(loggedId);
+    }
+
+    @Test
+    void feed_followerOfAPlayerWithVisibleHistory_seesItWithItsToken() {
+        Account logger = account("link-feed-logger");
+        Account follower = account("link-feed-follower");
+        followUser(follower.tester(), logger.id());
+        String gameId = logged(logger, GameVisibility.PUBLIC);
+        String token = tokenOf(logger, gameId);
+
+        List<Map<String, Object>> feed = feedNodes(follower, "id shareToken");
+
+        assertThat(idsOf(feed)).containsExactly(gameId);
+        assertThat(token.equals(feed.getFirst().get("shareToken"))).isTrue();
+    }
+
+    @Test
+    void feed_followerOfAPlayerWithHiddenHistory_doesNotSeeIt() {
+        Account logger = account("link-feed-hidden-logger");
+        Account follower = account("link-feed-hidden-follower");
+        followUser(follower.tester(), logger.id());
+        logged(logger, GameVisibility.PUBLIC);
+        setShowGameHistory(logger, false);
+
+        assertThat(feedNodes(follower, "id")).isEmpty();
+    }
+
+    @Test
+    void member_seesTheToken_strangerReadingAHiddenHistoryListGetsNothing() {
+        Account logger = account("link-member-token-logger");
+        Account stranger = account("link-member-token-stranger");
+        String gameId = logged(logger, GameVisibility.PUBLIC);
+        setShowGameHistory(logger, false);
+
+        String token = tokenOf(logger, gameId);
+        List<Map<String, Object>> ownList = listedNodes(logger.tester(), "userId: " + logger.id());
+
+        assertThat(token.equals(storedTokenOf(gameId))).isTrue();
+        assertThat(idsOf(ownList)).containsExactly(gameId);
+        assertThat(token.equals(ownList.getFirst().get("shareToken"))).isTrue();
+        assertThat(listedIds(stranger.tester(), "userId: " + logger.id())).isEmpty();
+    }
+
     String logged(Account logger, GameVisibility v) {
         String gameId = logTennisSingles(logger, me(), guest("Dave"), true);
         if (v != GameVisibility.PRIVATE) {
@@ -219,10 +348,123 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     String tokenOf(Account member, String gameId) {
+        Map<String, Object> game = member.tester()
+                .document("query($id: ID!) { game(id: $id) { shareToken } }")
+                .variable("id", gameId)
+                .execute()
+                .path("game")
+                .entity(MAP)
+                .get();
+        String token = (String) game.get("shareToken");
+        assertThat(token).isNotNull();
+        return token;
+    }
+
+    String storedTokenOf(String gameId) {
         String token = jdbcTemplate.queryForObject(
                 "SELECT share_token FROM game WHERE id = ?", String.class, Long.parseLong(gameId));
         assertThat(token).isNotNull();
         return token;
+    }
+
+    private String loggedAtTheCourt(Account logger) {
+        String gameId = loggedGameId(logGameRaw(
+                logger,
+                input(
+                        TENNIS_SINGLES,
+                        yesterdayInChicago(),
+                        side(logger, me(), null),
+                        side(logger, guest("Dave"), null),
+                        "location: " + courtLocation("1 Logged Ln"))));
+        jdbcTemplate.update("UPDATE game SET visibility = 'PUBLIC' WHERE id = ?", Long.parseLong(gameId));
+        return gameId;
+    }
+
+    private String plannedAtTheCourt(Account owner) {
+        return createdGameId(owner, """
+                tennis: {
+                  startDate: "2026-04-01T18:00:00Z",
+                  metadata: { format: SINGLES },
+                  visibility: PUBLIC,
+                  location: %s
+                }
+                """.formatted(courtLocation("2 Planned Pl")));
+    }
+
+    private String plannedGameWith(Account player) {
+        String gameId = createdGameId(player, """
+                tennis: { startDate: "2026-04-01T18:00:00Z", metadata: { format: SINGLES }, visibility: PUBLIC }
+                """);
+        assertThat(mutationTypename(
+                        player,
+                        "addGameParticipants(input: { individuals: { gameId: %s, userIds: [%d] } })"
+                                .formatted(gameId, player.id())))
+                .isEqualTo("AddGameParticipantsResponse");
+        return gameId;
+    }
+
+    private static String createdGameId(Account owner, String sportInput) {
+        return owner.tester()
+                .document("""
+                        mutation {
+                          createGame(input: { %s }) {
+                            ... on CreateGameResponse { game { id } }
+                          }
+                        }
+                        """.formatted(sportInput))
+                .execute()
+                .path("createGame.game.id")
+                .entity(String.class)
+                .get();
+    }
+
+    private static String courtLocation(String street) {
+        return """
+                {
+                  name: "Court",
+                  address: { street: "%s", city: "Test City", postalCode: "12345", country: "US" },
+                  coordinates: { latitude: %s, longitude: %s }
+                }
+                """.formatted(street, COURT_LATITUDE, COURT_LONGITUDE);
+    }
+
+    private static void setShowGameHistory(Account account, boolean showGameHistory) {
+        assertThat(mutationTypename(
+                        account, "updateUserPreferences(input: { showGameHistory: %s })".formatted(showGameHistory)))
+                .isEqualTo("UpdateUserPreferencesResponse");
+    }
+
+    private static List<String> listedIds(HttpGraphQlTester reader, String filter) {
+        return idsOf(listed(reader, filter, "id"));
+    }
+
+    private static List<Map<String, Object>> listedNodes(HttpGraphQlTester reader, String filter) {
+        return listed(reader, filter, "id shareToken");
+    }
+
+    private static List<Map<String, Object>> listed(HttpGraphQlTester reader, String filter, String selection) {
+        return nodes(reader.document("""
+                        query {
+                          games(input: { %s }, first: 50) { edges { node { %s } } }
+                        }
+                        """.formatted(filter, selection))
+                .execute()
+                .path("games")
+                .entity(MAP)
+                .get());
+    }
+
+    private static List<Map<String, Object>> feedNodes(Account follower, String selection) {
+        return nodes(follower.tester()
+                .document("query { followingActivityFeed(first: 50) { edges { node { %s } } } }".formatted(selection))
+                .execute()
+                .path("followingActivityFeed")
+                .entity(MAP)
+                .get());
+    }
+
+    private static List<String> idsOf(List<Map<String, Object>> nodes) {
+        return nodes.stream().map(node -> (String) node.get("id")).toList();
     }
 
     GraphQlTester.Response readGame(HttpGraphQlTester who, String id, String tokenOrNull) {

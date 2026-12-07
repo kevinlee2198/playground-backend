@@ -304,6 +304,89 @@ class GameRepositoryTest extends AbstractDataJpaTest {
         }
     }
 
+    @Nested
+    class Membership {
+
+        private static final Long OTHER_USER_ID = 12L;
+
+        @BeforeEach
+        void insertOtherUser() {
+            entityManager
+                    .createNativeQuery(
+                            "INSERT INTO playground_user (id, keycloak_sub, username, first_name, last_name, locale) "
+                                    + "VALUES (:id, 'game-repo-member-sub', 'gamerepomember', 'Other', 'User', 'en')")
+                    .setParameter("id", OTHER_USER_ID)
+                    .executeUpdate();
+        }
+
+        @Test
+        void findMemberGameIds_ownerEditorTeamMemberAndSinglesPlayer_onlyThoseIds() {
+            Long owned = plainGame();
+            addMember(owned, USER_ID, "OWNER");
+            Long edited = plainGame();
+            addMember(edited, OTHER_USER_ID, "OWNER");
+            addMember(edited, USER_ID, "EDITOR");
+            Long onATeam = plainGame();
+            addTeamMember(onATeam, USER_ID);
+            Long singles = plainGame();
+            addSinglesPlayer(singles, USER_ID);
+            Long everyRole = plainGame();
+            addMember(everyRole, USER_ID, "OWNER");
+            addTeamMember(everyRole, USER_ID);
+            addSinglesPlayer(everyRole, USER_ID);
+            Long someoneElses = plainGame();
+            addMember(someoneElses, OTHER_USER_ID, "OWNER");
+            addTeamMember(someoneElses, OTHER_USER_ID);
+            addSinglesPlayer(someoneElses, OTHER_USER_ID);
+            Long notAsked = plainGame();
+            addMember(notAsked, USER_ID, "OWNER");
+
+            List<Long> ids = gameRepository.findMemberGameIds(
+                    List.of(owned, edited, onATeam, singles, everyRole, someoneElses), USER_ID);
+
+            assertThat(ids).containsExactlyInAnyOrder(owned, edited, onATeam, singles, everyRole);
+        }
+
+        private Long plainGame() {
+            return id(entityManager
+                    .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date)"
+                            + " VALUES ('BASKETBALL', 'SCHEDULED', :startDate) RETURNING id")
+                    .setParameter("startDate", Timestamp.from(NOW)));
+        }
+
+        private void addMember(Long gameId, Long userId, String role) {
+            entityManager
+                    .createNativeQuery(
+                            "INSERT INTO game_member (game_id, user_id, role) VALUES (:gameId, :userId, :role)")
+                    .setParameter("gameId", gameId)
+                    .setParameter("userId", userId)
+                    .setParameter("role", role)
+                    .executeUpdate();
+        }
+
+        private void addTeamMember(Long gameId, Long userId) {
+            Long teamId = id(entityManager
+                    .createNativeQuery(
+                            "INSERT INTO team_instance (game_id, name) VALUES (:gameId, 'Team') RETURNING id")
+                    .setParameter("gameId", gameId));
+            entityManager
+                    .createNativeQuery("INSERT INTO team_instance_members (team_instance_id, user_id)"
+                            + " VALUES (:teamId, :userId)")
+                    .setParameter("teamId", teamId)
+                    .setParameter("userId", userId)
+                    .executeUpdate();
+        }
+
+        private void addSinglesPlayer(Long gameId, Long userId) {
+            entityManager
+                    .createNativeQuery(
+                            "INSERT INTO individual_participant (game_id, user_id) VALUES (:gameId, :userId)")
+                    .setParameter("gameId", gameId)
+                    .setParameter("userId", userId)
+                    .executeUpdate();
+        }
+    }
+
     private Long insertGame(String ownerColumn, Long ownerId, Instant startDate, String status) {
         return insertGame(nextGameId(), ownerColumn, ownerId, startDate, status);
     }

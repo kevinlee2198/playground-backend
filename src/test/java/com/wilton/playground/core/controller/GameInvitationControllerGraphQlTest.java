@@ -24,6 +24,7 @@ import com.wilton.playground.core.domain.GameInvitationStatus;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.exception.AlreadyInvitedException;
 import com.wilton.playground.core.exception.InvalidInvitationStatusException;
+import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
 import com.wilton.playground.core.service.GameCapabilityService;
 import com.wilton.playground.core.service.GameInvitationService;
@@ -75,6 +76,9 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private GameGraphQLDtoFactory gameGraphQLDtoFactory;
+
+    @MockitoBean
+    private GameRepository gameRepository;
 
     private Game buildGame(Long gameId) {
         Game game = new Game();

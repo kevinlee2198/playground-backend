@@ -70,6 +70,19 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
             + " g.groupId as groupId, g.resultRecordedAt as resultRecordedAt from Game g where g.id in :ids")
     List<GameAuthRow> findAuthRowsByIdIn(@Param("ids") Collection<Long> ids);
 
+    @Query(
+            value = "SELECT gm.game_id FROM game_member gm WHERE gm.game_id IN (:ids) AND gm.user_id = :userId"
+                    + " UNION SELECT ti.game_id FROM team_instance ti"
+                    + " JOIN team_instance_members tim ON tim.team_instance_id = ti.id"
+                    + " WHERE ti.game_id IN (:ids) AND tim.user_id = :userId"
+                    + " UNION SELECT ip.game_id FROM individual_participant ip"
+                    + " WHERE ip.game_id IN (:ids) AND ip.user_id = :userId",
+            nativeQuery = true)
+    List<Long> findMemberGameIds(@Param("ids") Collection<Long> ids, @Param("userId") Long userId);
+
+    @Query("select g.id as id, g.shareToken as shareToken from Game g where g.id in :ids and g.shareToken is not null")
+    List<GameShareTokenRow> findShareTokenRowsByIdIn(@Param("ids") Collection<Long> ids);
+
     @Query("select g.id from Game g where g.groupId = :groupId and g.gameStatus = :status and g.startDate > :after"
             + " order by g.id")
     List<Long> findIdsByGroupIdAndGameStatusAndStartDateAfter(

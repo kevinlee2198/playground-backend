@@ -10,9 +10,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -20,11 +22,14 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.google.protobuf.Value;
+import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.domain.geo.Location;
 import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.queryplan.SqlAttributeMapping;
 import com.wilton.playground.common.security.queryplan.SqlFragment;
 import com.wilton.playground.common.security.queryplan.SqlFragmentFactory;
@@ -65,8 +70,15 @@ import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataReques
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.UserPreferencesService;
+import dev.cerbos.api.v1.engine.Engine;
 import dev.cerbos.sdk.PlanResourcesResult;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.Query;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Path;
+import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -81,6 +93,7 @@ import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.data.domain.Window;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.graphql.data.ArgumentValue;
 import org.springframework.graphql.data.query.ScrollSubrange;
 import org.springframework.security.access.AccessDeniedException;
@@ -299,6 +312,107 @@ class GameServiceImplTest {
             gameService.getGames(request, List.of(), subrange, TestConstants.principal(1L), blockedUserContext);
 
             verifyNoInteractions(userPreferencesService);
+        }
+
+        @Test
+        void userIdListForASignedInViewer_isLinkScoped_usesTheLinkedMap() {
+            QueryGameRequest request = new QueryGameRequest();
+            request.setUserId(7L);
+            when(userPreferencesService.filterGameHistoryVisible(Set.of(7L), TestConstants.principal(1L)))
+                    .thenReturn(Set.of(7L));
+            stubLinkAccessPlan();
+            ArgumentCaptor<String> sql = stubNativeQuery();
+
+            boolean linkScoped = gameService.isLinkScoped(request, TestConstants.principal(1L));
+            gameService.getGames(
+                    request,
+                    List.of(),
+                    ScrollSubrange.create(null, 10, true),
+                    TestConstants.principal(1L),
+                    blockedUserContext);
+
+            assertThat(linkScoped).isTrue();
+            assertThat(sql.getValue()).contains("\nAND TRUE").doesNotContain("FALSE");
+        }
+
+        @Test
+        void anonymousUserIdList_nullPrincipal_isNotLinkScoped() {
+            QueryGameRequest request = new QueryGameRequest();
+            request.setUserId(7L);
+            when(userPreferencesService.filterGameHistoryVisible(Set.of(7L), null))
+                    .thenReturn(Set.of(7L));
+            stubLinkAccessPlan();
+            ArgumentCaptor<String> sql = stubNativeQuery();
+
+            boolean linkScoped = gameService.isLinkScoped(request, null);
+            gameService.getGames(request, List.of(), ScrollSubrange.create(null, 10, true), null, null);
+
+            assertThat(linkScoped).isFalse();
+            assertThat(sql.getValue()).contains("\nAND FALSE").doesNotContain("TRUE");
+        }
+
+        @Test
+        void anonymousPrincipalObject_isNotLinkScoped_andSetsNoViewerId() {
+            PlaygroundPrincipal anonymous = SecurityUtil.getAnonymousUser();
+            QueryGameRequest request = new QueryGameRequest();
+            request.setUserId(7L);
+            when(userPreferencesService.filterGameHistoryVisible(Set.of(7L), anonymous))
+                    .thenReturn(Set.of(7L));
+            stubLinkAccessPlan();
+            ArgumentCaptor<String> sql = stubNativeQuery();
+
+            boolean linkScoped = gameService.isLinkScoped(request, anonymous);
+            gameService.getGames(request, List.of(), ScrollSubrange.create(null, 10, true), anonymous, null);
+
+            assertThat(linkScoped).isFalse();
+            assertThat(request.getViewerUserId()).isNull();
+            assertThat(sql.getValue()).contains("\nAND FALSE").doesNotContain("TRUE");
+        }
+
+        @Test
+        @SuppressWarnings("unchecked")
+        void fourArgumentGetGames_grantsNoLink() {
+            stubLinkAccessPlan();
+            ArgumentCaptor<Specification<Game>> spec = ArgumentCaptor.forClass(Specification.class);
+            Root<Game> root = mock(Root.class);
+            Path<Object> id = mock(Path.class);
+            CriteriaBuilder cb = mock(CriteriaBuilder.class);
+            doReturn(id).when(root).get("id");
+            when(id.in(anyCollection())).thenReturn(mock(Predicate.class));
+            when(cb.disjunction()).thenReturn(mock(Predicate.class));
+
+            gameService.getGames(Set.of(3L), Scrollable.ofSize(1), TestConstants.principal(1L), blockedUserContext);
+            verify(gameRepository).findBy(spec.capture(), any());
+            spec.getValue().toPredicate(root, mock(CriteriaQuery.class), cb);
+
+            verify(cb).disjunction();
+            verify(id).in(Set.of(3L));
+            verify(id, times(1)).in(anyCollection());
+        }
+
+        private void stubLinkAccessPlan() {
+            Engine.PlanResourcesFilter.Expression linkAccess = Engine.PlanResourcesFilter.Expression.newBuilder()
+                    .setOperator("eq")
+                    .addOperands(Engine.PlanResourcesFilter.Expression.Operand.newBuilder()
+                            .setVariable("request.resource.attr.link_access"))
+                    .addOperands(Engine.PlanResourcesFilter.Expression.Operand.newBuilder()
+                            .setValue(Value.newBuilder().setBoolValue(true)))
+                    .build();
+            when(plan.getCondition())
+                    .thenReturn(Optional.of(Engine.PlanResourcesFilter.Expression.Operand.newBuilder()
+                            .setExpression(linkAccess)
+                            .build()));
+            when(permissionService.planResources(any(PermissionPrincipal.class), any(), any()))
+                    .thenReturn(plan);
+        }
+
+        private ArgumentCaptor<String> stubNativeQuery() {
+            ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+            Query query = mock(Query.class);
+            when(query.getResultList()).thenReturn(List.of());
+            when(entityManager.createNativeQuery(sql.capture(), eq(GameSearchResult.class)))
+                    .thenReturn(query);
+            return sql;
         }
     }
 

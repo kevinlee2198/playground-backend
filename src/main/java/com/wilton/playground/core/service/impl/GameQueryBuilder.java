@@ -116,6 +116,15 @@ public final class GameQueryBuilder {
             parameters.put("blockedUserIds", blockedUserIds);
         }
 
+        boolean personScoped = request.getViewerUserId() != null
+                && (Boolean.TRUE.equals(request.getOrganizedByMe())
+                        || request.getUserId() != null
+                        || Boolean.TRUE.equals(request.getInvitedToMe())
+                        || Boolean.TRUE.equals(request.getMyGames()));
+        if (!personScoped) {
+            whereClauses.add("g.origin = 'PLANNED'");
+        }
+
         // No DISTINCT: the location join is 1-to-1 and all subquery filters use EXISTS,
         // so duplicate rows cannot occur. Removing DISTINCT also lets PostgreSQL ORDER BY
         // expressions that are not in the select list (needed for keyset pagination on

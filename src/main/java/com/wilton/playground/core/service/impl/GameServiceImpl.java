@@ -13,6 +13,7 @@ import com.wilton.playground.common.repository.keyset.KeysetWindows;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
+import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.queryplan.AttributeMapping;
 import com.wilton.playground.common.security.queryplan.JpaQueryPlanAdapter;
@@ -317,6 +318,15 @@ public class GameServiceImpl implements GameService {
     }
 
     @Override
+    public boolean isLinkScoped(QueryGameRequest request, PlaygroundPrincipal principal) {
+        return isSignedIn(principal) && request.getUserId() != null;
+    }
+
+    private static boolean isSignedIn(PlaygroundPrincipal principal) {
+        return principal != null && !SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id());
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public Window<GameSearchResult> getGames(
             QueryGameRequest request,
@@ -332,16 +342,19 @@ public class GameServiceImpl implements GameService {
             return KeysetWindows.empty();
         }
 
+        Map<String, SqlAttributeMapping> sqlAttrMap =
+                isLinkScoped(request, principal) ? GAME_SQL_ATTR_MAP_LINKED : GAME_SQL_ATTR_MAP;
+        if (isSignedIn(principal)) {
+            request.setViewerUserId(principal.id());
+        }
         if (principal == null) {
             principal = SecurityUtil.getAnonymousUser();
-        } else {
-            request.setViewerUserId(principal.id());
         }
 
         PermissionPrincipal permPrincipal = gamePermissionPrincipals.build(
                 principal, BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds());
         PlanResourcesResult plan = permissionService.planResources(permPrincipal, GAME_RESOURCE_NAME, "read");
-        SqlQueryPlanResult cerbosResult = SqlQueryPlanAdapter.toSql(plan, GAME_SQL_ATTR_MAP);
+        SqlQueryPlanResult cerbosResult = SqlQueryPlanAdapter.toSql(plan, sqlAttrMap);
 
         Set<Long> blockedUserIds = blockedUserContext != null ? blockedUserContext.getBlockedUserIds() : Set.of();
 
