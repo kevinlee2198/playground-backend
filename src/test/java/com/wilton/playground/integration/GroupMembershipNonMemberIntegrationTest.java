@@ -2,6 +2,7 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -9,13 +10,19 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 class GroupMembershipNonMemberIntegrationTest extends AbstractIntegrationTest {
 
     private static final Map<String, String> NOT_FOUND =
             Map.of("__typename", "GroupNotFoundError", "message", "Group {groupId} not found", "groupId", "{groupId}");
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     private HttpGraphQlTester admin;
     private HttpGraphQlTester member;
@@ -93,6 +100,172 @@ class GroupMembershipNonMemberIntegrationTest extends AbstractIntegrationTest {
         assertThat(answer(admin, mutation, groupId, memberId)).containsEntry("__typename", responseType(mutation));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"updateGroup", "archiveGroup"})
+    void stranger_writingTheGroup_getsTheMissingGroupAnswer(String mutation) {
+        Map<String, String> onGroup = writeAnswer(stranger, mutation, groupId);
+        Map<String, String> onMissingGroup = writeAnswer(stranger, mutation, missingGroupId);
+
+        assertThat(List.of(onGroup, onMissingGroup)).containsOnly(NOT_FOUND);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"updateGroup", "archiveGroup"})
+    void stranger_writingAnArchivedGroup_getsTheMissingGroupAnswer(String mutation) {
+        archiveAsAdmin();
+
+        Map<String, String> onArchivedGroup = writeAnswer(stranger, mutation, groupId);
+        Map<String, String> onMissingGroup = writeAnswer(stranger, mutation, missingGroupId);
+
+        assertThat(List.of(onArchivedGroup, onMissingGroup)).containsOnly(NOT_FOUND);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"updateGroup", "archiveGroup"})
+    void departedMember_writingTheGroup_getsTheMissingGroupAnswer_activeOrArchived(String mutation) {
+        HttpGraphQlTester former = provisionedTester("gm-former");
+        Long formerId = getCurrentUserId(former);
+        fixtures.addGroupMember(groupId, formerId);
+        assertThat(answer(admin, "removeGroupMember", groupId, formerId))
+                .isEqualTo(Map.of("__typename", "RemoveGroupMemberResponse"));
+
+        Map<String, String> onActiveGroup = writeAnswer(former, mutation, groupId);
+        archiveAsAdmin();
+        Map<String, String> onArchivedGroup = writeAnswer(former, mutation, groupId);
+
+        assertThat(List.of(onActiveGroup, onArchivedGroup)).containsOnly(NOT_FOUND);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"updateGroup", "archiveGroup"})
+    void plainMember_writingTheGroup_getsInsufficientGroupRole_activeOrArchived(String mutation) {
+        Map<String, String> onActiveGroup = writeAnswer(member, mutation, groupId);
+        archiveAsAdmin();
+        Map<String, String> onArchivedGroup = writeAnswer(member, mutation, groupId);
+
+        assertThat(List.of(onActiveGroup, onArchivedGroup))
+                .allSatisfy(answer -> assertThat(answer)
+                        .containsEntry("__typename", "InsufficientGroupRoleError")
+                        .containsEntry("deniedGroupId", "{groupId}"));
+    }
+
+    @Test
+    void admin_updateGroup_persistsTheChange() {
+        assertThat(answerTo(
+                        admin,
+                        "updateGroup",
+                        "input: { groupId: %s, name: \"Renamed\", description: \"Changed\" }".formatted(groupId),
+                        groupId))
+                .isEqualTo(Map.of("__typename", "UpdateGroupResponse"));
+
+        assertThat(groupRow()).containsEntry("name", "Renamed").containsEntry("description", "Changed");
+    }
+
+    @Test
+    void stranger_writes_leaveTheGroupAndItsArchiveCascadeUntouched() {
+        Long invitationId = sendGroupInvitation(outsiderId);
+        Long linkId = createGroupInviteLink();
+        Long seriesId = Long.parseLong(fixtures.createGameSeries(groupId));
+        Long gameId = createScheduledGame(seriesId);
+        List<Map<String, Object>> before = groupAndCascadeState(invitationId, linkId, seriesId, gameId);
+
+        writeAnswer(stranger, "updateGroup", groupId);
+        writeAnswer(stranger, "archiveGroup", groupId);
+
+        assertThat(before.get(0)).containsEntry("name", "Members Only").containsEntry("status", "ACTIVE");
+        assertThat(before.get(1)).containsEntry("status", "SENT");
+        assertThat(before.get(2)).containsEntry("revoked_at", null);
+        assertThat(before.get(3)).containsEntry("status", "ACTIVE");
+        assertThat(before.get(4)).containsEntry("game_status", "SCHEDULED");
+        assertThat(groupAndCascadeState(invitationId, linkId, seriesId, gameId)).isEqualTo(before);
+    }
+
+    private void archiveAsAdmin() {
+        assertThat(answerTo(admin, "archiveGroup", "groupId: " + groupId, groupId))
+                .isEqualTo(Map.of("__typename", "ArchiveGroupResponse"));
+    }
+
+    private Map<String, String> writeAnswer(HttpGraphQlTester caller, String mutation, String targetGroupId) {
+        String arguments = mutation.equals("updateGroup")
+                ? "input: { groupId: %s, name: \"Renamed\", description: \"Changed\", timezone: \"Not/AZone\","
+                        + " expectedVersion: 99 }"
+                : "groupId: %s";
+        return answerTo(caller, mutation, arguments.formatted(targetGroupId), targetGroupId);
+    }
+
+    private Map<String, String> answerTo(
+            HttpGraphQlTester caller, String mutation, String arguments, String targetGroupId) {
+        GraphQlTester.Response response =
+                caller.document("""
+                        mutation { %s(%s) {
+                          __typename
+                          ... on Error { message }
+                          ... on GroupNotFoundError { groupId }
+                          ... on InsufficientGroupRoleError { deniedGroupId: groupId }
+                        } }
+                        """.formatted(mutation, arguments)).execute();
+        assertThat(response.returnResponse().toMap()).containsOnlyKeys("data");
+        return normalized(
+                response.path(mutation)
+                        .entity(new ParameterizedTypeReference<Map<String, Object>>() {})
+                        .get(),
+                targetGroupId);
+    }
+
+    private Long sendGroupInvitation(Long inviteeId) {
+        return Long.parseLong(admin.document("""
+                        mutation { sendInvitations(input: {
+                          owner: { groupId: %s }, recipients: [{ userId: %d }]
+                        }) { ... on SendInvitationsResponse { invitations { id } } } }
+                        """.formatted(groupId, inviteeId))
+                .execute()
+                .path("sendInvitations.invitations[0].id")
+                .entity(String.class)
+                .get());
+    }
+
+    private Long createGroupInviteLink() {
+        return Long.parseLong(admin.document("""
+                        mutation { createInviteLink(input: { owner: { groupId: %s } }) {
+                          ... on CreateInviteLinkResponse { inviteLink { id } }
+                        } }
+                        """.formatted(groupId))
+                .execute()
+                .path("createInviteLink.inviteLink.id")
+                .entity(String.class)
+                .get());
+    }
+
+    private Long createScheduledGame(Long seriesId) {
+        LocalDate occurrence = jdbcTemplate.queryForObject(
+                "select (dtstart at time zone 'America/New_York')::date from game_series where id = ?",
+                LocalDate.class,
+                seriesId);
+        return Long.parseLong(admin.document("""
+                        mutation { createGameFromSeriesOccurrence(input: { seriesId: %d, occurrenceDate: "%s" }) {
+                          ... on CreateGameFromSeriesOccurrenceResponse { game { id } }
+                        } }
+                        """.formatted(seriesId, occurrence))
+                .execute()
+                .path("createGameFromSeriesOccurrence.game.id")
+                .entity(String.class)
+                .get());
+    }
+
+    private List<Map<String, Object>> groupAndCascadeState(Long invitationId, Long linkId, Long seriesId, Long gameId) {
+        return List.of(
+                groupRow(),
+                jdbcTemplate.queryForMap("select status from invitation where id = ?", invitationId),
+                jdbcTemplate.queryForMap("select revoked_at, revoked_by_id from invite_link where id = ?", linkId),
+                jdbcTemplate.queryForMap("select status from game_series where id = ?", seriesId),
+                jdbcTemplate.queryForMap("select game_status from game where id = ?", gameId));
+    }
+
+    private Map<String, Object> groupRow() {
+        return jdbcTemplate.queryForMap(
+                "select name, description, status, version from casual_group where id = ?", Long.parseLong(groupId));
+    }
+
     private static String responseType(String mutation) {
         return mutation.substring(0, 1).toUpperCase() + mutation.substring(1) + "Response";
     }
@@ -116,6 +289,10 @@ class GroupMembershipNonMemberIntegrationTest extends AbstractIntegrationTest {
                 .path(mutation)
                 .entity(new ParameterizedTypeReference<Map<String, Object>>() {})
                 .get();
+        return normalized(raw, targetGroupId);
+    }
+
+    private static Map<String, String> normalized(Map<String, Object> raw, String targetGroupId) {
         Map<String, String> normalized = new HashMap<>();
         raw.forEach((key, value) -> {
             String text = String.valueOf(value);

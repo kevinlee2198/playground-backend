@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -56,6 +58,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -160,6 +163,21 @@ class GroupServiceImplTest {
         group.setTimezone("America/New_York");
         group.setCreatedByUserId(CREATOR_ID);
         return group;
+    }
+
+    private void denyRead() {
+        doAnswer(inv -> {
+                    Supplier<? extends RuntimeException> notFound = inv.getArgument(2);
+                    throw notFound.get();
+                })
+                .when(permissionContext)
+                .requireReadable(any(), any(), any());
+    }
+
+    private static boolean isThisGroup(PermissionResource resource) {
+        return GroupServiceImpl.GROUP_RESOURCE_KIND.equals(resource.getKind())
+                && GROUP_ID.toString().equals(resource.getId())
+                && resource.getAttributes().containsKey("groupId");
     }
 
     private static CreateGroupRequest createRequest() {
@@ -340,6 +358,38 @@ class GroupServiceImplTest {
         }
 
         @Test
+        void unreadable_throwsNotFound_beforeRoleArchivedVersionOrTimezoneChecks() {
+            stubArchivedGroup();
+            denyRead();
+            UpdateGroupRequest request = new UpdateGroupRequest(GROUP_ID, "New Name", null, "Mars/Olympus", 2L);
+
+            assertThatThrownBy(() -> service.updateGroup(request, principal()))
+                    .isInstanceOf(GroupNotFoundException.class)
+                    .hasMessage("Group 99 not found");
+
+            verify(permissionContext).requireReadable(any(), argThat(GroupServiceImplTest::isThisGroup), any());
+            verify(permissionContext, never()).assertAllowed(any(), any(), any());
+            verify(groupRepository, never()).save(any());
+        }
+
+        @Test
+        void readableNonAdmin_isDeniedAfterTheReadCheck() {
+            when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group(GROUP_ID, GroupStatus.ACTIVE)));
+            doThrow(new AccessDeniedException("not a group admin"))
+                    .when(permissionContext)
+                    .assertAllowed(any(), any(), eq(PlaygroundResourceAction.UPDATE));
+            UpdateGroupRequest request = new UpdateGroupRequest(GROUP_ID, "New Name", null, null, null);
+
+            assertThatThrownBy(() -> service.updateGroup(request, principal()))
+                    .isInstanceOf(AccessDeniedException.class);
+
+            InOrder order = inOrder(permissionContext);
+            order.verify(permissionContext).requireReadable(any(), any(), any());
+            order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.UPDATE));
+            verify(groupRepository, never()).save(any());
+        }
+
+        @Test
         void archived_withStaleVersionAndBadTimezone_throwsGroupArchived() {
             stubArchivedGroup();
             UpdateGroupRequest request = new UpdateGroupRequest(GROUP_ID, null, null, "Mars/Olympus", 2L);
@@ -392,6 +442,43 @@ class GroupServiceImplTest {
             verify(gameSeriesRepository, never()).findByGroupIdAndStatusOrderByIdAsc(any(), any());
             verifyNoInteractions(gameRepository, gameLifecycleService);
             verify(eventPublisher, never()).publishEvent(any());
+        }
+
+        @Test
+        void unreadable_throwsNotFound_beforeRoleOrArchivedChecks_nothingTouched() {
+            when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group(GROUP_ID, GroupStatus.ARCHIVED)));
+            denyRead();
+
+            assertThatThrownBy(() -> service.archiveGroup(GROUP_ID, principal()))
+                    .isInstanceOf(GroupNotFoundException.class)
+                    .hasMessage("Group 99 not found");
+
+            verify(permissionContext).requireReadable(any(), argThat(GroupServiceImplTest::isThisGroup), any());
+            verify(permissionContext, never()).assertAllowed(any(), any(), any());
+            verify(groupRepository, never()).saveAndFlush(any());
+            verifyNoInteractions(
+                    gameSeriesRepository,
+                    invitationRepository,
+                    inviteLinkRepository,
+                    gameRepository,
+                    gameLifecycleService,
+                    eventPublisher);
+        }
+
+        @Test
+        void readableNonAdmin_isDeniedAfterTheReadCheck() {
+            when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group(GROUP_ID, GroupStatus.ACTIVE)));
+            doThrow(new AccessDeniedException("not a group admin"))
+                    .when(permissionContext)
+                    .assertAllowed(any(), any(), eq(PlaygroundResourceAction.ARCHIVE));
+
+            assertThatThrownBy(() -> service.archiveGroup(GROUP_ID, principal()))
+                    .isInstanceOf(AccessDeniedException.class);
+
+            InOrder order = inOrder(permissionContext);
+            order.verify(permissionContext).requireReadable(any(), any(), any());
+            order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.ARCHIVE));
+            verify(groupRepository, never()).saveAndFlush(any());
         }
 
         @Test

@@ -152,7 +152,7 @@ public class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
     @Override
     @Transactional
     public Group updateGroup(UpdateGroupRequest request, PlaygroundPrincipal principal) {
-        Group group = requireById(request.groupId());
+        Group group = requireReadableGroup(request.groupId(), principal);
         permissionContext.assertAllowed(
                 principal, resource(group.getId(), attrsFor(group)), PlaygroundResourceAction.UPDATE);
         if (group.getStatus() == GroupStatus.ARCHIVED) {
@@ -183,7 +183,7 @@ public class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
     @Override
     @Transactional
     public Group archiveGroup(Long groupId, PlaygroundPrincipal principal) {
-        Group group = requireById(groupId);
+        Group group = requireReadableGroup(groupId, principal);
         permissionContext.assertAllowed(
                 principal, resource(group.getId(), attrsFor(group)), PlaygroundResourceAction.ARCHIVE);
         if (group.getStatus() == GroupStatus.ARCHIVED) {
@@ -290,6 +290,13 @@ public class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
                 ? gameRepository.findByGroupId(groupId, scrollable.position(), scrollable.limit(), scrollable.sort())
                 : gameRepository.findByGroupIdAndGameStatus(
                         groupId, status, scrollable.position(), scrollable.limit(), scrollable.sort());
+    }
+
+    private Group requireReadableGroup(Long groupId, PlaygroundPrincipal principal) {
+        Group group = requireById(groupId);
+        permissionContext.requireReadable(
+                principal, resource(group.getId(), attrsFor(group)), () -> new GroupNotFoundException(groupId));
+        return group;
     }
 
     private Optional<Group> tryResolveById(String idOrSlug) {
