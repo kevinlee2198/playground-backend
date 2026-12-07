@@ -64,11 +64,7 @@ class GroupMembershipNonMemberIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void departedMember_promotingAMember_getsTheMissingGroupAnswer() {
-        HttpGraphQlTester former = provisionedTester("gm-former");
-        Long formerId = getCurrentUserId(former);
-        fixtures.addGroupMember(groupId, formerId);
-        assertThat(answer(admin, "removeGroupMember", groupId, formerId))
-                .isEqualTo(Map.of("__typename", "RemoveGroupMemberResponse"));
+        HttpGraphQlTester former = departedMember();
 
         assertThat(answer(former, "promoteToGroupAdmin", groupId, memberId)).isEqualTo(NOT_FOUND);
     }
@@ -114,17 +110,24 @@ class GroupMembershipNonMemberIntegrationTest extends AbstractIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {"updateGroup", "archiveGroup"})
     void departedMember_writingTheGroup_getsTheMissingGroupAnswer_activeOrArchived(String mutation) {
-        HttpGraphQlTester former = provisionedTester("gm-former");
-        Long formerId = getCurrentUserId(former);
-        fixtures.addGroupMember(groupId, formerId);
-        assertThat(answer(admin, "removeGroupMember", groupId, formerId))
-                .isEqualTo(Map.of("__typename", "RemoveGroupMemberResponse"));
+        HttpGraphQlTester former = departedMember();
 
         Map<String, String> onActiveGroup = writeAnswer(former, mutation, groupId);
         archiveAsAdmin();
         Map<String, String> onArchivedGroup = writeAnswer(former, mutation, groupId);
 
         assertThat(List.of(onActiveGroup, onArchivedGroup)).containsOnly(NOT_FOUND);
+    }
+
+    @Test
+    void strangerAndDepartedMember_updatingNothing_getTheMissingGroupAnswer() {
+        HttpGraphQlTester former = departedMember();
+
+        assertThat(List.of(
+                        emptyUpdateAnswer(stranger, groupId),
+                        emptyUpdateAnswer(former, groupId),
+                        emptyUpdateAnswer(stranger, missingGroupId)))
+                .containsOnly(NOT_FOUND);
     }
 
     @ParameterizedTest
@@ -182,6 +185,19 @@ class GroupMembershipNonMemberIntegrationTest extends AbstractIntegrationTest {
                         + " expectedVersion: 99 }"
                 : "groupId: %s";
         return answerTo(caller, mutation, arguments.formatted(targetGroupId), targetGroupId);
+    }
+
+    private Map<String, String> emptyUpdateAnswer(HttpGraphQlTester caller, String targetGroupId) {
+        return answerTo(caller, "updateGroup", "input: { groupId: %s }".formatted(targetGroupId), targetGroupId);
+    }
+
+    private HttpGraphQlTester departedMember() {
+        HttpGraphQlTester former = provisionedTester("gm-former");
+        Long formerId = getCurrentUserId(former);
+        fixtures.addGroupMember(groupId, formerId);
+        assertThat(answer(admin, "removeGroupMember", groupId, formerId))
+                .isEqualTo(Map.of("__typename", "RemoveGroupMemberResponse"));
+        return former;
     }
 
     private Map<String, String> answerTo(

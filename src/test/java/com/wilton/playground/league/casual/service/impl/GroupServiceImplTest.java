@@ -18,6 +18,7 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameStatus;
@@ -175,9 +176,12 @@ class GroupServiceImplTest {
     }
 
     private static boolean isThisGroup(PermissionResource resource) {
+        PermissionAttribute groupId = resource.getAttributes().get("groupId");
         return GroupServiceImpl.GROUP_RESOURCE_KIND.equals(resource.getKind())
                 && GROUP_ID.toString().equals(resource.getId())
-                && resource.getAttributes().containsKey("groupId");
+                && groupId != null
+                && GROUP_ID.toString()
+                        .equals(groupId.getAttributeValue().toValue().getStringValue());
     }
 
     private static CreateGroupRequest createRequest() {
@@ -368,6 +372,20 @@ class GroupServiceImplTest {
                     .hasMessage("Group 99 not found");
 
             verify(permissionContext).requireReadable(any(), argThat(GroupServiceImplTest::isThisGroup), any());
+            verify(permissionContext, never()).assertAllowed(any(), any(), any());
+            verify(groupRepository, never()).save(any());
+        }
+
+        @Test
+        void unreadable_emptyPatch_throwsNotFound() {
+            when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group(GROUP_ID, GroupStatus.ACTIVE)));
+            denyRead();
+            UpdateGroupRequest request = new UpdateGroupRequest(GROUP_ID, null, null, null, null);
+
+            assertThatThrownBy(() -> service.updateGroup(request, principal()))
+                    .isInstanceOf(GroupNotFoundException.class)
+                    .hasMessage("Group 99 not found");
+
             verify(permissionContext, never()).assertAllowed(any(), any(), any());
             verify(groupRepository, never()).save(any());
         }
