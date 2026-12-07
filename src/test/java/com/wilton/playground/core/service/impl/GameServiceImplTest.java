@@ -20,6 +20,7 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.geo.Location;
 import com.wilton.playground.common.exception.GameReadOnlyException;
+import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.service.PermissionService;
@@ -34,6 +35,7 @@ import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMember;
+import com.wilton.playground.core.domain.GameOrigin;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.exception.GameParentLockMismatchException;
@@ -675,6 +677,161 @@ class GameServiceImplTest {
                     .isInstanceOf(GameParentLockMismatchException.class);
             verifyNoInteractions(permissionService);
             verify(gameRepository, never()).save(any());
+        }
+
+        @Test
+        void recorded_startDate_isStartNotEditable_nothingApplied() {
+            Game game = recordedGame(1L);
+            Instant recordedStart = game.getStartDate();
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+            UpdateGameRequest request = createOmittedUpdateRequest(1L);
+            request.setStartDate(ArgumentValue.ofNullable(Instant.parse("2025-05-01T12:00:00Z")));
+            request.setLocation(ArgumentValue.ofNullable(new Location()));
+            request.setDescription(ArgumentValue.ofNullable("Rematch"));
+
+            assertInvalidInput(request, "startDate", "START_NOT_EDITABLE");
+            assertThat(game.getStartDate()).isEqualTo(recordedStart);
+            assertThat(game.getDescription()).isNull();
+            verifyNoInteractions(locationService);
+            verify(gameRepository, never()).save(any());
+        }
+
+        @Test
+        void recorded_statEntryModeOpen_isFixed() {
+            Game game = recordedGame(1L);
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+
+            for (StatEntryMode mode : List.of(StatEntryMode.OPEN, StatEntryMode.MANAGER_ONLY)) {
+                UpdateGameRequest request = createOmittedUpdateRequest(1L);
+                request.setStatEntryMode(ArgumentValue.ofNullable(mode));
+
+                assertInvalidInput(request, "statEntryMode", "STAT_ENTRY_MODE_FIXED");
+            }
+            assertThat(game.getStatEntryMode()).isEqualTo(StatEntryMode.SELF_REPORT);
+            verify(gameRepository, never()).save(any());
+        }
+
+        @Test
+        void recorded_statEntryModeSelfReport_isANoOp_withOtherFields() {
+            Game game = recordedGame(1L);
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
+            Location location = new Location();
+            Location savedLocation = new Location();
+            savedLocation.setId(10L);
+            when(locationService.saveLocation(location)).thenReturn(savedLocation);
+            UpdateGameRequest request = createOmittedUpdateRequest(1L);
+            request.setStatEntryMode(ArgumentValue.ofNullable(StatEntryMode.SELF_REPORT));
+            request.setLocation(ArgumentValue.ofNullable(location));
+
+            Game result = gameService.updateGame(request, TestConstants.principal(1L));
+
+            assertThat(result.getStatEntryMode()).isEqualTo(StatEntryMode.SELF_REPORT);
+            assertThat(result.getLocation()).isEqualTo(savedLocation);
+            verify(gameRepository).save(game);
+        }
+
+        @Test
+        void logged_visibilityPublicOrProtected_isNotAllowed_1a() {
+            Game game = recordedGame(1L);
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+
+            for (GameVisibility visibility : List.of(GameVisibility.PUBLIC, GameVisibility.PROTECTED)) {
+                UpdateGameRequest request = createOmittedUpdateRequest(1L);
+                request.setVisibility(ArgumentValue.ofNullable(visibility));
+
+                assertInvalidInput(request, "visibility", "VISIBILITY_NOT_ALLOWED");
+            }
+            assertThat(game.getVisibility()).isEqualTo(GameVisibility.PRIVATE);
+            verify(gameRepository, never()).save(any());
+
+            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
+            UpdateGameRequest privateRequest = createOmittedUpdateRequest(1L);
+            privateRequest.setVisibility(ArgumentValue.ofNullable(GameVisibility.PRIVATE));
+            assertThat(gameService
+                            .updateGame(privateRequest, TestConstants.principal(1L))
+                            .getVisibility())
+                    .isEqualTo(GameVisibility.PRIVATE);
+        }
+
+        @Test
+        void recorded_description1001_isTooLong_1000Accepted() {
+            Game game = recordedGame(1L);
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+            UpdateGameRequest tooLong = createOmittedUpdateRequest(1L);
+            tooLong.setDescription(ArgumentValue.ofNullable("d".repeat(1001)));
+
+            assertInvalidInput(tooLong, "description", "DESCRIPTION_TOO_LONG");
+            assertThat(game.getDescription()).isNull();
+            verify(gameRepository, never()).save(any());
+
+            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
+            UpdateGameRequest atLimit = createOmittedUpdateRequest(1L);
+            atLimit.setDescription(ArgumentValue.ofNullable("d".repeat(1000)));
+            assertThat(gameService
+                            .updateGame(atLimit, TestConstants.principal(1L))
+                            .getDescription())
+                    .hasSize(1000);
+        }
+
+        @Test
+        void planned_noneOfTheseRulesApply() {
+            Game game = createGame(1L, 1L);
+            game.setGameStatus(GameStatus.COMPLETE);
+            game.setStatEntryMode(StatEntryMode.MANAGER_ONLY);
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
+            Instant newStart = Instant.parse("2025-05-01T12:00:00Z");
+            UpdateGameRequest request = createOmittedUpdateRequest(1L);
+            request.setStartDate(ArgumentValue.ofNullable(newStart));
+            request.setStatEntryMode(ArgumentValue.ofNullable(StatEntryMode.OPEN));
+            request.setVisibility(ArgumentValue.ofNullable(GameVisibility.PROTECTED));
+            request.setDescription(ArgumentValue.ofNullable("d".repeat(5000)));
+
+            Game result = gameService.updateGame(request, TestConstants.principal(1L));
+
+            assertThat(result.getStartDate()).isEqualTo(newStart);
+            assertThat(result.getStatEntryMode()).isEqualTo(StatEntryMode.OPEN);
+            assertThat(result.getVisibility()).isEqualTo(GameVisibility.PROTECTED);
+            assertThat(result.getDescription()).hasSize(5000);
+        }
+
+        @Test
+        void recorded_rulesRunAfterAuthorization() {
+            Game game = recordedGame(1L);
+            stubPermissionDenied(PlaygroundResourceAction.UPDATE);
+            UpdateGameRequest request = createOmittedUpdateRequest(1L);
+            request.setStartDate(ArgumentValue.ofNullable(Instant.parse("2025-05-01T12:00:00Z")));
+            request.setStatEntryMode(ArgumentValue.ofNullable(StatEntryMode.OPEN));
+            request.setVisibility(ArgumentValue.ofNullable(GameVisibility.PUBLIC));
+            request.setDescription(ArgumentValue.ofNullable("d".repeat(1001)));
+
+            assertThatThrownBy(() -> gameService.updateGame(request, TestConstants.principal(3L)))
+                    .isInstanceOf(AccessDeniedException.class);
+            assertThat(game.getStatEntryMode()).isEqualTo(StatEntryMode.SELF_REPORT);
+            verify(gameRepository, never()).save(any());
+        }
+
+        private Game recordedGame(Long id) {
+            Game game = createGame(id, 1L);
+            game.setGameStatus(GameStatus.COMPLETE);
+            game.setOrigin(GameOrigin.LOGGED);
+            game.setResultRecordedAt(Instant.parse("2025-06-01T14:00:00Z"));
+            game.setStatEntryMode(StatEntryMode.SELF_REPORT);
+            game.setVisibility(GameVisibility.PRIVATE);
+            when(gameRepository.findById(id)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(id, 1L);
+            return game;
+        }
+
+        private void assertInvalidInput(UpdateGameRequest request, String field, String code) {
+            assertThatThrownBy(() -> gameService.updateGame(request, TestConstants.principal(1L)))
+                    .isInstanceOfSatisfying(InvalidInputException.class, e -> {
+                        assertThat(e.getField()).isEqualTo(field);
+                        assertThat(e.getCode()).isEqualTo(code);
+                    });
         }
     }
 

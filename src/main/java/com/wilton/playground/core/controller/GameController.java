@@ -2,10 +2,12 @@ package com.wilton.playground.core.controller;
 
 import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
 import com.wilton.playground.common.controller.dto.error.GameReadOnlyError;
+import com.wilton.playground.common.controller.dto.error.InvalidInputError;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.GameNotFoundException;
 import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
+import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -213,6 +215,11 @@ public class GameController {
             return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
         } catch (GameReadOnlyException e) {
             return new GameReadOnlyError(e.getMessage(), e.getGameId());
+        } catch (InvalidInputException e) {
+            if ("NULL_NOT_ALLOWED".equals(e.getCode())) {
+                throw e;
+            }
+            return InvalidInputError.from(e);
         } catch (IllegalArgumentException e) {
             return new InvalidSportConfigError(e.getMessage());
         } catch (IllegalStateException e) {

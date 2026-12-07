@@ -52,6 +52,7 @@ resourcePolicy:
               - expr: request.resource.attr.game_status != "FINALIZED"
               - expr: request.resource.attr.game_visibility == "PUBLIC"
               - expr: has(request.resource.attr.target_user_id) && request.resource.attr.target_user_id == request.principal.id
+              - expr: has(request.resource.attr.game_recorded) && request.resource.attr.game_recorded == false
 
     - actions:
         - add_user
@@ -65,6 +66,7 @@ resourcePolicy:
               - expr: request.resource.attr.game_status != "FINALIZED"
               - expr: request.resource.attr.game_visibility in ["PROTECTED", "PRIVATE"]
               - expr: has(request.resource.attr.target_user_id) && request.resource.attr.target_user_id == request.principal.id
+              - expr: has(request.resource.attr.game_recorded) && request.resource.attr.game_recorded == false
 
     - actions:
         - remove_user

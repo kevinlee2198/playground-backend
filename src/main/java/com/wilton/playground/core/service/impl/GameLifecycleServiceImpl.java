@@ -5,6 +5,7 @@ import static com.wilton.playground.common.security.SecurityUtil.canUserPerformA
 import static com.wilton.playground.core.service.impl.GameServiceImpl.GAME_RESOURCE_NAME;
 
 import com.wilton.playground.common.exception.GameNotFoundException;
+import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.ResourceAttributeEnricher;
@@ -137,6 +138,9 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
         parentLock.requireCovers(game);
         assertCanPerform(game, principal, PlaygroundResourceAction.UPDATE);
         parentLock.requireWritable(game.getId(), GameWriteKind.FINALIZE);
+        if (game.isRecorded()) {
+            throw new InvalidGameStatusTransitionException(game.getGameStatus());
+        }
         game.setGameStatus(game.getGameStatus().next(GameLifecycleEvent.FINALIZE));
         Game saved = gameRepository.save(game);
         gameEventPublisher.publishAfterCommit(new GameResultsFinalizedEvent(gameId, Instant.now()));

@@ -53,6 +53,21 @@ enum StatEntryMode {
   MANAGER_ONLY
 }
 
+"""How a game began."""
+enum GameOrigin {
+  """Created with createGame: planned, then possibly started and ended."""
+  PLANNED
+  """Created with logGame after it was played."""
+  LOGGED
+}
+
+"""That a game's result was entered after it was played, and by whom."""
+type GameRecording {
+  """Null if that account was deleted."""
+  recordedBy: User
+  recordedAt: DateTime!
+}
+
 """
 Sports supported by Playground. Every value supports league and series gameDefaults.
 """
@@ -285,6 +300,18 @@ type Game implements Node & HasLocation {
   Who can enter statistics for this game.
   """
   statEntryMode: StatEntryMode!
+  """How this game began."""
+  origin: GameOrigin!
+  """
+  The calendar day the game was played, when it was saved without a time; null when the time is known.
+  When non-null, show this date as it is in every time zone and never the time part of startDate,
+  which then holds the start of this day in the time zone of the person who saved it, for ordering only.
+  """
+  startDay: Date
+  """Null unless the result was entered after the game was played (logGame)."""
+  recording: GameRecording
+  """False only on a game saved without a score and not scored since. Show "No score recorded" then."""
+  scoreRecorded: Boolean!
   """
   Participants in a game. Relay / Connection pagination. Will either be teams or individuals
   """
@@ -360,7 +387,7 @@ type GameViewerCan {
   end: Boolean!
   """game:cancel AND gameStatus = SCHEDULED. False when the Game's League or Group is archived."""
   cancel: Boolean!
-  """game:update AND gameStatus = COMPLETE. False when the Game's League or Group is archived."""
+  """game:update AND gameStatus = COMPLETE AND the result was not entered after the game was played. False when the Game's League or Group is archived."""
   finalizeResults: Boolean!
   """game:update AND gameStatus = FINALIZED. On a league game with a confirmed result, unfinalizing reopens confirmation. False when the Game's League or Group is archived."""
   unfinalizeResults: Boolean!
@@ -372,7 +399,7 @@ type GameViewerCan {
   enterStats: Boolean!
   """May enter or edit the viewer's OWN stats row (per-sport *_stats:create targeting the viewer, viewer is a participant: SELF_REPORT or OPEN mode while not FINALIZED). False on CANCELLED/FORFEITED. A row for user U is editable iff enterStats || (enterOwnStats && U is the viewer). False when the Game's League or Group is archived."""
   enterOwnStats: Boolean!
-  """individual_participant:create / team_instance:add_user for the viewer themself; not FINALIZED, CANCELLED or FORFEITED; false when already a participant, and on team games false unless some team still has room. False when the Game's League or Group is archived."""
+  """individual_participant:create / team_instance:add_user for the viewer themself; not FINALIZED, CANCELLED or FORFEITED; false on a game whose result was entered after it was played (for everyone, organizers included); false when already a participant, and on team games false unless some team still has room. False when the Game's League or Group is archived."""
   join: Boolean!
   """team_instance:remove_user / individual_participant:delete for the viewer themself, when the viewer is on the game. False when the Game's League or Group is archived."""
   leave: Boolean!
@@ -719,6 +746,7 @@ Guests do not count toward the team-size cap.
 """
 input AddGuestToTeamInstanceInput {
   teamInstanceId: ID!
+  """1 to 100 characters, not only spaces."""
   displayName: String!
 }
 
@@ -994,11 +1022,72 @@ input CreateVolleyballGameInput {
   statEntryMode: StatEntryMode
 }
 
+"""When a game was played, read in timeZone."""
+input GameStartInput {
+  """The calendar day it was played in timeZone: today back to 2 years ago."""
+  date: Date!
+  """The exact start, when known. Must fall on date in timeZone and be in the past. Omit for a date-only game."""
+  at: DateTime
+  """IANA time zone of the person entering the date, for example "America/Chicago". At most 64 characters."""
+  timeZone: String!
+}
+
+"""One person on a side. Exactly one field."""
+input GamePlayerInput @oneOf {
+  """An account. For now only your own id; any other returns InvalidInputError ACCOUNTS_NOT_SUPPORTED."""
+  userId: ID
+  """A new guest, by name: at most 50 characters, stored trimmed; a name of only spaces returns InvalidInputError NAME_BLANK. Anyone who can see the game sees it."""
+  newGuestName: String
+}
+
+"""The sport and its format: the same options as createGame's metadata."""
+input LogGameSportInput @oneOf {
+  baseball: CreateBaseballGameMetadataInput
+  basketball: CreateBasketballGameMetadataInput
+  football: CreateFootballGameMetadataInput
+  tennis: CreateTennisGameMetadataInput
+  pickleball: CreatePickleballGameMetadataInput
+  volleyball: CreateVolleyballGameMetadataInput
+}
+
+"""One side of a logged game."""
+input LogGameSideInput {
+  """
+  Team formats only: at most 50 characters, stored trimmed; only spaces returns InvalidInputError NAME_BLANK. A team side needs a name or at least one player.
+  A singles side takes no name (InvalidInputError NAME_NOT_ALLOWED).
+  """
+  name: String
+  """Singles: exactly 1. Doubles: 1 or 2, guests included. Other team sports: 0 to 50."""
+  players: [GamePlayerInput!]!
+  """This side's final score, in the sport's usual fields. Give it for both sides or for neither ("Skip, no score")."""
+  score: ParticipantMetadataInput
+}
+
+input LogGameInput {
+  """A UUID the client generates and keeps for the life of the form. A retry with the same value returns the game the first call saved."""
+  requestId: ID!
+  sport: LogGameSportInput!
+  start: GameStartInput!
+  """Exactly 2."""
+  sides: [LogGameSideInput!]!
+  """Caption, at most 1,000 characters."""
+  description: String
+  location: LocationInput
+  """PRIVATE ("Only people in this game"). Any other value returns InvalidInputError VISIBILITY_NOT_ALLOWED."""
+  visibility: GameVisibility!
+}
+
+type LogGameResponse {
+  game: Game!
+}
+
 input UpdateGameInput {
   id: ID!
+  """On a game whose result was entered after it was played, at most 1,000 characters (InvalidInputError DESCRIPTION_TOO_LONG)."""
   description: String
   """
   Omit to leave the start date unchanged. An explicit null is rejected with a BAD_REQUEST error.
+  Not accepted on a game whose result was entered after it was played (InvalidInputError START_NOT_EDITABLE).
   """
   startDate: DateTime
   location: LocationInput
@@ -1007,13 +1096,9 @@ input UpdateGameInput {
   If null will not be updated.
   """
   metadata: GameMetadataInput
-  """
-  If null will not be updated.
-  """
+  """If null will not be updated. A LOGGED game accepts only PRIVATE (InvalidInputError VISIBILITY_NOT_ALLOWED)."""
   visibility: GameVisibility
-  """
-  If null will not be updated.
-  """
+  """If null will not be updated. Fixed at SELF_REPORT on a game whose result was entered after it was played (InvalidInputError STAT_ENTRY_MODE_FIXED)."""
   statEntryMode: StatEntryMode
 }
 
@@ -1104,7 +1189,8 @@ type CancelGameResponse {
 }
 
 union CreateGameResult = CreateGameResponse | InvalidSportConfigError
-union UpdateGameResult = UpdateGameResponse | GameNotFoundError | InvalidSportConfigError | InvalidDateRangeError | GameReadOnlyError
+union LogGameResult = LogGameResponse | InvalidInputError | InvalidSportConfigError | RateLimitedError
+union UpdateGameResult = UpdateGameResponse | GameNotFoundError | InvalidSportConfigError | InvalidDateRangeError | GameReadOnlyError | InvalidInputError
 union DeleteGameResult = DeleteGameResponse | GameNotFoundError | GameReadOnlyError
 union StartGameResult = StartGameResponse | GameNotFoundError | InvalidGameStatusTransitionError | GameReadOnlyError
 union EndGameResult = EndGameResponse | GameNotFoundError | InvalidGameStatusTransitionError | GameReadOnlyError

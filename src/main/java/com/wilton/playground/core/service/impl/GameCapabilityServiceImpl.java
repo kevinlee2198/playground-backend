@@ -347,7 +347,7 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
                 can(allowed, c.gameResource(), PlaygroundResourceAction.CANCEL)
                         && status == GameStatus.SCHEDULED
                         && open.test("cancel"),
-                updateAllowed && status == GameStatus.COMPLETE && open.test("finalizeResults"),
+                updateAllowed && status == GameStatus.COMPLETE && !game.isRecorded() && open.test("finalizeResults"),
                 updateAllowed && status == GameStatus.FINALIZED && open.test("unfinalizeResults"),
                 can(allowed, c.gameResource(), PlaygroundResourceAction.ADD_EDITOR),
                 can(allowed, c.gameResource(), PlaygroundResourceAction.SEND_INVITATION)
@@ -365,6 +365,7 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
                         && !terminal
                         && status != GameStatus.FINALIZED
                         && !c.viewerParticipates()
+                        && !game.isRecorded()
                         && open.test("join"),
                 leaveAllowed && c.viewerParticipates() && open.test("leave"),
                 can(allowed, c.teamInstanceResource(), PlaygroundResourceAction.CREATE)

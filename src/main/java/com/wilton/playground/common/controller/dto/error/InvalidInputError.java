@@ -14,6 +14,23 @@ public record InvalidInputError(String message, String field, String code) {
             case "UNSUPPORTED_FILE_TYPE" -> "This file type can't be uploaded here.";
             case "FILE_TOO_LARGE" -> "This file is too large.";
             case "TARGET_ARCHIVED" -> "This has been archived and can't be changed.";
+            case "INVALID_TIME_ZONE" -> "Unknown time zone.";
+            case "DATE_IN_FUTURE" -> "Pick a date that has already happened.";
+            case "DATE_TOO_OLD" -> "Pick a date within the last 2 years.";
+            case "TIME_NOT_ON_DATE" -> "The time must fall on the chosen date.";
+            case "TIME_IN_FUTURE" -> "Pick a time that has already passed.";
+            case "SIDE_EMPTY" -> "Give each side a name or add a player.";
+            case "SIDE_SIZE" -> "This side has too many players.";
+            case "NAME_NOT_ALLOWED" -> "Singles sides don't have names.";
+            case "NAME_BLANK" -> "Enter a name.";
+            case "DUPLICATE_PLAYER" -> "This person is already in this game.";
+            case "ACCOUNTS_NOT_SUPPORTED" -> "Only you and guests can be added for now.";
+            case "SCORE_INCOMPLETE" -> "Enter a score for both sides, or skip the score.";
+            case "INVALID_SCORE" -> "This score doesn't match the game's sport.";
+            case "VISIBILITY_NOT_ALLOWED" -> "This visibility isn't available for this game.";
+            case "START_NOT_EDITABLE" -> "The date of this game can't be changed here.";
+            case "STAT_ENTRY_MODE_FIXED" -> "Stat entry can't be changed on this game.";
+            case "DESCRIPTION_TOO_LONG" -> "Use at most 1,000 characters.";
             default -> "Invalid value.";
         };
     }

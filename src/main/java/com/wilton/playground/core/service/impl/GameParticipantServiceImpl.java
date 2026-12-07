@@ -16,6 +16,7 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GuestParticipant;
+import com.wilton.playground.core.domain.GuestSource;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.StatEntryMode;
@@ -214,18 +215,11 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional
     public IndividualParticipant createGuestParticipant(
-            Long gameId, String displayName, PlaygroundPrincipal principal) {
-        return createGuestParticipant(gameId, displayName, principal.id(), principal);
-    }
-
-    @Override
-    @Transactional
-    public IndividualParticipant createGuestParticipant(
-            Long gameId, String displayName, Long addedByUserId, PlaygroundPrincipal principal) {
+            Long gameId, String displayName, Long addedByUserId, GuestSource source, PlaygroundPrincipal principal) {
         Game game = requireIndividualParticipationGame(gameId);
         assertCanManageGuests(game, principal);
 
-        GuestParticipant guest = guestParticipantRepository.save(newGuest(displayName, addedByUserId));
+        GuestParticipant guest = guestParticipantRepository.save(newGuest(displayName, addedByUserId, source));
         IndividualParticipant individualParticipant = new IndividualParticipant();
         individualParticipant.setGuestParticipantId(guest.getId());
         return saveIndividualParticipant(game, individualParticipant);
@@ -266,7 +260,9 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         assertCanManageGuests(game, principal);
         parentLock.requireWritable(game.getId(), GameWriteKind.ROSTER);
 
-        teamInstance.getGuests().add(guestParticipantRepository.save(newGuest(displayName, principal.id())));
+        GuestParticipant guest =
+                guestParticipantRepository.save(newGuest(displayName, principal.id(), GuestSource.ORGANIZER));
+        teamInstance.getGuests().add(guest);
         teamInstanceRepository.save(teamInstance);
 
         gameEventPublisher.publishAfterCommit(new TeamRosterUpdatedEvent(game.getId(), Instant.now(), teamInstanceId));
@@ -303,13 +299,14 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                         game.getLeagueId()));
     }
 
-    private static GuestParticipant newGuest(String displayName, Long addedByUserId) {
+    private static GuestParticipant newGuest(String displayName, Long addedByUserId, GuestSource source) {
         if (displayName == null || displayName.isBlank()) {
             throw new IllegalArgumentException("Guest displayName must not be blank");
         }
         GuestParticipant guest = new GuestParticipant();
         guest.setDisplayName(displayName.strip());
         guest.setAddedByUserId(addedByUserId);
+        guest.setSource(source);
         return guest;
     }
 
@@ -414,6 +411,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         callIfNotOmitted(request.getMetadata(), metadataInput -> {
             participantMetadataService.updateTeamMetadata(
                     teamInstance.getId(), teamInstance.getGame().getSportType(), metadataInput);
+            markScoreRecorded(game);
         });
         if (auditScoreEdit) {
             runScoreEditHooks(game.getId(), principal.id(), scoresBefore);
@@ -497,6 +495,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 callIfNotOmitted(request.getMetadata(), metadataInput -> {
                     participantMetadataService.updateTeamMetadata(
                             teamInstance.getId(), teamInstance.getGame().getSportType(), metadataInput);
+                    markScoreRecorded(teamInstance.getGame());
                 });
                 Long tiGameId = teamInstance.getGame().getId();
                 Long tiId = teamInstance.getId();
@@ -514,6 +513,12 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 (auditedGameId, scoresBefore) -> runScoreEditHooks(auditedGameId, principal.id(), scoresBefore));
 
         return teamInstanceRepository.saveAll(teamInstanceMap.values());
+    }
+
+    private static void markScoreRecorded(Game game) {
+        if (!game.isScoreRecorded()) {
+            game.setScoreRecorded(true);
+        }
     }
 
     private static boolean isFinalizedLeagueGame(Game game) {
@@ -581,6 +586,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             UpdateIndividualParticipantRequest request, PlaygroundPrincipal principal) {
         GameParentLock parentLock = gameWriteGate.lockParentsOf(
                 individualParticipantRepository.findGameIdsByIdIn(List.of(request.getId())));
+        parentLock.standaloneGameIds().forEach(gameRepository::findWithLockById);
         IndividualParticipant individualParticipant = individualParticipantRepository
                 .findWithGameById(request.getId())
                 .orElseThrow(() ->
@@ -607,6 +613,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                     individualParticipant.getId(),
                     individualParticipant.getGame().getSportType(),
                     metadataInput);
+            markScoreRecorded(individualParticipant.getGame());
         });
         if (!request.getMetadata().isOmitted()) {
             gameEventPublisher.publishAfterCommit(new GameScoreUpdatedEvent(
@@ -625,6 +632,10 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         Set<Long> ids =
                 requests.stream().map(UpdateIndividualParticipantRequest::getId).collect(Collectors.toSet());
         GameParentLock parentLock = gameWriteGate.lockParentsOf(individualParticipantRepository.findGameIdsByIdIn(ids));
+        Set<Long> standaloneGameIds = parentLock.standaloneGameIds();
+        if (!standaloneGameIds.isEmpty()) {
+            gameRepository.findWithLockByIdInOrderByIdAsc(standaloneGameIds);
+        }
         var s = Scrollable.ofSize(ids.size());
         List<IndividualParticipant> individualParticipants = individualParticipantRepository
                 .findWithGameByIdIn(ids, s.position(), s.limit(), s.sort())
@@ -665,6 +676,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 callIfNotOmitted(request.getMetadata(), metadataInput -> {
                     participantMetadataService.updateIndividualMetadata(
                             participant.getId(), participant.getGame().getSportType(), metadataInput);
+                    markScoreRecorded(participant.getGame());
                 });
                 if (!request.getMetadata().isOmitted()) {
                     gameEventPublisher.publishAfterCommit(new GameScoreUpdatedEvent(
@@ -1018,14 +1030,18 @@ public class GameParticipantServiceImpl implements GameParticipantService {
 
     private void validateStatEntryModeForScoreUpdate(
             Game game, GameOwnershipResolver.GameOwnership ownership, PlaygroundPrincipal principal) {
-        if (game.getStatEntryMode() != StatEntryMode.MANAGER_ONLY) {
+        if (!game.isRecorded() && game.getStatEntryMode() != StatEntryMode.MANAGER_ONLY) {
             return;
         }
         boolean isManager = principal.id().equals(ownership.ownerId())
                 || ownership.editorIds().contains(principal.id());
-        if (!isManager) {
-            throw new AccessDeniedException("Stat entry mode is MANAGER_ONLY - only game managers can update scores");
+        if (isManager) {
+            return;
         }
+        if (game.isRecorded()) {
+            throw new AccessDeniedException("Only the game's organizers can change the score of a recorded game");
+        }
+        throw new AccessDeniedException("Stat entry mode is MANAGER_ONLY - only game managers can update scores");
     }
 
     private ResourceAttributeEnricher individualParticipantEnricher(

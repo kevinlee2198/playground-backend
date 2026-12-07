@@ -48,6 +48,7 @@ final class GameRowLockGate implements AutoCloseable {
     private final JdbcTemplate jdbcTemplate;
     private final Runnable lockStep;
     private final String label;
+    private final boolean rollBackOnRelease;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final CountDownLatch locked = new CountDownLatch(1);
     private final CountDownLatch released = new CountDownLatch(1);
@@ -68,10 +69,20 @@ final class GameRowLockGate implements AutoCloseable {
 
     private GameRowLockGate(
             PlatformTransactionManager transactionManager, JdbcTemplate jdbcTemplate, Runnable lockStep, String label) {
+        this(transactionManager, jdbcTemplate, lockStep, label, false);
+    }
+
+    private GameRowLockGate(
+            PlatformTransactionManager transactionManager,
+            JdbcTemplate jdbcTemplate,
+            Runnable lockStep,
+            String label,
+            boolean rollBackOnRelease) {
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.jdbcTemplate = jdbcTemplate;
         this.lockStep = lockStep;
         this.label = label;
+        this.rollBackOnRelease = rollBackOnRelease;
     }
 
     static GameRowLockGate forResourceMetadata(
@@ -100,6 +111,11 @@ final class GameRowLockGate implements AutoCloseable {
         return new GameRowLockGate(transactionManager, jdbcTemplate, step, label);
     }
 
+    static GameRowLockGate holdingThenRollingBack(
+            PlatformTransactionManager transactionManager, JdbcTemplate jdbcTemplate, String label, Runnable step) {
+        return new GameRowLockGate(transactionManager, jdbcTemplate, step, label, true);
+    }
+
     void hold() throws InterruptedException {
         holder = executor.submit(() -> transactionTemplate.executeWithoutResult(status -> {
             lockStep.run();
@@ -111,6 +127,9 @@ final class GameRowLockGate implements AutoCloseable {
                 }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
+            }
+            if (rollBackOnRelease) {
+                status.setRollbackOnly();
             }
         }));
         long deadline = System.nanoTime() + TIMEOUT.toNanos();

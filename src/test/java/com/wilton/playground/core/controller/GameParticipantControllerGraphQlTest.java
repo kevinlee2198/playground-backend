@@ -881,6 +881,30 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
+    void addGuestToTeamInstance_101Characters_isBadRequest_serviceNotCalled() {
+        setAuthentication(TestConstants.principal(7L));
+
+        assertTopLevelBadRequest(
+                "addGuestToTeamInstance(input: { teamInstanceId: 10, displayName: \"%s\" })".formatted("a".repeat(101)),
+                "addGuestToTeamInstance");
+        verifyNoInteractions(gameParticipantService);
+    }
+
+    @Test
+    void addGuestToTeamInstance_100Characters_reachesTheService() {
+        var principal = TestConstants.principal(7L);
+        setAuthentication(principal);
+        String name = "a".repeat(100);
+        when(gameParticipantService.addGuestToTeamInstance(eq(10L), eq(name), eq(principal)))
+                .thenThrow(new GameReadOnlyException(7L));
+
+        assertGameReadOnlyError(
+                "addGuestToTeamInstance(input: { teamInstanceId: 10, displayName: \"%s\" })".formatted(name),
+                "addGuestToTeamInstance");
+        verify(gameParticipantService).addGuestToTeamInstance(10L, name, principal);
+    }
+
+    @Test
     void removeUserFromTeamInstance_readOnly_returnsGameReadOnlyError() {
         var principal = TestConstants.principal(7L);
         setAuthentication(principal);

@@ -2,6 +2,7 @@ package com.wilton.playground.core.repository;
 
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameOrigin;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -9,6 +10,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
@@ -28,17 +30,17 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      *
      * <p>Transactions that write a {@code game} row, or decide on {@code game_status}, load it here first;
      * several games go through {@link #findWithLockByIdInOrderByIdAsc}. That includes {@code deleteGame},
-     * which locks before its cascade deletes the child rows. Known exceptions (design N1 residual): the
-     * individual-participant, statistic and {@code createTeamInstance(s)} writers read {@code game_status}
-     * without this lock, and season, league and group deletes update {@code game} rows through their
-     * {@code ON DELETE SET NULL} foreign keys without it; two league paths take the league lock but not this one:
-     * {@code deleteSeason} (league → season → games, by the FK action) and {@code refreshTeamInstanceFromTeam}
-     * (league → team_instance). A league archive locks league → games (id order) → seasons, the inverse of
-     * {@code deleteSeason}'s season → games; that is safe because {@code deleteSeason} takes the league share lock
-     * first. A group archive locks group → series (id order) → games (id order). Waits are bounded by
-     * {@code lock_timeout} (10 s, Hikari {@code connection-init-sql}) and fail with
-     * {@code PessimisticLockingFailureException}. Never add a {@code jakarta.persistence.lock.timeout} hint
-     * of 0: that renders {@code NOWAIT}, so a contended lock fails at once instead of waiting.
+     * which locks before its cascade deletes the child rows. Individual-participant score updates on a game with
+     * no league or group take this lock first. Known exceptions: the other individual-participant writers, the
+     * statistic and {@code createTeamInstance(s)} writers read {@code game_status} without this lock, and season,
+     * league and group deletes update {@code game} rows through their {@code ON DELETE SET NULL} foreign keys
+     * without it; two league paths take the league lock but not this one: {@code deleteSeason} (league → season →
+     * games, by the FK action) and {@code refreshTeamInstanceFromTeam} (league → team_instance). A league archive
+     * locks league → games (id order) → seasons, the inverse of {@code deleteSeason}'s season → games; that is safe
+     * because {@code deleteSeason} takes the league share lock first. A group archive locks group → series (id order) →
+     * games (id order). Waits are bounded by {@code lock_timeout} (10 s, Hikari {@code connection-init-sql}) and fail
+     * with {@code PessimisticLockingFailureException}. Never add a {@code jakarta.persistence.lock.timeout} hint of 0:
+     * that renders {@code NOWAIT}, so a contended lock fails at once instead of waiting.
      *
      * <p>Lock order: parent (league or group, share; league-side and core game writes) → game_series (group side) →
      * game → game_result → team_instance.
@@ -65,7 +67,7 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
     List<GameParentRow> findParentsByIdIn(@Param("ids") Collection<Long> ids);
 
     @Query("select g.id as id, g.gameStatus as gameStatus, g.visibility as visibility, g.leagueId as leagueId,"
-            + " g.groupId as groupId from Game g where g.id in :ids")
+            + " g.groupId as groupId, g.resultRecordedAt as resultRecordedAt from Game g where g.id in :ids")
     List<GameAuthRow> findAuthRowsByIdIn(@Param("ids") Collection<Long> ids);
 
     @Query("select g.id from Game g where g.groupId = :groupId and g.gameStatus = :status and g.startDate > :after"
@@ -103,4 +105,13 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
     @EntityGraph(attributePaths = "location")
     List<Game> findWithLocationByGroupIdAndStartDateBetweenOrderByStartDateAscIdAsc(
             Long groupId, Instant from, Instant to);
+
+    Optional<Game> findByResultRecordedByIdAndRecordRequestId(Long resultRecordedById, UUID recordRequestId);
+
+    @Query("select count(*) from Game g where g.resultRecordedById = :resultRecordedById and g.origin = :origin"
+            + " and g.resultRecordedAt > :after")
+    long countByResultRecordedByIdAndOriginAndResultRecordedAtAfter(
+            @Param("resultRecordedById") Long resultRecordedById,
+            @Param("origin") GameOrigin origin,
+            @Param("after") Instant after);
 }

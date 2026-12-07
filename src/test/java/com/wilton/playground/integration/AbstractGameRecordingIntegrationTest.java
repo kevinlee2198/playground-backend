@@ -1,0 +1,163 @@
+package com.wilton.playground.integration;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.graphql.test.tester.HttpGraphQlTester;
+
+abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationTest {
+
+    static final ZoneId CHICAGO = ZoneId.of("America/Chicago");
+    static final ParameterizedTypeReference<Map<String, Object>> MAP = new ParameterizedTypeReference<>() {};
+    static final String TENNIS_SINGLES = "{ tennis: { format: SINGLES } }";
+
+    record Account(HttpGraphQlTester tester, Long id) {}
+
+    record LogPlayer(boolean me, String guestName) {}
+
+    record LogSide(String name, List<LogPlayer> players) {}
+
+    static LogSide me() {
+        return new LogSide(null, List.of(new LogPlayer(true, null)));
+    }
+
+    static LogSide guest(String name) {
+        return new LogSide(null, List.of(new LogPlayer(false, name)));
+    }
+
+    static LogSide named(String teamName, LogSide... players) {
+        List<LogPlayer> all = new ArrayList<>();
+        for (LogSide side : players) {
+            all.addAll(side.players());
+        }
+        return new LogSide(teamName, all);
+    }
+
+    Account account(String sub) {
+        HttpGraphQlTester tester = authenticatedTester(sub);
+        return new Account(tester, getCurrentUserId(tester));
+    }
+
+    String logTennisSingles(Account logger, LogSide one, LogSide two, boolean withScore) {
+        return loggedGameId(logGameRaw(
+                logger,
+                input(
+                        TENNIS_SINGLES,
+                        yesterdayInChicago(),
+                        side(
+                                logger,
+                                one,
+                                withScore
+                                        ? "{ tennis: { setsWon: 2, sets: [{ gamesWon: 6 }, { gamesWon: 6 }] } }"
+                                        : null),
+                        side(
+                                logger,
+                                two,
+                                withScore
+                                        ? "{ tennis: { setsWon: 0, sets: [{ gamesWon: 3 }, { gamesWon: 4 }] } }"
+                                        : null),
+                        "")));
+    }
+
+    String logBasketball(Account logger, LogSide one, LogSide two, boolean withScore) {
+        return loggedGameId(logGameRaw(
+                logger,
+                input(
+                        "{ basketball: { format: FIVE_ON_FIVE } }",
+                        yesterdayInChicago(),
+                        side(logger, one, withScore ? "{ basketball: { score: 21 } }" : null),
+                        side(logger, two, withScore ? "{ basketball: { score: 15 } }" : null),
+                        "")));
+    }
+
+    Map<String, Object> logGameRaw(Account logger, String inputJson) {
+        return logger.tester()
+                .document("""
+                        mutation {
+                          logGame(input: %s) {
+                            __typename
+                            ... on LogGameResponse { game { id } }
+                            ... on InvalidInputError { code field }
+                            ... on RateLimitedError { retryAfterSeconds }
+                          }
+                        }
+                        """.formatted(inputJson))
+                .execute()
+                .path("logGame")
+                .entity(MAP)
+                .get();
+    }
+
+    static Map<String, Object> mutation(Account caller, String call, String selection) {
+        String field = call.substring(0, call.indexOf('('));
+        return caller.tester()
+                .document("mutation { " + call + " { __typename " + selection + " } }")
+                .execute()
+                .path(field)
+                .entity(MAP)
+                .get();
+    }
+
+    static String mutationTypename(Account caller, String call) {
+        return (String) mutation(caller, call, "").get("__typename");
+    }
+
+    static String loggedGameId(Map<String, Object> payload) {
+        assertThat(payload).containsEntry("__typename", "LogGameResponse");
+        return (String) map(payload.get("game")).get("id");
+    }
+
+    static String input(String sport, String start, String one, String two, String extra) {
+        return input(UUID.randomUUID(), sport, start, one, two, extra);
+    }
+
+    static String input(UUID requestId, String sport, String start, String one, String two, String extra) {
+        return """
+                {
+                  requestId: "%s"
+                  sport: %s
+                  start: %s
+                  sides: [%s, %s]
+                  visibility: PRIVATE
+                  %s
+                }
+                """.formatted(requestId, sport, start, one, two, extra);
+    }
+
+    static String dateOnly(LocalDate date, ZoneId zone) {
+        return "{ date: \"%s\", timeZone: \"%s\" }".formatted(date, zone.getId());
+    }
+
+    static String yesterdayInChicago() {
+        return dateOnly(LocalDate.now(CHICAGO).minusDays(1), CHICAGO);
+    }
+
+    static String side(Account logger, LogSide side, String score) {
+        String players = side.players().stream()
+                .map(player -> player.me()
+                        ? "{ userId: \"%s\" }".formatted(logger.id())
+                        : "{ newGuestName: \"%s\" }".formatted(player.guestName()))
+                .collect(Collectors.joining(", "));
+        StringBuilder literal =
+                new StringBuilder("{ players: [").append(players).append("]");
+        if (side.name() != null) {
+            literal.append(", name: \"").append(side.name()).append("\"");
+        }
+        if (score != null) {
+            literal.append(", score: ").append(score);
+        }
+        return literal.append(" }").toString();
+    }
+
+    @SuppressWarnings("unchecked")
+    static Map<String, Object> map(Object value) {
+        return (Map<String, Object>) value;
+    }
+}

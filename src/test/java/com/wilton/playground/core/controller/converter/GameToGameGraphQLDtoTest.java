@@ -1,15 +1,19 @@
 package com.wilton.playground.core.controller.converter;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.wilton.playground.common.domain.geo.Location;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+import com.wilton.playground.core.controller.dto.GameRecordingGraphQLDto;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameOrigin;
 import com.wilton.playground.core.domain.StatEntryMode;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -83,6 +87,49 @@ class GameToGameGraphQLDtoTest {
         assertEquals(GameVisibility.PUBLIC, result.getVisibility());
         assertEquals(StatEntryMode.OPEN, result.getStatEntryMode());
         assertEquals(42L, result.getLocationId());
+    }
+
+    @Test
+    void convert_loggedGame_mapsOriginStartDayScoreRecordedAndRecording() {
+        Game game = createGame();
+        game.setOrigin(GameOrigin.LOGGED);
+        game.setStartDay(LocalDate.of(2025, 6, 1));
+        game.setScoreRecorded(false);
+        game.setResultRecordedAt(Instant.parse("2025-06-02T08:30:00Z"));
+        game.setResultRecordedById(9L);
+
+        GameGraphQLDto result = converter.convert(game);
+
+        assertNotNull(result);
+        assertEquals(GameOrigin.LOGGED, result.getOrigin());
+        assertEquals(LocalDate.of(2025, 6, 1), result.getStartDay());
+        assertFalse(result.isScoreRecorded());
+        assertEquals(new GameRecordingGraphQLDto(1L, 9L, Instant.parse("2025-06-02T08:30:00Z")), result.getRecording());
+    }
+
+    @Test
+    void convert_recordedGameWhoseRecorderWasDeleted_keepsTheRecordingWithANullRecorder() {
+        Game game = createGame();
+        game.setOrigin(GameOrigin.LOGGED);
+        game.setResultRecordedAt(Instant.parse("2025-06-02T08:30:00Z"));
+        game.setResultRecordedById(null);
+
+        GameGraphQLDto result = converter.convert(game);
+
+        assertNotNull(result);
+        assertEquals(
+                new GameRecordingGraphQLDto(1L, null, Instant.parse("2025-06-02T08:30:00Z")), result.getRecording());
+    }
+
+    @Test
+    void convert_plannedGame_hasNoRecording_andScoreRecorded() {
+        GameGraphQLDto result = converter.convert(createGame());
+
+        assertNotNull(result);
+        assertEquals(GameOrigin.PLANNED, result.getOrigin());
+        assertNull(result.getStartDay());
+        assertTrue(result.isScoreRecorded());
+        assertNull(result.getRecording());
     }
 
     private Game createGame() {

@@ -5,6 +5,7 @@ import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitt
 import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmittedRejectNull;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.repository.keyset.KeysetConfig;
 import com.wilton.playground.common.repository.keyset.KeysetQueryBuilder;
@@ -29,6 +30,8 @@ import com.wilton.playground.core.controller.dto.GameSortFieldInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameSortInputGraphQLDto;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMember;
+import com.wilton.playground.core.domain.GameOrigin;
+import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
@@ -421,6 +424,9 @@ public class GameServiceImpl implements GameService {
                         game.getGroupId(),
                         game.getLeagueId()));
         parentLock.requireWritable(game.getId(), GameWriteKind.EDIT);
+        if (game.isRecorded()) {
+            requireRecordedGameEditable(game, request);
+        }
 
         callIfNotOmittedRejectNull(
                 request.getStartDate(),
@@ -450,6 +456,25 @@ public class GameServiceImpl implements GameService {
         callIfNotOmitted(request.getDescription(), game::setDescription);
 
         return gameRepository.save(game);
+    }
+
+    private static void requireRecordedGameEditable(Game game, UpdateGameRequest request) {
+        if (request.getStartDate().isPresent()) {
+            throw new InvalidInputException("startDate", "START_NOT_EDITABLE");
+        }
+        if (request.getStatEntryMode().isPresent() && request.getStatEntryMode().value() != StatEntryMode.SELF_REPORT) {
+            throw new InvalidInputException("statEntryMode", "STAT_ENTRY_MODE_FIXED");
+        }
+        if (game.getOrigin() == GameOrigin.LOGGED
+                && request.getVisibility().isPresent()
+                && !LoggedGameRules.ALLOWED_VISIBILITIES.contains(
+                        request.getVisibility().value())) {
+            throw new InvalidInputException("visibility", "VISIBILITY_NOT_ALLOWED");
+        }
+        if (request.getDescription().isPresent()
+                && request.getDescription().value().length() > LoggedGameRules.MAX_DESCRIPTION_LENGTH) {
+            throw new InvalidInputException("description", "DESCRIPTION_TOO_LONG");
+        }
     }
 
     @Override

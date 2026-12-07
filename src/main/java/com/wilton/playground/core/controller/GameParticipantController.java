@@ -1,5 +1,7 @@
 package com.wilton.playground.core.controller;
 
+import static com.wilton.playground.core.controller.BlockedUserRedaction.redactIfBlocked;
+
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
 import com.wilton.playground.common.controller.dto.error.GameReadOnlyError;
@@ -372,7 +374,7 @@ public class GameParticipantController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object addGuestToTeamInstance(
-            @Argument AddGuestToTeamInstanceInputGraphQLDto input,
+            @Argument @Valid AddGuestToTeamInstanceInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
             TeamInstance teamInstance = gameParticipantService.addGuestToTeamInstance(
@@ -718,14 +720,5 @@ public class GameParticipantController {
                     .toList());
         }
         return result;
-    }
-
-    private static UserGraphQLDto redactIfBlocked(UserGraphQLDto userDto, BlockedUserContext blockedUserContext) {
-        if (userDto == null || userDto.getId() == null || !blockedUserContext.isBlocked(userDto.getId())) {
-            return userDto;
-        }
-        UserGraphQLDto redacted = new UserGraphQLDto();
-        redacted.setId(userDto.getId());
-        return redacted;
     }
 }

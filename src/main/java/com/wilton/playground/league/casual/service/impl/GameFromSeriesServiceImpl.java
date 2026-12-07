@@ -4,6 +4,7 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GuestSource;
 import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameParticipantService;
@@ -158,7 +159,8 @@ public class GameFromSeriesServiceImpl implements GameFromSeriesService {
             rsvp.setResolvedToGameId(game.getId());
             if (rsvp.getGuestName() != null) {
                 rsvp.setPromotedGuestParticipantId(gameParticipantService
-                        .createGuestParticipant(game.getId(), rsvp.getGuestName(), rsvp.getUserId(), principal)
+                        .createGuestParticipant(
+                                game.getId(), rsvp.getGuestName(), rsvp.getUserId(), GuestSource.RSVP, principal)
                         .getId());
             }
         }

@@ -10,6 +10,7 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.GameNotFoundException;
 import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
+import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.shared.GameStatus;
@@ -40,6 +41,7 @@ import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
+import org.springframework.graphql.execution.ErrorType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @GraphQlTest(GameController.class)
@@ -536,6 +538,61 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenThrow(new GameReadOnlyException(7L));
 
         assertGameReadOnlyError("updateGame(input: { id: 7 })", "updateGame");
+    }
+
+    @Test
+    void updateGame_invalidInput_mapsToInvalidInputError() {
+        var principal = TestConstants.principal(6L);
+        setAuthentication(principal);
+        when(conversionService.convert(any(), eq(UpdateGameRequest.class))).thenReturn(new UpdateGameRequest());
+        when(gameService.updateGame(any(UpdateGameRequest.class), eq(principal)))
+                .thenThrow(new InvalidInputException("startDate", "START_NOT_EDITABLE"));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          updateGame(input: { id: 7, startDate: "2026-01-01T00:00:00Z" }) {
+                            __typename
+                            ... on InvalidInputError { message field code }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("updateGame.__typename")
+                .entity(String.class)
+                .isEqualTo("InvalidInputError")
+                .path("updateGame.field")
+                .entity(String.class)
+                .isEqualTo("startDate")
+                .path("updateGame.code")
+                .entity(String.class)
+                .isEqualTo("START_NOT_EDITABLE")
+                .path("updateGame.message")
+                .entity(String.class)
+                .isEqualTo("The date of this game can't be changed here.");
+    }
+
+    @Test
+    void updateGame_nullNotAllowed_staysATopLevelBadRequest() {
+        var principal = TestConstants.principal(6L);
+        setAuthentication(principal);
+        when(conversionService.convert(any(), eq(UpdateGameRequest.class))).thenReturn(new UpdateGameRequest());
+        when(gameService.updateGame(any(UpdateGameRequest.class), eq(principal)))
+                .thenThrow(new InvalidInputException("startDate", "NULL_NOT_ALLOWED"));
+
+        var response = graphQlTester.document("""
+                        mutation {
+                          updateGame(input: { id: 7, startDate: null }) {
+                            __typename
+                          }
+                        }
+                        """).execute();
+
+        response.errors()
+                .expect(error -> error.getErrorType() == ErrorType.BAD_REQUEST
+                        && "NULL_NOT_ALLOWED".equals(error.getExtensions().get("code")))
+                .verify();
+        response.path("updateGame").pathDoesNotExist();
     }
 
     @Test

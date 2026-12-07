@@ -16,6 +16,8 @@ import org.springframework.data.repository.query.Param;
 public interface IndividualParticipantRepository extends JpaRepository<IndividualParticipant, Long> {
     Optional<IndividualParticipant> findByGame_IdAndUserId(Long gameId, Long userId);
 
+    long countByGame_Id(Long gameId);
+
     @EntityGraph(attributePaths = "game")
     Optional<IndividualParticipant> findWithGameById(Long id);
 

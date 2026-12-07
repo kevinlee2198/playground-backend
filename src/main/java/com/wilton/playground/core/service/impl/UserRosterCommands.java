@@ -9,6 +9,7 @@ import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.exception.PlayerNotAddableException;
 import com.wilton.playground.core.repository.GameAuthRow;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.repository.IndividualParticipantRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.repository.TeamRosterRow;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
@@ -48,6 +49,7 @@ public class UserRosterCommands {
     private final GameParticipantService gameParticipantService;
     private final GameRepository gameRepository;
     private final TeamInstanceRepository teamInstanceRepository;
+    private final IndividualParticipantRepository individualParticipantRepository;
     private final GameOwnershipResolver gameOwnershipResolver;
     private final GameInviteeResolver gameInviteeResolver;
     private final GamePermissionPrincipals gamePermissionPrincipals;
@@ -59,6 +61,7 @@ public class UserRosterCommands {
             GameParticipantService gameParticipantService,
             GameRepository gameRepository,
             TeamInstanceRepository teamInstanceRepository,
+            IndividualParticipantRepository individualParticipantRepository,
             GameOwnershipResolver gameOwnershipResolver,
             GameInviteeResolver gameInviteeResolver,
             GamePermissionPrincipals gamePermissionPrincipals,
@@ -67,6 +70,7 @@ public class UserRosterCommands {
         this.gameParticipantService = gameParticipantService;
         this.gameRepository = gameRepository;
         this.teamInstanceRepository = teamInstanceRepository;
+        this.individualParticipantRepository = individualParticipantRepository;
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gameInviteeResolver = gameInviteeResolver;
         this.gamePermissionPrincipals = gamePermissionPrincipals;
@@ -78,12 +82,15 @@ public class UserRosterCommands {
 
     private record TeamAccess(GameAccess game, List<Long> rosterUserIds) {}
 
+    private record TeamAdd(GameAccess game, Collection<Long> userIds, Collection<Long> roster) {}
+
     @Transactional
     public IndividualParticipant addIndividualParticipant(
             CreateIndividualParticipantRequest request, PlaygroundPrincipal principal) {
         GameAccess game = gameAccess(request.getGameId());
-        assertMayAddIndividuals(game, List.of(request.getUserId()), principal);
-        admit(List.of(request.getUserId()), List.of(), principal);
+        List<Long> userIds = List.of(request.getUserId());
+        assertMayAddIndividuals(game, userIds, principal);
+        admitIndividuals(game, userIds, principal);
         return gameParticipantService.createIndividualParticipant(request, principal);
     }
 
@@ -95,7 +102,7 @@ public class UserRosterCommands {
         }
         GameAccess game = gameAccess(gameId);
         assertMayAddIndividuals(game, userIds, principal);
-        admit(userIds, List.of(), principal);
+        admitIndividuals(game, userIds, principal);
         List<IndividualParticipant> added = new ArrayList<>();
         for (Long userId : userIds) {
             CreateIndividualParticipantRequest request = new CreateIndividualParticipantRequest();
@@ -110,7 +117,7 @@ public class UserRosterCommands {
     public TeamInstance createTeamInstance(CreateTeamInstanceRequest request, PlaygroundPrincipal principal) {
         GameAccess game = gameAccess(request.getGameId());
         assertMayCreateTeam(game, principal);
-        admit(SetUtils.emptyIfNull(request.getUserIds()), List.of(), principal);
+        admitToTeam(game, SetUtils.emptyIfNull(request.getUserIds()), List.of(), principal);
         return gameParticipantService.createTeamInstance(request, principal);
     }
 
@@ -126,9 +133,11 @@ public class UserRosterCommands {
         }
         GameAccess game = gameAccess(gameId);
         assertMayCreateTeam(game, principal);
-        Set<Long> userIds = new HashSet<>();
-        requests.forEach(r -> userIds.addAll(SetUtils.emptyIfNull(r.getUserIds())));
-        admit(userIds, List.of(), principal);
+        admitToTeams(
+                requests.stream()
+                        .map(r -> new TeamAdd(game, SetUtils.emptyIfNull(r.getUserIds()), List.of()))
+                        .toList(),
+                principal);
         return gameParticipantService.createTeamInstances(requests, principal);
     }
 
@@ -143,7 +152,7 @@ public class UserRosterCommands {
                 PlaygroundResourceAction.UPDATE,
                 List.of(teamCheckWithoutRoster(request.getId(), team.game())),
                 principal);
-        admit(request.getUserIds().value(), team.rosterUserIds(), principal);
+        admitToTeam(team.game(), request.getUserIds().value(), team.rosterUserIds(), principal);
         return gameParticipantService.updateTeamInstance(request, principal);
     }
 
@@ -162,14 +171,14 @@ public class UserRosterCommands {
                         teamCheckWithoutRoster(team.getKey(), team.getValue().game()))
                 .toList();
         authorize(TEAM_INSTANCE, PlaygroundResourceAction.UPDATE, checks, BATCH_UPDATE_DENIED, principal);
-        Set<Long> added = new HashSet<>();
+        List<TeamAdd> adds = new ArrayList<>();
         for (UpdateTeamInstanceRequest request : requests) {
             TeamAccess team = foundTeams.get(request.getId());
             if (team != null && request.getUserIds().isPresent()) {
-                added.addAll(addedBySomeoneElse(request.getUserIds().value(), team.rosterUserIds(), principal));
+                adds.add(new TeamAdd(team.game(), request.getUserIds().value(), team.rosterUserIds()));
             }
         }
-        refuseBlocked(added, principal);
+        admitToTeams(adds, principal);
         return gameParticipantService.updateTeamInstances(requests, principal);
     }
 
@@ -177,7 +186,7 @@ public class UserRosterCommands {
     public TeamInstance addUserToTeamInstance(Long teamInstanceId, Long userId, PlaygroundPrincipal principal) {
         TeamAccess team = teamAccess(teamInstanceId);
         assertMayAddUsers(teamInstanceId, team, List.of(userId), principal);
-        admit(List.of(userId), team.rosterUserIds(), principal);
+        admitToTeam(team.game(), List.of(userId), team.rosterUserIds(), principal);
         return gameParticipantService.addUserToTeamInstance(teamInstanceId, userId, principal);
     }
 
@@ -185,12 +194,72 @@ public class UserRosterCommands {
     public TeamInstance addUsersToTeamInstance(Long teamInstanceId, Set<Long> userIds, PlaygroundPrincipal principal) {
         TeamAccess team = teamAccess(teamInstanceId);
         assertMayAddUsers(teamInstanceId, team, userIds, principal);
-        admit(SetUtils.emptyIfNull(userIds), team.rosterUserIds(), principal);
+        admitToTeam(team.game(), SetUtils.emptyIfNull(userIds), team.rosterUserIds(), principal);
         return gameParticipantService.addUsersToTeamInstance(teamInstanceId, userIds, principal);
     }
 
-    private void admit(Collection<Long> userIds, Collection<Long> roster, PlaygroundPrincipal principal) {
-        refuseBlocked(addedBySomeoneElse(userIds, roster, principal), principal);
+    private void admitIndividuals(GameAccess game, Collection<Long> userIds, PlaygroundPrincipal principal) {
+        refuseOnRecordedSingles(game, userIds, principal);
+        refuseBlocked(addedBySomeoneElse(userIds, List.of(), principal), principal);
+    }
+
+    private void admitToTeam(
+            GameAccess game, Collection<Long> userIds, Collection<Long> roster, PlaygroundPrincipal principal) {
+        admitToTeams(List.of(new TeamAdd(game, userIds, roster)), principal);
+    }
+
+    private void admitToTeams(List<TeamAdd> adds, PlaygroundPrincipal principal) {
+        refuseOnRecordedTeams(adds, principal);
+        Set<Long> added = new HashSet<>();
+        for (TeamAdd add : adds) {
+            added.addAll(addedBySomeoneElse(add.userIds(), add.roster(), principal));
+        }
+        refuseBlocked(added, principal);
+    }
+
+    private void refuseOnRecordedSingles(GameAccess game, Collection<Long> userIds, PlaygroundPrincipal principal) {
+        if (!game.scope().recorded()) {
+            return;
+        }
+        refuseOtherAccounts(addedBySomeoneElse(userIds, List.of(), principal));
+        Long gameId = game.scope().gameId();
+        Set<Long> caller = Set.of(principal.id());
+        if (userIds.contains(principal.id())
+                && (individualParticipantRepository.countByGame_Id(gameId) >= 2
+                        || !individualParticipantRepository
+                                .findUserIdsInGame(gameId, caller)
+                                .isEmpty())) {
+            throw new PlayerNotAddableException(caller);
+        }
+    }
+
+    private void refuseOnRecordedTeams(List<TeamAdd> adds, PlaygroundPrincipal principal) {
+        List<TeamAdd> recorded =
+                adds.stream().filter(add -> add.game().scope().recorded()).toList();
+        Set<Long> others = new HashSet<>();
+        Map<Long, Integer> callerAddsByGameId = new HashMap<>();
+        for (TeamAdd add : recorded) {
+            others.addAll(addedBySomeoneElse(add.userIds(), add.roster(), principal));
+            if (add.userIds().contains(principal.id()) && !add.roster().contains(principal.id())) {
+                callerAddsByGameId.merge(add.game().scope().gameId(), 1, Integer::sum);
+            }
+        }
+        refuseOtherAccounts(others);
+        Set<Long> caller = Set.of(principal.id());
+        for (Map.Entry<Long, Integer> callerAdds : callerAddsByGameId.entrySet()) {
+            if (callerAdds.getValue() > 1
+                    || !teamInstanceRepository
+                            .findUserIdsInGame(callerAdds.getKey(), caller)
+                            .isEmpty()) {
+                throw new PlayerNotAddableException(caller);
+            }
+        }
+    }
+
+    private static void refuseOtherAccounts(Set<Long> others) {
+        if (!others.isEmpty()) {
+            throw new PlayerNotAddableException(others);
+        }
     }
 
     private void refuseBlocked(Set<Long> added, PlaygroundPrincipal principal) {

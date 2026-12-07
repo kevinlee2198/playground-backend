@@ -13,11 +13,9 @@ import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-class FeedIntegrationTest extends AbstractIntegrationTest {
+class FeedIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static final String START = "2026-04-01T18:00:00Z";
-
-    private record Account(HttpGraphQlTester tester, Long id) {}
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -373,6 +371,36 @@ class FeedIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Nested
+    class RecordedGames {
+
+        @Test
+        void gameRecordedByABlockedUser_ownedBySomeoneElse_absentFromTheViewersFeed() {
+            Account recorder = account("feed-recorder");
+            Account viewer = account("feed-viewer");
+            Account newOwner = account("feed-new-owner");
+            String gameId = loggedGameTheViewerPlaysIn(recorder, viewer);
+            transferOwnership(recorder, gameId, newOwner);
+            assertThat(feedIds(viewer)).containsExactly(gameId);
+
+            block(viewer, recorder);
+
+            assertThat(feedIds(viewer)).isEmpty();
+        }
+
+        @Test
+        void loggedGameTheViewerPlaysIn_noBlock_present() {
+            Account recorder = account("feed-recorder");
+            Account viewer = account("feed-viewer");
+            Account stranger = account("feed-stranger");
+            String gameId = loggedGameTheViewerPlaysIn(recorder, viewer);
+
+            block(viewer, stranger);
+
+            assertThat(feedIds(viewer)).containsExactly(gameId);
+        }
+    }
+
+    @Nested
     class ViewerFollowingUsers {
 
         @Test
@@ -503,11 +531,6 @@ class FeedIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
-    private Account account(String sub) {
-        HttpGraphQlTester tester = authenticatedTester(sub);
-        return new Account(tester, getCurrentUserId(tester));
-    }
-
     private static String tennisGameAt(Account owner, String startIso, Account... players) {
         return tennisGame(owner, startIso, "PUBLIC", players);
     }
@@ -628,6 +651,42 @@ class FeedIntegrationTest extends AbstractIntegrationTest {
                 .path("addGameEditor.__typename")
                 .entity(String.class)
                 .isEqualTo("AddGameEditorResponse");
+    }
+
+    private String loggedGameTheViewerPlaysIn(Account recorder, Account viewer) {
+        String gameId = logBasketball(recorder, named("A", me()), named("B", guest("Bo")), false);
+        addEditor(recorder, gameId, viewer);
+        viewer.tester()
+                .document("mutation { addUserToTeamInstance(input: { teamInstanceId: %s, userId: %d }) { __typename } }"
+                        .formatted(teamId(recorder, gameId, "B"), viewer.id()))
+                .execute()
+                .path("addUserToTeamInstance.__typename")
+                .entity(String.class)
+                .isEqualTo("AddUserToTeamInstanceResponse");
+        return gameId;
+    }
+
+    private static String teamId(Account caller, String gameId, String name) {
+        return caller.tester()
+                .document(
+                        "query { game(id: %s) { participants(first: 10) { edges { node { ... on TeamInstance { id name } } } } } }"
+                                .formatted(gameId))
+                .execute()
+                .path("game.participants.edges[?(@.node.name == '%s')].node.id".formatted(name))
+                .entityList(String.class)
+                .hasSize(1)
+                .get()
+                .getFirst();
+    }
+
+    private static void transferOwnership(Account owner, String gameId, Account newOwner) {
+        owner.tester()
+                .document("mutation { transferGameOwnership(input: { gameId: %s, userId: %d }) { __typename } }"
+                        .formatted(gameId, newOwner.id()))
+                .execute()
+                .path("transferGameOwnership.__typename")
+                .entity(String.class)
+                .isEqualTo("TransferGameOwnershipResponse");
     }
 
     private static void setShowGameHistory(Account account, boolean showGameHistory) {

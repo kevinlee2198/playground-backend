@@ -36,7 +36,8 @@ final class RosterResources {
                         invitees.pendingInviteeIds(),
                         invitees.acceptedInviteeIds(),
                         scope.status().name(),
-                        targetUserId),
+                        targetUserId,
+                        scope.recorded()),
                 scope.groupId(),
                 scope.leagueId());
     }
@@ -68,7 +69,8 @@ final class RosterResources {
                         participantUserId,
                         invitees.pendingInviteeIds(),
                         invitees.acceptedInviteeIds(),
-                        scope.status().name()),
+                        scope.status().name(),
+                        scope.recorded()),
                 scope.groupId(),
                 scope.leagueId());
     }

@@ -19,6 +19,7 @@ import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GuestSource;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.domain.sport.TennisFormat;
@@ -220,7 +221,7 @@ class GameFromSeriesServiceImplTest {
                     .thenReturn(List.of(withGuest, yes(21L, null)));
             IndividualParticipant guestParticipant = new IndividualParticipant();
             guestParticipant.setId(4242L);
-            when(gameParticipantService.createGuestParticipant(GAME_ID, "Dave", 20L, principal()))
+            when(gameParticipantService.createGuestParticipant(GAME_ID, "Dave", 20L, GuestSource.RSVP, principal()))
                     .thenReturn(guestParticipant);
 
             service.createGameFromSeriesOccurrence(SERIES_ID, TODAY_NY, principal());
@@ -235,7 +236,7 @@ class GameFromSeriesServiceImplTest {
             assertThat(participants.getAllValues())
                     .extracting(CreateIndividualParticipantRequest::getGameId)
                     .containsOnly(GAME_ID);
-            verify(gameParticipantService).createGuestParticipant(GAME_ID, "Dave", 20L, principal());
+            verify(gameParticipantService).createGuestParticipant(GAME_ID, "Dave", 20L, GuestSource.RSVP, principal());
             assertThat(withGuest.getPromotedGuestParticipantId()).isEqualTo(4242L);
             verify(occurrenceRsvpRepository).markResolvedToGame(SERIES_ID, TODAY_NY, GAME_ID);
         }
@@ -251,7 +252,8 @@ class GameFromSeriesServiceImplTest {
             service.createGameFromSeriesOccurrence(SERIES_ID, TODAY_NY, principal());
 
             verify(gameParticipantService, never()).createIndividualParticipant(any(), any());
-            verify(gameParticipantService, never()).createGuestParticipant(anyLong(), anyString(), anyLong(), any());
+            verify(gameParticipantService, never())
+                    .createGuestParticipant(anyLong(), anyString(), anyLong(), any(), any());
             verify(occurrenceRsvpRepository).markResolvedToGame(SERIES_ID, TODAY_NY, GAME_ID);
         }
     }
