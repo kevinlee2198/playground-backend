@@ -316,7 +316,7 @@ public class GameController {
         }
 
         Set<Long> eligibleIds = eligible.stream().map(GameGraphQLDto::getId).collect(Collectors.toSet());
-        Map<Long, String> tokenById = gameRepository.findShareTokenRowsByIdIn(eligibleIds).stream()
+        Map<Long, String> tokenById = gameRepository.findPublicShareTokenRowsByIdIn(eligibleIds).stream()
                 .collect(Collectors.toMap(GameShareTokenRow::getId, GameShareTokenRow::getShareToken));
         Map<GameGraphQLDto, String> result = new HashMap<>();
         for (GameGraphQLDto game : eligible) {

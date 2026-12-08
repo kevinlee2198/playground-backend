@@ -18,6 +18,7 @@ import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
@@ -268,7 +269,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
             when(gameService.getGameStrict(eq(2L), eq(viewer), isNull())).thenReturn(loggedGame(2L, unmarkedToken));
             when(gameService.getGameStrict(eq(3L), eq(viewer), isNull())).thenReturn(plannedGame(3L));
             when(gameRepository.findMemberGameIds(any(), any())).thenReturn(List.of());
-            when(gameRepository.findShareTokenRowsByIdIn(any()))
+            when(gameRepository.findPublicShareTokenRowsByIdIn(any()))
                     .thenReturn(List.of(tokenRow(1L, markedToken), tokenRow(2L, unmarkedToken)));
 
             GraphQlTester.Response response =
@@ -284,7 +285,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
             assertThat(hasNullShareToken(response, "unmarked")).isTrue();
             assertThat(hasNullShareToken(response, "planned")).isTrue();
             verify(gameRepository).findMemberGameIds(Set.of(2L), 9L);
-            verify(gameRepository).findShareTokenRowsByIdIn(Set.of(1L));
+            verify(gameRepository).findPublicShareTokenRowsByIdIn(Set.of(1L));
         }
 
         @Test
@@ -328,6 +329,35 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
         }
 
         @Test
+        void shareToken_anonymousPrincipalObject_unmarked_null_runsNoMembershipQuery() {
+            setAuthentication(SecurityUtil.getAnonymousUser());
+            when(gameService.getGameStrict(eq(2L), any(), isNull())).thenReturn(loggedGame(2L, ShareTokens.newToken()));
+
+            GraphQlTester.Response response = graphQlTester
+                    .document("query { unmarked: game(id: 2) { shareToken } }")
+                    .execute();
+
+            assertThat(hasNullShareToken(response, "unmarked")).isTrue();
+            verifyNoInteractions(gameRepository);
+        }
+
+        @Test
+        void shareToken_publicDto_butNoPublicRowInTheDatabase_null() {
+            setAuthentication(viewer);
+            when(gameService.getGameStrict(eq(1L), eq(viewer), isNull()))
+                    .thenReturn(loggedGame(1L, ShareTokens.newToken()));
+            when(gameRepository.findMemberGameIds(any(), any())).thenReturn(List.of(1L));
+            when(gameRepository.findPublicShareTokenRowsByIdIn(any())).thenReturn(List.of());
+
+            GraphQlTester.Response response = graphQlTester
+                    .document("query { member: game(id: 1) { shareToken } }")
+                    .execute();
+
+            assertThat(hasNullShareToken(response, "member")).isTrue();
+            verify(gameRepository).findPublicShareTokenRowsByIdIn(Set.of(1L));
+        }
+
+        @Test
         void shareToken_noLoggedDtos_runsNoQuery() {
             setAuthentication(viewer);
             when(gameService.getGameStrict(eq(3L), eq(viewer), isNull())).thenReturn(plannedGame(3L));
@@ -353,7 +383,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
             when(gameService.isLinkScoped(argThat(request -> request.getUserId() == null), eq(viewer)))
                     .thenReturn(false);
             when(gameRepository.findMemberGameIds(any(), any())).thenReturn(List.of());
-            when(gameRepository.findShareTokenRowsByIdIn(any())).thenReturn(List.of(tokenRow(1L, token)));
+            when(gameRepository.findPublicShareTokenRowsByIdIn(any())).thenReturn(List.of(tokenRow(1L, token)));
 
             GraphQlTester.Response response = graphQlTester.document("""
                             query {

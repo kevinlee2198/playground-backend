@@ -281,6 +281,57 @@ class GameRepositoryTest extends AbstractDataJpaTest {
             assertThat(after.equals(before)).isTrue();
         }
 
+        @Test
+        void rotateShareToken_changesOnlyThatRow_andPassesTheFormatCheck() {
+            Long rotated = insertRecordedGame(USER_ID, "LOGGED", REQUEST_ID, NOW);
+            Long untouched = insertRecordedGame(USER_ID, "LOGGED", UUID.randomUUID(), NOW);
+            String untouchedBefore = shareTokenColumn(untouched);
+            String newToken = ShareTokens.newToken();
+
+            gameRepository.rotateShareToken(rotated, newToken);
+
+            assertThat(shareTokenColumn(rotated).equals(newToken)).isTrue();
+            assertThat(shareTokenColumn(untouched).equals(untouchedBefore)).isTrue();
+        }
+
+        @Test
+        void rotateShareToken_thenAnotherFieldOnTheManagedGame_flushKeepsTheRotatedToken() {
+            Long gameId = insertRecordedGame(USER_ID, "LOGGED", REQUEST_ID, NOW);
+            Game game = gameRepository.findById(gameId).orElseThrow();
+            String newToken = ShareTokens.newToken();
+
+            gameRepository.rotateShareToken(gameId, newToken);
+            game.setDescription("Rematch");
+            entityManager.flush();
+
+            assertThat(entityManager.contains(game)).isTrue();
+            assertThat(newToken.equals(game.getShareToken())).isFalse();
+            assertThat(shareTokenColumn(gameId).equals(newToken)).isTrue();
+            assertThat(entityManager
+                            .createNativeQuery("SELECT description FROM game WHERE id = :id")
+                            .setParameter("id", gameId)
+                            .getSingleResult())
+                    .isEqualTo("Rematch");
+        }
+
+        @Test
+        void findPublicShareTokenRowsByIdIn_privateGameInTheDatabase_yieldsNoRow() {
+            Long publicGame = insertRecordedGame(USER_ID, "LOGGED", REQUEST_ID, NOW);
+            entityManager
+                    .createNativeQuery("UPDATE game SET visibility = 'PUBLIC' WHERE id = :id")
+                    .setParameter("id", publicGame)
+                    .executeUpdate();
+            Long privateGame = insertRecordedGame(USER_ID, "LOGGED", UUID.randomUUID(), NOW);
+            Long plannedGame = insertRecordedGame(USER_ID, "PLANNED", UUID.randomUUID(), NOW);
+
+            List<GameShareTokenRow> rows =
+                    gameRepository.findPublicShareTokenRowsByIdIn(List.of(publicGame, privateGame, plannedGame));
+
+            assertThat(rows).extracting(GameShareTokenRow::getId).containsExactly(publicGame);
+            assertThat(rows.getFirst().getShareToken().equals(shareTokenColumn(publicGame)))
+                    .isTrue();
+        }
+
         private String shareTokenColumn(Long gameId) {
             return (String) entityManager
                     .createNativeQuery("SELECT share_token FROM game WHERE id = :id")

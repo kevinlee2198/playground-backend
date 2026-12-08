@@ -27,6 +27,7 @@ import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.service.geo.LocationService;
 import com.wilton.playground.common.shared.GameRole;
+import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.controller.dto.GameSortFieldInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameSortInputGraphQLDto;
 import com.wilton.playground.core.domain.Game;
@@ -517,7 +518,14 @@ public class GameServiceImpl implements GameService {
             gameMetadataService.updateGameMetadata(game, metadata);
         });
 
-        callIfNotOmitted(request.getVisibility(), game::setVisibility);
+        callIfNotOmitted(request.getVisibility(), visibility -> {
+            if (game.getOrigin() == GameOrigin.LOGGED
+                    && game.getVisibility() == GameVisibility.PUBLIC
+                    && visibility == GameVisibility.PRIVATE) {
+                gameRepository.rotateShareToken(game.getId(), ShareTokens.newToken());
+            }
+            game.setVisibility(visibility);
+        });
         callIfNotOmitted(request.getStatEntryMode(), game::setStatEntryMode);
         callIfNotOmitted(request.getDescription(), game::setDescription);
 

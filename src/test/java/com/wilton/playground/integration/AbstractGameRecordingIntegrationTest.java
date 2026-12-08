@@ -2,6 +2,7 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.wilton.playground.common.shared.GameVisibility;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -51,10 +52,16 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
     }
 
     String loggedPublic(Account logger, String sport, LogSide one, LogSide two) {
-        String gameId = loggedGameId(logGameRaw(
-                logger, input(sport, yesterdayInChicago(), side(logger, one, null), side(logger, two, null), "")));
-        jdbcTemplate.update("UPDATE game SET visibility = 'PUBLIC' WHERE id = ?", Long.parseLong(gameId));
-        return gameId;
+        return loggedGameId(logGameRaw(
+                logger,
+                input(
+                        UUID.randomUUID(),
+                        GameVisibility.PUBLIC,
+                        sport,
+                        yesterdayInChicago(),
+                        side(logger, one, null),
+                        side(logger, two, null),
+                        "")));
     }
 
     String tokenOf(Account member, String gameId) {
@@ -116,9 +123,15 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
     }
 
     String logTennisSingles(Account logger, LogSide one, LogSide two, boolean withScore) {
+        return logTennisSingles(logger, one, two, withScore, GameVisibility.PRIVATE);
+    }
+
+    String logTennisSingles(Account logger, LogSide one, LogSide two, boolean withScore, GameVisibility visibility) {
         return loggedGameId(logGameRaw(
                 logger,
                 input(
+                        UUID.randomUUID(),
+                        visibility,
                         TENNIS_SINGLES,
                         yesterdayInChicago(),
                         side(
@@ -189,16 +202,27 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
     }
 
     static String input(UUID requestId, String sport, String start, String one, String two, String extra) {
+        return input(requestId, GameVisibility.PRIVATE, sport, start, one, two, extra);
+    }
+
+    static String input(
+            UUID requestId,
+            GameVisibility visibility,
+            String sport,
+            String start,
+            String one,
+            String two,
+            String extra) {
         return """
                 {
                   requestId: "%s"
                   sport: %s
                   start: %s
                   sides: [%s, %s]
-                  visibility: PRIVATE
+                  visibility: %s
                   %s
                 }
-                """.formatted(requestId, sport, start, one, two, extra);
+                """.formatted(requestId, sport, start, one, two, visibility, extra);
     }
 
     static String dateOnly(LocalDate date, ZoneId zone) {

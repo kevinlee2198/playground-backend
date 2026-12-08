@@ -19,6 +19,7 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -80,8 +81,13 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
             nativeQuery = true)
     List<Long> findMemberGameIds(@Param("ids") Collection<Long> ids, @Param("userId") Long userId);
 
-    @Query("select g.id as id, g.shareToken as shareToken from Game g where g.id in :ids and g.shareToken is not null")
-    List<GameShareTokenRow> findShareTokenRowsByIdIn(@Param("ids") Collection<Long> ids);
+    @Query("select g.id as id, g.shareToken as shareToken from Game g where g.id in :ids and g.shareToken is not null"
+            + " and g.visibility = com.wilton.playground.common.shared.GameVisibility.PUBLIC")
+    List<GameShareTokenRow> findPublicShareTokenRowsByIdIn(@Param("ids") Collection<Long> ids);
+
+    @Modifying
+    @Query(value = "UPDATE game SET share_token = :token WHERE id = :id", nativeQuery = true)
+    void rotateShareToken(@Param("id") Long id, @Param("token") String token);
 
     @Query("select g.id from Game g where g.shareToken in :tokens"
             + " and g.origin = com.wilton.playground.core.domain.GameOrigin.LOGGED")

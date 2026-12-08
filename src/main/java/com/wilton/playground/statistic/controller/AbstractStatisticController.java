@@ -42,7 +42,7 @@ public abstract class AbstractStatisticController {
     }
 
     protected Set<Long> linkGrants(Collection<String> tokens) {
-        return tokens == null ? Set.of() : gameService.findLinkedGameIds(tokens);
+        return tokens == null || tokens.isEmpty() ? Set.of() : gameService.findLinkedGameIds(tokens);
     }
 
     protected <T extends AbstractStatisticGraphQLDto> Window<T> markLinkGranted(

@@ -25,6 +25,7 @@ import com.wilton.playground.statistic.service.VolleyballStatsService;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -168,6 +169,23 @@ class StatsShareTokensValidationGraphQlTest extends AbstractGraphQlTest {
 
         verify(gameService).findLinkedGameIds(argThat(tokens -> tokens.size() == 20));
         assertThat(mockingDetails(services().get(query)).getInvocations()).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @MethodSource("statsQueries")
+    void emptyTokenList_opensNoLookup_grantsNothing(String query) {
+        request(query, List.of())
+                .errors()
+                .verify()
+                .path(query + ".edges")
+                .entityList(Object.class)
+                .hasSize(0);
+
+        verifyNoInteractions(gameService);
+        assertThat(mockingDetails(services().get(query)).getInvocations())
+                .singleElement()
+                .satisfies(
+                        invocation -> assertThat(invocation.getArguments()[5]).isEqualTo(Set.of()));
     }
 
     private GraphQlTester.Response request(String query, List<String> tokens) {

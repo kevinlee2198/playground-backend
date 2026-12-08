@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.core.security.ShareTokens;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
@@ -284,9 +285,29 @@ class StatisticGameVisibilityIntegrationTest extends AbstractGameRecordingIntegr
             Account logger = account("stat-link-vt-logger");
             Account stranger = account("stat-link-vt-stranger");
             String gameId = loggedWithOwnStats(logger);
+            String token = tokenOf(logger, gameId);
 
-            assertThat(statGameIds(stranger.tester(), STATS, List.of(gameId), null, List.of(tokenOf(logger, gameId))))
-                    .containsExactly(gameId);
+            Map<String, Object> response = stranger.tester()
+                    .document("""
+                            query($gameId: ID!, $token: String!) {
+                              %s(input: { gameIds: [$gameId], shareTokens: [$token] }, first: 10) {
+                                edges { node { game { id shareToken } } }
+                              }
+                            }
+                            """.formatted(STATS))
+                    .variable("gameId", gameId)
+                    .variable("token", token)
+                    .execute()
+                    .returnResponse()
+                    .toMap();
+
+            assertThat(response.get("errors")).isNull();
+            List<?> edges = (List<?>) map(map(response.get("data")).get(STATS)).get("edges");
+            assertThat(edges).hasSize(1);
+            Map<String, Object> game =
+                    map(map(map(edges.getFirst()).get("node")).get("game"));
+            assertThat(game.get("id")).isEqualTo(gameId);
+            assertThat(token.equals(game.get("shareToken"))).isTrue();
         }
 
         @Test

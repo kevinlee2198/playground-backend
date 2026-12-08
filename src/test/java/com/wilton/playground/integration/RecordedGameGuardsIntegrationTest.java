@@ -15,6 +15,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static final String NOT_ADDABLE = "PlayerNotAddableError";
+    private static final String BASKETBALL = "{ basketball: { format: FIVE_ON_FIVE } }";
+    private static final String YOUTUBE_URL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -145,6 +147,39 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
     }
 
     @Test
+    void stranger_selfJoin_onAPublicLoggedGame_isForbidden() {
+        Account stranger = account("rgg-public-stranger");
+        String basketballId = loggedPublic(owner, BASKETBALL, named("Hoopers", me()), named("Rivals", guest("Ann")));
+        Map<String, String> teams = teams(basketballId);
+        String singlesId = loggedPublic(owner, TENNIS_SINGLES, me(), guest("Dave"));
+
+        assertForbidden(stranger, addUserCall(teams.get("Rivals"), stranger));
+        assertForbidden(stranger, selfJoinSinglesCall(singlesId, stranger));
+        assertThat(roster(teams.get("Rivals"))).isEmpty();
+        assertThat(individualRowCount(singlesId)).isEqualTo(2);
+    }
+
+    @Test
+    void stranger_withToken_cannotJoin_cannotAddMedia_cannotSaveStats() {
+        Account stranger = account("rgg-token-stranger");
+        String gameId = loggedPublic(owner, TENNIS_SINGLES, me(), guest("Dave"));
+        assertThat(readsWithToken(stranger, gameId, tokenOf(owner, gameId))).isTrue();
+
+        assertForbidden(stranger, selfJoinSinglesCall(gameId, stranger));
+        assertThat(mutationTypename(
+                        stranger,
+                        "addGameMediaLink(input: { gameId: %s, url: \"%s\" })".formatted(gameId, YOUTUBE_URL)))
+                .isEqualTo("GameNotFoundError");
+        assertThat(mutationTypename(
+                        stranger,
+                        "saveTennisStats(input: { userId: %s, gameId: %s, aces: 3 })".formatted(stranger.id(), gameId)))
+                .isEqualTo("GameNotFoundError");
+        assertThat(individualRowCount(gameId)).isEqualTo(2);
+        assertThat(countFor("game_media", gameId)).isZero();
+        assertThat(countFor("tennis_stats", gameId)).isZero();
+    }
+
+    @Test
     void viewerCanJoin_isFalse_forAnOwnerAndAnEditorNotOnASide() {
         String singlesId = logTennisSingles(owner, guest("Ann"), guest("Bo"), false);
         String basketballId = guestsOnlyBasketball();
@@ -244,7 +279,7 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
         assertThat(updateGame(gameId, "statEntryMode: OPEN"))
                 .containsEntry("field", "statEntryMode")
                 .containsEntry("code", "STAT_ENTRY_MODE_FIXED");
-        assertThat(updateGame(gameId, "visibility: PUBLIC"))
+        assertThat(updateGame(gameId, "visibility: PROTECTED"))
                 .containsEntry("field", "visibility")
                 .containsEntry("code", "VISIBILITY_NOT_ALLOWED");
         assertThat(updateGame(gameId, "description: \"%s\"".formatted("d".repeat(1001))))
@@ -322,12 +357,33 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
     }
 
     private long individualRowCount(String gameId) {
+        return countFor("individual_participant", gameId);
+    }
+
+    private long countFor(String table, String gameId) {
         return jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM individual_participant WHERE game_id = ?", Long.class, Long.parseLong(gameId));
+                "SELECT count(*) FROM " + table + " WHERE game_id = ?", Long.class, Long.parseLong(gameId));
+    }
+
+    private static boolean readsWithToken(Account reader, String gameId, String token) {
+        Map<String, Object> response = reader.tester()
+                .document("query($id: ID!, $token: String) { game(id: $id, token: $token) { id } }")
+                .variable("id", gameId)
+                .variable("token", token)
+                .execute()
+                .returnResponse()
+                .toMap();
+        return response.get("errors") == null
+                && map(response.get("data")).get("game") instanceof Map<?, ?> game
+                && gameId.equals(game.get("id"));
     }
 
     private static String addUserCall(String teamId, Account account) {
         return "addUserToTeamInstance(input: { teamInstanceId: %s, userId: %s })".formatted(teamId, account.id());
+    }
+
+    private static String selfJoinSinglesCall(String gameId, Account account) {
+        return "addGameParticipant(input: { individual: { gameId: %s, userId: %s } })".formatted(gameId, account.id());
     }
 
     private static void assertNotAddable(Account caller, String call, String field, Account... refused) {

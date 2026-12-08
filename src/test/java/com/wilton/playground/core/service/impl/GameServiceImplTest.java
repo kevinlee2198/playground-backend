@@ -959,26 +959,102 @@ class GameServiceImplTest {
         }
 
         @Test
-        void logged_visibilityPublicOrProtected_isNotAllowed_1a() {
+        void updateGame_logged_privateToPublic_accepted_toProtected_refused() {
             Game game = recordedGame(1L);
             stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
 
-            for (GameVisibility visibility : List.of(GameVisibility.PUBLIC, GameVisibility.PROTECTED)) {
-                UpdateGameRequest request = createOmittedUpdateRequest(1L);
-                request.setVisibility(ArgumentValue.ofNullable(visibility));
-
-                assertInvalidInput(request, "visibility", "VISIBILITY_NOT_ALLOWED");
-            }
+            assertInvalidInput(visibilityRequest(1L, GameVisibility.PROTECTED), "visibility", "VISIBILITY_NOT_ALLOWED");
             assertThat(game.getVisibility()).isEqualTo(GameVisibility.PRIVATE);
             verify(gameRepository, never()).save(any());
 
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
-            UpdateGameRequest privateRequest = createOmittedUpdateRequest(1L);
-            privateRequest.setVisibility(ArgumentValue.ofNullable(GameVisibility.PRIVATE));
             assertThat(gameService
-                            .updateGame(privateRequest, TestConstants.principal(1L))
+                            .updateGame(visibilityRequest(1L, GameVisibility.PUBLIC), TestConstants.principal(1L))
                             .getVisibility())
-                    .isEqualTo(GameVisibility.PRIVATE);
+                    .isEqualTo(GameVisibility.PUBLIC);
+        }
+
+        @Test
+        void updateGame_loggedPublicToPrivate_rotatesTheToken_underTheGameLock() {
+            Game game = recordedGame(1L);
+            game.setVisibility(GameVisibility.PUBLIC);
+            String oldToken = ShareTokens.newToken();
+            game.setShareToken(oldToken);
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
+            UpdateGameRequest refused = visibilityRequest(1L, GameVisibility.PRIVATE);
+            refused.setDescription(ArgumentValue.ofNullable("d".repeat(1001)));
+
+            assertInvalidInput(refused, "description", "DESCRIPTION_TOO_LONG");
+            verify(gameRepository, never()).rotateShareToken(any(), any());
+
+            Game result =
+                    gameService.updateGame(visibilityRequest(1L, GameVisibility.PRIVATE), TestConstants.principal(1L));
+
+            ArgumentCaptor<String> newToken = ArgumentCaptor.forClass(String.class);
+            InOrder order = inOrder(gameRepository);
+            order.verify(gameRepository).findWithLockById(1L);
+            order.verify(gameRepository).rotateShareToken(eq(1L), newToken.capture());
+            order.verify(gameRepository).save(game);
+            assertThat(newToken.getValue().matches("^[A-Za-z0-9_-]{22}$")).isTrue();
+            assertThat(newToken.getValue().equals(oldToken)).isFalse();
+            assertThat(result.getVisibility()).isEqualTo(GameVisibility.PRIVATE);
+        }
+
+        @Test
+        void updateGame_loggedPrivateToPublic_orOtherFields_keepTheToken() {
+            Game privateGame = recordedGame(1L);
+            Game publicGame = recordedGame(2L);
+            publicGame.setVisibility(GameVisibility.PUBLIC);
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
+            UpdateGameRequest description = createOmittedUpdateRequest(2L);
+            description.setDescription(ArgumentValue.ofNullable("Rematch"));
+
+            gameService.updateGame(visibilityRequest(1L, GameVisibility.PUBLIC), TestConstants.principal(1L));
+            gameService.updateGame(visibilityRequest(1L, GameVisibility.PUBLIC), TestConstants.principal(1L));
+            gameService.updateGame(description, TestConstants.principal(1L));
+
+            verify(gameRepository, never()).rotateShareToken(any(), any());
+            assertThat(privateGame.getVisibility()).isEqualTo(GameVisibility.PUBLIC);
+            assertThat(publicGame.getDescription()).isEqualTo("Rematch");
+        }
+
+        @Test
+        void updateGame_plannedGameToPrivate_rotatesNothing() {
+            Game game = createGame(1L, 1L);
+            game.setVisibility(GameVisibility.PUBLIC);
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            Game result =
+                    gameService.updateGame(visibilityRequest(1L, GameVisibility.PRIVATE), TestConstants.principal(1L));
+
+            assertThat(result.getVisibility()).isEqualTo(GameVisibility.PRIVATE);
+            verify(gameRepository, never()).rotateShareToken(any(), any());
+        }
+
+        @Test
+        void plannedGame_protected_stillAccepted() {
+            Game game = createGame(1L, 1L);
+            game.setGameStatus(GameStatus.COMPLETE);
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            Game result = gameService.updateGame(
+                    visibilityRequest(1L, GameVisibility.PROTECTED), TestConstants.principal(1L));
+
+            assertThat(result.getVisibility()).isEqualTo(GameVisibility.PROTECTED);
+        }
+
+        private UpdateGameRequest visibilityRequest(Long id, GameVisibility visibility) {
+            UpdateGameRequest request = createOmittedUpdateRequest(id);
+            request.setVisibility(ArgumentValue.ofNullable(visibility));
+            return request;
         }
 
         @Test

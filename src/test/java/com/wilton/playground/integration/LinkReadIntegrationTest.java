@@ -8,8 +8,8 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.graphql.test.tester.WebSocketGraphQlTester;
 import reactor.core.publisher.Flux;
@@ -67,8 +67,8 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
         String wrongToken = ShareTokens.newToken();
         assertThat(wrongToken.equals(tokenOf(logger, gameId))).isFalse();
 
-        GraphQlTester.Response response = readGame(stranger.tester(), gameId, wrongToken);
-        String raw = String.valueOf(response.returnResponse().toMap());
+        Map<String, Object> response = readGame(stranger.tester(), gameId, wrongToken);
+        String raw = String.valueOf(response);
         List<Answer> answer = answerOf(response);
 
         assertThat(raw.contains(wrongToken)).isFalse();
@@ -97,10 +97,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
                         logger, "addGameMediaLink(input: { gameId: %s, url: \"%s\" })".formatted(gameId, YOUTUBE_URL)))
                 .isEqualTo("AddGameMediaLinkResponse");
 
-        Map<String, Object> game = readGame(stranger.tester(), gameId, tokenOf(logger, gameId))
-                .path("game")
-                .entity(MAP)
-                .get();
+        Map<String, Object> game = gameOf(readGame(stranger.tester(), gameId, tokenOf(logger, gameId)));
 
         assertThat(game).containsEntry("id", gameId).containsEntry("origin", "LOGGED");
         assertThat(map(game.get("metadata")))
@@ -118,10 +115,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
         Account logger = account("link-anon-vt-logger");
         String gameId = logged(logger, GameVisibility.PUBLIC);
 
-        Map<String, Object> game = readGame(graphQlTester, gameId, tokenOf(logger, gameId))
-                .path("game")
-                .entity(MAP)
-                .get();
+        Map<String, Object> game = gameOf(readGame(graphQlTester, gameId, tokenOf(logger, gameId)));
 
         assertThat(game).containsEntry("id", gameId);
         assertThat(participants(game))
@@ -147,10 +141,8 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
         Account logger = account("link-member-logger");
         String gameId = logged(logger, GameVisibility.PUBLIC);
 
-        readGame(logger.tester(), gameId, ShareTokens.newToken())
-                .path("game.id")
-                .entity(String.class)
-                .isEqualTo(gameId);
+        assertThat(gameOf(readGame(logger.tester(), gameId, ShareTokens.newToken())))
+                .containsEntry("id", gameId);
     }
 
     @Test
@@ -170,13 +162,9 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
         Account stranger = account("link-planned-stranger");
         String gameId = createTennisSinglesGameAndGetId(owner.tester());
 
-        readGame(stranger.tester(), gameId, null)
-                .path("game.id")
-                .entity(String.class)
-                .isEqualTo(gameId)
-                .path("game.origin")
-                .entity(String.class)
-                .isEqualTo("PLANNED");
+        assertThat(gameOf(readGame(stranger.tester(), gameId, null)))
+                .containsEntry("id", gameId)
+                .containsEntry("origin", "PLANNED");
     }
 
     @Test
@@ -185,10 +173,8 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
         Account stranger = account("link-vc-stranger");
         String gameId = logged(logger, GameVisibility.PUBLIC);
 
-        Map<String, Object> viewerCan = readGame(stranger.tester(), gameId, tokenOf(logger, gameId))
-                .path("game.viewerCan")
-                .entity(MAP)
-                .get();
+        Map<String, Object> viewerCan = map(gameOf(readGame(stranger.tester(), gameId, tokenOf(logger, gameId)))
+                .get("viewerCan"));
 
         assertThat(viewerCan).containsOnlyKeys(VIEWER_CAN_FIELDS);
         assertThat(viewerCan.values()).containsOnly(false);
@@ -328,10 +314,32 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
         String token = tokenOf(logger, gameId);
         List<Map<String, Object>> ownList = listedNodes(logger.tester(), "userId: " + logger.id());
 
-        assertThat(token.equals(storedTokenOf(gameId))).isTrue();
+        assertThat(gameOf(readGame(stranger.tester(), gameId, token))).containsEntry("id", gameId);
         assertThat(idsOf(ownList)).containsExactly(gameId);
         assertThat(token.equals(ownList.getFirst().get("shareToken"))).isTrue();
         assertThat(listedIds(stranger.tester(), "userId: " + logger.id())).isEmpty();
+    }
+
+    @Test
+    void sharedLink_stopsWorking_afterPrivateAndPublicAgain_newLinkWorks() {
+        Account logger = account("link-rotate-logger");
+        Account stranger = account("link-rotate-stranger");
+        String gameId = logged(logger, GameVisibility.PUBLIC);
+        String sharedToken = tokenOf(logger, gameId);
+        assertThat(gameOf(readGame(stranger.tester(), gameId, sharedToken))).containsEntry("id", gameId);
+
+        setVisibility(logger, gameId, GameVisibility.PRIVATE);
+        Map<String, Object> whilePrivate = readGame(stranger.tester(), gameId, sharedToken);
+        setVisibility(logger, gameId, GameVisibility.PUBLIC);
+        Map<String, Object> publicAgain = readGame(stranger.tester(), gameId, sharedToken);
+        String newToken = tokenOf(logger, gameId);
+
+        assertThat(answerOf(whilePrivate)).containsExactly(FORBIDDEN_ANSWER);
+        assertThat(answerOf(publicAgain)).isEqualTo(answerOf(stranger.tester(), gameId, null));
+        assertThat(answerOf(publicAgain)).containsExactly(FORBIDDEN_ANSWER);
+        assertThat(String.valueOf(publicAgain).contains(sharedToken)).isFalse();
+        assertThat(newToken.equals(sharedToken)).isFalse();
+        assertThat(gameOf(readGame(stranger.tester(), gameId, newToken))).containsEntry("id", gameId);
     }
 
     @Test
@@ -354,25 +362,27 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
         assertStatsReadableOnlyWithToken(logger, stranger, "pickleballStats", gameId);
     }
 
-    String logged(Account logger, GameVisibility v) {
-        String gameId = logTennisSingles(logger, me(), guest("Dave"), true);
-        if (v != GameVisibility.PRIVATE) {
-            jdbcTemplate.update("UPDATE game SET visibility = ? WHERE id = ?", v.name(), Long.parseLong(gameId));
-        }
-        return gameId;
+    String logged(Account logger, GameVisibility visibility) {
+        return logTennisSingles(logger, me(), guest("Dave"), true, visibility);
+    }
+
+    private static void setVisibility(Account owner, String gameId, GameVisibility visibility) {
+        assertThat(mutationTypename(
+                        owner, "updateGame(input: { id: %s, visibility: %s })".formatted(gameId, visibility)))
+                .isEqualTo("UpdateGameResponse");
     }
 
     private String loggedAtTheCourt(Account logger) {
-        String gameId = loggedGameId(logGameRaw(
+        return loggedGameId(logGameRaw(
                 logger,
                 input(
+                        UUID.randomUUID(),
+                        GameVisibility.PUBLIC,
                         TENNIS_SINGLES,
                         yesterdayInChicago(),
                         side(logger, me(), null),
                         side(logger, guest("Dave"), null),
                         "location: " + courtLocation("1 Logged Ln"))));
-        jdbcTemplate.update("UPDATE game SET visibility = 'PUBLIC' WHERE id = ?", Long.parseLong(gameId));
-        return gameId;
     }
 
     private String plannedAtTheCourt(Account owner) {
@@ -462,7 +472,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
         return nodes.stream().map(node -> (String) node.get("id")).toList();
     }
 
-    GraphQlTester.Response readGame(HttpGraphQlTester who, String id, String tokenOrNull) {
+    Map<String, Object> readGame(HttpGraphQlTester who, String id, String tokenOrNull) {
         return who.document("""
                         query($id: ID!, $token: String) {
                           game(id: $id, token: $token) {
@@ -490,24 +500,36 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
                         """)
                 .variable("id", id)
                 .variable("token", tokenOrNull)
-                .execute();
+                .execute()
+                .returnResponse()
+                .toMap();
+    }
+
+    private static Map<String, Object> gameOf(Map<String, Object> response) {
+        assertThat(response.get("errors")).isNull();
+        return map(map(response.get("data")).get("game"));
     }
 
     private List<Answer> answerOf(HttpGraphQlTester who, String id, String tokenOrNull) {
         return answerOf(readGame(who, id, tokenOrNull));
     }
 
-    private static List<Answer> answerOf(GraphQlTester.Response response) {
+    @SuppressWarnings("unchecked")
+    private static List<Answer> answerOf(Map<String, Object> response) {
+        assertThat(map(response.get("data")).get("game")).isNull();
         List<Answer> answer = new ArrayList<>();
-        response.errors()
-                .satisfy(errors -> errors.forEach(error -> answer.add(new Answer(
-                        error.getMessage(),
-                        error.getParsedPath(),
-                        error.getLocations().stream()
-                                .map(location -> location.getLine() + ":" + location.getColumn())
-                                .toList(),
-                        error.getExtensions()))));
-        response.path("game").valueIsNull();
+        for (Object error : (List<Object>) response.get("errors")) {
+            Map<String, Object> fields = map(error);
+            answer.add(new Answer(
+                    (String) fields.get("message"),
+                    (List<Object>) fields.get("path"),
+                    ((List<Object>) fields.get("locations"))
+                            .stream()
+                                    .map(location -> map(location).get("line") + ":"
+                                            + map(location).get("column"))
+                                    .toList(),
+                    map(fields.get("extensions"))));
+        }
         return answer;
     }
 
