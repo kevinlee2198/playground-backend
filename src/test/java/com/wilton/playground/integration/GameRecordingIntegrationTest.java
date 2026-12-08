@@ -12,14 +12,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.ResponseError;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest {
-
-    @Autowired
-    private JdbcTemplate jdbcTemplate;
 
     @Test
     void replay_sameRequestId_returnsTheSameGameId_oneRow() {
@@ -472,7 +467,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
     void updateGame_leavesTheTokenUnchanged() {
         Account logger = account("rec-token-stale");
         String gameId = logTennisSingles(logger, me(), guest("Dave"), false);
-        String token = shareTokenColumn(gameId);
+        String token = storedTokenOf(gameId);
 
         String answer = mutationTypename(logger, """
                 updateGame(input: { id: %s, location: {
@@ -482,12 +477,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
 
         assertThat(answer).isEqualTo("UpdateGameResponse");
         assertThat(token.matches("^[A-Za-z0-9_-]{22}$")).isTrue();
-        assertThat(shareTokenColumn(gameId).equals(token)).isTrue();
-    }
-
-    private String shareTokenColumn(String gameId) {
-        return jdbcTemplate.queryForObject(
-                "SELECT share_token FROM game WHERE id = ?", String.class, Long.parseLong(gameId));
+        assertThat(storedTokenOf(gameId).equals(token)).isTrue();
     }
 
     private Boolean scoreRecordedColumn(String gameId) {

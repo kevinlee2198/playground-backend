@@ -8,17 +8,12 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.GraphQlTester;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static final String NOT_ADDABLE = "PlayerNotAddableError";
     private static final String YOUTUBE_URL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
-
-    @Autowired
-    private JdbcTemplate jdbcTemplate;
 
     private Account owner;
     private Account other;

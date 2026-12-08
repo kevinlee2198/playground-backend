@@ -535,23 +535,10 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
         return answer;
     }
 
-    private String plannedPrivateGame(Account owner) {
-        return owner.tester()
-                .document("""
-                        mutation {
-                          createGame(input: { tennis: {
-                            startDate: "2026-04-01T18:00:00Z",
-                            metadata: { format: SINGLES },
-                            visibility: PRIVATE
-                          }}) {
-                            ... on CreateGameResponse { game { id } }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("createGame.game.id")
-                .entity(String.class)
-                .get();
+    private static String plannedPrivateGame(Account owner) {
+        return createdGameId(owner, """
+                tennis: { startDate: "2026-04-01T18:00:00Z", metadata: { format: SINGLES }, visibility: PRIVATE }
+                """);
     }
 
     private static List<Map<String, Object>> participants(Map<String, Object> game) {
