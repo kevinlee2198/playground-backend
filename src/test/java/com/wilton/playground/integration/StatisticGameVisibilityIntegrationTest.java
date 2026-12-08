@@ -302,7 +302,7 @@ class StatisticGameVisibilityIntegrationTest extends AbstractGameRecordingIntegr
 
             assertThat(response.get("errors")).isNull();
             List<?> edges = (List<?>) map(map(response.get("data")).get(STATS)).get("edges");
-            assertThat(edges).hasSize(1);
+            assertThat(edges.size()).isEqualTo(1);
             Map<String, Object> game =
                     map(map(map(edges.getFirst()).get("node")).get("game"));
             assertThat(game.get("id")).isEqualTo(gameId);
