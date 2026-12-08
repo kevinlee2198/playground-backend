@@ -20,6 +20,7 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
     static final ZoneId CHICAGO = ZoneId.of("America/Chicago");
     static final ParameterizedTypeReference<Map<String, Object>> MAP = new ParameterizedTypeReference<>() {};
     static final String TENNIS_SINGLES = "{ tennis: { format: SINGLES } }";
+    static final String BASKETBALL = "{ basketball: { format: FIVE_ON_FIVE } }";
 
     record Account(HttpGraphQlTester tester, Long id) {}
 
@@ -153,7 +154,7 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
         return loggedGameId(logGameRaw(
                 logger,
                 input(
-                        "{ basketball: { format: FIVE_ON_FIVE } }",
+                        BASKETBALL,
                         yesterdayInChicago(),
                         side(logger, one, withScore ? "{ basketball: { score: 21 } }" : null),
                         side(logger, two, withScore ? "{ basketball: { score: 15 } }" : null),

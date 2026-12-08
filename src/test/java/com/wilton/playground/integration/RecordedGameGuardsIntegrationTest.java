@@ -15,7 +15,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static final String NOT_ADDABLE = "PlayerNotAddableError";
-    private static final String BASKETBALL = "{ basketball: { format: FIVE_ON_FIVE } }";
     private static final String YOUTUBE_URL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
 
     @Autowired

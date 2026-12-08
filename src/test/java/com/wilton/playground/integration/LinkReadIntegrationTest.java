@@ -332,11 +332,12 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
         Map<String, Object> whilePrivate = readGame(stranger.tester(), gameId, sharedToken);
         setVisibility(logger, gameId, GameVisibility.PUBLIC);
         Map<String, Object> publicAgain = readGame(stranger.tester(), gameId, sharedToken);
+        List<Answer> publicAgainAnswer = answerOf(publicAgain);
         String newToken = tokenOf(logger, gameId);
 
         assertThat(answerOf(whilePrivate)).containsExactly(FORBIDDEN_ANSWER);
-        assertThat(answerOf(publicAgain)).isEqualTo(answerOf(stranger.tester(), gameId, null));
-        assertThat(answerOf(publicAgain)).containsExactly(FORBIDDEN_ANSWER);
+        assertThat(publicAgainAnswer).isEqualTo(answerOf(stranger.tester(), gameId, null));
+        assertThat(publicAgainAnswer).containsExactly(FORBIDDEN_ANSWER);
         assertThat(String.valueOf(publicAgain).contains(sharedToken)).isFalse();
         assertThat(newToken.equals(sharedToken)).isFalse();
         assertThat(gameOf(readGame(stranger.tester(), gameId, newToken))).containsEntry("id", gameId);
@@ -520,14 +521,15 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
         List<Answer> answer = new ArrayList<>();
         for (Object error : (List<Object>) response.get("errors")) {
             Map<String, Object> fields = map(error);
+            List<String> locations = ((List<Object>) fields.get("locations"))
+                    .stream()
+                            .map(AbstractGameRecordingIntegrationTest::map)
+                            .map(location -> location.get("line") + ":" + location.get("column"))
+                            .toList();
             answer.add(new Answer(
                     (String) fields.get("message"),
                     (List<Object>) fields.get("path"),
-                    ((List<Object>) fields.get("locations"))
-                            .stream()
-                                    .map(location -> map(location).get("line") + ":"
-                                            + map(location).get("column"))
-                                    .toList(),
+                    locations,
                     map(fields.get("extensions"))));
         }
         return answer;

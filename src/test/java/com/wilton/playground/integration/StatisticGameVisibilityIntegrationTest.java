@@ -13,7 +13,6 @@ class StatisticGameVisibilityIntegrationTest extends AbstractGameRecordingIntegr
 
     private static final String OWNER_ID = "integ-stat-vis-owner";
     private static final String OUTSIDER_ID = "integ-stat-vis-outsider";
-    private static final String BASKETBALL = "{ basketball: { format: FIVE_ON_FIVE } }";
     private static final String STATS = "basketballStats";
 
     private String createBasketballGame(HttpGraphQlTester tester, String visibility) {
