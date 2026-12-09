@@ -1060,7 +1060,8 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         List<TeamRosterRow> rows = teamInstanceRepository.findRosterRowsByIdIn(List.of(teamInstanceId));
         UnlockedGameAccess game = rows.stream()
                 .findFirst()
-                .map(row -> unlockedGameAccess(List.of(row.getGameId())).get(row.getGameId()))
+                .map(TeamRosterRow::getGameId)
+                .map(gameId -> unlockedGameAccess(List.of(gameId)).get(gameId))
                 .orElseThrow(() -> new ResourceNotFoundException(TEAM_INSTANCE_RESOURCE_NAME, "id", teamInstanceId));
         List<Long> rosterUserIds = rows.stream()
                 .map(TeamRosterRow::getUserId)
