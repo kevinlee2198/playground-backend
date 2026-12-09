@@ -407,6 +407,7 @@ class BasketballStatsServiceImplTest {
 
             InOrder order = inOrder(gameWriteGate, gameService, basketballStatsRepository);
             order.verify(gameWriteGate).lockParentsOf(Set.of(1L));
+            order.verify(gameWriteGate).shareLockGames(Set.of(1L));
             order.verify(gameService).getGames(eq(Set.of(1L)), any(), any(), any());
             order.verify(basketballStatsRepository).save(any(BasketballStats.class));
         }
@@ -424,6 +425,7 @@ class BasketballStatsServiceImplTest {
 
             InOrder order = inOrder(gameWriteGate, gameService, basketballStatsRepository);
             order.verify(gameWriteGate).lockParentsOf(Set.of(1L, 2L));
+            order.verify(gameWriteGate).shareLockGames(Set.of(1L, 2L));
             order.verify(gameService).getGames(eq(Set.of(1L, 2L)), any(), any(), any());
             order.verify(basketballStatsRepository).saveAll(any());
         }

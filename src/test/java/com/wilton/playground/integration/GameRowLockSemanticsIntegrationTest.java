@@ -401,7 +401,7 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
             gate.awaitWaiterOn(GameLockSql.GAMES_SHARE_IN_ID_ORDER);
             gate.release();
 
-            assertThat(save.get(WAITER_SECONDS, TimeUnit.SECONDS)).isNotEqualTo("SaveBasketballStatsResponse");
+            assertThat(save.get(WAITER_SECONDS, TimeUnit.SECONDS)).isEqualTo("BAD_REQUEST");
         }
         assertThat(jdbc.queryForObject(
                         "select count(*) from basketball_stats where user_id = ? and game_id = ?",
@@ -445,7 +445,8 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
                 .toMap();
         Map<String, Object> data = map(response.get("data"));
         if (data == null || data.get("saveBasketballStats") == null) {
-            return String.valueOf(response.get("errors"));
+            List<?> errors = (List<?>) response.get("errors");
+            return String.valueOf(map(map(errors.getFirst()).get("extensions")).get("classification"));
         }
         return (String) map(data.get("saveBasketballStats")).get("__typename");
     }
