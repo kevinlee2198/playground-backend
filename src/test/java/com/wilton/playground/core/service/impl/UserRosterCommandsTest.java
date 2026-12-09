@@ -1194,6 +1194,64 @@ class UserRosterCommandsTest {
             verify(gameParticipantService).updateTeamInstance(clearRoster, principal);
             verify(gameParticipantService).updateTeamInstances(List.of(clearRoster), principal);
         }
+
+        @Test
+        void updateTeamInstances_blockCheck_rosterChangedBeforeTheLock_usesTheLockedRoster() {
+            stubPermission(PlaygroundResourceAction.UPDATE, true);
+            when(teamInstanceRepository.findRosterRowsByIdIn(List.of(TEAM_ID)))
+                    .thenReturn(List.of(new RosterRow(TEAM_ID, GAME_ID, 50L), new RosterRow(TEAM_ID, GAME_ID, 60L)))
+                    .thenReturn(List.of(new RosterRow(TEAM_ID, GAME_ID, 50L)));
+            when(followService.blockedAmong(Set.of(60L), Set.of(CALLER_ID))).thenReturn(Set.of(60L));
+
+            assertNotAddable(
+                    () -> commands.updateTeamInstances(List.of(rosterUpdate(TEAM_ID, Set.of(50L, 60L))), principal),
+                    60L);
+            InOrder order = inOrder(gameRepository, teamInstanceRepository, followService);
+            order.verify(teamInstanceRepository).findRosterRowsByIdIn(List.of(TEAM_ID));
+            order.verify(gameRepository).findWithLockByIdInOrderByIdAsc(Set.of(GAME_ID));
+            order.verify(teamInstanceRepository).findRosterRowsByIdIn(List.of(TEAM_ID));
+            order.verify(followService).blockedAmong(Set.of(60L), Set.of(CALLER_ID));
+        }
+
+        @Test
+        void updateTeamInstances_recordedBranch_readsIsRecordedFromTheLockedGame() {
+            stubEveryPermission(true);
+            Game recordedSinceTheRead = lockedGame(
+                    new AuthRow(GAME_ID, GameStatus.COMPLETE, GameVisibility.PUBLIC, null, null, RECORDED_AT));
+            when(gameRepository.findWithLockByIdInOrderByIdAsc(Set.of(GAME_ID)))
+                    .thenReturn(List.of(recordedSinceTheRead));
+
+            assertNotAddable(
+                    () -> commands.updateTeamInstances(
+                            List.of(rosterUpdate(TEAM_ID, Set.of(50L, 51L, 60L))), principal),
+                    60L);
+            verify(followService, never()).blockedAmong(any(), any());
+        }
+
+        @Test
+        void teamGoneAtTheLockedRosterRead_teamNotFound_withTheCallersTeamId() {
+            stubEveryPermission(true);
+            List<TeamRosterRow> beforeTheLock = List.of(new RosterRow(TEAM_ID, GAME_ID, 50L));
+            when(teamInstanceRepository.findRosterRowsByIdIn(List.of(TEAM_ID)))
+                    .thenReturn(beforeTheLock)
+                    .thenReturn(List.of())
+                    .thenReturn(beforeTheLock)
+                    .thenReturn(List.of())
+                    .thenReturn(beforeTheLock)
+                    .thenReturn(List.of());
+
+            List<ThrowingCallable> teamPaths = List.of(
+                    () -> commands.addUserToTeamInstance(TEAM_ID, 60L, principal),
+                    () -> commands.addUsersToTeamInstance(TEAM_ID, Set.of(60L), principal),
+                    () -> commands.updateTeamInstance(rosterUpdate(TEAM_ID, Set.of(60L)), principal));
+            for (ThrowingCallable call : teamPaths) {
+                assertThatThrownBy(call)
+                        .isInstanceOf(ResourceNotFoundException.class)
+                        .hasMessage(new ResourceNotFoundException(TEAM_INSTANCE, "id", TEAM_ID).getMessage());
+            }
+            verify(gameRepository, times(3)).findWithLockById(GAME_ID);
+            verifyNoInteractions(followService, gameParticipantService);
+        }
     }
 
     private static Game lockedGame(GameAuthRow row) {
