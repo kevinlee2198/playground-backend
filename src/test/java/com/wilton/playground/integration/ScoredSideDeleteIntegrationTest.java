@@ -42,7 +42,7 @@ class ScoredSideDeleteIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Autowired
-    private JdbcTemplate jdbc;
+    private JdbcTemplate jdbcTemplate;
 
     private HttpGraphQlTester owner;
     private Long ownerId;
@@ -204,13 +204,12 @@ class ScoredSideDeleteIntegrationTest extends AbstractIntegrationTest {
         return teamId;
     }
 
-    private void assertTypename(String call, String expected) {
-        String field = call.substring(0, call.indexOf('('));
-        owner.document("mutation { " + call + " { __typename } }")
+    private void assertTypename(String mutation, String typename) {
+        owner.document("mutation { result: %s { __typename } }".formatted(mutation))
                 .execute()
-                .path(field + ".__typename")
+                .path("result.__typename")
                 .entity(String.class)
-                .isEqualTo(expected);
+                .isEqualTo(typename);
     }
 
     private long individualScoreRows(Sport sport, String participantId) {
@@ -222,7 +221,7 @@ class ScoredSideDeleteIntegrationTest extends AbstractIntegrationTest {
     }
 
     private long scoreRows(String table, String column, String sideId) {
-        return jdbc.queryForObject(
+        return jdbcTemplate.queryForObject(
                 "select count(*) from " + table + " where " + column + " = ?", Long.class, Long.parseLong(sideId));
     }
 }
