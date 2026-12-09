@@ -10,6 +10,8 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -18,6 +20,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.graphql.ResponseError;
+import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -136,6 +140,122 @@ class GameRowLockSemanticsIntegrationTest extends AbstractIntegrationTest {
 
             assertThat(answer).isEqualTo("UpdateGameParticipantResponse");
         }
+    }
+
+    @Test
+    void removeUserFromTeamInstance_unauthorized_forbiddenWithoutWaitingOnAHeldTeamRow() throws Exception {
+        HttpGraphQlTester stranger = provisionedTester("grls-stranger");
+        Long ownerId = getCurrentUserId(owner);
+        Long teamId = basketballTeamWithTheOwner();
+
+        try (ExecutorService pool = Executors.newSingleThreadExecutor();
+                GameRowLockGate gate = GameRowLockGate.holding(
+                        transactionManager,
+                        jdbc,
+                        "team",
+                        () -> jdbc.queryForObject(
+                                "SELECT id FROM team_instance WHERE id = ? FOR UPDATE", Long.class, teamId))) {
+            gate.hold();
+
+            String answer = withoutWaiting(
+                    pool.submit(() -> firstErrorClassification(
+                            stranger.document("""
+                                    mutation {
+                                      removeUserFromTeamInstance(input: { teamInstanceId: %s, userId: %s }) {
+                                        __typename
+                                      }
+                                    }
+                                    """.formatted(teamId, ownerId)).execute())),
+                    "the stranger's removal");
+
+            assertThat(answer).isEqualTo("FORBIDDEN");
+        }
+        assertThat(jdbc.queryForList(
+                        "select user_id from team_instance_members where team_instance_id = ?", Long.class, teamId))
+                .containsExactly(ownerId);
+    }
+
+    @Test
+    void removeGameParticipant_unauthorized_forbiddenAsToday() {
+        HttpGraphQlTester stranger = provisionedTester("grls-stranger");
+        Long participantId = addOwnerAsPlayer(gameId);
+
+        GraphQlTester.Response response =
+                stranger.document("""
+                        mutation {
+                          removeGameParticipant(input: { individual: { id: %s } }) { __typename }
+                        }
+                        """.formatted(participantId)).execute();
+
+        assertThat(firstErrorClassification(response)).isEqualTo("FORBIDDEN");
+        response.path("$.data").valueIsNull();
+        assertThat(participantId(gameId, getCurrentUserId(owner))).isEqualTo(participantId);
+    }
+
+    @Test
+    void removeGameParticipant_missingId_answersAsToday() {
+        owner.document("""
+                        mutation {
+                          removeGameParticipant(input: { individual: { id: 999999 } }) { __typename }
+                        }
+                        """)
+                .execute()
+                .path("removeGameParticipant.__typename")
+                .entity(String.class)
+                .isEqualTo("RemoveGameParticipantResponse");
+    }
+
+    private HttpGraphQlTester provisionedTester(String sub) {
+        HttpGraphQlTester tester = authenticatedTester(sub);
+        provisionUser(tester);
+        return tester;
+    }
+
+    private static String firstErrorClassification(GraphQlTester.Response response) {
+        List<ResponseError> errors = new ArrayList<>();
+        response.errors().satisfy(errors::addAll);
+        return errors.isEmpty()
+                ? null
+                : String.valueOf(errors.getFirst().getExtensions().get("classification"));
+    }
+
+    private Long basketballTeamWithTheOwner() {
+        String basketballGameId = owner.document("""
+                        mutation {
+                          createGame(input: { basketball: {
+                            startDate: "2026-04-01T18:00:00Z",
+                            metadata: { format: FIVE_ON_FIVE },
+                            visibility: PUBLIC
+                          }}) {
+                            ... on CreateGameResponse { game { id } }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("createGame.game.id")
+                .entity(String.class)
+                .get();
+        Long teamId = Long.valueOf(owner.document("""
+                        mutation {
+                          addGameParticipant(input: { teamInstance: { gameId: %s, name: "Team" } }) {
+                            ... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }
+                          }
+                        }
+                        """.formatted(basketballGameId))
+                .execute()
+                .path("addGameParticipant.participant.id")
+                .entity(String.class)
+                .get());
+        owner.document("""
+                        mutation {
+                          addUserToTeamInstance(input: { teamInstanceId: %s, userId: %s }) { __typename }
+                        }
+                        """.formatted(teamId, getCurrentUserId(owner)))
+                .execute()
+                .path("addUserToTeamInstance.__typename")
+                .entity(String.class)
+                .isEqualTo("AddUserToTeamInstanceResponse");
+        return teamId;
     }
 
     private Long addOwnerAsPlayer(Long singlesGameId) {

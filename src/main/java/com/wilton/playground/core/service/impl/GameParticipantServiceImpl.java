@@ -22,10 +22,13 @@ import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.domain.sport.GameMetadataEntity;
+import com.wilton.playground.core.repository.GameAuthRow;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GuestParticipantRepository;
 import com.wilton.playground.core.repository.IndividualParticipantRepository;
+import com.wilton.playground.core.repository.ParticipantAuthRow;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
+import com.wilton.playground.core.repository.TeamRosterRow;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameInviteeResolver;
@@ -48,6 +51,7 @@ import com.wilton.playground.core.service.dto.event.GameParticipantAddedEvent;
 import com.wilton.playground.core.service.dto.event.GameParticipantRemovedEvent;
 import com.wilton.playground.core.service.dto.event.GameScoreUpdatedEvent;
 import com.wilton.playground.core.service.dto.event.TeamRosterUpdatedEvent;
+import com.wilton.playground.core.service.impl.RosterResources.RosterCheck;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.time.Instant;
@@ -59,6 +63,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -80,6 +85,10 @@ public class GameParticipantServiceImpl implements GameParticipantService {
 
     private static final String TEAM_INSTANCE_RESOURCE_NAME = "team-instance";
     private static final String INDIVIDUAL_PARTICIPANT_RESOURCE_NAME = "individual-participant";
+    private static final String BATCH_DELETE_PARTICIPANTS_DENIED =
+            "User cannot delete all requested individual participants. Batch operations require authorization for every item.";
+    private static final String BATCH_DELETE_TEAMS_DENIED =
+            "User cannot delete all requested team instances. Batch operations require authorization for every item.";
 
     private final TeamInstanceRepository teamInstanceRepository;
     private final IndividualParticipantRepository individualParticipantRepository;
@@ -698,6 +707,15 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional
     public Optional<IndividualParticipant> deleteIndividualParticipant(Long id, PlaygroundPrincipal principal) {
+        List<RosterCheck> unlockedChecks = participantDeleteChecks(List.of(id));
+        if (unlockedChecks.isEmpty()) {
+            return Optional.empty();
+        }
+        authorizeDeleteUnlocked(
+                INDIVIDUAL_PARTICIPANT_RESOURCE_NAME,
+                unlockedChecks,
+                actionDenied(PlaygroundResourceAction.DELETE, INDIVIDUAL_PARTICIPANT_RESOURCE_NAME),
+                principal);
         GameParentLock parentLock =
                 gameWriteGate.lockParentsOf(individualParticipantRepository.findGameIdsByIdIn(List.of(id)));
         Optional<IndividualParticipant> participantOptional = individualParticipantRepository.findWithGameById(id);
@@ -735,6 +753,11 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional
     public List<IndividualParticipant> deleteIndividualParticipants(Set<Long> ids, PlaygroundPrincipal principal) {
+        authorizeDeleteUnlocked(
+                INDIVIDUAL_PARTICIPANT_RESOURCE_NAME,
+                participantDeleteChecks(ids),
+                BATCH_DELETE_PARTICIPANTS_DENIED,
+                principal);
         GameParentLock parentLock = gameWriteGate.lockParentsOf(individualParticipantRepository.findGameIdsByIdIn(ids));
         var s = Scrollable.ofSize(ids.size());
         List<IndividualParticipant> participants = individualParticipantRepository
@@ -755,7 +778,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                         authCtx.ownershipByGameId().get(ip.getGame().getId()),
                         ip.getUserId(),
                         authCtx.inviteesByGameId().get(ip.getGame().getId())),
-                "User cannot delete all requested individual participants. Batch operations require authorization for every item.");
+                BATCH_DELETE_PARTICIPANTS_DENIED);
 
         Map<Long, Set<GameWriteKind>> kindsByGameId = new HashMap<>();
         participants.forEach(ip -> kindsByGameId.put(ip.getGame().getId(), Set.of(GameWriteKind.ROSTER)));
@@ -780,6 +803,15 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional
     public Optional<TeamInstance> deleteTeamInstance(Long id, PlaygroundPrincipal principal) {
+        List<RosterCheck> unlockedChecks = teamDeleteChecks(List.of(id));
+        if (unlockedChecks.isEmpty()) {
+            return Optional.empty();
+        }
+        authorizeDeleteUnlocked(
+                TEAM_INSTANCE_RESOURCE_NAME,
+                unlockedChecks,
+                actionDenied(PlaygroundResourceAction.DELETE, TEAM_INSTANCE_RESOURCE_NAME),
+                principal);
         GameParentLock parentLock = gameWriteGate.lockParentsOf(teamInstanceRepository.findGameIdsByIdIn(List.of(id)));
         Optional<TeamInstance> teamInstanceOpt = teamInstanceRepository.findWithRosterById(id);
         if (teamInstanceOpt.isEmpty()) {
@@ -813,6 +845,8 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional
     public List<TeamInstance> deleteTeamInstances(Set<Long> ids, PlaygroundPrincipal principal) {
+        authorizeDeleteUnlocked(
+                TEAM_INSTANCE_RESOURCE_NAME, teamDeleteChecks(ids), BATCH_DELETE_TEAMS_DENIED, principal);
         GameParentLock parentLock = gameWriteGate.lockParentsOf(teamInstanceRepository.findGameIdsByIdIn(ids));
         var s = Scrollable.ofSize(ids.size());
         List<TeamInstance> teamInstances = teamInstanceRepository
@@ -832,7 +866,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                         ti.getGame(),
                         authCtx.ownershipByGameId().get(ti.getGame().getId()),
                         authCtx.inviteesByGameId().get(ti.getGame().getId())),
-                "User cannot delete all requested team instances. Batch operations require authorization for every item.");
+                BATCH_DELETE_TEAMS_DENIED);
 
         Map<Long, Set<GameWriteKind>> kindsByGameId = new HashMap<>();
         teamInstances.forEach(ti -> kindsByGameId.put(ti.getGame().getId(), Set.of(GameWriteKind.ROSTER)));
@@ -934,6 +968,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional
     public TeamInstance removeUserFromTeamInstance(Long teamInstanceId, Long userId, PlaygroundPrincipal principal) {
+        authorizeRosterActionUnlocked(teamInstanceId, PlaygroundResourceAction.REMOVE_USER, List.of(userId), principal);
         TeamInstance teamInstance = lockTeamInstanceForRosterAction(
                 teamInstanceId, principal, PlaygroundResourceAction.REMOVE_USER, List.of(userId));
         Long gameId = teamInstance.getGame().getId();
@@ -957,6 +992,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             return teamInstance;
         }
 
+        authorizeRosterActionUnlocked(teamInstanceId, PlaygroundResourceAction.REMOVE_USER, userIds, principal);
         TeamInstance teamInstance = lockTeamInstanceForRosterAction(
                 teamInstanceId, principal, PlaygroundResourceAction.REMOVE_USER, userIds);
         Long gameId = teamInstance.getGame().getId();
@@ -1016,8 +1052,106 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         return teamInstance;
     }
 
+    private void authorizeRosterActionUnlocked(
+            Long teamInstanceId,
+            PlaygroundResourceAction action,
+            Collection<Long> targetUserIds,
+            PlaygroundPrincipal principal) {
+        List<TeamRosterRow> rows = teamInstanceRepository.findRosterRowsByIdIn(List.of(teamInstanceId));
+        UnlockedGameAccess game = rows.stream()
+                .findFirst()
+                .map(row -> unlockedGameAccess(List.of(row.getGameId())).get(row.getGameId()))
+                .orElseThrow(() -> new ResourceNotFoundException(TEAM_INSTANCE_RESOURCE_NAME, "id", teamInstanceId));
+        List<Long> rosterUserIds = rows.stream()
+                .map(TeamRosterRow::getUserId)
+                .filter(Objects::nonNull)
+                .toList();
+        RosterResources.assertAllPermitted(
+                permissionService,
+                gamePermissionPrincipals.build(principal),
+                TEAM_INSTANCE_RESOURCE_NAME,
+                action,
+                RosterResources.teamInstancePerTarget(
+                        teamInstanceId, game.scope(), game.ownership(), game.invitees(), rosterUserIds, targetUserIds),
+                rosterActionDenied(action));
+    }
+
+    private List<RosterCheck> participantDeleteChecks(Collection<Long> ids) {
+        List<ParticipantAuthRow> rows = individualParticipantRepository.findAuthRowsByIdIn(ids);
+        Map<Long, UnlockedGameAccess> games = unlockedGameAccess(
+                rows.stream().map(ParticipantAuthRow::getGameId).collect(Collectors.toSet()));
+        List<RosterCheck> checks = new ArrayList<>();
+        for (ParticipantAuthRow row : rows) {
+            UnlockedGameAccess game = games.get(row.getGameId());
+            if (game != null) {
+                checks.add(new RosterCheck(
+                        row.getId(),
+                        RosterResources.individualParticipant(
+                                game.scope(), game.ownership(), game.invitees(), row.getUserId())));
+            }
+        }
+        return checks;
+    }
+
+    private List<RosterCheck> teamDeleteChecks(Collection<Long> ids) {
+        Map<Long, Long> gameIdByTeamId = new LinkedHashMap<>();
+        for (TeamRosterRow row : teamInstanceRepository.findRosterRowsByIdIn(ids)) {
+            gameIdByTeamId.put(row.getTeamInstanceId(), row.getGameId());
+        }
+        Map<Long, UnlockedGameAccess> games = unlockedGameAccess(new HashSet<>(gameIdByTeamId.values()));
+        List<RosterCheck> checks = new ArrayList<>();
+        gameIdByTeamId.forEach((teamInstanceId, gameId) -> {
+            UnlockedGameAccess game = games.get(gameId);
+            if (game != null) {
+                checks.add(new RosterCheck(
+                        teamInstanceId,
+                        RosterResources.teamInstance(game.scope(), game.ownership(), game.invitees(), null, null)));
+            }
+        });
+        return checks;
+    }
+
+    private void authorizeDeleteUnlocked(
+            String kind, List<RosterCheck> checks, String denyMessage, PlaygroundPrincipal principal) {
+        if (checks.isEmpty()) {
+            return;
+        }
+        RosterResources.assertAllPermitted(
+                permissionService,
+                gamePermissionPrincipals.build(principal),
+                kind,
+                PlaygroundResourceAction.DELETE,
+                checks,
+                denyMessage);
+    }
+
+    private Map<Long, UnlockedGameAccess> unlockedGameAccess(Collection<Long> gameIds) {
+        if (gameIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, UnlockedGameAccess> accessByGameId = new HashMap<>();
+        for (GameAuthRow row : gameRepository.findAuthRowsByIdIn(gameIds)) {
+            accessByGameId.put(
+                    row.getId(),
+                    new UnlockedGameAccess(
+                            GameAuthScope.of(row),
+                            gameOwnershipResolver.resolve(row.getId()),
+                            gameInviteeResolver.resolve(row.getId())));
+        }
+        return accessByGameId;
+    }
+
+    private record UnlockedGameAccess(
+            GameAuthScope scope,
+            GameOwnershipResolver.GameOwnership ownership,
+            GameInviteeResolver.GameInvitees invitees) {}
+
     private static String rosterActionDenied(PlaygroundResourceAction action) {
-        return "User cannot " + action + " on " + TEAM_INSTANCE_RESOURCE_NAME;
+        return actionDenied(action, TEAM_INSTANCE_RESOURCE_NAME);
+    }
+
+    private static String actionDenied(PlaygroundResourceAction action, String kind) {
+        return "User cannot " + action + " on " + kind;
     }
 
     private record BatchAuthContext(
