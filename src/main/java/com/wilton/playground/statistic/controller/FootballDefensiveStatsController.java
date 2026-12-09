@@ -25,6 +25,7 @@ import com.wilton.playground.statistic.service.FootballDefensiveStatsService;
 import com.wilton.playground.statistic.service.dto.FootballDefensiveStatsSaveRequest;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
+import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -62,7 +63,7 @@ public class FootballDefensiveStatsController extends AbstractStatisticControlle
 
     @QueryMapping
     public Window<FootballDefensiveStatsGraphQLDto> footballDefensiveStats(
-            @Argument FootballDefensiveStatsFilterInputGraphQLDto input,
+            @Argument @Valid FootballDefensiveStatsFilterInputGraphQLDto input,
             @Argument List<FootballDefensiveStatsSortInputGraphQLDto> sort,
             ScrollSubrange subrange,
             @AuthenticationPrincipal PlaygroundPrincipal principal,
@@ -75,14 +76,18 @@ public class FootballDefensiveStatsController extends AbstractStatisticControlle
         Sort sortObj = buildSort(sort);
         ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
         Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
+        Set<Long> linkGrantedGameIds = linkGrants(input.shareTokens());
 
         Window<FootballDefensiveStats> stats = footballDefensiveStatsService.getStats(
                 input.gameIds(),
                 input.userIds(),
                 new Scrollable(position, limit, sortObj),
                 principal,
-                blockedUserContext);
-        return stats.map(s -> conversionService.convert(s, FootballDefensiveStatsGraphQLDto.class));
+                blockedUserContext,
+                linkGrantedGameIds);
+        return markLinkGranted(
+                stats.map(s -> conversionService.convert(s, FootballDefensiveStatsGraphQLDto.class)),
+                linkGrantedGameIds);
     }
 
     @BatchMapping(typeName = "FootballDefensiveStats", field = "user")

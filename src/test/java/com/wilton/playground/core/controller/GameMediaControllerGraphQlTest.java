@@ -2,6 +2,7 @@ package com.wilton.playground.core.controller;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 
@@ -21,6 +22,7 @@ import com.wilton.playground.core.domain.MediaSource;
 import com.wilton.playground.core.domain.MediaType;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.domain.UrlResolutionErrorCode;
+import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
 import com.wilton.playground.core.service.GameCapabilityService;
 import com.wilton.playground.core.service.GameLifecycleService;
@@ -78,6 +80,9 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private GameGraphQLDtoFactory gameGraphQLDtoFactory;
+
+    @MockitoBean
+    private GameRepository gameRepository;
 
     @MockitoBean
     private FollowingActivityFeedService followingActivityFeedService;
@@ -920,7 +925,7 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
             gameDto.setVisibility(GameVisibility.PUBLIC);
             gameDto.setStatEntryMode(StatEntryMode.OPEN);
 
-            when(gameService.getGameStrict(eq(400L), eq(principal))).thenReturn(game);
+            when(gameService.getGameStrict(eq(400L), eq(principal), isNull())).thenReturn(game);
             when(gameGraphQLDtoFactory.create(game)).thenReturn(gameDto);
 
             GameMedia linkMedia = buildGameMedia(401L, MediaType.LINK);

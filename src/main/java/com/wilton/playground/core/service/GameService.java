@@ -10,6 +10,7 @@ import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.GameSearchResult;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -21,11 +22,16 @@ public interface GameService {
 
     Game getGameStrict(Long id, PlaygroundPrincipal principal) throws ResourceNotFoundException;
 
+    Game getGameStrict(Long id, PlaygroundPrincipal principal, String token) throws ResourceNotFoundException;
+
     boolean isReadable(Game game, PlaygroundPrincipal principal);
+
+    boolean isReadable(Game game, PlaygroundPrincipal principal, boolean linkAccess);
 
     /**
      * Get games from IDs, applying visibility-based authorization filtering.
-     * PRIVATE games are excluded unless the viewer is a manager, participant, or invitee.
+     * PRIVATE games are excluded unless the viewer is a manager, participant, or invitee, and so are LOGGED games,
+     * because this form grants no link.
      *
      * @param ids game IDs
      * @param scrollable scrollable
@@ -35,6 +41,17 @@ public interface GameService {
      */
     Window<Game> getGames(
             Set<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext);
+
+    Window<Game> getGames(
+            Set<Long> ids,
+            Scrollable scrollable,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext,
+            Set<Long> linkGrantedGameIds);
+
+    Set<Long> findLinkedGameIds(Collection<String> tokens);
+
+    boolean isLinkScoped(QueryGameRequest request, PlaygroundPrincipal principal);
 
     Window<GameSearchResult> getGames(
             QueryGameRequest request,

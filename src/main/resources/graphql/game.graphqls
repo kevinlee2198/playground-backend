@@ -57,7 +57,7 @@ enum StatEntryMode {
 enum GameOrigin {
   """Created with createGame: planned, then possibly started and ended."""
   PLANNED
-  """Created with logGame after it was played."""
+  """Created with logGame after it was played. Never listed in Discover; while PUBLIC, someone not in it opens it only with its link."""
   LOGGED
 }
 
@@ -313,6 +313,13 @@ type Game implements Node & HasLocation {
   """False only on a game saved without a score and not scored since. Show "No score recorded" then."""
   scoreRecorded: Boolean!
   """
+  The secret part of this LOGGED game's link: pass it to game(id, token). Returned while the game is PUBLIC to its owner,
+  editors and players, and to viewers who reached it through its link, the Activity Feed or a player's game list; null
+  otherwise, while the game is PRIVATE, and on every other game. Anyone who has it can view the game while it is PUBLIC.
+  Making the game PRIVATE replaces it: links shared before stop working, also after the game is PUBLIC again.
+  """
+  shareToken: String
+  """
   Participants in a game. Relay / Connection pagination. Will either be teams or individuals
   """
   participants(
@@ -446,6 +453,7 @@ input NearLocationInput {
 """
 Fields to filter games by.
 At least one filter must be provided — querying all games without any filter is not allowed.
+Games created with logGame are returned only to a signed-in viewer, and only when userId, myGames, organizedByMe or invitedToMe is applied.
 """
 input GameFilterInput {
   """
@@ -1073,7 +1081,7 @@ input LogGameInput {
   """Caption, at most 1,000 characters."""
   description: String
   location: LocationInput
-  """PRIVATE ("Only people in this game"). Any other value returns InvalidInputError VISIBILITY_NOT_ALLOWED."""
+  """PUBLIC ("Anyone with the link") or PRIVATE ("Only people in this game"). PROTECTED returns InvalidInputError VISIBILITY_NOT_ALLOWED."""
   visibility: GameVisibility!
 }
 
@@ -1096,7 +1104,7 @@ input UpdateGameInput {
   If null will not be updated.
   """
   metadata: GameMetadataInput
-  """If null will not be updated. A LOGGED game accepts only PRIVATE (InvalidInputError VISIBILITY_NOT_ALLOWED)."""
+  """If null will not be updated. A LOGGED game accepts only PUBLIC or PRIVATE (InvalidInputError VISIBILITY_NOT_ALLOWED); changing a LOGGED game from PUBLIC to PRIVATE replaces its link (Game.shareToken), so links shared before stop working."""
   visibility: GameVisibility
   """If null will not be updated. Fixed at SELF_REPORT on a game whose result was entered after it was played (InvalidInputError STAT_ENTRY_MODE_FIXED)."""
   statEntryMode: StatEntryMode

@@ -19,6 +19,7 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -69,6 +70,28 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
     @Query("select g.id as id, g.gameStatus as gameStatus, g.visibility as visibility, g.leagueId as leagueId,"
             + " g.groupId as groupId, g.resultRecordedAt as resultRecordedAt from Game g where g.id in :ids")
     List<GameAuthRow> findAuthRowsByIdIn(@Param("ids") Collection<Long> ids);
+
+    @Query(
+            value = "SELECT gm.game_id FROM game_member gm WHERE gm.game_id IN (:ids) AND gm.user_id = :userId"
+                    + " UNION SELECT ti.game_id FROM team_instance ti"
+                    + " JOIN team_instance_members tim ON tim.team_instance_id = ti.id"
+                    + " WHERE ti.game_id IN (:ids) AND tim.user_id = :userId"
+                    + " UNION SELECT ip.game_id FROM individual_participant ip"
+                    + " WHERE ip.game_id IN (:ids) AND ip.user_id = :userId",
+            nativeQuery = true)
+    List<Long> findMemberGameIds(@Param("ids") Collection<Long> ids, @Param("userId") Long userId);
+
+    @Query("select g.id as id, g.shareToken as shareToken from Game g where g.id in :ids and g.shareToken is not null"
+            + " and g.visibility = com.wilton.playground.common.shared.GameVisibility.PUBLIC")
+    List<GameShareTokenRow> findPublicShareTokenRowsByIdIn(@Param("ids") Collection<Long> ids);
+
+    @Modifying
+    @Query(value = "UPDATE game SET share_token = :token WHERE id = :id", nativeQuery = true)
+    void rotateShareToken(@Param("id") Long id, @Param("token") String token);
+
+    @Query("select g.id from Game g where g.shareToken in :tokens"
+            + " and g.origin = com.wilton.playground.core.domain.GameOrigin.LOGGED")
+    List<Long> findLinkedGameIds(@Param("tokens") Collection<String> tokens);
 
     @Query("select g.id from Game g where g.groupId = :groupId and g.gameStatus = :status and g.startDate > :after"
             + " order by g.id")

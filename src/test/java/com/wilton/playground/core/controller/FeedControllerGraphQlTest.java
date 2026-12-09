@@ -1,5 +1,6 @@
 package com.wilton.playground.core.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -90,6 +91,33 @@ class FeedControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("followingActivityFeed.pageInfo.hasPreviousPage")
                 .entity(Boolean.class)
                 .isEqualTo(false);
+    }
+
+    @Test
+    void feedDtos_areMarked() {
+        setAuthentication(TestConstants.principal(1L));
+        Game first = new Game();
+        first.setId(10L);
+        Game second = new Game();
+        second.setId(11L);
+        GameGraphQLDto firstDto = new GameGraphQLDto();
+        firstDto.setId(10L);
+        GameGraphQLDto secondDto = new GameGraphQLDto();
+        secondDto.setId(11L);
+        when(feedService.getFollowingActivityFeed(any(), any(), any()))
+                .thenReturn(Window.from(List.of(first, second), ScrollPosition::offset, false));
+        when(gameGraphQLDtoFactory.create(first)).thenReturn(firstDto);
+        when(gameGraphQLDtoFactory.create(second)).thenReturn(secondDto);
+
+        graphQlTester
+                .document("query { followingActivityFeed(first: 10) { edges { node { id } } } }")
+                .execute()
+                .path("followingActivityFeed.edges[*].node.id")
+                .entityList(String.class)
+                .containsExactly("10", "11");
+
+        assertThat(firstDto.isLinkAuthorized()).isTrue();
+        assertThat(secondDto.isLinkAuthorized()).isTrue();
     }
 
     @Test

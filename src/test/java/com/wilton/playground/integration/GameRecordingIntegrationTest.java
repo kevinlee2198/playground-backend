@@ -12,14 +12,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.ResponseError;
-import org.springframework.jdbc.core.JdbcTemplate;
 
 class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest {
-
-    @Autowired
-    private JdbcTemplate jdbcTemplate;
 
     @Test
     void replay_sameRequestId_returnsTheSameGameId_oneRow() {
@@ -466,6 +461,23 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
 
         assertThat(answer).isEqualTo("UpdateGameParticipantResponse");
         assertThat(scoreRecordedColumn(gameId)).isTrue();
+    }
+
+    @Test
+    void updateGame_leavesTheTokenUnchanged() {
+        Account logger = account("rec-token-stale");
+        String gameId = logTennisSingles(logger, me(), guest("Dave"), false);
+        String token = storedTokenOf(gameId);
+
+        String answer = mutationTypename(logger, """
+                updateGame(input: { id: %s, location: {
+                  name: "Court 3"
+                  address: { street: "1 Lakeshore Dr", city: "Chicago", state: "IL", postalCode: "60601", country: "US" }
+                } })""".formatted(gameId));
+
+        assertThat(answer).isEqualTo("UpdateGameResponse");
+        assertThat(token.matches("^[A-Za-z0-9_-]{22}$")).isTrue();
+        assertThat(storedTokenOf(gameId).equals(token)).isTrue();
     }
 
     private Boolean scoreRecordedColumn(String gameId) {

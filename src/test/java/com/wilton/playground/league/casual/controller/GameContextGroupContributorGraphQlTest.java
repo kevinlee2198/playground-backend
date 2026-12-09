@@ -2,6 +2,7 @@ package com.wilton.playground.league.casual.controller;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
@@ -16,6 +17,7 @@ import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
+import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
 import com.wilton.playground.core.service.GameCapabilityService;
 import com.wilton.playground.core.service.GameLifecycleService;
@@ -83,6 +85,9 @@ class GameContextGroupContributorGraphQlTest extends AbstractGraphQlTest {
     private GameGraphQLDtoFactory gameGraphQLDtoFactory;
 
     @MockitoBean
+    private GameRepository gameRepository;
+
+    @MockitoBean
     private FollowingActivityFeedService followingActivityFeedService;
 
     private GameSeries series;
@@ -105,7 +110,7 @@ class GameContextGroupContributorGraphQlTest extends AbstractGraphQlTest {
         gameDto.setGroupId(GROUP_ID);
         gameDto.setSourceSeriesId(SERIES_ID);
         gameDto.setSourceOccurrenceDate(OCCURRENCE);
-        when(gameService.getGameStrict(eq(GAME_ID), any())).thenReturn(game);
+        when(gameService.getGameStrict(eq(GAME_ID), any(), isNull())).thenReturn(game);
         when(gameGraphQLDtoFactory.create(game)).thenReturn(gameDto);
 
         series = new GameSeries();

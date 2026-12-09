@@ -13,6 +13,7 @@ import com.wilton.playground.common.repository.keyset.KeysetWindows;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
+import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.queryplan.AttributeMapping;
 import com.wilton.playground.common.security.queryplan.JpaQueryPlanAdapter;
@@ -26,6 +27,7 @@ import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.service.geo.LocationService;
 import com.wilton.playground.common.shared.GameRole;
+import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.controller.dto.GameSortFieldInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameSortInputGraphQLDto;
 import com.wilton.playground.core.domain.Game;
@@ -36,6 +38,7 @@ import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.security.GameVisibilityAttributeMaps;
+import com.wilton.playground.core.security.ShareTokens;
 import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
@@ -53,6 +56,7 @@ import com.wilton.playground.user.service.UserPreferencesService;
 import dev.cerbos.sdk.PlanResourcesResult;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -80,14 +84,24 @@ public class GameServiceImpl implements GameService {
     public static final String GAME_RESOURCE_NAME = GameVisibilityAttributeMaps.GAME_RESOURCE_NAME;
 
     private static final Map<String, AttributeMapping<Game>> GAME_ATTR_MAP =
-            GameVisibilityAttributeMaps.forJpa(root -> root);
+            GameVisibilityAttributeMaps.forJpa(root -> root, Set.of());
 
-    private static final Map<String, SqlAttributeMapping> GAME_SQL_ATTR_MAP = buildGameSqlAttrMap();
+    static final Map<String, SqlAttributeMapping> GAME_SQL_ATTR_MAP = buildGameSqlAttrMap(false);
 
-    private static Map<String, SqlAttributeMapping> buildGameSqlAttrMap() {
+    static final Map<String, SqlAttributeMapping> GAME_SQL_ATTR_MAP_LINKED = buildGameSqlAttrMap(true);
+
+    private static Map<String, SqlAttributeMapping> buildGameSqlAttrMap(boolean linkScoped) {
         Map<String, SqlAttributeMapping> map = new HashMap<>();
 
         map.put("request.resource.attr.game_visibility", new SqlAttributeMapping.ColumnMapping("g.visibility"));
+        map.put("request.resource.attr.game_origin", new SqlAttributeMapping.ColumnMapping("g.origin"));
+        SqlFragment linkAccess = new SqlFragment(linkScoped ? "TRUE" : "FALSE", Map.of());
+        map.put(
+                GameVisibilityAttributeMaps.LINK_ACCESS,
+                new SqlAttributeMapping.SqlFragmentMapping((op, val, prefix) -> {
+                    GameVisibilityAttributeMaps.requireEqTrue(op, val);
+                    return linkAccess;
+                }));
 
         map.put(
                 "request.resource.attr.game_owner_id",
@@ -193,9 +207,13 @@ public class GameServiceImpl implements GameService {
     @Override
     @Transactional(readOnly = true)
     public Optional<Game> getGame(Long id, PlaygroundPrincipal principal) {
+        return findReadable(id, principal, null);
+    }
+
+    private Optional<Game> findReadable(Long id, PlaygroundPrincipal principal, String token) {
         Optional<Game> game = gameRepository.findById(id);
         game.ifPresent(value -> {
-            if (!isReadable(value, principal)) {
+            if (!isReadable(value, principal, ShareTokens.matches(value.getShareToken(), token))) {
                 throw new AccessDeniedException(
                         "User cannot " + PlaygroundResourceAction.READ + " on " + GAME_RESOURCE_NAME);
             }
@@ -205,6 +223,11 @@ public class GameServiceImpl implements GameService {
 
     @Override
     public boolean isReadable(Game game, PlaygroundPrincipal principal) {
+        return isReadable(game, principal, false);
+    }
+
+    @Override
+    public boolean isReadable(Game game, PlaygroundPrincipal principal, boolean linkAccess) {
         PlaygroundPrincipal viewer = principal == null ? SecurityUtil.getAnonymousUser() : principal;
         var ownership = gameOwnershipResolver.resolve(game.getId());
         List<Long> participantUserIds =
@@ -223,7 +246,9 @@ public class GameServiceImpl implements GameService {
                                 game.getVisibility(),
                                 participantUserIds,
                                 invitees.pendingInviteeIds(),
-                                invitees.acceptedInviteeIds()),
+                                invitees.acceptedInviteeIds(),
+                                game.getOrigin().name(),
+                                linkAccess),
                         game.getGroupId(),
                         game.getLeagueId()));
     }
@@ -231,7 +256,14 @@ public class GameServiceImpl implements GameService {
     @Override
     @Transactional(readOnly = true)
     public Game getGameStrict(Long id, PlaygroundPrincipal principal) throws ResourceNotFoundException {
-        return getGame(id, principal).orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", id));
+        return getGameStrict(id, principal, null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Game getGameStrict(Long id, PlaygroundPrincipal principal, String token) throws ResourceNotFoundException {
+        return findReadable(id, principal, token)
+                .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", id));
     }
 
     @Override
@@ -241,6 +273,17 @@ public class GameServiceImpl implements GameService {
             Scrollable scrollable,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext) {
+        return getGames(ids, scrollable, principal, blockedUserContext, Set.of());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Window<Game> getGames(
+            Set<Long> ids,
+            Scrollable scrollable,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext,
+            Set<Long> linkGrantedGameIds) {
         if (ids.isEmpty()) {
             return Window.from(Collections.emptyList(), ignored -> ScrollPosition.keyset(), false);
         }
@@ -253,7 +296,10 @@ public class GameServiceImpl implements GameService {
         PermissionPrincipal permPrincipal = gamePermissionPrincipals.build(
                 principal, BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds());
         PlanResourcesResult plan = permissionService.planResources(permPrincipal, GAME_RESOURCE_NAME, "read");
-        QueryPlanResult<Game> result = JpaQueryPlanAdapter.toSpecification(plan, GAME_ATTR_MAP);
+        Map<String, AttributeMapping<Game>> attrMap = linkGrantedGameIds.isEmpty()
+                ? GAME_ATTR_MAP
+                : GameVisibilityAttributeMaps.forJpa(root -> root, linkGrantedGameIds);
+        QueryPlanResult<Game> result = JpaQueryPlanAdapter.toSpecification(plan, attrMap);
 
         Specification<Game> finalSpec =
                 switch (result) {
@@ -275,6 +321,24 @@ public class GameServiceImpl implements GameService {
 
     @Override
     @Transactional(readOnly = true)
+    public Set<Long> findLinkedGameIds(Collection<String> tokens) {
+        if (tokens.isEmpty()) {
+            return Set.of();
+        }
+        return Set.copyOf(gameRepository.findLinkedGameIds(tokens));
+    }
+
+    @Override
+    public boolean isLinkScoped(QueryGameRequest request, PlaygroundPrincipal principal) {
+        return isSignedIn(principal) && request.getUserId() != null;
+    }
+
+    private static boolean isSignedIn(PlaygroundPrincipal principal) {
+        return principal != null && !SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Window<GameSearchResult> getGames(
             QueryGameRequest request,
             List<GameSortInputGraphQLDto> sort,
@@ -289,16 +353,19 @@ public class GameServiceImpl implements GameService {
             return KeysetWindows.empty();
         }
 
+        Map<String, SqlAttributeMapping> sqlAttrMap =
+                isLinkScoped(request, principal) ? GAME_SQL_ATTR_MAP_LINKED : GAME_SQL_ATTR_MAP;
+        if (isSignedIn(principal)) {
+            request.setViewerUserId(principal.id());
+        }
         if (principal == null) {
             principal = SecurityUtil.getAnonymousUser();
-        } else {
-            request.setViewerUserId(principal.id());
         }
 
         PermissionPrincipal permPrincipal = gamePermissionPrincipals.build(
                 principal, BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds());
         PlanResourcesResult plan = permissionService.planResources(permPrincipal, GAME_RESOURCE_NAME, "read");
-        SqlQueryPlanResult cerbosResult = SqlQueryPlanAdapter.toSql(plan, GAME_SQL_ATTR_MAP);
+        SqlQueryPlanResult cerbosResult = SqlQueryPlanAdapter.toSql(plan, sqlAttrMap);
 
         Set<Long> blockedUserIds = blockedUserContext != null ? blockedUserContext.getBlockedUserIds() : Set.of();
 
@@ -451,7 +518,14 @@ public class GameServiceImpl implements GameService {
             gameMetadataService.updateGameMetadata(game, metadata);
         });
 
-        callIfNotOmitted(request.getVisibility(), game::setVisibility);
+        callIfNotOmitted(request.getVisibility(), visibility -> {
+            if (game.getOrigin() == GameOrigin.LOGGED
+                    && game.getVisibility() == GameVisibility.PUBLIC
+                    && visibility == GameVisibility.PRIVATE) {
+                gameRepository.rotateShareToken(game.getId(), ShareTokens.newToken());
+            }
+            game.setVisibility(visibility);
+        });
         callIfNotOmitted(request.getStatEntryMode(), game::setStatEntryMode);
         callIfNotOmitted(request.getDescription(), game::setDescription);
 

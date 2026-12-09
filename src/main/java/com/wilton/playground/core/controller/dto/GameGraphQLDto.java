@@ -31,6 +31,7 @@ public class GameGraphQLDto implements HasLocationGraphQLDto {
     private LocalDate startDay;
     private boolean scoreRecorded;
     private GameRecordingGraphQLDto recording;
+    private boolean linkAuthorized;
 
     public Long getId() {
         return id;
@@ -190,5 +191,13 @@ public class GameGraphQLDto implements HasLocationGraphQLDto {
 
     public void setRecording(GameRecordingGraphQLDto recording) {
         this.recording = recording;
+    }
+
+    public boolean isLinkAuthorized() {
+        return linkAuthorized;
+    }
+
+    public void setLinkAuthorized(boolean linkAuthorized) {
+        this.linkAuthorized = linkAuthorized;
     }
 }

@@ -4,7 +4,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
-class FootballOffensiveStatsIntegrationTest extends AbstractIntegrationTest {
+class FootballOffensiveStatsIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private String createFootballFlagGameAndGetId(HttpGraphQlTester tester) {
         return tester.document("""
@@ -79,6 +79,17 @@ class FootballOffensiveStatsIntegrationTest extends AbstractIntegrationTest {
                 .path("startGame.game.gameStatus")
                 .entity(String.class)
                 .isEqualTo("IN_PROGRESS");
+    }
+
+    @Test
+    void byGameId_withToken() {
+        Account logger = account("fb-off-link-logger");
+        Account stranger = account("fb-off-link-stranger");
+        String gameId = loggedPublic(
+                logger, "{ football: { format: FLAG_FOOTBALL } }", named("Hawks", me()), named("Owls", guest("Ann")));
+        saveOwnStats(logger, "saveFootballOffensiveStats", gameId, "completions: 3");
+
+        assertStatsReadableOnlyWithToken(logger, stranger, "footballOffensiveStats", gameId);
     }
 
     @Nested

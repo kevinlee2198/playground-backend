@@ -2,6 +2,7 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.wilton.playground.common.shared.GameVisibility;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -9,14 +10,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationTest {
 
     static final ZoneId CHICAGO = ZoneId.of("America/Chicago");
     static final ParameterizedTypeReference<Map<String, Object>> MAP = new ParameterizedTypeReference<>() {};
     static final String TENNIS_SINGLES = "{ tennis: { format: SINGLES } }";
+    static final String BASKETBALL = "{ basketball: { format: FIVE_ON_FIVE } }";
 
     record Account(HttpGraphQlTester tester, Long id) {}
 
@@ -40,15 +44,95 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
         return new LogSide(teamName, all);
     }
 
+    @Autowired
+    JdbcTemplate jdbcTemplate;
+
     Account account(String sub) {
         HttpGraphQlTester tester = authenticatedTester(sub);
         return new Account(tester, getCurrentUserId(tester));
     }
 
-    String logTennisSingles(Account logger, LogSide one, LogSide two, boolean withScore) {
+    String loggedPublic(Account logger, String sport, LogSide one, LogSide two) {
         return loggedGameId(logGameRaw(
                 logger,
                 input(
+                        UUID.randomUUID(),
+                        GameVisibility.PUBLIC,
+                        sport,
+                        yesterdayInChicago(),
+                        side(logger, one, null),
+                        side(logger, two, null),
+                        "")));
+    }
+
+    String tokenOf(Account member, String gameId) {
+        Map<String, Object> game = member.tester()
+                .document("query($id: ID!) { game(id: $id) { shareToken } }")
+                .variable("id", gameId)
+                .execute()
+                .path("game")
+                .entity(MAP)
+                .get();
+        String token = (String) game.get("shareToken");
+        assertThat(token).isNotNull();
+        return token;
+    }
+
+    String storedTokenOf(String gameId) {
+        String token = jdbcTemplate.queryForObject(
+                "SELECT share_token FROM game WHERE id = ?", String.class, Long.parseLong(gameId));
+        assertThat(token).isNotNull();
+        return token;
+    }
+
+    static void saveOwnStats(Account player, String mutation, String gameId, String values) {
+        String expected = Character.toUpperCase(mutation.charAt(0)) + mutation.substring(1) + "Response";
+        assertThat(mutationTypename(
+                        player,
+                        "%s(input: { userId: %s, gameId: %s, %s })".formatted(mutation, player.id(), gameId, values)))
+                .isEqualTo(expected);
+    }
+
+    static List<String> statGameIds(
+            HttpGraphQlTester reader, String query, List<String> gameIds, List<String> userIds, List<String> tokens) {
+        Map<String, Object> response = reader.document("""
+                        query($gameIds: [ID!], $userIds: [ID!], $tokens: [String!]) {
+                          %s(input: { gameIds: $gameIds, userIds: $userIds, shareTokens: $tokens }, first: 50) {
+                            edges { node { game { id } } }
+                          }
+                        }
+                        """.formatted(query))
+                .variable("gameIds", gameIds)
+                .variable("userIds", userIds)
+                .variable("tokens", tokens)
+                .execute()
+                .returnResponse()
+                .toMap();
+        assertThat(response.get("errors")).isNull();
+        return ((List<?>) map(map(response.get("data")).get(query)).get("edges"))
+                .stream()
+                        .map(edge -> (String)
+                                map(map(map(edge).get("node")).get("game")).get("id"))
+                        .toList();
+    }
+
+    void assertStatsReadableOnlyWithToken(Account member, Account stranger, String query, String gameId) {
+        assertThat(statGameIds(stranger.tester(), query, List.of(gameId), null, null))
+                .isEmpty();
+        assertThat(statGameIds(stranger.tester(), query, List.of(gameId), null, List.of(tokenOf(member, gameId))))
+                .containsExactly(gameId);
+    }
+
+    String logTennisSingles(Account logger, LogSide one, LogSide two, boolean withScore) {
+        return logTennisSingles(logger, one, two, withScore, GameVisibility.PRIVATE);
+    }
+
+    String logTennisSingles(Account logger, LogSide one, LogSide two, boolean withScore, GameVisibility visibility) {
+        return loggedGameId(logGameRaw(
+                logger,
+                input(
+                        UUID.randomUUID(),
+                        visibility,
                         TENNIS_SINGLES,
                         yesterdayInChicago(),
                         side(
@@ -70,7 +154,7 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
         return loggedGameId(logGameRaw(
                 logger,
                 input(
-                        "{ basketball: { format: FIVE_ON_FIVE } }",
+                        BASKETBALL,
                         yesterdayInChicago(),
                         side(logger, one, withScore ? "{ basketball: { score: 21 } }" : null),
                         side(logger, two, withScore ? "{ basketball: { score: 15 } }" : null),
@@ -119,16 +203,27 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
     }
 
     static String input(UUID requestId, String sport, String start, String one, String two, String extra) {
+        return input(requestId, GameVisibility.PRIVATE, sport, start, one, two, extra);
+    }
+
+    static String input(
+            UUID requestId,
+            GameVisibility visibility,
+            String sport,
+            String start,
+            String one,
+            String two,
+            String extra) {
         return """
                 {
                   requestId: "%s"
                   sport: %s
                   start: %s
                   sides: [%s, %s]
-                  visibility: PRIVATE
+                  visibility: %s
                   %s
                 }
-                """.formatted(requestId, sport, start, one, two, extra);
+                """.formatted(requestId, sport, start, one, two, visibility, extra);
     }
 
     static String dateOnly(LocalDate date, ZoneId zone) {

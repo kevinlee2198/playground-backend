@@ -145,14 +145,16 @@ type Query {
     before: String
   ): GameConnection!
   """
-  Get a game by ID
+  Get a game by ID. A LOGGED game that is PUBLIC opens for someone not in it only with its token (Game.shareToken);
+  without it, or with a wrong one, the answer is the same as for a PRIVATE game.
   """
-  game(id: ID!): Game
+  game(id: ID!, token: String): Game
   """
   Query and filter games
   Filters are AND-ed together
   Sort entries are sorted in-order of the list
   Leaves out games whose owner has blocked you or whom you have blocked, except games you play in.
+  Games created with logGame are returned only to a signed-in viewer, and only when userId, myGames, organizedByMe or invitedToMe is applied.
   """
   games(
     input: GameFilterInput!
@@ -333,7 +335,8 @@ type Mutation {
   """
   createGame(input: CreateGameInput!): CreateGameResult!
   """
-  Save a game that was already played, in one step. It is final at once (COMPLETE), never upcoming or live,
+  Save a game that was already played, in one step. It is never listed in Discover.
+  It is final at once (COMPLETE), never upcoming or live,
   nobody can join it, stats are self-reported, and nobody is notified. All or nothing: on any error nothing is saved.
   At most 20 per hour (RateLimitedError).
   """
@@ -817,6 +820,7 @@ type Subscription {
   Subscribe to real-time events for a specific game.
   Receives score updates, status changes, participant/roster changes, and basketball stats updates.
   Does not require the subscriber to be a participant — anyone viewing the game can subscribe.
+  Someone not in a LOGGED game cannot subscribe to it, even with its token.
   """
   gameEvents(gameId: ID!): GameEvent!
 }

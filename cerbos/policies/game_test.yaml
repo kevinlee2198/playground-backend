@@ -1,0 +1,206 @@
+---
+name: GameReadLinkSuite
+description: A game that is not PLANNED is readable by someone not in it only when it is not PRIVATE and the read carries link_access; a missing attribute fails closed.
+
+principals:
+  owner:
+    id: "1"
+    roles: [user]
+  participant:
+    id: "5"
+    roles: [user]
+  stranger:
+    id: "9"
+    roles: [user]
+  anonymous:
+    id: "-1"
+    roles: [anonymous]
+
+resources:
+  plannedPublic:
+    kind: game
+    id: plannedPublic
+    attr:
+      game_owner_id: "1"
+      game_editor_ids: []
+      game_visibility: PUBLIC
+      game_participant_ids: ["5"]
+      game_pending_invitee_ids: []
+      game_accepted_invitee_ids: []
+      game_origin: PLANNED
+      link_access: false
+  loggedPublic:
+    kind: game
+    id: loggedPublic
+    attr:
+      game_owner_id: "1"
+      game_editor_ids: []
+      game_visibility: PUBLIC
+      game_participant_ids: ["5"]
+      game_pending_invitee_ids: []
+      game_accepted_invitee_ids: []
+      game_origin: LOGGED
+      link_access: false
+  loggedPublicLinked:
+    kind: game
+    id: loggedPublicLinked
+    attr:
+      game_owner_id: "1"
+      game_editor_ids: []
+      game_visibility: PUBLIC
+      game_participant_ids: ["5"]
+      game_pending_invitee_ids: []
+      game_accepted_invitee_ids: []
+      game_origin: LOGGED
+      link_access: true
+  loggedPrivate:
+    kind: game
+    id: loggedPrivate
+    attr:
+      game_owner_id: "1"
+      game_editor_ids: []
+      game_visibility: PRIVATE
+      game_participant_ids: ["5"]
+      game_pending_invitee_ids: []
+      game_accepted_invitee_ids: []
+      game_origin: LOGGED
+      link_access: false
+  loggedPrivateLinked:
+    kind: game
+    id: loggedPrivateLinked
+    attr:
+      game_owner_id: "1"
+      game_editor_ids: []
+      game_visibility: PRIVATE
+      game_participant_ids: ["5"]
+      game_pending_invitee_ids: []
+      game_accepted_invitee_ids: []
+      game_origin: LOGGED
+      link_access: true
+  unknownOriginPublic:
+    kind: game
+    id: unknownOriginPublic
+    attr:
+      game_owner_id: "1"
+      game_editor_ids: []
+      game_visibility: PUBLIC
+      game_participant_ids: ["5"]
+      game_pending_invitee_ids: []
+      game_accepted_invitee_ids: []
+      game_origin: SOMETHING_ELSE
+      link_access: false
+  unknownOriginPublicLinked:
+    kind: game
+    id: unknownOriginPublicLinked
+    attr:
+      game_owner_id: "1"
+      game_editor_ids: []
+      game_visibility: PUBLIC
+      game_participant_ids: ["5"]
+      game_pending_invitee_ids: []
+      game_accepted_invitee_ids: []
+      game_origin: SOMETHING_ELSE
+      link_access: true
+  loggedPublicNoAttrs:
+    kind: game
+    id: loggedPublicNoAttrs
+    attr:
+      game_owner_id: "1"
+      game_editor_ids: []
+      game_visibility: PUBLIC
+      game_participant_ids: ["5"]
+      game_pending_invitee_ids: []
+      game_accepted_invitee_ids: []
+
+tests:
+  - name: stranger and anonymous read
+    input:
+      principals: [stranger, anonymous]
+      resources: [plannedPublic, loggedPublic, loggedPublicLinked, loggedPrivateLinked, loggedPublicNoAttrs]
+      actions: [read]
+    expected:
+      - principal: stranger
+        resource: plannedPublic
+        actions:
+          read: EFFECT_ALLOW
+      - principal: stranger
+        resource: loggedPublic
+        actions:
+          read: EFFECT_DENY
+      - principal: stranger
+        resource: loggedPublicLinked
+        actions:
+          read: EFFECT_ALLOW
+      - principal: stranger
+        resource: loggedPrivateLinked
+        actions:
+          read: EFFECT_DENY
+      - principal: stranger
+        resource: loggedPublicNoAttrs
+        actions:
+          read: EFFECT_DENY
+      - principal: anonymous
+        resource: plannedPublic
+        actions:
+          read: EFFECT_ALLOW
+      - principal: anonymous
+        resource: loggedPublic
+        actions:
+          read: EFFECT_DENY
+      - principal: anonymous
+        resource: loggedPublicLinked
+        actions:
+          read: EFFECT_ALLOW
+      - principal: anonymous
+        resource: loggedPrivateLinked
+        actions:
+          read: EFFECT_DENY
+      - principal: anonymous
+        resource: loggedPublicNoAttrs
+        actions:
+          read: EFFECT_DENY
+
+  - name: an unknown origin needs the link
+    input:
+      principals: [stranger, anonymous]
+      resources: [unknownOriginPublic, unknownOriginPublicLinked]
+      actions: [read]
+    expected:
+      - principal: stranger
+        resource: unknownOriginPublic
+        actions:
+          read: EFFECT_DENY
+      - principal: stranger
+        resource: unknownOriginPublicLinked
+        actions:
+          read: EFFECT_ALLOW
+      - principal: anonymous
+        resource: unknownOriginPublic
+        actions:
+          read: EFFECT_DENY
+      - principal: anonymous
+        resource: unknownOriginPublicLinked
+        actions:
+          read: EFFECT_ALLOW
+
+  - name: owner reads a logged public game without the link
+    input:
+      principals: [owner]
+      resources: [loggedPublic]
+      actions: [read]
+    expected:
+      - principal: owner
+        resource: loggedPublic
+        actions:
+          read: EFFECT_ALLOW
+
+  - name: participant reads a logged private game without the link
+    input:
+      principals: [participant]
+      resources: [loggedPrivate]
+      actions: [read]
+    expected:
+      - principal: participant
+        resource: loggedPrivate
+        actions:
+          read: EFFECT_ALLOW

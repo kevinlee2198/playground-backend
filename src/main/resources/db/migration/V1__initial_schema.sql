@@ -106,6 +106,7 @@ CREATE TABLE game
     result_recorded_by_id BIGINT,
     record_request_id     UUID,
     score_recorded        BOOLEAN     NOT NULL DEFAULT TRUE,
+    share_token           TEXT,
     created_by         BIGINT,
     last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
@@ -124,6 +125,8 @@ CREATE TABLE game
     CONSTRAINT game_start_day_matches_date CHECK (start_day IS NULL OR start_date BETWEEN
           (start_day::timestamp AT TIME ZONE 'UTC') - interval '14 hours'
       AND (start_day::timestamp AT TIME ZONE 'UTC') + interval '12 hours'),
+    CONSTRAINT game_share_token_iff_logged CHECK ((origin = 'LOGGED') = (share_token IS NOT NULL)),
+    CONSTRAINT game_share_token_format CHECK (share_token IS NULL OR share_token ~ '^[A-Za-z0-9_-]{22}$'),
     CONSTRAINT fk_game_result_recorded_by FOREIGN KEY (result_recorded_by_id)
         REFERENCES playground_user (id) ON DELETE SET NULL
 );
@@ -134,6 +137,7 @@ CREATE INDEX game_location_idx ON game (location_id) WHERE location_id IS NOT NU
 CREATE UNIQUE INDEX game_record_request_uidx ON game (result_recorded_by_id, record_request_id)
     INCLUDE (result_recorded_at, origin)
     WHERE result_recorded_by_id IS NOT NULL;
+CREATE UNIQUE INDEX game_share_token_uidx ON game (share_token) WHERE share_token IS NOT NULL;
 
 
 CREATE SEQUENCE game_member_seq START WITH 1 INCREMENT BY 50 CACHE 50;
@@ -1671,7 +1675,7 @@ ALTER TABLE game ADD CONSTRAINT game_source_series_atomic
 ALTER TABLE game ADD CONSTRAINT game_league_or_group_not_both
     CHECK (NOT (league_id IS NOT NULL AND group_id IS NOT NULL));
 ALTER TABLE game ADD CONSTRAINT game_logged_shape CHECK (origin = 'PLANNED' OR (
-    visibility = 'PRIVATE' AND league_id IS NULL AND group_id IS NULL AND source_series_id IS NULL));
+    visibility IN ('PUBLIC', 'PRIVATE') AND league_id IS NULL AND group_id IS NULL AND source_series_id IS NULL));
 ALTER TABLE game ADD CONSTRAINT game_recorded_standalone CHECK (result_recorded_at IS NULL OR (
     league_id IS NULL AND group_id IS NULL AND source_series_id IS NULL));
 CREATE INDEX game_league_season_idx ON game(league_id, season_id) WHERE league_id IS NOT NULL;

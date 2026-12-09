@@ -7,6 +7,7 @@ import com.wilton.playground.common.repository.AbstractDataJpaTest;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.security.ShareTokens;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -137,11 +138,67 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
     }
 
     @Test
-    void loggedPublic_violates_game_logged_shape() {
-        Map<String, Object> row = loggedRow();
-        row.put("visibility", "PUBLIC");
+    void loggedPublic_isAccepted_loggedProtected_violatesShape() {
+        Map<String, Object> publicRow = loggedRow();
+        publicRow.put("visibility", "PUBLIC");
+        Map<String, Object> protectedRow = loggedRow();
+        protectedRow.put("visibility", "PROTECTED");
+        protectedRow.put("record_request_id", UUID.randomUUID());
 
-        assertViolates(row, "game_logged_shape");
+        assertThat(insertGame(publicRow)).isEqualTo(1);
+        assertViolates(protectedRow, "game_logged_shape");
+    }
+
+    @Test
+    void loggedWithoutToken_violates_game_share_token_iff_logged() {
+        Map<String, Object> row = loggedRow();
+        row.remove("share_token");
+
+        assertViolates(row, "game_share_token_iff_logged");
+    }
+
+    @Test
+    void plannedWithToken_violates_game_share_token_iff_logged() {
+        Map<String, Object> row = plannedRow();
+        row.put("share_token", ShareTokens.newToken());
+
+        assertViolates(row, "game_share_token_iff_logged");
+    }
+
+    @Test
+    void token21Chars_violates_game_share_token_format() {
+        Map<String, Object> row = loggedRow();
+        row.put("share_token", ShareTokens.newToken().substring(1));
+
+        assertViolates(row, "game_share_token_format");
+    }
+
+    @Test
+    void token23Chars_violates_game_share_token_format() {
+        Map<String, Object> row = loggedRow();
+        row.put("share_token", ShareTokens.newToken() + "A");
+
+        assertViolates(row, "game_share_token_format");
+    }
+
+    @Test
+    void tokenWithAPlus_violates_game_share_token_format() {
+        Map<String, Object> row = loggedRow();
+        row.put("share_token", "+" + ShareTokens.newToken().substring(1));
+
+        assertViolates(row, "game_share_token_format");
+    }
+
+    @Test
+    void duplicateToken_violates_game_share_token_uidx() {
+        Map<String, Object> first = loggedRow();
+        Map<String, Object> second = loggedRow();
+        second.put("record_request_id", UUID.randomUUID());
+        second.put("share_token", first.get("share_token"));
+
+        insertGame(first);
+
+        assertViolates(second, "game_share_token_uidx");
     }
 
     @Test
@@ -258,12 +315,14 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
         row.put("result_recorded_by_id", recorderId);
         row.put("record_request_id", REQUEST_ID);
         row.put("score_recorded", true);
+        row.put("share_token", ShareTokens.newToken());
         return row;
     }
 
     private Map<String, Object> recordedPlannedRow() {
         Map<String, Object> row = loggedRow();
         row.put("origin", "PLANNED");
+        row.remove("share_token");
         return row;
     }
 

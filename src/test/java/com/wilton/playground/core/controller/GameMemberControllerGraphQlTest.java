@@ -2,6 +2,7 @@ package com.wilton.playground.core.controller;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
@@ -18,6 +19,7 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.repository.GameMemberRepository;
+import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
 import com.wilton.playground.core.service.GameCapabilityService;
 import com.wilton.playground.core.service.GameLifecycleService;
@@ -59,6 +61,9 @@ class GameMemberControllerGraphQlTest extends AbstractGraphQlTest {
     private GameGraphQLDtoFactory gameGraphQLDtoFactory;
 
     @MockitoBean
+    private GameRepository gameRepository;
+
+    @MockitoBean
     private FollowingActivityFeedService followingActivityFeedService;
 
     @MockitoBean
@@ -95,7 +100,7 @@ class GameMemberControllerGraphQlTest extends AbstractGraphQlTest {
 
         Window<GameMember> membersWindow = Window.from(List.of(member), ScrollPosition::offset, false);
 
-        when(gameService.getGameStrict(eq(1L), eq(principal))).thenReturn(game);
+        when(gameService.getGameStrict(eq(1L), eq(principal), isNull())).thenReturn(game);
         when(gameGraphQLDtoFactory.create(game)).thenReturn(gameDto);
         when(gameMemberService.getMembers(eq(1L), any(Scrollable.class))).thenReturn(membersWindow);
 

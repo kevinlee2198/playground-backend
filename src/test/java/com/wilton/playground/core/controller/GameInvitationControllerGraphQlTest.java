@@ -2,6 +2,7 @@ package com.wilton.playground.core.controller;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
@@ -23,6 +24,7 @@ import com.wilton.playground.core.domain.GameInvitationStatus;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.exception.AlreadyInvitedException;
 import com.wilton.playground.core.exception.InvalidInvitationStatusException;
+import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
 import com.wilton.playground.core.service.GameCapabilityService;
 import com.wilton.playground.core.service.GameInvitationService;
@@ -74,6 +76,9 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private GameGraphQLDtoFactory gameGraphQLDtoFactory;
+
+    @MockitoBean
+    private GameRepository gameRepository;
 
     private Game buildGame(Long gameId) {
         Game game = new Game();
@@ -132,7 +137,7 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
 
     private void stubGameQuery(Long gameId, PlaygroundPrincipal principal, GameGraphQLDto gameDto) {
         Game game = buildGame(gameId);
-        when(gameService.getGameStrict(eq(gameId), eq(principal))).thenReturn(game);
+        when(gameService.getGameStrict(eq(gameId), eq(principal), isNull())).thenReturn(game);
         when(gameGraphQLDtoFactory.create(game)).thenReturn(gameDto);
     }
 

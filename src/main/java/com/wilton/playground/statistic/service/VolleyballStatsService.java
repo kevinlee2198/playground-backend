@@ -11,12 +11,22 @@ import org.springframework.data.domain.Window;
 
 public interface VolleyballStatsService {
 
+    default Window<VolleyballStats> getStats(
+            Set<Long> gameIds,
+            Set<Long> userIds,
+            Scrollable scrollable,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext) {
+        return getStats(gameIds, userIds, scrollable, principal, blockedUserContext, Set.of());
+    }
+
     Window<VolleyballStats> getStats(
             Set<Long> gameIds,
             Set<Long> userIds,
             Scrollable scrollable,
             PlaygroundPrincipal principal,
-            BlockedUserContext blockedUserContext);
+            BlockedUserContext blockedUserContext,
+            Set<Long> linkGrantedGameIds);
 
     VolleyballStats saveStats(
             VolleyballStatsSaveRequest request, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext);

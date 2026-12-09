@@ -11,12 +11,22 @@ import org.springframework.data.domain.Window;
 
 public interface PickleballStatsService {
 
+    default Window<PickleballStats> getStats(
+            Set<Long> gameIds,
+            Set<Long> userIds,
+            Scrollable scrollable,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext) {
+        return getStats(gameIds, userIds, scrollable, principal, blockedUserContext, Set.of());
+    }
+
     Window<PickleballStats> getStats(
             Set<Long> gameIds,
             Set<Long> userIds,
             Scrollable scrollable,
             PlaygroundPrincipal principal,
-            BlockedUserContext blockedUserContext);
+            BlockedUserContext blockedUserContext,
+            Set<Long> linkGrantedGameIds);
 
     PickleballStats saveStats(
             PickleballStatsSaveRequest request, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext);

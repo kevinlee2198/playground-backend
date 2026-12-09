@@ -8,6 +8,7 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameOrigin;
+import com.wilton.playground.core.security.ShareTokens;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
 import java.sql.Timestamp;
@@ -266,17 +267,174 @@ class GameRepositoryTest extends AbstractDataJpaTest {
                     .isEqualTo(2);
         }
 
+        @Test
+        void managedEntityWithAChangedToken_flushDoesNotWriteIt() {
+            Long gameId = insertRecordedGame(USER_ID, "LOGGED", REQUEST_ID, NOW);
+            String before = shareTokenColumn(gameId);
+            Game game = gameRepository.findById(gameId).orElseThrow();
+
+            game.setShareToken(ShareTokens.newToken());
+            entityManager.flush();
+
+            String after = shareTokenColumn(gameId);
+            assertThat(before).isNotNull();
+            assertThat(after.equals(before)).isTrue();
+        }
+
+        @Test
+        void rotateShareToken_changesOnlyThatRow_andPassesTheFormatCheck() {
+            Long rotated = insertRecordedGame(USER_ID, "LOGGED", REQUEST_ID, NOW);
+            Long untouched = insertRecordedGame(USER_ID, "LOGGED", UUID.randomUUID(), NOW);
+            String untouchedBefore = shareTokenColumn(untouched);
+            String newToken = ShareTokens.newToken();
+
+            gameRepository.rotateShareToken(rotated, newToken);
+
+            assertThat(shareTokenColumn(rotated).equals(newToken)).isTrue();
+            assertThat(shareTokenColumn(untouched).equals(untouchedBefore)).isTrue();
+        }
+
+        @Test
+        void rotateShareToken_thenAnotherFieldOnTheManagedGame_flushKeepsTheRotatedToken() {
+            Long gameId = insertRecordedGame(USER_ID, "LOGGED", REQUEST_ID, NOW);
+            Game game = gameRepository.findById(gameId).orElseThrow();
+            String newToken = ShareTokens.newToken();
+
+            gameRepository.rotateShareToken(gameId, newToken);
+            game.setDescription("Rematch");
+            entityManager.flush();
+
+            assertThat(entityManager.contains(game)).isTrue();
+            assertThat(newToken.equals(game.getShareToken())).isFalse();
+            assertThat(shareTokenColumn(gameId).equals(newToken)).isTrue();
+            assertThat(entityManager
+                            .createNativeQuery("SELECT description FROM game WHERE id = :id")
+                            .setParameter("id", gameId)
+                            .getSingleResult())
+                    .isEqualTo("Rematch");
+        }
+
+        @Test
+        void findPublicShareTokenRowsByIdIn_privateGameInTheDatabase_yieldsNoRow() {
+            Long publicGame = insertRecordedGame(USER_ID, "LOGGED", REQUEST_ID, NOW);
+            entityManager
+                    .createNativeQuery("UPDATE game SET visibility = 'PUBLIC' WHERE id = :id")
+                    .setParameter("id", publicGame)
+                    .executeUpdate();
+            Long privateGame = insertRecordedGame(USER_ID, "LOGGED", UUID.randomUUID(), NOW);
+            Long plannedGame = insertRecordedGame(USER_ID, "PLANNED", UUID.randomUUID(), NOW);
+
+            List<GameShareTokenRow> rows =
+                    gameRepository.findPublicShareTokenRowsByIdIn(List.of(publicGame, privateGame, plannedGame));
+
+            assertThat(rows).extracting(GameShareTokenRow::getId).containsExactly(publicGame);
+            assertThat(rows.getFirst().getShareToken().equals(shareTokenColumn(publicGame)))
+                    .isTrue();
+        }
+
+        private String shareTokenColumn(Long gameId) {
+            return (String) entityManager
+                    .createNativeQuery("SELECT share_token FROM game WHERE id = :id")
+                    .setParameter("id", gameId)
+                    .getSingleResult();
+        }
+
         private Long insertRecordedGame(Long recorderId, String origin, UUID requestId, Instant recordedAt) {
             return id(entityManager
                     .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date, visibility,"
                             + " stat_entry_mode, origin, result_recorded_at, result_recorded_by_id,"
-                            + " record_request_id) VALUES ('TENNIS', 'COMPLETE', :startDate, 'PRIVATE',"
-                            + " 'SELF_REPORT', :origin, :recordedAt, :recorderId, :requestId) RETURNING id")
+                            + " record_request_id, share_token) VALUES ('TENNIS', 'COMPLETE', :startDate, 'PRIVATE',"
+                            + " 'SELF_REPORT', :origin, :recordedAt, :recorderId, :requestId, :shareToken)"
+                            + " RETURNING id")
                     .setParameter("startDate", Timestamp.from(NOW.minus(Duration.ofDays(1))))
                     .setParameter("origin", origin)
                     .setParameter("recordedAt", Timestamp.from(recordedAt))
                     .setParameter("recorderId", recorderId)
-                    .setParameter("requestId", requestId));
+                    .setParameter("requestId", requestId)
+                    .setParameter("shareToken", "LOGGED".equals(origin) ? ShareTokens.newToken() : null));
+        }
+    }
+
+    @Nested
+    class Membership {
+
+        private static final Long OTHER_USER_ID = 12L;
+
+        @BeforeEach
+        void insertOtherUser() {
+            entityManager
+                    .createNativeQuery(
+                            "INSERT INTO playground_user (id, keycloak_sub, username, first_name, last_name, locale) "
+                                    + "VALUES (:id, 'game-repo-member-sub', 'gamerepomember', 'Other', 'User', 'en')")
+                    .setParameter("id", OTHER_USER_ID)
+                    .executeUpdate();
+        }
+
+        @Test
+        void findMemberGameIds_ownerEditorTeamMemberAndSinglesPlayer_onlyThoseIds() {
+            Long owned = plainGame();
+            addMember(owned, USER_ID, "OWNER");
+            Long edited = plainGame();
+            addMember(edited, OTHER_USER_ID, "OWNER");
+            addMember(edited, USER_ID, "EDITOR");
+            Long onATeam = plainGame();
+            addTeamMember(onATeam, USER_ID);
+            Long singles = plainGame();
+            addSinglesPlayer(singles, USER_ID);
+            Long everyRole = plainGame();
+            addMember(everyRole, USER_ID, "OWNER");
+            addTeamMember(everyRole, USER_ID);
+            addSinglesPlayer(everyRole, USER_ID);
+            Long someoneElses = plainGame();
+            addMember(someoneElses, OTHER_USER_ID, "OWNER");
+            addTeamMember(someoneElses, OTHER_USER_ID);
+            addSinglesPlayer(someoneElses, OTHER_USER_ID);
+            Long notAsked = plainGame();
+            addMember(notAsked, USER_ID, "OWNER");
+
+            List<Long> ids = gameRepository.findMemberGameIds(
+                    List.of(owned, edited, onATeam, singles, everyRole, someoneElses), USER_ID);
+
+            assertThat(ids).containsExactlyInAnyOrder(owned, edited, onATeam, singles, everyRole);
+        }
+
+        private Long plainGame() {
+            return id(entityManager
+                    .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date)"
+                            + " VALUES ('BASKETBALL', 'SCHEDULED', :startDate) RETURNING id")
+                    .setParameter("startDate", Timestamp.from(NOW)));
+        }
+
+        private void addMember(Long gameId, Long userId, String role) {
+            entityManager
+                    .createNativeQuery(
+                            "INSERT INTO game_member (game_id, user_id, role) VALUES (:gameId, :userId, :role)")
+                    .setParameter("gameId", gameId)
+                    .setParameter("userId", userId)
+                    .setParameter("role", role)
+                    .executeUpdate();
+        }
+
+        private void addTeamMember(Long gameId, Long userId) {
+            Long teamId = id(entityManager
+                    .createNativeQuery(
+                            "INSERT INTO team_instance (game_id, name) VALUES (:gameId, 'Team') RETURNING id")
+                    .setParameter("gameId", gameId));
+            entityManager
+                    .createNativeQuery("INSERT INTO team_instance_members (team_instance_id, user_id)"
+                            + " VALUES (:teamId, :userId)")
+                    .setParameter("teamId", teamId)
+                    .setParameter("userId", userId)
+                    .executeUpdate();
+        }
+
+        private void addSinglesPlayer(Long gameId, Long userId) {
+            entityManager
+                    .createNativeQuery(
+                            "INSERT INTO individual_participant (game_id, user_id) VALUES (:gameId, :userId)")
+                    .setParameter("gameId", gameId)
+                    .setParameter("userId", userId)
+                    .executeUpdate();
         }
     }
 

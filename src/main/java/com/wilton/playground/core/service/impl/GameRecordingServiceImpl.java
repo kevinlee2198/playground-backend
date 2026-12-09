@@ -27,6 +27,7 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GuestParticipantRepository;
 import com.wilton.playground.core.repository.IndividualParticipantRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
+import com.wilton.playground.core.security.ShareTokens;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameRecordingService;
 import com.wilton.playground.core.service.GameService;
@@ -307,6 +308,7 @@ public class GameRecordingServiceImpl implements GameRecordingService {
         game.setResultRecordedById(callerId);
         game.setRecordRequestId(request.requestId());
         game.setScoreRecorded(scored);
+        game.setShareToken(ShareTokens.newToken());
         return game;
     }
 

@@ -44,6 +44,10 @@ public class FeedController {
         return feedService
                 .getFollowingActivityFeed(
                         new Scrollable(position, limit, Sort.unsorted()), principal, blockedUserContext)
-                .map(gameGraphQLDtoFactory::create);
+                .map(game -> {
+                    GameGraphQLDto dto = gameGraphQLDtoFactory.create(game);
+                    dto.setLinkAuthorized(true);
+                    return dto;
+                });
     }
 }

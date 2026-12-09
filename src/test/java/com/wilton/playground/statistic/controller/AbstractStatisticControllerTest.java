@@ -130,7 +130,7 @@ class AbstractStatisticControllerTest {
             Game game = new Game();
             game.setId(10L);
 
-            when(gameService.getGames(any(Set.class), any(Scrollable.class), any(), any()))
+            when(gameService.getGames(any(Set.class), any(Scrollable.class), any(), any(), any()))
                     .thenReturn(Window.from(List.of(game), i -> ScrollPosition.offset(), false));
             when(gameGraphQLDtoFactory.createMap(List.of(game))).thenReturn(Map.of(10L, gameDto));
 
@@ -146,7 +146,7 @@ class AbstractStatisticControllerTest {
             PlaygroundPrincipal principal = TestConstants.principal(1L);
             TestStatisticDto scoreDto = new TestStatisticDto(1L, 99L);
 
-            when(gameService.getGames(any(Set.class), any(Scrollable.class), any(), any()))
+            when(gameService.getGames(any(Set.class), any(Scrollable.class), any(), any(), any()))
                     .thenReturn(Window.from(List.of(), i -> ScrollPosition.offset(), false));
             when(gameGraphQLDtoFactory.createMap(List.of())).thenReturn(Map.of());
 
@@ -168,7 +168,7 @@ class AbstractStatisticControllerTest {
             Game game = new Game();
             game.setId(10L);
 
-            when(gameService.getGames(any(Set.class), any(Scrollable.class), any(), any()))
+            when(gameService.getGames(any(Set.class), any(Scrollable.class), any(), any(), any()))
                     .thenReturn(Window.from(List.of(game), i -> ScrollPosition.offset(), false));
             when(gameGraphQLDtoFactory.createMap(List.of(game))).thenReturn(Map.of(10L, gameDto));
 

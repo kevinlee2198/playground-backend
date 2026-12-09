@@ -264,6 +264,16 @@ class GameRecordingServiceImplTest {
         }
 
         @Test
+        void logGame_setsAShareToken() {
+            service.logGame(request(SINGLES, side(null, me()), side(null, guest("Dave"))), caller);
+
+            ArgumentCaptor<Game> saved = ArgumentCaptor.forClass(Game.class);
+            verify(gameRepository).saveAndFlush(saved.capture());
+            String token = saved.getValue().getShareToken();
+            assertThat(token != null && token.matches("^[A-Za-z0-9_-]{22}$")).isTrue();
+        }
+
+        @Test
         void withoutScores_scoreRecordedFalse_andNoMetadataUpdate() {
             Game game = service.logGame(request(SINGLES, side(null, me()), side(null, guest("Dave"))), caller);
 
@@ -509,20 +519,25 @@ class GameRecordingServiceImplTest {
         }
 
         @Test
-        void visibilityPublicOrProtected_isVisibilityNotAllowed() {
-            for (GameVisibility visibility : List.of(GameVisibility.PUBLIC, GameVisibility.PROTECTED)) {
-                LogGameRequest request = new LogGameRequest(
-                        REQUEST_ID,
-                        SportType.TENNIS,
-                        SINGLES,
-                        YESTERDAY_IN_CHICAGO,
-                        List.of(side(null, me()), side(null, guest("Dave"))),
-                        null,
-                        null,
-                        visibility);
+        void logGame_public_isAccepted_protected_isVisibilityNotAllowed() {
+            assertRefused(singlesWithVisibility(GameVisibility.PROTECTED), "visibility", "VISIBILITY_NOT_ALLOWED");
 
-                assertRefused(request, "visibility", "VISIBILITY_NOT_ALLOWED");
-            }
+            Game game = service.logGame(singlesWithVisibility(GameVisibility.PUBLIC), caller);
+
+            assertThat(game.getVisibility()).isEqualTo(GameVisibility.PUBLIC);
+            verify(gameRepository).saveAndFlush(game);
+        }
+
+        private static LogGameRequest singlesWithVisibility(GameVisibility visibility) {
+            return new LogGameRequest(
+                    REQUEST_ID,
+                    SportType.TENNIS,
+                    SINGLES,
+                    YESTERDAY_IN_CHICAGO,
+                    List.of(side(null, me()), side(null, guest("Dave"))),
+                    null,
+                    null,
+                    visibility);
         }
 
         @Test

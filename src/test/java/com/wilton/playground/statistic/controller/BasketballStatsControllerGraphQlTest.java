@@ -1,5 +1,6 @@
 package com.wilton.playground.statistic.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
@@ -8,7 +9,9 @@ import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.test.TestConstants;
+import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
+import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.statistic.controller.dto.BasketballStatsGraphQLDto;
 import com.wilton.playground.statistic.domain.basketball.BasketballStats;
@@ -16,6 +19,8 @@ import com.wilton.playground.statistic.service.BasketballStatsService;
 import com.wilton.playground.statistic.service.dto.BasketballStatsSaveRequest;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
@@ -54,13 +59,15 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
 
         BasketballStatsGraphQLDto dto = new BasketballStatsGraphQLDto();
         dto.setId(1L);
+        dto.setGameId(1L);
         dto.setPoints(25);
         dto.setAssists(5);
         dto.setTotalRebounds(10);
 
         Window<BasketballStats> window = Window.from(List.of(stats), ScrollPosition::offset, false);
 
-        when(basketballStatsService.getStats(any(), any(), any(), any(), any())).thenReturn(window);
+        when(basketballStatsService.getStats(any(), any(), any(), any(), any(), any()))
+                .thenReturn(window);
         when(conversionService.convert(stats, BasketballStatsGraphQLDto.class)).thenReturn(dto);
 
         graphQlTester
@@ -102,6 +109,62 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("basketballStats.pageInfo.hasNextPage")
                 .entity(Boolean.class)
                 .isEqualTo(false);
+    }
+
+    @Test
+    void basketballStats_passesTheResolvedGrant_andMarksGrantedRows() {
+        setAuthentication(TestConstants.principal(1L));
+        BasketballStats linkedStats = new BasketballStats();
+        linkedStats.setId(1L);
+        BasketballStats ownStats = new BasketballStats();
+        ownStats.setId(2L);
+        BasketballStatsGraphQLDto linkedDto = statDto(1L, 7L);
+        BasketballStatsGraphQLDto ownDto = statDto(2L, 8L);
+        Game linkedGame = new Game();
+        linkedGame.setId(7L);
+        Game ownGame = new Game();
+        ownGame.setId(8L);
+        GameGraphQLDto linkedGameDto = new GameGraphQLDto();
+        linkedGameDto.setId(7L);
+        GameGraphQLDto ownGameDto = new GameGraphQLDto();
+        ownGameDto.setId(8L);
+
+        when(gameService.findLinkedGameIds(Set.of("token-a", "token-b"))).thenReturn(Set.of(7L));
+        when(basketballStatsService.getStats(any(), any(), any(), any(), any(), eq(Set.of(7L))))
+                .thenReturn(Window.from(List.of(linkedStats, ownStats), ScrollPosition::offset, false));
+        when(conversionService.convert(linkedStats, BasketballStatsGraphQLDto.class))
+                .thenReturn(linkedDto);
+        when(conversionService.convert(ownStats, BasketballStatsGraphQLDto.class))
+                .thenReturn(ownDto);
+        when(gameService.getGames(eq(Set.of(7L, 8L)), any(), any(), any(), eq(Set.of(7L))))
+                .thenReturn(Window.from(List.of(linkedGame, ownGame), ScrollPosition::offset, false));
+        when(gameGraphQLDtoFactory.createMap(List.of(linkedGame, ownGame)))
+                .thenReturn(Map.of(7L, linkedGameDto, 8L, ownGameDto));
+
+        graphQlTester
+                .document("""
+                        query {
+                          basketballStats(input: { gameIds: [7, 8], shareTokens: ["token-a", "token-b"] }, first: 10) {
+                            edges { node { id game { id } } }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("basketballStats.edges[*].node.game.id")
+                .entityList(String.class)
+                .containsExactly("7", "8");
+
+        assertThat(linkedDto.isLinkGranted()).isTrue();
+        assertThat(ownDto.isLinkGranted()).isFalse();
+        assertThat(linkedGameDto.isLinkAuthorized()).isTrue();
+        assertThat(ownGameDto.isLinkAuthorized()).isFalse();
+    }
+
+    private static BasketballStatsGraphQLDto statDto(Long id, Long gameId) {
+        BasketballStatsGraphQLDto dto = new BasketballStatsGraphQLDto();
+        dto.setId(id);
+        dto.setGameId(gameId);
+        return dto;
     }
 
     @Test

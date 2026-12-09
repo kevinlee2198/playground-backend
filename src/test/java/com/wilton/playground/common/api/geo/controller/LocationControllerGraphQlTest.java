@@ -2,6 +2,7 @@ package com.wilton.playground.common.api.geo.controller;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.api.geo.dto.AddressGraphQLDto;
@@ -20,6 +21,7 @@ import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.StatEntryMode;
+import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
 import com.wilton.playground.core.service.GameCapabilityService;
 import com.wilton.playground.core.service.GameLifecycleService;
@@ -58,6 +60,9 @@ class LocationControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private GameGraphQLDtoFactory gameGraphQLDtoFactory;
+
+    @MockitoBean
+    private GameRepository gameRepository;
 
     @MockitoBean
     private FollowingActivityFeedService followingActivityFeedService;
@@ -107,7 +112,7 @@ class LocationControllerGraphQlTest extends AbstractGraphQlTest {
 
         Window<Location> locationWindow = Window.from(List.of(location), ScrollPosition::offset, false);
 
-        when(gameService.getGameStrict(eq(1L), eq(principal))).thenReturn(game);
+        when(gameService.getGameStrict(eq(1L), eq(principal), isNull())).thenReturn(game);
         when(gameGraphQLDtoFactory.create(game)).thenReturn(gameDto);
         when(locationService.getLocations(eq(Set.of(10L)), any(Scrollable.class)))
                 .thenReturn(locationWindow);
@@ -192,7 +197,7 @@ class LocationControllerGraphQlTest extends AbstractGraphQlTest {
 
         Window<Location> locationWindow = Window.from(List.of(location), ScrollPosition::offset, false);
 
-        when(gameService.getGameStrict(eq(2L), eq(principal))).thenReturn(game);
+        when(gameService.getGameStrict(eq(2L), eq(principal), isNull())).thenReturn(game);
         when(gameGraphQLDtoFactory.create(game)).thenReturn(gameDto);
         when(locationService.getLocations(eq(Set.of(20L)), any(Scrollable.class)))
                 .thenReturn(locationWindow);

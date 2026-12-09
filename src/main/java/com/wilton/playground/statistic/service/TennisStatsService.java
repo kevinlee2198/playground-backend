@@ -11,12 +11,22 @@ import org.springframework.data.domain.Window;
 
 public interface TennisStatsService {
 
+    default Window<TennisStats> getStats(
+            Set<Long> gameIds,
+            Set<Long> userIds,
+            Scrollable scrollable,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext) {
+        return getStats(gameIds, userIds, scrollable, principal, blockedUserContext, Set.of());
+    }
+
     Window<TennisStats> getStats(
             Set<Long> gameIds,
             Set<Long> userIds,
             Scrollable scrollable,
             PlaygroundPrincipal principal,
-            BlockedUserContext blockedUserContext);
+            BlockedUserContext blockedUserContext,
+            Set<Long> linkGrantedGameIds);
 
     TennisStats saveStats(
             TennisStatsSaveRequest request, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext);

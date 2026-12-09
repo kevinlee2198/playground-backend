@@ -1,13 +1,19 @@
 package com.wilton.playground.integration;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.wilton.playground.core.security.ShareTokens;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
-class StatisticGameVisibilityIntegrationTest extends AbstractIntegrationTest {
+class StatisticGameVisibilityIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static final String OWNER_ID = "integ-stat-vis-owner";
     private static final String OUTSIDER_ID = "integ-stat-vis-outsider";
+    private static final String STATS = "basketballStats";
 
     private String createBasketballGame(HttpGraphQlTester tester, String visibility) {
         String visibilityClause = visibility != null ? ", visibility: " + visibility : "";
@@ -242,6 +248,126 @@ class StatisticGameVisibilityIntegrationTest extends AbstractIntegrationTest {
                     .path("basketballStats.edges")
                     .entityList(Object.class)
                     .hasSize(2);
+        }
+    }
+
+    @Nested
+    class LoggedGames {
+
+        private String loggedWithOwnStats(Account logger) {
+            String gameId = loggedPublic(logger, BASKETBALL, named("Hoopers", me()), named("Rivals", guest("Ann")));
+            saveStats(logger.tester(), gameId, logger.id().toString());
+            return gameId;
+        }
+
+        private String plannedWithOwnStats(Account owner) {
+            String gameId = createBasketballGame(owner.tester(), null);
+            String teamId = addTeamAndGetId(owner.tester(), gameId, "Team A");
+            addUserToTeam(owner.tester(), teamId, owner.id().toString());
+            startGame(owner.tester(), gameId);
+            saveStats(owner.tester(), gameId, owner.id().toString());
+            return gameId;
+        }
+
+        @Test
+        void stranger_byGameId_noToken_noRows() {
+            Account logger = account("stat-link-nt-logger");
+            Account stranger = account("stat-link-nt-stranger");
+            String gameId = loggedWithOwnStats(logger);
+
+            assertThat(statGameIds(stranger.tester(), STATS, List.of(gameId), null, null))
+                    .isEmpty();
+        }
+
+        @Test
+        void stranger_byGameId_withToken_rows_andGameResolves() {
+            Account logger = account("stat-link-vt-logger");
+            Account stranger = account("stat-link-vt-stranger");
+            String gameId = loggedWithOwnStats(logger);
+            String token = tokenOf(logger, gameId);
+
+            Map<String, Object> response = stranger.tester()
+                    .document("""
+                            query($gameId: ID!, $token: String!) {
+                              %s(input: { gameIds: [$gameId], shareTokens: [$token] }, first: 10) {
+                                edges { node { game { id shareToken } } }
+                              }
+                            }
+                            """.formatted(STATS))
+                    .variable("gameId", gameId)
+                    .variable("token", token)
+                    .execute()
+                    .returnResponse()
+                    .toMap();
+
+            assertThat(response.get("errors")).isNull();
+            List<?> edges = (List<?>) map(map(response.get("data")).get(STATS)).get("edges");
+            assertThat(edges.size()).isEqualTo(1);
+            Map<String, Object> game =
+                    map(map(map(edges.getFirst()).get("node")).get("game"));
+            assertThat(game.get("id")).isEqualTo(gameId);
+            assertThat(token.equals(game.get("shareToken"))).isTrue();
+        }
+
+        @Test
+        void stranger_byUserId_loggedGameRowsExcluded_plannedRowsKept() {
+            Account logger = account("stat-link-user-logger");
+            Account stranger = account("stat-link-user-stranger");
+            loggedWithOwnStats(logger);
+            String plannedId = plannedWithOwnStats(logger);
+
+            assertThat(statGameIds(
+                            stranger.tester(), STATS, null, List.of(logger.id().toString()), null))
+                    .containsExactly(plannedId);
+        }
+
+        @Test
+        void stranger_byUserId_withToken_includesOnlyThatGame() {
+            Account logger = account("stat-link-user-vt-logger");
+            Account stranger = account("stat-link-user-vt-stranger");
+            String sharedId = loggedWithOwnStats(logger);
+            loggedWithOwnStats(logger);
+            String plannedId = plannedWithOwnStats(logger);
+
+            assertThat(statGameIds(
+                            stranger.tester(),
+                            STATS,
+                            null,
+                            List.of(logger.id().toString()),
+                            List.of(tokenOf(logger, sharedId))))
+                    .containsExactlyInAnyOrder(sharedId, plannedId);
+        }
+
+        @Test
+        void wrongToken_noRows_noError() {
+            Account logger = account("stat-link-wt-logger");
+            Account stranger = account("stat-link-wt-stranger");
+            String gameId = loggedWithOwnStats(logger);
+            String wrongToken = ShareTokens.newToken();
+            assertThat(wrongToken.equals(tokenOf(logger, gameId))).isFalse();
+
+            assertThat(statGameIds(stranger.tester(), STATS, List.of(gameId), null, List.of(wrongToken)))
+                    .isEmpty();
+        }
+
+        @Test
+        void stranger_privateLoggedGameToken_noRows() {
+            Account logger = account("stat-link-priv-logger");
+            Account stranger = account("stat-link-priv-stranger");
+            String gameId = logBasketball(logger, named("Hoopers", me()), named("Rivals", guest("Ann")), false);
+            saveStats(logger.tester(), gameId, logger.id().toString());
+
+            assertThat(statGameIds(stranger.tester(), STATS, List.of(gameId), null, List.of(storedTokenOf(gameId))))
+                    .isEmpty();
+        }
+
+        @Test
+        void member_noToken_rows() {
+            Account logger = account("stat-link-member-logger");
+            String gameId = loggedWithOwnStats(logger);
+
+            assertThat(statGameIds(logger.tester(), STATS, List.of(gameId), null, null))
+                    .containsExactly(gameId);
         }
     }
 }
