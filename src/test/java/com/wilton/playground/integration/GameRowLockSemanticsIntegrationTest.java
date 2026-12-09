@@ -363,11 +363,10 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
     @Test
     void statsSave_waitsOnAHeldGameLock() throws Exception {
         Account logger = account("grls-logger");
-        String loggedId = logBasketball(logger, me(), guest("Ann"), false);
+        Long loggedId = basketballGameLoggedBy(logger);
 
         try (ExecutorService pool = Executors.newSingleThreadExecutor();
-                GameRowLockGate gate =
-                        new GameRowLockGate(transactionManager, gameRepository, jdbc, Long.valueOf(loggedId))) {
+                GameRowLockGate gate = new GameRowLockGate(transactionManager, gameRepository, jdbc, loggedId)) {
             gate.hold();
             Future<String> save = pool.submit(() -> saveBasketballStats(logger, loggedId));
             gate.awaitWaiterOn(GameLockSql.GAMES_SHARE_IN_ID_ORDER);
@@ -380,7 +379,7 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
     @Test
     void statsSave_afterAConcurrentRosterRemovalCommits_isRefused_noRow() throws Exception {
         Account logger = account("grls-logger");
-        Long loggedId = Long.valueOf(logBasketball(logger, me(), guest("Ann"), false));
+        Long loggedId = basketballGameLoggedBy(logger);
         Long teamA = jdbc.queryForObject(
                 "select m.team_instance_id from team_instance_members m"
                         + " join team_instance t on t.id = m.team_instance_id"
@@ -398,7 +397,7 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
                             logger.id());
                 })) {
             gate.hold();
-            Future<String> save = pool.submit(() -> saveBasketballStats(logger, loggedId.toString()));
+            Future<String> save = pool.submit(() -> saveBasketballStats(logger, loggedId));
             gate.awaitWaiterOn(GameLockSql.GAMES_SHARE_IN_ID_ORDER);
             gate.release();
 
@@ -415,7 +414,7 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
     @Test
     void twoStatsSaves_onOneGame_doNotWaitOnEachOther() throws Exception {
         Account logger = account("grls-logger");
-        String loggedId = logBasketball(logger, me(), guest("Ann"), false);
+        Long loggedId = basketballGameLoggedBy(logger);
 
         try (ExecutorService pool = Executors.newSingleThreadExecutor();
                 GameRowLockGate gate = GameRowLockGate.holding(
@@ -423,7 +422,7 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
                         jdbc,
                         "share",
                         () -> jdbc.queryForObject(
-                                "SELECT id FROM game WHERE id = ? FOR SHARE", Long.class, Long.valueOf(loggedId)))) {
+                                "SELECT id FROM game WHERE id = ? FOR SHARE", Long.class, loggedId))) {
             gate.hold();
 
             String answer = withoutWaiting(pool.submit(() -> saveBasketballStats(logger, loggedId)), "the stats save");
@@ -432,7 +431,11 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
         }
     }
 
-    private static String saveBasketballStats(Account player, String savedGameId) {
+    private Long basketballGameLoggedBy(Account logger) {
+        return Long.valueOf(logBasketball(logger, me(), guest("Ann"), false));
+    }
+
+    private static String saveBasketballStats(Account player, Long savedGameId) {
         Map<String, Object> response = player.tester()
                 .document(
                         "mutation { saveBasketballStats(input: { userId: %s, gameId: %s, assists: 2 }) { __typename } }"
@@ -441,8 +444,10 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
                 .returnResponse()
                 .toMap();
         Map<String, Object> data = map(response.get("data"));
-        Map<String, Object> result = data == null ? null : map(data.get("saveBasketballStats"));
-        return result == null ? String.valueOf(response.get("errors")) : (String) result.get("__typename");
+        if (data == null || data.get("saveBasketballStats") == null) {
+            return String.valueOf(response.get("errors"));
+        }
+        return (String) map(data.get("saveBasketballStats")).get("__typename");
     }
 
     private static String typename(HttpGraphQlTester tester, String call) {
