@@ -3,6 +3,7 @@ package com.wilton.playground.core.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -754,6 +755,23 @@ class GameMediaServiceImplTest {
         }
 
         @Test
+        void startLivestream_unreadableGame_isNotFound_beforeTheStatusCheck() {
+            Game game = createGame(1L, GameStatus.SCHEDULED);
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            when(gameService.isReadable(any(Game.class), any(PlaygroundPrincipal.class)))
+                    .thenReturn(false);
+
+            StartLivestreamRequest request = new StartLivestreamRequest(
+                    1L, MediaSource.YOUTUBE, "My Stream", null, "https://youtube.com/live/abc", null);
+
+            assertThatThrownBy(() -> service.startLivestream(request, TestConstants.principal(2L)))
+                    .isInstanceOf(ResourceNotFoundException.class)
+                    .hasMessageContaining("game");
+            verifyNoInteractions(permissionService, gameParticipantUserIdResolver, gameOwnershipResolver);
+            verify(gameMediaRepository, never()).save(any());
+        }
+
+        @Test
         void startLivestream_concurrentStart_throwsDataIntegrityViolation() {
             Game game = createGame(1L, GameStatus.IN_PROGRESS);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
@@ -792,10 +810,30 @@ class GameMediaServiceImplTest {
         void endLivestream_alreadyVideo_returnsAsIs() {
             GameMedia gameMedia = createGameMedia(10L, MediaType.VIDEO, MediaSource.YOUTUBE, 1L);
             when(gameMediaRepository.findById(10L)).thenReturn(Optional.of(gameMedia));
+            stubParticipantsAndOwnership(1L);
+            stubPermissionAllowed(PlaygroundResourceAction.END);
 
             GameMedia result = service.endLivestream(10L, TestConstants.principal(1L));
 
+            assertThat(result).isSameAs(gameMedia);
             assertThat(result.getType()).isEqualTo(MediaType.VIDEO);
+            verify(permissionService)
+                    .hasPermission(
+                            any(PermissionPrincipal.class),
+                            argThat((PermissionActionsOnResource request) ->
+                                    request.getResourceActions().equals(Set.of(PlaygroundResourceAction.END))));
+            verify(gameMediaRepository, never()).save(any());
+        }
+
+        @Test
+        void endLivestream_alreadyVideo_notAuthorized_isRefused_returnsNothing() {
+            GameMedia gameMedia = createGameMedia(10L, MediaType.VIDEO, MediaSource.YOUTUBE, 1L);
+            when(gameMediaRepository.findById(10L)).thenReturn(Optional.of(gameMedia));
+            stubParticipantsAndOwnership(1L);
+            stubPermissionDenied(PlaygroundResourceAction.END);
+
+            assertThatThrownBy(() -> service.endLivestream(10L, TestConstants.principal(2L)))
+                    .isInstanceOf(AccessDeniedException.class);
             verify(gameMediaRepository, never()).save(any());
         }
 
