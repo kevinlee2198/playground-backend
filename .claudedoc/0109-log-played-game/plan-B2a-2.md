@@ -403,7 +403,7 @@ Query coverage:
 - `GameWriteGate`: `public void shareLockGames(Collection<Long> gameIds)`. Empty → nothing; otherwise the repository call.
   - Javadoc: "Takes a share lock on these games in id order. Call right after {@link #lockParentsOf} and before loading any of them; statistic writers use it so a save and a roster removal on the same game run one after the other. A transaction holding this lock must not write the game row or take findWithLockById on it; two concurrent savers would deadlock on the upgrade."
 - `AbstractStatisticService.convertSaveRequestsToEntities`: `gameWriteGate.shareLockGames(gameIds);` immediately after `lockParentsOf(gameIds)` and before `getGamesAndValidateType`. This covers every game and every sport (design: no path holds a lock a stats save waits on while it waits on the save).
-- **Accepted:** a caller who cannot read a game share-locks it until the read check refuses: milliseconds, and a share lock blocks only roster writers on that game. Recorded in Risks (K8).
+- **Accepted:** a caller who cannot read a game share-locks it until the read check refuses: milliseconds. A share lock makes every taker of the game lock wait while it is held: roster writes, score updates, `updateGame`, start/end/finalize, `deleteGame` and league result writes. Recorded in Risks (K8).
 
 **D7. The removal hook (Task 6).**
 - `J:core/service/GameParticipantRemovalHook` (interface): `void onAccountsRemoved(Long gameId, SportType sportType, Set<Long> userIds);`
@@ -1633,7 +1633,7 @@ W2a (design §10) starts after B2a-2c is merged and pulled. It may rely on:
   - The stats participation check ignores it (`leaver_cannotSaveStatsAnymore`, guard).
   - `countByGame_Id` counts it for `SIDE_SIZE` (Task 9 mutation).
   - The web client must guard the null (Client follow-up).
-- **K8. The share lock reaches games the caller cannot read** (D6, accepted): it is held only until the read check refuses in the same transaction, and it blocks only roster writers on that game, briefly.
+- **K8. The share lock reaches games the caller cannot read** (D6, accepted): it is held only until the read check refuses in the same transaction, and while held it makes every taker of that game's lock wait (roster writes, score updates, `updateGame`, lifecycle changes, `deleteGame`, league result writes), briefly. The other direction is new too: a stats save on a standalone game now waits for those writers and can hit the 10 s lock timeout, answered as a generic internal error like every other game-lock waiter (Task 3 review, findings 4 and 5).
 - **K9. Notification spam on logged games** (DC13). At most one `ADDED_TO_GAME` per person per game (D22; `ownerRemovesTheFriend_thenAddsThemBack_tagAgain_noSecondNotification`); the person never has to act. `logGame` keeps its hourly limit. Tag rows have no notification, so re-tagging is invisible until B2b's note, which shows one note per game.
 
 ## Review response
