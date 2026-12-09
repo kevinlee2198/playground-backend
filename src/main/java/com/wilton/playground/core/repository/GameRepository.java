@@ -37,7 +37,7 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * before taking it. A roster batch with user ids takes the parent locks of all its games and then all its games
      * in ascending id order before any admission read; the service repeats both in the same transaction. Known
      * exceptions: on league and group games single roster writes read {@code game_status} without this lock, and so
-     * do the statistic writers, {@code addGuestToTeamInstance} and {@code createGuestParticipant}; and season, league
+     * do {@code addGuestToTeamInstance} and {@code createGuestParticipant}; and season, league
      * and group deletes update {@code game} rows through their {@code ON DELETE SET NULL} foreign keys without it;
      * two league paths take the league lock but not this one: {@code deleteSeason} (league → season →
      * games, by the FK action) and {@code refreshTeamInstanceFromTeam} (league → team_instance). A league archive
@@ -49,7 +49,8 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      *
      * <p>Lock order: parent (league or group, share) → game_series (group side) → game (ascending id when several) →
      * game_result → team_instance → team members and guests → individual_participant → stats rows → game_tag /
-     * game_self_removal / game_add_notice → game_invitation.
+     * game_self_removal / game_add_notice → game_invitation. Statistic writers: parent (share) → game
+     * ({@code FOR SHARE}, ascending id, {@link #findWithShareLockByIdInOrderByIdAsc}) → stats rows.
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Game> findWithLockById(Long id);
@@ -60,6 +61,13 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     List<Game> findWithLockByIdInOrderByIdAsc(Collection<Long> ids);
+
+    /**
+     * Locks several games {@code FOR SHARE} in ascending id order, for writers that must not run while a roster write
+     * holds the game lock but may run together. Pass a non-empty collection.
+     */
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    List<Game> findWithShareLockByIdInOrderByIdAsc(Collection<Long> ids);
 
     /**
      * The game's league id, read without a lock and without loading the entity, so a caller can take the league

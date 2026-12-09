@@ -79,7 +79,8 @@ class GameRepositoryLockSqlTest extends AbstractDataJpaTest {
 
         assertThat(gameSelect(output, start))
                 .contains(GameLockSql.SINGLE_GAME.replace("$1", "?"))
-                .doesNotContain(GameLockSql.GAMES_IN_ID_ORDER);
+                .doesNotContain(GameLockSql.GAMES_IN_ID_ORDER)
+                .doesNotContain(GameLockSql.GAMES_SHARE_IN_ID_ORDER);
     }
 
     @Test
@@ -92,7 +93,25 @@ class GameRepositoryLockSqlTest extends AbstractDataJpaTest {
 
         assertThat(gameSelect(output, start))
                 .contains(GameLockSql.GAMES_IN_ID_ORDER)
-                .doesNotContain(GameLockSql.SINGLE_GAME.replace("$1", "?"));
+                .doesNotContain(GameLockSql.SINGLE_GAME.replace("$1", "?"))
+                .doesNotContain(GameLockSql.GAMES_SHARE_IN_ID_ORDER);
+    }
+
+    @Test
+    void findWithShareLockByIdInOrderByIdAsc_rendersOrderByIdThenForShare(CapturedOutput output) {
+        Long a = insertGame();
+        Long b = insertGame();
+        int start = output.getOut().length();
+
+        List<Game> locked = gameRepository.findWithShareLockByIdInOrderByIdAsc(Set.of(b, a));
+
+        assertThat(locked).extracting(Game::getId).containsExactly(a, b);
+        assertThat(gameSelect(output, start))
+                .containsPattern("order by \\S+\\.id( asc)? for share( of \\S+)?$")
+                .contains(GameLockSql.GAMES_SHARE_IN_ID_ORDER)
+                .doesNotContain(GameLockSql.SINGLE_GAME.replace("$1", "?"))
+                .doesNotContain(GameLockSql.GAMES_IN_ID_ORDER)
+                .doesNotContain("distinct");
     }
 
     private static String gameSelect(CapturedOutput output, int start) {

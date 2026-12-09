@@ -67,6 +67,18 @@ public class GameWriteGate {
         return new GameParentLock(parentsByGameId, readOnly(parentsByGameId, archived));
     }
 
+    /**
+     * Takes a share lock on these games in id order. Call right after {@link #lockParentsOf} and before loading any
+     * of them; statistic writers use it so a save and a roster removal on the same game run one after the other. A
+     * transaction holding this lock must not write the game row or take findWithLockById on it; two concurrent savers
+     * would deadlock on the upgrade.
+     */
+    public void shareLockGames(Collection<Long> gameIds) {
+        if (!gameIds.isEmpty()) {
+            gameRepository.findWithShareLockByIdInOrderByIdAsc(gameIds);
+        }
+    }
+
     public Set<Long> readOnlyGameIds(Collection<Game> games) {
         Map<Long, GameParent> parentsByGameId = new HashMap<>();
         games.forEach(game -> parentsByGameId.put(game.getId(), new GameParent(game.getLeagueId(), game.getGroupId())));
