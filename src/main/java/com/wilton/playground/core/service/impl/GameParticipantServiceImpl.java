@@ -35,6 +35,7 @@ import com.wilton.playground.core.service.GameOutcomeService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameScoreEditHook;
+import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
 import com.wilton.playground.core.service.GameWriteKind;
@@ -96,6 +97,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     private final GameOutcomeService gameOutcomeService;
     private final List<GameScoreEditHook> gameScoreEditHooks;
     private final GameWriteGate gameWriteGate;
+    private final GameService gameService;
 
     @Autowired
     public GameParticipantServiceImpl(
@@ -114,7 +116,8 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             GamePermissionPrincipals gamePermissionPrincipals,
             GameOutcomeService gameOutcomeService,
             List<GameScoreEditHook> gameScoreEditHooks,
-            GameWriteGate gameWriteGate) {
+            GameWriteGate gameWriteGate,
+            GameService gameService) {
         this.teamInstanceRepository = teamInstanceRepository;
         this.individualParticipantRepository = individualParticipantRepository;
         this.gameRepository = gameRepository;
@@ -131,6 +134,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         this.gameOutcomeService = gameOutcomeService;
         this.gameScoreEditHooks = gameScoreEditHooks;
         this.gameWriteGate = gameWriteGate;
+        this.gameService = gameService;
     }
 
     @Override
@@ -946,7 +950,11 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     public TeamInstance removeUsersFromTeamInstance(
             Long teamInstanceId, Set<Long> userIds, PlaygroundPrincipal principal) {
         if (CollectionUtils.isEmpty(userIds)) {
-            return getTeamInstanceStrict(teamInstanceId, principal);
+            TeamInstance teamInstance = getTeamInstanceStrict(teamInstanceId, principal);
+            if (!gameService.isReadable(teamInstance.getGame(), principal)) {
+                throw new AccessDeniedException(rosterActionDenied(PlaygroundResourceAction.REMOVE_USER));
+            }
+            return teamInstance;
         }
 
         TeamInstance teamInstance = lockTeamInstanceForRosterAction(
@@ -1003,9 +1011,13 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 action,
                 RosterResources.teamInstancePerTarget(
                         teamInstanceId, GameAuthScope.of(game), ownership, invitees, rosterUserIds, targetUserIds),
-                "User cannot " + action + " on " + TEAM_INSTANCE_RESOURCE_NAME);
+                rosterActionDenied(action));
         parentLock.requireWritable(game.getId(), GameWriteKind.ROSTER);
         return teamInstance;
+    }
+
+    private static String rosterActionDenied(PlaygroundResourceAction action) {
+        return "User cannot " + action + " on " + TEAM_INSTANCE_RESOURCE_NAME;
     }
 
     private record BatchAuthContext(

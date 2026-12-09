@@ -24,6 +24,7 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
@@ -63,6 +64,7 @@ import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParentLocks;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameScoreEditHook;
+import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
 import com.wilton.playground.core.service.ParticipantMetadataService;
@@ -145,6 +147,9 @@ class GameParticipantServiceImplTest {
     @Mock
     private GameWriteGate gameWriteGate;
 
+    @Mock
+    private GameService gameService;
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
@@ -169,7 +174,8 @@ class GameParticipantServiceImplTest {
                 new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of()),
                 gameOutcomeService,
                 List.of(gameScoreEditHook),
-                gameWriteGate);
+                gameWriteGate,
+                gameService);
         TransactionSynchronizationManager.initSynchronization();
         when(gameInviteeResolver.resolve(any())).thenReturn(new GameInviteeResolver.GameInvitees(List.of(), List.of()));
     }
@@ -2790,12 +2796,34 @@ class GameParticipantServiceImplTest {
         @Test
         void removeUsersFromTeamInstance_emptyInput_takesNoLock() {
             TeamInstance ti = createTeamInstance(10L, leagueGame(1L, 7L));
+            PlaygroundPrincipal principal = TestConstants.principal(1L);
             when(teamInstanceRepository.findById(10L)).thenReturn(Optional.of(ti));
+            when(gameService.isReadable(ti.getGame(), principal)).thenReturn(true);
 
-            assertThat(service.removeUsersFromTeamInstance(10L, Set.of(), TestConstants.principal(1L)))
+            assertThat(service.removeUsersFromTeamInstance(10L, Set.of(), principal))
                     .isSameAs(ti);
-            verifyNoInteractions(gameWriteGate, permissionService);
+            verify(gameService).isReadable(ti.getGame(), principal);
+            verifyNoInteractions(gameWriteGate, permissionService, gameEventPublisher);
             verify(teamInstanceRepository, never()).findWithLockAndRosterById(any());
+        }
+
+        @Test
+        void removeUsersFromTeamInstance_emptyInput_unreadableGame_isRefused_readsNoRoster() {
+            Game privateGame = createGame(1L, 2L);
+            privateGame.setVisibility(GameVisibility.PRIVATE);
+            TeamInstance ti = spy(createTeamInstance(10L, privateGame));
+            PlaygroundPrincipal principal = TestConstants.principal(3L);
+            when(teamInstanceRepository.findById(10L)).thenReturn(Optional.of(ti));
+            when(gameService.isReadable(ti.getGame(), principal)).thenReturn(false);
+
+            assertThatThrownBy(() -> service.removeUsersFromTeamInstance(10L, Set.of(), principal))
+                    .isInstanceOf(AccessDeniedException.class)
+                    .hasMessage("User cannot " + PlaygroundResourceAction.REMOVE_USER + " on team-instance");
+            verifyNoInteractions(gameWriteGate, permissionService, gameEventPublisher, gameMediaService);
+            verify(teamInstanceRepository, never()).findWithLockAndRosterById(any());
+            verify(teamInstanceRepository, never()).findWithRosterById(any());
+            verify(ti, never()).getRoster();
+            verify(ti, never()).getGuests();
         }
 
         @Test
