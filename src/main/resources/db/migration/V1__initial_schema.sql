@@ -865,8 +865,8 @@ CREATE TABLE tennis_set_score
     created_date                 TIMESTAMPTZ,
     last_modified_date           TIMESTAMPTZ,
 
-    CONSTRAINT fk_tennis_set_score_individual FOREIGN KEY (tennis_individual_metadata_id) REFERENCES tennis_individual_metadata (individual_participant_id),
-    CONSTRAINT fk_tennis_set_score_team FOREIGN KEY (tennis_team_metadata_id) REFERENCES tennis_team_metadata (team_instance_id),
+    CONSTRAINT fk_tennis_set_score_individual FOREIGN KEY (tennis_individual_metadata_id) REFERENCES tennis_individual_metadata (individual_participant_id) ON DELETE CASCADE,
+    CONSTRAINT fk_tennis_set_score_team FOREIGN KEY (tennis_team_metadata_id) REFERENCES tennis_team_metadata (team_instance_id) ON DELETE CASCADE,
     CONSTRAINT chk_tennis_set_score_exactly_one_parent CHECK (
         (tennis_individual_metadata_id IS NOT NULL AND tennis_team_metadata_id IS NULL) OR
         (tennis_individual_metadata_id IS NULL AND tennis_team_metadata_id IS NOT NULL)
@@ -928,8 +928,8 @@ CREATE TABLE pickleball_game_score
     created_date                    TIMESTAMPTZ,
     last_modified_date              TIMESTAMPTZ,
 
-    CONSTRAINT fk_pickleball_game_score_individual FOREIGN KEY (pickleball_individual_metadata_id) REFERENCES pickleball_individual_metadata (individual_participant_id),
-    CONSTRAINT fk_pickleball_game_score_team FOREIGN KEY (pickleball_team_metadata_id) REFERENCES pickleball_team_metadata (team_instance_id),
+    CONSTRAINT fk_pickleball_game_score_individual FOREIGN KEY (pickleball_individual_metadata_id) REFERENCES pickleball_individual_metadata (individual_participant_id) ON DELETE CASCADE,
+    CONSTRAINT fk_pickleball_game_score_team FOREIGN KEY (pickleball_team_metadata_id) REFERENCES pickleball_team_metadata (team_instance_id) ON DELETE CASCADE,
     CONSTRAINT chk_pickleball_game_score_exactly_one_parent CHECK (
         (pickleball_individual_metadata_id IS NOT NULL AND pickleball_team_metadata_id IS NULL) OR
         (pickleball_individual_metadata_id IS NULL AND pickleball_team_metadata_id IS NOT NULL)
