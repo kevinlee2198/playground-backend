@@ -31,11 +31,15 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      *
      * <p>Transactions that write a {@code game} row, or decide on {@code game_status}, load it here first;
      * several games go through {@link #findWithLockByIdInOrderByIdAsc}. That includes {@code deleteGame},
-     * which locks before its cascade deletes the child rows. Individual-participant score updates on a game with
-     * no league or group take this lock first. Known exceptions: the other individual-participant writers, the
-     * statistic and {@code createTeamInstance(s)} writers read {@code game_status} without this lock, and season,
-     * league and group deletes update {@code game} rows through their {@code ON DELETE SET NULL} foreign keys
-     * without it; two league paths take the league lock but not this one: {@code deleteSeason} (league → season →
+     * which locks before its cascade deletes the child rows. On a game with no league or group, roster writers (adds
+     * through {@code UserRosterCommands}, member removal, roster replacement, team and individual deletes) and singles
+     * score writers take this lock before loading any team instance or participant; removals authorize on scalar rows
+     * before taking it. A roster batch with user ids takes the parent locks of all its games and then all its games
+     * in ascending id order before any admission read; the service repeats both in the same transaction. Known
+     * exceptions: on league and group games single roster writes read {@code game_status} without this lock, and so
+     * do the statistic writers, {@code addGuestToTeamInstance} and {@code createGuestParticipant}; and season, league
+     * and group deletes update {@code game} rows through their {@code ON DELETE SET NULL} foreign keys without it;
+     * two league paths take the league lock but not this one: {@code deleteSeason} (league → season →
      * games, by the FK action) and {@code refreshTeamInstanceFromTeam} (league → team_instance). A league archive
      * locks league → games (id order) → seasons, the inverse of {@code deleteSeason}'s season → games; that is safe
      * because {@code deleteSeason} takes the league share lock first. A group archive locks group → series (id order) →
@@ -43,8 +47,9 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * with {@code PessimisticLockingFailureException}. Never add a {@code jakarta.persistence.lock.timeout} hint of 0:
      * that renders {@code NOWAIT}, so a contended lock fails at once instead of waiting.
      *
-     * <p>Lock order: parent (league or group, share; league-side and core game writes) → game_series (group side) →
-     * game → game_result → team_instance.
+     * <p>Lock order: parent (league or group, share) → game_series (group side) → game (ascending id when several) →
+     * game_result → team_instance → team members and guests → individual_participant → stats rows → game_tag /
+     * game_self_removal / game_add_notice → game_invitation.
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Game> findWithLockById(Long id);

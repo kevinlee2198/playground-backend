@@ -70,6 +70,31 @@ class GameRepositoryLockSqlTest extends AbstractDataJpaTest {
                 .doesNotContain("distinct");
     }
 
+    @Test
+    void findWithLockById_rendersTheSingleGameFragment(CapturedOutput output) {
+        Long id = insertGame();
+        int start = output.getOut().length();
+
+        gameRepository.findWithLockById(id);
+
+        assertThat(gameSelect(output, start))
+                .contains(GameLockSql.SINGLE_GAME.replace("$1", "?"))
+                .doesNotContain(GameLockSql.GAMES_IN_ID_ORDER);
+    }
+
+    @Test
+    void findWithLockByIdInOrderByIdAsc_rendersTheOrderedFragment(CapturedOutput output) {
+        Long a = insertGame();
+        Long b = insertGame();
+        int start = output.getOut().length();
+
+        gameRepository.findWithLockByIdInOrderByIdAsc(Set.of(a, b));
+
+        assertThat(gameSelect(output, start))
+                .contains(GameLockSql.GAMES_IN_ID_ORDER)
+                .doesNotContain(GameLockSql.SINGLE_GAME.replace("$1", "?"));
+    }
+
     private static String gameSelect(CapturedOutput output, int start) {
         List<String> selects = output.getOut()
                 .substring(start)

@@ -3145,6 +3145,177 @@ class GameParticipantServiceImplTest {
         }
     }
 
+    @Nested
+    class LockBeforeLoad {
+
+        @Test
+        void removeUserFromTeamInstance_standalone_locksTheGameBeforeTheTeam() {
+            Game game = createGame(1L, 1L);
+            stubLockedTeamInstance(game, parentLock(Set.of(), game));
+            stubPermissionAllowed(PlaygroundResourceAction.REMOVE_USER);
+
+            service.removeUserFromTeamInstance(10L, 20L, TestConstants.principal(1L));
+
+            InOrder order = inOrder(gameWriteGate, gameRepository, teamInstanceRepository);
+            order.verify(gameWriteGate).lockParentsOf(List.of(1L));
+            order.verify(gameRepository).findWithLockById(1L);
+            order.verify(teamInstanceRepository).findWithLockAndRosterById(10L);
+            verify(gameRepository, never()).findWithLockByIdInOrderByIdAsc(any());
+        }
+
+        @Test
+        void addUserToTeamInstance_standalone_locksTheGameBeforeTheTeam() {
+            Game game = createGame(1L, 1L);
+            stubLockedTeamInstance(game, parentLock(Set.of(), game));
+            stubPermissionAllowed(PlaygroundResourceAction.ADD_USER);
+            when(playgroundUserRepository.existsById(20L)).thenReturn(true);
+            BasketballGameMetadata basketballMetadata = new BasketballGameMetadata();
+            basketballMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
+            when(gameMetadataService.getGameMetadata(game)).thenReturn(basketballMetadata);
+
+            service.addUserToTeamInstance(10L, 20L, TestConstants.principal(1L));
+
+            InOrder order = inOrder(gameWriteGate, gameRepository, teamInstanceRepository);
+            order.verify(gameWriteGate).lockParentsOf(List.of(1L));
+            order.verify(gameRepository).findWithLockById(1L);
+            order.verify(teamInstanceRepository).findWithLockAndRosterById(10L);
+        }
+
+        @Test
+        void removeUserFromTeamInstance_groupGame_locksOnlyTheTeam() {
+            Game game = createGame(1L, 1L);
+            game.setGroupId(30L);
+            stubLockedTeamInstance(game, parentLock(Set.of(), game));
+            stubPermissionAllowed(PlaygroundResourceAction.REMOVE_USER);
+
+            service.removeUserFromTeamInstance(10L, 20L, TestConstants.principal(1L));
+
+            verify(teamInstanceRepository).findWithLockAndRosterById(10L);
+            verify(gameRepository, never()).findWithLockById(any());
+            verify(gameRepository, never()).findWithLockByIdInOrderByIdAsc(any());
+        }
+
+        @Test
+        void deleteIndividualParticipant_standalone_locksTheGameBeforeLoadingTheParticipant() {
+            Game game = createGame(1L, 1L);
+            when(individualParticipantRepository.findWithGameById(100L))
+                    .thenReturn(Optional.of(createIndividualParticipant(100L, game, 10L)));
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.DELETE);
+
+            service.deleteIndividualParticipant(100L, TestConstants.principal(1L));
+
+            InOrder order = inOrder(gameWriteGate, gameRepository, individualParticipantRepository);
+            order.verify(gameWriteGate).lockParentsOf(Set.of(1L));
+            order.verify(gameRepository).findWithLockById(1L);
+            order.verify(individualParticipantRepository).findWithGameById(100L);
+            verify(individualParticipantRepository).delete(any());
+        }
+
+        @Test
+        void deleteIndividualParticipants_twoStandaloneGames_locksThemInIdOrder_beforeLoading() {
+            Game game1 = createGame(1L, 1L);
+            Game game2 = createGame(2L, 1L);
+            stubParticipantsOn(game2, game1);
+
+            service.deleteIndividualParticipants(Set.of(100L, 200L), TestConstants.principal(1L));
+
+            InOrder order = inOrder(gameWriteGate, gameRepository, individualParticipantRepository);
+            order.verify(gameWriteGate).lockParentsOf(Set.of(1L, 2L));
+            order.verify(gameRepository).findWithLockByIdInOrderByIdAsc(Set.of(1L, 2L));
+            order.verify(individualParticipantRepository)
+                    .findWithGameByIdIn(eq(Set.of(100L, 200L)), any(), any(), any());
+            verify(gameRepository, never()).findWithLockById(any());
+        }
+
+        @Test
+        void deleteIndividualParticipants_oneStandaloneGame_usesTheSingleFinder() {
+            Game game1 = createGame(1L, 1L);
+            Game leagueGame = leagueGame(2L, 7L);
+            stubParticipantsOn(game1, leagueGame);
+            when(gameWriteGate.lockParentsOf(Set.of(1L, 2L))).thenReturn(parentLock(Set.of(), game1, leagueGame));
+
+            service.deleteIndividualParticipants(Set.of(100L, 200L), TestConstants.principal(1L));
+
+            InOrder order = inOrder(gameWriteGate, gameRepository, individualParticipantRepository);
+            order.verify(gameWriteGate).lockParentsOf(Set.of(1L, 2L));
+            order.verify(gameRepository).findWithLockById(1L);
+            order.verify(individualParticipantRepository)
+                    .findWithGameByIdIn(eq(Set.of(100L, 200L)), any(), any(), any());
+            verify(gameRepository, never()).findWithLockById(2L);
+            verify(gameRepository, never()).findWithLockByIdInOrderByIdAsc(any());
+        }
+
+        @Test
+        void deleteTeamInstance_standalone_locksTheGameBeforeLoadingTheTeam() {
+            Game game = createGame(1L, 1L);
+            when(teamInstanceRepository.findWithRosterById(10L)).thenReturn(Optional.of(createTeamInstance(10L, game)));
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.DELETE);
+
+            service.deleteTeamInstance(10L, TestConstants.principal(1L));
+
+            InOrder order = inOrder(gameWriteGate, gameRepository, teamInstanceRepository);
+            order.verify(gameWriteGate).lockParentsOf(Set.of(1L));
+            order.verify(gameRepository).findWithLockById(1L);
+            order.verify(teamInstanceRepository).findWithRosterById(10L);
+            verify(teamInstanceRepository).deleteById(10L);
+        }
+
+        @Test
+        void deleteTeamInstances_locksStandaloneGamesInIdOrder_beforeLoading() {
+            Game game1 = createGame(1L, 1L);
+            Game game2 = createGame(2L, 1L);
+            Game leagueGame = leagueGame(3L, 7L);
+            Set<Long> teamIds = Set.of(10L, 20L, 30L);
+            when(teamInstanceRepository.findRosterRowsByIdIn(teamIds))
+                    .thenReturn(List.of(
+                            new RosterRow(10L, 2L, null), new RosterRow(20L, 1L, null), new RosterRow(30L, 3L, null)));
+            when(teamInstanceRepository.findGameIdsByIdIn(teamIds)).thenReturn(Set.of(1L, 2L, 3L));
+            when(gameWriteGate.lockParentsOf(Set.of(1L, 2L, 3L)))
+                    .thenReturn(parentLock(Set.of(), game1, game2, leagueGame));
+            when(teamInstanceRepository.findWithGameAndRosterByIdIn(eq(teamIds), any(), any(), any()))
+                    .thenReturn(Window.from(
+                            List.of(
+                                    createTeamInstance(10L, game2),
+                                    createTeamInstance(20L, game1),
+                                    createTeamInstance(30L, leagueGame)),
+                            p -> ScrollPosition.offset()));
+            for (Long gameId : List.of(1L, 2L, 3L)) {
+                stubOwnershipResolve(gameId, 1L);
+            }
+            stubBatchPermissionAllowed(PlaygroundResourceAction.DELETE);
+
+            service.deleteTeamInstances(teamIds, TestConstants.principal(1L));
+
+            InOrder order = inOrder(gameWriteGate, gameRepository, teamInstanceRepository);
+            order.verify(gameWriteGate).lockParentsOf(Set.of(1L, 2L, 3L));
+            order.verify(gameRepository).findWithLockByIdInOrderByIdAsc(Set.of(1L, 2L));
+            order.verify(teamInstanceRepository).findWithGameAndRosterByIdIn(eq(teamIds), any(), any(), any());
+            verify(gameRepository, never()).findWithLockById(any());
+            verify(teamInstanceRepository).deleteAllById(teamIds);
+        }
+
+        private void stubParticipantsOn(Game gameOf100, Game gameOf200) {
+            Set<Long> ids = Set.of(100L, 200L);
+            when(individualParticipantRepository.findAuthRowsByIdIn(ids))
+                    .thenReturn(List.of(
+                            new ParticipantRow(100L, gameOf100.getId(), 10L),
+                            new ParticipantRow(200L, gameOf200.getId(), 20L)));
+            when(individualParticipantRepository.findGameIdsByIdIn(ids))
+                    .thenReturn(Set.of(gameOf100.getId(), gameOf200.getId()));
+            when(individualParticipantRepository.findWithGameByIdIn(eq(ids), any(), any(), any()))
+                    .thenReturn(Window.from(
+                            List.of(
+                                    createIndividualParticipant(100L, gameOf100, 10L),
+                                    createIndividualParticipant(200L, gameOf200, 20L)),
+                            p -> ScrollPosition.offset()));
+            stubOwnershipResolve(gameOf100.getId(), 1L);
+            stubOwnershipResolve(gameOf200.getId(), 1L);
+            stubBatchPermissionAllowed(PlaygroundResourceAction.DELETE);
+        }
+    }
+
     private Game createGame(Long id, Long createdBy) {
         Game game = new Game();
         game.setId(id);

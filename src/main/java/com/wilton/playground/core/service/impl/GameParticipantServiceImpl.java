@@ -718,6 +718,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 principal);
         GameParentLock parentLock =
                 gameWriteGate.lockParentsOf(individualParticipantRepository.findGameIdsByIdIn(List.of(id)));
+        lockStandaloneGames(parentLock);
         Optional<IndividualParticipant> participantOptional = individualParticipantRepository.findWithGameById(id);
         if (participantOptional.isEmpty()) {
             return participantOptional;
@@ -759,6 +760,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 BATCH_DELETE_PARTICIPANTS_DENIED,
                 principal);
         GameParentLock parentLock = gameWriteGate.lockParentsOf(individualParticipantRepository.findGameIdsByIdIn(ids));
+        lockStandaloneGames(parentLock);
         var s = Scrollable.ofSize(ids.size());
         List<IndividualParticipant> participants = individualParticipantRepository
                 .findWithGameByIdIn(ids, s.position(), s.limit(), s.sort())
@@ -813,6 +815,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 actionDenied(PlaygroundResourceAction.DELETE, TEAM_INSTANCE_RESOURCE_NAME),
                 principal);
         GameParentLock parentLock = gameWriteGate.lockParentsOf(teamInstanceRepository.findGameIdsByIdIn(List.of(id)));
+        lockStandaloneGames(parentLock);
         Optional<TeamInstance> teamInstanceOpt = teamInstanceRepository.findWithRosterById(id);
         if (teamInstanceOpt.isEmpty()) {
             return Optional.empty();
@@ -848,6 +851,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         authorizeDeleteUnlocked(
                 TEAM_INSTANCE_RESOURCE_NAME, teamDeleteChecks(ids), BATCH_DELETE_TEAMS_DENIED, principal);
         GameParentLock parentLock = gameWriteGate.lockParentsOf(teamInstanceRepository.findGameIdsByIdIn(ids));
+        lockStandaloneGames(parentLock);
         var s = Scrollable.ofSize(ids.size());
         List<TeamInstance> teamInstances = teamInstanceRepository
                 .findWithGameAndRosterByIdIn(ids, s.position(), s.limit(), s.sort())
@@ -1030,6 +1034,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 .findGameIdById(teamInstanceId)
                 .orElseThrow(() -> new ResourceNotFoundException(TEAM_INSTANCE_RESOURCE_NAME, "id", teamInstanceId));
         GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(gameId));
+        lockStandaloneGames(parentLock);
         TeamInstance teamInstance = teamInstanceRepository
                 .findWithLockAndRosterById(teamInstanceId)
                 .orElseThrow(() -> new ResourceNotFoundException(TEAM_INSTANCE_RESOURCE_NAME, "id", teamInstanceId));
@@ -1050,6 +1055,15 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 rosterActionDenied(action));
         parentLock.requireWritable(game.getId(), GameWriteKind.ROSTER);
         return teamInstance;
+    }
+
+    private void lockStandaloneGames(GameParentLock parentLock) {
+        Set<Long> ids = parentLock.standaloneGameIds();
+        if (ids.size() == 1) {
+            gameRepository.findWithLockById(ids.iterator().next());
+        } else if (!ids.isEmpty()) {
+            gameRepository.findWithLockByIdInOrderByIdAsc(ids);
+        }
     }
 
     private void authorizeRosterActionUnlocked(

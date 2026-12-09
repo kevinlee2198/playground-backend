@@ -4,6 +4,7 @@ import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.exception.PlayerNotAddableException;
@@ -18,6 +19,7 @@ import com.wilton.playground.core.service.GameInviteeResolver.GameInvitees;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameOwnershipResolver.GameOwnership;
 import com.wilton.playground.core.service.GameParticipantService;
+import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
@@ -33,6 +35,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import org.apache.commons.collections4.SetUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -48,6 +52,7 @@ public class UserRosterCommands {
 
     private final GameParticipantService gameParticipantService;
     private final GameRepository gameRepository;
+    private final GameWriteGate gameWriteGate;
     private final TeamInstanceRepository teamInstanceRepository;
     private final IndividualParticipantRepository individualParticipantRepository;
     private final GameOwnershipResolver gameOwnershipResolver;
@@ -60,6 +65,7 @@ public class UserRosterCommands {
     public UserRosterCommands(
             GameParticipantService gameParticipantService,
             GameRepository gameRepository,
+            GameWriteGate gameWriteGate,
             TeamInstanceRepository teamInstanceRepository,
             IndividualParticipantRepository individualParticipantRepository,
             GameOwnershipResolver gameOwnershipResolver,
@@ -69,6 +75,7 @@ public class UserRosterCommands {
             FollowService followService) {
         this.gameParticipantService = gameParticipantService;
         this.gameRepository = gameRepository;
+        this.gameWriteGate = gameWriteGate;
         this.teamInstanceRepository = teamInstanceRepository;
         this.individualParticipantRepository = individualParticipantRepository;
         this.gameOwnershipResolver = gameOwnershipResolver;
@@ -82,7 +89,7 @@ public class UserRosterCommands {
 
     private record TeamAccess(GameAccess game, List<Long> rosterUserIds) {}
 
-    private record TeamAdd(GameAccess game, Collection<Long> userIds, Collection<Long> roster) {}
+    private record TeamAdd(Long gameId, boolean recorded, Collection<Long> userIds, Collection<Long> roster) {}
 
     @Transactional
     public IndividualParticipant addIndividualParticipant(
@@ -90,7 +97,7 @@ public class UserRosterCommands {
         GameAccess game = gameAccess(request.getGameId());
         List<Long> userIds = List.of(request.getUserId());
         assertMayAddIndividuals(game, userIds, principal);
-        admitIndividuals(game, userIds, principal);
+        admitIndividuals(game.scope().gameId(), recordedUnderLock(game.scope()), userIds, principal);
         return gameParticipantService.createIndividualParticipant(request, principal);
     }
 
@@ -102,7 +109,7 @@ public class UserRosterCommands {
         }
         GameAccess game = gameAccess(gameId);
         assertMayAddIndividuals(game, userIds, principal);
-        admitIndividuals(game, userIds, principal);
+        admitIndividuals(gameId, recordedUnderLock(game.scope()), userIds, principal);
         List<IndividualParticipant> added = new ArrayList<>();
         for (Long userId : userIds) {
             CreateIndividualParticipantRequest request = new CreateIndividualParticipantRequest();
@@ -117,7 +124,13 @@ public class UserRosterCommands {
     public TeamInstance createTeamInstance(CreateTeamInstanceRequest request, PlaygroundPrincipal principal) {
         GameAccess game = gameAccess(request.getGameId());
         assertMayCreateTeam(game, principal);
-        admitToTeam(game, SetUtils.emptyIfNull(request.getUserIds()), List.of(), principal);
+        admitToTeams(
+                List.of(new TeamAdd(
+                        game.scope().gameId(),
+                        recordedUnderLock(game.scope()),
+                        SetUtils.emptyIfNull(request.getUserIds()),
+                        List.of())),
+                principal);
         return gameParticipantService.createTeamInstance(request, principal);
     }
 
@@ -133,9 +146,10 @@ public class UserRosterCommands {
         }
         GameAccess game = gameAccess(gameId);
         assertMayCreateTeam(game, principal);
+        boolean recorded = recordedUnderLock(game.scope());
         admitToTeams(
                 requests.stream()
-                        .map(r -> new TeamAdd(game, SetUtils.emptyIfNull(r.getUserIds()), List.of()))
+                        .map(r -> new TeamAdd(gameId, recorded, SetUtils.emptyIfNull(r.getUserIds()), List.of()))
                         .toList(),
                 principal);
         return gameParticipantService.createTeamInstances(requests, principal);
@@ -152,7 +166,10 @@ public class UserRosterCommands {
                 PlaygroundResourceAction.UPDATE,
                 List.of(teamCheckWithoutRoster(request.getId(), team.game())),
                 principal);
-        admitToTeam(team.game(), request.getUserIds().value(), team.rosterUserIds(), principal);
+        admitToTeams(
+                List.of(lockedTeamAdd(
+                        request.getId(), team, request.getUserIds().value())),
+                principal);
         return gameParticipantService.updateTeamInstance(request, principal);
     }
 
@@ -171,11 +188,28 @@ public class UserRosterCommands {
                         teamCheckWithoutRoster(team.getKey(), team.getValue().game()))
                 .toList();
         authorize(TEAM_INSTANCE, PlaygroundResourceAction.UPDATE, checks, BATCH_UPDATE_DENIED, principal);
+        Set<Long> gameIds = foundTeams.values().stream()
+                .map(team -> team.game().scope().gameId())
+                .collect(Collectors.toSet());
+        gameWriteGate.lockParentsOf(gameIds);
+        Map<Long, Game> lockedGames = new HashMap<>();
+        gameRepository.findWithLockByIdInOrderByIdAsc(gameIds).forEach(game -> lockedGames.put(game.getId(), game));
+        Map<Long, List<Long>> lockedRosters = rostersByTeamId(foundTeams.entrySet().stream()
+                .filter(team -> team.getValue().game().scope().standalone())
+                .map(Map.Entry::getKey)
+                .toList());
         List<TeamAdd> adds = new ArrayList<>();
         for (UpdateTeamInstanceRequest request : requests) {
             TeamAccess team = foundTeams.get(request.getId());
-            if (team != null && request.getUserIds().isPresent()) {
-                adds.add(new TeamAdd(team.game(), request.getUserIds().value(), team.rosterUserIds()));
+            if (team == null || !request.getUserIds().isPresent()) {
+                continue;
+            }
+            GameAuthScope scope = team.game().scope();
+            Game game = lockedGames.get(scope.gameId());
+            List<Long> roster = scope.standalone() ? lockedRosters.get(request.getId()) : team.rosterUserIds();
+            if (game != null && roster != null) {
+                adds.add(new TeamAdd(
+                        scope.gameId(), game.isRecorded(), request.getUserIds().value(), roster));
             }
         }
         admitToTeams(adds, principal);
@@ -186,7 +220,7 @@ public class UserRosterCommands {
     public TeamInstance addUserToTeamInstance(Long teamInstanceId, Long userId, PlaygroundPrincipal principal) {
         TeamAccess team = teamAccess(teamInstanceId);
         assertMayAddUsers(teamInstanceId, team, List.of(userId), principal);
-        admitToTeam(team.game(), List.of(userId), team.rosterUserIds(), principal);
+        admitToTeams(List.of(lockedTeamAdd(teamInstanceId, team, List.of(userId))), principal);
         return gameParticipantService.addUserToTeamInstance(teamInstanceId, userId, principal);
     }
 
@@ -194,18 +228,58 @@ public class UserRosterCommands {
     public TeamInstance addUsersToTeamInstance(Long teamInstanceId, Set<Long> userIds, PlaygroundPrincipal principal) {
         TeamAccess team = teamAccess(teamInstanceId);
         assertMayAddUsers(teamInstanceId, team, userIds, principal);
-        admitToTeam(team.game(), SetUtils.emptyIfNull(userIds), team.rosterUserIds(), principal);
+        admitToTeams(List.of(lockedTeamAdd(teamInstanceId, team, SetUtils.emptyIfNull(userIds))), principal);
         return gameParticipantService.addUsersToTeamInstance(teamInstanceId, userIds, principal);
     }
 
-    private void admitIndividuals(GameAccess game, Collection<Long> userIds, PlaygroundPrincipal principal) {
-        refuseOnRecordedSingles(game, userIds, principal);
-        refuseBlocked(addedBySomeoneElse(userIds, List.of(), principal), principal);
+    private boolean recordedUnderLock(GameAuthScope scope) {
+        return lockIfStandalone(scope, () -> new ResourceNotFoundException("game", "id", scope.gameId()))
+                .map(Game::isRecorded)
+                .orElse(false);
     }
 
-    private void admitToTeam(
-            GameAccess game, Collection<Long> userIds, Collection<Long> roster, PlaygroundPrincipal principal) {
-        admitToTeams(List.of(new TeamAdd(game, userIds, roster)), principal);
+    private TeamAdd lockedTeamAdd(Long teamInstanceId, TeamAccess team, Collection<Long> userIds) {
+        GameAuthScope scope = team.game().scope();
+        Supplier<ResourceNotFoundException> teamNotFound =
+                () -> new ResourceNotFoundException(TEAM_INSTANCE, "id", teamInstanceId);
+        Optional<Game> locked = lockIfStandalone(scope, teamNotFound);
+        if (locked.isEmpty()) {
+            return new TeamAdd(scope.gameId(), false, userIds, team.rosterUserIds());
+        }
+        List<Long> roster = rostersByTeamId(List.of(teamInstanceId)).get(teamInstanceId);
+        if (roster == null) {
+            throw teamNotFound.get();
+        }
+        return new TeamAdd(scope.gameId(), locked.get().isRecorded(), userIds, roster);
+    }
+
+    private Optional<Game> lockIfStandalone(GameAuthScope scope, Supplier<ResourceNotFoundException> notFound) {
+        if (!scope.standalone()) {
+            return Optional.empty();
+        }
+        return Optional.of(gameRepository.findWithLockById(scope.gameId()).orElseThrow(notFound));
+    }
+
+    private Map<Long, List<Long>> rostersByTeamId(Collection<Long> teamInstanceIds) {
+        if (teamInstanceIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, List<Long>> rosters = new HashMap<>();
+        for (TeamRosterRow row : teamInstanceRepository.findRosterRowsByIdIn(teamInstanceIds)) {
+            List<Long> roster = rosters.computeIfAbsent(row.getTeamInstanceId(), id -> new ArrayList<>());
+            if (row.getUserId() != null) {
+                roster.add(row.getUserId());
+            }
+        }
+        return rosters;
+    }
+
+    private void admitIndividuals(
+            Long gameId, boolean recorded, Collection<Long> userIds, PlaygroundPrincipal principal) {
+        if (recorded) {
+            refuseOnRecordedSingles(gameId, userIds, principal);
+        }
+        refuseBlocked(addedBySomeoneElse(userIds, List.of(), principal), principal);
     }
 
     private void admitToTeams(List<TeamAdd> adds, PlaygroundPrincipal principal) {
@@ -217,12 +291,8 @@ public class UserRosterCommands {
         refuseBlocked(added, principal);
     }
 
-    private void refuseOnRecordedSingles(GameAccess game, Collection<Long> userIds, PlaygroundPrincipal principal) {
-        if (!game.scope().recorded()) {
-            return;
-        }
+    private void refuseOnRecordedSingles(Long gameId, Collection<Long> userIds, PlaygroundPrincipal principal) {
         refuseOtherAccounts(addedBySomeoneElse(userIds, List.of(), principal));
-        Long gameId = game.scope().gameId();
         Set<Long> caller = Set.of(principal.id());
         if (userIds.contains(principal.id())
                 && (individualParticipantRepository.countByGame_Id(gameId) >= 2
@@ -234,14 +304,13 @@ public class UserRosterCommands {
     }
 
     private void refuseOnRecordedTeams(List<TeamAdd> adds, PlaygroundPrincipal principal) {
-        List<TeamAdd> recorded =
-                adds.stream().filter(add -> add.game().scope().recorded()).toList();
+        List<TeamAdd> recorded = adds.stream().filter(TeamAdd::recorded).toList();
         Set<Long> others = new HashSet<>();
         Map<Long, Integer> callerAddsByGameId = new HashMap<>();
         for (TeamAdd add : recorded) {
             others.addAll(addedBySomeoneElse(add.userIds(), add.roster(), principal));
             if (add.userIds().contains(principal.id()) && !add.roster().contains(principal.id())) {
-                callerAddsByGameId.merge(add.game().scope().gameId(), 1, Integer::sum);
+                callerAddsByGameId.merge(add.gameId(), 1, Integer::sum);
             }
         }
         refuseOtherAccounts(others);

@@ -5,6 +5,7 @@ import static com.wilton.playground.integration.ArchiveRaceSupport.withoutWaitin
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.wilton.playground.core.repository.GameLockSql;
 import com.wilton.playground.core.repository.GameRepository;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -29,7 +30,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 class GameRowLockSemanticsIntegrationTest extends AbstractIntegrationTest {
 
-    private static final String SINGLE_GAME_LOCK = "id=$1 for no key update";
+    private static final String SINGLE_GAME_LOCK = GameLockSql.SINGLE_GAME;
     private static final ZoneId GROUP_ZONE = ZoneId.of("America/New_York");
 
     @Autowired
@@ -205,6 +206,177 @@ class GameRowLockSemanticsIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("RemoveGameParticipantResponse");
     }
 
+    @Test
+    void removeUserFromTeamInstance_onAStandaloneGame_waitsOnTheGame_withoutHoldingTheTeam() throws Exception {
+        Long ownerId = getCurrentUserId(owner);
+        Long teamId = basketballTeamWithTheOwner();
+
+        try (ExecutorService pool = Executors.newSingleThreadExecutor();
+                GameRowLockGate gate =
+                        new GameRowLockGate(transactionManager, gameRepository, jdbc, gameOfTeam(teamId))) {
+            gate.hold();
+            Future<String> removal = pool.submit(() -> typename(
+                    owner,
+                    "removeUserFromTeamInstance(input: { teamInstanceId: %s, userId: %s })"
+                            .formatted(teamId, ownerId)));
+            gate.awaitWaiterOn(SINGLE_GAME_LOCK);
+            tx.executeWithoutResult(s -> jdbc.queryForObject(
+                    "SELECT id FROM team_instance WHERE id = ? FOR UPDATE NOWAIT", Long.class, teamId));
+            gate.release();
+
+            assertThat(removal.get(WAITER_SECONDS, TimeUnit.SECONDS)).isEqualTo("RemoveUserFromTeamInstanceResponse");
+        }
+        assertThat(teamMembers(teamId)).isEmpty();
+    }
+
+    @Test
+    void deleteIndividualParticipant_onAStandaloneGame_waitsOnTheGameLock() throws Exception {
+        Long participantId = addOwnerAsPlayer(gameId);
+
+        try (ExecutorService pool = Executors.newSingleThreadExecutor();
+                GameRowLockGate gate = new GameRowLockGate(transactionManager, gameRepository, jdbc, gameId)) {
+            gate.hold();
+            Future<String> removal = pool.submit(() -> typename(
+                    owner, "removeGameParticipant(input: { individual: { id: %s } })".formatted(participantId)));
+            gate.awaitWaiterOn(SINGLE_GAME_LOCK);
+            gate.release();
+
+            assertThat(removal.get(WAITER_SECONDS, TimeUnit.SECONDS)).isEqualTo("RemoveGameParticipantResponse");
+        }
+        assertThat(jdbc.queryForObject(
+                        "select count(*) from individual_participant where id = ?", Long.class, participantId))
+                .isZero();
+    }
+
+    @Test
+    void deleteTeamInstance_onAStandaloneGame_waitsOnTheGameLock() throws Exception {
+        Long teamId = basketballTeamWithTheOwner();
+
+        try (ExecutorService pool = Executors.newSingleThreadExecutor();
+                GameRowLockGate gate =
+                        new GameRowLockGate(transactionManager, gameRepository, jdbc, gameOfTeam(teamId))) {
+            gate.hold();
+            Future<String> removal = pool.submit(() ->
+                    typename(owner, "removeGameParticipant(input: { teamInstance: { id: %s } })".formatted(teamId)));
+            gate.awaitWaiterOn(SINGLE_GAME_LOCK);
+            gate.release();
+
+            assertThat(removal.get(WAITER_SECONDS, TimeUnit.SECONDS)).isEqualTo("RemoveGameParticipantResponse");
+        }
+        assertThat(jdbc.queryForObject("select count(*) from team_instance where id = ?", Long.class, teamId))
+                .isZero();
+    }
+
+    @Test
+    void addUserToTeamInstance_onAStandaloneGame_waitsOnTheGameLock() throws Exception {
+        Long ownerId = getCurrentUserId(owner);
+        Long teamId = basketballTeam();
+
+        try (ExecutorService pool = Executors.newSingleThreadExecutor();
+                GameRowLockGate gate =
+                        new GameRowLockGate(transactionManager, gameRepository, jdbc, gameOfTeam(teamId))) {
+            gate.hold();
+            Future<String> add = pool.submit(() -> typename(
+                    owner,
+                    "addUserToTeamInstance(input: { teamInstanceId: %s, userId: %s })".formatted(teamId, ownerId)));
+            gate.awaitWaiterOn(SINGLE_GAME_LOCK);
+            gate.release();
+
+            assertThat(add.get(WAITER_SECONDS, TimeUnit.SECONDS)).isEqualTo("AddUserToTeamInstanceResponse");
+        }
+        assertThat(teamMembers(teamId)).containsExactly(ownerId);
+    }
+
+    @Test
+    void unauthorizedRemoval_doesNotWaitOnAHeldGame() throws Exception {
+        HttpGraphQlTester stranger = provisionedTester("grls-stranger");
+        Long ownerId = getCurrentUserId(owner);
+        Long teamId = basketballTeamWithTheOwner();
+
+        try (ExecutorService pool = Executors.newSingleThreadExecutor();
+                GameRowLockGate gate =
+                        new GameRowLockGate(transactionManager, gameRepository, jdbc, gameOfTeam(teamId))) {
+            gate.hold();
+
+            String answer = withoutWaiting(
+                    pool.submit(() -> firstErrorClassification(
+                            stranger.document("""
+                                    mutation {
+                                      removeUserFromTeamInstance(input: { teamInstanceId: %s, userId: %s }) {
+                                        __typename
+                                      }
+                                    }
+                                    """.formatted(teamId, ownerId)).execute())),
+                    "the stranger's removal");
+
+            assertThat(answer).isEqualTo("FORBIDDEN");
+        }
+        assertThat(teamMembers(teamId)).containsExactly(ownerId);
+    }
+
+    @Test
+    void removeGameParticipant_onAGroupGame_doesNotWaitOnTheGameLock() throws Exception {
+        Long groupGameId = groupSinglesGameWithTheOwnerPlaying();
+        Long participantId = participantId(groupGameId, getCurrentUserId(owner));
+
+        try (ExecutorService pool = Executors.newSingleThreadExecutor();
+                GameRowLockGate gate = new GameRowLockGate(transactionManager, gameRepository, jdbc, groupGameId)) {
+            gate.hold();
+
+            String answer = withoutWaiting(
+                    pool.submit(() -> typename(
+                            owner,
+                            "removeGameParticipant(input: { individual: { id: %s } })".formatted(participantId))),
+                    "the group game's removal");
+
+            assertThat(answer).isEqualTo("RemoveGameParticipantResponse");
+        }
+    }
+
+    @Test
+    void deleteGame_andAMemberRemoval_onOneStandaloneGame_bothFinish() throws Exception {
+        Long ownerId = getCurrentUserId(owner);
+        Long teamId = basketballTeamWithTheOwner();
+        Long teamGameId = gameOfTeam(teamId);
+
+        try (ExecutorService pool = Executors.newFixedThreadPool(2);
+                GameRowLockGate gate = new GameRowLockGate(transactionManager, gameRepository, jdbc, teamGameId)) {
+            gate.hold();
+            Future<String> removal = pool.submit(() -> typename(
+                    owner,
+                    "removeUserFromTeamInstance(input: { teamInstanceId: %s, userId: %s })"
+                            .formatted(teamId, ownerId)));
+            Future<String> deletion =
+                    pool.submit(() -> typename(owner, "deleteGame(input: { id: %s })".formatted(teamGameId)));
+            gate.awaitWaitersOn(SINGLE_GAME_LOCK, 2);
+            gate.release();
+
+            assertThat(removal.get(WAITER_SECONDS, TimeUnit.SECONDS))
+                    .isIn("RemoveUserFromTeamInstanceResponse", "TeamInstanceNotFoundError");
+            assertThat(deletion.get(WAITER_SECONDS, TimeUnit.SECONDS)).isEqualTo("DeleteGameResponse");
+        }
+        assertThat(jdbc.queryForObject("select count(*) from game where id = ?", Long.class, teamGameId))
+                .isZero();
+    }
+
+    private static String typename(HttpGraphQlTester tester, String call) {
+        String field = call.substring(0, call.indexOf('('));
+        return tester.document("mutation { " + call + " { __typename } }")
+                .execute()
+                .path(field + ".__typename")
+                .entity(String.class)
+                .get();
+    }
+
+    private Long gameOfTeam(Long teamId) {
+        return jdbc.queryForObject("select game_id from team_instance where id = ?", Long.class, teamId);
+    }
+
+    private List<Long> teamMembers(Long teamId) {
+        return jdbc.queryForList(
+                "select user_id from team_instance_members where team_instance_id = ?", Long.class, teamId);
+    }
+
     private HttpGraphQlTester provisionedTester(String sub) {
         HttpGraphQlTester tester = authenticatedTester(sub);
         provisionUser(tester);
@@ -220,6 +392,20 @@ class GameRowLockSemanticsIntegrationTest extends AbstractIntegrationTest {
     }
 
     private Long basketballTeamWithTheOwner() {
+        Long teamId = basketballTeam();
+        owner.document("""
+                        mutation {
+                          addUserToTeamInstance(input: { teamInstanceId: %s, userId: %s }) { __typename }
+                        }
+                        """.formatted(teamId, getCurrentUserId(owner)))
+                .execute()
+                .path("addUserToTeamInstance.__typename")
+                .entity(String.class)
+                .isEqualTo("AddUserToTeamInstanceResponse");
+        return teamId;
+    }
+
+    private Long basketballTeam() {
         String basketballGameId = owner.document("""
                         mutation {
                           createGame(input: { basketball: {
@@ -235,7 +421,7 @@ class GameRowLockSemanticsIntegrationTest extends AbstractIntegrationTest {
                 .path("createGame.game.id")
                 .entity(String.class)
                 .get();
-        Long teamId = Long.valueOf(owner.document("""
+        return Long.valueOf(owner.document("""
                         mutation {
                           addGameParticipant(input: { teamInstance: { gameId: %s, name: "Team" } }) {
                             ... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }
@@ -246,16 +432,6 @@ class GameRowLockSemanticsIntegrationTest extends AbstractIntegrationTest {
                 .path("addGameParticipant.participant.id")
                 .entity(String.class)
                 .get());
-        owner.document("""
-                        mutation {
-                          addUserToTeamInstance(input: { teamInstanceId: %s, userId: %s }) { __typename }
-                        }
-                        """.formatted(teamId, getCurrentUserId(owner)))
-                .execute()
-                .path("addUserToTeamInstance.__typename")
-                .entity(String.class)
-                .isEqualTo("AddUserToTeamInstanceResponse");
-        return teamId;
     }
 
     private Long addOwnerAsPlayer(Long singlesGameId) {
