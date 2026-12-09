@@ -13,7 +13,6 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -160,21 +159,11 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
             gate.hold();
 
             String answer = withoutWaiting(
-                    pool.submit(() -> firstErrorClassification(
-                            stranger.document("""
-                                    mutation {
-                                      removeUserFromTeamInstance(input: { teamInstanceId: %s, userId: %s }) {
-                                        __typename
-                                      }
-                                    }
-                                    """.formatted(teamId, ownerId)).execute())),
-                    "the stranger's removal");
+                    pool.submit(() -> removalErrorClassification(stranger, teamId, ownerId)), "the stranger's removal");
 
             assertThat(answer).isEqualTo("FORBIDDEN");
         }
-        assertThat(jdbc.queryForList(
-                        "select user_id from team_instance_members where team_instance_id = ?", Long.class, teamId))
-                .containsExactly(ownerId);
+        assertThat(teamMembers(teamId)).containsExactly(ownerId);
     }
 
     @Test
@@ -300,15 +289,7 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
             gate.hold();
 
             String answer = withoutWaiting(
-                    pool.submit(() -> firstErrorClassification(
-                            stranger.document("""
-                                    mutation {
-                                      removeUserFromTeamInstance(input: { teamInstanceId: %s, userId: %s }) {
-                                        __typename
-                                      }
-                                    }
-                                    """.formatted(teamId, ownerId)).execute())),
-                    "the stranger's removal");
+                    pool.submit(() -> removalErrorClassification(stranger, teamId, ownerId)), "the stranger's removal");
 
             assertThat(answer).isEqualTo("FORBIDDEN");
         }
@@ -436,19 +417,29 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
     }
 
     private static String saveBasketballStats(Account player, Long savedGameId) {
-        Map<String, Object> response = player.tester()
+        GraphQlTester.Response response = player.tester()
                 .document(
                         "mutation { saveBasketballStats(input: { userId: %s, gameId: %s, assists: 2 }) { __typename } }"
                                 .formatted(player.id(), savedGameId))
-                .execute()
-                .returnResponse()
-                .toMap();
-        Map<String, Object> data = map(response.get("data"));
-        if (data == null || data.get("saveBasketballStats") == null) {
-            List<?> errors = (List<?>) response.get("errors");
-            return String.valueOf(map(map(errors.getFirst()).get("extensions")).get("classification"));
+                .execute();
+        String classification = firstErrorClassification(response);
+        if (classification != null) {
+            return classification;
         }
-        return (String) map(data.get("saveBasketballStats")).get("__typename");
+        return response.path("saveBasketballStats.__typename")
+                .entity(String.class)
+                .get();
+    }
+
+    private static String removalErrorClassification(HttpGraphQlTester tester, Long teamId, Long userId) {
+        return firstErrorClassification(
+                tester.document("""
+                        mutation {
+                          removeUserFromTeamInstance(input: { teamInstanceId: %s, userId: %s }) {
+                            __typename
+                          }
+                        }
+                        """.formatted(teamId, userId)).execute());
     }
 
     private static String typename(HttpGraphQlTester tester, String call) {

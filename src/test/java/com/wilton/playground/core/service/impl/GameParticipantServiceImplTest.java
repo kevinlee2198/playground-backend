@@ -3060,7 +3060,7 @@ class GameParticipantServiceImplTest {
         @Test
         void deleteIndividualParticipants_oneUnauthorized_batchMessage_noLock() {
             stubOwnershipResolve(1L, 1L);
-            when(gameOwnershipResolver.resolve(2L)).thenReturn(new GameOwnershipResolver.GameOwnership(3L, List.of()));
+            stubOwnershipResolve(2L, 3L);
             when(individualParticipantRepository.findAuthRowsByIdIn(Set.of(100L, 200L)))
                     .thenReturn(List.of(new ParticipantRow(100L, 1L, 10L), new ParticipantRow(200L, 2L, 20L)));
             List<PermissionActionsOnResource> checks =
@@ -3097,7 +3097,7 @@ class GameParticipantServiceImplTest {
         @Test
         void deleteTeamInstances_oneUnauthorized_batchMessage_noLock() {
             stubOwnershipResolve(1L, 1L);
-            when(gameOwnershipResolver.resolve(2L)).thenReturn(new GameOwnershipResolver.GameOwnership(3L, List.of()));
+            stubOwnershipResolve(2L, 3L);
             when(teamInstanceRepository.findRosterRowsByIdIn(Set.of(10L, 20L)))
                     .thenReturn(List.of(new RosterRow(10L, 1L, null), new RosterRow(20L, 2L, null)));
             List<PermissionActionsOnResource> checks =

@@ -26,6 +26,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 class GameRepositoryLockSqlTest extends AbstractDataJpaTest {
 
     private static final String SQL_LOGGER = "org.hibernate.SQL";
+    private static final String SINGLE_GAME_AS_LOGGED = GameLockSql.SINGLE_GAME.replace("$1", "?");
 
     @Autowired
     private GameRepository gameRepository;
@@ -78,7 +79,7 @@ class GameRepositoryLockSqlTest extends AbstractDataJpaTest {
         gameRepository.findWithLockById(id);
 
         assertThat(gameSelect(output, start))
-                .contains(GameLockSql.SINGLE_GAME.replace("$1", "?"))
+                .contains(SINGLE_GAME_AS_LOGGED)
                 .doesNotContain(GameLockSql.GAMES_IN_ID_ORDER)
                 .doesNotContain(GameLockSql.GAMES_SHARE_IN_ID_ORDER);
     }
@@ -93,7 +94,7 @@ class GameRepositoryLockSqlTest extends AbstractDataJpaTest {
 
         assertThat(gameSelect(output, start))
                 .contains(GameLockSql.GAMES_IN_ID_ORDER)
-                .doesNotContain(GameLockSql.SINGLE_GAME.replace("$1", "?"))
+                .doesNotContain(SINGLE_GAME_AS_LOGGED)
                 .doesNotContain(GameLockSql.GAMES_SHARE_IN_ID_ORDER);
     }
 
@@ -109,7 +110,7 @@ class GameRepositoryLockSqlTest extends AbstractDataJpaTest {
         assertThat(gameSelect(output, start))
                 .containsPattern("order by \\S+\\.id( asc)? for share( of \\S+)?$")
                 .contains(GameLockSql.GAMES_SHARE_IN_ID_ORDER)
-                .doesNotContain(GameLockSql.SINGLE_GAME.replace("$1", "?"))
+                .doesNotContain(SINGLE_GAME_AS_LOGGED)
                 .doesNotContain(GameLockSql.GAMES_IN_ID_ORDER)
                 .doesNotContain("distinct");
     }

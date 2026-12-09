@@ -94,11 +94,11 @@ public class UserRosterCommands {
     @Transactional
     public IndividualParticipant addIndividualParticipant(
             CreateIndividualParticipantRequest request, PlaygroundPrincipal principal) {
-        GameAccess game = gameAccess(request.getGameId());
+        Long gameId = request.getGameId();
+        GameAccess game = gameAccess(gameId);
         List<Long> userIds = List.of(request.getUserId());
         assertMayAddIndividuals(game, userIds, principal);
-        admitIndividuals(
-                game.scope().gameId(), recordedUnderLock(request.getGameId(), game.scope()), userIds, principal);
+        admitIndividuals(gameId, recordedUnderLock(gameId, game.scope()), userIds, principal);
         return gameParticipantService.createIndividualParticipant(request, principal);
     }
 
@@ -123,12 +123,13 @@ public class UserRosterCommands {
 
     @Transactional
     public TeamInstance createTeamInstance(CreateTeamInstanceRequest request, PlaygroundPrincipal principal) {
-        GameAccess game = gameAccess(request.getGameId());
+        Long gameId = request.getGameId();
+        GameAccess game = gameAccess(gameId);
         assertMayCreateTeam(game, principal);
         admitToTeams(
                 List.of(new TeamAdd(
-                        game.scope().gameId(),
-                        recordedUnderLock(request.getGameId(), game.scope()),
+                        gameId,
+                        recordedUnderLock(gameId, game.scope()),
                         SetUtils.emptyIfNull(request.getUserIds()),
                         List.of())),
                 principal);
