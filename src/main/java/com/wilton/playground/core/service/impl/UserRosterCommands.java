@@ -264,8 +264,12 @@ public class UserRosterCommands {
         if (teamInstanceIds.isEmpty()) {
             return Map.of();
         }
+        return rostersOf(teamInstanceRepository.findRosterRowsByIdIn(teamInstanceIds));
+    }
+
+    private static Map<Long, List<Long>> rostersOf(List<TeamRosterRow> rows) {
         Map<Long, List<Long>> rosters = new HashMap<>();
-        for (TeamRosterRow row : teamInstanceRepository.findRosterRowsByIdIn(teamInstanceIds)) {
+        for (TeamRosterRow row : rows) {
             List<Long> roster = rosters.computeIfAbsent(row.getTeamInstanceId(), id -> new ArrayList<>());
             if (row.getUserId() != null) {
                 roster.add(row.getUserId());
@@ -395,19 +399,16 @@ public class UserRosterCommands {
     }
 
     private Map<Long, TeamAccess> existingTeams(List<UpdateTeamInstanceRequest> requests) {
-        Map<Long, Long> gameIdByTeamId = new HashMap<>();
-        Map<Long, List<Long>> rosterByTeamId = new HashMap<>();
-        for (TeamRosterRow row : teamInstanceRepository.findRosterRowsByIdIn(
-                requests.stream().map(UpdateTeamInstanceRequest::getId).toList())) {
-            gameIdByTeamId.put(row.getTeamInstanceId(), row.getGameId());
-            List<Long> roster = rosterByTeamId.computeIfAbsent(row.getTeamInstanceId(), id -> new ArrayList<>());
-            if (row.getUserId() != null) {
-                roster.add(row.getUserId());
-            }
-        }
-        if (gameIdByTeamId.isEmpty()) {
+        List<TeamRosterRow> rows = teamInstanceRepository.findRosterRowsByIdIn(
+                requests.stream().map(UpdateTeamInstanceRequest::getId).toList());
+        if (rows.isEmpty()) {
             return Map.of();
         }
+        Map<Long, Long> gameIdByTeamId = new HashMap<>();
+        for (TeamRosterRow row : rows) {
+            gameIdByTeamId.put(row.getTeamInstanceId(), row.getGameId());
+        }
+        Map<Long, List<Long>> rosterByTeamId = rostersOf(rows);
         Map<Long, GameAccess> gamesById = new HashMap<>();
         for (GameAuthRow row : gameRepository.findAuthRowsByIdIn(new HashSet<>(gameIdByTeamId.values()))) {
             gamesById.put(row.getId(), gameAccess(row));

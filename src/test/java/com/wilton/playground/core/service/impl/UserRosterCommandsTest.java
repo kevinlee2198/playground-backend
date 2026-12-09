@@ -932,12 +932,9 @@ class UserRosterCommandsTest {
 
             commands.addUserToTeamInstance(TEAM_ID, 60L, principal);
 
-            InOrder order = inOrder(permissionService, gameRepository, followService, gameParticipantService);
-            order.verify(permissionService)
-                    .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));
-            order.verify(gameRepository).findWithLockById(GAME_ID);
-            order.verify(followService).blockedAmong(Set.of(60L), Set.of(CALLER_ID));
-            order.verify(gameParticipantService).addUserToTeamInstance(TEAM_ID, 60L, principal);
+            verifyAuthorizedThenLockedThenBlockChecked()
+                    .verify(gameParticipantService)
+                    .addUserToTeamInstance(TEAM_ID, 60L, principal);
         }
 
         @Test
@@ -947,12 +944,9 @@ class UserRosterCommandsTest {
 
             commands.addIndividualParticipant(request, principal);
 
-            InOrder order = inOrder(permissionService, gameRepository, followService, gameParticipantService);
-            order.verify(permissionService)
-                    .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));
-            order.verify(gameRepository).findWithLockById(GAME_ID);
-            order.verify(followService).blockedAmong(Set.of(60L), Set.of(CALLER_ID));
-            order.verify(gameParticipantService).createIndividualParticipant(request, principal);
+            verifyAuthorizedThenLockedThenBlockChecked()
+                    .verify(gameParticipantService)
+                    .createIndividualParticipant(request, principal);
         }
 
         @Test
@@ -962,12 +956,9 @@ class UserRosterCommandsTest {
 
             commands.createTeamInstance(request, principal);
 
-            InOrder order = inOrder(permissionService, gameRepository, followService, gameParticipantService);
-            order.verify(permissionService)
-                    .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));
-            order.verify(gameRepository).findWithLockById(GAME_ID);
-            order.verify(followService).blockedAmong(Set.of(60L), Set.of(CALLER_ID));
-            order.verify(gameParticipantService).createTeamInstance(request, principal);
+            verifyAuthorizedThenLockedThenBlockChecked()
+                    .verify(gameParticipantService)
+                    .createTeamInstance(request, principal);
         }
 
         @Test
@@ -977,12 +968,18 @@ class UserRosterCommandsTest {
 
             commands.updateTeamInstance(request, principal);
 
+            verifyAuthorizedThenLockedThenBlockChecked()
+                    .verify(gameParticipantService)
+                    .updateTeamInstance(request, principal);
+        }
+
+        private InOrder verifyAuthorizedThenLockedThenBlockChecked() {
             InOrder order = inOrder(permissionService, gameRepository, followService, gameParticipantService);
             order.verify(permissionService)
                     .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));
             order.verify(gameRepository).findWithLockById(GAME_ID);
             order.verify(followService).blockedAmong(Set.of(60L), Set.of(CALLER_ID));
-            order.verify(gameParticipantService).updateTeamInstance(request, principal);
+            return order;
         }
 
         @Test

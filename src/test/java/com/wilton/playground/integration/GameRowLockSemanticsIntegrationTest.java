@@ -393,14 +393,10 @@ class GameRowLockSemanticsIntegrationTest extends AbstractIntegrationTest {
 
     private Long basketballTeamWithTheOwner() {
         Long teamId = basketballTeam();
-        owner.document("""
-                        mutation {
-                          addUserToTeamInstance(input: { teamInstanceId: %s, userId: %s }) { __typename }
-                        }
-                        """.formatted(teamId, getCurrentUserId(owner)))
-                .execute()
-                .path("addUserToTeamInstance.__typename")
-                .entity(String.class)
+        assertThat(typename(
+                        owner,
+                        "addUserToTeamInstance(input: { teamInstanceId: %s, userId: %s })"
+                                .formatted(teamId, getCurrentUserId(owner))))
                 .isEqualTo("AddUserToTeamInstanceResponse");
         return teamId;
     }
