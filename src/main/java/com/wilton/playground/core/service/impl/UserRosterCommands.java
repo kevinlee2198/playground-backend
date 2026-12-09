@@ -235,7 +235,7 @@ public class UserRosterCommands {
     private boolean recordedUnderLock(GameAuthScope scope) {
         return lockIfStandalone(scope, () -> new ResourceNotFoundException("game", "id", scope.gameId()))
                 .map(Game::isRecorded)
-                .orElse(false);
+                .orElse(scope.recorded());
     }
 
     private TeamAdd lockedTeamAdd(Long teamInstanceId, TeamAccess team, Collection<Long> userIds) {
@@ -244,7 +244,7 @@ public class UserRosterCommands {
                 () -> new ResourceNotFoundException(TEAM_INSTANCE, "id", teamInstanceId);
         Optional<Game> locked = lockIfStandalone(scope, teamNotFound);
         if (locked.isEmpty()) {
-            return new TeamAdd(scope.gameId(), false, userIds, team.rosterUserIds());
+            return new TeamAdd(scope.gameId(), scope.recorded(), userIds, team.rosterUserIds());
         }
         List<Long> roster = rostersByTeamId(List.of(teamInstanceId)).get(teamInstanceId);
         if (roster == null) {

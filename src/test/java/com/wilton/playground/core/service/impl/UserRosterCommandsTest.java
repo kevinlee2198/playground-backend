@@ -1089,6 +1089,35 @@ class UserRosterCommandsTest {
         }
 
         @Test
+        void recordedLeagueOrGroupGame_unlocked_failsClosed_onTheAuthRow() {
+            stubEveryPermission(true);
+            Long leagueGameId = 8L;
+            Long groupGameId = 9L;
+            games.put(
+                    leagueGameId,
+                    new AuthRow(
+                            leagueGameId, GameStatus.COMPLETE, GameVisibility.PUBLIC, LEAGUE_ID, null, RECORDED_AT));
+            games.put(
+                    groupGameId,
+                    new AuthRow(groupGameId, GameStatus.COMPLETE, GameVisibility.PUBLIC, null, GROUP_ID, RECORDED_AT));
+            rosterRows.add(new RosterRow(16L, leagueGameId, null));
+            rosterRows.add(new RosterRow(17L, groupGameId, null));
+            when(gameOwnershipResolver.resolve(leagueGameId)).thenReturn(new GameOwnership(CALLER_ID, List.of()));
+            when(gameOwnershipResolver.resolve(groupGameId)).thenReturn(new GameOwnership(CALLER_ID, List.of()));
+
+            assertNotAddable(() -> commands.addUserToTeamInstance(16L, 60L, principal), 60L);
+            assertNotAddable(() -> commands.addUserToTeamInstance(17L, 60L, principal), 60L);
+            assertNotAddable(
+                    () -> commands.addIndividualParticipant(individualRequest(leagueGameId, 60L), principal), 60L);
+            assertNotAddable(
+                    () -> commands.addIndividualParticipant(individualRequest(groupGameId, 60L), principal), 60L);
+            verify(gameRepository, never()).findWithLockById(any());
+            verify(gameRepository, never()).findWithLockByIdInOrderByIdAsc(any());
+            verifyNoInteractions(gameWriteGate);
+            verify(followService, never()).blockedAmong(any(), any());
+        }
+
+        @Test
         void unauthorizedCaller_takesNoGameLock() {
             stubEveryPermission(false);
             List<ThrowingCallable> calls = List.of(
