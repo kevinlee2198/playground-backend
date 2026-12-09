@@ -2143,8 +2143,6 @@ class GameParticipantServiceImplTest {
                     .thenReturn(List.of(
                             new ParticipantRow(100L, game1.getId(), 10L),
                             new ParticipantRow(200L, game2.getId(), 20L)));
-            when(individualParticipantRepository.findGameIdsByIdIn(Set.of(100L, 200L)))
-                    .thenReturn(gameIds);
             when(gameWriteGate.lockParentsOf(gameIds)).thenReturn(parentLock(readOnlyGameIds, game1, game2));
             when(individualParticipantRepository.findWithGameByIdIn(eq(Set.of(100L, 200L)), any(), any(), any()))
                     .thenReturn(Window.from(
@@ -2164,7 +2162,7 @@ class GameParticipantServiceImplTest {
             service.deleteIndividualParticipants(Set.of(100L, 200L), TestConstants.principal(1L));
 
             InOrder order = inOrder(individualParticipantRepository, gameWriteGate);
-            order.verify(individualParticipantRepository).findGameIdsByIdIn(Set.of(100L, 200L));
+            order.verify(individualParticipantRepository).findAuthRowsByIdIn(Set.of(100L, 200L));
             order.verify(gameWriteGate).lockParentsOf(Set.of(1L, 2L));
             order.verify(individualParticipantRepository)
                     .findWithGameByIdIn(eq(Set.of(100L, 200L)), any(), any(), any());
@@ -2201,17 +2199,13 @@ class GameParticipantServiceImplTest {
         }
 
         @Test
-        void deleteIndividualParticipants_emptyInput_emptyParentLock_returnsEmpty() {
-            when(individualParticipantRepository.findGameIdsByIdIn(Set.of())).thenReturn(Set.of());
-            when(individualParticipantRepository.findWithGameByIdIn(eq(Set.of()), any(), any(), any()))
-                    .thenReturn(Window.from(List.of(), p -> ScrollPosition.offset()));
-
+        void deleteIndividualParticipants_emptyInput_takesNoLock_returnsEmpty() {
             List<IndividualParticipant> result =
                     service.deleteIndividualParticipants(Set.of(), TestConstants.principal(1L));
 
             assertThat(result).isEmpty();
-            verify(gameWriteGate).lockParentsOf(Set.of());
-            verifyNoInteractions(gameMediaService);
+            verifyNoInteractions(gameWriteGate, gameMediaService);
+            verify(individualParticipantRepository, never()).findWithGameByIdIn(any(), any(), any(), any());
         }
 
         @Test
@@ -2404,7 +2398,6 @@ class GameParticipantServiceImplTest {
             ti20.setRoster(new HashSet<>(Set.of(createUser(2L))));
             when(teamInstanceRepository.findRosterRowsByIdIn(Set.of(10L, 20L)))
                     .thenReturn(List.of(new RosterRow(10L, game1.getId(), 1L), new RosterRow(20L, game2.getId(), 2L)));
-            when(teamInstanceRepository.findGameIdsByIdIn(Set.of(10L, 20L))).thenReturn(gameIds);
             when(gameWriteGate.lockParentsOf(gameIds)).thenReturn(parentLock(readOnlyGameIds, game1, game2));
             when(teamInstanceRepository.findWithGameAndRosterByIdIn(eq(Set.of(10L, 20L)), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ti10, ti20), p -> ScrollPosition.offset()));
@@ -2420,7 +2413,7 @@ class GameParticipantServiceImplTest {
             service.deleteTeamInstances(Set.of(10L, 20L), TestConstants.principal(1L));
 
             InOrder order = inOrder(teamInstanceRepository, gameWriteGate);
-            order.verify(teamInstanceRepository).findGameIdsByIdIn(Set.of(10L, 20L));
+            order.verify(teamInstanceRepository).findRosterRowsByIdIn(Set.of(10L, 20L));
             order.verify(gameWriteGate).lockParentsOf(Set.of(1L, 2L));
             order.verify(teamInstanceRepository).findWithGameAndRosterByIdIn(eq(Set.of(10L, 20L)), any(), any(), any());
         }
@@ -2454,16 +2447,12 @@ class GameParticipantServiceImplTest {
         }
 
         @Test
-        void deleteTeamInstances_emptyInput_emptyParentLock_returnsEmpty() {
-            when(teamInstanceRepository.findGameIdsByIdIn(Set.of())).thenReturn(Set.of());
-            when(teamInstanceRepository.findWithGameAndRosterByIdIn(eq(Set.of()), any(), any(), any()))
-                    .thenReturn(Window.from(List.of(), p -> ScrollPosition.offset()));
-
+        void deleteTeamInstances_emptyInput_takesNoLock_returnsEmpty() {
             List<TeamInstance> result = service.deleteTeamInstances(Set.of(), TestConstants.principal(1L));
 
             assertThat(result).isEmpty();
-            verify(gameWriteGate).lockParentsOf(Set.of());
-            verifyNoInteractions(gameMediaService);
+            verifyNoInteractions(gameWriteGate, gameMediaService);
+            verify(teamInstanceRepository, never()).findWithGameAndRosterByIdIn(any(), any(), any(), any());
         }
 
         @Test
@@ -3271,7 +3260,6 @@ class GameParticipantServiceImplTest {
             when(teamInstanceRepository.findRosterRowsByIdIn(teamIds))
                     .thenReturn(List.of(
                             new RosterRow(10L, 2L, null), new RosterRow(20L, 1L, null), new RosterRow(30L, 3L, null)));
-            when(teamInstanceRepository.findGameIdsByIdIn(teamIds)).thenReturn(Set.of(1L, 2L, 3L));
             when(gameWriteGate.lockParentsOf(Set.of(1L, 2L, 3L)))
                     .thenReturn(parentLock(Set.of(), game1, game2, leagueGame));
             when(teamInstanceRepository.findWithGameAndRosterByIdIn(eq(teamIds), any(), any(), any()))
@@ -3296,14 +3284,73 @@ class GameParticipantServiceImplTest {
             verify(teamInstanceRepository).deleteAllById(teamIds);
         }
 
+        @Test
+        void deleteIndividualParticipants_rowInsertedAfterThePreCheck_isNeitherLockedNorDeleted() {
+            Game checkedGame = createGame(1L, 1L);
+            Game strangersGame = createGame(2L, 9L);
+            Set<Long> ids = Set.of(100L, 200L);
+            IndividualParticipant checked = createIndividualParticipant(100L, checkedGame, 10L);
+            when(individualParticipantRepository.findAuthRowsByIdIn(ids))
+                    .thenReturn(List.of(new ParticipantRow(100L, 1L, 10L)));
+            when(individualParticipantRepository.findGameIdsByIdIn(ids)).thenReturn(Set.of(1L, 2L));
+            when(individualParticipantRepository.findWithGameByIdIn(eq(ids), any(), any(), any()))
+                    .thenReturn(Window.from(
+                            List.of(checked, createIndividualParticipant(200L, strangersGame, 20L)),
+                            p -> ScrollPosition.offset()));
+            when(individualParticipantRepository.findWithGameByIdIn(eq(Set.of(100L)), any(), any(), any()))
+                    .thenReturn(Window.from(List.of(checked), p -> ScrollPosition.offset()));
+            stubOwnershipResolve(1L, 1L);
+            stubOwnershipResolve(2L, 9L);
+            stubPermissionAllowed(PlaygroundResourceAction.DELETE);
+            stubBatchPermissionAllowed(PlaygroundResourceAction.DELETE);
+
+            List<IndividualParticipant> deleted =
+                    service.deleteIndividualParticipants(ids, TestConstants.principal(1L));
+
+            verify(gameWriteGate).lockParentsOf(Set.of(1L));
+            verify(gameWriteGate, never()).lockParentsOf(argThat(gameIds -> gameIds.contains(2L)));
+            verify(gameRepository).findWithLockById(1L);
+            verify(gameRepository, never()).findWithLockById(2L);
+            verify(gameRepository, never()).findWithLockByIdInOrderByIdAsc(any());
+            assertThat(deleted).containsExactly(checked);
+            verify(individualParticipantRepository).deleteAll(List.of(checked));
+        }
+
+        @Test
+        void deleteTeamInstances_rowInsertedAfterThePreCheck_isNeitherLockedNorDeleted() {
+            Game checkedGame = createGame(1L, 1L);
+            Game strangersGame = createGame(2L, 9L);
+            Set<Long> ids = Set.of(10L, 20L);
+            TeamInstance checked = createTeamInstance(10L, checkedGame);
+            when(teamInstanceRepository.findRosterRowsByIdIn(ids)).thenReturn(List.of(new RosterRow(10L, 1L, null)));
+            when(teamInstanceRepository.findGameIdsByIdIn(ids)).thenReturn(Set.of(1L, 2L));
+            when(teamInstanceRepository.findWithGameAndRosterByIdIn(eq(ids), any(), any(), any()))
+                    .thenReturn(Window.from(
+                            List.of(checked, createTeamInstance(20L, strangersGame)), p -> ScrollPosition.offset()));
+            when(teamInstanceRepository.findWithGameAndRosterByIdIn(eq(Set.of(10L)), any(), any(), any()))
+                    .thenReturn(Window.from(List.of(checked), p -> ScrollPosition.offset()));
+            stubOwnershipResolve(1L, 1L);
+            stubOwnershipResolve(2L, 9L);
+            stubPermissionAllowed(PlaygroundResourceAction.DELETE);
+            stubBatchPermissionAllowed(PlaygroundResourceAction.DELETE);
+
+            List<TeamInstance> deleted = service.deleteTeamInstances(ids, TestConstants.principal(1L));
+
+            verify(gameWriteGate).lockParentsOf(Set.of(1L));
+            verify(gameWriteGate, never()).lockParentsOf(argThat(gameIds -> gameIds.contains(2L)));
+            verify(gameRepository).findWithLockById(1L);
+            verify(gameRepository, never()).findWithLockById(2L);
+            verify(gameRepository, never()).findWithLockByIdInOrderByIdAsc(any());
+            assertThat(deleted).containsExactly(checked);
+            verify(teamInstanceRepository).deleteAllById(Set.of(10L));
+        }
+
         private void stubParticipantsOn(Game gameOf100, Game gameOf200) {
             Set<Long> ids = Set.of(100L, 200L);
             when(individualParticipantRepository.findAuthRowsByIdIn(ids))
                     .thenReturn(List.of(
                             new ParticipantRow(100L, gameOf100.getId(), 10L),
                             new ParticipantRow(200L, gameOf200.getId(), 20L)));
-            when(individualParticipantRepository.findGameIdsByIdIn(ids))
-                    .thenReturn(Set.of(gameOf100.getId(), gameOf200.getId()));
             when(individualParticipantRepository.findWithGameByIdIn(eq(ids), any(), any(), any()))
                     .thenReturn(Window.from(
                             List.of(

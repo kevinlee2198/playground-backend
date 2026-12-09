@@ -373,26 +373,24 @@ class UserRosterCommandsTest {
         }
 
         @Test
-        void updateTeamInstances_withUserIds_noTeamFound_delegatesWithoutCheck() {
+        void updateTeamInstances_withUserIds_noTeamFound_answersEmptyWithoutCheckOrService() {
             List<UpdateTeamInstanceRequest> requests =
                     List.of(rosterUpdate(98L, Set.of(60L)), rosterUpdate(99L, Set.of(61L)));
 
-            commands.updateTeamInstances(requests, principal);
+            assertThat(commands.updateTeamInstances(requests, principal)).isEmpty();
 
-            verifyNoInteractions(permissionService);
+            verifyNoInteractions(permissionService, gameParticipantService, gameWriteGate);
             verify(gameRepository, never()).findAuthRowsByIdIn(anyCollection());
-            verify(gameParticipantService).updateTeamInstances(requests, principal);
         }
 
         @Test
-        void updateTeamInstances_onlyTeamWhoseGameVanished_delegatesWithoutCheck() {
+        void updateTeamInstances_onlyTeamWhoseGameVanished_answersEmptyWithoutCheckOrService() {
             rosterRows.add(new RosterRow(VANISHED_GAME_TEAM_ID, VANISHED_GAME_ID, 52L));
             List<UpdateTeamInstanceRequest> requests = List.of(rosterUpdate(VANISHED_GAME_TEAM_ID, Set.of(60L)));
 
-            commands.updateTeamInstances(requests, principal);
+            assertThat(commands.updateTeamInstances(requests, principal)).isEmpty();
 
-            verifyNoInteractions(permissionService);
-            verify(gameParticipantService).updateTeamInstances(requests, principal);
+            verifyNoInteractions(permissionService, gameParticipantService, gameWriteGate);
         }
 
         @Test
@@ -405,7 +403,7 @@ class UserRosterCommandsTest {
             commands.updateTeamInstances(requests, principal);
 
             assertThat(checked).extracting(PermissionResource::getId).containsExactly("10");
-            verify(gameParticipantService).updateTeamInstances(requests, principal);
+            verify(gameParticipantService).updateTeamInstances(List.of(requests.get(1)), principal);
         }
 
         @Test
@@ -447,7 +445,7 @@ class UserRosterCommandsTest {
                 assertThat(resource.getAttributes()).doesNotContainKeys("team_member_ids", "target_user_id");
             });
             verify(permissionService).hasPermission(any(PermissionPrincipal.class), anyList());
-            verify(gameParticipantService).updateTeamInstances(requests, principal);
+            verify(gameParticipantService).updateTeamInstances(List.of(requests.get(0), requests.get(2)), principal);
         }
 
         @Test
@@ -1055,6 +1053,20 @@ class UserRosterCommandsTest {
             order.verify(followService).blockedAmong(Set.of(60L, 61L, 62L), Set.of(CALLER_ID));
             order.verify(gameParticipantService).updateTeamInstances(requests, principal);
             verify(gameRepository, never()).findWithLockById(any());
+        }
+
+        @Test
+        void updateTeamInstances_teamMissingAtTheRead_isNotHandedToTheService() {
+            stubPermission(PlaygroundResourceAction.UPDATE, true);
+            UpdateTeamInstanceRequest found = rosterUpdate(TEAM_ID, Set.of(60L));
+            UpdateTeamInstanceRequest missingAtTheRead = rosterUpdate(98L, Set.of(61L));
+
+            commands.updateTeamInstances(List.of(missingAtTheRead, found), principal);
+
+            verify(gameWriteGate).lockParentsOf(Set.of(GAME_ID));
+            verify(gameRepository).findWithLockByIdInOrderByIdAsc(Set.of(GAME_ID));
+            verify(gameParticipantService).updateTeamInstances(List.of(found), principal);
+            verify(followService).blockedAmong(Set.of(60L), Set.of(CALLER_ID));
         }
 
         @Test

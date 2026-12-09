@@ -707,7 +707,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional
     public Optional<IndividualParticipant> deleteIndividualParticipant(Long id, PlaygroundPrincipal principal) {
-        List<RosterCheck> unlockedChecks = participantDeleteChecks(List.of(id));
+        List<RosterCheck> unlockedChecks = participantDeleteChecks(List.of(id)).checks();
         if (unlockedChecks.isEmpty()) {
             return Optional.empty();
         }
@@ -754,16 +754,18 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional
     public List<IndividualParticipant> deleteIndividualParticipants(Set<Long> ids, PlaygroundPrincipal principal) {
+        DeleteChecks checked = participantDeleteChecks(ids);
+        if (checked.checks().isEmpty()) {
+            return List.of();
+        }
         authorizeDeleteUnlocked(
-                INDIVIDUAL_PARTICIPANT_RESOURCE_NAME,
-                participantDeleteChecks(ids),
-                BATCH_DELETE_PARTICIPANTS_DENIED,
-                principal);
-        GameParentLock parentLock = gameWriteGate.lockParentsOf(individualParticipantRepository.findGameIdsByIdIn(ids));
+                INDIVIDUAL_PARTICIPANT_RESOURCE_NAME, checked.checks(), BATCH_DELETE_PARTICIPANTS_DENIED, principal);
+        GameParentLock parentLock = gameWriteGate.lockParentsOf(checked.gameIds());
         lockStandaloneGames(parentLock);
-        var s = Scrollable.ofSize(ids.size());
+        Set<Long> checkedIds = checked.ids();
+        var s = Scrollable.ofSize(checkedIds.size());
         List<IndividualParticipant> participants = individualParticipantRepository
-                .findWithGameByIdIn(ids, s.position(), s.limit(), s.sort())
+                .findWithGameByIdIn(checkedIds, s.position(), s.limit(), s.sort())
                 .getContent();
         participants.forEach(ip -> parentLock.requireCovers(ip.getGame()));
 
@@ -805,7 +807,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional
     public Optional<TeamInstance> deleteTeamInstance(Long id, PlaygroundPrincipal principal) {
-        List<RosterCheck> unlockedChecks = teamDeleteChecks(List.of(id));
+        List<RosterCheck> unlockedChecks = teamDeleteChecks(List.of(id)).checks();
         if (unlockedChecks.isEmpty()) {
             return Optional.empty();
         }
@@ -848,13 +850,17 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional
     public List<TeamInstance> deleteTeamInstances(Set<Long> ids, PlaygroundPrincipal principal) {
-        authorizeDeleteUnlocked(
-                TEAM_INSTANCE_RESOURCE_NAME, teamDeleteChecks(ids), BATCH_DELETE_TEAMS_DENIED, principal);
-        GameParentLock parentLock = gameWriteGate.lockParentsOf(teamInstanceRepository.findGameIdsByIdIn(ids));
+        DeleteChecks checked = teamDeleteChecks(ids);
+        if (checked.checks().isEmpty()) {
+            return List.of();
+        }
+        authorizeDeleteUnlocked(TEAM_INSTANCE_RESOURCE_NAME, checked.checks(), BATCH_DELETE_TEAMS_DENIED, principal);
+        GameParentLock parentLock = gameWriteGate.lockParentsOf(checked.gameIds());
         lockStandaloneGames(parentLock);
-        var s = Scrollable.ofSize(ids.size());
+        Set<Long> checkedIds = checked.ids();
+        var s = Scrollable.ofSize(checkedIds.size());
         List<TeamInstance> teamInstances = teamInstanceRepository
-                .findWithGameAndRosterByIdIn(ids, s.position(), s.limit(), s.sort())
+                .findWithGameAndRosterByIdIn(checkedIds, s.position(), s.limit(), s.sort())
                 .getContent();
         teamInstances.forEach(ti -> parentLock.requireCovers(ti.getGame()));
 
@@ -1091,11 +1097,12 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 rosterActionDenied(action));
     }
 
-    private List<RosterCheck> participantDeleteChecks(Collection<Long> ids) {
+    private DeleteChecks participantDeleteChecks(Collection<Long> ids) {
         List<ParticipantAuthRow> rows = individualParticipantRepository.findAuthRowsByIdIn(ids);
         Map<Long, UnlockedGameAccess> games = unlockedGameAccess(
                 rows.stream().map(ParticipantAuthRow::getGameId).collect(Collectors.toSet()));
         List<RosterCheck> checks = new ArrayList<>();
+        Set<Long> gameIds = new HashSet<>();
         for (ParticipantAuthRow row : rows) {
             UnlockedGameAccess game = games.get(row.getGameId());
             if (game != null) {
@@ -1103,34 +1110,34 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                         row.getId(),
                         RosterResources.individualParticipant(
                                 game.scope(), game.ownership(), game.invitees(), row.getUserId())));
+                gameIds.add(row.getGameId());
             }
         }
-        return checks;
+        return new DeleteChecks(checks, gameIds);
     }
 
-    private List<RosterCheck> teamDeleteChecks(Collection<Long> ids) {
+    private DeleteChecks teamDeleteChecks(Collection<Long> ids) {
         Map<Long, Long> gameIdByTeamId = new LinkedHashMap<>();
         for (TeamRosterRow row : teamInstanceRepository.findRosterRowsByIdIn(ids)) {
             gameIdByTeamId.put(row.getTeamInstanceId(), row.getGameId());
         }
         Map<Long, UnlockedGameAccess> games = unlockedGameAccess(new HashSet<>(gameIdByTeamId.values()));
         List<RosterCheck> checks = new ArrayList<>();
+        Set<Long> gameIds = new HashSet<>();
         gameIdByTeamId.forEach((teamInstanceId, gameId) -> {
             UnlockedGameAccess game = games.get(gameId);
             if (game != null) {
                 checks.add(new RosterCheck(
                         teamInstanceId,
                         RosterResources.teamInstance(game.scope(), game.ownership(), game.invitees(), null, null)));
+                gameIds.add(gameId);
             }
         });
-        return checks;
+        return new DeleteChecks(checks, gameIds);
     }
 
     private void authorizeDeleteUnlocked(
             String kind, List<RosterCheck> checks, String denyMessage, PlaygroundPrincipal principal) {
-        if (checks.isEmpty()) {
-            return;
-        }
         RosterResources.assertAllPermitted(
                 permissionService,
                 gamePermissionPrincipals.build(principal),
@@ -1160,6 +1167,13 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             GameAuthScope scope,
             GameOwnershipResolver.GameOwnership ownership,
             GameInviteeResolver.GameInvitees invitees) {}
+
+    private record DeleteChecks(List<RosterCheck> checks, Set<Long> gameIds) {
+
+        Set<Long> ids() {
+            return checks.stream().map(RosterCheck::entityId).collect(Collectors.toSet());
+        }
+    }
 
     private static String rosterActionDenied(PlaygroundResourceAction action) {
         return actionDenied(action, TEAM_INSTANCE_RESOURCE_NAME);

@@ -97,7 +97,8 @@ public class UserRosterCommands {
         GameAccess game = gameAccess(request.getGameId());
         List<Long> userIds = List.of(request.getUserId());
         assertMayAddIndividuals(game, userIds, principal);
-        admitIndividuals(game.scope().gameId(), recordedUnderLock(game.scope()), userIds, principal);
+        admitIndividuals(
+                game.scope().gameId(), recordedUnderLock(request.getGameId(), game.scope()), userIds, principal);
         return gameParticipantService.createIndividualParticipant(request, principal);
     }
 
@@ -109,7 +110,7 @@ public class UserRosterCommands {
         }
         GameAccess game = gameAccess(gameId);
         assertMayAddIndividuals(game, userIds, principal);
-        admitIndividuals(gameId, recordedUnderLock(game.scope()), userIds, principal);
+        admitIndividuals(gameId, recordedUnderLock(gameId, game.scope()), userIds, principal);
         List<IndividualParticipant> added = new ArrayList<>();
         for (Long userId : userIds) {
             CreateIndividualParticipantRequest request = new CreateIndividualParticipantRequest();
@@ -127,7 +128,7 @@ public class UserRosterCommands {
         admitToTeams(
                 List.of(new TeamAdd(
                         game.scope().gameId(),
-                        recordedUnderLock(game.scope()),
+                        recordedUnderLock(request.getGameId(), game.scope()),
                         SetUtils.emptyIfNull(request.getUserIds()),
                         List.of())),
                 principal);
@@ -146,7 +147,7 @@ public class UserRosterCommands {
         }
         GameAccess game = gameAccess(gameId);
         assertMayCreateTeam(game, principal);
-        boolean recorded = recordedUnderLock(game.scope());
+        boolean recorded = recordedUnderLock(gameId, game.scope());
         admitToTeams(
                 requests.stream()
                         .map(r -> new TeamAdd(gameId, recorded, SetUtils.emptyIfNull(r.getUserIds()), List.of()))
@@ -181,7 +182,7 @@ public class UserRosterCommands {
         }
         Map<Long, TeamAccess> foundTeams = existingTeams(requests);
         if (foundTeams.isEmpty()) {
-            return gameParticipantService.updateTeamInstances(requests, principal);
+            return List.of();
         }
         List<RosterCheck> checks = foundTeams.entrySet().stream()
                 .map(team ->
@@ -213,7 +214,11 @@ public class UserRosterCommands {
             }
         }
         admitToTeams(adds, principal);
-        return gameParticipantService.updateTeamInstances(requests, principal);
+        return gameParticipantService.updateTeamInstances(
+                requests.stream()
+                        .filter(request -> foundTeams.containsKey(request.getId()))
+                        .toList(),
+                principal);
     }
 
     @Transactional
@@ -232,8 +237,8 @@ public class UserRosterCommands {
         return gameParticipantService.addUsersToTeamInstance(teamInstanceId, userIds, principal);
     }
 
-    private boolean recordedUnderLock(GameAuthScope scope) {
-        return lockIfStandalone(scope, () -> new ResourceNotFoundException("game", "id", scope.gameId()))
+    private boolean recordedUnderLock(Long gameId, GameAuthScope scope) {
+        return lockIfStandalone(scope, () -> new ResourceNotFoundException("game", "id", gameId))
                 .map(Game::isRecorded)
                 .orElse(scope.recorded());
     }
