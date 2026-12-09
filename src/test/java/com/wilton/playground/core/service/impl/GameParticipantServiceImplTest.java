@@ -3,6 +3,7 @@ package com.wilton.playground.core.service.impl;
 import static com.wilton.playground.core.service.GameParentLocks.parentLock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -3070,8 +3071,9 @@ class GameParticipantServiceImplTest {
         @Test
         void deleteIndividualParticipants_oneUnauthorized_batchMessage_noLock() {
             stubOwnershipResolve(1L, 1L);
+            when(gameOwnershipResolver.resolve(2L)).thenReturn(new GameOwnershipResolver.GameOwnership(3L, List.of()));
             when(individualParticipantRepository.findAuthRowsByIdIn(Set.of(100L, 200L)))
-                    .thenReturn(List.of(new ParticipantRow(100L, 1L, 10L), new ParticipantRow(200L, 1L, 20L)));
+                    .thenReturn(List.of(new ParticipantRow(100L, 1L, 10L), new ParticipantRow(200L, 2L, 20L)));
             List<PermissionActionsOnResource> checks =
                     stubBatchPermissionCapturing(PlaygroundResourceAction.DELETE, "participant_user_id", Set.of("20"));
 
@@ -3080,8 +3082,11 @@ class GameParticipantServiceImplTest {
                     .isInstanceOf(AccessDeniedException.class)
                     .hasMessage(BATCH_DELETE_PARTICIPANTS_DENIED);
             assertThat(checks)
-                    .extracting(check -> stringAttribute(check.getResource(), "participant_user_id"))
-                    .containsExactlyInAnyOrder("10", "20");
+                    .extracting(
+                            check -> checkedEntityId(check),
+                            check -> stringAttribute(check.getResource(), "participant_user_id"),
+                            check -> stringAttribute(check.getResource(), "game_owner_id"))
+                    .containsExactlyInAnyOrder(tuple("100", "10", "1"), tuple("200", "20", "3"));
             verify(gameWriteGate, never()).lockParentsOf(anyCollection());
             verify(individualParticipantRepository, never()).findWithGameByIdIn(any(), any(), any(), any());
             verify(individualParticipantRepository, never()).deleteAll(any());
@@ -3112,7 +3117,11 @@ class GameParticipantServiceImplTest {
             assertThatThrownBy(() -> service.deleteTeamInstances(Set.of(10L, 20L), TestConstants.principal(3L)))
                     .isInstanceOf(AccessDeniedException.class)
                     .hasMessage(BATCH_DELETE_TEAMS_DENIED);
-            assertThat(checks).hasSize(2);
+            assertThat(checks)
+                    .extracting(
+                            check -> checkedEntityId(check),
+                            check -> stringAttribute(check.getResource(), "game_owner_id"))
+                    .containsExactlyInAnyOrder(tuple("10", "1"), tuple("20", "3"));
             verify(gameWriteGate, never()).lockParentsOf(anyCollection());
             verify(teamInstanceRepository, never()).findWithGameAndRosterByIdIn(any(), any(), any(), any());
             verify(teamInstanceRepository, never()).deleteAllById(any());
@@ -3331,6 +3340,10 @@ class GameParticipantServiceImplTest {
                 .isInstanceOf(GameReadOnlyException.class)
                 .extracting(e -> ((GameReadOnlyException) e).getGameId())
                 .isEqualTo(gameId);
+    }
+
+    private static String checkedEntityId(PermissionActionsOnResource check) {
+        return check.getResource().getId().split("#")[0];
     }
 
     private void verifyOnlyTheUnlockedCheck() {
