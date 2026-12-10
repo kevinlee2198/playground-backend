@@ -3614,7 +3614,51 @@ class GameParticipantServiceImplTest {
             verify(individualParticipantRepository).deleteAll(List.of(other));
             verify(gameMediaService).endLivestreamByUserAndGame(OWNER_ID, GAME_ID);
             verify(gameMediaService).endLivestreamByUserAndGame(OTHER_ID, GAME_ID);
-            verify(recordedGamePlayers).left(game, Set.of(OWNER_ID, OTHER_ID), OWNER_ID);
+            InOrder order = inOrder(recordedGamePlayers, individualParticipantRepository, teamInstanceRepository);
+            order.verify(recordedGamePlayers).accountsOn(GAME_ID);
+            order.verify(individualParticipantRepository).save(own);
+            order.verify(individualParticipantRepository).deleteAll(List.of(other));
+            order.verify(teamInstanceRepository).flush();
+            order.verify(recordedGamePlayers).accountsOn(GAME_ID);
+            order.verify(recordedGamePlayers).left(game, Set.of(OWNER_ID, OTHER_ID), OWNER_ID);
+        }
+
+        @Test
+        void deleteTeamInstances_recorded_bothRostersLeave() {
+            Game game = recordedGame(GAME_ID);
+            when(teamInstanceRepository.findWithGameAndRosterByIdIn(eq(Set.of(10L, 20L)), any(), any(), any()))
+                    .thenReturn(Window.from(
+                            List.of(teamOf(10L, game, PLAYER_ID), teamOf(20L, game, OTHER_ID)),
+                            p -> ScrollPosition.offset()));
+            stubOwnershipResolve(GAME_ID, OWNER_ID);
+            stubBatchPermissionAllowed(PlaygroundResourceAction.DELETE);
+            stubAccountsOn(Set.of(PLAYER_ID, OTHER_ID), Set.of());
+
+            service.deleteTeamInstances(Set.of(10L, 20L), TestConstants.principal(OWNER_ID));
+
+            InOrder order = inOrder(recordedGamePlayers, teamInstanceRepository);
+            order.verify(recordedGamePlayers).accountsOn(GAME_ID);
+            order.verify(teamInstanceRepository).deleteAllById(Set.of(10L, 20L));
+            order.verify(teamInstanceRepository).flush();
+            order.verify(recordedGamePlayers).accountsOn(GAME_ID);
+            order.verify(recordedGamePlayers).left(game, Set.of(PLAYER_ID, OTHER_ID), OWNER_ID);
+        }
+
+        @Test
+        void removeUsersFromTeamInstance_selfAndAnother_bothLeave() {
+            Game game = recordedGame(GAME_ID);
+            stubTeamForRemoval(game, OWNER_ID, PLAYER_ID);
+            stubBatchPermissionAllowed(PlaygroundResourceAction.REMOVE_USER);
+            stubAccountsOn(Set.of(OWNER_ID, PLAYER_ID), Set.of());
+
+            service.removeUsersFromTeamInstance(10L, Set.of(OWNER_ID, PLAYER_ID), TestConstants.principal(OWNER_ID));
+
+            InOrder order = inOrder(recordedGamePlayers, teamInstanceRepository);
+            order.verify(recordedGamePlayers).accountsOn(GAME_ID);
+            order.verify(teamInstanceRepository).removeUsersFromTeamInstance(10L, Set.of(OWNER_ID, PLAYER_ID));
+            order.verify(teamInstanceRepository).flush();
+            order.verify(recordedGamePlayers).accountsOn(GAME_ID);
+            order.verify(recordedGamePlayers).left(game, Set.of(OWNER_ID, PLAYER_ID), OWNER_ID);
         }
 
         @Test

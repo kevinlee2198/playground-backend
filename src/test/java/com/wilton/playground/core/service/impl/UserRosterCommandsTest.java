@@ -65,6 +65,8 @@ import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
@@ -924,6 +926,125 @@ class UserRosterCommandsTest {
             order.verify(teamInstanceRepository).flush();
             order.verify(recordedGamePlayers).accountsOn(RECORDED_GAME_ID);
             order.verify(recordedGamePlayers).rejoined(RECORDED_GAME_ID, CALLER_ID);
+        }
+
+        @ParameterizedTest
+        @EnumSource(AddPath.class)
+        void recordedGame_callerJoinedThroughEveryAddPath_rejoinedAfterTheWrite(AddPath path) {
+            stubEveryPermission(true);
+            when(individualParticipantRepository.countByGame_Id(RECORDED_SINGLES_ID))
+                    .thenReturn(1L);
+            when(recordedGamePlayers.accountsOn(path.gameId)).thenReturn(Set.of(), Set.of(CALLER_ID));
+
+            path.add(commands, principal);
+
+            InOrder order = inOrder(recordedGamePlayers, gameParticipantService, teamInstanceRepository);
+            order.verify(recordedGamePlayers).accountsOn(path.gameId);
+            path.write(order.verify(gameParticipantService), principal);
+            order.verify(teamInstanceRepository).flush();
+            order.verify(recordedGamePlayers).accountsOn(path.gameId);
+            order.verify(recordedGamePlayers).rejoined(path.gameId, CALLER_ID);
+        }
+
+        enum AddPath {
+            ADD_INDIVIDUAL_PARTICIPANT(RECORDED_SINGLES_ID) {
+                @Override
+                void add(UserRosterCommands commands, PlaygroundPrincipal principal) {
+                    commands.addIndividualParticipant(individualRequest(RECORDED_SINGLES_ID, CALLER_ID), principal);
+                }
+
+                @Override
+                void write(GameParticipantService service, PlaygroundPrincipal principal) {
+                    service.createIndividualParticipant(any(), eq(principal));
+                }
+            },
+            ADD_INDIVIDUAL_PARTICIPANTS(RECORDED_SINGLES_ID) {
+                @Override
+                void add(UserRosterCommands commands, PlaygroundPrincipal principal) {
+                    commands.addIndividualParticipants(RECORDED_SINGLES_ID, Set.of(CALLER_ID), principal);
+                }
+
+                @Override
+                void write(GameParticipantService service, PlaygroundPrincipal principal) {
+                    service.createIndividualParticipant(any(), eq(principal));
+                }
+            },
+            CREATE_TEAM_INSTANCE(RECORDED_GAME_ID) {
+                @Override
+                void add(UserRosterCommands commands, PlaygroundPrincipal principal) {
+                    commands.createTeamInstance(teamRequest(RECORDED_GAME_ID, Set.of(CALLER_ID)), principal);
+                }
+
+                @Override
+                void write(GameParticipantService service, PlaygroundPrincipal principal) {
+                    service.createTeamInstance(any(), eq(principal));
+                }
+            },
+            CREATE_TEAM_INSTANCES(RECORDED_GAME_ID) {
+                @Override
+                void add(UserRosterCommands commands, PlaygroundPrincipal principal) {
+                    commands.createTeamInstances(List.of(teamRequest(RECORDED_GAME_ID, Set.of(CALLER_ID))), principal);
+                }
+
+                @Override
+                void write(GameParticipantService service, PlaygroundPrincipal principal) {
+                    service.createTeamInstances(anyList(), eq(principal));
+                }
+            },
+            UPDATE_TEAM_INSTANCE(RECORDED_GAME_ID) {
+                @Override
+                void add(UserRosterCommands commands, PlaygroundPrincipal principal) {
+                    commands.updateTeamInstance(rosterUpdate(RECORDED_TEAM_1, Set.of(CALLER_ID)), principal);
+                }
+
+                @Override
+                void write(GameParticipantService service, PlaygroundPrincipal principal) {
+                    service.updateTeamInstance(any(), eq(principal));
+                }
+            },
+            UPDATE_TEAM_INSTANCES(RECORDED_GAME_ID) {
+                @Override
+                void add(UserRosterCommands commands, PlaygroundPrincipal principal) {
+                    commands.updateTeamInstances(List.of(rosterUpdate(RECORDED_TEAM_1, Set.of(CALLER_ID))), principal);
+                }
+
+                @Override
+                void write(GameParticipantService service, PlaygroundPrincipal principal) {
+                    service.updateTeamInstances(anyList(), eq(principal));
+                }
+            },
+            ADD_USER_TO_TEAM_INSTANCE(RECORDED_GAME_ID) {
+                @Override
+                void add(UserRosterCommands commands, PlaygroundPrincipal principal) {
+                    commands.addUserToTeamInstance(RECORDED_TEAM_1, CALLER_ID, principal);
+                }
+
+                @Override
+                void write(GameParticipantService service, PlaygroundPrincipal principal) {
+                    service.addUserToTeamInstance(RECORDED_TEAM_1, CALLER_ID, principal);
+                }
+            },
+            ADD_USERS_TO_TEAM_INSTANCE(RECORDED_GAME_ID) {
+                @Override
+                void add(UserRosterCommands commands, PlaygroundPrincipal principal) {
+                    commands.addUsersToTeamInstance(RECORDED_TEAM_1, Set.of(CALLER_ID), principal);
+                }
+
+                @Override
+                void write(GameParticipantService service, PlaygroundPrincipal principal) {
+                    service.addUsersToTeamInstance(RECORDED_TEAM_1, Set.of(CALLER_ID), principal);
+                }
+            };
+
+            private final Long gameId;
+
+            AddPath(Long gameId) {
+                this.gameId = gameId;
+            }
+
+            abstract void add(UserRosterCommands commands, PlaygroundPrincipal principal);
+
+            abstract void write(GameParticipantService service, PlaygroundPrincipal principal);
         }
 
         @Test
