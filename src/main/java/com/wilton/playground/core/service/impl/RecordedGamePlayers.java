@@ -3,7 +3,6 @@ package com.wilton.playground.core.service.impl;
 import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameAddNotice;
-import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.domain.GameSelfRemoval;
 import com.wilton.playground.core.domain.GameTag;
 import com.wilton.playground.core.domain.GameUserId;
@@ -15,15 +14,14 @@ import com.wilton.playground.core.repository.IndividualParticipantRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.service.GameParticipantRemovalHook;
 import com.wilton.playground.core.service.dto.event.AddedToGameNotificationEvent;
-import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
-import java.util.HashMap;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
@@ -115,20 +113,16 @@ class RecordedGamePlayers {
         if (viewerId == null || SecurityConstants.ANONYMOUS_USER_ID.equals(viewerId)) {
             return Map.of();
         }
-        Set<Long> organized = new HashSet<>();
-        for (GameMember member : gameMemberRepository.findByGame_IdInAndUser_Id(gameIds, viewerId)) {
-            organized.add(member.getGame().getId());
-        }
+        Set<Long> organized = gameMemberRepository.findByGame_IdInAndUser_Id(gameIds, viewerId).stream()
+                .map(member -> member.getGame().getId())
+                .collect(Collectors.toSet());
         if (organized.isEmpty()) {
             return Map.of();
         }
-        Map<Long, List<Long>> userIdsByGameId = new HashMap<>();
-        for (GameSelfRemoval removal : gameSelfRemovalRepository.findById_GameIdIn(organized)) {
-            userIdsByGameId
-                    .computeIfAbsent(removal.getId().getGameId(), gameId -> new ArrayList<>())
-                    .add(removal.getId().getUserId());
-        }
-        userIdsByGameId.values().forEach(Collections::sort);
-        return userIdsByGameId;
+        return gameSelfRemovalRepository.findById_GameIdIn(organized).stream()
+                .map(GameSelfRemoval::getId)
+                .sorted(Comparator.comparing(GameUserId::getUserId))
+                .collect(Collectors.groupingBy(
+                        GameUserId::getGameId, Collectors.mapping(GameUserId::getUserId, Collectors.toList())));
     }
 }
