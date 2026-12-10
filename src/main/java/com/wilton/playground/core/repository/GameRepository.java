@@ -35,7 +35,7 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * through {@code UserRosterCommands}, member removal, roster replacement, team and individual deletes) and singles
      * score writers take this lock before loading any team instance or participant; member removal, deletes and roster
      * replacement (including {@code userIds: null}, which empties the team) authorize on scalar rows before taking it.
-     * A roster batch with user ids takes the parent locks of all its games and then all its games in ascending id
+     * A roster batch listing user ids takes the parent locks of all its games and then all its games in ascending id
      * order before any admission read; the service repeats both in the same transaction. Known exceptions: on league
      * and group games, roster writes other than roster replacement (adds, member removal, team and individual
      * deletes, single and batch) and singles score writes read {@code game_status} without this lock, and so do
