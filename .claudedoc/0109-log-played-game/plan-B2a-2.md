@@ -505,7 +505,7 @@ Query coverage:
   - otherwise, the games where `gameMemberRepository.findByGame_IdInAndUser_Id(gameIds, viewerId)` has role OWNER or EDITOR → `gameSelfRemovalRepository.findById_GameIdIn(those)`, grouped by game, user ids ascending.
 - `GameParticipantController` `@BatchMapping(typeName = "Game", field = "selfRemovedUsers")`:
   - only DTOs with `getRecording() != null` are queried;
-  - users come through `playgroundUserService.getUsers` (paged as `participant` does), are converted, and pass through `BlockedUserRedaction.redactIfBlocked`;
+  - users come through `playgroundUserService.getUsers` (as built: one window sized to the id set, as `guestAddedBy` does; nothing under `getUsers` clamps it), are converted, and pass through `BlockedUserRedaction.redactIfBlocked`;
   - every DTO gets a list (empty by default).
 
 **D18. The notification (Task 10).**
@@ -1429,6 +1429,7 @@ Starts after B2a-2b is merged and pulled. Until Task 10, other accounts stay ref
 - [ ] **Step 4: GREEN** plus `--tests 'com.wilton.playground.configuration.graphql.SchemaConventionsTest'` (`t12-green.log`). Then the full suite (`t12-all.log`).
 - [ ] **Required mutation:** drop the OWNER/EDITOR filter → `selfRemovedUsers_ownerAndEditorSeeTheLeaver_playerAndLinkViewerSeeNothing` fails.
 - [ ] **Step 5: Commit** `feat(game): organizers can see who removed themselves from a recorded game`.
+- **As built (whole-branch review).** On a recorded game, a roster replacement or a team creation naming an account id that does not exist is refused as `PlayerNotAddableError`, in admission, before the write (`UserRosterCommands.refuseMissingOrBlocked`: one refusal lists missing and blocked ids together, ascending, so the answer does not tell which is which). The add-user paths and `logGame` are as they were; planned games are unchanged.
 - **As built (Task 12 and its review).** "Owner or editor" is read as "has a `game_member` row for the game": `GameRole` has only `OWNER` and `EDITOR`, and every writer of `game_member` sets one of them. A third role would have to revisit `RecordedGamePlayers.selfRemovedVisibleTo` (see "Found, not fixed").
 
 ### Task 13: B2a-2c ready gate
@@ -1613,12 +1614,14 @@ W2a (design §10) starts after B2a-2c is merged and pulled. It may rely on:
 
 **B2a-2c**
 - Organizers can put other people on a logged game, and `logGame` accepts friends. Each person added by someone else gets an "added you" notification **the first time** they are added to that game. The logger and people adding themselves get none. This narrows requirement C3, which says every add while editing notifies (owner question Q3).
-- On a logged game, nobody can be on both sides, a singles game never gets a third side, a doubles side never has more than two people (guests count), and someone who removed themselves can't be put back by anyone else (organizers see who left).
+- On a logged game, nobody can be on both sides, a singles game never gets a third side, no account add puts a doubles side over two people (guests count; adding a guest is capped in B2c), and someone who removed themselves can't be put back by anyone else (organizers see who left).
 - The error for an organizer adding themselves to a second side or a third singles side changes from "can't be added" to "already in this game" / "too many players".
 - A `updateGameParticipants` batch that names the same team twice is refused on every game; before, the last entry won.
 - An organizer can add any account that has not blocked them and that they have not blocked, strangers and private accounts included, as on planned games. `logGame` answers "This account doesn't exist." for an unknown account and "can't be added" for a blocked one, and saves nothing.
 - Moving a player between sides of a logged game in one `updateGameParticipants` batch now works: it keeps their stats and notifies nobody.
 - The game's owner and editors see who removed themselves (`Game.selfRemovedUsers`); everyone else gets an empty list.
+- Being added to a PUBLIC logged game puts it in the added person's game list and in their followers' activity feed, subject to their game-history setting, as being added to a planned game does. The person did not choose it; they can remove themselves.
+- On a logged game, a roster or a new team that names an account id that does not exist answers "can't be added", as it did before other accounts were allowed.
 
 ## Not in this pull request
 
@@ -1644,7 +1647,9 @@ W2a (design §10) starts after B2a-2c is merged and pulled. It may rely on:
     - `addGuestToTeamInstance` has no cap on logged games (B2c, above). Once guests put a doubles side over its cap, any roster write that leaves it over answers `SIDE_SIZE`, a swap included, although the side does not grow.
     - `selfRemovedUsers` treats any `game_member` row as an organizer. `game_member.role` has no CHECK and `GameOwnershipResolver`'s switch would ignore a new value without a compile error, so a new role must revisit both.
     - Probing `logGame` for whether an account exists or has blocked the caller costs no rate limit. `followUser` and `blockUser` already give the same answers for free, so nothing new is exposed.
-    - On team sports one logged game can notify any number of accounts, because sides are uncapped (DC13 accepts this).
+    - One `logGame` call can notify at most 99 other accounts (50 players a side). Later roster adds on a team sport are not bounded, each person being told once per game (DC13 accepts this).
+    - On a **planned** game, an account id that does not exist still fails late: a roster replacement answers an internal error, and a team creation reaches the `team_instance_members` user foreign key and answers a bad request. Logged games refuse it in admission (whole-branch review M1); planned games are unchanged here (D11).
+    - `addUsersToTeamInstance` with an account id that does not exist answers an internal error on every game, as on `main`: the not-found error carries the whole id set and `GameParticipantController.mapTeamOrUserNotFound` casts it to one id. The single `addUserToTeamInstance` answers `UserNotFoundError` correctly.
   - Found by the 2a reviews, each a separate change:
     - A stats save over several games takes its game share locks in ascending id order, while `deleteSeason` reaches the same game rows in scan order through the FK action, so the two can deadlock (PostgreSQL ends one of them).
     - The `game_id` mappings on `TeamInstance` and `IndividualParticipant` lack `updatable = false`; the batch paths rely on a row's game never changing, which holds because nothing writes it.
