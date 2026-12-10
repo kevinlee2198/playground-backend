@@ -59,6 +59,8 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
                 .isEqualTo(ADDED);
 
         assertAddedAndNotified(gameId, editor);
+        assertThat(taggedBy(gameId, owner)).isEmpty();
+        awaitNotificationCount(owner.tester(), 0);
     }
 
     @Test
@@ -242,8 +244,10 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
 
         assertThat(typenames).containsExactlyInAnyOrder(ADDED, "InvalidInputError");
         assertThat(taggedBy(gameId, friend)).hasSize(1);
+        assertThat(taggedBy(gameId, owner)).isEmpty();
         awaitEventPublicationsDrained();
         awaitNotificationCount(friend.tester(), 1);
+        awaitNotificationCount(owner.tester(), 0);
     }
 
     @Test
@@ -335,6 +339,7 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
     }
 
     private void assertAddedAndNotified(String gameId, Account addedBy) {
+        awaitEventPublicationsDrained();
         assertThat(taggedBy(gameId, friend)).containsExactly(addedBy.id());
         awaitNotificationCount(friend.tester(), 1);
         assertThat(addedNotifications(friend))
