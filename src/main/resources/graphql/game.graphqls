@@ -313,6 +313,8 @@ type Game implements Node & HasLocation {
   recording: GameRecording
   """False only on a game saved without a score and not scored since. Show "No score recorded" then."""
   scoreRecorded: Boolean!
+  """Accounts that removed themselves from this recorded game, who cannot be added back. Empty unless the viewer is the owner or an editor."""
+  selfRemovedUsers: [User!]!
   """
   The secret part of this LOGGED game's link: pass it to game(id, token). Returned while the game is PUBLIC to its owner,
   editors and players, and to viewers who reached it through its link, the Activity Feed or a player's game list; null

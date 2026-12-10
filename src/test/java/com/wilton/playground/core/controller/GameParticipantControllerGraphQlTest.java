@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -23,6 +24,7 @@ import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.dto.AddTeamInstanceDataGraphQLDto;
 import com.wilton.playground.core.controller.dto.AddTeamInstanceInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+import com.wilton.playground.core.controller.dto.GameRecordingGraphQLDto;
 import com.wilton.playground.core.controller.dto.GuestParticipantGraphQLDto;
 import com.wilton.playground.core.controller.dto.IndividualParticipantGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
@@ -1460,6 +1462,58 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("game.participants.edges[0].node.guests")
                 .entityList(Object.class)
                 .hasSize(0);
+    }
+
+    @Test
+    void selfRemovedUsers_plannedGame_emptyWithoutAServiceCall() {
+        setAuthentication(TestConstants.principal(1L));
+        stubGame(1L, SportType.BASKETBALL, ParticipationType.TEAM);
+
+        graphQlTester
+                .document("query { game(id: 1) { selfRemovedUsers { id } } }")
+                .execute()
+                .path("game.selfRemovedUsers")
+                .entityList(Object.class)
+                .hasSize(0);
+        verify(gameParticipantService, never()).getSelfRemovedUserIds(any(), any());
+        verifyNoInteractions(playgroundUserService);
+    }
+
+    @Test
+    void selfRemovedUsers_blockedUser_isRedacted() {
+        var principal = TestConstants.principal(1L);
+        setAuthentication(principal);
+        stubBlockedUser(1L, 9L);
+        stubGame(1L, SportType.BASKETBALL, ParticipationType.TEAM)
+                .setRecording(new GameRecordingGraphQLDto(1L, 1L, Instant.parse("2026-03-10T10:00:00Z")));
+        when(gameParticipantService.getSelfRemovedUserIds(Set.of(1L), principal))
+                .thenReturn(Map.of(1L, List.of(7L, 9L)));
+        PlaygroundUser kept = stubUser(7L, "Ann");
+        PlaygroundUser blocked = stubUser(9L, "Bo");
+        when(playgroundUserService.getUsers(eq(Set.of(7L, 9L)), any(Scrollable.class), eq(principal)))
+                .thenReturn(Window.from(List.of(kept, blocked), ScrollPosition::offset, false));
+
+        graphQlTester
+                .document("query { game(id: 1) { selfRemovedUsers { id firstName } } }")
+                .execute()
+                .path("game.selfRemovedUsers[*].id")
+                .entityList(String.class)
+                .containsExactly("7", "9")
+                .path("game.selfRemovedUsers[0].firstName")
+                .entity(String.class)
+                .isEqualTo("Ann")
+                .path("game.selfRemovedUsers[1].firstName")
+                .valueIsNull();
+    }
+
+    private PlaygroundUser stubUser(Long id, String firstName) {
+        PlaygroundUser user = new PlaygroundUser();
+        user.setId(id);
+        UserGraphQLDto userDto = new UserGraphQLDto();
+        userDto.setId(id);
+        userDto.setFirstName(firstName);
+        when(conversionService.convert(user, UserGraphQLDto.class)).thenReturn(userDto);
+        return user;
     }
 
     @Test

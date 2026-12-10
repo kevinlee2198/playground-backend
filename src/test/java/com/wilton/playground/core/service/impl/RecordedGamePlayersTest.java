@@ -1,6 +1,7 @@
 package com.wilton.playground.core.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
@@ -10,13 +11,17 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import com.wilton.playground.common.security.SecurityConstants;
+import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameAddNotice;
+import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.domain.GameSelfRemoval;
 import com.wilton.playground.core.domain.GameTag;
 import com.wilton.playground.core.domain.GameUserId;
 import com.wilton.playground.core.repository.GameAddNoticeRepository;
+import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameSelfRemovalRepository;
 import com.wilton.playground.core.repository.GameTagRepository;
 import com.wilton.playground.core.repository.IndividualParticipantRepository;
@@ -58,6 +63,9 @@ class RecordedGamePlayersTest {
     private ApplicationEventPublisher applicationEventPublisher;
 
     @Mock
+    private GameMemberRepository gameMemberRepository;
+
+    @Mock
     private GameParticipantRemovalHook firstHook;
 
     @Mock
@@ -81,6 +89,7 @@ class RecordedGamePlayersTest {
                 gameSelfRemovalRepository,
                 gameAddNoticeRepository,
                 applicationEventPublisher,
+                gameMemberRepository,
                 List.of(firstHook, secondHook));
     }
 
@@ -243,6 +252,52 @@ class RecordedGamePlayersTest {
             players.added(GAME_ID, Set.of(), ACTOR_ID);
 
             verifyNoInteractions(gameTagRepository, gameAddNoticeRepository, applicationEventPublisher);
+        }
+    }
+
+    @Nested
+    class SelfRemovedVisibleTo {
+
+        private static final Long VIEWER_ID = 3L;
+
+        @Test
+        void selfRemovedVisibleTo_ownerAndEditorGames_only_idsAscending() {
+            when(gameMemberRepository.findByGame_IdInAndUser_Id(Set.of(1L, 2L, 5L), VIEWER_ID))
+                    .thenReturn(List.of(member(1L, GameRole.OWNER), member(2L, GameRole.EDITOR)));
+            when(gameSelfRemovalRepository.findById_GameIdIn(Set.of(1L, 2L)))
+                    .thenReturn(List.of(
+                            new GameSelfRemoval(1L, 12L), new GameSelfRemoval(2L, 7L), new GameSelfRemoval(1L, 9L)));
+
+            assertThat(players.selfRemovedVisibleTo(Set.of(1L, 2L, 5L), VIEWER_ID))
+                    .containsOnly(entry(1L, List.of(9L, 12L)), entry(2L, List.of(7L)));
+            verify(gameSelfRemovalRepository).findById_GameIdIn(Set.of(1L, 2L));
+        }
+
+        @Test
+        void selfRemovedVisibleTo_viewerOrganizesNone_noSelfRemovalQuery() {
+            when(gameMemberRepository.findByGame_IdInAndUser_Id(Set.of(5L), VIEWER_ID))
+                    .thenReturn(List.of());
+
+            assertThat(players.selfRemovedVisibleTo(Set.of(5L), VIEWER_ID)).isEmpty();
+            verifyNoInteractions(gameSelfRemovalRepository);
+        }
+
+        @Test
+        void selfRemovedVisibleTo_nullOrAnonymousViewer_empty_noQuery() {
+            assertThat(players.selfRemovedVisibleTo(Set.of(1L), null)).isEmpty();
+            assertThat(players.selfRemovedVisibleTo(Set.of(1L), SecurityConstants.ANONYMOUS_USER_ID))
+                    .isEmpty();
+
+            verifyNoInteractions(gameMemberRepository, gameSelfRemovalRepository);
+        }
+
+        private static GameMember member(Long gameId, GameRole role) {
+            Game game = new Game();
+            game.setId(gameId);
+            GameMember member = new GameMember();
+            member.setGame(game);
+            member.setRole(role);
+            return member;
         }
     }
 

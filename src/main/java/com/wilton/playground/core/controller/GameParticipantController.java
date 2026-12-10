@@ -85,8 +85,10 @@ import jakarta.validation.Valid;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -612,6 +614,61 @@ public class GameParticipantController {
                     who instanceof UserGraphQLDto userDto ? redactIfBlocked(userDto, blockedUserContext) : who);
         }
         return response;
+    }
+
+    @BatchMapping(typeName = "Game", field = "selfRemovedUsers")
+    public Map<GameGraphQLDto, List<UserGraphQLDto>> selfRemovedUsers(
+            List<GameGraphQLDto> games,
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        Map<GameGraphQLDto, List<UserGraphQLDto>> result = new HashMap<>();
+        Set<Long> recordedGameIds = new HashSet<>();
+        for (GameGraphQLDto game : games) {
+            result.put(game, List.of());
+            if (game.getRecording() != null) {
+                recordedGameIds.add(game.getId());
+            }
+        }
+        if (recordedGameIds.isEmpty()) {
+            return result;
+        }
+        Map<Long, List<Long>> userIdsByGameId =
+                gameParticipantService.getSelfRemovedUserIds(recordedGameIds, principal);
+        if (userIdsByGameId.isEmpty()) {
+            return result;
+        }
+
+        Set<Long> userIds = new HashSet<>();
+        userIdsByGameId.values().forEach(userIds::addAll);
+        Map<Long, UserGraphQLDto> usersById = new HashMap<>();
+        Scrollable scrollable = Scrollable.unbounded();
+        boolean hasNext;
+        do {
+            Window<PlaygroundUser> window = playgroundUserService.getUsers(userIds, scrollable, principal);
+            for (PlaygroundUser user : window) {
+                UserGraphQLDto userDto = conversionService.convert(user, UserGraphQLDto.class);
+                usersById.put(
+                        user.getId(),
+                        blockedUserContext != null ? redactIfBlocked(userDto, blockedUserContext) : userDto);
+            }
+            hasNext = window.hasNext();
+            if (hasNext) {
+                scrollable = scrollable.withPosition(window.positionAt(window.size() - 1));
+            }
+        } while (hasNext);
+
+        for (GameGraphQLDto game : games) {
+            List<Long> gameUserIds = userIdsByGameId.get(game.getId());
+            if (gameUserIds != null) {
+                result.put(
+                        game,
+                        gameUserIds.stream()
+                                .map(usersById::get)
+                                .filter(Objects::nonNull)
+                                .toList());
+            }
+        }
+        return result;
     }
 
     @BatchMapping(typeName = "TeamInstance", field = "guests")

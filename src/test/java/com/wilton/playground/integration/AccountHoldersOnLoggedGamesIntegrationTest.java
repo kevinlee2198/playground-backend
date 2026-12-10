@@ -16,6 +16,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.GraphQlTester;
+import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.transaction.PlatformTransactionManager;
 
 class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIntegrationTest {
@@ -441,6 +442,61 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
         assertThat(countFor("game_self_removal", gameId)).isOne();
     }
 
+    @Test
+    void selfRemovedUsers_ownerAndEditorSeeTheLeaver_playerAndLinkViewerSeeNothing() {
+        Account player = account("ahl-player");
+        Account stranger = account("ahl-stranger");
+        String gameId = loggedPublic(owner, BASKETBALL, named("Hoopers", me()), named("Rivals", guest("Ann")));
+        Map<String, String> teams = teams(gameId);
+        Account editor = editor(gameId, "ahl-editor");
+        assertThat(mutationTypename(owner, addUserCall(teams.get("Hoopers"), friend)))
+                .isEqualTo(ADDED);
+        assertThat(mutationTypename(owner, addUserCall(teams.get("Rivals"), player)))
+                .isEqualTo(ADDED);
+        assertThat(mutationTypename(friend, removeUserCall(teams.get("Hoopers"), friend)))
+                .isEqualTo("RemoveUserFromTeamInstanceResponse");
+        String token = tokenOf(owner, gameId);
+
+        assertThat(selfRemovedUserIds(owner.tester(), gameId, null)).containsExactly(String.valueOf(friend.id()));
+        assertThat(selfRemovedUserIds(editor.tester(), gameId, null)).containsExactly(String.valueOf(friend.id()));
+        assertThat(selfRemovedUserIds(player.tester(), gameId, null)).isEmpty();
+        assertThat(selfRemovedUserIds(stranger.tester(), gameId, token)).isEmpty();
+        assertThat(selfRemovedUserIds(graphQlTester, gameId, token)).isEmpty();
+    }
+
+    @Test
+    void selfRemovedUsers_afterTheLeaverIsBackAsManager_isEmpty() {
+        String gameId = loggerOnTeam1();
+        String hoopers = teams(gameId).get("Hoopers");
+        assertThat(mutationTypename(owner, addUserCall(hoopers, friend))).isEqualTo(ADDED);
+        promote(gameId, friend);
+        assertThat(mutationTypename(friend, removeUserCall(hoopers, friend)))
+                .isEqualTo("RemoveUserFromTeamInstanceResponse");
+        assertThat(selfRemovedUserIds(friend.tester(), gameId, null)).containsExactly(String.valueOf(friend.id()));
+
+        assertThat(mutationTypename(friend, addUserCall(hoopers, friend))).isEqualTo(ADDED);
+
+        assertThat(selfRemovedUserIds(owner.tester(), gameId, null)).isEmpty();
+        assertThat(selfRemovedUserIds(friend.tester(), gameId, null)).isEmpty();
+    }
+
+    private static List<String> selfRemovedUserIds(HttpGraphQlTester viewer, String gameId, String token) {
+        Map<String, Object> game = viewer.document("""
+                        query($id: ID!, $token: String) {
+                          game(id: $id, token: $token) { id selfRemovedUsers { id } }
+                        }
+                        """)
+                .variable("id", gameId)
+                .variable("token", token)
+                .execute()
+                .path("game")
+                .entity(MAP)
+                .get();
+        assertThat(game).containsEntry("id", gameId);
+        return ((List<?>) game.get("selfRemovedUsers"))
+                .stream().map(user -> (String) map(user).get("id")).toList();
+    }
+
     private String logGameCall(String sport, LogSide one, LogSide two) {
         return "logGame(input: %s)"
                 .formatted(input(sport, yesterdayInChicago(), side(owner, one, null), side(owner, two, null), ""));
@@ -517,10 +573,14 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
 
     private Account editor(String gameId, String sub) {
         Account editor = account(sub);
-        assertThat(mutationTypename(
-                        owner, "addGameEditor(input: { gameId: %s, userId: %s })".formatted(gameId, editor.id())))
-                .isEqualTo("AddGameEditorResponse");
+        promote(gameId, editor);
         return editor;
+    }
+
+    private void promote(String gameId, Account account) {
+        assertThat(mutationTypename(
+                        owner, "addGameEditor(input: { gameId: %s, userId: %s })".formatted(gameId, account.id())))
+                .isEqualTo("AddGameEditorResponse");
     }
 
     private List<Long> roster(String teamId) {

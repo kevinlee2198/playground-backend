@@ -168,6 +168,15 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
+    void logGame_anotherResourceNotFound_isTopLevelNotFound_notUserNotFoundError() {
+        setAuthentication(principal);
+        when(gameRecordingService.logGame(any(), eq(principal)))
+                .thenThrow(new ResourceNotFoundException("game", "id", 1L));
+
+        expectTopLevelError(logGame(REQUEST_ID, TWO_SIDES, ""), "NOT_FOUND");
+    }
+
+    @Test
     void logGame_playerNotAddable_maps() {
         setAuthentication(principal);
         when(gameRecordingService.logGame(any(), eq(principal)))
