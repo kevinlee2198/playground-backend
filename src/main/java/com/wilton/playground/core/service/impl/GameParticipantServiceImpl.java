@@ -66,6 +66,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.apache.commons.collections4.SetUtils;
@@ -107,6 +108,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     private final List<GameScoreEditHook> gameScoreEditHooks;
     private final GameWriteGate gameWriteGate;
     private final GameService gameService;
+    private final RecordedGamePlayers recordedGamePlayers;
 
     @Autowired
     public GameParticipantServiceImpl(
@@ -126,7 +128,8 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             GameOutcomeService gameOutcomeService,
             List<GameScoreEditHook> gameScoreEditHooks,
             GameWriteGate gameWriteGate,
-            GameService gameService) {
+            GameService gameService,
+            RecordedGamePlayers recordedGamePlayers) {
         this.teamInstanceRepository = teamInstanceRepository;
         this.individualParticipantRepository = individualParticipantRepository;
         this.gameRepository = gameRepository;
@@ -144,6 +147,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         this.gameScoreEditHooks = gameScoreEditHooks;
         this.gameWriteGate = gameWriteGate;
         this.gameService = gameService;
+        this.recordedGamePlayers = recordedGamePlayers;
     }
 
     @Override
@@ -414,6 +418,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 PlaygroundResourceAction.UPDATE,
                 teamInstanceEnricher(game, ownership, invitees));
         parentLock.requireWritable(gameId, kindsOf(request).toArray(GameWriteKind[]::new));
+        List<AccountsBefore> before = request.getUserIds().isOmitted() ? List.of() : accountsBefore(List.of(game));
 
         updateTeamInstanceFields(request, teamInstance);
         if (!request.getMetadata().isOmitted()) {
@@ -430,6 +435,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             runScoreEditHooks(game.getId(), principal.id(), scoresBefore);
         }
         TeamInstance saved = teamInstanceRepository.save(teamInstance);
+        recordLeaves(before, principal);
         Long savedGameId = saved.getGame().getId();
         Long savedTeamInstanceId = saved.getId();
         if (!request.getMetadata().isOmitted()) {
@@ -481,15 +487,20 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 teamInstances.stream().collect(Collectors.toMap(TeamInstance::getId, Function.identity()));
 
         Map<Long, Set<GameWriteKind>> kindsByGameId = new HashMap<>();
+        List<Game> rosterWrittenGames = new ArrayList<>();
         for (UpdateTeamInstanceRequest request : requests) {
             TeamInstance teamInstance = teamInstanceMap.get(request.getId());
             if (teamInstance != null) {
                 kindsByGameId
                         .computeIfAbsent(teamInstance.getGame().getId(), id -> EnumSet.noneOf(GameWriteKind.class))
                         .addAll(kindsOf(request));
+                if (!request.getUserIds().isOmitted()) {
+                    rosterWrittenGames.add(teamInstance.getGame());
+                }
             }
         }
         parentLock.requireWritable(kindsByGameId);
+        List<AccountsBefore> before = accountsBefore(rosterWrittenGames);
 
         Map<Long, Map<Long, Integer>> scoresBeforeByAuditedGameId = new LinkedHashMap<>();
         for (UpdateTeamInstanceRequest request : requests) {
@@ -525,7 +536,9 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         scoresBeforeByAuditedGameId.forEach(
                 (auditedGameId, scoresBefore) -> runScoreEditHooks(auditedGameId, principal.id(), scoresBefore));
 
-        return teamInstanceRepository.saveAll(teamInstanceMap.values());
+        List<TeamInstance> saved = teamInstanceRepository.saveAll(teamInstanceMap.values());
+        recordLeaves(before, principal);
+        return saved;
     }
 
     private static void markScoreRecorded(Game game) {
@@ -738,9 +751,15 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 PlaygroundResourceAction.DELETE,
                 individualParticipantEnricher(game, ownership, userId, invitees));
         parentLock.requireWritable(game.getId(), GameWriteKind.ROSTER);
+        List<AccountsBefore> before = accountsBefore(List.of(game));
 
         Long deletedParticipantId = participant.getId();
-        individualParticipantRepository.delete(participant);
+        if (vacatesOnRemoval(participant, principal)) {
+            vacate(participant);
+        } else {
+            individualParticipantRepository.delete(participant);
+        }
+        recordLeaves(before, principal);
 
         if (userId != null) {
             gameMediaService.endLivestreamByUserAndGame(userId, game.getId());
@@ -787,6 +806,8 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         Map<Long, Set<GameWriteKind>> kindsByGameId = new HashMap<>();
         participants.forEach(ip -> kindsByGameId.put(ip.getGame().getId(), Set.of(GameWriteKind.ROSTER)));
         parentLock.requireWritable(kindsByGameId);
+        List<AccountsBefore> before = accountsBefore(
+                participants.stream().map(IndividualParticipant::getGame).toList());
 
         participants.forEach(participant -> {
             Long userId = participant.getUserId();
@@ -800,8 +821,27 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             gameEventPublisher.publishAfterCommit(
                     new GameParticipantRemovedEvent(p.getGame().getId(), Instant.now(), p.getId()));
         }
-        individualParticipantRepository.deleteAll(participants);
+        List<IndividualParticipant> deleted = new ArrayList<>();
+        for (IndividualParticipant participant : participants) {
+            if (vacatesOnRemoval(participant, principal)) {
+                vacate(participant);
+            } else {
+                deleted.add(participant);
+            }
+        }
+        individualParticipantRepository.deleteAll(deleted);
+        recordLeaves(before, principal);
         return participants;
+    }
+
+    private static boolean vacatesOnRemoval(IndividualParticipant participant, PlaygroundPrincipal principal) {
+        return participant.getGame().isRecorded() && principal.id().equals(participant.getUserId());
+    }
+
+    private void vacate(IndividualParticipant participant) {
+        participant.setUserId(null);
+        participant.setVacatedAt(Instant.now());
+        individualParticipantRepository.save(participant);
     }
 
     @Override
@@ -836,6 +876,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                 PlaygroundResourceAction.DELETE,
                 teamInstanceEnricher(game, ownership, invitees));
         parentLock.requireWritable(game.getId(), GameWriteKind.ROSTER);
+        List<AccountsBefore> before = accountsBefore(List.of(game));
 
         teamInstance
                 .getRoster()
@@ -844,6 +885,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         gameEventPublisher.publishAfterCommit(
                 new GameParticipantRemovedEvent(game.getId(), Instant.now(), teamInstance.getId()));
         teamInstanceRepository.deleteById(id);
+        recordLeaves(before, principal);
         return Optional.of(teamInstance);
     }
 
@@ -881,6 +923,8 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         Map<Long, Set<GameWriteKind>> kindsByGameId = new HashMap<>();
         teamInstances.forEach(ti -> kindsByGameId.put(ti.getGame().getId(), Set.of(GameWriteKind.ROSTER)));
         parentLock.requireWritable(kindsByGameId);
+        List<AccountsBefore> before =
+                accountsBefore(teamInstances.stream().map(TeamInstance::getGame).toList());
 
         teamInstances.forEach(teamInstance -> {
             Long gameId = teamInstance.getGame().getId();
@@ -893,6 +937,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         }
         teamInstanceRepository.deleteAllById(
                 teamInstances.stream().map(TeamInstance::getId).collect(Collectors.toSet()));
+        recordLeaves(before, principal);
         return teamInstances;
     }
 
@@ -982,8 +1027,10 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         TeamInstance teamInstance = lockTeamInstanceForRosterAction(
                 teamInstanceId, principal, PlaygroundResourceAction.REMOVE_USER, List.of(userId));
         Long gameId = teamInstance.getGame().getId();
+        List<AccountsBefore> before = accountsBefore(List.of(teamInstance.getGame()));
 
         teamInstanceRepository.removeUserFromTeamInstance(teamInstanceId, userId);
+        recordLeaves(before, principal);
         gameMediaService.endLivestreamByUserAndGame(userId, gameId);
 
         gameEventPublisher.publishAfterCommit(new TeamRosterUpdatedEvent(gameId, Instant.now(), teamInstanceId));
@@ -1006,8 +1053,10 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         TeamInstance teamInstance = lockTeamInstanceForRosterAction(
                 teamInstanceId, principal, PlaygroundResourceAction.REMOVE_USER, userIds);
         Long gameId = teamInstance.getGame().getId();
+        List<AccountsBefore> before = accountsBefore(List.of(teamInstance.getGame()));
 
         teamInstanceRepository.removeUsersFromTeamInstance(teamInstanceId, userIds);
+        recordLeaves(before, principal);
 
         userIds.forEach(userId -> gameMediaService.endLivestreamByUserAndGame(userId, gameId));
 
@@ -1071,6 +1120,32 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             gameRepository.findWithLockByIdInOrderByIdAsc(ids);
         }
     }
+
+    private List<AccountsBefore> accountsBefore(Collection<Game> games) {
+        Map<Long, AccountsBefore> byGameId = new TreeMap<>();
+        for (Game game : games) {
+            if (game.isRecorded() && !byGameId.containsKey(game.getId())) {
+                byGameId.put(game.getId(), new AccountsBefore(game, recordedGamePlayers.accountsOn(game.getId())));
+            }
+        }
+        return List.copyOf(byGameId.values());
+    }
+
+    private void recordLeaves(List<AccountsBefore> before, PlaygroundPrincipal principal) {
+        if (before.isEmpty()) {
+            return;
+        }
+        teamInstanceRepository.flush();
+        for (AccountsBefore accounts : before) {
+            Set<Long> left = new HashSet<>(accounts.userIds());
+            left.removeAll(recordedGamePlayers.accountsOn(accounts.game().getId()));
+            if (!left.isEmpty()) {
+                recordedGamePlayers.left(accounts.game(), left, principal.id());
+            }
+        }
+    }
+
+    private record AccountsBefore(Game game, Set<Long> userIds) {}
 
     private void authorizeRosterActionUnlocked(
             Long teamInstanceId,

@@ -412,6 +412,45 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
         }
     }
 
+    @Test
+    void removal_waitsForAStatsSaveHoldingTheShareLock_thenDeletesTheRowItInserted() throws Exception {
+        Account logger = account("grls-logger");
+        Long loggedId = basketballGameLoggedBy(logger);
+        Long teamA = teamOf(loggedId, logger);
+
+        try (ExecutorService pool = Executors.newSingleThreadExecutor();
+                GameRowLockGate gate = GameRowLockGate.holding(transactionManager, jdbc, "save", () -> {
+                    jdbc.queryForObject("SELECT id FROM game WHERE id = ? FOR SHARE", Long.class, loggedId);
+                    jdbc.update("INSERT INTO basketball_stats (game_id, user_id) VALUES (?, ?)", loggedId, logger.id());
+                })) {
+            gate.hold();
+            Future<String> removal = pool.submit(() -> typename(
+                    logger.tester(),
+                    "removeUserFromTeamInstance(input: { teamInstanceId: %s, userId: %s })"
+                            .formatted(teamA, logger.id())));
+            gate.awaitWaiterOn(SINGLE_GAME_LOCK);
+            gate.release();
+
+            assertThat(removal.get(WAITER_SECONDS, TimeUnit.SECONDS)).isEqualTo("RemoveUserFromTeamInstanceResponse");
+        }
+        assertThat(jdbc.queryForObject(
+                        "select count(*) from basketball_stats where user_id = ? and game_id = ?",
+                        Long.class,
+                        logger.id(),
+                        loggedId))
+                .isZero();
+    }
+
+    private Long teamOf(Long loggedId, Account player) {
+        return jdbc.queryForObject(
+                "select m.team_instance_id from team_instance_members m"
+                        + " join team_instance t on t.id = m.team_instance_id"
+                        + " where t.game_id = ? and m.user_id = ?",
+                Long.class,
+                loggedId,
+                player.id());
+    }
+
     private Long basketballGameLoggedBy(Account logger) {
         return Long.valueOf(logBasketball(logger, me(), guest("Ann"), false));
     }

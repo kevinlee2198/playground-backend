@@ -249,10 +249,11 @@ type TeamInstance implements Node & GameParticipant {
 type IndividualParticipant implements Node & GameParticipant {
   id: ID!
   """
-  The participant — either a registered user or a named guest.
+  The participant — either a registered user or a named guest. Null for a former player: someone who removed themselves
+  from this recorded singles game; their side and its score stay (show "Former player").
   Use __typename to distinguish; IDs are not globally unique across User and GuestParticipant.
   """
-  participant: IndividualParticipantWho!
+  participant: IndividualParticipantWho
   metadata: ParticipantMetadata
 }
 

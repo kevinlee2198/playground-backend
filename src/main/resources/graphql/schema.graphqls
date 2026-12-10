@@ -382,11 +382,17 @@ type Mutation {
   updateGameParticipants(input: UpdateGameParticipantsInput!): UpdateGameParticipantsResult!
   """
   Remove a participant from a game.
+  On a game whose result was entered after it was played, an account taken off it loses its stats for that game; one that
+  takes itself off cannot be added back by others. In singles, removing yourself keeps your side and score as a former
+  player, and the id returned is that side's.
   Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   removeGameParticipant(input: RemoveGameParticipantInput!): RemoveGameParticipantResult!
   """
   Remove multiple participants from a game.
+  On a game whose result was entered after it was played, an account taken off it loses its stats for that game; one that
+  takes itself off cannot be added back by others. In singles, removing yourself keeps your side and score as a former
+  player, and the id returned is that side's.
   Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   removeGameParticipants(input: RemoveGameParticipantsInput!): RemoveGameParticipantsResult!
@@ -411,12 +417,18 @@ type Mutation {
   addGuestToTeamInstance(input: AddGuestToTeamInstanceInput!): AddGuestToTeamInstanceResult!
   """
   Remove a user from a team instance.
+  On a game whose result was entered after it was played, an account taken off it loses its stats for that game; one that
+  takes itself off cannot be added back by others. In singles, removing yourself keeps your side and score as a former
+  player, and the id returned is that side's.
   A caller who is not the Game's owner, an editor, or an admin of its League or Group may remove only themselves.
   Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   removeUserFromTeamInstance(input: RemoveUserFromTeamInstanceInput!): RemoveUserFromTeamInstanceResult!
   """
   Remove multiple users from a team instance.
+  On a game whose result was entered after it was played, an account taken off it loses its stats for that game; one that
+  takes itself off cannot be added back by others. In singles, removing yourself keeps your side and score as a former
+  player, and the id returned is that side's.
   A caller who is not the Game's owner, an editor, or an admin of its League or Group may remove only themselves.
   Returns GameReadOnlyError once the Game's League or Group is archived.
   """

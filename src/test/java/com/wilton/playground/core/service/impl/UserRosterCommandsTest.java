@@ -122,6 +122,9 @@ class UserRosterCommandsTest {
     @Mock
     private GameWriteGate gameWriteGate;
 
+    @Mock
+    private RecordedGamePlayers recordedGamePlayers;
+
     private UserRosterCommands commands;
 
     private final PlaygroundPrincipal principal = TestConstants.principal(CALLER_ID);
@@ -142,7 +145,8 @@ class UserRosterCommandsTest {
                 gameInviteeResolver,
                 new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of()),
                 permissionService,
-                followService);
+                followService,
+                recordedGamePlayers);
 
         games.put(GAME_ID, new AuthRow(GAME_ID, GameStatus.SCHEDULED, GameVisibility.PUBLIC, null, null, null));
         games.put(
@@ -901,6 +905,50 @@ class UserRosterCommandsTest {
 
             verify(followService).blockedAmong(Set.of(60L), Set.of(CALLER_ID));
             verify(gameParticipantService).updateTeamInstances(allowed, principal);
+        }
+    }
+
+    @Nested
+    class Joined {
+
+        @Test
+        void recordedGame_callerJoined_rejoinedAfterTheWrite() {
+            stubPermission(PlaygroundResourceAction.ADD_USER, true);
+            when(recordedGamePlayers.accountsOn(RECORDED_GAME_ID)).thenReturn(Set.of(), Set.of(CALLER_ID));
+
+            commands.addUserToTeamInstance(RECORDED_TEAM_1, CALLER_ID, principal);
+
+            InOrder order = inOrder(recordedGamePlayers, gameParticipantService, teamInstanceRepository);
+            order.verify(recordedGamePlayers).accountsOn(RECORDED_GAME_ID);
+            order.verify(gameParticipantService).addUserToTeamInstance(RECORDED_TEAM_1, CALLER_ID, principal);
+            order.verify(teamInstanceRepository).flush();
+            order.verify(recordedGamePlayers).accountsOn(RECORDED_GAME_ID);
+            order.verify(recordedGamePlayers).rejoined(RECORDED_GAME_ID, CALLER_ID);
+        }
+
+        @Test
+        void recordedGame_callerRequestedButNotWritten_rejoinedNotCalled() {
+            stubPermission(PlaygroundResourceAction.ADD_USER, true);
+            when(recordedGamePlayers.accountsOn(RECORDED_GAME_ID)).thenReturn(Set.of(), Set.of());
+
+            commands.addUserToTeamInstance(RECORDED_TEAM_1, CALLER_ID, principal);
+
+            verify(gameParticipantService).addUserToTeamInstance(RECORDED_TEAM_1, CALLER_ID, principal);
+            verify(recordedGamePlayers, times(2)).accountsOn(RECORDED_GAME_ID);
+            verify(recordedGamePlayers, never()).rejoined(any(), any());
+        }
+
+        @Test
+        void plannedGame_selfAdd_neitherReadsNorRejoins() {
+            stubEveryPermission(true);
+            CreateIndividualParticipantRequest selfRow = individualRequest(GAME_ID, CALLER_ID);
+
+            commands.addUserToTeamInstance(TEAM_ID, CALLER_ID, principal);
+            commands.addIndividualParticipant(selfRow, principal);
+
+            verify(gameParticipantService).addUserToTeamInstance(TEAM_ID, CALLER_ID, principal);
+            verify(gameParticipantService).createIndividualParticipant(selfRow, principal);
+            verifyNoInteractions(recordedGamePlayers);
         }
     }
 

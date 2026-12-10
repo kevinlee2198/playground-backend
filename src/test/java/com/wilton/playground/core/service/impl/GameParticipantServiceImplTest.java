@@ -77,6 +77,7 @@ import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.core.service.dto.UpdateIndividualParticipantRequest;
 import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
+import com.wilton.playground.core.service.dto.event.GameParticipantRemovedEvent;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.time.Instant;
@@ -156,6 +157,9 @@ class GameParticipantServiceImplTest {
     @Mock
     private GameService gameService;
 
+    @Mock
+    private RecordedGamePlayers recordedGamePlayers;
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
@@ -186,7 +190,8 @@ class GameParticipantServiceImplTest {
                 gameOutcomeService,
                 List.of(gameScoreEditHook),
                 gameWriteGate,
-                gameService);
+                gameService,
+                recordedGamePlayers);
         TransactionSynchronizationManager.initSynchronization();
         when(gameInviteeResolver.resolve(any())).thenReturn(new GameInviteeResolver.GameInvitees(List.of(), List.of()));
     }
@@ -3360,6 +3365,372 @@ class GameParticipantServiceImplTest {
             stubOwnershipResolve(gameOf100.getId(), 1L);
             stubOwnershipResolve(gameOf200.getId(), 1L);
             stubBatchPermissionAllowed(PlaygroundResourceAction.DELETE);
+        }
+    }
+
+    @Nested
+    class RecordedRemoval {
+
+        private static final Long GAME_ID = 1L;
+        private static final Long OWNER_ID = 1L;
+        private static final Long PLAYER_ID = 9L;
+        private static final Long OTHER_ID = 5L;
+
+        @Test
+        void removeUserFromTeamInstance_self_callsLeftWithTheCaller() {
+            Game game = recordedGame(GAME_ID);
+            stubTeamForRemoval(game, PLAYER_ID);
+            stubAccountsOn(Set.of(PLAYER_ID), Set.of());
+
+            service.removeUserFromTeamInstance(10L, PLAYER_ID, TestConstants.principal(PLAYER_ID));
+
+            InOrder order = inOrder(recordedGamePlayers, teamInstanceRepository);
+            order.verify(recordedGamePlayers).accountsOn(GAME_ID);
+            order.verify(teamInstanceRepository).removeUserFromTeamInstance(10L, PLAYER_ID);
+            order.verify(teamInstanceRepository).flush();
+            order.verify(recordedGamePlayers).accountsOn(GAME_ID);
+            order.verify(recordedGamePlayers).left(game, Set.of(PLAYER_ID), PLAYER_ID);
+        }
+
+        @Test
+        void removeUserFromTeamInstance_ownerRemovesAnother_leftWithoutTheCaller() {
+            Game game = recordedGame(GAME_ID);
+            stubTeamForRemoval(game, OWNER_ID, PLAYER_ID);
+            stubAccountsOn(Set.of(OWNER_ID, PLAYER_ID), Set.of(OWNER_ID));
+
+            service.removeUserFromTeamInstance(10L, PLAYER_ID, TestConstants.principal(OWNER_ID));
+
+            verify(recordedGamePlayers).left(game, Set.of(PLAYER_ID), OWNER_ID);
+        }
+
+        @Test
+        void removeUserFromTeamInstance_notOnTheTeam_leftNotCalled() {
+            stubTeamForRemoval(recordedGame(GAME_ID), OWNER_ID);
+            stubAccountsOn(Set.of(OWNER_ID), Set.of(OWNER_ID));
+
+            service.removeUserFromTeamInstance(10L, PLAYER_ID, TestConstants.principal(OWNER_ID));
+
+            verify(recordedGamePlayers, times(2)).accountsOn(GAME_ID);
+            verify(recordedGamePlayers, never()).left(any(), any(), any());
+        }
+
+        @Test
+        void removeUserFromTeamInstance_plannedGame_neitherReadNorLeft() {
+            stubTeamForRemoval(createGame(GAME_ID, OWNER_ID), PLAYER_ID);
+
+            service.removeUserFromTeamInstance(10L, PLAYER_ID, TestConstants.principal(PLAYER_ID));
+
+            verify(teamInstanceRepository).removeUserFromTeamInstance(10L, PLAYER_ID);
+            verifyNoInteractions(recordedGamePlayers);
+        }
+
+        @Test
+        void updateTeamInstance_rosterReplacement_droppedAccountsLeave() {
+            Game game = recordedGame(GAME_ID);
+            stubUpdatedTeam(game, OTHER_ID, PLAYER_ID);
+            stubAccountsOn(Set.of(OTHER_ID, PLAYER_ID), Set.of(OTHER_ID));
+
+            service.updateTeamInstance(rosterRequest(10L, Set.of(OTHER_ID)), TestConstants.principal(OWNER_ID));
+
+            InOrder order = inOrder(recordedGamePlayers, playgroundUserRepository, teamInstanceRepository);
+            order.verify(recordedGamePlayers).accountsOn(GAME_ID);
+            order.verify(playgroundUserRepository).getReferenceById(OTHER_ID);
+            order.verify(teamInstanceRepository).flush();
+            order.verify(recordedGamePlayers).accountsOn(GAME_ID);
+            order.verify(recordedGamePlayers).left(game, Set.of(PLAYER_ID), OWNER_ID);
+        }
+
+        @Test
+        void updateTeamInstance_scoreOnly_onARecordedGame_readsNothing() {
+            stubUpdatedTeam(recordedGame(GAME_ID), PLAYER_ID);
+
+            service.updateTeamInstance(teamScoreRequest(10L), TestConstants.principal(OWNER_ID));
+
+            verify(participantMetadataService).updateTeamMetadata(eq(10L), any(), any());
+            verifyNoInteractions(recordedGamePlayers);
+        }
+
+        @Test
+        void updateTeamInstance_userIdsExplicitNull_onARecordedGame_everyoneLeaves() {
+            Game game = recordedGame(GAME_ID);
+            stubUpdatedTeam(game, OTHER_ID, PLAYER_ID);
+            stubAccountsOn(Set.of(OTHER_ID, PLAYER_ID), Set.of());
+
+            service.updateTeamInstance(rosterRequest(10L, null), TestConstants.principal(PLAYER_ID));
+
+            verify(recordedGamePlayers).left(game, Set.of(OTHER_ID, PLAYER_ID), PLAYER_ID);
+        }
+
+        @Test
+        void updateTeamInstances_oneRequestExplicitNull_otherOmitted_readsThatGameOnly() {
+            Game game1 = recordedGame(1L);
+            Game game2 = recordedGame(2L);
+            stubUpdatedTeams(List.of(game1, game2), teamWithRoster(game1, PLAYER_ID), teamOf(20L, game2, OTHER_ID));
+            when(recordedGamePlayers.accountsOn(1L)).thenReturn(Set.of(PLAYER_ID), Set.of());
+
+            service.updateTeamInstances(
+                    List.of(rosterRequest(10L, null), teamRenameRequest(20L)), TestConstants.principal(OWNER_ID));
+
+            verify(recordedGamePlayers, times(2)).accountsOn(1L);
+            verify(recordedGamePlayers, never()).accountsOn(2L);
+            verify(recordedGamePlayers).left(game1, Set.of(PLAYER_ID), OWNER_ID);
+        }
+
+        @Test
+        void updateTeamInstances_recorded_moveBetweenTeams_isNotALeave() {
+            Game game = recordedGame(GAME_ID);
+            TeamInstance teamA = teamWithRoster(game, PLAYER_ID);
+            TeamInstance teamB = teamOf(20L, game);
+            stubUpdatedTeams(List.of(game), teamA, teamB);
+            stubAccountsOnTheRostersOf(teamA, teamB);
+
+            service.updateTeamInstances(
+                    List.of(rosterRequest(10L, Set.of()), rosterRequest(20L, Set.of(PLAYER_ID))),
+                    TestConstants.principal(OWNER_ID));
+
+            assertThat(teamB.getRoster()).extracting(PlaygroundUser::getId).containsExactly(PLAYER_ID);
+            verify(recordedGamePlayers, never()).left(any(), any(), any());
+            verify(recordedGamePlayers, times(2)).accountsOn(GAME_ID);
+        }
+
+        @Test
+        void updateTeamInstances_removeThenAddSameAccountInOneBatch_leftNotCalled() {
+            Game game = recordedGame(GAME_ID);
+            TeamInstance teamA = spy(teamWithRoster(game, PLAYER_ID));
+            TeamInstance teamB = spy(teamOf(20L, game));
+            stubUpdatedTeams(List.of(game), teamA, teamB);
+            stubAccountsOnTheRostersOf(teamA, teamB);
+
+            service.updateTeamInstances(
+                    List.of(rosterRequest(10L, Set.of()), rosterRequest(20L, Set.of(PLAYER_ID))),
+                    TestConstants.principal(OWNER_ID));
+
+            InOrder order = inOrder(recordedGamePlayers, teamA, teamB, teamInstanceRepository);
+            order.verify(recordedGamePlayers).accountsOn(GAME_ID);
+            order.verify(teamA).setRoster(any());
+            order.verify(teamB).setRoster(any());
+            order.verify(teamInstanceRepository).flush();
+            order.verify(recordedGamePlayers).accountsOn(GAME_ID);
+            verify(recordedGamePlayers, times(2)).accountsOn(GAME_ID);
+            verify(recordedGamePlayers, never()).left(any(), any(), any());
+        }
+
+        @Test
+        void deleteTeamInstance_wholeRosterLeaves() {
+            Game game = recordedGame(GAME_ID);
+            when(teamInstanceRepository.findWithRosterById(10L))
+                    .thenReturn(Optional.of(teamWithRoster(game, OTHER_ID, PLAYER_ID)));
+            stubOwnershipResolve(GAME_ID, OWNER_ID);
+            stubPermissionAllowed(PlaygroundResourceAction.DELETE);
+            stubAccountsOn(Set.of(OTHER_ID, PLAYER_ID), Set.of());
+
+            service.deleteTeamInstance(10L, TestConstants.principal(OWNER_ID));
+
+            InOrder order = inOrder(recordedGamePlayers, teamInstanceRepository);
+            order.verify(recordedGamePlayers).accountsOn(GAME_ID);
+            order.verify(teamInstanceRepository).deleteById(10L);
+            order.verify(teamInstanceRepository).flush();
+            order.verify(recordedGamePlayers).accountsOn(GAME_ID);
+            order.verify(recordedGamePlayers).left(game, Set.of(OTHER_ID, PLAYER_ID), OWNER_ID);
+        }
+
+        @Test
+        void deleteIndividualParticipant_recordedSingles_self_vacates_keepsTheRowAndItsId() {
+            Game game = recordedSingles();
+            IndividualParticipant participant = stubSinglesRow(game, PLAYER_ID);
+            stubAccountsOn(Set.of(PLAYER_ID), Set.of());
+
+            Optional<IndividualParticipant> result =
+                    service.deleteIndividualParticipant(100L, TestConstants.principal(PLAYER_ID));
+
+            assertThat(result).containsSame(participant);
+            assertThat(participant.getId()).isEqualTo(100L);
+            assertThat(participant.getUserId()).isNull();
+            assertThat(participant.getVacatedAt()).isNotNull();
+            verify(individualParticipantRepository).save(participant);
+            verify(individualParticipantRepository, never()).delete(any());
+            verify(gameMediaService).endLivestreamByUserAndGame(PLAYER_ID, GAME_ID);
+            verify(gameEventPublisher)
+                    .publishAfterCommit(argThat(event -> event instanceof GameParticipantRemovedEvent removed
+                            && removed.gameId().equals(GAME_ID)
+                            && removed.participantId().equals(100L)));
+            InOrder order = inOrder(recordedGamePlayers, individualParticipantRepository);
+            order.verify(recordedGamePlayers).accountsOn(GAME_ID);
+            order.verify(individualParticipantRepository).save(participant);
+            order.verify(recordedGamePlayers).accountsOn(GAME_ID);
+            order.verify(recordedGamePlayers).left(game, Set.of(PLAYER_ID), PLAYER_ID);
+        }
+
+        @Test
+        void deleteIndividualParticipant_recordedSingles_ownerRemovesAnother_deletesTheRow() {
+            Game game = recordedSingles();
+            IndividualParticipant participant = stubSinglesRow(game, PLAYER_ID);
+            stubAccountsOn(Set.of(PLAYER_ID), Set.of());
+
+            Optional<IndividualParticipant> result =
+                    service.deleteIndividualParticipant(100L, TestConstants.principal(OWNER_ID));
+
+            assertThat(result).containsSame(participant);
+            assertThat(participant.getUserId()).isEqualTo(PLAYER_ID);
+            assertThat(participant.getVacatedAt()).isNull();
+            verify(individualParticipantRepository).delete(participant);
+            verify(individualParticipantRepository, never()).save(any());
+            verify(recordedGamePlayers).left(game, Set.of(PLAYER_ID), OWNER_ID);
+        }
+
+        @Test
+        void deleteIndividualParticipant_vacatedRow_byTheOwner_deletesIt_leftNotCalled() {
+            IndividualParticipant participant = stubSinglesRow(recordedSingles(), null);
+            participant.setVacatedAt(Instant.parse("2025-06-02T09:00:00Z"));
+            stubAccountsOn(Set.of(OTHER_ID), Set.of(OTHER_ID));
+
+            service.deleteIndividualParticipant(100L, TestConstants.principal(OWNER_ID));
+
+            verify(individualParticipantRepository).delete(participant);
+            verify(individualParticipantRepository, never()).save(any());
+            verify(recordedGamePlayers, never()).left(any(), any(), any());
+            verifyNoInteractions(gameMediaService);
+        }
+
+        @Test
+        void deleteIndividualParticipants_recorded_selfAndAnother_vacatesOneDeletesOne() {
+            Game game = recordedSingles();
+            IndividualParticipant own = createIndividualParticipant(100L, game, OWNER_ID);
+            IndividualParticipant other = createIndividualParticipant(101L, game, OTHER_ID);
+            when(individualParticipantRepository.findWithGameByIdIn(eq(Set.of(100L, 101L)), any(), any(), any()))
+                    .thenReturn(Window.from(List.of(own, other), p -> ScrollPosition.offset()));
+            stubOwnershipResolve(GAME_ID, OWNER_ID);
+            stubBatchPermissionAllowed(PlaygroundResourceAction.DELETE);
+            stubAccountsOn(Set.of(OWNER_ID, OTHER_ID), Set.of());
+
+            List<IndividualParticipant> result =
+                    service.deleteIndividualParticipants(Set.of(100L, 101L), TestConstants.principal(OWNER_ID));
+
+            assertThat(result).containsExactlyInAnyOrder(own, other);
+            assertThat(own.getUserId()).isNull();
+            assertThat(own.getVacatedAt()).isNotNull();
+            assertThat(other.getUserId()).isEqualTo(OTHER_ID);
+            verify(individualParticipantRepository).save(own);
+            verify(individualParticipantRepository).deleteAll(List.of(other));
+            verify(gameMediaService).endLivestreamByUserAndGame(OWNER_ID, GAME_ID);
+            verify(gameMediaService).endLivestreamByUserAndGame(OTHER_ID, GAME_ID);
+            verify(recordedGamePlayers).left(game, Set.of(OWNER_ID, OTHER_ID), OWNER_ID);
+        }
+
+        @Test
+        void deleteIndividualParticipant_plannedSingles_self_deletesAsToday() {
+            Game game = createGame(GAME_ID, OWNER_ID);
+            game.setSportType(SportType.TENNIS);
+            IndividualParticipant participant = stubSinglesRow(game, PLAYER_ID);
+
+            service.deleteIndividualParticipant(100L, TestConstants.principal(PLAYER_ID));
+
+            assertThat(participant.getUserId()).isEqualTo(PLAYER_ID);
+            verify(individualParticipantRepository).delete(participant);
+            verify(individualParticipantRepository, never()).save(any());
+            verifyNoInteractions(recordedGamePlayers);
+        }
+
+        @Test
+        void left_runsAfterTheGameLock() {
+            Game game = recordedGame(GAME_ID);
+            stubTeamForRemoval(game, PLAYER_ID);
+            stubAccountsOn(Set.of(PLAYER_ID), Set.of());
+
+            service.removeUserFromTeamInstance(10L, PLAYER_ID, TestConstants.principal(PLAYER_ID));
+
+            InOrder order = inOrder(gameRepository, recordedGamePlayers);
+            order.verify(gameRepository).findWithLockById(GAME_ID);
+            order.verify(recordedGamePlayers, times(2)).accountsOn(GAME_ID);
+            order.verify(recordedGamePlayers).left(game, Set.of(PLAYER_ID), PLAYER_ID);
+        }
+
+        private Game recordedGame(Long id) {
+            Game game = createGame(id, OWNER_ID);
+            game.setGameStatus(GameStatus.COMPLETE);
+            game.setVisibility(GameVisibility.PRIVATE);
+            game.setOrigin(GameOrigin.LOGGED);
+            game.setResultRecordedAt(Instant.parse("2025-06-01T14:00:00Z"));
+            return game;
+        }
+
+        private Game recordedSingles() {
+            Game game = recordedGame(GAME_ID);
+            game.setSportType(SportType.TENNIS);
+            return game;
+        }
+
+        private void stubAccountsOn(Set<Long> before, Set<Long> after) {
+            when(recordedGamePlayers.accountsOn(GAME_ID)).thenReturn(before, after);
+        }
+
+        private void stubAccountsOnTheRostersOf(TeamInstance... teams) {
+            when(recordedGamePlayers.accountsOn(GAME_ID)).thenAnswer(inv -> {
+                Set<Long> accounts = new HashSet<>();
+                for (TeamInstance team : teams) {
+                    team.getRoster().forEach(user -> accounts.add(user.getId()));
+                }
+                return accounts;
+            });
+        }
+
+        private void stubTeamForRemoval(Game game, Long... rosterUserIds) {
+            stubLockedTeamInstance(game, parentLock(Set.of(), game));
+            when(teamInstanceRepository.findWithLockAndRosterById(10L))
+                    .thenReturn(Optional.of(teamWithRoster(game, rosterUserIds)));
+            stubOwnershipResolve(game.getId(), OWNER_ID);
+            stubPermissionAllowed(PlaygroundResourceAction.REMOVE_USER);
+        }
+
+        private void stubUpdatedTeam(Game game, Long... rosterUserIds) {
+            when(gameRepository.findWithLockById(game.getId())).thenReturn(Optional.of(game));
+            when(teamInstanceRepository.findById(10L)).thenReturn(Optional.of(teamWithRoster(game, rosterUserIds)));
+            when(teamInstanceRepository.save(any(TeamInstance.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(playgroundUserRepository.getReferenceById(any())).thenAnswer(inv -> createUser(inv.getArgument(0)));
+            stubOwnershipResolve(game.getId(), OWNER_ID);
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+        }
+
+        private void stubUpdatedTeams(List<Game> games, TeamInstance... teams) {
+            Set<Long> teamIds = new HashSet<>();
+            for (TeamInstance team : teams) {
+                teamIds.add(team.getId());
+            }
+            Set<Long> gameIds = new HashSet<>();
+            for (Game game : games) {
+                gameIds.add(game.getId());
+                stubOwnershipResolve(game.getId(), OWNER_ID);
+            }
+            when(teamInstanceRepository.findGameIdsByIdIn(teamIds)).thenReturn(gameIds);
+            when(gameRepository.findWithLockByIdInOrderByIdAsc(gameIds)).thenReturn(games);
+            when(teamInstanceRepository.findWithGameByIdIn(eq(teamIds), any(), any(), any()))
+                    .thenReturn(Window.from(List.of(teams), p -> ScrollPosition.offset()));
+            when(teamInstanceRepository.saveAll(any())).thenAnswer(inv -> List.copyOf(inv.getArgument(0)));
+            when(playgroundUserRepository.getReferenceById(any())).thenAnswer(inv -> createUser(inv.getArgument(0)));
+            stubBatchPermissionAllowed(PlaygroundResourceAction.UPDATE);
+        }
+
+        private TeamInstance teamOf(Long id, Game game, Long... rosterUserIds) {
+            TeamInstance team = createTeamInstance(id, game);
+            for (Long userId : rosterUserIds) {
+                team.getRoster().add(createUser(userId));
+            }
+            return team;
+        }
+
+        private IndividualParticipant stubSinglesRow(Game game, Long userId) {
+            IndividualParticipant participant = createIndividualParticipant(100L, game, userId);
+            when(individualParticipantRepository.findWithGameById(100L)).thenReturn(Optional.of(participant));
+            when(individualParticipantRepository.save(participant)).thenReturn(participant);
+            stubOwnershipResolve(GAME_ID, OWNER_ID);
+            stubPermissionAllowed(PlaygroundResourceAction.DELETE);
+            return participant;
+        }
+
+        private UpdateTeamInstanceRequest rosterRequest(Long id, Set<Long> userIds) {
+            UpdateTeamInstanceRequest request = omittedTeamInstanceRequest(id);
+            request.setUserIds(ArgumentValue.ofNullable(userIds));
+            return request;
         }
     }
 
