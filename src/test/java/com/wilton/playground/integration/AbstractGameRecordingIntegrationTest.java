@@ -197,6 +197,13 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
         return (String) mutation(caller, call, "").get("__typename");
     }
 
+    static void assertInvalidInput(Account caller, String call, String field, String code) {
+        assertThat(mutation(caller, call, "... on InvalidInputError { field code }"))
+                .containsEntry("__typename", "InvalidInputError")
+                .containsEntry("field", field)
+                .containsEntry("code", code);
+    }
+
     static String loggedGameId(Map<String, Object> payload) {
         assertThat(payload).containsEntry("__typename", "LogGameResponse");
         return (String) map(payload.get("game")).get("id");

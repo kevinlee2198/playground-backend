@@ -429,13 +429,6 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
         return "addGameParticipant(input: { individual: { gameId: %s, userId: %s } })".formatted(gameId, account.id());
     }
 
-    private static void assertInvalidInput(Account caller, String call, String field, String code) {
-        assertThat(mutation(caller, call, "... on InvalidInputError { field code }"))
-                .containsEntry("__typename", "InvalidInputError")
-                .containsEntry("field", field)
-                .containsEntry("code", code);
-    }
-
     private static void assertPlayerLeftGame(Account caller, String call, Account... refused) {
         List<String> expected = Arrays.stream(refused)
                 .map(Account::id)

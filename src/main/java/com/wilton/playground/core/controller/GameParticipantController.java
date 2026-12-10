@@ -641,21 +641,12 @@ public class GameParticipantController {
         Set<Long> userIds = new HashSet<>();
         userIdsByGameId.values().forEach(userIds::addAll);
         Map<Long, UserGraphQLDto> usersById = new HashMap<>();
-        Scrollable scrollable = Scrollable.unbounded();
-        boolean hasNext;
-        do {
-            Window<PlaygroundUser> window = playgroundUserService.getUsers(userIds, scrollable, principal);
-            for (PlaygroundUser user : window) {
-                UserGraphQLDto userDto = conversionService.convert(user, UserGraphQLDto.class);
-                usersById.put(
-                        user.getId(),
-                        blockedUserContext != null ? redactIfBlocked(userDto, blockedUserContext) : userDto);
-            }
-            hasNext = window.hasNext();
-            if (hasNext) {
-                scrollable = scrollable.withPosition(window.positionAt(window.size() - 1));
-            }
-        } while (hasNext);
+        for (PlaygroundUser user :
+                playgroundUserService.getUsers(userIds, Scrollable.ofSize(userIds.size()), principal)) {
+            UserGraphQLDto userDto = conversionService.convert(user, UserGraphQLDto.class);
+            usersById.put(
+                    user.getId(), blockedUserContext != null ? redactIfBlocked(userDto, blockedUserContext) : userDto);
+        }
 
         for (GameGraphQLDto game : games) {
             List<Long> gameUserIds = userIdsByGameId.get(game.getId());

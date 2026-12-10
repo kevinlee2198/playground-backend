@@ -155,14 +155,11 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
                         "")));
         String aces = teams(gameId).get("Aces");
 
-        assertThat(mutation(
-                        owner,
-                        "addUsersToTeamInstance(input: { teamInstanceId: %s, userIds: [%s] })"
-                                .formatted(aces, friend.id()),
-                        "... on InvalidInputError { field code }"))
-                .containsEntry("__typename", "InvalidInputError")
-                .containsEntry("field", "userIds")
-                .containsEntry("code", "SIDE_SIZE");
+        assertInvalidInput(
+                owner,
+                "addUsersToTeamInstance(input: { teamInstanceId: %s, userIds: [%s] })".formatted(aces, friend.id()),
+                "userIds",
+                "SIDE_SIZE");
 
         assertThat(roster(aces)).containsExactly(owner.id());
         assertThat(countFor("game_tag", gameId)).isZero();
@@ -367,13 +364,11 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
 
     @Test
     void logGame_sameAccountOnBothSides_duplicateAtTheSecondPlace_nothingSaved() {
-        assertThat(mutation(
-                        owner,
-                        logGameCall(TENNIS_SINGLES, player(friend), player(friend)),
-                        "... on InvalidInputError { field code }"))
-                .containsEntry("__typename", "InvalidInputError")
-                .containsEntry("field", "sides[1].players[0].userId")
-                .containsEntry("code", "DUPLICATE_PLAYER");
+        assertInvalidInput(
+                owner,
+                logGameCall(TENNIS_SINGLES, player(friend), player(friend)),
+                "sides[1].players[0].userId",
+                "DUPLICATE_PLAYER");
 
         assertNothingSaved();
     }
@@ -412,16 +407,14 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
     void logGame_doublesWithTwoFriendsOnOneSide_sideSize() {
         Account second = account("ahl-second");
 
-        assertThat(mutation(
-                        owner,
-                        logGameCall(
-                                "{ tennis: { format: DOUBLES } }",
-                                named(null, me(), player(friend), player(second)),
-                                guest("Ann")),
-                        "... on InvalidInputError { field code }"))
-                .containsEntry("__typename", "InvalidInputError")
-                .containsEntry("field", "sides[0]")
-                .containsEntry("code", "SIDE_SIZE");
+        assertInvalidInput(
+                owner,
+                logGameCall(
+                        "{ tennis: { format: DOUBLES } }",
+                        named(null, me(), player(friend), player(second)),
+                        guest("Ann")),
+                "sides[0]",
+                "SIDE_SIZE");
 
         assertNothingSaved();
     }
