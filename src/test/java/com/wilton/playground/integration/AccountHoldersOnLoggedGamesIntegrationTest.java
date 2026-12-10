@@ -46,7 +46,6 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
 
         assertAddedAndNotified(gameId, owner);
         assertThat(noticeCount(gameId, friend)).isOne();
-        awaitEventPublicationsDrained();
         awaitNotificationCount(owner.tester(), 0);
     }
 
