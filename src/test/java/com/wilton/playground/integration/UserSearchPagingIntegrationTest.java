@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -27,6 +28,14 @@ class UserSearchPagingIntegrationTest extends AbstractIntegrationTest {
     private record Page(List<String> usernames, boolean hasNextPage, String endCursor) {}
 
     private record RankedUsers(Account top, Account second, List<Account> tied, Account lowest) {
+
+        RankedUsers alsoTied(Account account) {
+            return new RankedUsers(
+                    top,
+                    second,
+                    Stream.concat(tied.stream(), Stream.of(account)).toList(),
+                    lowest);
+        }
 
         List<String> inOrder() {
             List<String> usernames = new ArrayList<>();
@@ -72,12 +81,7 @@ class UserSearchPagingIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void usersWithTheSameScore_splitAcrossPageBoundaries_areEachReturnedOnceInIdOrder() {
-        List<String> tiedByIdDescending = byIdDescending(List.of(
-                account("pagewalker01"),
-                account("pagewalker02"),
-                account("pagewalker03"),
-                account("pagewalker04"),
-                account("pagewalker05")));
+        List<String> tiedByIdDescending = seedTiedUsers(5);
 
         Page first = page(2, null);
         Page second = page(2, first.endCursor());
@@ -99,8 +103,7 @@ class UserSearchPagingIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void theLastPage_hasNoNextPage_andAPageAfterItIsEmpty() {
-        List<String> tiedByIdDescending =
-                byIdDescending(List.of(account("pagewalker01"), account("pagewalker02"), account("pagewalker03")));
+        List<String> tiedByIdDescending = seedTiedUsers(3);
 
         Page first = page(2, null);
         Page last = page(2, first.endCursor());
@@ -118,8 +121,7 @@ class UserSearchPagingIntegrationTest extends AbstractIntegrationTest {
     void theCallerAndBlockedUsers_stayExcludedOnLaterPages() {
         Account blockedByCaller = account("pagewalker06");
         Account blockingCaller = account("pagewalker07");
-        List<String> visibleByIdDescending = byIdDescending(List.of(
-                account("pagewalker01"), account("pagewalker02"), account("pagewalker03"), account("pagewalker04")));
+        List<String> visibleByIdDescending = seedTiedUsers(4);
         block(caller, blockedByCaller);
         block(blockingCaller, caller);
 
@@ -128,11 +130,7 @@ class UserSearchPagingIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void anAnonymousCaller_getsEveryMatchOnceInOrderAcrossPages() {
-        RankedUsers seeded = seedRankedUsers();
-        List<Account> tiedWithCaller =
-                Stream.concat(seeded.tied().stream(), Stream.of(caller)).toList();
-        List<String> expected =
-                new RankedUsers(seeded.top(), seeded.second(), tiedWithCaller, seeded.lowest()).inOrder();
+        List<String> expected = seedRankedUsers().alsoTied(caller).inOrder();
 
         assertThat(walk(graphQlTester, 2)).isEqualTo(expected);
     }
@@ -146,6 +144,13 @@ class UserSearchPagingIntegrationTest extends AbstractIntegrationTest {
         Account top = account("pagewalker");
         Account tied04 = account("pagewalker04");
         return new RankedUsers(top, second, List.of(tied01, tied02, tied03, tied04), lowest);
+    }
+
+    private List<String> seedTiedUsers(int count) {
+        List<Account> tied = IntStream.rangeClosed(1, count)
+                .mapToObj(number -> account("pagewalker%02d".formatted(number)))
+                .toList();
+        return byIdDescending(tied);
     }
 
     private static List<String> byIdDescending(List<Account> accounts) {
