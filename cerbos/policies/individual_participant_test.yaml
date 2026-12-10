@@ -142,6 +142,17 @@ resources:
       game_accepted_invitee_ids: ["7"]
       game_status: SCHEDULED
       participant_user_id: "7"
+  vacatedSide:
+    kind: individual-participant
+    id: vacatedSide
+    attr:
+      game_owner_id: "1"
+      game_editor_ids: ["2"]
+      game_visibility: PRIVATE
+      game_pending_invitee_ids: []
+      game_accepted_invitee_ids: []
+      game_status: COMPLETE
+      game_recorded: true
 
 tests:
   - name: pubSelf9 create
@@ -546,3 +557,37 @@ tests:
         resource: pubNoUser
         actions:
           delete: EFFECT_ALLOW
+
+  - name: vacatedSide delete
+    input:
+      principals: [owner, stranger]
+      resources: [vacatedSide]
+      actions: [delete]
+    expected:
+      - principal: owner
+        resource: vacatedSide
+        actions:
+          delete: EFFECT_ALLOW
+      - principal: stranger
+        resource: vacatedSide
+        actions:
+          delete: EFFECT_DENY
+
+  - name: vacatedSide update
+    input:
+      principals: [owner, editor, stranger]
+      resources: [vacatedSide]
+      actions: [update]
+    expected:
+      - principal: owner
+        resource: vacatedSide
+        actions:
+          update: EFFECT_ALLOW
+      - principal: editor
+        resource: vacatedSide
+        actions:
+          update: EFFECT_ALLOW
+      - principal: stranger
+        resource: vacatedSide
+        actions:
+          update: EFFECT_DENY

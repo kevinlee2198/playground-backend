@@ -129,6 +129,26 @@ class BasketballStatsRepositoryTest extends AbstractDataJpaTest {
         assertThat(game2TeamB.totalPoints()).isEqualTo(10L);
     }
 
+    @Test
+    void deleteForGameAndUsers_deletesThoseUsersRowsOnThatGameOnly() {
+        long game2Id = insertGame();
+        insertStats(game2Id, USER1, 8);
+        entityManager.flush();
+        entityManager.clear();
+
+        int deleted = basketballStatsRepository.deleteForGameAndUsers(gameId, Set.of(USER1, USER2));
+
+        assertThat(deleted).isEqualTo(2);
+        assertThat(basketballStatsRepository.findByGame_IdAndUser_Id(gameId, USER1))
+                .isEmpty();
+        assertThat(basketballStatsRepository.findByGame_IdAndUser_Id(gameId, USER2))
+                .isEmpty();
+        assertThat(basketballStatsRepository.findByGame_IdAndUser_Id(gameId, USER3))
+                .isPresent();
+        assertThat(basketballStatsRepository.findByGame_IdAndUser_Id(game2Id, USER1))
+                .isPresent();
+    }
+
     private void insertUser(Long id, String username, String firstName, String lastName) {
         entityManager
                 .createNativeQuery(

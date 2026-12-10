@@ -15,6 +15,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -281,6 +282,113 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
     }
 
     @Test
+    void participant_userAndVacated_violates_individual_participant_identity() {
+        Map<String, Object> row = participantRow();
+        row.put("user_id", recorderId);
+        row.put("vacated_at", RECORDED_AT);
+
+        assertViolates(() -> insertParticipant(row), "individual_participant_identity");
+    }
+
+    @Test
+    void participant_guestAndVacated_violates_individual_participant_identity() {
+        Map<String, Object> row = participantRow();
+        row.put("guest_participant_id", insertGuest());
+        row.put("vacated_at", RECORDED_AT);
+
+        assertViolates(() -> insertParticipant(row), "individual_participant_identity");
+    }
+
+    @Test
+    void participant_noneAndNotVacated_violates_individual_participant_identity() {
+        Map<String, Object> row = participantRow();
+
+        assertViolates(() -> insertParticipant(row), "individual_participant_identity");
+    }
+
+    @Test
+    void participant_vacatedOnly_accepted() {
+        Map<String, Object> row = participantRow();
+        row.put("vacated_at", RECORDED_AT);
+
+        assertThat(insertParticipant(row)).isEqualTo(1);
+    }
+
+    @Test
+    void tag_selfTagged_violates_game_tag_not_self() {
+        long gameId = insertLoggedGame();
+        long taggedId = insertUser(74L, "tagged");
+
+        assertViolates(() -> insertTag(gameId, taggedId, taggedId), "game_tag_not_self");
+    }
+
+    @Test
+    void tag_taggerDeleted_setsTaggedByNull_tagStays() {
+        long gameId = insertLoggedGame();
+        long taggedId = insertUser(74L, "tagged");
+        long taggerId = insertUser(75L, "tagger");
+        insertTag(gameId, taggedId, taggerId);
+
+        jdbc.update("DELETE FROM playground_user WHERE id = ?", taggerId);
+
+        assertThat(jdbc.queryForList(
+                        "SELECT tagged_by_id FROM game_tag WHERE game_id = ? AND user_id = ?",
+                        Long.class,
+                        gameId,
+                        taggedId))
+                .containsExactly((Long) null);
+    }
+
+    @Test
+    void tag_taggedAccountDeleted_tagGone() {
+        long gameId = insertLoggedGame();
+        long taggedId = insertUser(74L, "tagged");
+        insertTag(gameId, taggedId, recorderId);
+
+        jdbc.update("DELETE FROM playground_user WHERE id = ?", taggedId);
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM game_tag WHERE game_id = ?", Long.class, gameId))
+                .isZero();
+    }
+
+    @Test
+    void tag_gameDeleted_tagGone() {
+        long gameId = insertLoggedGame();
+        long taggedId = insertUser(74L, "tagged");
+        insertTag(gameId, taggedId, recorderId);
+
+        jdbc.update("DELETE FROM game WHERE id = ?", gameId);
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM game_tag WHERE user_id = ?", Long.class, taggedId))
+                .isZero();
+    }
+
+    @Test
+    void selfRemoval_accountDeleted_rowGone() {
+        long gameId = insertLoggedGame();
+        long leaverId = insertUser(74L, "leaver");
+        jdbc.update("INSERT INTO game_self_removal (game_id, user_id) VALUES (?, ?)", gameId, leaverId);
+
+        jdbc.update("DELETE FROM playground_user WHERE id = ?", leaverId);
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM game_self_removal WHERE game_id = ?", Long.class, gameId))
+                .isZero();
+    }
+
+    @Test
+    void selfRemoval_gameDeleted_rowGone() {
+        long gameId = insertLoggedGame();
+        long leaverId = insertUser(74L, "leaver");
+        jdbc.update("INSERT INTO game_self_removal (game_id, user_id) VALUES (?, ?)", gameId, leaverId);
+
+        jdbc.update("DELETE FROM game WHERE id = ?", gameId);
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM game_self_removal WHERE user_id = ?", Long.class, leaverId))
+                .isZero();
+    }
+
+    @Test
     void plannedGameInsertedByTheEntity_getsPlannedOriginAndScoreRecordedTrue() {
         Game game = new Game();
         game.setSportType(SportType.BASKETBALL);
@@ -326,16 +434,53 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
         return row;
     }
 
+    private Map<String, Object> participantRow() {
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("game_id", insertLoggedGame());
+        return row;
+    }
+
     private int insertGame(Map<String, Object> cols) {
-        String columns = String.join(", ", cols.keySet());
-        String placeholders = String.join(", ", Collections.nCopies(cols.size(), "?"));
-        return jdbc.update(
-                "INSERT INTO game (" + columns + ") VALUES (" + placeholders + ")",
+        return jdbc.update(insertSql("game", cols), cols.values().toArray());
+    }
+
+    private long insertLoggedGame() {
+        Map<String, Object> cols = loggedRow();
+        return jdbc.queryForObject(
+                insertSql("game", cols) + " RETURNING id",
+                Long.class,
                 cols.values().toArray());
     }
 
+    private int insertParticipant(Map<String, Object> cols) {
+        return jdbc.update(
+                insertSql("individual_participant", cols), cols.values().toArray());
+    }
+
+    private void insertTag(long gameId, long userId, long taggedById) {
+        jdbc.update(
+                "INSERT INTO game_tag (game_id, user_id, tagged_by_id) VALUES (?, ?, ?)", gameId, userId, taggedById);
+    }
+
+    private long insertGuest() {
+        return jdbc.queryForObject(
+                "INSERT INTO guest_participant (display_name, added_by_user_id) VALUES ('Dave', ?) RETURNING id",
+                Long.class,
+                recorderId);
+    }
+
+    private static String insertSql(String table, Map<String, Object> cols) {
+        String columns = String.join(", ", cols.keySet());
+        String placeholders = String.join(", ", Collections.nCopies(cols.size(), "?"));
+        return "INSERT INTO " + table + " (" + columns + ") VALUES (" + placeholders + ")";
+    }
+
     private void assertViolates(Map<String, Object> row, String constraint) {
-        assertThatThrownBy(() -> insertGame(row))
+        assertViolates(() -> insertGame(row), constraint);
+    }
+
+    private void assertViolates(ThrowingCallable insert, String constraint) {
+        assertThatThrownBy(insert)
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining(constraint);
     }

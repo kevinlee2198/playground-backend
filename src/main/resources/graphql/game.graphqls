@@ -249,10 +249,11 @@ type TeamInstance implements Node & GameParticipant {
 type IndividualParticipant implements Node & GameParticipant {
   id: ID!
   """
-  The participant — either a registered user or a named guest.
+  The participant — either a registered user or a named guest. Null for a former player: someone who removed themselves
+  from this recorded singles game; their side and its score stay (show "Former player").
   Use __typename to distinguish; IDs are not globally unique across User and GuestParticipant.
   """
-  participant: IndividualParticipantWho!
+  participant: IndividualParticipantWho
   metadata: ParticipantMetadata
 }
 
@@ -1316,7 +1317,11 @@ type GameParticipantAddedEvent implements GameEvent {
 type GameParticipantRemovedEvent implements GameEvent {
   game: Game!
   occurredAt: DateTime!
-  """The ID of the removed participant."""
+  """
+  The ID of the removed participant. When a singles player removes themselves from a game whose result was entered
+  after it was played, their side stays as a former player and this is that side's ID: re-read the game rather than
+  dropping the side.
+  """
   participantId: ID!
 }
 

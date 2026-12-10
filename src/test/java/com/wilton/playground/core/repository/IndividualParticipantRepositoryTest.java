@@ -56,6 +56,19 @@ class IndividualParticipantRepositoryTest extends AbstractDataJpaTest {
         assertThat(rows).extracting(ParticipantAuthRow::getId).doesNotContain(otherRow);
     }
 
+    @Test
+    void vacatedRow_countsInCountByGame_Id_notInFindUserIdsByGameId() {
+        insertUser();
+        long gameId = insertGame();
+        insertRow(gameId, "user_id", USER_ID);
+        insertVacatedRow(gameId);
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(individualParticipantRepository.countByGame_Id(gameId)).isEqualTo(2);
+        assertThat(individualParticipantRepository.findUserIdsByGameId(gameId)).containsExactly(USER_ID);
+    }
+
     private void insertUser() {
         entityManager
                 .createNativeQuery(
@@ -91,5 +104,12 @@ class IndividualParticipantRepositoryTest extends AbstractDataJpaTest {
                         .setParameter("id", id)
                         .getSingleResult())
                 .longValue();
+    }
+
+    private void insertVacatedRow(long gameId) {
+        entityManager
+                .createNativeQuery("INSERT INTO individual_participant (game_id, vacated_at) VALUES (:gameId, NOW())")
+                .setParameter("gameId", gameId)
+                .executeUpdate();
     }
 }
