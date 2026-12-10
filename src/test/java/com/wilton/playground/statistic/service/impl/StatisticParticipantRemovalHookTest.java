@@ -17,7 +17,6 @@ import com.wilton.playground.statistic.repository.PickleballStatsRepository;
 import com.wilton.playground.statistic.repository.TennisStatsRepository;
 import com.wilton.playground.statistic.repository.VolleyballStatsRepository;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -96,16 +95,16 @@ class StatisticParticipantRemovalHookTest {
         @ParameterizedTest
         @EnumSource(SportType.class)
         void onAccountsRemoved_deletesFromExactlyThatSportsTables(SportType sport) {
-            Map<SportType, List<Object>> expectedBySport = Map.of(
-                    SportType.BASKETBALL, List.of(basketball),
-                    SportType.PICKLEBALL, List.of(pickleball),
-                    SportType.TENNIS, List.of(tennis),
-                    SportType.VOLLEYBALL, List.of(volleyball),
-                    SportType.FOOTBALL, List.of(offensive, defensive, specialTeams),
-                    SportType.BASEBALL, List.of(batting, pitching, fielding),
-                    SportType.SOFTBALL, List.of(),
-                    SportType.SWIM, List.of());
-            List<Object> expected = expectedBySport.get(sport);
+            List<Object> expected =
+                    switch (sport) {
+                        case BASKETBALL -> List.of(basketball);
+                        case PICKLEBALL -> List.of(pickleball);
+                        case TENNIS -> List.of(tennis);
+                        case VOLLEYBALL -> List.of(volleyball);
+                        case FOOTBALL -> List.of(offensive, defensive, specialTeams);
+                        case BASEBALL -> List.of(batting, pitching, fielding);
+                        case SOFTBALL, SWIM -> List.of();
+                    };
 
             hook.onAccountsRemoved(GAME_ID, sport, USER_IDS);
 
