@@ -1245,6 +1245,11 @@ Starts after B2a-2b is merged and pulled. Until Task 10, other accounts stay ref
   - Count only non-vacated rows for `SIDE_SIZE` (`findUserIdsByGameId().size()` instead of `countByGame_Id`) → `recordedSingles_vacatedRow_ownerAddsThemselves_sideSize` fails.
   - Drop the guest count from the doubles cap → `recordedDoubles_oneAccountAndOneGuest_addAnother_sideSize` fails.
 - [ ] **Step 5: Commit** `feat(game): on recorded games one person per side, sides within their size, and people who left cannot be added back`.
+- **As built (Task 9 and its review).**
+  - `UserRosterCommands` carries `TargetGame(id, recorded, locked)` and `TeamAdd(game, teamInstanceId, replacesRoster, userIds, roster)`. An explicit `userIds: null` in a batch becomes an empty replacement roster, so D12 counts that team as emptied.
+  - The doubles cap reads the sport from the locked `Game`. A recorded game is always standalone (CHECK `game_recorded_standalone`), so it is always locked on these paths.
+  - `updateGameParticipant(s)` rethrow `NULL_NOT_ALLOWED` from the new `InvalidInputException` catch, as `updateGame` does, so a team's `name: null` stays a top-level BAD_REQUEST. Only `DUPLICATE_PLAYER` and `SIDE_SIZE` become union members.
+  - Three tests beyond the list above: a batch across two recorded games is checked game by game; duplicates answer before side size, on singles and on doubles.
 
 ### Task 10: Tags, the "added you" notification, and other accounts on recorded games (about 990 lines)
 
@@ -1332,6 +1337,12 @@ Starts after B2a-2b is merged and pulled. Until Task 10, other accounts stay ref
   - Pass `added` the requested ids instead of `joined` → `ownerReAddsAFriendAlreadyOnThatTeam_noErrorNoSecondTag` and `rosterBatch_movingAPlayerBetweenTeams_notifiesNobody_keepsTheirStats` fail.
   - Skip the notice filter → `ownerRemovesTheFriend_thenAddsThemBack_tagAgain_noSecondNotification` fails.
 - [ ] **Step 5: Commit** `feat(game): organizers can add other players to a recorded game; each is tagged and told once`.
+- **As built (Task 10 and its review).**
+  - The `player(Account)` test helper was not added here (nothing in Task 10 calls it); Task 11 adds it.
+  - `GameStartedNotification.game` and `AddedToGameNotification.game` share one private paged resolver in `NotificationController`; `GameStartedNotification` behaves as before.
+  - `AbstractIntegrationTest.awaitEventPublicationsDrained` is protected: a test must drain before asserting that someone got no notification.
+  - The first required mutation can only be applied as "everyone on the game after the write" (`joining` never sees the requested ids). It equals the requested ids in both named tests.
+  - The second required mutation fails on `game_add_notice_pkey`, not on the notification count. "The event goes to everyone added" fails on the count (reviewer mutation).
 
 ### Task 11: `logGame` with other account holders (about 460 lines)
 
@@ -1381,6 +1392,11 @@ Starts after B2a-2b is merged and pulled. Until Task 10, other accounts stay ref
 - [ ] **Step 4: GREEN** with the Step 2 command plus `--tests 'com.wilton.playground.integration.GameRecordingConcurrencyIntegrationTest' --tests 'com.wilton.playground.integration.AccountHoldersOnLoggedGamesIntegrationTest' --tests 'com.wilton.playground.RepositoryQueryNamingConventionsTest'` (`t11-green.log`). Then the full suite (`t11-all.log`).
 - [ ] **Required mutation:** skip the block check in `logGame` → `logGame_blockedAccount_playerNotAddable_nothingSaved` fails.
 - [ ] **Step 5: Commit** `feat(game): log a game with friends; each is told they were added`.
+- **As built (Task 11 and its review).**
+  - The seven `logGame` integration tests are in `AccountHoldersOnLoggedGamesIntegrationTest`, which has the helpers they need, not in `GameRecordingIntegrationTest`.
+  - `SchemaConventionsTest.DirectAddBlocking` now expects `PlayerNotAddableError` in the six add unions and `LogGameResult`, and nowhere else.
+  - A refused `logGame` (unknown or blocked account) does not count against the hourly limit: the checks run after the limit is read and before the insert.
+  - The controller's rethrow of a non-user `ResourceNotFoundException` is pinned by a test added in Task 12.
 
 ### Task 12: Organizers see who left (`Game.selfRemovedUsers`) (about 260 lines)
 
@@ -1413,6 +1429,7 @@ Starts after B2a-2b is merged and pulled. Until Task 10, other accounts stay ref
 - [ ] **Step 4: GREEN** plus `--tests 'com.wilton.playground.configuration.graphql.SchemaConventionsTest'` (`t12-green.log`). Then the full suite (`t12-all.log`).
 - [ ] **Required mutation:** drop the OWNER/EDITOR filter → `selfRemovedUsers_ownerAndEditorSeeTheLeaver_playerAndLinkViewerSeeNothing` fails.
 - [ ] **Step 5: Commit** `feat(game): organizers can see who removed themselves from a recorded game`.
+- **As built (Task 12 and its review).** "Owner or editor" is read as "has a `game_member` row for the game": `GameRole` has only `OWNER` and `EDITOR`, and every writer of `game_member` sets one of them. A third role would have to revisit `RecordedGamePlayers.selfRemovedVisibleTo` (see "Found, not fixed").
 
 ### Task 13: B2a-2c ready gate
 
@@ -1599,6 +1616,9 @@ W2a (design §10) starts after B2a-2c is merged and pulled. It may rely on:
 - On a logged game, nobody can be on both sides, a singles game never gets a third side, a doubles side never has more than two people (guests count), and someone who removed themselves can't be put back by anyone else (organizers see who left).
 - The error for an organizer adding themselves to a second side or a third singles side changes from "can't be added" to "already in this game" / "too many players".
 - A `updateGameParticipants` batch that names the same team twice is refused on every game; before, the last entry won.
+- An organizer can add any account that has not blocked them and that they have not blocked, strangers and private accounts included, as on planned games. `logGame` answers "This account doesn't exist." for an unknown account and "can't be added" for a blocked one, and saves nothing.
+- Moving a player between sides of a logged game in one `updateGameParticipants` batch now works: it keeps their stats and notifies nobody.
+- The game's owner and editors see who removed themselves (`Game.selfRemovedUsers`); everyone else gets an empty list.
 
 ## Not in this pull request
 
@@ -1620,6 +1640,11 @@ W2a (design §10) starts after B2a-2c is merged and pulled. It may rely on:
     - `deleteStats` (`AbstractStatisticService.deleteStatistics`) takes no game lock. Deleting several stats rows of one game at the same moment as the removal hook can lock those rows in different orders, and PostgreSQL ends one with a deadlock error. Taking the game's share lock there belongs with the 2a lock follow-ups.
     - A vacated row still holds the leaver's id in `created_by` and `last_modified_by`. No API exposes them; an account-erasure feature should clear them.
     - `GameParticipantRemovedEvent.participantId` on a singles self-removal names a side that still exists; its description says to re-read the game.
+  - Found by the 2c reviews:
+    - `addGuestToTeamInstance` has no cap on logged games (B2c, above). Once guests put a doubles side over its cap, any roster write that leaves it over answers `SIDE_SIZE`, a swap included, although the side does not grow.
+    - `selfRemovedUsers` treats any `game_member` row as an organizer. `game_member.role` has no CHECK and `GameOwnershipResolver`'s switch would ignore a new value without a compile error, so a new role must revisit both.
+    - Probing `logGame` for whether an account exists or has blocked the caller costs no rate limit. `followUser` and `blockUser` already give the same answers for free, so nothing new is exposed.
+    - On team sports one logged game can notify any number of accounts, because sides are uncapped (DC13 accepts this).
   - Found by the 2a reviews, each a separate change:
     - A stats save over several games takes its game share locks in ascending id order, while `deleteSeason` reaches the same game rows in scan order through the FK action, so the two can deadlock (PostgreSQL ends one of them).
     - The `game_id` mappings on `TeamInstance` and `IndividualParticipant` lack `updatable = false`; the batch paths rely on a row's game never changing, which holds because nothing writes it.
