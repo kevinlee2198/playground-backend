@@ -1124,8 +1124,9 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     private List<AccountsBefore> accountsBefore(Collection<Game> games) {
         Map<Long, AccountsBefore> byGameId = new TreeMap<>();
         for (Game game : games) {
-            if (game.isRecorded() && !byGameId.containsKey(game.getId())) {
-                byGameId.put(game.getId(), new AccountsBefore(game, recordedGamePlayers.accountsOn(game.getId())));
+            if (game.isRecorded()) {
+                byGameId.computeIfAbsent(
+                        game.getId(), gameId -> new AccountsBefore(game, recordedGamePlayers.accountsOn(gameId)));
             }
         }
         return List.copyOf(byGameId.values());
