@@ -41,6 +41,14 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
     private final EntityManager entityManager;
     private final ApplicationEventPublisher eventPublisher;
 
+    private static final String WEIGHTED_SCORE_SQL = """
+                    (GREATEST(
+                        similarity(:query, COALESCE(u.first_name, '')),
+                        similarity(:query, COALESCE(u.last_name, '')),
+                        similarity(:query, COALESCE(u.display_name, '')),
+                        similarity(:query, COALESCE(u.username, ''))
+                    ) + CASE WHEN f.id IS NOT NULL THEN 0.3 ELSE 0.0 END)::double precision""";
+
     private static final String SEARCH_USERS_QUERY = """
                     SELECT
                         u.id,
@@ -54,12 +62,7 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
                             similarity(:query, COALESCE(u.display_name, '')),
                             similarity(:query, COALESCE(u.username, ''))
                         )::double precision AS similarityScore,
-                        (GREATEST(
-                            similarity(:query, COALESCE(u.first_name, '')),
-                            similarity(:query, COALESCE(u.last_name, '')),
-                            similarity(:query, COALESCE(u.display_name, '')),
-                            similarity(:query, COALESCE(u.username, ''))
-                        ) + CASE WHEN f.id IS NOT NULL THEN 0.3 ELSE 0.0 END)::double precision AS weightedScore
+                        WEIGHTED_SCORE_SQL AS weightedScore
                     FROM playground_user u
                     LEFT JOIN follow f ON (
                         f.follower_id = :currentUserId AND f.following_id = u.id
@@ -71,17 +74,18 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
                           COALESCE(u.display_name, '') || ' ' ||
                           COALESCE(u.username, '')
                       ) % :query
-                    """;
+                    """.replace("WEIGHTED_SCORE_SQL", WEIGHTED_SCORE_SQL);
 
     private static final KeysetConfig<UserSearchResult> USER_SEARCH_KEYSET = KeysetConfig.builder(
                     UserSearchResult.class)
             .column("weighted_score", Double.class)
-            .sqlColumn("weightedScore")
+            .sqlColumn(WEIGHTED_SCORE_SQL)
             .extractor(UserSearchResult::weightedScore)
             .descending()
             .nullsLast()
             .done()
             .column("id", Long.class)
+            .sqlColumn("u.id")
             .extractor(UserSearchResult::id)
             .descending()
             .done()
