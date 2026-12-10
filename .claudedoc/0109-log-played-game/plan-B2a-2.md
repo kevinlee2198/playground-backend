@@ -221,7 +221,7 @@
 | F25 | Capped team adds | Only `TennisFormat.DOUBLES` and `PickleballFormat.DOUBLES` have a `maxTeamSize` (2); basketball, volleyball and football formats return null. On a capped team, `addUsersToTeamInstance` runs an all-or-nothing `INSERT … WHERE count + new <= :maxTeamSize`. When it writes fewer rows than asked, it only logs at DEBUG and returns success. `addUserToTeamInstance` throws `IllegalStateException` on a full team. | `TeamInstanceRepository` (`:75-88`); `GameParticipantServiceImpl` (`:880-927`) |
 | F26 | A team named twice in one batch | `UpdateTeamInstancesInputGraphQLDto` has no duplicate check. `existingTeams` keeps one entry per team (`putIfAbsent`), but admission builds one `TeamAdd` per request and checks the **union** of all their ids against blocks. The delegate writes the last request's roster, a subset of that union, so the block check cannot be bypassed today. | `UpdateTeamInstancesInputGraphQLDto`; `UserRosterCommands.updateTeamInstances`, `admitToTeams` |
 | F27 | Hibernate lock rendering | Hibernate 7.4.15 renders `PESSIMISTIC_WRITE` as `for no key update` and `PESSIMISTIC_READ` as `for share` on PostgreSQL (db review, read in bytecode). Two texts exist for each statement: the `org.hibernate.SQL` log line has JDBC `?` placeholders (`where g1_0.id=? for no key update of g1_0`), and `pg_stat_activity`, which `GameRowLockGate` waiters read, has pgjdbc's `$1`. | `plan-B2a-2-db-review.md` "Verified" and finding 9 |
-| F28 | `userIds` has three states | `UpdateTeamInstanceInput.userIds: [ID!]` may be omitted, null, or a list. `UserRosterCommands` tests `getUserIds().isPresent()` (so an explicit null skips admission). The service writes with `callIfNotOmitted(…, Set.of())`, so **an explicit null clears the roster**, and `kindsOf` counts it as a roster write (`!isOmitted()`). | `UserRosterCommands` (`:146, :162, :177`); `GameParticipantServiceImpl.updateTeamInstanceFields`, `kindsOf` (`:560-585`); `ArgumentValueUtil.callIfNotOmitted` (`:26-31`) |
+| F28 | `userIds` has three states | `UpdateTeamInstanceInput.userIds: [ID!]` may be omitted, null, or a list. `UserRosterCommands` tests `getUserIds().isPresent()` (so an explicit null skips admission; since 2a it is still authorized there before the service is called, and only an omitted `userIds` skips the check). The service writes with `callIfNotOmitted(…, Set.of())`, so **an explicit null clears the roster**, and `kindsOf` counts it as a roster write (`!isOmitted()`). | `UserRosterCommands` (`:146, :162, :177`); `GameParticipantServiceImpl.updateTeamInstanceFields`, `kindsOf` (`:560-585`); `ArgumentValueUtil.callIfNotOmitted` (`:26-31`) |
 | F29 | Roles in permission checks | `GameOwnershipResolver.resolve` loads `GameMember` entities (`findWithUserByGame_Id`, sorted by id). A second call in the same persistence context returns the already-managed instances, with their old roles. `transferGameOwnership` changes roles in place. | `J:core/service/GameOwnershipResolver.java`; `GameMemberServiceImpl.transferGameOwnership` (`:117-133`) |
 | F30 | Locks on league and group roster paths | `updateTeamInstance` locks parents, then the game, on **every** game, and loads the team unlocked. `lockTeamInstanceForRosterAction` locks parents, then the team row. RSVP withdraw takes series → rsvp → parent → team row and never the game row on group games. The batch `updateTeamInstances` locks parents and games and loads teams unlocked. `deleteTeamInstances` deletes team rows through `deleteAllById` over a `HashSet` (hash order) and, on league and group games, takes no game lock. `LeagueScheduleServiceImpl.refreshTeamInstanceFromTeam` replaces a league team's roster after a plain `findById`, with no lock. `TeamInstance` has no `@Version`, so a roster-only change writes only `team_instance_members` rows: the insert takes `FOR KEY SHARE` on the team row, and the delete takes nothing on it. Neither conflicts with a `FOR NO KEY UPDATE` team-row lock. | `GameParticipantServiceImpl` (`:385-400`, `:436-455`, `:576-585`, `:988-1017`, `deleteTeamInstances`); `OccurrenceRsvpServiceImpl` (`:404-455`); `LeagueScheduleServiceImpl` (`:307-336`); `J:core/domain/TeamInstance.java` |
 
@@ -348,7 +348,7 @@ Query coverage:
 
 **D4. Admission under the game lock (Task 2).**
 - `GameAuthScope` gains `boolean standalone()` (`leagueId == null && groupId == null`).
-- **Single-game paths.** These are `addIndividualParticipant(s)`, `createTeamInstance(s)`, `updateTeamInstance` with `userIds` present, and `addUser(s)ToTeamInstance`. (An explicit `userIds: null` adds nobody and goes straight to the service, which locks parents and the game on every game, F28, F30.) Right after the authorization call and before any admission read:
+- **Single-game paths.** These are `addIndividualParticipant(s)`, `createTeamInstance(s)`, `updateTeamInstance` with `userIds` present, and `addUser(s)ToTeamInstance`. (An explicit `userIds: null` adds nobody: it is authorized here on scalar rows, as the list form is, and then delegated without admission to the service, which locks parents and the game on every game, F28, F30. As first built it went straight to the service, which locked before it authorized; the 2a whole-branch review changed that.) Right after the authorization call and before any admission read:
   - `Optional<Game> locked = scope.standalone() ? gameRepository.findWithLockById(gameId) : Optional.empty()`.
   - This is the first load of `Game` in the transaction, so the delegate's `findById` / `findWithLockById` return the locked, current instance.
   - A standalone game that is gone at the lock answers the not-found the caller would have got from the scalar read, naming only the id the caller sent: `ResourceNotFoundException(TEAM_INSTANCE, "id", teamInstanceId)` on team paths, and `("game", "id", gameId)` on individual paths.
@@ -602,7 +602,7 @@ Dependency direction: core → the `GameParticipantRemovalHook` interface; stati
 - On a recorded game, under the lock, `UserRosterCommands` reads `before = recordedGamePlayers.accountsOn(gameId)` just before the delegate. After it, it runs `teamInstanceRepository.flush()` and reads `after`, so `joined = after − before`.
 - `rejoined` (Task 7, D21) and `added` (Task 10, D15) both use `joined`.
 - A batch over several recorded games does this per game.
-- **Absent versus null.** Admission (and so D25) runs only when some request's `userIds` is present. A request with only an explicit `userIds: null` goes straight to the service, as today: it can add nobody, so nobody joins, and the service's D8 (gated on "not omitted") records who left. In a mixed batch, the null request still sets its team's final roster in D12.
+- **Absent versus null.** Admission (and so D25) runs only when some request's `userIds` is present. A request with only an explicit `userIds: null` is authorized in `UserRosterCommands` and then delegated without admission (the skip-everything shortcut tests `isOmitted()`; only admission tests `isPresent()`): it can add nobody, so nobody joins, and the service's D8 (gated on "not omitted") records who left. In a mixed batch, the null request still sets its team's final roster in D12.
 - So an all-or-nothing capped insert that writes nothing (F25), an idempotent re-add or a move produce no tag, no notification and no cleared record. In 2c, step 5's doubles cap refuses capped overfills before the delegate anyway.
 
 ## Questions for the owner
@@ -769,6 +769,11 @@ No SDL change and no feature. After it, no account but the caller can reach a lo
 - Keep the rest of that sentence, about season, league and group deletes.
 - Replace the last paragraph ("Lock order: …") with:
   > "Lock order: parent (league or group, share) → game_series (group side) → game (ascending id when several) → game_result → team_instance → team members and guests → individual_participant → stats rows → game_tag / game_self_removal / game_add_notice → game_invitation."
+- **As built (2a whole-branch review).** Where the two quoted texts above were false about the code, the Javadoc was corrected and the file is the authority:
+  - the removal sentence names member removal, deletes and roster replacement (including `userIds: null`) as authorizing on scalar rows before the lock;
+  - the league and group exceptions name every roster write other than roster replacement, and singles score writes;
+  - the statistic sentence says "Statistic saves" and that `deleteStats` takes neither lock;
+  - the lock-order sentence ends "… stats rows → game_invitation", because the three tables do not exist in 2a. **Task 5 inserts `game_tag / game_self_removal` between `stats rows` and `game_invitation`, and Task 10 adds `game_add_notice` after them**, each in the commit that creates the table.
 
 - [ ] **Step 1: Write the failing tests.**
 
@@ -925,7 +930,7 @@ Starts after B2a-2a is merged and pulled. Other accounts stay refused on logged 
 
 **Seat:** database-reviewer. Load `postgres-patterns`, `jpa-patterns`, `springboot-test-driven-development`.
 
-**Files:** `V1:` (D2); `IndividualParticipant`; new `GameUserId`, `GameTag`, `GameSelfRemoval`, `GameTagRepository`, `GameSelfRemovalRepository` (D3). Tests: `GameRecordingSchemaTest`, `IndividualParticipantRepositoryTest`, `GameTagRepositoryTest` (create), `GameSelfRemovalRepositoryTest` (create).
+**Files:** `V1:` (D2); `IndividualParticipant`; new `GameUserId`, `GameTag`, `GameSelfRemoval`, `GameTagRepository`, `GameSelfRemovalRepository` (D3); `GameRepository` (Javadoc only: in the lock-order sentence on `findWithLockById`, "stats rows → game_invitation" becomes "stats rows → game_tag / game_self_removal → game_invitation"). Tests: `GameRecordingSchemaTest`, `IndividualParticipantRepositoryTest`, `GameTagRepositoryTest` (create), `GameSelfRemovalRepositoryTest` (create).
 
 **Interfaces:** Consumes nothing new. Produces D3 exactly (names, signatures, constructors).
 
@@ -1247,6 +1252,7 @@ Starts after B2a-2b is merged and pulled. Until Task 10, other accounts stay ref
 
 **Files:**
 - `V1:` (`game_add_notice`, D22); `GameAddNotice`, `GameAddNoticeRepository` (create);
+- `GameRepository` (Javadoc only: in the lock-order sentence on `findWithLockById`, "game_tag / game_self_removal" becomes "game_tag / game_self_removal / game_add_notice");
 - `AddedToGameNotificationEvent` (create); `RecordedGamePlayers.added` (D15);
 - `UserRosterCommands`: delete the interim refusal and `refuseOtherAccounts`; move the block query to step 4; call `added` with `joined` after `rejoined` (D14, D25);
 - `NotificationTemplate`, `CoreEventNotificationListener`, `NotificationToNotificationGraphQLDto`, `AddedToGameNotificationGraphQLDto` (create), `NotificationController` (two batch mappings), `GraphQLConfig` (D18);
@@ -1559,7 +1565,7 @@ W2a (design §10) starts after B2a-2c is merged and pulled. It may rely on:
 ## Behaviour changes a user could notice (for the PR descriptions)
 
 **B2a-2a**
-- Removing a player or a side is checked for permission before anything waits. Someone without permission is answered at once, as before but without holding the game.
+- Removing a player or a side, or emptying a team with `userIds: null`, is checked for permission before anything waits. Someone without permission is answered at once, as before but without holding the game.
 - Roster changes and stat saves on the same game now wait for each other for a moment instead of racing. A stats save for someone removed at the same moment is refused.
 - **Fix to an existing hole:** a blocked account removed and re-listed in the same moment could skip the block check. On games with no league or group, it now reads the roster under the game lock. League and group games keep the window (see "Not in this pull request").
 
@@ -1592,6 +1598,10 @@ W2a (design §10) starts after B2a-2c is merged and pulled. It may rely on:
   - On **planned** capped (doubles) games, `addUsersToTeamInstance` past the cap still writes nothing and answers success (F25). No tag or notification follows on planned games. The fix (a typed refusal) needs a union and client copy, so it is not done here.
   - On **league and group** games, admission's block check still reads a roster that a concurrent removal can change before the write (D4 "What stays open"). No single lock is shared by every remover there: the team row (member removal, RSVP), the game (roster replacement, which writes only join rows), and nothing (`refreshTeamInstanceFromTeam`) (F30). Closing it is a locking change across four service paths. These games are never recorded.
   - `game_result.forfeit_winner_team_instance_id` has no `ON DELETE` action (`V1:1620`), so deleting a forfeit winner's team, or a forfeited fixture, fails on that FK. It is league-only and needs a product decision (may a forfeit lose its winner?), so it belongs to neither this plan nor the score-FK PR (db review 12).
+  - Found by the 2a reviews, each a separate change:
+    - A stats save over several games takes its game share locks in ascending id order, while `deleteSeason` reaches the same game rows in scan order through the FK action, so the two can deadlock (PostgreSQL ends one of them).
+    - The `game_id` mappings on `TeamInstance` and `IndividualParticipant` lack `updatable = false`; the batch paths rely on a row's game never changing, which holds because nothing writes it.
+    - The locked reads rely on each transaction having its own persistence context. That holds because GraphQL controllers run on `applicationTaskExecutor`; `spring.jpa.open-in-view: false` would make it explicit.
 - **A way back for a player who left by mistake** (Q2).
 - **Account deletion:** no account-deletion path exists in the application (db review, verified). The `playground_user` FK actions are reached only by hand-run SQL. With DC12's cascades, such a delete of a singles player removes their side and its score through `fk_individual_participant_user`. Whether a future deletion feature should vacate instead is that feature's decision.
 - **`addGameEditor` / `transferGameOwnership` without consent or block check** (design R12): unchanged.
