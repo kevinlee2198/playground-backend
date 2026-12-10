@@ -28,6 +28,7 @@ import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
 import com.wilton.playground.core.service.impl.RosterResources.RosterCheck;
+import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -72,6 +73,7 @@ public class UserRosterCommands {
     private final FollowService followService;
     private final RecordedGamePlayers recordedGamePlayers;
     private final GameMetadataService gameMetadataService;
+    private final PlaygroundUserRepository playgroundUserRepository;
 
     @Autowired
     public UserRosterCommands(
@@ -86,7 +88,8 @@ public class UserRosterCommands {
             PermissionService permissionService,
             FollowService followService,
             RecordedGamePlayers recordedGamePlayers,
-            GameMetadataService gameMetadataService) {
+            GameMetadataService gameMetadataService,
+            PlaygroundUserRepository playgroundUserRepository) {
         this.gameParticipantService = gameParticipantService;
         this.gameRepository = gameRepository;
         this.gameWriteGate = gameWriteGate;
@@ -99,6 +102,7 @@ public class UserRosterCommands {
         this.followService = followService;
         this.recordedGamePlayers = recordedGamePlayers;
         this.gameMetadataService = gameMetadataService;
+        this.playgroundUserRepository = playgroundUserRepository;
     }
 
     private record GameAccess(GameAuthScope scope, GameOwnership ownership, GameInvitees invitees) {}
@@ -375,7 +379,7 @@ public class UserRosterCommands {
 
     private void admitIndividuals(
             TargetGame game, Collection<Long> userIds, String field, PlaygroundPrincipal principal) {
-        refuseBlocked(addedBySomeoneElse(userIds, List.of(), principal), principal);
+        refuseMissingOrBlocked(addedBySomeoneElse(userIds, List.of(), principal), Set.of(), principal);
         if (game.recorded()) {
             Set<Long> onIndividualRows = individualParticipantRepository.findUserIdsByGameId(game.id());
             if (userIds.stream().anyMatch(onIndividualRows::contains)) {
@@ -390,10 +394,15 @@ public class UserRosterCommands {
 
     private void admitToTeams(List<TeamAdd> adds, String field, PlaygroundPrincipal principal) {
         Set<Long> added = new HashSet<>();
+        Set<Long> placedOnRecordedRosters = new HashSet<>();
         for (TeamAdd add : adds) {
-            added.addAll(addedBySomeoneElse(add.userIds(), add.roster(), principal));
+            Set<Long> others = addedBySomeoneElse(add.userIds(), add.roster(), principal);
+            added.addAll(others);
+            if (add.game().recorded() && add.replacesRoster()) {
+                placedOnRecordedRosters.addAll(others);
+            }
         }
-        refuseBlocked(added, principal);
+        refuseMissingOrBlocked(added, placedOnRecordedRosters, principal);
         Map<Long, List<TeamAdd>> recordedAddsByGameId = adds.stream()
                 .filter(add -> add.game().recorded())
                 .collect(Collectors.groupingBy(add -> add.game().id(), TreeMap::new, Collectors.toList()));
@@ -467,11 +476,15 @@ public class UserRosterCommands {
         }
     }
 
-    private void refuseBlocked(Set<Long> added, PlaygroundPrincipal principal) {
+    private void refuseMissingOrBlocked(Set<Long> added, Set<Long> mustExist, PlaygroundPrincipal principal) {
         if (added.isEmpty()) {
             return;
         }
-        Set<Long> refused = followService.blockedAmong(added, Set.of(principal.id()));
+        Set<Long> refused = new HashSet<>(mustExist);
+        if (!mustExist.isEmpty()) {
+            refused.removeAll(playgroundUserRepository.findIdsByIdIn(mustExist));
+        }
+        refused.addAll(followService.blockedAmong(added, Set.of(principal.id())));
         if (!refused.isEmpty()) {
             throw new PlayerNotAddableException(refused);
         }

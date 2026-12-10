@@ -1,5 +1,6 @@
 package com.wilton.playground.core.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -62,6 +63,7 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.ScrollPosition;
@@ -1504,6 +1506,36 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("Ann")
                 .path("game.selfRemovedUsers[1].firstName")
                 .valueIsNull();
+    }
+
+    @Test
+    void selfRemovedUsers_threeLeavers_allReturnedAscending_fromOneWindowAsLargeAsTheIds() {
+        var principal = TestConstants.principal(1L);
+        setAuthentication(principal);
+        stubNoBlockedUsers(1L);
+        stubGame(1L, SportType.BASKETBALL, ParticipationType.TEAM)
+                .setRecording(new GameRecordingGraphQLDto(1L, 1L, Instant.parse("2026-03-10T10:00:00Z")));
+        when(gameParticipantService.getSelfRemovedUserIds(Set.of(1L), principal))
+                .thenReturn(Map.of(1L, List.of(5L, 7L, 9L)));
+        List<PlaygroundUser> users = List.of(stubUser(5L, "Ann"), stubUser(7L, "Bo"), stubUser(9L, "Cy"));
+        when(playgroundUserService.getUsers(eq(Set.of(5L, 7L, 9L)), any(Scrollable.class), eq(principal)))
+                .thenAnswer(invocation -> {
+                    int size = invocation.<Scrollable>getArgument(1).limit().max();
+                    return Window.from(
+                            users.subList(0, Math.min(size, users.size())),
+                            ScrollPosition::offset,
+                            size < users.size());
+                });
+
+        graphQlTester
+                .document("query { game(id: 1) { selfRemovedUsers { id } } }")
+                .execute()
+                .path("game.selfRemovedUsers[*].id")
+                .entityList(String.class)
+                .containsExactly("5", "7", "9");
+        ArgumentCaptor<Scrollable> window = ArgumentCaptor.forClass(Scrollable.class);
+        verify(playgroundUserService).getUsers(eq(Set.of(5L, 7L, 9L)), window.capture(), eq(principal));
+        assertThat(window.getValue().limit().max()).isEqualTo(3);
     }
 
     private PlaygroundUser stubUser(Long id, String firstName) {

@@ -336,6 +336,86 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
     }
 
     @Test
+    void updateGameParticipant_rosterWithAnUnknownAccount_playerNotAddable_nothingSaved() {
+        String gameId = loggerOnTeam1();
+        String hoopers = teams(gameId).get("Hoopers");
+        Long unknownId = unknownAccountId();
+
+        assertThat(refusedIds(
+                        owner,
+                        "updateGameParticipant(input: { teamInstance: { id: %s, userIds: [%s, %s] } })"
+                                .formatted(hoopers, owner.id(), unknownId),
+                        "PlayerNotAddableError"))
+                .containsExactly(String.valueOf(unknownId));
+
+        assertThat(roster(hoopers)).containsExactly(owner.id());
+        assertNoTagNoNotice(gameId);
+    }
+
+    @Test
+    void updateGameParticipants_rosterWithAnUnknownAccount_playerNotAddable_nothingSaved() {
+        String gameId = loggerOnTeam1();
+        String hoopers = teams(gameId).get("Hoopers");
+        Long unknownId = unknownAccountId();
+
+        assertThat(refusedIds(
+                        owner,
+                        "updateGameParticipants(input: { teamInstances: { teamInstances: ["
+                                + "{ id: %s, userIds: [%s, %s] }] } })".formatted(hoopers, owner.id(), unknownId),
+                        "PlayerNotAddableError"))
+                .containsExactly(String.valueOf(unknownId));
+
+        assertThat(roster(hoopers)).containsExactly(owner.id());
+        assertNoTagNoNotice(gameId);
+    }
+
+    @Test
+    void addGameParticipant_teamWithAnUnknownAccount_playerNotAddable_nothingSaved() {
+        String gameId = guestsOnly();
+        Long unknownId = unknownAccountId();
+
+        assertThat(refusedIds(
+                        owner,
+                        "addGameParticipant(input: { teamInstance: { gameId: %s, name: \"Third\", userIds: [%s, %s] } })"
+                                .formatted(gameId, owner.id(), unknownId),
+                        "PlayerNotAddableError"))
+                .containsExactly(String.valueOf(unknownId));
+
+        assertThat(teams(gameId)).containsOnlyKeys("Hoopers", "Rivals");
+        assertNoTagNoNotice(gameId);
+    }
+
+    @Test
+    void addGameParticipants_teamWithAnUnknownAccount_playerNotAddable_nothingSaved() {
+        String gameId = guestsOnly();
+        Long unknownId = unknownAccountId();
+
+        assertThat(refusedIds(
+                        owner,
+                        "addGameParticipants(input: { teamInstances: { gameId: %s, teamInstances: [%s] } })"
+                                .formatted(
+                                        gameId,
+                                        "{ name: \"Third\", userIds: [%s, %s] }".formatted(owner.id(), unknownId)),
+                        "PlayerNotAddableError"))
+                .containsExactly(String.valueOf(unknownId));
+
+        assertThat(teams(gameId)).containsOnlyKeys("Hoopers", "Rivals");
+        assertNoTagNoNotice(gameId);
+    }
+
+    @Test
+    void addUserToTeamInstance_unknownAccount_onALoggedGame_userNotFound_nothingSaved() {
+        String gameId = loggerOnTeam1();
+        String rivals = teams(gameId).get("Rivals");
+
+        assertThat(mutationTypename(owner, addUserCall(rivals, new Account(null, unknownAccountId()))))
+                .isEqualTo("UserNotFoundError");
+
+        assertThat(roster(rivals)).isEmpty();
+        assertNoTagNoNotice(gameId);
+    }
+
+    @Test
     void logGame_withAFriend_friendNotifiedOnce_loggerNever() {
         String gameId = logTennisSingles(owner, me(), player(friend), false);
 
@@ -542,6 +622,21 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
 
     private String loggerOnTeam1() {
         return logBasketball(owner, named("Hoopers", me()), named("Rivals", guest("Ann")), false);
+    }
+
+    private String guestsOnly() {
+        return logBasketball(owner, named("Hoopers", guest("Bo")), named("Rivals", guest("Ann")), false);
+    }
+
+    private Long unknownAccountId() {
+        return friend.id() + 1_000_000;
+    }
+
+    private void assertNoTagNoNotice(String gameId) {
+        assertThat(countFor("game_tag", gameId)).isZero();
+        assertThat(countFor("game_add_notice", gameId)).isZero();
+        awaitEventPublicationsDrained();
+        awaitNotificationCount(friend.tester(), 0);
     }
 
     private Map<String, String> teams(String gameId) {
