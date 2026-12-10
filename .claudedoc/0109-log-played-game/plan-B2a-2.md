@@ -1463,6 +1463,24 @@ None.
 +  player, and the id returned is that side's.
 ```
 
+Added by the 2b whole-branch review:
+
+`G:schema.graphqls`, after the first line of each of `updateGameParticipant`, `updateGameParticipants` (a roster replacement takes the dropped accounts off):
+```diff
++  On a game whose result was entered after it was played, an account taken off it loses its stats for that game; one that
++  takes itself off cannot be added back by others.
+```
+
+`G:game.graphqls`, `GameParticipantRemovedEvent.participantId`:
+```diff
+-  """The ID of the removed participant."""
++  """
++  The ID of the removed participant. When a singles player removes themselves from a game whose result was entered
++  after it was played, their side stays as a former player and this is that side's ID: re-read the game rather than
++  dropping the side.
++  """
+```
+
 ### B2a-2c
 
 `G:errors.graphqls`, after `PlayerNotAddableError` (T9):
@@ -1552,7 +1570,7 @@ W2a (design §10) starts after B2a-2c is merged and pulled. It may rely on:
 - **After B2a-2b:**
   - `IndividualParticipant.participant` can be null. Today's client reads `node.participant.__typename` unguarded (`W:src/components/game/live/game-detail-client.tsx` `isParticipant`; `individual-participant-list.tsx`). So the sync PR must guard every reader and render "Former player". That render is W2a's, but the null guard is not optional once 2b is merged: a logger who removes themselves from a logged singles game produces the null.
   - `RemoveGameParticipant(s)Response.id(s)` on a singles self-removal is the side that stays.
-  - **Moving a player between sides must be one `updateGameParticipants` batch.** Two separate saves take the player off first, which deletes their stats (and, if it is the caller, records a self-removal that their own re-add clears). The removal confirmation when the person has stats (requirements C3, W2a) is what warns the organizer on the two-call path.
+  - **Moving a player between sides must be one `updateGameParticipants` batch, once 2c is merged.** Until then a one-batch move on a logged game is refused, as on `main`, so the client cannot offer it between 2b and 2c. Two separate saves take the player off first, which deletes their stats (and, if it is the caller, records a self-removal that their own re-add clears). The removal confirmation when the person has stats (requirements C3, W2a) is what warns the organizer on the two-call path.
 - **After B2a-2c:**
   - `logGame` accepts `userId` of any account. `DUPLICATE_PLAYER` has a `field` path to the second place. `UserNotFoundError.userId` and `PlayerNotAddableError.userIds` name the people, for the copy "You can't add {name} to this game."
   - On the legacy add mutations, `InvalidInputError.field` is `userId` or `userIds` (no index): the client knows whom it was adding and who is already on the game, so it names them.
@@ -1574,7 +1592,7 @@ W2a (design §10) starts after B2a-2c is merged and pulled. It may rely on:
 - In singles, removing yourself keeps your side and its score as "Former player"; the organizer can still delete that side, score included.
 - **Every viewer can tell, in singles, that the player removed themselves** (a "Former player" side), while an organizer's removal deletes the side. Requirement T4 and design ruling 10 chose this; nothing else in leaving shows the difference to non-managers.
 - An organizer removing someone from a logged game deletes that person's stats for it.
-- Moving a player between sides in two separate saves deletes their stats (the first save takes them off). One batch keeps them. The client's confirmation before removing someone with stats warns.
+- Moving a player between sides in two separate saves deletes their stats (the first save takes them off). In 2b that is the only move that works: a move in one batch is still refused on a logged game, as on `main` (`refuseOnRecordedTeams`: another account is refused outright, and the caller is still on the other team when the check runs). The rule that a one-batch move is not a leave is built and tested at the service, and becomes reachable in 2c, where one batch keeps the stats. The client's confirmation before removing someone with stats warns.
 
 **B2a-2c**
 - Organizers can put other people on a logged game, and `logGame` accepts friends. Each person added by someone else gets an "added you" notification **the first time** they are added to that game. The logger and people adding themselves get none. This narrows requirement C3, which says every add while editing notifies (owner question Q3).
@@ -1598,6 +1616,10 @@ W2a (design §10) starts after B2a-2c is merged and pulled. It may rely on:
   - On **planned** capped (doubles) games, `addUsersToTeamInstance` past the cap still writes nothing and answers success (F25). No tag or notification follows on planned games. The fix (a typed refusal) needs a union and client copy, so it is not done here.
   - On **league and group** games, admission's block check still reads a roster that a concurrent removal can change before the write (D4 "What stays open"). No single lock is shared by every remover there: the team row (member removal, RSVP), the game (roster replacement, which writes only join rows), and nothing (`refreshTeamInstanceFromTeam`) (F30). Closing it is a locking change across four service paths. These games are never recorded.
   - `game_result.forfeit_winner_team_instance_id` has no `ON DELETE` action (`V1:1620`), so deleting a forfeit winner's team, or a forfeited fixture, fails on that FK. It is league-only and needs a product decision (may a forfeit lose its winner?), so it belongs to neither this plan nor the score-FK PR (db review 12).
+  - Found by the 2b whole-branch review:
+    - `deleteStats` (`AbstractStatisticService.deleteStatistics`) takes no game lock. Deleting several stats rows of one game at the same moment as the removal hook can lock those rows in different orders, and PostgreSQL ends one with a deadlock error. Taking the game's share lock there belongs with the 2a lock follow-ups.
+    - A vacated row still holds the leaver's id in `created_by` and `last_modified_by`. No API exposes them; an account-erasure feature should clear them.
+    - `GameParticipantRemovedEvent.participantId` on a singles self-removal names a side that still exists; its description says to re-read the game.
   - Found by the 2a reviews, each a separate change:
     - A stats save over several games takes its game share locks in ascending id order, while `deleteSeason` reaches the same game rows in scan order through the FK action, so the two can deadlock (PostgreSQL ends one of them).
     - The `game_id` mappings on `TeamInstance` and `IndividualParticipant` lack `updatable = false`; the batch paths rely on a row's game never changing, which holds because nothing writes it.
