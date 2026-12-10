@@ -1081,12 +1081,11 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             throw new IllegalArgumentException("userIds must not be empty");
         }
         Set<Long> existing = playgroundUserRepository.findIdsByIdIn(userIds);
-        userIds.stream()
-                .filter(userId -> !existing.contains(userId))
-                .min(Long::compare)
-                .ifPresent(userId -> {
-                    throw new ResourceNotFoundException("user", "id", userId);
-                });
+        Optional<Long> lowestUnknown =
+                userIds.stream().filter(userId -> !existing.contains(userId)).min(Long::compare);
+        if (lowestUnknown.isPresent()) {
+            throw new ResourceNotFoundException("user", "id", lowestUnknown.get());
+        }
     }
 
     private TeamInstance lockTeamInstanceForRosterAction(
