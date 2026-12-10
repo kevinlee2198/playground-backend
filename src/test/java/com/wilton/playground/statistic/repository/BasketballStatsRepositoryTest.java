@@ -136,13 +136,13 @@ class BasketballStatsRepositoryTest extends AbstractDataJpaTest {
         entityManager.flush();
         entityManager.clear();
 
-        int deleted = basketballStatsRepository.deleteForGameAndUsers(gameId, Set.of(USER1));
+        int deleted = basketballStatsRepository.deleteForGameAndUsers(gameId, Set.of(USER1, USER2));
 
-        assertThat(deleted).isEqualTo(1);
+        assertThat(deleted).isEqualTo(2);
         assertThat(basketballStatsRepository.findByGame_IdAndUser_Id(gameId, USER1))
                 .isEmpty();
         assertThat(basketballStatsRepository.findByGame_IdAndUser_Id(gameId, USER2))
-                .isPresent();
+                .isEmpty();
         assertThat(basketballStatsRepository.findByGame_IdAndUser_Id(gameId, USER3))
                 .isPresent();
         assertThat(basketballStatsRepository.findByGame_IdAndUser_Id(game2Id, USER1))
