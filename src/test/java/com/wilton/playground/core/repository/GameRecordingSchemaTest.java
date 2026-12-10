@@ -352,6 +352,30 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
     }
 
     @Test
+    void tag_gameDeleted_tagGone() {
+        long gameId = insertLoggedGame();
+        long taggedId = insertUser(74L, "tagged");
+        insertTag(gameId, taggedId, recorderId);
+
+        jdbc.update("DELETE FROM game WHERE id = ?", gameId);
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM game_tag WHERE user_id = ?", Long.class, taggedId))
+                .isZero();
+    }
+
+    @Test
+    void selfRemoval_accountDeleted_rowGone() {
+        long gameId = insertLoggedGame();
+        long leaverId = insertUser(74L, "leaver");
+        jdbc.update("INSERT INTO game_self_removal (game_id, user_id) VALUES (?, ?)", gameId, leaverId);
+
+        jdbc.update("DELETE FROM playground_user WHERE id = ?", leaverId);
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM game_self_removal WHERE game_id = ?", Long.class, gameId))
+                .isZero();
+    }
+
+    @Test
     void selfRemoval_gameDeleted_rowGone() {
         long gameId = insertLoggedGame();
         long leaverId = insertUser(74L, "leaver");
