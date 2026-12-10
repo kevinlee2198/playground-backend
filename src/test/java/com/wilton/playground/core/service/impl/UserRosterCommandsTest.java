@@ -1369,10 +1369,7 @@ class UserRosterCommandsTest {
     }
 
     private static UpdateTeamInstanceRequest rosterCleared(Long teamId) {
-        UpdateTeamInstanceRequest request = new UpdateTeamInstanceRequest();
-        request.setId(teamId);
-        request.setUserIds(ArgumentValue.ofNullable(null));
-        return request;
+        return rosterUpdate(teamId, null);
     }
 
     private static UpdateTeamInstanceRequest renameUpdate(Long teamId) {
