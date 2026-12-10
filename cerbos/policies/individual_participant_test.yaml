@@ -575,10 +575,18 @@ tests:
 
   - name: vacatedSide update
     input:
-      principals: [stranger]
+      principals: [owner, editor, stranger]
       resources: [vacatedSide]
       actions: [update]
     expected:
+      - principal: owner
+        resource: vacatedSide
+        actions:
+          update: EFFECT_ALLOW
+      - principal: editor
+        resource: vacatedSide
+        actions:
+          update: EFFECT_ALLOW
       - principal: stranger
         resource: vacatedSide
         actions:
