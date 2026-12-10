@@ -159,7 +159,7 @@ public class UserRosterCommands {
 
     @Transactional
     public TeamInstance updateTeamInstance(UpdateTeamInstanceRequest request, PlaygroundPrincipal principal) {
-        if (!request.getUserIds().isPresent()) {
+        if (request.getUserIds().isOmitted()) {
             return gameParticipantService.updateTeamInstance(request, principal);
         }
         TeamAccess team = teamAccess(request.getId());
@@ -168,17 +168,19 @@ public class UserRosterCommands {
                 PlaygroundResourceAction.UPDATE,
                 List.of(teamCheckWithoutRoster(request.getId(), team.game())),
                 principal);
-        admitToTeams(
-                List.of(lockedTeamAdd(
-                        request.getId(), team, request.getUserIds().value())),
-                principal);
+        if (request.getUserIds().isPresent()) {
+            admitToTeams(
+                    List.of(lockedTeamAdd(
+                            request.getId(), team, request.getUserIds().value())),
+                    principal);
+        }
         return gameParticipantService.updateTeamInstance(request, principal);
     }
 
     @Transactional
     public List<TeamInstance> updateTeamInstances(
             List<UpdateTeamInstanceRequest> requests, PlaygroundPrincipal principal) {
-        if (requests.stream().noneMatch(r -> r.getUserIds().isPresent())) {
+        if (requests.stream().allMatch(r -> r.getUserIds().isOmitted())) {
             return gameParticipantService.updateTeamInstances(requests, principal);
         }
         Map<Long, TeamAccess> foundTeams = existingTeams(requests);
@@ -190,6 +192,17 @@ public class UserRosterCommands {
                         teamCheckWithoutRoster(team.getKey(), team.getValue().game()))
                 .toList();
         authorize(TEAM_INSTANCE, PlaygroundResourceAction.UPDATE, checks, BATCH_UPDATE_DENIED, principal);
+        if (requests.stream().anyMatch(r -> r.getUserIds().isPresent())) {
+            admitToTeams(lockedTeamAdds(requests, foundTeams), principal);
+        }
+        return gameParticipantService.updateTeamInstances(
+                requests.stream()
+                        .filter(request -> foundTeams.containsKey(request.getId()))
+                        .toList(),
+                principal);
+    }
+
+    private List<TeamAdd> lockedTeamAdds(List<UpdateTeamInstanceRequest> requests, Map<Long, TeamAccess> foundTeams) {
         Set<Long> gameIds = foundTeams.values().stream()
                 .map(team -> team.game().scope().gameId())
                 .collect(Collectors.toSet());
@@ -214,12 +227,7 @@ public class UserRosterCommands {
                         scope.gameId(), game.isRecorded(), request.getUserIds().value(), roster));
             }
         }
-        admitToTeams(adds, principal);
-        return gameParticipantService.updateTeamInstances(
-                requests.stream()
-                        .filter(request -> foundTeams.containsKey(request.getId()))
-                        .toList(),
-                principal);
+        return adds;
     }
 
     @Transactional

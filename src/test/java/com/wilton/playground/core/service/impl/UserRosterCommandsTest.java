@@ -350,16 +350,11 @@ class UserRosterCommandsTest {
         @Test
         void updateTeamInstance_withoutUserIds_delegatesWithoutAnyCheckOrRead() {
             UpdateTeamInstanceRequest rename = renameUpdate(TEAM_ID);
-            UpdateTeamInstanceRequest clearRoster = new UpdateTeamInstanceRequest();
-            clearRoster.setId(TEAM_ID);
-            clearRoster.setUserIds(ArgumentValue.ofNullable(null));
 
             commands.updateTeamInstance(rename, principal);
-            commands.updateTeamInstance(clearRoster, principal);
 
             verifyNoInteractions(permissionService, gameRepository, teamInstanceRepository);
             verify(gameParticipantService).updateTeamInstance(rename, principal);
-            verify(gameParticipantService).updateTeamInstance(clearRoster, principal);
         }
 
         @Test
@@ -1181,18 +1176,48 @@ class UserRosterCommandsTest {
         }
 
         @Test
-        void updateTeamInstance_userIdsExplicitNull_isDelegatedWithoutAdmission() {
-            UpdateTeamInstanceRequest clearRoster = new UpdateTeamInstanceRequest();
-            clearRoster.setId(TEAM_ID);
-            clearRoster.setUserIds(ArgumentValue.ofNullable(null));
+        void rosterCleared_authorized_isCheckedThenDelegated_withoutAdmissionOrLock() {
+            stubPermission(PlaygroundResourceAction.UPDATE, true);
+            UpdateTeamInstanceRequest clearRoster = rosterCleared(TEAM_ID);
+            UpdateTeamInstanceRequest missingAtTheRead = rosterCleared(98L);
 
             commands.updateTeamInstance(clearRoster, principal);
-            commands.updateTeamInstances(List.of(clearRoster), principal);
+            commands.updateTeamInstances(List.of(missingAtTheRead, clearRoster), principal);
 
-            verifyNoInteractions(
-                    permissionService, gameRepository, teamInstanceRepository, gameWriteGate, followService);
-            verify(gameParticipantService).updateTeamInstance(clearRoster, principal);
-            verify(gameParticipantService).updateTeamInstances(List.of(clearRoster), principal);
+            InOrder order = inOrder(permissionService, gameParticipantService);
+            order.verify(permissionService)
+                    .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));
+            order.verify(gameParticipantService).updateTeamInstance(clearRoster, principal);
+            order.verify(permissionService)
+                    .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));
+            order.verify(gameParticipantService).updateTeamInstances(List.of(clearRoster), principal);
+            assertThat(checked).extracting(PermissionResource::getId).containsExactly("10", "10");
+            verify(gameRepository, never()).findWithLockById(any());
+            verify(gameRepository, never()).findWithLockByIdInOrderByIdAsc(any());
+            verifyNoInteractions(gameWriteGate, followService);
+        }
+
+        @Test
+        void rosterCleared_unauthorized_isDeniedBeforeAnyLockOrTheService() {
+            stubEveryPermission(false);
+
+            for (Long teamId : List.of(TEAM_ID, LEAGUE_TEAM_ID)) {
+                assertDenied(
+                        () -> commands.updateTeamInstance(rosterCleared(teamId), principal),
+                        "User cannot UPDATE on team-instance");
+                assertDenied(
+                        () -> commands.updateTeamInstances(List.of(rosterCleared(teamId)), principal),
+                        BATCH_UPDATE_DENIED);
+            }
+            verifyNoInteractions(gameWriteGate, followService);
+        }
+
+        @Test
+        void rosterCleared_missingTeam_singleIsNotFound_batchIsEmpty_withoutTheService() {
+            assertNotFound(() -> commands.updateTeamInstance(rosterCleared(98L), principal), TEAM_INSTANCE, 98L);
+            assertThat(commands.updateTeamInstances(List.of(rosterCleared(98L)), principal))
+                    .isEmpty();
+            verifyNoInteractions(permissionService, gameParticipantService, gameWriteGate);
         }
 
         @Test
@@ -1340,6 +1365,13 @@ class UserRosterCommandsTest {
         UpdateTeamInstanceRequest request = new UpdateTeamInstanceRequest();
         request.setId(teamId);
         request.setUserIds(ArgumentValue.ofNullable(userIds));
+        return request;
+    }
+
+    private static UpdateTeamInstanceRequest rosterCleared(Long teamId) {
+        UpdateTeamInstanceRequest request = new UpdateTeamInstanceRequest();
+        request.setId(teamId);
+        request.setUserIds(ArgumentValue.ofNullable(null));
         return request;
     }
 
