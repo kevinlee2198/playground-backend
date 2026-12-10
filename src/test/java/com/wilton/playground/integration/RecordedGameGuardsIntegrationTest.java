@@ -35,13 +35,20 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
     @Test
     void owner_addGameParticipant_otherAccount_playerNotAddable() {
         String gameId = logTennisSingles(owner, me(), guest("Dave"), false);
+        Long guestRowId = jdbcTemplate.queryForObject(
+                "SELECT id FROM individual_participant WHERE game_id = ? AND user_id IS NULL",
+                Long.class,
+                Long.parseLong(gameId));
+        assertThat(mutationTypename(
+                        owner, "removeGameParticipant(input: { individual: { id: %s } })".formatted(guestRowId)))
+                .isEqualTo("RemoveGameParticipantResponse");
 
         assertNotAddable(
                 owner,
                 "addGameParticipant(input: { individual: { gameId: %s, userId: %s } })".formatted(gameId, other.id()),
                 "addGameParticipant",
                 other);
-        assertThat(individualRowCount(gameId)).isEqualTo(2);
+        assertThat(individualRowCount(gameId)).isEqualTo(1);
     }
 
     @Test
@@ -71,10 +78,10 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
     }
 
     @Test
-    void ownerOnTeam1_addsThemselvesToTeam2_playerNotAddable() {
+    void ownerOnTeam1_addsThemselvesToTeam2_duplicatePlayer() {
         Map<String, String> teams = teams(loggerOnTeam1());
 
-        assertNotAddable(owner, addUserCall(teams.get("Rivals"), owner), "addUserToTeamInstance", owner);
+        assertInvalidInput(owner, addUserCall(teams.get("Rivals"), owner), "userId", "DUPLICATE_PLAYER");
         assertThat(roster(teams.get("Rivals"))).isEmpty();
     }
 
@@ -88,27 +95,108 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
     }
 
     @Test
-    void owner_addsThemselvesAsAThirdSinglesSide_playerNotAddable() {
+    void owner_addsThemselvesAsAThirdSinglesSide_sideSize() {
         String gameId = logTennisSingles(owner, guest("Ann"), guest("Bo"), false);
 
-        assertNotAddable(
-                owner,
-                "addGameParticipant(input: { individual: { gameId: %s, userId: %s } })".formatted(gameId, owner.id()),
-                "addGameParticipant",
-                owner);
+        assertInvalidInput(owner, selfJoinSinglesCall(gameId, owner), "userId", "SIDE_SIZE");
         assertThat(individualRowCount(gameId)).isEqualTo(2);
     }
 
     @Test
-    void editor_addsThemselvesToALoggedGameAlreadyOnASide_playerNotAddable() {
+    void editor_addsThemselvesToALoggedGameAlreadyOnASide_duplicatePlayer() {
         String gameId = guestsOnlyBasketball();
         Map<String, String> teams = teams(gameId);
         Account editor = editor(gameId);
         assertThat(mutationTypename(editor, addUserCall(teams.get("Hoopers"), editor)))
                 .isEqualTo("AddUserToTeamInstanceResponse");
 
-        assertNotAddable(editor, addUserCall(teams.get("Rivals"), editor), "addUserToTeamInstance", editor);
+        assertInvalidInput(editor, addUserCall(teams.get("Rivals"), editor), "userId", "DUPLICATE_PLAYER");
         assertThat(roster(teams.get("Rivals"))).isEmpty();
+    }
+
+    @Test
+    void ownerLeftTheirTeam_editorAddsThemBack_playerLeftGame() {
+        String gameId = loggerOnTeam1();
+        Map<String, String> teams = teams(gameId);
+        Account editor = editor(gameId);
+        ownerLeaves(teams.get("Hoopers"));
+
+        assertPlayerLeftGame(editor, addUserCall(teams.get("Hoopers"), owner), owner);
+        assertThat(roster(teams.get("Hoopers"))).isEmpty();
+        assertThat(selfRemovals(gameId)).containsExactly(owner.id());
+    }
+
+    @Test
+    void ownerLeftTheirTeam_editorRosterReplacementWithThem_playerLeftGame() {
+        String gameId = loggerOnTeam1();
+        Map<String, String> teams = teams(gameId);
+        Account editor = editor(gameId);
+        ownerLeaves(teams.get("Hoopers"));
+
+        assertPlayerLeftGame(
+                editor,
+                "updateGameParticipant(input: { teamInstance: { id: %s, userIds: [%s] } })"
+                        .formatted(teams.get("Rivals"), owner.id()),
+                owner);
+        assertThat(roster(teams.get("Rivals"))).isEmpty();
+        assertThat(selfRemovals(gameId)).containsExactly(owner.id());
+    }
+
+    @Test
+    void ownerLeftSingles_addsThemselvesBack_sideSize_whileTheFormerPlayerSideExists() {
+        String gameId = logTennisSingles(owner, me(), guest("Dave"), true);
+        Long rowId = jdbcTemplate.queryForObject(
+                "SELECT id FROM individual_participant WHERE game_id = ? AND user_id = ?",
+                Long.class,
+                Long.parseLong(gameId),
+                owner.id());
+        assertThat(mutationTypename(owner, "removeGameParticipant(input: { individual: { id: %s } })".formatted(rowId)))
+                .isEqualTo("RemoveGameParticipantResponse");
+
+        assertInvalidInput(owner, selfJoinSinglesCall(gameId, owner), "userId", "SIDE_SIZE");
+        assertThat(individualRowCount(gameId)).isEqualTo(2);
+        assertThat(selfRemovals(gameId)).containsExactly(owner.id());
+    }
+
+    @Test
+    void loggedDoublesFull_editorAddsThemselves_sideSize_nothingSaved() {
+        String gameId = loggedGameId(logGameRaw(
+                owner,
+                input(
+                        "{ tennis: { format: DOUBLES } }",
+                        yesterdayInChicago(),
+                        side(owner, named("Aces", guest("Ann"), guest("Bo")), null),
+                        side(owner, named("Volleys", guest("Cy"), guest("Di")), null),
+                        "")));
+        Map<String, String> teams = teams(gameId);
+        Account editor = editor(gameId);
+
+        assertInvalidInput(editor, addUserCall(teams.get("Aces"), editor), "userId", "SIDE_SIZE");
+        assertThat(roster(teams.get("Aces"))).isEmpty();
+        assertThat(countFor("game_tag", gameId)).isZero();
+    }
+
+    @Test
+    void updateGameParticipants_sameTeamTwice_badRequest_nothingSaved() {
+        String gameId = loggerOnTeam1();
+        String hoopers = teams(gameId).get("Hoopers");
+
+        GraphQlTester.Response response =
+                owner.tester().document("""
+                        mutation {
+                          updateGameParticipants(input: { teamInstances: { teamInstances: [
+                            { id: %s, name: "First", userIds: [] }, { id: %s, name: "Second" }
+                          ] } }) { __typename }
+                        }
+                        """.formatted(hoopers, hoopers)).execute();
+
+        response.errors()
+                .satisfy(errors -> assertThat(errors).singleElement().satisfies(error -> {
+                    assertThat(error.getExtensions()).containsEntry("classification", "BAD_REQUEST");
+                    assertThat(error.getMessage()).isEqualTo("A batch may name each team instance once");
+                }));
+        assertThat(teams(gameId)).containsOnlyKeys("Hoopers", "Rivals");
+        assertThat(roster(hoopers)).containsExactly(owner.id());
     }
 
     @Test
@@ -350,6 +438,21 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
                 Long.parseLong(teamId));
     }
 
+    private void ownerLeaves(String teamId) {
+        assertThat(mutationTypename(
+                        owner,
+                        "removeUserFromTeamInstance(input: { teamInstanceId: %s, userId: %s })"
+                                .formatted(teamId, owner.id())))
+                .isEqualTo("RemoveUserFromTeamInstanceResponse");
+    }
+
+    private List<Long> selfRemovals(String gameId) {
+        return jdbcTemplate.queryForList(
+                "SELECT user_id FROM game_self_removal WHERE game_id = ? ORDER BY user_id",
+                Long.class,
+                Long.parseLong(gameId));
+    }
+
     private long individualRowCount(String gameId) {
         return countFor("individual_participant", gameId);
     }
@@ -393,6 +496,25 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
         response.path(field + ".message").entity(String.class).isEqualTo("These accounts can't be added to this game.");
         assertThat(response.path(field + ".userIds").entityList(String.class).get())
                 .isEqualTo(expected);
+    }
+
+    private static void assertInvalidInput(Account caller, String call, String field, String code) {
+        assertThat(mutation(caller, call, "... on InvalidInputError { field code }"))
+                .containsEntry("__typename", "InvalidInputError")
+                .containsEntry("field", field)
+                .containsEntry("code", code);
+    }
+
+    private static void assertPlayerLeftGame(Account caller, String call, Account... refused) {
+        List<String> expected = Arrays.stream(refused)
+                .map(Account::id)
+                .sorted()
+                .map(String::valueOf)
+                .toList();
+        assertThat(mutation(caller, call, "... on PlayerLeftGameError { message userIds }"))
+                .containsEntry("__typename", "PlayerLeftGameError")
+                .containsEntry("message", "These accounts removed themselves from this game.")
+                .containsEntry("userIds", expected);
     }
 
     private static void assertForbidden(Account caller, String call) {

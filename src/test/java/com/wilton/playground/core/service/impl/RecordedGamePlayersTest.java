@@ -136,6 +136,25 @@ class RecordedGamePlayersTest {
         }
     }
 
+    @Nested
+    class SelfRemoved {
+
+        @Test
+        void selfRemoved_empty_runsNoQuery() {
+            assertThat(players.selfRemoved(GAME_ID, Set.of())).isEmpty();
+
+            verifyNoInteractions(gameSelfRemovalRepository);
+        }
+
+        @Test
+        void selfRemoved_answersTheRepositoryRead() {
+            when(gameSelfRemovalRepository.findUserIdsInGame(GAME_ID, Set.of(5L, 9L)))
+                    .thenReturn(Set.of(9L));
+
+            assertThat(players.selfRemoved(GAME_ID, Set.of(5L, 9L))).containsExactly(9L);
+        }
+    }
+
     private static Game basketballGame() {
         Game game = new Game();
         game.setId(GAME_ID);

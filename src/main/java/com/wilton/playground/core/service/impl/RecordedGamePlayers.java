@@ -59,4 +59,11 @@ class RecordedGamePlayers {
     void rejoined(Long gameId, Long userId) {
         gameSelfRemovalRepository.deleteForGameAndUser(gameId, userId);
     }
+
+    Set<Long> selfRemoved(Long gameId, Set<Long> userIds) {
+        if (userIds.isEmpty()) {
+            return Set.of();
+        }
+        return gameSelfRemovalRepository.findUserIdsInGame(gameId, userIds);
+    }
 }

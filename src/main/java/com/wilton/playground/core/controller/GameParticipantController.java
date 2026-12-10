@@ -5,9 +5,11 @@ import static com.wilton.playground.core.controller.BlockedUserRedaction.redactI
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
 import com.wilton.playground.common.controller.dto.error.GameReadOnlyError;
+import com.wilton.playground.common.controller.dto.error.InvalidInputError;
 import com.wilton.playground.common.controller.dto.error.UserNotFoundError;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.GameReadOnlyException;
+import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -41,6 +43,7 @@ import com.wilton.playground.core.controller.dto.UpdateGameParticipantsInputGrap
 import com.wilton.playground.core.controller.dto.UpdateGameParticipantsResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.error.InvalidParticipantTypeError;
 import com.wilton.playground.core.controller.dto.error.ParticipantNotFoundError;
+import com.wilton.playground.core.controller.dto.error.PlayerLeftGameError;
 import com.wilton.playground.core.controller.dto.error.PlayerNotAddableError;
 import com.wilton.playground.core.controller.dto.error.TeamInstanceNotFoundError;
 import com.wilton.playground.core.controller.dto.sport.baseball.BaseballParticipantMetadataGraphQLDto;
@@ -65,6 +68,7 @@ import com.wilton.playground.core.domain.sport.TeamParticipantMetadataEntity;
 import com.wilton.playground.core.domain.sport.TennisIndividualMetadata;
 import com.wilton.playground.core.domain.sport.TennisTeamMetadata;
 import com.wilton.playground.core.domain.sport.VolleyballTeamMetadata;
+import com.wilton.playground.core.exception.PlayerLeftGameException;
 import com.wilton.playground.core.exception.PlayerNotAddableException;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
@@ -191,6 +195,10 @@ public class GameParticipantController {
             return new GameReadOnlyError(e.getMessage(), e.getGameId());
         } catch (PlayerNotAddableException e) {
             return new PlayerNotAddableError(e.getMessage(), e.getUserIds());
+        } catch (PlayerLeftGameException e) {
+            return new PlayerLeftGameError(e.getMessage(), e.getUserIds());
+        } catch (InvalidInputException e) {
+            return InvalidInputError.from(e);
         } catch (IllegalArgumentException e) {
             return new InvalidParticipantTypeError(e.getMessage());
         }
@@ -240,6 +248,10 @@ public class GameParticipantController {
             return new GameReadOnlyError(e.getMessage(), e.getGameId());
         } catch (PlayerNotAddableException e) {
             return new PlayerNotAddableError(e.getMessage(), e.getUserIds());
+        } catch (PlayerLeftGameException e) {
+            return new PlayerLeftGameError(e.getMessage(), e.getUserIds());
+        } catch (InvalidInputException e) {
+            return InvalidInputError.from(e);
         } catch (IllegalArgumentException e) {
             return new InvalidParticipantTypeError(e.getMessage());
         }
@@ -277,6 +289,10 @@ public class GameParticipantController {
             return new GameReadOnlyError(e.getMessage(), e.getGameId());
         } catch (PlayerNotAddableException e) {
             return new PlayerNotAddableError(e.getMessage(), e.getUserIds());
+        } catch (PlayerLeftGameException e) {
+            return new PlayerLeftGameError(e.getMessage(), e.getUserIds());
+        } catch (InvalidInputException e) {
+            return InvalidInputError.from(e);
         }
     }
 
@@ -328,6 +344,10 @@ public class GameParticipantController {
             return new GameReadOnlyError(e.getMessage(), e.getGameId());
         } catch (PlayerNotAddableException e) {
             return new PlayerNotAddableError(e.getMessage(), e.getUserIds());
+        } catch (PlayerLeftGameException e) {
+            return new PlayerLeftGameError(e.getMessage(), e.getUserIds());
+        } catch (InvalidInputException e) {
+            return InvalidInputError.from(e);
         }
     }
 
@@ -348,6 +368,10 @@ public class GameParticipantController {
             return new GameReadOnlyError(e.getMessage(), e.getGameId());
         } catch (PlayerNotAddableException e) {
             return new PlayerNotAddableError(e.getMessage(), e.getUserIds());
+        } catch (PlayerLeftGameException e) {
+            return new PlayerLeftGameError(e.getMessage(), e.getUserIds());
+        } catch (InvalidInputException e) {
+            return InvalidInputError.from(e);
         }
     }
 
@@ -368,6 +392,10 @@ public class GameParticipantController {
             return new GameReadOnlyError(e.getMessage(), e.getGameId());
         } catch (PlayerNotAddableException e) {
             return new PlayerNotAddableError(e.getMessage(), e.getUserIds());
+        } catch (PlayerLeftGameException e) {
+            return new PlayerLeftGameError(e.getMessage(), e.getUserIds());
+        } catch (InvalidInputException e) {
+            return InvalidInputError.from(e);
         }
     }
 

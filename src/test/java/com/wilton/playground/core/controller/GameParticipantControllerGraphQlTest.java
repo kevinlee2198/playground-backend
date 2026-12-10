@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.GameReadOnlyException;
+import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -33,6 +34,7 @@ import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.domain.TeamInstance;
+import com.wilton.playground.core.exception.PlayerLeftGameException;
 import com.wilton.playground.core.exception.PlayerNotAddableException;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
@@ -56,6 +58,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
@@ -1021,6 +1024,128 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .path(field + ".userIds")
                 .entityList(String.class)
                 .containsExactly("31", "33");
+    }
+
+    private static final List<String> ADD_CALLS = List.of(
+            "addGameParticipant(input: { individual: { gameId: 7, userId: 31 } })",
+            "addGameParticipant(input: { teamInstance: { gameId: 7, name: \"Team A\", userIds: [31, 33] } })",
+            "addGameParticipants(input: { individuals: { gameId: 7, userIds: [31, 33] } })",
+            "addGameParticipants(input: { teamInstances: { gameId: 7, teamInstances: [ { name: \"A\", userIds: [31] } ] } })");
+
+    private static final List<String> UPDATE_AND_ADD_USER_CALLS = List.of(
+            "updateGameParticipant(input: { teamInstance: { id: 10, userIds: [31, 33] } })",
+            "updateGameParticipants(input: { teamInstances: { teamInstances: [ { id: 10, userIds: [31] },"
+                    + " { id: 11, userIds: [33] } ] } })",
+            "addUserToTeamInstance(input: { teamInstanceId: 10, userId: 31 })",
+            "addUsersToTeamInstance(input: { teamInstanceId: 10, userIds: [31, 33] })");
+
+    @Test
+    void addUsersToTeamInstance_invalidInput_mapsToInvalidInputError() {
+        var principal = TestConstants.principal(7L);
+        setAuthentication(principal);
+        stubEveryRosterCommandThrows(principal, new InvalidInputException("userIds", "SIDE_SIZE"));
+
+        for (String call : concat(ADD_CALLS, UPDATE_AND_ADD_USER_CALLS)) {
+            String field = call.substring(0, call.indexOf('('));
+            graphQlTester
+                    .document(
+                            "mutation { " + call + " { __typename ... on InvalidInputError { message field code } } }")
+                    .execute()
+                    .path(field + ".__typename")
+                    .entity(String.class)
+                    .isEqualTo("InvalidInputError")
+                    .path(field + ".field")
+                    .entity(String.class)
+                    .isEqualTo("userIds")
+                    .path(field + ".code")
+                    .entity(String.class)
+                    .isEqualTo("SIDE_SIZE")
+                    .path(field + ".message")
+                    .entity(String.class)
+                    .isEqualTo("This side has too many players.");
+        }
+    }
+
+    @Test
+    void addGameParticipant_playerLeftGame_mapsWithIdsAndFixedMessage() {
+        var principal = TestConstants.principal(7L);
+        setAuthentication(principal);
+        stubEveryRosterCommandThrows(principal, new PlayerLeftGameException(List.of(33L, 31L)));
+
+        ADD_CALLS.forEach(this::assertPlayerLeftGameError);
+    }
+
+    @Test
+    void updateGameParticipants_playerLeftGame_maps() {
+        var principal = TestConstants.principal(7L);
+        setAuthentication(principal);
+        stubEveryRosterCommandThrows(principal, new PlayerLeftGameException(List.of(33L, 31L)));
+
+        UPDATE_AND_ADD_USER_CALLS.forEach(this::assertPlayerLeftGameError);
+    }
+
+    @Test
+    void updateGameParticipants_sameTeamTwice_badRequest() {
+        var principal = TestConstants.principal(7L);
+        setAuthentication(principal);
+        when(userRosterCommands.updateTeamInstances(anyList(), eq(principal)))
+                .thenThrow(new IllegalArgumentException("A batch may name each team instance once"));
+
+        graphQlTester
+                .document("mutation { updateGameParticipants(input: { teamInstances: { teamInstances: ["
+                        + " { id: 10, name: \"A\" }, { id: 10, name: \"B\" } ] } }) { __typename } }")
+                .execute()
+                .errors()
+                .expect(error -> error.getErrorType() != null
+                        && "BAD_REQUEST".equals(error.getErrorType().toString())
+                        && "A batch may name each team instance once".equals(error.getMessage()))
+                .verify()
+                .path("updateGameParticipants")
+                .pathDoesNotExist();
+    }
+
+    private void stubEveryRosterCommandThrows(PlaygroundPrincipal principal, RuntimeException e) {
+        stubSportTypeLookup(principal);
+        when(conversionService.convert(any(), eq(CreateIndividualParticipantRequest.class)))
+                .thenReturn(new CreateIndividualParticipantRequest());
+        when(conversionService.convert(any(), eq(CreateTeamInstanceRequest.class)))
+                .thenReturn(new CreateTeamInstanceRequest());
+        when(conversionService.convert(any(), eq(UpdateTeamInstanceRequest.class)))
+                .thenReturn(new UpdateTeamInstanceRequest());
+        when(userRosterCommands.addIndividualParticipant(any(CreateIndividualParticipantRequest.class), eq(principal)))
+                .thenThrow(e);
+        when(userRosterCommands.addIndividualParticipants(eq(7L), any(), eq(principal)))
+                .thenThrow(e);
+        when(userRosterCommands.createTeamInstance(any(CreateTeamInstanceRequest.class), eq(principal)))
+                .thenThrow(e);
+        when(userRosterCommands.createTeamInstances(anyList(), eq(principal))).thenThrow(e);
+        when(userRosterCommands.updateTeamInstance(any(UpdateTeamInstanceRequest.class), eq(principal)))
+                .thenThrow(e);
+        when(userRosterCommands.updateTeamInstances(anyList(), eq(principal))).thenThrow(e);
+        when(userRosterCommands.addUserToTeamInstance(eq(10L), any(), eq(principal)))
+                .thenThrow(e);
+        when(userRosterCommands.addUsersToTeamInstance(eq(10L), any(), eq(principal)))
+                .thenThrow(e);
+    }
+
+    private void assertPlayerLeftGameError(String call) {
+        String field = call.substring(0, call.indexOf('('));
+        graphQlTester
+                .document("mutation { " + call + " { __typename ... on PlayerLeftGameError { message userIds } } }")
+                .execute()
+                .path(field + ".__typename")
+                .entity(String.class)
+                .isEqualTo("PlayerLeftGameError")
+                .path(field + ".message")
+                .entity(String.class)
+                .isEqualTo("These accounts removed themselves from this game.")
+                .path(field + ".userIds")
+                .entityList(String.class)
+                .containsExactly("31", "33");
+    }
+
+    private static List<String> concat(List<String> first, List<String> second) {
+        return Stream.concat(first.stream(), second.stream()).toList();
     }
 
     private void assertGameReadOnlyError(String call, String field) {

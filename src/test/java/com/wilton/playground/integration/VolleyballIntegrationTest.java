@@ -239,7 +239,7 @@ class VolleyballIntegrationTest extends AbstractGameRecordingIntegrationTest {
         private static final String USER_ID = "integ-vb-participant";
 
         @Test
-        void updateTeamInstance_explicitNullName_isTopLevelBadRequestAndChangesNothing() {
+        void updateTeamInstance_explicitNullName_isInvalidInputErrorAndChangesNothing() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID + "-null-name");
             String gameId = createVolleyballIndoorGameAndGetId(tester);
             String teamId = addTeamInstanceAndGetId(tester, gameId, "Team A");
@@ -249,16 +249,20 @@ class VolleyballIntegrationTest extends AbstractGameRecordingIntegrationTest {
                             mutation {
                               updateGameParticipant(input: { teamInstance: { id: %s, name: null }}) {
                                 __typename
-                                ... on UpdateGameParticipantResponse { participant { ... on TeamInstance { id } } }
+                                ... on InvalidInputError { message field code }
                               }
                             }
                             """.formatted(teamId)).execute();
 
-            response.errors()
-                    .expect(error -> "BAD_REQUEST".equals(error.getExtensions().get("classification"))
-                            && "This field cannot be cleared.".equals(error.getMessage()))
-                    .verify();
-            response.path("updateGameParticipant").pathDoesNotExist();
+            response.errors().verify();
+            response.path("updateGameParticipant.__typename")
+                    .entity(String.class)
+                    .isEqualTo("InvalidInputError");
+            response.path("updateGameParticipant.field").entity(String.class).isEqualTo("name");
+            response.path("updateGameParticipant.code").entity(String.class).isEqualTo("NULL_NOT_ALLOWED");
+            response.path("updateGameParticipant.message")
+                    .entity(String.class)
+                    .isEqualTo("This field cannot be cleared.");
 
             tester.document("""
                             query { game(id: %s) { participants(first: 10) { edges { node { ... on TeamInstance { name } } } } } }

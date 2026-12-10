@@ -53,6 +53,14 @@ public interface TeamInstanceRepository extends JpaRepository<TeamInstance, Long
             + " from TeamInstance ti left join ti.roster u where ti.id in :ids")
     List<TeamRosterRow> findRosterRowsByIdIn(@Param("ids") Collection<Long> ids);
 
+    @Query("select ti.id as teamInstanceId, ti.game.id as gameId, u.id as userId"
+            + " from TeamInstance ti left join ti.roster u where ti.game.id = :gameId")
+    List<TeamRosterRow> findRosterRowsByGameId(@Param("gameId") Long gameId);
+
+    @Query("select ti.id as teamInstanceId, count(g) as guestCount"
+            + " from TeamInstance ti join ti.guests g where ti.game.id = :gameId group by ti.id")
+    List<TeamGuestCount> findGuestCountsByGameId(@Param("gameId") Long gameId);
+
     @EntityGraph(attributePaths = "game")
     Window<TeamInstance> findWithGameByIdIn(Set<Long> ids, ScrollPosition position, Limit limit, Sort sort);
 
