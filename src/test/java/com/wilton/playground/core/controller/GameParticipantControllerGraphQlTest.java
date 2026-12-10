@@ -1104,6 +1104,46 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .pathDoesNotExist();
     }
 
+    @Test
+    void updateGameParticipant_nullNotAllowed_staysTopLevelBadRequest() {
+        var principal = TestConstants.principal(7L);
+        setAuthentication(principal);
+        when(conversionService.convert(any(), eq(UpdateTeamInstanceRequest.class)))
+                .thenReturn(new UpdateTeamInstanceRequest());
+        when(userRosterCommands.updateTeamInstance(any(UpdateTeamInstanceRequest.class), eq(principal)))
+                .thenThrow(new InvalidInputException("name", "NULL_NOT_ALLOWED"));
+
+        assertTopLevelNullNotAllowed(
+                "updateGameParticipant(input: { teamInstance: { id: 10, name: null } })", "updateGameParticipant");
+    }
+
+    @Test
+    void updateGameParticipants_nullNotAllowed_staysTopLevelBadRequest() {
+        var principal = TestConstants.principal(7L);
+        setAuthentication(principal);
+        when(userRosterCommands.updateTeamInstances(anyList(), eq(principal)))
+                .thenThrow(new InvalidInputException("name", "NULL_NOT_ALLOWED"));
+
+        assertTopLevelNullNotAllowed(
+                "updateGameParticipants(input: { teamInstances: { teamInstances: [ { id: 10, name: null } ] } })",
+                "updateGameParticipants");
+    }
+
+    private void assertTopLevelNullNotAllowed(String call, String field) {
+        graphQlTester
+                .document("mutation { " + call + " { __typename ... on InvalidInputError { field code } } }")
+                .execute()
+                .errors()
+                .expect(error -> error.getErrorType() != null
+                        && "BAD_REQUEST".equals(error.getErrorType().toString())
+                        && "This field cannot be cleared.".equals(error.getMessage())
+                        && "name".equals(error.getExtensions().get("field"))
+                        && "NULL_NOT_ALLOWED".equals(error.getExtensions().get("code")))
+                .verify()
+                .path(field)
+                .pathDoesNotExist();
+    }
+
     private void stubEveryRosterCommandThrows(PlaygroundPrincipal principal, RuntimeException e) {
         stubSportTypeLookup(principal);
         when(conversionService.convert(any(), eq(CreateIndividualParticipantRequest.class)))

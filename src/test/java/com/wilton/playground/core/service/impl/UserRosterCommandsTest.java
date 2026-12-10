@@ -922,6 +922,60 @@ class UserRosterCommandsTest {
         }
 
         @Test
+        void recordedSingles_full_ownerWithARow_addsThemselvesAgain_duplicatePlayerBeforeSideSize() {
+            stubPermission(PlaygroundResourceAction.CREATE, true);
+            when(individualParticipantRepository.findUserIdsByGameId(RECORDED_SINGLES_ID))
+                    .thenReturn(Set.of(CALLER_ID));
+            when(individualParticipantRepository.countByGame_Id(RECORDED_SINGLES_ID))
+                    .thenReturn(2L);
+
+            assertInvalidInput(
+                    () -> commands.addIndividualParticipant(
+                            individualRequest(RECORDED_SINGLES_ID, CALLER_ID), principal),
+                    "userId",
+                    "DUPLICATE_PLAYER");
+        }
+
+        @Test
+        void recordedDoubles_accountOnTheOtherSide_addedToAFullSide_duplicatePlayerBeforeSideSize() {
+            stubPermission(PlaygroundResourceAction.ADD_USER, true);
+            metadata = tennisDoubles();
+            putOnRecordedTeam(RECORDED_TEAM_1, CALLER_ID);
+            putOnRecordedTeam(RECORDED_TEAM_2, 60L);
+            putOnRecordedTeam(RECORDED_TEAM_2, 61L);
+
+            assertInvalidInput(
+                    () -> commands.addUserToTeamInstance(RECORDED_TEAM_2, CALLER_ID, principal),
+                    "userId",
+                    "DUPLICATE_PLAYER");
+        }
+
+        @Test
+        void updateTeamInstances_acrossTwoRecordedGames_eachGameCheckedAgainstItsOwnRosters() {
+            stubPermission(PlaygroundResourceAction.UPDATE, true);
+            Long secondGameId = 20L;
+            Long secondGameTeam1 = 21L;
+            Long secondGameTeam2 = 22L;
+            games.put(
+                    secondGameId,
+                    new AuthRow(secondGameId, GameStatus.COMPLETE, GameVisibility.PRIVATE, null, null, RECORDED_AT));
+            when(gameOwnershipResolver.resolve(secondGameId)).thenReturn(new GameOwnership(CALLER_ID, List.of()));
+            rosterRows.add(new RosterRow(secondGameTeam1, secondGameId, null));
+            rosterRows.add(new RosterRow(secondGameTeam2, secondGameId, 60L));
+
+            assertInvalidInput(
+                    () -> commands.updateTeamInstances(
+                            List.of(
+                                    rosterUpdate(RECORDED_TEAM_1, Set.of(60L)),
+                                    rosterUpdate(secondGameTeam1, Set.of(60L))),
+                            principal),
+                    "userIds",
+                    "DUPLICATE_PLAYER");
+            verify(teamInstanceRepository).findRosterRowsByGameId(RECORDED_GAME_ID);
+            verify(teamInstanceRepository).findRosterRowsByGameId(secondGameId);
+        }
+
+        @Test
         void recordedSingles_twoRows_ownerAddsThemselves_sideSize() {
             stubPermission(PlaygroundResourceAction.CREATE, true);
             when(individualParticipantRepository.findUserIdsByGameId(RECORDED_SINGLES_ID))
