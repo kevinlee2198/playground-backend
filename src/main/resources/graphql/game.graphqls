@@ -1043,7 +1043,7 @@ input GameStartInput {
 
 """One person on a side. Exactly one field."""
 input GamePlayerInput @oneOf {
-  """An account. For now only your own id; any other returns InvalidInputError ACCOUNTS_NOT_SUPPORTED."""
+  """An account: you or someone else. Each account at most once in the whole game (InvalidInputError DUPLICATE_PLAYER); an unknown id returns UserNotFoundError; an account you cannot add returns PlayerNotAddableError. Accounts other than you are told they were added."""
   userId: ID
   """A new guest, by name: at most 50 characters, stored trimmed; a name of only spaces returns InvalidInputError NAME_BLANK. Anyone who can see the game sees it."""
   newGuestName: String
@@ -1198,7 +1198,7 @@ type CancelGameResponse {
 }
 
 union CreateGameResult = CreateGameResponse | InvalidSportConfigError
-union LogGameResult = LogGameResponse | InvalidInputError | InvalidSportConfigError | RateLimitedError
+union LogGameResult = LogGameResponse | InvalidInputError | InvalidSportConfigError | UserNotFoundError | PlayerNotAddableError | RateLimitedError
 union UpdateGameResult = UpdateGameResponse | GameNotFoundError | InvalidSportConfigError | InvalidDateRangeError | GameReadOnlyError | InvalidInputError
 union DeleteGameResult = DeleteGameResponse | GameNotFoundError | GameReadOnlyError
 union StartGameResult = StartGameResponse | GameNotFoundError | InvalidGameStatusTransitionError | GameReadOnlyError

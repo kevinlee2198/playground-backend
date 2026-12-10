@@ -913,7 +913,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
     class DirectAddBlocking {
 
         @Test
-        void theSixAddUnionsCarryPlayerNotAddableError_andNoOtherUnionDoes() {
+        void theSixAddUnionsAndLogGameCarryPlayerNotAddableError_andNoOtherUnionDoes() {
             GraphQLSchema schema = graphQlSource.schema();
             List<String> unionsWithIt = schema.getAllTypesAsList().stream()
                     .filter(type -> type instanceof GraphQLUnionType union
@@ -929,7 +929,8 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                             "UpdateGameParticipantResult",
                             "UpdateGameParticipantsResult",
                             "AddUserToTeamInstanceResult",
-                            "AddUsersToTeamInstanceResult");
+                            "AddUsersToTeamInstanceResult",
+                            "LogGameResult");
 
             GraphQLObjectType error = schema.getObjectType("PlayerNotAddableError");
             assertThat(error.getInterfaces())

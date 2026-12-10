@@ -337,6 +337,124 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
         assertAddedAndNotified(gameId, owner);
     }
 
+    @Test
+    void logGame_withAFriend_friendNotifiedOnce_loggerNever() {
+        String gameId = logTennisSingles(owner, me(), player(friend), false);
+
+        assertThat(individualUserIds(gameId)).containsExactlyInAnyOrder(owner.id(), friend.id());
+        assertAddedAndNotified(gameId, owner);
+        assertThat(noticeCount(gameId, friend)).isOne();
+        awaitNotificationCount(owner.tester(), 0);
+    }
+
+    @Test
+    void logGame_withTwoFriends_oneTagEach_taggedByTheLogger() {
+        Account second = account("ahl-second");
+
+        String gameId =
+                logBasketball(owner, named("Hoopers", me(), player(friend)), named("Rivals", player(second)), false);
+
+        assertThat(countFor("game_tag", gameId)).isEqualTo(2);
+        assertThat(taggedBy(gameId, friend)).containsExactly(owner.id());
+        assertThat(taggedBy(gameId, second)).containsExactly(owner.id());
+        assertThat(taggedBy(gameId, owner)).isEmpty();
+        awaitEventPublicationsDrained();
+        awaitNotificationCount(friend.tester(), 1);
+        awaitNotificationCount(second.tester(), 1);
+        awaitNotificationCount(owner.tester(), 0);
+    }
+
+    @Test
+    void logGame_sameAccountOnBothSides_duplicateAtTheSecondPlace_nothingSaved() {
+        assertThat(mutation(
+                        owner,
+                        logGameCall(TENNIS_SINGLES, player(friend), player(friend)),
+                        "... on InvalidInputError { field code }"))
+                .containsEntry("__typename", "InvalidInputError")
+                .containsEntry("field", "sides[1].players[0].userId")
+                .containsEntry("code", "DUPLICATE_PLAYER");
+
+        assertNothingSaved();
+    }
+
+    @Test
+    void logGame_unknownAccount_userNotFound_nothingSaved() {
+        Long unknownId = friend.id() + 1_000_000;
+
+        assertThat(mutation(
+                        owner,
+                        logGameCall(TENNIS_SINGLES, me(), player(new Account(null, unknownId))),
+                        "... on UserNotFoundError { message userId }"))
+                .containsEntry("__typename", "UserNotFoundError")
+                .containsEntry("message", "This account doesn't exist.")
+                .containsEntry("userId", String.valueOf(unknownId));
+
+        assertNothingSaved();
+    }
+
+    @Test
+    void logGame_blockedAccount_playerNotAddable_nothingSaved() {
+        Account blocker = account("ahl-blocker");
+        block(blocker, owner);
+
+        assertThat(refusedIds(
+                        owner,
+                        logGameCall(BASKETBALL, named("Hoopers", me(), player(friend)), player(blocker)),
+                        "PlayerNotAddableError"))
+                .containsExactly(String.valueOf(blocker.id()));
+
+        assertNothingSaved();
+        awaitNotificationCount(blocker.tester(), 0);
+    }
+
+    @Test
+    void logGame_doublesWithTwoFriendsOnOneSide_sideSize() {
+        Account second = account("ahl-second");
+
+        assertThat(mutation(
+                        owner,
+                        logGameCall(
+                                "{ tennis: { format: DOUBLES } }",
+                                named(null, me(), player(friend), player(second)),
+                                guest("Ann")),
+                        "... on InvalidInputError { field code }"))
+                .containsEntry("__typename", "InvalidInputError")
+                .containsEntry("field", "sides[0]")
+                .containsEntry("code", "SIDE_SIZE");
+
+        assertNothingSaved();
+    }
+
+    @Test
+    void logGame_singlesWithAFriend_friendCanLeave_sideBecomesFormerPlayer() {
+        String gameId = logTennisSingles(owner, me(), player(friend), true);
+        Long friendRow = singlesRowOf(gameId, friend);
+
+        assertThat(removeSinglesRow(friend, friendRow)).isEqualTo("RemoveGameParticipantResponse");
+
+        Map<String, Object> row = jdbcTemplate.queryForMap(
+                "SELECT user_id, vacated_at FROM individual_participant WHERE id = ?", friendRow);
+        assertThat(row.get("user_id")).isNull();
+        assertThat(row.get("vacated_at")).isNotNull();
+        assertThat(individualUserIds(gameId)).containsExactlyInAnyOrder(owner.id(), null);
+        assertThat(taggedBy(gameId, friend)).isEmpty();
+        assertThat(countFor("game_self_removal", gameId)).isOne();
+    }
+
+    private String logGameCall(String sport, LogSide one, LogSide two) {
+        return "logGame(input: %s)"
+                .formatted(input(sport, yesterdayInChicago(), side(owner, one, null), side(owner, two, null), ""));
+    }
+
+    private void assertNothingSaved() {
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM game", Long.class))
+                .isZero();
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM game_tag", Long.class))
+                .isZero();
+        awaitEventPublicationsDrained();
+        awaitNotificationCount(friend.tester(), 0);
+    }
+
     private void assertAddedAndNotified(String gameId, Account addedBy) {
         awaitEventPublicationsDrained();
         assertThat(taggedBy(gameId, friend)).containsExactly(addedBy.id());

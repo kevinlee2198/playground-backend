@@ -4,15 +4,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.geo.Location;
 import com.wilton.playground.common.exception.InvalidInputException;
+import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.PermissionService;
@@ -54,6 +57,7 @@ import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.core.domain.sport.TennisGameMetadata;
 import com.wilton.playground.core.domain.sport.VolleyballFormat;
 import com.wilton.playground.core.domain.sport.VolleyballGameMetadata;
+import com.wilton.playground.core.exception.PlayerNotAddableException;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GuestParticipantRepository;
@@ -79,6 +83,7 @@ import com.wilton.playground.core.service.exception.InvalidSportConfigException;
 import com.wilton.playground.core.service.exception.RateLimitExceededException;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
+import com.wilton.playground.user.service.FollowService;
 import java.lang.reflect.Constructor;
 import java.time.Clock;
 import java.time.Duration;
@@ -87,9 +92,11 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Stream;
@@ -154,6 +161,12 @@ class GameRecordingServiceImplTest {
     @Mock
     private GuestParticipantRepository guestParticipantRepository;
 
+    @Mock
+    private FollowService followService;
+
+    @Mock
+    private RecordedGamePlayers recordedGamePlayers;
+
     private GameRecordingServiceImpl service;
     private final PlaygroundPrincipal caller = TestConstants.principal(CALLER_ID);
     private final PlaygroundUser callerReference = new PlaygroundUser();
@@ -174,6 +187,8 @@ class GameRecordingServiceImplTest {
                 teamInstanceRepository,
                 individualParticipantRepository,
                 guestParticipantRepository,
+                followService,
+                recordedGamePlayers,
                 Clock.fixed(NOW, ZoneOffset.UTC));
 
         when(permissionService.hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
@@ -497,28 +512,6 @@ class GameRecordingServiceImplTest {
         }
 
         @Test
-        void otherUserId_isAccountsNotSupported_beforeAnyAccountOrBlockLookup() {
-            assertRefused(
-                    requestWithLocation(
-                            FIVE_ON_FIVE,
-                            new Location(),
-                            side(null, me()),
-                            side(null, guest("Ann"), new GamePlayerRequest(8L, null))),
-                    "sides[1].players[1].userId",
-                    "ACCOUNTS_NOT_SUPPORTED");
-
-            verifyNoInteractions(playgroundUserRepository, locationService);
-        }
-
-        @Test
-        void callerTwice_isDuplicatePlayer_atTheSecondOccurrence() {
-            assertRefused(
-                    request(FIVE_ON_FIVE, side(null, guest("Ann"), me()), side(null, guest("Bo"), me())),
-                    "sides[1].players[1].userId",
-                    "DUPLICATE_PLAYER");
-        }
-
-        @Test
         void logGame_public_isAccepted_protected_isVisibilityNotAllowed() {
             assertRefused(singlesWithVisibility(GameVisibility.PROTECTED), "visibility", "VISIBILITY_NOT_ALLOWED");
 
@@ -585,6 +578,134 @@ class GameRecordingServiceImplTest {
                     teamInstanceRepository,
                     individualParticipantRepository,
                     guestParticipantRepository);
+        }
+    }
+
+    @Nested
+    class OtherAccounts {
+
+        private static final Long FRIEND_ID = 8L;
+
+        @BeforeEach
+        void everyAccountExists() {
+            when(playgroundUserRepository.findIdsByIdIn(any())).thenAnswer(inv -> new HashSet<>(inv.getArgument(0)));
+        }
+
+        @Test
+        void otherAccount_existsAndUnblocked_isSaved_thenAddedOnce() {
+            service.logGame(request(SINGLES, side(null, me()), side(null, account(FRIEND_ID))), caller);
+
+            ArgumentCaptor<IndividualParticipant> participants = ArgumentCaptor.forClass(IndividualParticipant.class);
+            verify(individualParticipantRepository, times(2)).save(participants.capture());
+            assertThat(participants.getAllValues())
+                    .extracting(IndividualParticipant::getUserId)
+                    .containsExactly(CALLER_ID, FRIEND_ID);
+            verify(playgroundUserRepository).findIdsByIdIn(Set.of(FRIEND_ID));
+            verify(followService).blockedAmong(Set.of(FRIEND_ID), Set.of(CALLER_ID));
+            InOrder order = inOrder(individualParticipantRepository, recordedGamePlayers);
+            order.verify(individualParticipantRepository, times(2)).save(any(IndividualParticipant.class));
+            order.verify(recordedGamePlayers).added(GAME_ID, Set.of(FRIEND_ID), CALLER_ID);
+            verifyNoMoreInteractions(recordedGamePlayers);
+        }
+
+        @Test
+        void sameAccountTwice_duplicateAtTheSecondPlace_beforeAnyLookup() {
+            assertRefused(
+                    request(
+                            DOUBLES,
+                            side(null, me(), account(FRIEND_ID)),
+                            side(null, account(FRIEND_ID), guest("Ann"))),
+                    "sides[1].players[0].userId",
+                    "DUPLICATE_PLAYER");
+
+            verify(gameRepository).findByResultRecordedByIdAndRecordRequestId(CALLER_ID, REQUEST_ID);
+            verifyNoMoreInteractions(gameRepository);
+            verifyNoInteractions(
+                    playgroundUserRepository,
+                    followService,
+                    recordedGamePlayers,
+                    gameMemberRepository,
+                    locationService);
+        }
+
+        @Test
+        void callerTwice_stillDuplicate() {
+            assertRefused(
+                    request(FIVE_ON_FIVE, side(null, guest("Ann"), me()), side(null, guest("Bo"), me())),
+                    "sides[1].players[1].userId",
+                    "DUPLICATE_PLAYER");
+        }
+
+        @Test
+        void missingAccount_userNotFound_firstMissingInInputOrder_nothingSaved() {
+            doReturn(Set.of(9L)).when(playgroundUserRepository).findIdsByIdIn(any());
+
+            assertThatThrownBy(() -> service.logGame(
+                            request(DOUBLES, side(null, me(), account(30L)), side(null, account(9L), account(4L))),
+                            caller))
+                    .isInstanceOfSatisfying(ResourceNotFoundException.class, e -> {
+                        assertThat(e.getResourceName()).isEqualTo("user");
+                        assertThat(e.getFieldValue()).isEqualTo(30L);
+                    });
+
+            verify(playgroundUserRepository).findIdsByIdIn(Set.of(30L, 9L, 4L));
+            verify(gameRepository, never()).saveAndFlush(any());
+            verifyNoInteractions(followService, recordedGamePlayers, gameMemberRepository, teamInstanceRepository);
+        }
+
+        @Test
+        void blockedAccount_playerNotAddable_nothingSaved() {
+            when(followService.blockedAmong(Set.of(FRIEND_ID), Set.of(CALLER_ID)))
+                    .thenReturn(Set.of(FRIEND_ID));
+
+            assertThatThrownBy(() ->
+                            service.logGame(request(SINGLES, side(null, me()), side(null, account(FRIEND_ID))), caller))
+                    .isInstanceOfSatisfying(
+                            PlayerNotAddableException.class,
+                            e -> assertThat(e.getUserIds()).containsExactly(FRIEND_ID));
+
+            verify(gameRepository, never()).saveAndFlush(any());
+            verifyNoInteractions(
+                    recordedGamePlayers, gameMemberRepository, individualParticipantRepository, locationService);
+        }
+
+        @Test
+        void accountChecks_runAfterTheRateLimit_andBeforeTheInsert() {
+            service.logGame(request(SINGLES, side(null, me()), side(null, account(FRIEND_ID))), caller);
+
+            InOrder order = inOrder(gameRepository, playgroundUserRepository, followService);
+            order.verify(gameRepository)
+                    .countByResultRecordedByIdAndOriginAndResultRecordedAtAfter(any(), any(), any());
+            order.verify(playgroundUserRepository).findIdsByIdIn(any());
+            order.verify(followService).blockedAmong(any(), any());
+            order.verify(gameRepository).saveAndFlush(any(Game.class));
+        }
+
+        @Test
+        void callerOnly_addedNotCalled() {
+            service.logGame(request(SINGLES, side(null, me()), side(null, guest("Dave"))), caller);
+
+            verify(playgroundUserRepository, never()).findIdsByIdIn(any());
+            verifyNoInteractions(followService, recordedGamePlayers);
+        }
+
+        @Test
+        void replay_addedNotCalledAgain() {
+            Game saved = new Game();
+            saved.setId(77L);
+            when(gameRepository.findByResultRecordedByIdAndRecordRequestId(CALLER_ID, REQUEST_ID))
+                    .thenReturn(Optional.of(saved));
+            when(gameService.isReadable(saved, caller)).thenReturn(true);
+
+            assertThat(service.logGame(request(SINGLES, side(null, me()), side(null, account(FRIEND_ID))), caller))
+                    .isSameAs(saved);
+
+            verify(playgroundUserRepository, never()).findIdsByIdIn(any());
+            verifyNoInteractions(followService, recordedGamePlayers);
+        }
+
+        private static GamePlayerRequest account(Long userId) {
+            return new GamePlayerRequest(userId, null);
         }
     }
 

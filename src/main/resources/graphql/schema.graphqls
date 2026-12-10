@@ -336,8 +336,8 @@ type Mutation {
   createGame(input: CreateGameInput!): CreateGameResult!
   """
   Save a game that was already played, in one step. It is never listed in Discover.
-  It is final at once (COMPLETE), never upcoming or live,
-  nobody can join it, stats are self-reported, and nobody is notified. All or nothing: on any error nothing is saved.
+  It is final at once (COMPLETE), never upcoming or live, nobody can join it, and stats are self-reported.
+  Each account on it other than you is told with an AddedToGameNotification. All or nothing: on any error nothing is saved.
   At most 20 per hour (RateLimitedError).
   """
   logGame(input: LogGameInput!): LogGameResult!

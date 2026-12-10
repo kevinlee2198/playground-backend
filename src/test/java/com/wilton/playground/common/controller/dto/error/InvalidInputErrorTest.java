@@ -40,7 +40,6 @@ class InvalidInputErrorTest {
                 NAME_NOT_ALLOWED       | Singles sides don't have names.
                 NAME_BLANK             | Enter a name.
                 DUPLICATE_PLAYER       | This person is already in this game.
-                ACCOUNTS_NOT_SUPPORTED | Only you and guests can be added for now.
                 SCORE_INCOMPLETE       | Enter a score for both sides, or skip the score.
                 INVALID_SCORE          | This score doesn't match the game's sport.
                 VISIBILITY_NOT_ALLOWED | This visibility isn't available for this game.
@@ -57,6 +56,11 @@ class InvalidInputErrorTest {
                 """)
         void recordedGameUpdateCodes(String code, String message) {
             assertThat(InvalidInputError.messageFor(code)).isEqualTo(message);
+        }
+
+        @Test
+        void accountsNotSupported_isGone() {
+            assertThat(InvalidInputError.messageFor("ACCOUNTS_NOT_SUPPORTED")).isEqualTo("Invalid value.");
         }
 
         @Test

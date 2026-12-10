@@ -288,25 +288,6 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
     }
 
     @Test
-    void logGame_otherAccount_isAccountsNotSupported_nothingSaved() {
-        Account logger = account("rec-other-logger");
-        Account other = account("rec-other-account");
-        long gamesBefore = count("game");
-
-        Map<String, Object> payload = logGameRaw(
-                logger,
-                input(
-                        TENNIS_SINGLES,
-                        yesterdayInChicago(),
-                        side(logger, me(), null),
-                        "{ players: [{ userId: \"%s\" }] }".formatted(other.id()),
-                        ""));
-
-        assertInvalidInput(payload, "ACCOUNTS_NOT_SUPPORTED", "sides[1].players[0].userId");
-        assertThat(count("game")).isEqualTo(gamesBefore);
-    }
-
-    @Test
     void logGame_guestNameOfIdeographicSpaces_isNameBlank_notABadRequest() {
         Account logger = account("rec-ideographic");
         long gamesBefore = count("game");
