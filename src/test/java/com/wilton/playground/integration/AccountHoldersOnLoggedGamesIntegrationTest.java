@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.core.repository.GameLockSql;
 import com.wilton.playground.core.repository.GameRepository;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -12,6 +13,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -416,6 +418,89 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
     }
 
     @Test
+    void addUsersToTeamInstance_oneUnknownAmongExisting_onALoggedGame_userNotFound_nothingSaved() {
+        Account second = account("ahl-second");
+        String gameId = loggerOnTeam1();
+        String rivals = teams(gameId).get("Rivals");
+        Long unknownId = unknownAccountId();
+
+        assertThat(mutation(
+                        owner,
+                        addUsersCall(rivals, friend.id(), unknownId, second.id()),
+                        "... on UserNotFoundError { message userId }"))
+                .isEqualTo(mutation(
+                        owner,
+                        addUserCall(rivals, new Account(null, unknownId)),
+                        "... on UserNotFoundError { message userId }"))
+                .containsEntry("__typename", "UserNotFoundError")
+                .containsEntry("userId", String.valueOf(unknownId));
+
+        assertThat(roster(rivals)).isEmpty();
+        assertNoTagNoNotice(gameId);
+        awaitNotificationCount(second.tester(), 0);
+    }
+
+    @Test
+    void addUsersToTeamInstance_severalUnknown_onALoggedGame_namesTheLowest() {
+        String gameId = loggerOnTeam1();
+        String rivals = teams(gameId).get("Rivals");
+        Long lower = unknownAccountId();
+        Long higher = lower + 1;
+
+        assertThat(mutation(
+                        owner, addUsersCall(rivals, higher, friend.id(), lower), "... on UserNotFoundError { userId }"))
+                .containsEntry("__typename", "UserNotFoundError")
+                .containsEntry("userId", String.valueOf(lower));
+
+        assertThat(roster(rivals)).isEmpty();
+        assertNoTagNoNotice(gameId);
+    }
+
+    @Test
+    void addUsersToTeamInstance_allUnknown_onALoggedGame_namesTheLowest() {
+        String gameId = loggerOnTeam1();
+        String rivals = teams(gameId).get("Rivals");
+        Long lower = unknownAccountId();
+        Long higher = lower + 1;
+
+        assertThat(mutation(owner, addUsersCall(rivals, higher, lower), "... on UserNotFoundError { userId }"))
+                .containsEntry("__typename", "UserNotFoundError")
+                .containsEntry("userId", String.valueOf(lower));
+
+        assertThat(roster(rivals)).isEmpty();
+        assertNoTagNoNotice(gameId);
+    }
+
+    @Test
+    void addUsersToTeamInstance_byAStranger_onALoggedGame_forbiddenWhetherOrNotTheAccountsExist() {
+        Account stranger = account("ahl-stranger");
+        String gameId = loggedPublic(owner, BASKETBALL, named("Hoopers", me()), named("Rivals", guest("Ann")));
+        String rivals = teams(gameId).get("Rivals");
+        Long unknownId = unknownAccountId();
+
+        assertForbidden(stranger, addUsersCall(rivals, friend.id()));
+        assertForbidden(stranger, addUsersCall(rivals, unknownId));
+        assertForbidden(stranger, addUsersCall(rivals, friend.id(), unknownId));
+
+        assertThat(roster(rivals)).isEmpty();
+        assertNoTagNoNotice(gameId);
+    }
+
+    @Test
+    void addUsersToTeamInstance_unknownAndABlocker_onALoggedGame_playerNotAddableNamesTheBlocker() {
+        Account blocker = account("ahl-blocker");
+        block(blocker, owner);
+        String gameId = loggerOnTeam1();
+        String rivals = teams(gameId).get("Rivals");
+
+        assertThat(refusedIds(owner, addUsersCall(rivals, blocker.id(), unknownAccountId()), "PlayerNotAddableError"))
+                .containsExactly(String.valueOf(blocker.id()));
+
+        assertThat(roster(rivals)).isEmpty();
+        assertNoTagNoNotice(gameId);
+    }
+
+    @Test
     void logGame_withAFriend_friendNotifiedOnce_loggerNever() {
         String gameId = logTennisSingles(owner, me(), player(friend), false);
 
@@ -757,6 +842,11 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
 
     private static String addUserCall(String teamId, Account account) {
         return "addUserToTeamInstance(input: { teamInstanceId: %s, userId: %s })".formatted(teamId, account.id());
+    }
+
+    private static String addUsersCall(String teamId, Long... userIds) {
+        return "addUsersToTeamInstance(input: { teamInstanceId: %s, userIds: [%s] })"
+                .formatted(teamId, Arrays.stream(userIds).map(String::valueOf).collect(Collectors.joining(", ")));
     }
 
     private static String removeUserCall(String teamId, Account account) {

@@ -2617,7 +2617,7 @@ class GameParticipantServiceImplTest {
 
             assertReadOnly(
                     () -> service.addUsersToTeamInstance(10L, Set.of(20L, 21L), TestConstants.principal(1L)), 1L);
-            verify(playgroundUserRepository, never()).countByIdIn(any());
+            verify(playgroundUserRepository, never()).findIdsByIdIn(any());
             verify(teamInstanceRepository, never()).addUsersToTeamInstance(any(), any(), anyInt());
             verify(teamInstanceRepository, never()).addUsersToTeamInstanceUncapped(any(), any());
         }
@@ -2641,7 +2641,7 @@ class GameParticipantServiceImplTest {
                     .thenReturn(Optional.of(teamWithRoster(game, 5L)));
             List<PermissionActionsOnResource> checks =
                     stubBatchPermissionCapturing(PlaygroundResourceAction.ADD_USER, Set.of());
-            when(playgroundUserRepository.countByIdIn(Set.of(20L, 21L))).thenReturn(2L);
+            when(playgroundUserRepository.findIdsByIdIn(Set.of(20L, 21L))).thenReturn(Set.of(20L, 21L));
             BasketballGameMetadata basketballMetadata = new BasketballGameMetadata();
             basketballMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
             when(gameMetadataService.getGameMetadata(game)).thenReturn(basketballMetadata);
@@ -2678,7 +2678,7 @@ class GameParticipantServiceImplTest {
             assertThat(checks)
                     .extracting(check -> stringAttribute(check.getResource(), "target_user_id"))
                     .containsExactly("20", "21");
-            verify(playgroundUserRepository, never()).countByIdIn(any());
+            verify(playgroundUserRepository, never()).findIdsByIdIn(any());
             verify(teamInstanceRepository, never()).addUsersToTeamInstance(any(), any(), anyInt());
             verify(teamInstanceRepository, never()).addUsersToTeamInstanceUncapped(any(), any());
         }

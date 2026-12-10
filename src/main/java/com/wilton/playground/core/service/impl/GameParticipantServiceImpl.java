@@ -1080,10 +1080,13 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         if (CollectionUtils.isEmpty(userIds)) {
             throw new IllegalArgumentException("userIds must not be empty");
         }
-        long count = playgroundUserRepository.countByIdIn(userIds);
-        if (count != userIds.size()) {
-            throw new ResourceNotFoundException("user", "ids", userIds);
-        }
+        Set<Long> existing = playgroundUserRepository.findIdsByIdIn(userIds);
+        userIds.stream()
+                .filter(userId -> !existing.contains(userId))
+                .min(Long::compare)
+                .ifPresent(userId -> {
+                    throw new ResourceNotFoundException("user", "id", userId);
+                });
     }
 
     private TeamInstance lockTeamInstanceForRosterAction(

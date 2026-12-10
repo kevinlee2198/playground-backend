@@ -1015,6 +1015,28 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 "addUsersToTeamInstance(input: { teamInstanceId: 10, userIds: [31, 33] })", "addUsersToTeamInstance");
     }
 
+    @Test
+    void addUsersToTeamInstance_unknownUser_returnsUserNotFoundErrorWithTheId() {
+        var principal = TestConstants.principal(7L);
+        setAuthentication(principal);
+        when(userRosterCommands.addUsersToTeamInstance(eq(10L), eq(Set.of(31L, 33L)), eq(principal)))
+                .thenThrow(new ResourceNotFoundException("user", "id", 33L));
+
+        graphQlTester
+                .document("mutation { addUsersToTeamInstance(input: { teamInstanceId: 10, userIds: [31, 33] }) {"
+                        + " __typename ... on UserNotFoundError { message userId } } }")
+                .execute()
+                .path("addUsersToTeamInstance.__typename")
+                .entity(String.class)
+                .isEqualTo("UserNotFoundError")
+                .path("addUsersToTeamInstance.message")
+                .entity(String.class)
+                .isEqualTo("user not found with id : '33'")
+                .path("addUsersToTeamInstance.userId")
+                .entity(String.class)
+                .isEqualTo("33");
+    }
+
     private void assertPlayerNotAddableError(String call, String field) {
         graphQlTester
                 .document("mutation { " + call + " { __typename ... on PlayerNotAddableError { message userIds } } }")
