@@ -12,7 +12,6 @@ import org.springframework.graphql.test.tester.GraphQlTester;
 
 class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
-    private static final String NOT_ADDABLE = "PlayerNotAddableError";
     private static final String YOUTUBE_URL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
 
     private Account owner;
@@ -22,59 +21,6 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
     void provisionAccounts() {
         owner = account("rgg-owner");
         other = account("rgg-other");
-    }
-
-    @Test
-    void owner_addUserToTeamInstance_otherAccount_playerNotAddable() {
-        Map<String, String> teams = teams(loggerOnTeam1());
-
-        assertNotAddable(owner, addUserCall(teams.get("Rivals"), other), "addUserToTeamInstance", other);
-        assertThat(roster(teams.get("Rivals"))).isEmpty();
-    }
-
-    @Test
-    void owner_addGameParticipant_otherAccount_playerNotAddable() {
-        String gameId = logTennisSingles(owner, me(), guest("Dave"), false);
-        Long guestRowId = jdbcTemplate.queryForObject(
-                "SELECT id FROM individual_participant WHERE game_id = ? AND user_id IS NULL",
-                Long.class,
-                Long.parseLong(gameId));
-        assertThat(mutationTypename(
-                        owner, "removeGameParticipant(input: { individual: { id: %s } })".formatted(guestRowId)))
-                .isEqualTo("RemoveGameParticipantResponse");
-
-        assertNotAddable(
-                owner,
-                "addGameParticipant(input: { individual: { gameId: %s, userId: %s } })".formatted(gameId, other.id()),
-                "addGameParticipant",
-                other);
-        assertThat(individualRowCount(gameId)).isEqualTo(1);
-    }
-
-    @Test
-    void owner_updateGameParticipant_rosterWithAnotherAccount_playerNotAddable() {
-        Map<String, String> teams = teams(loggerOnTeam1());
-
-        assertNotAddable(
-                owner,
-                "updateGameParticipant(input: { teamInstance: { id: %s, userIds: [%s, %s] } })"
-                        .formatted(teams.get("Hoopers"), owner.id(), other.id()),
-                "updateGameParticipant",
-                other);
-        assertThat(roster(teams.get("Hoopers"))).containsExactly(owner.id());
-    }
-
-    @Test
-    void owner_createTeamWithAnotherAccount_playerNotAddable() {
-        String gameId = loggerOnTeam1();
-
-        assertNotAddable(
-                owner,
-                "addGameParticipant(input: { teamInstance: { gameId: %s, name: \"Third\", userIds: [%s] } })"
-                        .formatted(gameId, other.id()),
-                "addGameParticipant",
-                other);
-        assertThat(teams(gameId)).containsOnlyKeys("Hoopers", "Rivals");
     }
 
     @Test
@@ -481,21 +427,6 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
 
     private static String selfJoinSinglesCall(String gameId, Account account) {
         return "addGameParticipant(input: { individual: { gameId: %s, userId: %s } })".formatted(gameId, account.id());
-    }
-
-    private static void assertNotAddable(Account caller, String call, String field, Account... refused) {
-        List<String> expected = Arrays.stream(refused)
-                .map(Account::id)
-                .sorted()
-                .map(String::valueOf)
-                .toList();
-        GraphQlTester.Response response = caller.tester()
-                .document("mutation { " + call + " { __typename ... on PlayerNotAddableError { message userIds } } }")
-                .execute();
-        response.path(field + ".__typename").entity(String.class).isEqualTo(NOT_ADDABLE);
-        response.path(field + ".message").entity(String.class).isEqualTo("These accounts can't be added to this game.");
-        assertThat(response.path(field + ".userIds").entityList(String.class).get())
-                .isEqualTo(expected);
     }
 
     private static void assertInvalidInput(Account caller, String call, String field, String code) {

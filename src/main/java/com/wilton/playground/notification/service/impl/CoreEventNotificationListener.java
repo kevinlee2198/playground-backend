@@ -1,5 +1,6 @@
 package com.wilton.playground.notification.service.impl;
 
+import com.wilton.playground.core.service.dto.event.AddedToGameNotificationEvent;
 import com.wilton.playground.core.service.dto.event.GameInvitationNotificationEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedNotificationEvent;
 import com.wilton.playground.notification.domain.NotificationTemplate;
@@ -52,5 +53,17 @@ public class CoreEventNotificationListener {
                         .build())
                 .toList();
         notificationPublisher.publish(requests);
+    }
+
+    @ApplicationModuleListener
+    public void onAddedToGameNotification(AddedToGameNotificationEvent event) {
+        Map<String, Object> tokenMap = Map.of("gameId", event.gameId(), "actorId", event.actorId());
+        notificationPublisher.publish(event.recipientIds().stream()
+                .map(recipientId -> CreateNotificationRequest.builder()
+                        .recipientId(recipientId)
+                        .template(NotificationTemplate.ADDED_TO_GAME)
+                        .tokenMap(tokenMap)
+                        .build())
+                .toList());
     }
 }

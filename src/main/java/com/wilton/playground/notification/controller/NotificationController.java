@@ -11,6 +11,7 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameInvitation;
 import com.wilton.playground.core.service.GameInvitationService;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.notification.controller.dto.AddedToGameNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.FollowRequestApprovedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.FollowRequestReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameInvitationReceivedNotificationGraphQLDto;
@@ -147,19 +148,45 @@ public class NotificationController {
             List<GameStartedNotificationGraphQLDto> notifications,
             @ContextValue(required = false) PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        return resolveGamesForNotifications(
+                notifications, GameStartedNotificationGraphQLDto::getGameId, principal, blockedUserContext);
+    }
+
+    @BatchMapping(typeName = "AddedToGameNotification", field = "game")
+    public Map<AddedToGameNotificationGraphQLDto, GameGraphQLDto> addedToGameGame(
+            List<AddedToGameNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        return resolveGamesForNotifications(
+                notifications, AddedToGameNotificationGraphQLDto::getGameId, principal, blockedUserContext);
+    }
+
+    @BatchMapping(typeName = "AddedToGameNotification", field = "addedBy")
+    public Map<AddedToGameNotificationGraphQLDto, UserGraphQLDto> addedToGameAddedBy(
+            List<AddedToGameNotificationGraphQLDto> notifications,
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return resolveUsersForNotifications(notifications, AddedToGameNotificationGraphQLDto::getActorId, principal);
+    }
+
+    private <T extends NotificationGraphQLDto> Map<T, GameGraphQLDto> resolveGamesForNotifications(
+            List<T> notifications,
+            Function<T, Long> gameIdExtractor,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext) {
         Set<Long> gameIds = notifications.stream()
-                .map(GameStartedNotificationGraphQLDto::getGameId)
+                .map(gameIdExtractor)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
         Scrollable scrollable = Scrollable.unbounded();
 
-        Map<GameStartedNotificationGraphQLDto, GameGraphQLDto> response = new HashMap<>();
-        Map<Long, List<GameStartedNotificationGraphQLDto>> notificationByGameId = new HashMap<>();
-        for (GameStartedNotificationGraphQLDto notification : notifications) {
-            if (notification.getGameId() != null) {
+        Map<T, GameGraphQLDto> response = new HashMap<>();
+        Map<Long, List<T>> notificationByGameId = new HashMap<>();
+        for (T notification : notifications) {
+            Long gameId = gameIdExtractor.apply(notification);
+            if (gameId != null) {
                 notificationByGameId
-                        .computeIfAbsent(notification.getGameId(), unused -> new ArrayList<>())
+                        .computeIfAbsent(gameId, unused -> new ArrayList<>())
                         .add(notification);
             }
         }
@@ -169,7 +196,7 @@ public class NotificationController {
             Window<Game> window = gameService.getGames(gameIds, scrollable, principal, blockedUserContext);
             Map<Long, GameGraphQLDto> dtoByGameId = gameGraphQLDtoFactory.createMap(window.getContent());
             for (Map.Entry<Long, GameGraphQLDto> entry : dtoByGameId.entrySet()) {
-                List<GameStartedNotificationGraphQLDto> sources = notificationByGameId.get(entry.getKey());
+                List<T> sources = notificationByGameId.get(entry.getKey());
                 if (sources != null) {
                     sources.forEach(notification -> response.put(notification, entry.getValue()));
                 }

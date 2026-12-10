@@ -27,6 +27,7 @@ import com.wilton.playground.core.controller.dto.sport.tennis.TennisParticipantM
 import com.wilton.playground.core.controller.dto.sport.volleyball.VolleyballGameMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.volleyball.VolleyballParticipantMetadataGraphQLDto;
 import com.wilton.playground.core.domain.MediaType;
+import com.wilton.playground.notification.controller.dto.AddedToGameNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.DirectMessageChatRoomGraphQLDto;
 import com.wilton.playground.notification.controller.dto.FollowRequestApprovedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.FollowRequestReceivedNotificationGraphQLDto;
@@ -285,6 +286,8 @@ public class GraphQLConfig {
                                     env.getSchema().getObjectType("NewFollowerNotification");
                                 case GameStartedNotificationGraphQLDto ignored ->
                                     env.getSchema().getObjectType("GameStartedNotification");
+                                case AddedToGameNotificationGraphQLDto ignored ->
+                                    env.getSchema().getObjectType("AddedToGameNotification");
                                 case GameInvitationReceivedNotificationGraphQLDto ignored ->
                                     env.getSchema().getObjectType("GameInvitationReceivedNotification");
                                 case FollowRequestReceivedNotificationGraphQLDto ignored ->

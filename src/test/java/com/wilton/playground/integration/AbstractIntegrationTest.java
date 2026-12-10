@@ -152,7 +152,7 @@ public abstract class AbstractIntegrationTest {
         }
     }
 
-    private void awaitEventPublicationsDrained() {
+    protected void awaitEventPublicationsDrained() {
         SessionFactory sessionFactory = entityManagerFactory.unwrap(SessionFactory.class);
         try {
             Awaitility.await()

@@ -4,11 +4,15 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
+import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.test.TestConstants;
+import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
+import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.GameInvitationService;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.notification.controller.dto.AddedToGameNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.FollowRequestApprovedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.FollowRequestReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameStartedNotificationGraphQLDto;
@@ -16,9 +20,13 @@ import com.wilton.playground.notification.controller.dto.NewFollowerNotification
 import com.wilton.playground.notification.controller.dto.NotificationGraphQLDto;
 import com.wilton.playground.notification.domain.Notification;
 import com.wilton.playground.notification.service.NotificationService;
+import com.wilton.playground.user.controller.dto.UserGraphQLDto;
+import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.FollowRequestRepository;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
@@ -28,6 +36,23 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @GraphQlTest(NotificationController.class)
 class NotificationControllerGraphQlTest extends AbstractGraphQlTest {
+
+    private static final String ADDED_TO_GAME_QUERY = """
+            query {
+              notifications(first: 10) {
+                edges {
+                  node {
+                    __typename
+                    ... on AddedToGameNotification {
+                      id
+                      game { id }
+                      addedBy { id }
+                    }
+                  }
+                }
+              }
+            }
+            """;
 
     @MockitoBean
     private NotificationService notificationService;
@@ -234,5 +259,75 @@ class NotificationControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("notifications.edges[1].node.__typename")
                 .entity(String.class)
                 .isEqualTo("FollowRequestApprovedNotification");
+    }
+
+    @Test
+    void addedToGame_gameAndAddedBy_resolve() {
+        setAuthentication(TestConstants.principal(1L));
+        stubAddedToGameNotification();
+        Game game = new Game();
+        game.setId(30L);
+        GameGraphQLDto gameDto = new GameGraphQLDto();
+        gameDto.setId(30L);
+        when(gameService.getGames(eq(Set.of(30L)), any(Scrollable.class), any(), any()))
+                .thenReturn(Window.from(List.of(game), ScrollPosition::offset, false));
+        when(gameGraphQLDtoFactory.createMap(List.of(game))).thenReturn(Map.of(30L, gameDto));
+        PlaygroundUser adder = new PlaygroundUser();
+        adder.setId(9L);
+        UserGraphQLDto adderDto = new UserGraphQLDto();
+        adderDto.setId(9L);
+        when(playgroundUserService.getUsers(eq(Set.of(9L)), any(Scrollable.class), any()))
+                .thenReturn(Window.from(List.of(adder), ScrollPosition::offset, false));
+        when(conversionService.convert(adder, UserGraphQLDto.class)).thenReturn(adderDto);
+
+        graphQlTester
+                .document(ADDED_TO_GAME_QUERY)
+                .execute()
+                .path("notifications.edges[0].node.__typename")
+                .entity(String.class)
+                .isEqualTo("AddedToGameNotification")
+                .path("notifications.edges[0].node.game.id")
+                .entity(String.class)
+                .isEqualTo("30")
+                .path("notifications.edges[0].node.addedBy.id")
+                .entity(String.class)
+                .isEqualTo("9");
+    }
+
+    @Test
+    void addedToGame_unreadableGame_isNull() {
+        setAuthentication(TestConstants.principal(1L));
+        stubAddedToGameNotification();
+        when(gameService.getGames(eq(Set.of(30L)), any(Scrollable.class), any(), any()))
+                .thenReturn(Window.from(List.of(), ScrollPosition::offset, false));
+        when(gameGraphQLDtoFactory.createMap(List.of())).thenReturn(Map.of());
+        when(playgroundUserService.getUsers(eq(Set.of(9L)), any(Scrollable.class), any()))
+                .thenReturn(Window.from(List.of(), ScrollPosition::offset, false));
+
+        graphQlTester
+                .document(ADDED_TO_GAME_QUERY)
+                .execute()
+                .errors()
+                .verify()
+                .path("notifications.edges[0].node.__typename")
+                .entity(String.class)
+                .isEqualTo("AddedToGameNotification")
+                .path("notifications.edges[0].node.game")
+                .valueIsNull()
+                .path("notifications.edges[0].node.addedBy")
+                .valueIsNull();
+    }
+
+    private void stubAddedToGameNotification() {
+        Notification notification = new Notification();
+        notification.setId(4L);
+        AddedToGameNotificationGraphQLDto dto = new AddedToGameNotificationGraphQLDto();
+        dto.setId(4L);
+        dto.setGameId(30L);
+        dto.setActorId(9L);
+        when(notificationService.getNotifications(any(), any()))
+                .thenReturn(Window.from(List.of(notification), ScrollPosition::offset, false));
+        when(conversionService.convert(eq(notification), eq(NotificationGraphQLDto.class)))
+                .thenReturn(dto);
     }
 }

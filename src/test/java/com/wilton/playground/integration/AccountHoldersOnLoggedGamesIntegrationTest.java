@@ -1,0 +1,507 @@
+package com.wilton.playground.integration;
+
+import static com.wilton.playground.integration.ArchiveRaceSupport.WAITER_SECONDS;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.wilton.playground.core.repository.GameLockSql;
+import com.wilton.playground.core.repository.GameRepository;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.graphql.test.tester.GraphQlTester;
+import org.springframework.transaction.PlatformTransactionManager;
+
+class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIntegrationTest {
+
+    private static final String ADDED = "AddUserToTeamInstanceResponse";
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private GameRepository gameRepository;
+
+    private Account owner;
+    private Account friend;
+
+    @BeforeEach
+    void provisionAccounts() {
+        owner = account("ahl-owner");
+        friend = account("ahl-friend");
+    }
+
+    @Test
+    void ownerAddsAFriendToTheirTeam_friendNotifiedOnce_tagWritten_loggerNotNotified() {
+        String gameId = loggerOnTeam1();
+
+        assertThat(mutationTypename(owner, addUserCall(teams(gameId).get("Hoopers"), friend)))
+                .isEqualTo(ADDED);
+
+        awaitNotificationCount(friend.tester(), 1);
+        assertThat(addedNotifications(friend))
+                .singleElement()
+                .satisfies(notification -> assertAddedToGame(notification, gameId, owner));
+        assertThat(taggedBy(gameId, friend)).containsExactly(owner.id());
+        assertThat(noticeCount(gameId, friend)).isOne();
+        awaitEventPublicationsDrained();
+        awaitNotificationCount(owner.tester(), 0);
+    }
+
+    @Test
+    void editorAddsAFriend_addedByIsTheEditor_taggedByTheEditor() {
+        String gameId = loggerOnTeam1();
+        Account editor = editor(gameId, "ahl-editor");
+
+        assertThat(mutationTypename(editor, addUserCall(teams(gameId).get("Rivals"), friend)))
+                .isEqualTo(ADDED);
+
+        awaitNotificationCount(friend.tester(), 1);
+        assertThat(addedNotifications(friend))
+                .singleElement()
+                .satisfies(notification -> assertAddedToGame(notification, gameId, editor));
+        assertThat(taggedBy(gameId, friend)).containsExactly(editor.id());
+    }
+
+    @Test
+    void taggedFriend_canLeave_saveOwnStats_cannotJoinAnotherTeam_cannotBeReAdded() {
+        String gameId = loggerOnTeam1();
+        Map<String, String> teams = teams(gameId);
+        assertThat(mutationTypename(owner, addUserCall(teams.get("Hoopers"), friend)))
+                .isEqualTo(ADDED);
+
+        friend.tester()
+                .document("query { game(id: %s) { gameStatus viewerCan { leave } } }".formatted(gameId))
+                .execute()
+                .path("game.gameStatus")
+                .entity(String.class)
+                .isEqualTo("COMPLETE")
+                .path("game.viewerCan.leave")
+                .entity(Boolean.class)
+                .isEqualTo(true);
+        saveOwnStats(friend, "saveBasketballStats", gameId, "assists: 2");
+        assertForbidden(friend, addUserCall(teams.get("Rivals"), friend));
+        assertThat(mutationTypename(friend, removeUserCall(teams.get("Hoopers"), friend)))
+                .isEqualTo("RemoveUserFromTeamInstanceResponse");
+
+        assertThat(refusedIds(owner, addUserCall(teams.get("Hoopers"), friend), "PlayerLeftGameError"))
+                .containsExactly(String.valueOf(friend.id()));
+        assertThat(roster(teams.get("Hoopers"))).containsExactly(owner.id());
+        assertThat(roster(teams.get("Rivals"))).isEmpty();
+    }
+
+    @Test
+    void friendLeaves_tagGone_statsGone_nobodyNotified() {
+        String gameId = loggerOnTeam1();
+        String hoopers = teams(gameId).get("Hoopers");
+        assertThat(mutationTypename(owner, addUserCall(hoopers, friend))).isEqualTo(ADDED);
+        awaitNotificationCount(friend.tester(), 1);
+        saveOwnStats(friend, "saveBasketballStats", gameId, "assists: 2");
+
+        assertThat(mutationTypename(friend, removeUserCall(hoopers, friend)))
+                .isEqualTo("RemoveUserFromTeamInstanceResponse");
+
+        assertThat(taggedBy(gameId, friend)).isEmpty();
+        assertThat(basketballStatsCount(gameId, friend)).isZero();
+        assertThat(noticeCount(gameId, friend)).isOne();
+        awaitEventPublicationsDrained();
+        awaitNotificationCount(friend.tester(), 1);
+        awaitNotificationCount(owner.tester(), 0);
+    }
+
+    @Test
+    void ownerRemovesTheFriend_thenAddsThemBack_tagAgain_noSecondNotification() {
+        String gameId = loggerOnTeam1();
+        String hoopers = teams(gameId).get("Hoopers");
+
+        assertThat(mutationTypename(owner, addUserCall(hoopers, friend))).isEqualTo(ADDED);
+        awaitNotificationCount(friend.tester(), 1);
+        for (int round = 0; round < 2; round++) {
+            assertThat(mutationTypename(owner, removeUserCall(hoopers, friend)))
+                    .isEqualTo("RemoveUserFromTeamInstanceResponse");
+            assertThat(taggedBy(gameId, friend)).isEmpty();
+            assertThat(mutationTypename(owner, addUserCall(hoopers, friend))).isEqualTo(ADDED);
+        }
+
+        assertThat(taggedBy(gameId, friend)).containsExactly(owner.id());
+        assertThat(noticeCount(gameId, friend)).isOne();
+        awaitEventPublicationsDrained();
+        awaitNotificationCount(friend.tester(), 1);
+    }
+
+    @Test
+    void ownerReAddsAFriendAlreadyOnThatTeam_noErrorNoSecondTag() {
+        String gameId = loggerOnTeam1();
+        String hoopers = teams(gameId).get("Hoopers");
+        assertThat(mutationTypename(owner, addUserCall(hoopers, friend))).isEqualTo(ADDED);
+
+        assertThat(mutationTypename(owner, addUserCall(hoopers, friend))).isEqualTo(ADDED);
+
+        assertThat(roster(hoopers)).containsExactlyInAnyOrder(owner.id(), friend.id());
+        assertThat(taggedBy(gameId, friend)).containsExactly(owner.id());
+        awaitEventPublicationsDrained();
+        awaitNotificationCount(friend.tester(), 1);
+    }
+
+    @Test
+    void addUsers_overTheDoublesCap_sideSize_noTagNoNotification() {
+        String gameId = loggedGameId(logGameRaw(
+                owner,
+                input(
+                        "{ tennis: { format: DOUBLES } }",
+                        yesterdayInChicago(),
+                        side(owner, named("Aces", me(), guest("Ann")), null),
+                        side(owner, named("Volleys", guest("Cy"), guest("Di")), null),
+                        "")));
+        String aces = teams(gameId).get("Aces");
+
+        assertThat(mutation(
+                        owner,
+                        "addUsersToTeamInstance(input: { teamInstanceId: %s, userIds: [%s] })"
+                                .formatted(aces, friend.id()),
+                        "... on InvalidInputError { field code }"))
+                .containsEntry("__typename", "InvalidInputError")
+                .containsEntry("field", "userIds")
+                .containsEntry("code", "SIDE_SIZE");
+
+        assertThat(roster(aces)).containsExactly(owner.id());
+        assertThat(countFor("game_tag", gameId)).isZero();
+        awaitEventPublicationsDrained();
+        awaitNotificationCount(friend.tester(), 0);
+    }
+
+    @Test
+    void rosterBatch_movingAPlayerBetweenTeams_notifiesNobody_keepsTheirStats() {
+        String gameId = loggerOnTeam1();
+        Map<String, String> teams = teams(gameId);
+        assertThat(mutationTypename(owner, addUserCall(teams.get("Hoopers"), friend)))
+                .isEqualTo(ADDED);
+        awaitNotificationCount(friend.tester(), 1);
+        saveOwnStats(friend, "saveBasketballStats", gameId, "assists: 2");
+
+        assertThat(mutationTypename(
+                        owner,
+                        "updateGameParticipants(input: { teamInstances: { teamInstances: ["
+                                + "{ id: %s, userIds: [%s] }, { id: %s, userIds: [%s] }] } })"
+                                        .formatted(teams.get("Hoopers"), owner.id(), teams.get("Rivals"), friend.id())))
+                .isEqualTo("UpdateGameParticipantsResponse");
+
+        assertThat(roster(teams.get("Hoopers"))).containsExactly(owner.id());
+        assertThat(roster(teams.get("Rivals"))).containsExactly(friend.id());
+        assertThat(basketballStatsCount(gameId, friend)).isOne();
+        assertThat(taggedBy(gameId, friend)).containsExactly(owner.id());
+        assertThat(countFor("game_self_removal", gameId)).isZero();
+        awaitEventPublicationsDrained();
+        awaitNotificationCount(friend.tester(), 1);
+        awaitNotificationCount(owner.tester(), 0);
+    }
+
+    @Test
+    void batchAdd_blockedAndSelfRemoved_blockRefusalWins_nothingSaved() {
+        Account blocker = account("ahl-blocker");
+        block(blocker, owner);
+        String gameId = loggerOnTeam1();
+        Map<String, String> teams = teams(gameId);
+        assertThat(mutationTypename(owner, addUserCall(teams.get("Hoopers"), friend)))
+                .isEqualTo(ADDED);
+        assertThat(mutationTypename(friend, removeUserCall(teams.get("Hoopers"), friend)))
+                .isEqualTo("RemoveUserFromTeamInstanceResponse");
+
+        assertThat(refusedIds(
+                        owner,
+                        "addUsersToTeamInstance(input: { teamInstanceId: %s, userIds: [%s, %s] })"
+                                .formatted(teams.get("Rivals"), friend.id(), blocker.id()),
+                        "PlayerNotAddableError"))
+                .containsExactly(String.valueOf(blocker.id()));
+
+        assertThat(roster(teams.get("Rivals"))).isEmpty();
+        assertThat(countFor("game_tag", gameId)).isZero();
+        awaitEventPublicationsDrained();
+        awaitNotificationCount(blocker.tester(), 0);
+    }
+
+    @Test
+    void concurrentAdds_sameAccountToBothTeams_oneDuplicate_oneNotification() throws Exception {
+        String gameId = loggerOnTeam1();
+        Map<String, String> teams = teams(gameId);
+        Account firstEditor = editor(gameId, "ahl-first-editor");
+        Account secondEditor = editor(gameId, "ahl-second-editor");
+
+        List<String> typenames;
+        try (ExecutorService pool = Executors.newFixedThreadPool(2);
+                GameRowLockGate gate =
+                        new GameRowLockGate(transactionManager, gameRepository, jdbcTemplate, Long.parseLong(gameId))) {
+            gate.hold();
+            Future<String> first =
+                    pool.submit(() -> mutationTypename(firstEditor, addUserCall(teams.get("Hoopers"), friend)));
+            Future<String> second =
+                    pool.submit(() -> mutationTypename(secondEditor, addUserCall(teams.get("Rivals"), friend)));
+            gate.awaitWaitersOn(GameLockSql.SINGLE_GAME, 2);
+            gate.release();
+            typenames =
+                    List.of(first.get(WAITER_SECONDS, TimeUnit.SECONDS), second.get(WAITER_SECONDS, TimeUnit.SECONDS));
+        }
+
+        assertThat(typenames).containsExactlyInAnyOrder(ADDED, "InvalidInputError");
+        assertThat(taggedBy(gameId, friend)).hasSize(1);
+        awaitEventPublicationsDrained();
+        awaitNotificationCount(friend.tester(), 1);
+    }
+
+    @Test
+    void formerPlayerSide_deletedByTheOwner_thenAnotherAccountAdded_theLeaverRefused() {
+        Account other = account("ahl-other");
+        String gameId = logTennisSingles(owner, me(), guest("Dave"), true);
+        assertThat(removeSinglesRow(owner, guestRowOf(gameId))).isEqualTo("RemoveGameParticipantResponse");
+        assertThat(mutationTypename(owner, addIndividualCall(gameId, friend))).isEqualTo("AddGameParticipantResponse");
+        Long friendRow = singlesRowOf(gameId, friend);
+        assertThat(removeSinglesRow(friend, friendRow)).isEqualTo("RemoveGameParticipantResponse");
+        assertThat(mutation(owner, addIndividualCall(gameId, other), "... on InvalidInputError { code }"))
+                .containsEntry("code", "SIDE_SIZE");
+
+        assertThat(removeSinglesRow(owner, friendRow)).isEqualTo("RemoveGameParticipantResponse");
+
+        assertThat(refusedIds(owner, addIndividualCall(gameId, friend), "PlayerLeftGameError"))
+                .containsExactly(String.valueOf(friend.id()));
+        assertThat(mutationTypename(owner, addIndividualCall(gameId, other))).isEqualTo("AddGameParticipantResponse");
+        assertThat(individualUserIds(gameId)).containsExactlyInAnyOrder(owner.id(), other.id());
+        awaitNotificationCount(other.tester(), 1);
+        assertThat(addedNotifications(other))
+                .singleElement()
+                .satisfies(notification -> assertAddedToGame(notification, gameId, owner));
+    }
+
+    @Test
+    void blockedAccount_refused_onALoggedGame() {
+        Account blocker = account("ahl-blocker");
+        block(blocker, owner);
+        String gameId = loggerOnTeam1();
+        String rivals = teams(gameId).get("Rivals");
+
+        assertThat(refusedIds(owner, addUserCall(rivals, blocker), "PlayerNotAddableError"))
+                .containsExactly(String.valueOf(blocker.id()));
+
+        assertThat(roster(rivals)).isEmpty();
+        assertThat(countFor("game_tag", gameId)).isZero();
+    }
+
+    @Test
+    void owner_addUserToTeamInstance_otherAccount_isAdded_andNotified() {
+        String gameId = loggerOnTeam1();
+        String rivals = teams(gameId).get("Rivals");
+
+        assertThat(mutationTypename(owner, addUserCall(rivals, friend))).isEqualTo(ADDED);
+
+        assertThat(roster(rivals)).containsExactly(friend.id());
+        assertAddedAndNotified(gameId);
+    }
+
+    @Test
+    void owner_addGameParticipant_otherAccount_isAdded_andNotified() {
+        String gameId = logTennisSingles(owner, me(), guest("Dave"), false);
+        assertThat(removeSinglesRow(owner, guestRowOf(gameId))).isEqualTo("RemoveGameParticipantResponse");
+
+        assertThat(mutationTypename(owner, addIndividualCall(gameId, friend))).isEqualTo("AddGameParticipantResponse");
+
+        assertThat(individualUserIds(gameId)).containsExactlyInAnyOrder(owner.id(), friend.id());
+        assertAddedAndNotified(gameId);
+    }
+
+    @Test
+    void owner_updateGameParticipant_rosterWithAnotherAccount_isAdded_andNotified() {
+        String gameId = loggerOnTeam1();
+        String hoopers = teams(gameId).get("Hoopers");
+
+        assertThat(mutationTypename(
+                        owner,
+                        "updateGameParticipant(input: { teamInstance: { id: %s, userIds: [%s, %s] } })"
+                                .formatted(hoopers, owner.id(), friend.id())))
+                .isEqualTo("UpdateGameParticipantResponse");
+
+        assertThat(roster(hoopers)).containsExactlyInAnyOrder(owner.id(), friend.id());
+        assertAddedAndNotified(gameId);
+    }
+
+    @Test
+    void owner_createTeamWithAnotherAccount_isAdded_andNotified() {
+        String gameId = loggerOnTeam1();
+
+        assertThat(mutationTypename(
+                        owner,
+                        "addGameParticipant(input: { teamInstance: { gameId: %s, name: \"Third\", userIds: [%s] } })"
+                                .formatted(gameId, friend.id())))
+                .isEqualTo("AddGameParticipantResponse");
+
+        assertThat(roster(teams(gameId).get("Third"))).containsExactly(friend.id());
+        assertAddedAndNotified(gameId);
+    }
+
+    private void assertAddedAndNotified(String gameId) {
+        assertThat(taggedBy(gameId, friend)).containsExactly(owner.id());
+        awaitNotificationCount(friend.tester(), 1);
+        assertThat(addedNotifications(friend))
+                .singleElement()
+                .satisfies(notification -> assertAddedToGame(notification, gameId, owner));
+    }
+
+    private static void assertAddedToGame(Map<String, Object> notification, String gameId, Account addedBy) {
+        assertThat(notification).containsEntry("__typename", "AddedToGameNotification");
+        assertThat(map(notification.get("game"))).containsEntry("id", gameId);
+        assertThat(map(notification.get("addedBy"))).containsEntry("id", String.valueOf(addedBy.id()));
+    }
+
+    private static List<Map<String, Object>> addedNotifications(Account recipient) {
+        return recipient
+                .tester()
+                .document("""
+                        query {
+                          notifications(first: 10) {
+                            edges {
+                              node {
+                                __typename
+                                ... on AddedToGameNotification { game { id } addedBy { id } }
+                              }
+                            }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("notifications.edges[*].node")
+                .entityList(MAP)
+                .get();
+    }
+
+    private String loggerOnTeam1() {
+        return logBasketball(owner, named("Hoopers", me()), named("Rivals", guest("Ann")), false);
+    }
+
+    private Map<String, String> teams(String gameId) {
+        List<Map<String, Object>> nodes = owner.tester()
+                .document("""
+                        query {
+                          game(id: %s) {
+                            participants(first: 10) { edges { node { ... on TeamInstance { id name } } } }
+                          }
+                        }
+                        """.formatted(gameId))
+                .execute()
+                .path("game.participants.edges[*].node")
+                .entityList(MAP)
+                .get();
+        Map<String, String> idsByName = new HashMap<>();
+        for (Map<String, Object> node : nodes) {
+            idsByName.put((String) node.get("name"), (String) node.get("id"));
+        }
+        return idsByName;
+    }
+
+    private Account editor(String gameId, String sub) {
+        Account editor = account(sub);
+        assertThat(mutationTypename(
+                        owner, "addGameEditor(input: { gameId: %s, userId: %s })".formatted(gameId, editor.id())))
+                .isEqualTo("AddGameEditorResponse");
+        return editor;
+    }
+
+    private List<Long> roster(String teamId) {
+        return jdbcTemplate.queryForList(
+                "SELECT user_id FROM team_instance_members WHERE team_instance_id = ? ORDER BY user_id",
+                Long.class,
+                Long.parseLong(teamId));
+    }
+
+    private List<Long> taggedBy(String gameId, Account tagged) {
+        return jdbcTemplate.queryForList(
+                "SELECT tagged_by_id FROM game_tag WHERE game_id = ? AND user_id = ?",
+                Long.class,
+                Long.parseLong(gameId),
+                tagged.id());
+    }
+
+    private long noticeCount(String gameId, Account recipient) {
+        return jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM game_add_notice WHERE game_id = ? AND user_id = ?",
+                Long.class,
+                Long.parseLong(gameId),
+                recipient.id());
+    }
+
+    private long basketballStatsCount(String gameId, Account player) {
+        return jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM basketball_stats WHERE game_id = ? AND user_id = ?",
+                Long.class,
+                Long.parseLong(gameId),
+                player.id());
+    }
+
+    private long countFor(String table, String gameId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM " + table + " WHERE game_id = ?", Long.class, Long.parseLong(gameId));
+    }
+
+    private Long guestRowOf(String gameId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT id FROM individual_participant WHERE game_id = ? AND user_id IS NULL",
+                Long.class,
+                Long.parseLong(gameId));
+    }
+
+    private Long singlesRowOf(String gameId, Account player) {
+        return jdbcTemplate.queryForObject(
+                "SELECT id FROM individual_participant WHERE game_id = ? AND user_id = ?",
+                Long.class,
+                Long.parseLong(gameId),
+                player.id());
+    }
+
+    private List<Long> individualUserIds(String gameId) {
+        return jdbcTemplate.queryForList(
+                "SELECT user_id FROM individual_participant WHERE game_id = ?", Long.class, Long.parseLong(gameId));
+    }
+
+    private static String removeSinglesRow(Account caller, Long rowId) {
+        return mutationTypename(caller, "removeGameParticipant(input: { individual: { id: %s } })".formatted(rowId));
+    }
+
+    private static List<String> refusedIds(Account caller, String call, String errorType) {
+        Map<String, Object> result = mutation(caller, call, "... on %s { userIds }".formatted(errorType));
+        assertThat(result).containsEntry("__typename", errorType);
+        @SuppressWarnings("unchecked")
+        List<String> userIds = (List<String>) result.get("userIds");
+        return userIds;
+    }
+
+    private static void assertForbidden(Account caller, String call) {
+        GraphQlTester.Response response = caller.tester()
+                .document("mutation { " + call + " { __typename } }")
+                .execute();
+        response.errors()
+                .satisfy(errors -> assertThat(errors)
+                        .extracting(error -> error.getExtensions().get("classification"))
+                        .containsExactly("FORBIDDEN"));
+        response.path("$.data").valueIsNull();
+    }
+
+    private static void block(Account blocker, Account blocked) {
+        assertThat(mutationTypename(blocker, "blockUser(input: { userId: %s })".formatted(blocked.id())))
+                .isEqualTo("BlockUserResponse");
+    }
+
+    private static String addUserCall(String teamId, Account account) {
+        return "addUserToTeamInstance(input: { teamInstanceId: %s, userId: %s })".formatted(teamId, account.id());
+    }
+
+    private static String removeUserCall(String teamId, Account account) {
+        return "removeUserFromTeamInstance(input: { teamInstanceId: %s, userId: %s })".formatted(teamId, account.id());
+    }
+
+    private static String addIndividualCall(String gameId, Account account) {
+        return "addGameParticipant(input: { individual: { gameId: %s, userId: %s } })".formatted(gameId, account.id());
+    }
+}

@@ -319,6 +319,7 @@ public class UserRosterCommands {
             if (joined.contains(principal.id())) {
                 recordedGamePlayers.rejoined(gameId, principal.id());
             }
+            recordedGamePlayers.added(gameId, joined, principal.id());
         });
         return written;
     }
@@ -374,7 +375,7 @@ public class UserRosterCommands {
 
     private void admitIndividuals(
             TargetGame game, Collection<Long> userIds, String field, PlaygroundPrincipal principal) {
-        Set<Long> added = addedBySomeoneElse(userIds, List.of(), principal);
+        refuseBlocked(addedBySomeoneElse(userIds, List.of(), principal), principal);
         if (game.recorded()) {
             Set<Long> onIndividualRows = individualParticipantRepository.findUserIdsByGameId(game.id());
             if (userIds.stream().anyMatch(onIndividualRows::contains)) {
@@ -384,12 +385,15 @@ public class UserRosterCommands {
                 throw new InvalidInputException(field, SIDE_SIZE);
             }
             refuseSelfRemoved(Map.of(game.id(), Set.copyOf(userIds)), principal);
-            refuseOtherAccounts(added);
         }
-        refuseBlocked(added, principal);
     }
 
     private void admitToTeams(List<TeamAdd> adds, String field, PlaygroundPrincipal principal) {
+        Set<Long> added = new HashSet<>();
+        for (TeamAdd add : adds) {
+            added.addAll(addedBySomeoneElse(add.userIds(), add.roster(), principal));
+        }
+        refuseBlocked(added, principal);
         Map<Long, List<TeamAdd>> recordedAddsByGameId = adds.stream()
                 .filter(add -> add.game().recorded())
                 .collect(Collectors.groupingBy(add -> add.game().id(), TreeMap::new, Collectors.toList()));
@@ -397,17 +401,6 @@ public class UserRosterCommands {
         recordedAddsByGameId.forEach(
                 (gameId, gameAdds) -> newcomersByGameId.put(gameId, admitToRecordedTeams(gameId, gameAdds, field)));
         refuseSelfRemoved(newcomersByGameId, principal);
-        Set<Long> added = new HashSet<>();
-        Set<Long> addedToRecordedGames = new HashSet<>();
-        for (TeamAdd add : adds) {
-            Set<Long> addedHere = addedBySomeoneElse(add.userIds(), add.roster(), principal);
-            added.addAll(addedHere);
-            if (add.game().recorded()) {
-                addedToRecordedGames.addAll(addedHere);
-            }
-        }
-        refuseOtherAccounts(addedToRecordedGames);
-        refuseBlocked(added, principal);
     }
 
     private Set<Long> admitToRecordedTeams(Long gameId, List<TeamAdd> gameAdds, String field) {
@@ -471,12 +464,6 @@ public class UserRosterCommands {
         });
         if (!refused.isEmpty()) {
             throw new PlayerLeftGameException(refused);
-        }
-    }
-
-    private static void refuseOtherAccounts(Set<Long> others) {
-        if (!others.isEmpty()) {
-            throw new PlayerNotAddableException(others);
         }
     }
 

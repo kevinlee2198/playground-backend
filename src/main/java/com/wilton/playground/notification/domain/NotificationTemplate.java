@@ -2,6 +2,7 @@ package com.wilton.playground.notification.domain;
 
 public enum NotificationTemplate {
     GAME_STARTED,
+    ADDED_TO_GAME,
     NEW_FOLLOWER,
     GAME_INVITATION_RECEIVED,
     FOLLOW_REQUEST_RECEIVED,

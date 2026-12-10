@@ -228,6 +228,17 @@ type GameStartedNotification implements Notification & Node {
     game: Game!
 }
 
+"""Someone added you to a game that has already been played. Sent at most once per game."""
+type AddedToGameNotification implements Notification & Node {
+    id: ID!
+    isRead: Boolean!
+    createdDate: DateTime!
+    """Null if the game was deleted or you can no longer view it."""
+    game: Game
+    """Null if that account was deleted."""
+    addedBy: User
+}
+
 type GameInvitationReceivedNotification implements Notification & Node {
     id: ID!
     isRead: Boolean!

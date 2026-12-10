@@ -358,7 +358,8 @@ type Mutation {
   Returns PlayerNotAddableError when an account cannot be added by this caller; nothing is saved.
   On a game whose result was entered after it was played: an account already on another side returns InvalidInputError
   DUPLICATE_PLAYER, a third singles side or a doubles side over two (guests included) returns InvalidInputError
-  SIDE_SIZE, and accounts that removed themselves return PlayerLeftGameError.
+  SIDE_SIZE, and accounts that removed themselves return PlayerLeftGameError. Each account added by someone else is
+  told with an AddedToGameNotification the first time it is added to that game.
   Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   addGameParticipant(input: AddGameParticipantInput!): AddGameParticipantResult!
@@ -369,7 +370,8 @@ type Mutation {
   Returns PlayerNotAddableError listing every account this caller cannot add.
   On a game whose result was entered after it was played: an account already on another side returns InvalidInputError
   DUPLICATE_PLAYER, a third singles side or a doubles side over two (guests included) returns InvalidInputError
-  SIDE_SIZE, and accounts that removed themselves return PlayerLeftGameError.
+  SIDE_SIZE, and accounts that removed themselves return PlayerLeftGameError. Each account added by someone else is
+  told with an AddedToGameNotification the first time it is added to that game.
   Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   addGameParticipants(input: AddGameParticipantsInput!): AddGameParticipantsResult!
@@ -381,7 +383,8 @@ type Mutation {
   Returns PlayerNotAddableError when userIds adds an account this caller cannot add; nothing is saved.
   On a game whose result was entered after it was played: an account already on another side returns InvalidInputError
   DUPLICATE_PLAYER, a third singles side or a doubles side over two (guests included) returns InvalidInputError
-  SIDE_SIZE, and accounts that removed themselves return PlayerLeftGameError.
+  SIDE_SIZE, and accounts that removed themselves return PlayerLeftGameError. Each account added by someone else is
+  told with an AddedToGameNotification the first time it is added to that game.
   Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   updateGameParticipant(input: UpdateGameParticipantInput!): UpdateGameParticipantResult!
@@ -393,7 +396,8 @@ type Mutation {
   Returns PlayerNotAddableError when userIds adds an account this caller cannot add; nothing is saved.
   On a game whose result was entered after it was played: an account already on another side returns InvalidInputError
   DUPLICATE_PLAYER, a third singles side or a doubles side over two (guests included) returns InvalidInputError
-  SIDE_SIZE, and accounts that removed themselves return PlayerLeftGameError.
+  SIDE_SIZE, and accounts that removed themselves return PlayerLeftGameError. Each account added by someone else is
+  told with an AddedToGameNotification the first time it is added to that game.
   Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   updateGameParticipants(input: UpdateGameParticipantsInput!): UpdateGameParticipantsResult!
@@ -419,7 +423,8 @@ type Mutation {
   Returns PlayerNotAddableError when the account cannot be added by this caller.
   On a game whose result was entered after it was played: an account already on another side returns InvalidInputError
   DUPLICATE_PLAYER, a third singles side or a doubles side over two (guests included) returns InvalidInputError
-  SIDE_SIZE, and accounts that removed themselves return PlayerLeftGameError.
+  SIDE_SIZE, and accounts that removed themselves return PlayerLeftGameError. Each account added by someone else is
+  told with an AddedToGameNotification the first time it is added to that game.
   Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   addUserToTeamInstance(input: AddUserToTeamInstanceInput!): AddUserToTeamInstanceResult!
@@ -429,7 +434,8 @@ type Mutation {
   Returns PlayerNotAddableError listing every account this caller cannot add; nothing is saved.
   On a game whose result was entered after it was played: an account already on another side returns InvalidInputError
   DUPLICATE_PLAYER, a third singles side or a doubles side over two (guests included) returns InvalidInputError
-  SIDE_SIZE, and accounts that removed themselves return PlayerLeftGameError.
+  SIDE_SIZE, and accounts that removed themselves return PlayerLeftGameError. Each account added by someone else is
+  told with an AddedToGameNotification the first time it is added to that game.
   Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   addUsersToTeamInstance(input: AddUsersToTeamInstanceInput!): AddUsersToTeamInstanceResult!
