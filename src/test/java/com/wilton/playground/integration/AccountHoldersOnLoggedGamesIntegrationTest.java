@@ -44,11 +44,7 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
         assertThat(mutationTypename(owner, addUserCall(teams(gameId).get("Hoopers"), friend)))
                 .isEqualTo(ADDED);
 
-        awaitNotificationCount(friend.tester(), 1);
-        assertThat(addedNotifications(friend))
-                .singleElement()
-                .satisfies(notification -> assertAddedToGame(notification, gameId, owner));
-        assertThat(taggedBy(gameId, friend)).containsExactly(owner.id());
+        assertAddedAndNotified(gameId, owner);
         assertThat(noticeCount(gameId, friend)).isOne();
         awaitEventPublicationsDrained();
         awaitNotificationCount(owner.tester(), 0);
@@ -62,11 +58,7 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
         assertThat(mutationTypename(editor, addUserCall(teams(gameId).get("Rivals"), friend)))
                 .isEqualTo(ADDED);
 
-        awaitNotificationCount(friend.tester(), 1);
-        assertThat(addedNotifications(friend))
-                .singleElement()
-                .satisfies(notification -> assertAddedToGame(notification, gameId, editor));
-        assertThat(taggedBy(gameId, friend)).containsExactly(editor.id());
+        assertAddedAndNotified(gameId, editor);
     }
 
     @Test
@@ -299,7 +291,7 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
         assertThat(mutationTypename(owner, addUserCall(rivals, friend))).isEqualTo(ADDED);
 
         assertThat(roster(rivals)).containsExactly(friend.id());
-        assertAddedAndNotified(gameId);
+        assertAddedAndNotified(gameId, owner);
     }
 
     @Test
@@ -310,7 +302,7 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
         assertThat(mutationTypename(owner, addIndividualCall(gameId, friend))).isEqualTo("AddGameParticipantResponse");
 
         assertThat(individualUserIds(gameId)).containsExactlyInAnyOrder(owner.id(), friend.id());
-        assertAddedAndNotified(gameId);
+        assertAddedAndNotified(gameId, owner);
     }
 
     @Test
@@ -325,7 +317,7 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
                 .isEqualTo("UpdateGameParticipantResponse");
 
         assertThat(roster(hoopers)).containsExactlyInAnyOrder(owner.id(), friend.id());
-        assertAddedAndNotified(gameId);
+        assertAddedAndNotified(gameId, owner);
     }
 
     @Test
@@ -339,15 +331,15 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
                 .isEqualTo("AddGameParticipantResponse");
 
         assertThat(roster(teams(gameId).get("Third"))).containsExactly(friend.id());
-        assertAddedAndNotified(gameId);
+        assertAddedAndNotified(gameId, owner);
     }
 
-    private void assertAddedAndNotified(String gameId) {
-        assertThat(taggedBy(gameId, friend)).containsExactly(owner.id());
+    private void assertAddedAndNotified(String gameId, Account addedBy) {
+        assertThat(taggedBy(gameId, friend)).containsExactly(addedBy.id());
         awaitNotificationCount(friend.tester(), 1);
         assertThat(addedNotifications(friend))
                 .singleElement()
-                .satisfies(notification -> assertAddedToGame(notification, gameId, owner));
+                .satisfies(notification -> assertAddedToGame(notification, gameId, addedBy));
     }
 
     private static void assertAddedToGame(Map<String, Object> notification, String gameId, Account addedBy) {

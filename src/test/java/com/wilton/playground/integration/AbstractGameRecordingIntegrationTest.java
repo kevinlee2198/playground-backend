@@ -24,20 +24,16 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
 
     record Account(HttpGraphQlTester tester, Long id) {}
 
-    record LogPlayer(boolean me, String guestName, Long userId) {}
+    record LogPlayer(boolean me, String guestName) {}
 
     record LogSide(String name, List<LogPlayer> players) {}
 
     static LogSide me() {
-        return new LogSide(null, List.of(new LogPlayer(true, null, null)));
+        return new LogSide(null, List.of(new LogPlayer(true, null)));
     }
 
     static LogSide guest(String name) {
-        return new LogSide(null, List.of(new LogPlayer(false, name, null)));
-    }
-
-    static LogSide player(Account account) {
-        return new LogSide(null, List.of(new LogPlayer(false, null, account.id())));
+        return new LogSide(null, List.of(new LogPlayer(false, name)));
     }
 
     static LogSide named(String teamName, LogSide... players) {
@@ -242,9 +238,7 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
         String players = side.players().stream()
                 .map(player -> player.me()
                         ? "{ userId: \"%s\" }".formatted(logger.id())
-                        : player.userId() != null
-                                ? "{ userId: \"%s\" }".formatted(player.userId())
-                                : "{ newGuestName: \"%s\" }".formatted(player.guestName()))
+                        : "{ newGuestName: \"%s\" }".formatted(player.guestName()))
                 .collect(Collectors.joining(", "));
         StringBuilder literal =
                 new StringBuilder("{ players: [").append(players).append("]");
