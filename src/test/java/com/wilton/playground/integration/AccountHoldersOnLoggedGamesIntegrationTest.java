@@ -455,7 +455,7 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
 
     @Test
     void logGame_unknownAccount_userNotFound_nothingSaved() {
-        Long unknownId = friend.id() + 1_000_000;
+        Long unknownId = unknownAccountId();
 
         assertThat(mutation(
                         owner,
