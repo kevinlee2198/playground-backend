@@ -18,6 +18,10 @@ record GameAuthScope(
                 game.isRecorded());
     }
 
+    boolean standalone() {
+        return leagueId == null && groupId == null;
+    }
+
     static GameAuthScope of(GameAuthRow row) {
         return new GameAuthScope(
                 row.getId(),

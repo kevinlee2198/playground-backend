@@ -26,6 +26,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 class GameRepositoryLockSqlTest extends AbstractDataJpaTest {
 
     private static final String SQL_LOGGER = "org.hibernate.SQL";
+    private static final String SINGLE_GAME_AS_LOGGED = GameLockSql.SINGLE_GAME.replace("$1", "?");
 
     @Autowired
     private GameRepository gameRepository;
@@ -67,6 +68,50 @@ class GameRepositoryLockSqlTest extends AbstractDataJpaTest {
         assertThat(locked).extracting(Game::getId).containsExactly(a, b);
         assertThat(gameSelect(output, start))
                 .containsPattern("order by \\S+\\.id( asc)? for no key update( of \\S+)?$")
+                .doesNotContain("distinct");
+    }
+
+    @Test
+    void findWithLockById_rendersTheSingleGameFragment(CapturedOutput output) {
+        Long id = insertGame();
+        int start = output.getOut().length();
+
+        gameRepository.findWithLockById(id);
+
+        assertThat(gameSelect(output, start))
+                .contains(SINGLE_GAME_AS_LOGGED)
+                .doesNotContain(GameLockSql.GAMES_IN_ID_ORDER)
+                .doesNotContain(GameLockSql.GAMES_SHARE_IN_ID_ORDER);
+    }
+
+    @Test
+    void findWithLockByIdInOrderByIdAsc_rendersTheOrderedFragment(CapturedOutput output) {
+        Long a = insertGame();
+        Long b = insertGame();
+        int start = output.getOut().length();
+
+        gameRepository.findWithLockByIdInOrderByIdAsc(Set.of(a, b));
+
+        assertThat(gameSelect(output, start))
+                .contains(GameLockSql.GAMES_IN_ID_ORDER)
+                .doesNotContain(SINGLE_GAME_AS_LOGGED)
+                .doesNotContain(GameLockSql.GAMES_SHARE_IN_ID_ORDER);
+    }
+
+    @Test
+    void findWithShareLockByIdInOrderByIdAsc_rendersOrderByIdThenForShare(CapturedOutput output) {
+        Long a = insertGame();
+        Long b = insertGame();
+        int start = output.getOut().length();
+
+        List<Game> locked = gameRepository.findWithShareLockByIdInOrderByIdAsc(Set.of(b, a));
+
+        assertThat(locked).extracting(Game::getId).containsExactly(a, b);
+        assertThat(gameSelect(output, start))
+                .containsPattern("order by \\S+\\.id( asc)? for share( of \\S+)?$")
+                .contains(GameLockSql.GAMES_SHARE_IN_ID_ORDER)
+                .doesNotContain(SINGLE_GAME_AS_LOGGED)
+                .doesNotContain(GameLockSql.GAMES_IN_ID_ORDER)
                 .doesNotContain("distinct");
     }
 

@@ -8,8 +8,9 @@ import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
-import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface GameMemberRepository extends JpaRepository<GameMember, Long> {
 
@@ -17,10 +18,10 @@ public interface GameMemberRepository extends JpaRepository<GameMember, Long> {
 
     List<GameMember> findByGame_IdInAndUser_Id(Collection<Long> gameIds, Long userId);
 
-    @EntityGraph(attributePaths = "user")
-    Window<GameMember> findWithUserByGame_Id(Long gameId, ScrollPosition position, Limit limit, Sort sort);
-
     Window<GameMember> findByGame_Id(Long gameId, ScrollPosition position, Limit limit, Sort sort);
 
     List<GameMember> findByGame_Id(Long gameId);
+
+    @Query("select m.user.id as userId, m.role as role from GameMember m where m.game.id = :gameId order by m.id")
+    List<GameMemberRoleRow> findRoleRowsByGameId(@Param("gameId") Long gameId);
 }

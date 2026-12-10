@@ -179,6 +179,7 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
                     .add(saveRequest.getUserId());
         }
         GameParentLock parentLock = gameWriteGate.lockParentsOf(gameIds);
+        gameWriteGate.shareLockGames(gameIds);
         Map<Long, Game> gameMap = getGamesAndValidateType(gameIds, sportType, principal, blockedUserContext);
         gameMap.values().forEach(parentLock::requireCovers);
 

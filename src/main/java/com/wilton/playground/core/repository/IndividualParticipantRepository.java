@@ -2,6 +2,7 @@ package com.wilton.playground.core.repository;
 
 import com.wilton.playground.core.domain.IndividualParticipant;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.springframework.data.domain.Limit;
@@ -43,4 +44,8 @@ public interface IndividualParticipantRepository extends JpaRepository<Individua
 
     @Query("select distinct ip.game.id from IndividualParticipant ip where ip.id in :ids")
     Set<Long> findGameIdsByIdIn(@Param("ids") Collection<Long> ids);
+
+    @Query("select ip.id as id, ip.game.id as gameId, ip.userId as userId from IndividualParticipant ip"
+            + " where ip.id in :ids")
+    List<ParticipantAuthRow> findAuthRowsByIdIn(@Param("ids") Collection<Long> ids);
 }

@@ -173,6 +173,28 @@ class GameWriteGateTest {
         }
     }
 
+    @Nested
+    class ShareLockGames {
+
+        @Test
+        void shareLockGames_empty_runsNoQuery() {
+            gate.shareLockGames(List.of());
+
+            verifyNoInteractions(gameRepository, lookup);
+        }
+
+        @Test
+        void shareLockGames_locksThroughTheShareQuery() {
+            Set<Long> ids = Set.of(2L, 1L);
+
+            gate.shareLockGames(ids);
+
+            verify(gameRepository).findWithShareLockByIdInOrderByIdAsc(ids);
+            verifyNoMoreInteractions(gameRepository);
+            verifyNoInteractions(lookup);
+        }
+    }
+
     @Test
     void refusedWhenParentArchived_holdsEveryKind() {
         assertThat(GameWriteGate.REFUSED_WHEN_PARENT_ARCHIVED).isEqualTo(EnumSet.allOf(GameWriteKind.class));
