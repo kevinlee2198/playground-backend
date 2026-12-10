@@ -12,6 +12,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
+import java.time.Instant;
 
 @Entity
 @Table(name = "individual_participant")
@@ -35,6 +36,9 @@ public class IndividualParticipant extends AbstractAuditingEntity<Long> {
 
     @Column(name = "guest_participant_id")
     private Long guestParticipantId;
+
+    @Column(name = "vacated_at")
+    private Instant vacatedAt;
 
     public Long getId() {
         return id;
@@ -66,5 +70,13 @@ public class IndividualParticipant extends AbstractAuditingEntity<Long> {
 
     public void setGuestParticipantId(Long guestParticipantId) {
         this.guestParticipantId = guestParticipantId;
+    }
+
+    public Instant getVacatedAt() {
+        return vacatedAt;
+    }
+
+    public void setVacatedAt(Instant vacatedAt) {
+        this.vacatedAt = vacatedAt;
     }
 }

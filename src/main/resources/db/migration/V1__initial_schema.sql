@@ -419,14 +419,16 @@ CREATE TABLE individual_participant
     game_id              BIGINT NOT NULL,
     user_id              BIGINT,
     guest_participant_id BIGINT,
+    vacated_at           TIMESTAMPTZ,
     created_by           BIGINT,
     last_modified_by     BIGINT,
     created_date         TIMESTAMPTZ,
     last_modified_date   TIMESTAMPTZ,
 
-    CONSTRAINT individual_participant_user_xor_guest CHECK (
-        (user_id IS NOT NULL AND guest_participant_id IS NULL)
-     OR (user_id IS NULL     AND guest_participant_id IS NOT NULL)
+    CONSTRAINT individual_participant_identity CHECK (
+        (user_id IS NOT NULL AND guest_participant_id IS NULL     AND vacated_at IS NULL)
+     OR (user_id IS NULL     AND guest_participant_id IS NOT NULL AND vacated_at IS NULL)
+     OR (user_id IS NULL     AND guest_participant_id IS NULL     AND vacated_at IS NOT NULL)
     ),
     CONSTRAINT fk_individual_participant_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
     CONSTRAINT fk_individual_participant_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE,
@@ -444,6 +446,39 @@ CREATE INDEX individual_participant_user_id_idx
     ON individual_participant (user_id) WHERE user_id IS NOT NULL;
 CREATE INDEX individual_participant_guest_id_idx
     ON individual_participant (guest_participant_id) WHERE guest_participant_id IS NOT NULL;
+
+CREATE TABLE game_tag
+(
+    game_id            BIGINT NOT NULL,
+    user_id            BIGINT NOT NULL,
+    tagged_by_id       BIGINT,
+    dismissed_at       TIMESTAMPTZ,
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ,
+    PRIMARY KEY (game_id, user_id),
+    CONSTRAINT game_tag_not_self CHECK (tagged_by_id IS NULL OR tagged_by_id <> user_id),
+    CONSTRAINT fk_game_tag_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
+    CONSTRAINT fk_game_tag_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE,
+    CONSTRAINT fk_game_tag_tagged_by FOREIGN KEY (tagged_by_id) REFERENCES playground_user (id) ON DELETE SET NULL
+);
+CREATE INDEX game_tag_user_idx ON game_tag (user_id);
+CREATE INDEX game_tag_tagged_by_idx ON game_tag (tagged_by_id) WHERE tagged_by_id IS NOT NULL;
+
+CREATE TABLE game_self_removal
+(
+    game_id            BIGINT NOT NULL,
+    user_id            BIGINT NOT NULL,
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ,
+    PRIMARY KEY (game_id, user_id),
+    CONSTRAINT fk_game_self_removal_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
+    CONSTRAINT fk_game_self_removal_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE
+);
+CREATE INDEX game_self_removal_user_idx ON game_self_removal (user_id);
 
 
 CREATE TABLE notification
