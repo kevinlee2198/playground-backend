@@ -2,6 +2,7 @@ package com.wilton.playground.notification.controller.converter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.wilton.playground.notification.controller.dto.AddedToGameNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameCancelledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameForfeitedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameIssueReportedNotificationGraphQLDto;
@@ -295,6 +296,14 @@ class NotificationToNotificationGraphQLDtoTest {
             assertThat(dto.getGameId()).isEqualTo(200L);
             assertThat(dto.getVoidedById()).isEqualTo(43L);
             assertThat(dto.getReason()).isEqualTo("bad data");
+        }
+
+        @Test
+        void addedToGame_mapsGameIdAndActorId() {
+            var dto = (AddedToGameNotificationGraphQLDto)
+                    convert(NotificationTemplate.ADDED_TO_GAME, Map.of("gameId", 200, "actorId", 42L));
+            assertThat(dto.getGameId()).isEqualTo(200L);
+            assertThat(dto.getActorId()).isEqualTo(42L);
         }
     }
 

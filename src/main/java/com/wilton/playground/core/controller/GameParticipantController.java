@@ -5,9 +5,11 @@ import static com.wilton.playground.core.controller.BlockedUserRedaction.redactI
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
 import com.wilton.playground.common.controller.dto.error.GameReadOnlyError;
+import com.wilton.playground.common.controller.dto.error.InvalidInputError;
 import com.wilton.playground.common.controller.dto.error.UserNotFoundError;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.GameReadOnlyException;
+import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -41,6 +43,7 @@ import com.wilton.playground.core.controller.dto.UpdateGameParticipantsInputGrap
 import com.wilton.playground.core.controller.dto.UpdateGameParticipantsResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.error.InvalidParticipantTypeError;
 import com.wilton.playground.core.controller.dto.error.ParticipantNotFoundError;
+import com.wilton.playground.core.controller.dto.error.PlayerLeftGameError;
 import com.wilton.playground.core.controller.dto.error.PlayerNotAddableError;
 import com.wilton.playground.core.controller.dto.error.TeamInstanceNotFoundError;
 import com.wilton.playground.core.controller.dto.sport.baseball.BaseballParticipantMetadataGraphQLDto;
@@ -65,6 +68,7 @@ import com.wilton.playground.core.domain.sport.TeamParticipantMetadataEntity;
 import com.wilton.playground.core.domain.sport.TennisIndividualMetadata;
 import com.wilton.playground.core.domain.sport.TennisTeamMetadata;
 import com.wilton.playground.core.domain.sport.VolleyballTeamMetadata;
+import com.wilton.playground.core.exception.PlayerLeftGameException;
 import com.wilton.playground.core.exception.PlayerNotAddableException;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
@@ -81,8 +85,10 @@ import jakarta.validation.Valid;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -191,6 +197,10 @@ public class GameParticipantController {
             return new GameReadOnlyError(e.getMessage(), e.getGameId());
         } catch (PlayerNotAddableException e) {
             return new PlayerNotAddableError(e.getMessage(), e.getUserIds());
+        } catch (PlayerLeftGameException e) {
+            return new PlayerLeftGameError(e.getMessage(), e.getUserIds());
+        } catch (InvalidInputException e) {
+            return InvalidInputError.from(e);
         } catch (IllegalArgumentException e) {
             return new InvalidParticipantTypeError(e.getMessage());
         }
@@ -240,6 +250,10 @@ public class GameParticipantController {
             return new GameReadOnlyError(e.getMessage(), e.getGameId());
         } catch (PlayerNotAddableException e) {
             return new PlayerNotAddableError(e.getMessage(), e.getUserIds());
+        } catch (PlayerLeftGameException e) {
+            return new PlayerLeftGameError(e.getMessage(), e.getUserIds());
+        } catch (InvalidInputException e) {
+            return InvalidInputError.from(e);
         } catch (IllegalArgumentException e) {
             return new InvalidParticipantTypeError(e.getMessage());
         }
@@ -277,6 +291,13 @@ public class GameParticipantController {
             return new GameReadOnlyError(e.getMessage(), e.getGameId());
         } catch (PlayerNotAddableException e) {
             return new PlayerNotAddableError(e.getMessage(), e.getUserIds());
+        } catch (PlayerLeftGameException e) {
+            return new PlayerLeftGameError(e.getMessage(), e.getUserIds());
+        } catch (InvalidInputException e) {
+            if ("NULL_NOT_ALLOWED".equals(e.getCode())) {
+                throw e;
+            }
+            return InvalidInputError.from(e);
         }
     }
 
@@ -328,6 +349,13 @@ public class GameParticipantController {
             return new GameReadOnlyError(e.getMessage(), e.getGameId());
         } catch (PlayerNotAddableException e) {
             return new PlayerNotAddableError(e.getMessage(), e.getUserIds());
+        } catch (PlayerLeftGameException e) {
+            return new PlayerLeftGameError(e.getMessage(), e.getUserIds());
+        } catch (InvalidInputException e) {
+            if ("NULL_NOT_ALLOWED".equals(e.getCode())) {
+                throw e;
+            }
+            return InvalidInputError.from(e);
         }
     }
 
@@ -348,6 +376,10 @@ public class GameParticipantController {
             return new GameReadOnlyError(e.getMessage(), e.getGameId());
         } catch (PlayerNotAddableException e) {
             return new PlayerNotAddableError(e.getMessage(), e.getUserIds());
+        } catch (PlayerLeftGameException e) {
+            return new PlayerLeftGameError(e.getMessage(), e.getUserIds());
+        } catch (InvalidInputException e) {
+            return InvalidInputError.from(e);
         }
     }
 
@@ -368,6 +400,10 @@ public class GameParticipantController {
             return new GameReadOnlyError(e.getMessage(), e.getGameId());
         } catch (PlayerNotAddableException e) {
             return new PlayerNotAddableError(e.getMessage(), e.getUserIds());
+        } catch (PlayerLeftGameException e) {
+            return new PlayerLeftGameError(e.getMessage(), e.getUserIds());
+        } catch (InvalidInputException e) {
+            return InvalidInputError.from(e);
         }
     }
 
@@ -578,6 +614,52 @@ public class GameParticipantController {
                     who instanceof UserGraphQLDto userDto ? redactIfBlocked(userDto, blockedUserContext) : who);
         }
         return response;
+    }
+
+    @BatchMapping(typeName = "Game", field = "selfRemovedUsers")
+    public Map<GameGraphQLDto, List<UserGraphQLDto>> selfRemovedUsers(
+            List<GameGraphQLDto> games,
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+        Map<GameGraphQLDto, List<UserGraphQLDto>> result = new HashMap<>();
+        Set<Long> recordedGameIds = new HashSet<>();
+        for (GameGraphQLDto game : games) {
+            result.put(game, List.of());
+            if (game.getRecording() != null) {
+                recordedGameIds.add(game.getId());
+            }
+        }
+        if (recordedGameIds.isEmpty()) {
+            return result;
+        }
+        Map<Long, List<Long>> userIdsByGameId =
+                gameParticipantService.getSelfRemovedUserIds(recordedGameIds, principal);
+        if (userIdsByGameId.isEmpty()) {
+            return result;
+        }
+
+        Set<Long> userIds = new HashSet<>();
+        userIdsByGameId.values().forEach(userIds::addAll);
+        Map<Long, UserGraphQLDto> usersById = new HashMap<>();
+        for (PlaygroundUser user :
+                playgroundUserService.getUsers(userIds, Scrollable.ofSize(userIds.size()), principal)) {
+            UserGraphQLDto userDto = conversionService.convert(user, UserGraphQLDto.class);
+            usersById.put(
+                    user.getId(), blockedUserContext != null ? redactIfBlocked(userDto, blockedUserContext) : userDto);
+        }
+
+        for (GameGraphQLDto game : games) {
+            List<Long> gameUserIds = userIdsByGameId.get(game.getId());
+            if (gameUserIds != null) {
+                result.put(
+                        game,
+                        gameUserIds.stream()
+                                .map(usersById::get)
+                                .filter(Objects::nonNull)
+                                .toList());
+            }
+        }
+        return result;
     }
 
     @BatchMapping(typeName = "TeamInstance", field = "guests")

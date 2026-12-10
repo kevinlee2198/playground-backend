@@ -10,6 +10,8 @@ import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface PlaygroundUserRepository extends JpaRepository<PlaygroundUser, Long> {
     Optional<PlaygroundUser> findByUsername(String username);
@@ -21,4 +23,7 @@ public interface PlaygroundUserRepository extends JpaRepository<PlaygroundUser, 
     List<AthleticProfileVisibilityRow> findAthleticProfileVisibilityByIdIn(Collection<Long> ids);
 
     long countByIdIn(Set<Long> ids);
+
+    @Query("select u.id from PlaygroundUser u where u.id in :ids")
+    Set<Long> findIdsByIdIn(@Param("ids") Collection<Long> ids);
 }

@@ -389,6 +389,18 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
     }
 
     @Test
+    void addNotice_gameDeleted_rowGone() {
+        long gameId = insertLoggedGame();
+        long addedId = insertUser(75L, "added");
+        jdbc.update("INSERT INTO game_add_notice (game_id, user_id) VALUES (?, ?)", gameId, addedId);
+
+        jdbc.update("DELETE FROM game WHERE id = ?", gameId);
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM game_add_notice WHERE user_id = ?", Long.class, addedId))
+                .isZero();
+    }
+
+    @Test
     void plannedGameInsertedByTheEntity_getsPlannedOriginAndScoreRecordedTrue() {
         Game game = new Game();
         game.setSportType(SportType.BASKETBALL);

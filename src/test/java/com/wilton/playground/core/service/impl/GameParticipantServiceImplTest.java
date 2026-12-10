@@ -3778,6 +3778,21 @@ class GameParticipantServiceImplTest {
         }
     }
 
+    @Nested
+    class SelfRemovedUserIds {
+
+        @Test
+        void getSelfRemovedUserIds_asksForTheViewer_orNobodyWithoutAPrincipal() {
+            when(recordedGamePlayers.selfRemovedVisibleTo(Set.of(4L), 3L)).thenReturn(Map.of(4L, List.of(9L)));
+
+            assertThat(service.getSelfRemovedUserIds(Set.of(4L), TestConstants.principal(3L)))
+                    .isEqualTo(Map.of(4L, List.of(9L)));
+            service.getSelfRemovedUserIds(Set.of(4L), null);
+
+            verify(recordedGamePlayers).selfRemovedVisibleTo(Set.of(4L), null);
+        }
+    }
+
     private Game createGame(Long id, Long createdBy) {
         Game game = new Game();
         game.setId(id);

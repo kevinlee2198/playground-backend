@@ -336,8 +336,8 @@ type Mutation {
   createGame(input: CreateGameInput!): CreateGameResult!
   """
   Save a game that was already played, in one step. It is never listed in Discover.
-  It is final at once (COMPLETE), never upcoming or live,
-  nobody can join it, stats are self-reported, and nobody is notified. All or nothing: on any error nothing is saved.
+  It is final at once (COMPLETE), never upcoming or live, nobody can join it, and stats are self-reported.
+  Each account on it other than you is told with an AddedToGameNotification. All or nothing: on any error nothing is saved.
   At most 20 per hour (RateLimitedError).
   """
   logGame(input: LogGameInput!): LogGameResult!
@@ -356,6 +356,10 @@ type Mutation {
   Use teamInstance for team sports, individual for individual competition formats.
   individual: a caller who is not the Game's owner, an editor, or an admin of its League or Group may add only themselves, where the Game lets them join.
   Returns PlayerNotAddableError when an account cannot be added by this caller; nothing is saved.
+  On a game whose result was entered after it was played: an account already on another side returns InvalidInputError
+  DUPLICATE_PLAYER, a third singles side or a doubles side over two (guests included) returns InvalidInputError
+  SIDE_SIZE, and accounts that removed themselves return PlayerLeftGameError. Each account added by someone else is
+  told with an AddedToGameNotification the first time it is added to that game.
   Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   addGameParticipant(input: AddGameParticipantInput!): AddGameParticipantResult!
@@ -364,6 +368,10 @@ type Mutation {
   All or nothing: on any error nothing is saved.
   individuals: a caller who is not the Game's owner, an editor, or an admin of its League or Group may add only themselves.
   Returns PlayerNotAddableError listing every account this caller cannot add.
+  On a game whose result was entered after it was played: an account already on another side returns InvalidInputError
+  DUPLICATE_PLAYER, a third singles side or a doubles side over two (guests included) returns InvalidInputError
+  SIDE_SIZE, and accounts that removed themselves return PlayerLeftGameError. Each account added by someone else is
+  told with an AddedToGameNotification the first time it is added to that game.
   Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   addGameParticipants(input: AddGameParticipantsInput!): AddGameParticipantsResult!
@@ -373,14 +381,23 @@ type Mutation {
   takes itself off cannot be added back by others.
   Currently only team instances have updatable fields.
   Returns PlayerNotAddableError when userIds adds an account this caller cannot add; nothing is saved.
+  On a game whose result was entered after it was played: an account already on another side returns InvalidInputError
+  DUPLICATE_PLAYER, a third singles side or a doubles side over two (guests included) returns InvalidInputError
+  SIDE_SIZE, and accounts that removed themselves return PlayerLeftGameError. Each account added by someone else is
+  told with an AddedToGameNotification the first time it is added to that game.
   Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   updateGameParticipant(input: UpdateGameParticipantInput!): UpdateGameParticipantResult!
   """
   Update multiple participants in a game.
+  Name each team at most once; a batch naming a team twice is refused as a bad request and nothing is saved.
   On a game whose result was entered after it was played, an account taken off it loses its stats for that game; one that
   takes itself off cannot be added back by others.
   Returns PlayerNotAddableError when userIds adds an account this caller cannot add; nothing is saved.
+  On a game whose result was entered after it was played: an account already on another side returns InvalidInputError
+  DUPLICATE_PLAYER, a third singles side or a doubles side over two (guests included) returns InvalidInputError
+  SIDE_SIZE, and accounts that removed themselves return PlayerLeftGameError. Each account added by someone else is
+  told with an AddedToGameNotification the first time it is added to that game.
   Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   updateGameParticipants(input: UpdateGameParticipantsInput!): UpdateGameParticipantsResult!
@@ -404,6 +421,10 @@ type Mutation {
   Add a user to an existing team instance.
   A caller who is not the Game's owner, an editor, or an admin of its League or Group may add only themselves, where the Game lets them join.
   Returns PlayerNotAddableError when the account cannot be added by this caller.
+  On a game whose result was entered after it was played: an account already on another side returns InvalidInputError
+  DUPLICATE_PLAYER, a third singles side or a doubles side over two (guests included) returns InvalidInputError
+  SIDE_SIZE, and accounts that removed themselves return PlayerLeftGameError. Each account added by someone else is
+  told with an AddedToGameNotification the first time it is added to that game.
   Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   addUserToTeamInstance(input: AddUserToTeamInstanceInput!): AddUserToTeamInstanceResult!
@@ -411,6 +432,10 @@ type Mutation {
   Add multiple users to an existing team instance.
   A caller who is not the Game's owner, an editor, or an admin of its League or Group may add only themselves, where the Game lets them join.
   Returns PlayerNotAddableError listing every account this caller cannot add; nothing is saved.
+  On a game whose result was entered after it was played: an account already on another side returns InvalidInputError
+  DUPLICATE_PLAYER, a third singles side or a doubles side over two (guests included) returns InvalidInputError
+  SIDE_SIZE, and accounts that removed themselves return PlayerLeftGameError. Each account added by someone else is
+  told with an AddedToGameNotification the first time it is added to that game.
   Returns GameReadOnlyError once the Game's League or Group is archived.
   """
   addUsersToTeamInstance(input: AddUsersToTeamInstanceInput!): AddUsersToTeamInstanceResult!

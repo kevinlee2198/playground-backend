@@ -248,6 +248,51 @@ class TeamInstanceRepositoryTest extends AbstractDataJpaTest {
                             tuple(teamId, gameId, user2Id),
                             tuple(emptyTeamId, otherGameId, null));
         }
+
+        @Test
+        void findRosterRowsByGameId_everyTeamOfTheGame_emptyTeamsWithANullUser() {
+            insertTeamMember(teamId, user1Id);
+            insertTeamMember(teamId, user2Id);
+            Long emptyTeamId = insertTeam(gameId, "Team B");
+            Long otherGameId = insertGame();
+            Long otherGameTeamId = insertTeam(otherGameId, "Team C");
+            insertTeamMember(otherGameTeamId, user3Id);
+            entityManager.flush();
+            entityManager.clear();
+
+            List<TeamRosterRow> rows = teamInstanceRepository.findRosterRowsByGameId(gameId);
+
+            assertThat(rows)
+                    .extracting(TeamRosterRow::getTeamInstanceId, TeamRosterRow::getGameId, TeamRosterRow::getUserId)
+                    .containsExactlyInAnyOrder(
+                            tuple(teamId, gameId, user1Id),
+                            tuple(teamId, gameId, user2Id),
+                            tuple(emptyTeamId, gameId, null));
+        }
+    }
+
+    @Nested
+    class GuestCounts {
+
+        @Test
+        void findGuestCountsByGameId_countsPerTeam_teamsWithoutGuestsAbsent() {
+            Long twoGuestsTeamId = insertTeam(gameId, "Team B");
+            Long otherGameId = insertGame();
+            Long otherGameTeamId = insertTeam(otherGameId, "Team C");
+            insertTeamGuest(teamId, insertGuest("Ann"));
+            insertTeamGuest(twoGuestsTeamId, insertGuest("Bo"));
+            insertTeamGuest(twoGuestsTeamId, insertGuest("Cy"));
+            insertTeamGuest(otherGameTeamId, insertGuest("Di"));
+            insertTeam(gameId, "No guests");
+            entityManager.flush();
+            entityManager.clear();
+
+            List<TeamGuestCount> counts = teamInstanceRepository.findGuestCountsByGameId(gameId);
+
+            assertThat(counts)
+                    .extracting(TeamGuestCount::getTeamInstanceId, TeamGuestCount::getGuestCount)
+                    .containsExactlyInAnyOrder(tuple(teamId, 1L), tuple(twoGuestsTeamId, 2L));
+        }
     }
 
     @Nested
@@ -321,6 +366,25 @@ class TeamInstanceRepositoryTest extends AbstractDataJpaTest {
                         .setParameter("name", name)
                         .getSingleResult())
                 .longValue();
+    }
+
+    private long insertGuest(String displayName) {
+        return ((Number) entityManager
+                        .createNativeQuery("INSERT INTO guest_participant (display_name, added_by_user_id)"
+                                + " VALUES (:displayName, :addedBy) RETURNING id")
+                        .setParameter("displayName", displayName)
+                        .setParameter("addedBy", user1Id)
+                        .getSingleResult())
+                .longValue();
+    }
+
+    private void insertTeamGuest(long teamId, long guestId) {
+        entityManager
+                .createNativeQuery(
+                        "INSERT INTO team_instance_guests (team_instance_id, guest_participant_id) VALUES (:teamId, :guestId)")
+                .setParameter("teamId", teamId)
+                .setParameter("guestId", guestId)
+                .executeUpdate();
     }
 
     private void insertTeamMember(long teamId, long userId) {

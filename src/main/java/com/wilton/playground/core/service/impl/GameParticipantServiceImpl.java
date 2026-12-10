@@ -1064,6 +1064,12 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         return getTeamInstanceStrict(teamInstanceId, principal);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, List<Long>> getSelfRemovedUserIds(Collection<Long> gameIds, PlaygroundPrincipal principal) {
+        return recordedGamePlayers.selfRemovedVisibleTo(gameIds, principal != null ? principal.id() : null);
+    }
+
     private void validateUserExists(Long userId) {
         if (!playgroundUserRepository.existsById(userId)) {
             throw new ResourceNotFoundException("user", "id", userId);

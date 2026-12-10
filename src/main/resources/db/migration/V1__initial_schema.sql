@@ -480,6 +480,20 @@ CREATE TABLE game_self_removal
 );
 CREATE INDEX game_self_removal_user_idx ON game_self_removal (user_id);
 
+CREATE TABLE game_add_notice
+(
+    game_id            BIGINT NOT NULL,
+    user_id            BIGINT NOT NULL,
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ,
+    PRIMARY KEY (game_id, user_id),
+    CONSTRAINT fk_game_add_notice_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
+    CONSTRAINT fk_game_add_notice_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE
+);
+CREATE INDEX game_add_notice_user_idx ON game_add_notice (user_id);
+
 
 CREATE TABLE notification
 (

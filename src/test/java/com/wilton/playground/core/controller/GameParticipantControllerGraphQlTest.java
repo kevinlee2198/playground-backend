@@ -1,17 +1,20 @@
 package com.wilton.playground.core.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.GameReadOnlyException;
+import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -22,6 +25,7 @@ import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.dto.AddTeamInstanceDataGraphQLDto;
 import com.wilton.playground.core.controller.dto.AddTeamInstanceInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+import com.wilton.playground.core.controller.dto.GameRecordingGraphQLDto;
 import com.wilton.playground.core.controller.dto.GuestParticipantGraphQLDto;
 import com.wilton.playground.core.controller.dto.IndividualParticipantGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
@@ -33,6 +37,7 @@ import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.domain.TeamInstance;
+import com.wilton.playground.core.exception.PlayerLeftGameException;
 import com.wilton.playground.core.exception.PlayerNotAddableException;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
@@ -56,7 +61,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.ScrollPosition;
@@ -1023,6 +1030,168 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .containsExactly("31", "33");
     }
 
+    private static final List<String> ADD_CALLS = List.of(
+            "addGameParticipant(input: { individual: { gameId: 7, userId: 31 } })",
+            "addGameParticipant(input: { teamInstance: { gameId: 7, name: \"Team A\", userIds: [31, 33] } })",
+            "addGameParticipants(input: { individuals: { gameId: 7, userIds: [31, 33] } })",
+            "addGameParticipants(input: { teamInstances: { gameId: 7, teamInstances: [ { name: \"A\", userIds: [31] } ] } })");
+
+    private static final List<String> UPDATE_AND_ADD_USER_CALLS = List.of(
+            "updateGameParticipant(input: { teamInstance: { id: 10, userIds: [31, 33] } })",
+            "updateGameParticipants(input: { teamInstances: { teamInstances: [ { id: 10, userIds: [31] },"
+                    + " { id: 11, userIds: [33] } ] } })",
+            "addUserToTeamInstance(input: { teamInstanceId: 10, userId: 31 })",
+            "addUsersToTeamInstance(input: { teamInstanceId: 10, userIds: [31, 33] })");
+
+    @Test
+    void addUsersToTeamInstance_invalidInput_mapsToInvalidInputError() {
+        var principal = TestConstants.principal(7L);
+        setAuthentication(principal);
+        stubEveryRosterCommandThrows(principal, new InvalidInputException("userIds", "SIDE_SIZE"));
+
+        for (String call : concat(ADD_CALLS, UPDATE_AND_ADD_USER_CALLS)) {
+            String field = call.substring(0, call.indexOf('('));
+            graphQlTester
+                    .document(
+                            "mutation { " + call + " { __typename ... on InvalidInputError { message field code } } }")
+                    .execute()
+                    .path(field + ".__typename")
+                    .entity(String.class)
+                    .isEqualTo("InvalidInputError")
+                    .path(field + ".field")
+                    .entity(String.class)
+                    .isEqualTo("userIds")
+                    .path(field + ".code")
+                    .entity(String.class)
+                    .isEqualTo("SIDE_SIZE")
+                    .path(field + ".message")
+                    .entity(String.class)
+                    .isEqualTo("This side has too many players.");
+        }
+    }
+
+    @Test
+    void addGameParticipant_playerLeftGame_mapsWithIdsAndFixedMessage() {
+        var principal = TestConstants.principal(7L);
+        setAuthentication(principal);
+        stubEveryRosterCommandThrows(principal, new PlayerLeftGameException(List.of(33L, 31L)));
+
+        ADD_CALLS.forEach(this::assertPlayerLeftGameError);
+    }
+
+    @Test
+    void updateGameParticipants_playerLeftGame_maps() {
+        var principal = TestConstants.principal(7L);
+        setAuthentication(principal);
+        stubEveryRosterCommandThrows(principal, new PlayerLeftGameException(List.of(33L, 31L)));
+
+        UPDATE_AND_ADD_USER_CALLS.forEach(this::assertPlayerLeftGameError);
+    }
+
+    @Test
+    void updateGameParticipants_sameTeamTwice_badRequest() {
+        var principal = TestConstants.principal(7L);
+        setAuthentication(principal);
+        when(userRosterCommands.updateTeamInstances(anyList(), eq(principal)))
+                .thenThrow(new IllegalArgumentException("A batch may name each team instance once"));
+
+        graphQlTester
+                .document("mutation { updateGameParticipants(input: { teamInstances: { teamInstances: ["
+                        + " { id: 10, name: \"A\" }, { id: 10, name: \"B\" } ] } }) { __typename } }")
+                .execute()
+                .errors()
+                .expect(error -> error.getErrorType() != null
+                        && "BAD_REQUEST".equals(error.getErrorType().toString())
+                        && "A batch may name each team instance once".equals(error.getMessage()))
+                .verify()
+                .path("updateGameParticipants")
+                .pathDoesNotExist();
+    }
+
+    @Test
+    void updateGameParticipant_nullNotAllowed_staysTopLevelBadRequest() {
+        var principal = TestConstants.principal(7L);
+        setAuthentication(principal);
+        when(conversionService.convert(any(), eq(UpdateTeamInstanceRequest.class)))
+                .thenReturn(new UpdateTeamInstanceRequest());
+        when(userRosterCommands.updateTeamInstance(any(UpdateTeamInstanceRequest.class), eq(principal)))
+                .thenThrow(new InvalidInputException("name", "NULL_NOT_ALLOWED"));
+
+        assertTopLevelNullNotAllowed(
+                "updateGameParticipant(input: { teamInstance: { id: 10, name: null } })", "updateGameParticipant");
+    }
+
+    @Test
+    void updateGameParticipants_nullNotAllowed_staysTopLevelBadRequest() {
+        var principal = TestConstants.principal(7L);
+        setAuthentication(principal);
+        when(userRosterCommands.updateTeamInstances(anyList(), eq(principal)))
+                .thenThrow(new InvalidInputException("name", "NULL_NOT_ALLOWED"));
+
+        assertTopLevelNullNotAllowed(
+                "updateGameParticipants(input: { teamInstances: { teamInstances: [ { id: 10, name: null } ] } })",
+                "updateGameParticipants");
+    }
+
+    private void assertTopLevelNullNotAllowed(String call, String field) {
+        graphQlTester
+                .document("mutation { " + call + " { __typename ... on InvalidInputError { field code } } }")
+                .execute()
+                .errors()
+                .expect(error -> error.getErrorType() != null
+                        && "BAD_REQUEST".equals(error.getErrorType().toString())
+                        && "This field cannot be cleared.".equals(error.getMessage())
+                        && "name".equals(error.getExtensions().get("field"))
+                        && "NULL_NOT_ALLOWED".equals(error.getExtensions().get("code")))
+                .verify()
+                .path(field)
+                .pathDoesNotExist();
+    }
+
+    private void stubEveryRosterCommandThrows(PlaygroundPrincipal principal, RuntimeException e) {
+        stubSportTypeLookup(principal);
+        when(conversionService.convert(any(), eq(CreateIndividualParticipantRequest.class)))
+                .thenReturn(new CreateIndividualParticipantRequest());
+        when(conversionService.convert(any(), eq(CreateTeamInstanceRequest.class)))
+                .thenReturn(new CreateTeamInstanceRequest());
+        when(conversionService.convert(any(), eq(UpdateTeamInstanceRequest.class)))
+                .thenReturn(new UpdateTeamInstanceRequest());
+        when(userRosterCommands.addIndividualParticipant(any(CreateIndividualParticipantRequest.class), eq(principal)))
+                .thenThrow(e);
+        when(userRosterCommands.addIndividualParticipants(eq(7L), any(), eq(principal)))
+                .thenThrow(e);
+        when(userRosterCommands.createTeamInstance(any(CreateTeamInstanceRequest.class), eq(principal)))
+                .thenThrow(e);
+        when(userRosterCommands.createTeamInstances(anyList(), eq(principal))).thenThrow(e);
+        when(userRosterCommands.updateTeamInstance(any(UpdateTeamInstanceRequest.class), eq(principal)))
+                .thenThrow(e);
+        when(userRosterCommands.updateTeamInstances(anyList(), eq(principal))).thenThrow(e);
+        when(userRosterCommands.addUserToTeamInstance(eq(10L), any(), eq(principal)))
+                .thenThrow(e);
+        when(userRosterCommands.addUsersToTeamInstance(eq(10L), any(), eq(principal)))
+                .thenThrow(e);
+    }
+
+    private void assertPlayerLeftGameError(String call) {
+        String field = call.substring(0, call.indexOf('('));
+        graphQlTester
+                .document("mutation { " + call + " { __typename ... on PlayerLeftGameError { message userIds } } }")
+                .execute()
+                .path(field + ".__typename")
+                .entity(String.class)
+                .isEqualTo("PlayerLeftGameError")
+                .path(field + ".message")
+                .entity(String.class)
+                .isEqualTo("These accounts removed themselves from this game.")
+                .path(field + ".userIds")
+                .entityList(String.class)
+                .containsExactly("31", "33");
+    }
+
+    private static List<String> concat(List<String> first, List<String> second) {
+        return Stream.concat(first.stream(), second.stream()).toList();
+    }
+
     private void assertGameReadOnlyError(String call, String field) {
         graphQlTester
                 .document("mutation { " + call + " { __typename ... on GameReadOnlyError { message gameId } } }")
@@ -1295,6 +1464,88 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("game.participants.edges[0].node.guests")
                 .entityList(Object.class)
                 .hasSize(0);
+    }
+
+    @Test
+    void selfRemovedUsers_plannedGame_emptyWithoutAServiceCall() {
+        setAuthentication(TestConstants.principal(1L));
+        stubGame(1L, SportType.BASKETBALL, ParticipationType.TEAM);
+
+        graphQlTester
+                .document("query { game(id: 1) { selfRemovedUsers { id } } }")
+                .execute()
+                .path("game.selfRemovedUsers")
+                .entityList(Object.class)
+                .hasSize(0);
+        verify(gameParticipantService, never()).getSelfRemovedUserIds(any(), any());
+        verifyNoInteractions(playgroundUserService);
+    }
+
+    @Test
+    void selfRemovedUsers_blockedUser_isRedacted() {
+        var principal = TestConstants.principal(1L);
+        setAuthentication(principal);
+        stubBlockedUser(1L, 9L);
+        stubGame(1L, SportType.BASKETBALL, ParticipationType.TEAM)
+                .setRecording(new GameRecordingGraphQLDto(1L, 1L, Instant.parse("2026-03-10T10:00:00Z")));
+        when(gameParticipantService.getSelfRemovedUserIds(Set.of(1L), principal))
+                .thenReturn(Map.of(1L, List.of(7L, 9L)));
+        PlaygroundUser kept = stubUser(7L, "Ann");
+        PlaygroundUser blocked = stubUser(9L, "Bo");
+        when(playgroundUserService.getUsers(eq(Set.of(7L, 9L)), any(Scrollable.class), eq(principal)))
+                .thenReturn(Window.from(List.of(kept, blocked), ScrollPosition::offset, false));
+
+        graphQlTester
+                .document("query { game(id: 1) { selfRemovedUsers { id firstName } } }")
+                .execute()
+                .path("game.selfRemovedUsers[*].id")
+                .entityList(String.class)
+                .containsExactly("7", "9")
+                .path("game.selfRemovedUsers[0].firstName")
+                .entity(String.class)
+                .isEqualTo("Ann")
+                .path("game.selfRemovedUsers[1].firstName")
+                .valueIsNull();
+    }
+
+    @Test
+    void selfRemovedUsers_threeLeavers_allReturnedAscending_fromOneWindowAsLargeAsTheIds() {
+        var principal = TestConstants.principal(1L);
+        setAuthentication(principal);
+        stubNoBlockedUsers(1L);
+        stubGame(1L, SportType.BASKETBALL, ParticipationType.TEAM)
+                .setRecording(new GameRecordingGraphQLDto(1L, 1L, Instant.parse("2026-03-10T10:00:00Z")));
+        when(gameParticipantService.getSelfRemovedUserIds(Set.of(1L), principal))
+                .thenReturn(Map.of(1L, List.of(5L, 7L, 9L)));
+        List<PlaygroundUser> users = List.of(stubUser(5L, "Ann"), stubUser(7L, "Bo"), stubUser(9L, "Cy"));
+        when(playgroundUserService.getUsers(eq(Set.of(5L, 7L, 9L)), any(Scrollable.class), eq(principal)))
+                .thenAnswer(invocation -> {
+                    int size = invocation.<Scrollable>getArgument(1).limit().max();
+                    return Window.from(
+                            users.subList(0, Math.min(size, users.size())),
+                            ScrollPosition::offset,
+                            size < users.size());
+                });
+
+        graphQlTester
+                .document("query { game(id: 1) { selfRemovedUsers { id } } }")
+                .execute()
+                .path("game.selfRemovedUsers[*].id")
+                .entityList(String.class)
+                .containsExactly("5", "7", "9");
+        ArgumentCaptor<Scrollable> window = ArgumentCaptor.forClass(Scrollable.class);
+        verify(playgroundUserService).getUsers(eq(Set.of(5L, 7L, 9L)), window.capture(), eq(principal));
+        assertThat(window.getValue().limit().max()).isEqualTo(3);
+    }
+
+    private PlaygroundUser stubUser(Long id, String firstName) {
+        PlaygroundUser user = new PlaygroundUser();
+        user.setId(id);
+        UserGraphQLDto userDto = new UserGraphQLDto();
+        userDto.setId(id);
+        userDto.setFirstName(firstName);
+        when(conversionService.convert(user, UserGraphQLDto.class)).thenReturn(userDto);
+        return user;
     }
 
     @Test

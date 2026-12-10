@@ -24,16 +24,20 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
 
     record Account(HttpGraphQlTester tester, Long id) {}
 
-    record LogPlayer(boolean me, String guestName) {}
+    record LogPlayer(boolean me, String guestName, Long userId) {}
 
     record LogSide(String name, List<LogPlayer> players) {}
 
     static LogSide me() {
-        return new LogSide(null, List.of(new LogPlayer(true, null)));
+        return new LogSide(null, List.of(new LogPlayer(true, null, null)));
     }
 
     static LogSide guest(String name) {
-        return new LogSide(null, List.of(new LogPlayer(false, name)));
+        return new LogSide(null, List.of(new LogPlayer(false, name, null)));
+    }
+
+    static LogSide player(Account account) {
+        return new LogSide(null, List.of(new LogPlayer(false, null, account.id())));
     }
 
     static LogSide named(String teamName, LogSide... players) {
@@ -193,6 +197,13 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
         return (String) mutation(caller, call, "").get("__typename");
     }
 
+    static void assertInvalidInput(Account caller, String call, String field, String code) {
+        assertThat(mutation(caller, call, "... on InvalidInputError { field code }"))
+                .containsEntry("__typename", "InvalidInputError")
+                .containsEntry("field", field)
+                .containsEntry("code", code);
+    }
+
     static String loggedGameId(Map<String, Object> payload) {
         assertThat(payload).containsEntry("__typename", "LogGameResponse");
         return (String) map(payload.get("game")).get("id");
@@ -236,9 +247,12 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
 
     static String side(Account logger, LogSide side, String score) {
         String players = side.players().stream()
-                .map(player -> player.me()
-                        ? "{ userId: \"%s\" }".formatted(logger.id())
-                        : "{ newGuestName: \"%s\" }".formatted(player.guestName()))
+                .map(player -> {
+                    Long userId = player.me() ? logger.id() : player.userId();
+                    return userId != null
+                            ? "{ userId: \"%s\" }".formatted(userId)
+                            : "{ newGuestName: \"%s\" }".formatted(player.guestName());
+                })
                 .collect(Collectors.joining(", "));
         StringBuilder literal =
                 new StringBuilder("{ players: [").append(players).append("]");

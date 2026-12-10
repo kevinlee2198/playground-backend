@@ -1,17 +1,29 @@
 package com.wilton.playground.core.service.impl;
 
+import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GameAddNotice;
 import com.wilton.playground.core.domain.GameSelfRemoval;
+import com.wilton.playground.core.domain.GameTag;
 import com.wilton.playground.core.domain.GameUserId;
+import com.wilton.playground.core.repository.GameAddNoticeRepository;
+import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameSelfRemovalRepository;
 import com.wilton.playground.core.repository.GameTagRepository;
 import com.wilton.playground.core.repository.IndividualParticipantRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.service.GameParticipantRemovalHook;
+import com.wilton.playground.core.service.dto.event.AddedToGameNotificationEvent;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -21,6 +33,9 @@ class RecordedGamePlayers {
     private final IndividualParticipantRepository individualParticipantRepository;
     private final GameTagRepository gameTagRepository;
     private final GameSelfRemovalRepository gameSelfRemovalRepository;
+    private final GameAddNoticeRepository gameAddNoticeRepository;
+    private final ApplicationEventPublisher applicationEventPublisher;
+    private final GameMemberRepository gameMemberRepository;
     private final List<GameParticipantRemovalHook> removalHooks;
 
     @Autowired
@@ -29,11 +44,17 @@ class RecordedGamePlayers {
             IndividualParticipantRepository individualParticipantRepository,
             GameTagRepository gameTagRepository,
             GameSelfRemovalRepository gameSelfRemovalRepository,
+            GameAddNoticeRepository gameAddNoticeRepository,
+            ApplicationEventPublisher applicationEventPublisher,
+            GameMemberRepository gameMemberRepository,
             List<GameParticipantRemovalHook> removalHooks) {
         this.teamInstanceRepository = teamInstanceRepository;
         this.individualParticipantRepository = individualParticipantRepository;
         this.gameTagRepository = gameTagRepository;
         this.gameSelfRemovalRepository = gameSelfRemovalRepository;
+        this.gameAddNoticeRepository = gameAddNoticeRepository;
+        this.applicationEventPublisher = applicationEventPublisher;
+        this.gameMemberRepository = gameMemberRepository;
         this.removalHooks = removalHooks;
     }
 
@@ -58,5 +79,50 @@ class RecordedGamePlayers {
 
     void rejoined(Long gameId, Long userId) {
         gameSelfRemovalRepository.deleteForGameAndUser(gameId, userId);
+    }
+
+    Set<Long> selfRemoved(Long gameId, Set<Long> userIds) {
+        if (userIds.isEmpty()) {
+            return Set.of();
+        }
+        return gameSelfRemovalRepository.findUserIdsInGame(gameId, userIds);
+    }
+
+    void added(Long gameId, Set<Long> joined, Long actorId) {
+        Set<Long> others = new HashSet<>(joined);
+        others.remove(actorId);
+        if (others.isEmpty()) {
+            return;
+        }
+        gameTagRepository.saveAll(others.stream()
+                .map(userId -> new GameTag(gameId, userId, actorId))
+                .toList());
+        Set<Long> recipients = new TreeSet<>(others);
+        recipients.removeAll(gameAddNoticeRepository.findUserIdsInGame(gameId, others));
+        if (recipients.isEmpty()) {
+            return;
+        }
+        gameAddNoticeRepository.saveAll(recipients.stream()
+                .map(userId -> new GameAddNotice(gameId, userId))
+                .toList());
+        applicationEventPublisher.publishEvent(
+                new AddedToGameNotificationEvent(gameId, actorId, List.copyOf(recipients)));
+    }
+
+    Map<Long, List<Long>> selfRemovedVisibleTo(Collection<Long> gameIds, Long viewerId) {
+        if (viewerId == null || SecurityConstants.ANONYMOUS_USER_ID.equals(viewerId)) {
+            return Map.of();
+        }
+        Set<Long> organized = gameMemberRepository.findByGame_IdInAndUser_Id(gameIds, viewerId).stream()
+                .map(member -> member.getGame().getId())
+                .collect(Collectors.toSet());
+        if (organized.isEmpty()) {
+            return Map.of();
+        }
+        return gameSelfRemovalRepository.findById_GameIdIn(organized).stream()
+                .map(GameSelfRemoval::getId)
+                .sorted(Comparator.comparing(GameUserId::getUserId))
+                .collect(Collectors.groupingBy(
+                        GameUserId::getGameId, Collectors.mapping(GameUserId::getUserId, Collectors.toList())));
     }
 }

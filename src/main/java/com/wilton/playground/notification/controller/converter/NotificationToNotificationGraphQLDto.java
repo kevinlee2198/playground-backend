@@ -1,5 +1,6 @@
 package com.wilton.playground.notification.controller.converter;
 
+import com.wilton.playground.notification.controller.dto.AddedToGameNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.FollowRequestApprovedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.FollowRequestReceivedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameCancelledNotificationGraphQLDto;
@@ -49,6 +50,13 @@ public class NotificationToNotificationGraphQLDto implements Converter<Notificat
                 GameStartedNotificationGraphQLDto dto = new GameStartedNotificationGraphQLDto();
                 setCommonFields(dto, source);
                 dto.setGameId(((Number) source.getTokenMap().get("gameId")).longValue());
+                yield dto;
+            }
+            case ADDED_TO_GAME -> {
+                AddedToGameNotificationGraphQLDto dto = new AddedToGameNotificationGraphQLDto();
+                setCommonFields(dto, source);
+                dto.setGameId(longOrNull(source, "gameId"));
+                dto.setActorId(longOrNull(source, "actorId"));
                 yield dto;
             }
             case GAME_INVITATION_RECEIVED -> {

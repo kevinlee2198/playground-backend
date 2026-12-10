@@ -17,6 +17,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.exception.GameReadOnlyException;
+import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
@@ -32,16 +33,24 @@ import com.wilton.playground.core.controller.dto.sport.ParticipantMetadataInputG
 import com.wilton.playground.core.controller.dto.sport.basketball.BasketballParticipantMetadataInputGraphQLDto;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.IndividualParticipant;
+import com.wilton.playground.core.domain.sport.BasketballFormat;
+import com.wilton.playground.core.domain.sport.BasketballGameMetadata;
+import com.wilton.playground.core.domain.sport.GameMetadataEntity;
+import com.wilton.playground.core.domain.sport.TennisFormat;
+import com.wilton.playground.core.domain.sport.TennisGameMetadata;
+import com.wilton.playground.core.exception.PlayerLeftGameException;
 import com.wilton.playground.core.exception.PlayerNotAddableException;
 import com.wilton.playground.core.repository.GameAuthRow;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.IndividualParticipantRepository;
+import com.wilton.playground.core.repository.TeamGuestCount;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.repository.TeamRosterRow;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameGroupAccessLookup.GroupAccess;
 import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameInviteeResolver.GameInvitees;
+import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameOwnershipResolver.GameOwnership;
 import com.wilton.playground.core.service.GameParticipantService;
@@ -49,12 +58,14 @@ import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
+import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -90,6 +101,7 @@ class UserRosterCommandsTest {
     private static final Long RECORDED_SINGLES_ID = 5L;
     private static final Long RECORDED_TEAM_1 = 13L;
     private static final Long RECORDED_TEAM_2 = 14L;
+    private static final Long PLANNED_TEAM_2 = 19L;
     private static final Instant RECORDED_AT = Instant.parse("2026-12-01T18:00:00Z");
 
     private static final String TEAM_INSTANCE = "team-instance";
@@ -127,12 +139,20 @@ class UserRosterCommandsTest {
     @Mock
     private RecordedGamePlayers recordedGamePlayers;
 
+    @Mock
+    private GameMetadataService gameMetadataService;
+
+    @Mock
+    private PlaygroundUserRepository playgroundUserRepository;
+
     private UserRosterCommands commands;
+    private GameMetadataEntity metadata = basketball();
 
     private final PlaygroundPrincipal principal = TestConstants.principal(CALLER_ID);
     private final Map<Long, GameAuthRow> games = new HashMap<>();
     private final List<TeamRosterRow> rosterRows = new ArrayList<>();
     private final List<PermissionResource> checked = new ArrayList<>();
+    private final Set<Long> missingAccounts = new HashSet<>();
 
     @BeforeEach
     void setUp() {
@@ -148,7 +168,9 @@ class UserRosterCommandsTest {
                 new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of()),
                 permissionService,
                 followService,
-                recordedGamePlayers);
+                recordedGamePlayers,
+                gameMetadataService,
+                playgroundUserRepository);
 
         games.put(GAME_ID, new AuthRow(GAME_ID, GameStatus.SCHEDULED, GameVisibility.PUBLIC, null, null, null));
         games.put(
@@ -187,6 +209,18 @@ class UserRosterCommandsTest {
             return rosterRows.stream()
                     .filter(row -> ids.contains(row.getTeamInstanceId()))
                     .toList();
+        });
+        when(teamInstanceRepository.findRosterRowsByGameId(anyLong())).thenAnswer(invocation -> {
+            Long gameId = invocation.getArgument(0);
+            return rosterRows.stream()
+                    .filter(row -> gameId.equals(row.getGameId()))
+                    .toList();
+        });
+        when(gameMetadataService.getGameMetadata(any())).thenAnswer(invocation -> metadata);
+        when(playgroundUserRepository.findIdsByIdIn(anyCollection())).thenAnswer(invocation -> {
+            Set<Long> existing = new HashSet<>(invocation.<Collection<Long>>getArgument(0));
+            existing.removeAll(missingAccounts);
+            return existing;
         });
         when(gameOwnershipResolver.resolve(GAME_ID)).thenReturn(new GameOwnership(OWNER_ID, List.of()));
         when(gameOwnershipResolver.resolve(LEAGUE_GAME_ID))
@@ -609,10 +643,11 @@ class UserRosterCommandsTest {
             stubPermission(PlaygroundResourceAction.UPDATE, true);
             when(followService.blockedAmong(Set.of(60L, 61L, 62L, 63L), Set.of(CALLER_ID)))
                     .thenReturn(Set.of(63L, 61L));
+            rosterRows.add(new RosterRow(PLANNED_TEAM_2, GAME_ID, 51L));
             List<UpdateTeamInstanceRequest> requests = List.of(
                     rosterUpdate(TEAM_ID, Set.of(50L, 60L)),
                     rosterUpdate(LEAGUE_TEAM_ID, Set.of(61L, 62L)),
-                    rosterUpdate(TEAM_ID, Set.of(51L, 63L)),
+                    rosterUpdate(PLANNED_TEAM_2, Set.of(51L, 63L)),
                     rosterUpdate(98L, Set.of(64L)));
 
             assertNotAddable(() -> commands.updateTeamInstances(requests, principal), 61L, 63L);
@@ -656,51 +691,73 @@ class UserRosterCommandsTest {
     @Nested
     class RecordedGames {
 
-        private void putTheCallerOnTeam1() {
-            rosterRows.add(new RosterRow(RECORDED_TEAM_1, RECORDED_GAME_ID, CALLER_ID));
-            when(teamInstanceRepository.findUserIdsInGame(RECORDED_GAME_ID, Set.of(CALLER_ID)))
-                    .thenReturn(Set.of(CALLER_ID));
+        @Test
+        void recordedGame_ownerAddsAnotherAccount_isDelegated_thenAddedWithJoined() {
+            stubEveryPermission(true);
+            when(recordedGamePlayers.accountsOn(RECORDED_GAME_ID)).thenReturn(Set.of(), Set.of(CALLER_ID, 60L));
+            when(recordedGamePlayers.accountsOn(RECORDED_SINGLES_ID)).thenReturn(Set.of(), Set.of(60L, 61L));
+
+            commands.addUsersToTeamInstance(RECORDED_TEAM_1, Set.of(CALLER_ID, 60L), principal);
+            commands.addIndividualParticipants(RECORDED_SINGLES_ID, Set.of(60L, 61L), principal);
+
+            InOrder order = inOrder(followService, gameParticipantService, teamInstanceRepository, recordedGamePlayers);
+            order.verify(followService).blockedAmong(Set.of(60L), Set.of(CALLER_ID));
+            order.verify(gameParticipantService)
+                    .addUsersToTeamInstance(RECORDED_TEAM_1, Set.of(CALLER_ID, 60L), principal);
+            order.verify(teamInstanceRepository).flush();
+            order.verify(recordedGamePlayers).accountsOn(RECORDED_GAME_ID);
+            order.verify(recordedGamePlayers).rejoined(RECORDED_GAME_ID, CALLER_ID);
+            order.verify(recordedGamePlayers).added(RECORDED_GAME_ID, Set.of(CALLER_ID, 60L), CALLER_ID);
+            order.verify(followService).blockedAmong(Set.of(60L, 61L), Set.of(CALLER_ID));
+            order.verify(gameParticipantService, times(2)).createIndividualParticipant(any(), eq(principal));
+            order.verify(teamInstanceRepository).flush();
+            order.verify(recordedGamePlayers).accountsOn(RECORDED_SINGLES_ID);
+            order.verify(recordedGamePlayers).added(RECORDED_SINGLES_ID, Set.of(60L, 61L), CALLER_ID);
         }
 
         @Test
-        void recordedGame_ownerAddsAnotherAccount_playerNotAddable_withTheseIds_beforeTheBlockQuery() {
-            stubEveryPermission(true);
-            when(followService.blockedAmong(anyCollection(), anyCollection())).thenReturn(Set.of());
+        void recordedGame_order_blockBeforeDuplicateBeforeSelfRemoved() {
+            stubPermission(PlaygroundResourceAction.ADD_USER, true);
 
-            assertNotAddable(() -> commands.addUserToTeamInstance(RECORDED_TEAM_1, 60L, principal), 60L);
-            assertNotAddable(
-                    () -> commands.addUsersToTeamInstance(RECORDED_TEAM_1, Set.of(61L, 60L, CALLER_ID), principal),
-                    60L,
-                    61L);
-            assertNotAddable(
-                    () -> commands.createTeamInstance(teamRequest(RECORDED_GAME_ID, Set.of(60L)), principal), 60L);
-            assertNotAddable(
-                    () -> commands.createTeamInstances(
-                            List.of(
-                                    teamRequest(RECORDED_GAME_ID, Set.of(60L)),
-                                    teamRequest(RECORDED_GAME_ID, Set.of(61L))),
-                            principal),
-                    60L,
-                    61L);
-            assertNotAddable(
-                    () -> commands.updateTeamInstance(rosterUpdate(RECORDED_TEAM_1, Set.of(CALLER_ID, 60L)), principal),
-                    60L);
-            assertNotAddable(
-                    () -> commands.updateTeamInstances(
-                            List.of(
-                                    rosterUpdate(RECORDED_TEAM_1, Set.of(60L)),
-                                    rosterUpdate(RECORDED_TEAM_2, Set.of(61L))),
-                            principal),
-                    60L,
-                    61L);
-            assertNotAddable(
-                    () -> commands.addIndividualParticipant(individualRequest(RECORDED_SINGLES_ID, 60L), principal),
-                    60L);
-            assertNotAddable(
-                    () -> commands.addIndividualParticipants(RECORDED_SINGLES_ID, Set.of(60L, 61L), principal),
-                    60L,
-                    61L);
-            verify(followService, never()).blockedAmong(any(), any());
+            commands.addUserToTeamInstance(RECORDED_TEAM_1, 60L, principal);
+
+            InOrder order = inOrder(followService, teamInstanceRepository, recordedGamePlayers, gameParticipantService);
+            order.verify(followService).blockedAmong(Set.of(60L), Set.of(CALLER_ID));
+            order.verify(teamInstanceRepository).findRosterRowsByGameId(RECORDED_GAME_ID);
+            order.verify(recordedGamePlayers).selfRemoved(RECORDED_GAME_ID, Set.of(60L));
+            order.verify(gameParticipantService).addUserToTeamInstance(RECORDED_TEAM_1, 60L, principal);
+        }
+
+        @Test
+        void plannedGame_addAnotherAccount_noTagNoEvent() {
+            stubPermission(PlaygroundResourceAction.ADD_USER, true);
+
+            commands.addUserToTeamInstance(TEAM_ID, 60L, principal);
+
+            verify(gameParticipantService).addUserToTeamInstance(TEAM_ID, 60L, principal);
+            verifyNoInteractions(recordedGamePlayers);
+        }
+
+        @Test
+        void recordedGame_refusal_noTagNoEvent() {
+            stubEveryPermission(true);
+            metadata = tennisDoubles();
+            putOnRecordedTeam(RECORDED_TEAM_2, 61L);
+            when(followService.blockedAmong(Set.of(62L), Set.of(CALLER_ID))).thenReturn(Set.of(62L));
+            when(recordedGamePlayers.selfRemoved(RECORDED_GAME_ID, Set.of(63L))).thenReturn(Set.of(63L));
+
+            assertNotAddable(() -> commands.addUserToTeamInstance(RECORDED_TEAM_1, 62L, principal), 62L);
+            assertInvalidInput(
+                    () -> commands.addUserToTeamInstance(RECORDED_TEAM_1, 61L, principal),
+                    "userId",
+                    "DUPLICATE_PLAYER");
+            assertInvalidInput(
+                    () -> commands.addUsersToTeamInstance(RECORDED_TEAM_1, Set.of(60L, 64L, 65L), principal),
+                    "userIds",
+                    "SIDE_SIZE");
+            assertLeftGame(() -> commands.addUserToTeamInstance(RECORDED_TEAM_1, 63L, principal), 63L);
+            verify(recordedGamePlayers, never()).accountsOn(any());
+            verify(recordedGamePlayers, never()).added(any(), any(), any());
         }
 
         @Test
@@ -717,60 +774,9 @@ class UserRosterCommandsTest {
         }
 
         @Test
-        void recordedGame_ownerOnTeam1_addsThemselvesToTeam2_playerNotAddable() {
-            stubEveryPermission(true);
-            putTheCallerOnTeam1();
-
-            assertNotAddable(() -> commands.addUserToTeamInstance(RECORDED_TEAM_2, CALLER_ID, principal), CALLER_ID);
-            assertNotAddable(
-                    () -> commands.addUsersToTeamInstance(RECORDED_TEAM_2, Set.of(CALLER_ID), principal), CALLER_ID);
-            assertNotAddable(
-                    () -> commands.updateTeamInstance(rosterUpdate(RECORDED_TEAM_2, Set.of(CALLER_ID)), principal),
-                    CALLER_ID);
-            assertNotAddable(
-                    () -> commands.updateTeamInstances(
-                            List.of(rosterUpdate(RECORDED_TEAM_2, Set.of(CALLER_ID))), principal),
-                    CALLER_ID);
-        }
-
-        @Test
-        void recordedGame_ownerOnASide_createsATeamWithThemselves_playerNotAddable() {
-            stubEveryPermission(true);
-            putTheCallerOnTeam1();
-
-            assertNotAddable(
-                    () -> commands.createTeamInstance(teamRequest(RECORDED_GAME_ID, Set.of(CALLER_ID)), principal),
-                    CALLER_ID);
-            assertNotAddable(
-                    () -> commands.createTeamInstances(
-                            List.of(teamRequest(RECORDED_GAME_ID, Set.of(CALLER_ID))), principal),
-                    CALLER_ID);
-        }
-
-        @Test
-        void recordedGame_callerPutOnTwoTeamsInOneBatch_playerNotAddable() {
-            stubEveryPermission(true);
-
-            assertNotAddable(
-                    () -> commands.createTeamInstances(
-                            List.of(
-                                    teamRequest(RECORDED_GAME_ID, Set.of(CALLER_ID)),
-                                    teamRequest(RECORDED_GAME_ID, Set.of(CALLER_ID))),
-                            principal),
-                    CALLER_ID);
-            assertNotAddable(
-                    () -> commands.updateTeamInstances(
-                            List.of(
-                                    rosterUpdate(RECORDED_TEAM_1, Set.of(CALLER_ID)),
-                                    rosterUpdate(RECORDED_TEAM_2, Set.of(CALLER_ID))),
-                            principal),
-                    CALLER_ID);
-        }
-
-        @Test
         void recordedGame_ownerKeepsThemselvesOnTheirOwnTeam_isDelegated() {
             stubPermission(PlaygroundResourceAction.UPDATE, true);
-            putTheCallerOnTeam1();
+            putOnRecordedTeam(RECORDED_TEAM_1, CALLER_ID);
             UpdateTeamInstanceRequest keep = rosterUpdate(RECORDED_TEAM_1, Set.of(CALLER_ID));
 
             commands.updateTeamInstance(keep, principal);
@@ -779,54 +785,10 @@ class UserRosterCommandsTest {
         }
 
         @Test
-        void recordedSingles_ownerWithARow_addsThemselvesAgain_playerNotAddable() {
-            stubPermission(PlaygroundResourceAction.CREATE, true);
-            when(individualParticipantRepository.findUserIdsInGame(RECORDED_SINGLES_ID, Set.of(CALLER_ID)))
-                    .thenReturn(Set.of(CALLER_ID));
-            when(individualParticipantRepository.countByGame_Id(RECORDED_SINGLES_ID))
-                    .thenReturn(1L);
-
-            assertNotAddable(
-                    () -> commands.addIndividualParticipant(
-                            individualRequest(RECORDED_SINGLES_ID, CALLER_ID), principal),
-                    CALLER_ID);
-            assertNotAddable(
-                    () -> commands.addIndividualParticipants(RECORDED_SINGLES_ID, Set.of(CALLER_ID), principal),
-                    CALLER_ID);
-        }
-
-        @Test
-        void recordedSingles_twoRows_ownerAddsThemselves_playerNotAddable() {
-            stubPermission(PlaygroundResourceAction.CREATE, true);
-            when(individualParticipantRepository.countByGame_Id(RECORDED_SINGLES_ID))
-                    .thenReturn(2L);
-
-            assertNotAddable(
-                    () -> commands.addIndividualParticipant(
-                            individualRequest(RECORDED_SINGLES_ID, CALLER_ID), principal),
-                    CALLER_ID);
-            assertNotAddable(
-                    () -> commands.addIndividualParticipants(RECORDED_SINGLES_ID, Set.of(CALLER_ID), principal),
-                    CALLER_ID);
-        }
-
-        @Test
-        void recordedSingles_oneGuestRow_ownerAddsThemselves_isDelegated() {
-            stubPermission(PlaygroundResourceAction.CREATE, true);
-            when(individualParticipantRepository.countByGame_Id(RECORDED_SINGLES_ID))
-                    .thenReturn(1L);
-            CreateIndividualParticipantRequest request = individualRequest(RECORDED_SINGLES_ID, CALLER_ID);
-
-            commands.addIndividualParticipant(request, principal);
-
-            verify(gameParticipantService).createIndividualParticipant(request, principal);
-        }
-
-        @Test
         void recordedGame_selfAddRules_runAfterAuthorization() {
             stubEveryPermission(false);
-            putTheCallerOnTeam1();
-            when(individualParticipantRepository.findUserIdsInGame(RECORDED_SINGLES_ID, Set.of(CALLER_ID)))
+            putOnRecordedTeam(RECORDED_TEAM_1, CALLER_ID);
+            when(individualParticipantRepository.findUserIdsByGameId(RECORDED_SINGLES_ID))
                     .thenReturn(Set.of(CALLER_ID));
             when(individualParticipantRepository.countByGame_Id(RECORDED_SINGLES_ID))
                     .thenReturn(2L);
@@ -841,8 +803,8 @@ class UserRosterCommandsTest {
             for (ThrowingCallable call : calls) {
                 assertThatThrownBy(call).isInstanceOf(AccessDeniedException.class);
             }
-            verify(teamInstanceRepository, never()).findUserIdsInGame(any(), any());
-            verifyNoInteractions(individualParticipantRepository, gameParticipantService);
+            verify(teamInstanceRepository, never()).findRosterRowsByGameId(any());
+            verifyNoInteractions(individualParticipantRepository, gameParticipantService, recordedGamePlayers);
         }
 
         @Test
@@ -867,11 +829,8 @@ class UserRosterCommandsTest {
         @Test
         void plannedGame_unchanged_addIsDelegated() {
             stubEveryPermission(true);
-            when(individualParticipantRepository.findUserIdsInGame(GAME_ID, Set.of(CALLER_ID)))
-                    .thenReturn(Set.of());
             when(individualParticipantRepository.countByGame_Id(GAME_ID)).thenReturn(2L);
-            when(teamInstanceRepository.findUserIdsInGame(GAME_ID, Set.of(CALLER_ID)))
-                    .thenReturn(Set.of(CALLER_ID));
+            rosterRows.add(new RosterRow(PLANNED_TEAM_2, GAME_ID, CALLER_ID));
             CreateIndividualParticipantRequest thirdRow = individualRequest(GAME_ID, CALLER_ID);
 
             commands.addIndividualParticipant(thirdRow, principal);
@@ -885,28 +844,629 @@ class UserRosterCommandsTest {
             assertThat(checked)
                     .allSatisfy(resource ->
                             assertThat(boolAttribute(resource, "game_recorded")).isFalse());
+            verify(teamInstanceRepository, never()).findRosterRowsByGameId(any());
+            verifyNoInteractions(recordedGamePlayers, gameMetadataService);
         }
 
         @Test
-        void updateTeamInstances_mixedPlannedAndRecorded_refusesOnlyTheRecordedAdds() {
+        void updateTeamInstances_mixedPlannedAndRecorded_oneBlockQuery_addedOnlyForTheRecordedGame() {
             stubPermission(PlaygroundResourceAction.UPDATE, true);
+            when(recordedGamePlayers.accountsOn(RECORDED_GAME_ID)).thenReturn(Set.of(), Set.of(61L, 62L));
+            List<UpdateTeamInstanceRequest> requests =
+                    List.of(rosterUpdate(TEAM_ID, Set.of(50L, 60L)), rosterUpdate(RECORDED_TEAM_1, Set.of(62L, 61L)));
 
-            assertNotAddable(
+            commands.updateTeamInstances(requests, principal);
+
+            verify(followService).blockedAmong(Set.of(60L, 61L, 62L), Set.of(CALLER_ID));
+            verify(gameParticipantService).updateTeamInstances(requests, principal);
+            verify(recordedGamePlayers).added(RECORDED_GAME_ID, Set.of(61L, 62L), CALLER_ID);
+            verify(recordedGamePlayers, never()).added(eq(GAME_ID), any(), any());
+        }
+    }
+
+    @Nested
+    class BatchShape {
+
+        @Test
+        void updateTeamInstances_sameTeamTwice_illegalArgument_beforeAuthorization() {
+            stubEveryPermission(true);
+            List<UpdateTeamInstanceRequest> requests = List.of(
+                    rosterUpdate(RECORDED_TEAM_1, Set.of(60L)), rosterUpdate(RECORDED_TEAM_1, Set.of(CALLER_ID)));
+
+            assertSameTeamTwiceRefused(requests);
+        }
+
+        @Test
+        void updateTeamInstances_sameTeamTwice_scoreOnly_refusedToo() {
+            assertSameTeamTwiceRefused(List.of(scoreUpdate(TEAM_ID), scoreUpdate(TEAM_ID)));
+            assertSameTeamTwiceRefused(
+                    List.of(scoreUpdate(TEAM_ID), renameUpdate(LEAGUE_TEAM_ID), renameUpdate(TEAM_ID)));
+        }
+
+        private void assertSameTeamTwiceRefused(List<UpdateTeamInstanceRequest> requests) {
+            assertThatThrownBy(() -> commands.updateTeamInstances(requests, principal))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("A batch may name each team instance once");
+            verifyNoInteractions(
+                    permissionService, gameRepository, teamInstanceRepository, gameWriteGate, gameParticipantService);
+        }
+    }
+
+    @Nested
+    class RecordedAdmission {
+
+        @Test
+        void ownerOnTeam1_addsThemselvesToTeam2_duplicatePlayer_userId() {
+            stubEveryPermission(true);
+            putOnRecordedTeam(RECORDED_TEAM_1, CALLER_ID);
+
+            assertInvalidInput(
+                    () -> commands.addUserToTeamInstance(RECORDED_TEAM_2, CALLER_ID, principal),
+                    "userId",
+                    "DUPLICATE_PLAYER");
+            assertInvalidInput(
+                    () -> commands.addUsersToTeamInstance(RECORDED_TEAM_2, Set.of(CALLER_ID), principal),
+                    "userIds",
+                    "DUPLICATE_PLAYER");
+            assertInvalidInput(
+                    () -> commands.updateTeamInstance(rosterUpdate(RECORDED_TEAM_2, Set.of(CALLER_ID)), principal),
+                    "userIds",
+                    "DUPLICATE_PLAYER");
+            assertInvalidInput(
+                    () -> commands.updateTeamInstances(
+                            List.of(rosterUpdate(RECORDED_TEAM_2, Set.of(CALLER_ID))), principal),
+                    "userIds",
+                    "DUPLICATE_PLAYER");
+        }
+
+        @Test
+        void ownerOnASide_createsATeamWithThemselves_duplicatePlayer() {
+            stubEveryPermission(true);
+            putOnRecordedTeam(RECORDED_TEAM_1, CALLER_ID);
+
+            assertInvalidInput(
+                    () -> commands.createTeamInstance(teamRequest(RECORDED_GAME_ID, Set.of(CALLER_ID)), principal),
+                    "userIds",
+                    "DUPLICATE_PLAYER");
+            assertInvalidInput(
+                    () -> commands.createTeamInstances(
+                            List.of(teamRequest(RECORDED_GAME_ID, Set.of(CALLER_ID))), principal),
+                    "userIds",
+                    "DUPLICATE_PLAYER");
+        }
+
+        @Test
+        void recordedSingles_ownerWithARow_addsThemselvesAgain_duplicatePlayer() {
+            stubPermission(PlaygroundResourceAction.CREATE, true);
+            when(individualParticipantRepository.findUserIdsByGameId(RECORDED_SINGLES_ID))
+                    .thenReturn(Set.of(CALLER_ID));
+            when(individualParticipantRepository.countByGame_Id(RECORDED_SINGLES_ID))
+                    .thenReturn(1L);
+
+            assertInvalidInput(
+                    () -> commands.addIndividualParticipant(
+                            individualRequest(RECORDED_SINGLES_ID, CALLER_ID), principal),
+                    "userId",
+                    "DUPLICATE_PLAYER");
+            assertInvalidInput(
+                    () -> commands.addIndividualParticipants(RECORDED_SINGLES_ID, Set.of(CALLER_ID), principal),
+                    "userIds",
+                    "DUPLICATE_PLAYER");
+        }
+
+        @Test
+        void recordedSingles_full_ownerWithARow_addsThemselvesAgain_duplicatePlayerBeforeSideSize() {
+            stubPermission(PlaygroundResourceAction.CREATE, true);
+            when(individualParticipantRepository.findUserIdsByGameId(RECORDED_SINGLES_ID))
+                    .thenReturn(Set.of(CALLER_ID));
+            when(individualParticipantRepository.countByGame_Id(RECORDED_SINGLES_ID))
+                    .thenReturn(2L);
+
+            assertInvalidInput(
+                    () -> commands.addIndividualParticipant(
+                            individualRequest(RECORDED_SINGLES_ID, CALLER_ID), principal),
+                    "userId",
+                    "DUPLICATE_PLAYER");
+        }
+
+        @Test
+        void recordedDoubles_accountOnTheOtherSide_addedToAFullSide_duplicatePlayerBeforeSideSize() {
+            stubPermission(PlaygroundResourceAction.ADD_USER, true);
+            metadata = tennisDoubles();
+            putOnRecordedTeam(RECORDED_TEAM_1, CALLER_ID);
+            putOnRecordedTeam(RECORDED_TEAM_2, 60L);
+            putOnRecordedTeam(RECORDED_TEAM_2, 61L);
+
+            assertInvalidInput(
+                    () -> commands.addUserToTeamInstance(RECORDED_TEAM_2, CALLER_ID, principal),
+                    "userId",
+                    "DUPLICATE_PLAYER");
+        }
+
+        @Test
+        void updateTeamInstances_acrossTwoRecordedGames_eachGameCheckedAgainstItsOwnRosters() {
+            stubPermission(PlaygroundResourceAction.UPDATE, true);
+            Long secondGameId = 20L;
+            Long secondGameTeam1 = 21L;
+            Long secondGameTeam2 = 22L;
+            games.put(
+                    secondGameId,
+                    new AuthRow(secondGameId, GameStatus.COMPLETE, GameVisibility.PRIVATE, null, null, RECORDED_AT));
+            when(gameOwnershipResolver.resolve(secondGameId)).thenReturn(new GameOwnership(CALLER_ID, List.of()));
+            rosterRows.add(new RosterRow(secondGameTeam1, secondGameId, null));
+            rosterRows.add(new RosterRow(secondGameTeam2, secondGameId, 60L));
+
+            assertInvalidInput(
                     () -> commands.updateTeamInstances(
                             List.of(
-                                    rosterUpdate(TEAM_ID, Set.of(50L, 60L)),
-                                    rosterUpdate(RECORDED_TEAM_1, Set.of(62L, 61L))),
+                                    rosterUpdate(RECORDED_TEAM_1, Set.of(60L)),
+                                    rosterUpdate(secondGameTeam1, Set.of(60L))),
                             principal),
-                    61L,
+                    "userIds",
+                    "DUPLICATE_PLAYER");
+            verify(teamInstanceRepository).findRosterRowsByGameId(RECORDED_GAME_ID);
+            verify(teamInstanceRepository).findRosterRowsByGameId(secondGameId);
+        }
+
+        @Test
+        void updateTeamInstances_sameOtherAccountOnOneSideOfEachOfTwoRecordedGames_isDelegated() {
+            stubPermission(PlaygroundResourceAction.UPDATE, true);
+            Long secondGameId = 20L;
+            Long secondGameTeam1 = 21L;
+            games.put(
+                    secondGameId,
+                    new AuthRow(secondGameId, GameStatus.COMPLETE, GameVisibility.PRIVATE, null, null, RECORDED_AT));
+            when(gameOwnershipResolver.resolve(secondGameId)).thenReturn(new GameOwnership(CALLER_ID, List.of()));
+            rosterRows.add(new RosterRow(secondGameTeam1, secondGameId, null));
+            List<UpdateTeamInstanceRequest> requests =
+                    List.of(rosterUpdate(RECORDED_TEAM_1, Set.of(60L)), rosterUpdate(secondGameTeam1, Set.of(60L)));
+
+            commands.updateTeamInstances(requests, principal);
+
+            verify(gameParticipantService).updateTeamInstances(requests, principal);
+        }
+
+        @Test
+        void recordedSingles_twoRows_ownerAddsThemselves_sideSize() {
+            stubPermission(PlaygroundResourceAction.CREATE, true);
+            when(individualParticipantRepository.findUserIdsByGameId(RECORDED_SINGLES_ID))
+                    .thenReturn(Set.of(60L));
+            when(individualParticipantRepository.countByGame_Id(RECORDED_SINGLES_ID))
+                    .thenReturn(2L);
+
+            assertInvalidInput(
+                    () -> commands.addIndividualParticipant(
+                            individualRequest(RECORDED_SINGLES_ID, CALLER_ID), principal),
+                    "userId",
+                    "SIDE_SIZE");
+            assertInvalidInput(
+                    () -> commands.addIndividualParticipants(RECORDED_SINGLES_ID, Set.of(CALLER_ID), principal),
+                    "userIds",
+                    "SIDE_SIZE");
+        }
+
+        @Test
+        void recordedSingles_vacatedRow_ownerAddsThemselves_sideSize() {
+            stubPermission(PlaygroundResourceAction.CREATE, true);
+            when(individualParticipantRepository.findUserIdsByGameId(RECORDED_SINGLES_ID))
+                    .thenReturn(Set.of());
+            when(individualParticipantRepository.countByGame_Id(RECORDED_SINGLES_ID))
+                    .thenReturn(2L);
+
+            assertInvalidInput(
+                    () -> commands.addIndividualParticipant(
+                            individualRequest(RECORDED_SINGLES_ID, CALLER_ID), principal),
+                    "userId",
+                    "SIDE_SIZE");
+        }
+
+        @Test
+        void recordedSingles_oneRow_addTwoAccounts_sideSize() {
+            stubPermission(PlaygroundResourceAction.CREATE, true);
+            when(individualParticipantRepository.countByGame_Id(RECORDED_SINGLES_ID))
+                    .thenReturn(1L);
+
+            assertInvalidInput(
+                    () -> commands.addIndividualParticipants(RECORDED_SINGLES_ID, Set.of(60L, 61L), principal),
+                    "userIds",
+                    "SIDE_SIZE");
+        }
+
+        @Test
+        void rosterOrNewTeamWithUnknownAccounts_playerNotAddable_missingIdsAscending_noTagNoEvent() {
+            stubEveryPermission(true);
+            missingAccounts.addAll(Set.of(62L, 60L));
+            Set<Long> sent = new LinkedHashSet<>(List.of(CALLER_ID, 62L, 61L, 60L));
+            List<ThrowingCallable> calls = List.of(
+                    () -> commands.updateTeamInstance(rosterUpdate(RECORDED_TEAM_1, sent), principal),
+                    () -> commands.updateTeamInstances(List.of(rosterUpdate(RECORDED_TEAM_1, sent)), principal),
+                    () -> commands.createTeamInstance(teamRequest(RECORDED_GAME_ID, sent), principal),
+                    () -> commands.createTeamInstances(List.of(teamRequest(RECORDED_GAME_ID, sent)), principal));
+
+            for (ThrowingCallable call : calls) {
+                assertNotAddable(call, 60L, 62L);
+            }
+            verify(playgroundUserRepository, times(4)).findIdsByIdIn(Set.of(60L, 61L, 62L));
+            verify(teamInstanceRepository, never()).findRosterRowsByGameId(any());
+            verifyNoInteractions(recordedGamePlayers);
+        }
+
+        @Test
+        void rosterWithAnUnknownAndABlockedAccount_oneRefusalListsBoth() {
+            stubPermission(PlaygroundResourceAction.UPDATE, true);
+            missingAccounts.add(62L);
+            when(followService.blockedAmong(Set.of(60L, 61L, 62L), Set.of(CALLER_ID)))
+                    .thenReturn(Set.of(60L));
+
+            assertNotAddable(
+                    () -> commands.updateTeamInstance(rosterUpdate(RECORDED_TEAM_1, Set.of(60L, 61L, 62L)), principal),
+                    60L,
                     62L);
-            verify(followService, never()).blockedAmong(any(), any());
+        }
 
-            List<UpdateTeamInstanceRequest> allowed =
-                    List.of(rosterUpdate(TEAM_ID, Set.of(50L, 60L)), rosterUpdate(RECORDED_TEAM_1, Set.of(CALLER_ID)));
-            commands.updateTeamInstances(allowed, principal);
+        @Test
+        void unknownAccountCheck_runsAfterAuthorizationAndTheLock_beforeDuplicates() {
+            stubPermission(PlaygroundResourceAction.UPDATE, true);
+            UpdateTeamInstanceRequest request = rosterUpdate(RECORDED_TEAM_1, Set.of(CALLER_ID, 60L));
 
-            verify(followService).blockedAmong(Set.of(60L), Set.of(CALLER_ID));
-            verify(gameParticipantService).updateTeamInstances(allowed, principal);
+            commands.updateTeamInstance(request, principal);
+
+            InOrder order = inOrder(
+                    permissionService,
+                    gameRepository,
+                    playgroundUserRepository,
+                    teamInstanceRepository,
+                    gameParticipantService);
+            order.verify(permissionService)
+                    .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));
+            order.verify(gameRepository).findWithLockById(RECORDED_GAME_ID);
+            order.verify(playgroundUserRepository).findIdsByIdIn(Set.of(60L));
+            order.verify(teamInstanceRepository).findRosterRowsByGameId(RECORDED_GAME_ID);
+            order.verify(gameParticipantService).updateTeamInstance(request, principal);
+        }
+
+        @Test
+        void unauthorizedCaller_withAnUnknownAccount_forbidden_noAccountLookup() {
+            stubEveryPermission(false);
+            missingAccounts.add(60L);
+            List<ThrowingCallable> calls = List.of(
+                    () -> commands.updateTeamInstance(rosterUpdate(RECORDED_TEAM_1, Set.of(60L)), principal),
+                    () -> commands.updateTeamInstances(List.of(rosterUpdate(RECORDED_TEAM_1, Set.of(60L))), principal),
+                    () -> commands.createTeamInstance(teamRequest(RECORDED_GAME_ID, Set.of(60L)), principal),
+                    () -> commands.createTeamInstances(List.of(teamRequest(RECORDED_GAME_ID, Set.of(60L))), principal));
+
+            for (ThrowingCallable call : calls) {
+                assertThatThrownBy(call).isInstanceOf(AccessDeniedException.class);
+            }
+            verifyNoInteractions(playgroundUserRepository, gameParticipantService);
+        }
+
+        @Test
+        void onlyTheCallerOrTheCurrentRoster_noAccountLookup_isDelegated() {
+            stubEveryPermission(true);
+            putOnRecordedTeam(RECORDED_TEAM_2, 60L);
+            UpdateTeamInstanceRequest callerOnly = rosterUpdate(RECORDED_TEAM_1, Set.of(CALLER_ID));
+            UpdateTeamInstanceRequest keepRoster = rosterUpdate(RECORDED_TEAM_2, Set.of(60L));
+            CreateTeamInstanceRequest callersTeam = teamRequest(RECORDED_GAME_ID, Set.of(CALLER_ID));
+
+            commands.updateTeamInstance(callerOnly, principal);
+            commands.updateTeamInstance(keepRoster, principal);
+            commands.createTeamInstance(callersTeam, principal);
+
+            verifyNoInteractions(playgroundUserRepository);
+            verify(gameParticipantService).updateTeamInstance(callerOnly, principal);
+            verify(gameParticipantService).updateTeamInstance(keepRoster, principal);
+            verify(gameParticipantService).createTeamInstance(callersTeam, principal);
+        }
+
+        @Test
+        void plannedGame_unknownAccount_noAccountLookup_isDelegated() {
+            stubEveryPermission(true);
+            missingAccounts.add(60L);
+            UpdateTeamInstanceRequest roster = rosterUpdate(TEAM_ID, Set.of(50L, 60L));
+            CreateTeamInstanceRequest team = teamRequest(GAME_ID, Set.of(60L));
+
+            commands.updateTeamInstance(roster, principal);
+            commands.updateTeamInstances(List.of(roster), principal);
+            commands.createTeamInstance(team, principal);
+            commands.createTeamInstances(List.of(team), principal);
+
+            verifyNoInteractions(playgroundUserRepository);
+            verify(gameParticipantService).updateTeamInstance(roster, principal);
+            verify(gameParticipantService).updateTeamInstances(List.of(roster), principal);
+            verify(gameParticipantService).createTeamInstance(team, principal);
+            verify(gameParticipantService).createTeamInstances(List.of(team), principal);
+        }
+
+        @Test
+        void addUsersAndIndividuals_onARecordedGame_noAccountLookup_theDelegatesNotFoundStillAnswers() {
+            stubEveryPermission(true);
+            missingAccounts.add(60L);
+            when(gameParticipantService.addUserToTeamInstance(RECORDED_TEAM_1, 60L, principal))
+                    .thenThrow(new ResourceNotFoundException("user", "id", 60L));
+
+            assertNotFound(() -> commands.addUserToTeamInstance(RECORDED_TEAM_1, 60L, principal), "user", 60L);
+            commands.addUsersToTeamInstance(RECORDED_TEAM_1, Set.of(60L), principal);
+            commands.addIndividualParticipants(RECORDED_SINGLES_ID, Set.of(60L), principal);
+
+            verifyNoInteractions(playgroundUserRepository);
+            verify(gameParticipantService).addUsersToTeamInstance(RECORDED_TEAM_1, Set.of(60L), principal);
+            verify(gameParticipantService).createIndividualParticipant(any(), eq(principal));
+        }
+
+        @Test
+        void recordedSingles_oneRowAfterADelete_ownerAddsThemselves_isDelegated() {
+            stubPermission(PlaygroundResourceAction.CREATE, true);
+            when(individualParticipantRepository.countByGame_Id(RECORDED_SINGLES_ID))
+                    .thenReturn(1L);
+            CreateIndividualParticipantRequest request = individualRequest(RECORDED_SINGLES_ID, CALLER_ID);
+
+            commands.addIndividualParticipant(request, principal);
+
+            verify(gameParticipantService).createIndividualParticipant(request, principal);
+        }
+
+        @Test
+        void addUserToTeamInstance_alreadyOnThatTeam_isNotADuplicate() {
+            stubPermission(PlaygroundResourceAction.ADD_USER, true);
+            putOnRecordedTeam(RECORDED_TEAM_1, CALLER_ID);
+
+            commands.addUserToTeamInstance(RECORDED_TEAM_1, CALLER_ID, principal);
+
+            verify(gameParticipantService).addUserToTeamInstance(RECORDED_TEAM_1, CALLER_ID, principal);
+        }
+
+        @Test
+        void updateTeamInstances_swapTwoPlayersBetweenTeams_isDelegated() {
+            stubPermission(PlaygroundResourceAction.UPDATE, true);
+            putOnRecordedTeam(RECORDED_TEAM_1, CALLER_ID);
+            putOnRecordedTeam(RECORDED_TEAM_2, 60L);
+            List<UpdateTeamInstanceRequest> swap = List.of(
+                    rosterUpdate(RECORDED_TEAM_1, Set.of(60L)), rosterUpdate(RECORDED_TEAM_2, Set.of(CALLER_ID)));
+
+            commands.updateTeamInstances(swap, principal);
+
+            verify(gameParticipantService).updateTeamInstances(swap, principal);
+        }
+
+        @Test
+        void updateTeamInstances_sameAccountIntoBothTeams_duplicatePlayer_userIds() {
+            stubPermission(PlaygroundResourceAction.UPDATE, true);
+
+            assertInvalidInput(
+                    () -> commands.updateTeamInstances(
+                            List.of(
+                                    rosterUpdate(RECORDED_TEAM_1, Set.of(CALLER_ID)),
+                                    rosterUpdate(RECORDED_TEAM_2, Set.of(CALLER_ID))),
+                            principal),
+                    "userIds",
+                    "DUPLICATE_PLAYER");
+            assertInvalidInput(
+                    () -> commands.updateTeamInstances(
+                            List.of(
+                                    rosterUpdate(RECORDED_TEAM_1, Set.of(60L)),
+                                    rosterUpdate(RECORDED_TEAM_2, Set.of(60L, 61L))),
+                            principal),
+                    "userIds",
+                    "DUPLICATE_PLAYER");
+        }
+
+        @Test
+        void createTeamInstances_sameAccountInTwoNewTeams_duplicatePlayer() {
+            stubPermission(PlaygroundResourceAction.CREATE, true);
+
+            assertInvalidInput(
+                    () -> commands.createTeamInstances(
+                            List.of(
+                                    teamRequest(RECORDED_GAME_ID, Set.of(60L)),
+                                    teamRequest(RECORDED_GAME_ID, Set.of(61L, 60L))),
+                            principal),
+                    "userIds",
+                    "DUPLICATE_PLAYER");
+        }
+
+        @Test
+        void updateTeamInstances_callerMovesWithANullOnTheOldTeam_isNotADuplicate() {
+            stubPermission(PlaygroundResourceAction.UPDATE, true);
+            putOnRecordedTeam(RECORDED_TEAM_1, CALLER_ID);
+            List<UpdateTeamInstanceRequest> requests =
+                    List.of(rosterCleared(RECORDED_TEAM_1), rosterUpdate(RECORDED_TEAM_2, Set.of(CALLER_ID)));
+
+            commands.updateTeamInstances(requests, principal);
+
+            verify(gameParticipantService).updateTeamInstances(requests, principal);
+        }
+
+        @Test
+        void addUsers_overTheDoublesCap_sideSize_noTagNoNotification() {
+            stubPermission(PlaygroundResourceAction.ADD_USER, true);
+            metadata = tennisDoubles();
+            putOnRecordedTeam(RECORDED_TEAM_1, CALLER_ID);
+
+            assertInvalidInput(
+                    () -> commands.addUsersToTeamInstance(RECORDED_TEAM_1, Set.of(60L, 61L), principal),
+                    "userIds",
+                    "SIDE_SIZE");
+            verifyNoInteractions(recordedGamePlayers);
+        }
+
+        @Test
+        void recordedDoubles_oneAccountAndOneGuest_addAnother_sideSize() {
+            stubPermission(PlaygroundResourceAction.ADD_USER, true);
+            metadata = tennisDoubles();
+            putOnRecordedTeam(RECORDED_TEAM_1, CALLER_ID);
+            when(teamInstanceRepository.findGuestCountsByGameId(RECORDED_GAME_ID))
+                    .thenReturn(List.of(new GuestCount(RECORDED_TEAM_1, 1L)));
+
+            assertInvalidInput(
+                    () -> commands.addUserToTeamInstance(RECORDED_TEAM_1, 60L, principal), "userId", "SIDE_SIZE");
+        }
+
+        @Test
+        void recordedDoubles_rosterReplacementWithThree_sideSize() {
+            stubEveryPermission(true);
+            metadata = tennisDoubles();
+
+            assertInvalidInput(
+                    () -> commands.updateTeamInstance(
+                            rosterUpdate(RECORDED_TEAM_1, Set.of(CALLER_ID, 60L, 61L)), principal),
+                    "userIds",
+                    "SIDE_SIZE");
+            assertInvalidInput(
+                    () -> commands.createTeamInstance(
+                            teamRequest(RECORDED_GAME_ID, Set.of(CALLER_ID, 60L, 61L)), principal),
+                    "userIds",
+                    "SIDE_SIZE");
+        }
+
+        @Test
+        void recordedDoubles_fullSideReplacedByTwoOthers_isDelegated() {
+            stubPermission(PlaygroundResourceAction.UPDATE, true);
+            metadata = tennisDoubles();
+            putOnRecordedTeam(RECORDED_TEAM_1, 60L);
+            putOnRecordedTeam(RECORDED_TEAM_1, 61L);
+            UpdateTeamInstanceRequest replacement = rosterUpdate(RECORDED_TEAM_1, Set.of(62L, 63L));
+
+            commands.updateTeamInstance(replacement, principal);
+
+            verify(gameParticipantService).updateTeamInstance(replacement, principal);
+        }
+
+        @Test
+        void recordedBasketball_noCap_rosterOfSix_isDelegated() {
+            stubPermission(PlaygroundResourceAction.ADD_USER, true);
+            for (Long userId : List.of(60L, 61L, 62L, 63L, 64L)) {
+                putOnRecordedTeam(RECORDED_TEAM_1, userId);
+            }
+
+            commands.addUserToTeamInstance(RECORDED_TEAM_1, CALLER_ID, principal);
+
+            verify(gameParticipantService).addUserToTeamInstance(RECORDED_TEAM_1, CALLER_ID, principal);
+            verify(teamInstanceRepository, never()).findGuestCountsByGameId(any());
+        }
+
+        @Test
+        void editorAddsTheSelfRemovedOwner_playerLeftGame_withThatId() {
+            PlaygroundPrincipal editor = TestConstants.principal(EDITOR_ID);
+            stubPermission(PlaygroundResourceAction.ADD_USER, true);
+            when(recordedGamePlayers.selfRemoved(RECORDED_GAME_ID, Set.of(CALLER_ID)))
+                    .thenReturn(Set.of(CALLER_ID));
+
+            assertLeftGame(() -> commands.addUserToTeamInstance(RECORDED_TEAM_1, CALLER_ID, editor), CALLER_ID);
+            verify(followService).blockedAmong(Set.of(CALLER_ID), Set.of(EDITOR_ID));
+        }
+
+        @Test
+        void updateTeamInstance_rosterWithASelfRemovedAccount_playerLeftGame() {
+            stubPermission(PlaygroundResourceAction.UPDATE, true);
+            when(recordedGamePlayers.selfRemoved(RECORDED_GAME_ID, Set.of(60L))).thenReturn(Set.of(60L));
+
+            assertLeftGame(
+                    () -> commands.updateTeamInstance(rosterUpdate(RECORDED_TEAM_1, Set.of(CALLER_ID, 60L)), principal),
+                    60L);
+            assertLeftGame(
+                    () -> commands.updateTeamInstances(
+                            List.of(rosterUpdate(RECORDED_TEAM_2, Set.of(60L, CALLER_ID))), principal),
+                    60L);
+        }
+
+        @Test
+        void createTeamInstances_withASelfRemovedAccount_playerLeftGame() {
+            stubPermission(PlaygroundResourceAction.CREATE, true);
+            when(recordedGamePlayers.selfRemoved(RECORDED_GAME_ID, Set.of(60L, 61L)))
+                    .thenReturn(Set.of(61L));
+
+            assertLeftGame(
+                    () -> commands.createTeamInstances(
+                            List.of(
+                                    teamRequest(RECORDED_GAME_ID, Set.of(60L)),
+                                    teamRequest(RECORDED_GAME_ID, Set.of(61L))),
+                            principal),
+                    61L);
+        }
+
+        @Test
+        void playerLeftGame_listsEverySelfRemovedId_ascending() {
+            stubEveryPermission(true);
+            when(recordedGamePlayers.selfRemoved(eq(RECORDED_GAME_ID), any()))
+                    .thenReturn(new LinkedHashSet<>(List.of(63L, 61L, 62L)));
+            when(recordedGamePlayers.selfRemoved(eq(RECORDED_SINGLES_ID), any()))
+                    .thenReturn(new LinkedHashSet<>(List.of(61L, 60L)));
+
+            assertLeftGame(
+                    () -> commands.addUsersToTeamInstance(RECORDED_TEAM_1, Set.of(64L, 63L, 62L, 61L), principal),
+                    61L,
+                    62L,
+                    63L);
+            assertLeftGame(
+                    () -> commands.addIndividualParticipants(
+                            RECORDED_SINGLES_ID, new LinkedHashSet<>(List.of(61L, 60L)), principal),
+                    60L,
+                    61L);
+        }
+
+        @Test
+        void selfRemovedCaller_addsThemselves_isDelegated_thenRejoined() {
+            stubPermission(PlaygroundResourceAction.ADD_USER, true);
+            when(recordedGamePlayers.selfRemoved(eq(RECORDED_GAME_ID), any()))
+                    .thenAnswer(invocation -> invocation.getArgument(1));
+            when(recordedGamePlayers.accountsOn(RECORDED_GAME_ID)).thenReturn(Set.of(), Set.of(CALLER_ID));
+
+            commands.addUserToTeamInstance(RECORDED_TEAM_1, CALLER_ID, principal);
+
+            InOrder order = inOrder(gameParticipantService, recordedGamePlayers);
+            order.verify(gameParticipantService).addUserToTeamInstance(RECORDED_TEAM_1, CALLER_ID, principal);
+            order.verify(recordedGamePlayers).rejoined(RECORDED_GAME_ID, CALLER_ID);
+        }
+
+        @Test
+        void unauthorizedCaller_targetingASelfRemovedAccount_forbidden_noLock_noLookup() {
+            stubEveryPermission(false);
+            when(recordedGamePlayers.selfRemoved(any(), any())).thenReturn(Set.of(60L));
+            List<ThrowingCallable> calls = List.of(
+                    () -> commands.addUserToTeamInstance(RECORDED_TEAM_1, 60L, principal),
+                    () -> commands.addUsersToTeamInstance(RECORDED_TEAM_1, Set.of(60L), principal),
+                    () -> commands.createTeamInstance(teamRequest(RECORDED_GAME_ID, Set.of(60L)), principal),
+                    () -> commands.createTeamInstances(List.of(teamRequest(RECORDED_GAME_ID, Set.of(60L))), principal),
+                    () -> commands.updateTeamInstance(rosterUpdate(RECORDED_TEAM_1, Set.of(60L)), principal),
+                    () -> commands.updateTeamInstances(List.of(rosterUpdate(RECORDED_TEAM_1, Set.of(60L))), principal),
+                    () -> commands.addIndividualParticipant(individualRequest(RECORDED_SINGLES_ID, 60L), principal),
+                    () -> commands.addIndividualParticipants(RECORDED_SINGLES_ID, Set.of(60L), principal));
+
+            for (ThrowingCallable call : calls) {
+                assertThatThrownBy(call).isInstanceOf(AccessDeniedException.class);
+            }
+            verify(gameRepository, never()).findWithLockById(any());
+            verify(gameRepository, never()).findWithLockByIdInOrderByIdAsc(any());
+            verifyNoInteractions(recordedGamePlayers, followService, gameParticipantService);
+        }
+
+        @Test
+        void recordedRules_readUnderTheLock() {
+            PlaygroundPrincipal editor = TestConstants.principal(EDITOR_ID);
+            stubPermission(PlaygroundResourceAction.ADD_USER, true);
+            metadata = tennisDoubles();
+
+            commands.addUserToTeamInstance(RECORDED_TEAM_1, 60L, editor);
+
+            InOrder order = inOrder(gameRepository, followService, teamInstanceRepository, recordedGamePlayers);
+            order.verify(gameRepository).findWithLockById(RECORDED_GAME_ID);
+            order.verify(followService).blockedAmong(Set.of(60L), Set.of(EDITOR_ID));
+            order.verify(teamInstanceRepository).findRosterRowsByGameId(RECORDED_GAME_ID);
+            order.verify(teamInstanceRepository).findGuestCountsByGameId(RECORDED_GAME_ID);
+            order.verify(recordedGamePlayers).selfRemoved(RECORDED_GAME_ID, Set.of(60L));
+        }
+
+        @Test
+        void plannedGame_teamDuplicate_isDelegatedAsToday() {
+            stubPermission(PlaygroundResourceAction.ADD_USER, true);
+            rosterRows.add(new RosterRow(PLANNED_TEAM_2, GAME_ID, null));
+
+            commands.addUserToTeamInstance(PLANNED_TEAM_2, 50L, principal);
+
+            verify(gameParticipantService).addUserToTeamInstance(PLANNED_TEAM_2, 50L, principal);
+            verify(teamInstanceRepository, never()).findRosterRowsByGameId(any());
+            verifyNoInteractions(recordedGamePlayers, gameMetadataService);
         }
     }
 
@@ -1057,6 +1617,47 @@ class UserRosterCommandsTest {
             verify(gameParticipantService).addUserToTeamInstance(RECORDED_TEAM_1, CALLER_ID, principal);
             verify(recordedGamePlayers, times(2)).accountsOn(RECORDED_GAME_ID);
             verify(recordedGamePlayers, never()).rejoined(any(), any());
+        }
+
+        @Test
+        void recordedGame_callerAddsOnlyThemselves_addedGetsNothing() {
+            stubPermission(PlaygroundResourceAction.ADD_USER, true);
+            when(recordedGamePlayers.accountsOn(RECORDED_GAME_ID)).thenReturn(Set.of(60L), Set.of(60L, CALLER_ID));
+
+            commands.addUserToTeamInstance(RECORDED_TEAM_1, CALLER_ID, principal);
+
+            verify(recordedGamePlayers).added(RECORDED_GAME_ID, Set.of(CALLER_ID), CALLER_ID);
+            verify(followService, never()).blockedAmong(any(), any());
+        }
+
+        @Test
+        void recordedGame_moveBetweenTeams_addedGetsNothing() {
+            stubPermission(PlaygroundResourceAction.UPDATE, true);
+            putOnRecordedTeam(RECORDED_TEAM_1, CALLER_ID);
+            putOnRecordedTeam(RECORDED_TEAM_1, 60L);
+            when(recordedGamePlayers.accountsOn(RECORDED_GAME_ID))
+                    .thenReturn(Set.of(CALLER_ID, 60L), Set.of(CALLER_ID, 60L));
+
+            commands.updateTeamInstances(
+                    List.of(
+                            rosterUpdate(RECORDED_TEAM_1, Set.of(CALLER_ID)),
+                            rosterUpdate(RECORDED_TEAM_2, Set.of(60L))),
+                    principal);
+
+            verify(recordedGamePlayers).added(RECORDED_GAME_ID, Set.of(), CALLER_ID);
+        }
+
+        @Test
+        void recordedGame_requestedButNotWritten_notAdded() {
+            stubPermission(PlaygroundResourceAction.ADD_USER, true);
+            when(recordedGamePlayers.accountsOn(RECORDED_GAME_ID)).thenReturn(Set.of(), Set.of());
+
+            commands.addUsersToTeamInstance(RECORDED_TEAM_1, Set.of(60L, 61L), principal);
+
+            verify(gameParticipantService).addUsersToTeamInstance(RECORDED_TEAM_1, Set.of(60L, 61L), principal);
+            verify(recordedGamePlayers).added(RECORDED_GAME_ID, Set.of(), CALLER_ID);
+            verify(recordedGamePlayers, never())
+                    .added(any(), argThat(ids -> ids.contains(60L) || ids.contains(61L)), any());
         }
 
         @Test
@@ -1255,14 +1856,19 @@ class UserRosterCommandsTest {
             Game recordedSinceTheRead = lockedGame(
                     new AuthRow(GAME_ID, GameStatus.COMPLETE, GameVisibility.PUBLIC, null, null, RECORDED_AT));
             when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(recordedSinceTheRead));
+            rosterRows.add(new RosterRow(PLANNED_TEAM_2, GAME_ID, 60L));
+            when(individualParticipantRepository.findUserIdsByGameId(GAME_ID)).thenReturn(Set.of(60L));
 
-            assertNotAddable(() -> commands.addUserToTeamInstance(TEAM_ID, 60L, principal), 60L);
-            assertNotAddable(() -> commands.addIndividualParticipant(individualRequest(GAME_ID, 60L), principal), 60L);
-            verify(followService, never()).blockedAmong(any(), any());
+            assertInvalidInput(
+                    () -> commands.addUserToTeamInstance(TEAM_ID, 60L, principal), "userId", "DUPLICATE_PLAYER");
+            assertInvalidInput(
+                    () -> commands.addIndividualParticipant(individualRequest(GAME_ID, 60L), principal),
+                    "userId",
+                    "DUPLICATE_PLAYER");
         }
 
         @Test
-        void recordedLeagueOrGroupGame_unlocked_failsClosed_onTheAuthRow() {
+        void recordedLeagueOrGroupGame_unlocked_isAdmittedOnTheAuthRow() {
             stubEveryPermission(true);
             Long leagueGameId = 8L;
             Long groupGameId = 9L;
@@ -1278,16 +1884,20 @@ class UserRosterCommandsTest {
             when(gameOwnershipResolver.resolve(leagueGameId)).thenReturn(new GameOwnership(CALLER_ID, List.of()));
             when(gameOwnershipResolver.resolve(groupGameId)).thenReturn(new GameOwnership(CALLER_ID, List.of()));
 
-            assertNotAddable(() -> commands.addUserToTeamInstance(16L, 60L, principal), 60L);
-            assertNotAddable(() -> commands.addUserToTeamInstance(17L, 60L, principal), 60L);
-            assertNotAddable(
-                    () -> commands.addIndividualParticipant(individualRequest(leagueGameId, 60L), principal), 60L);
-            assertNotAddable(
-                    () -> commands.addIndividualParticipant(individualRequest(groupGameId, 60L), principal), 60L);
+            commands.addUserToTeamInstance(16L, 60L, principal);
+            commands.addUserToTeamInstance(17L, 60L, principal);
+            commands.addIndividualParticipant(individualRequest(leagueGameId, 60L), principal);
+            commands.addIndividualParticipant(individualRequest(groupGameId, 60L), principal);
+
+            verify(teamInstanceRepository).findRosterRowsByGameId(leagueGameId);
+            verify(teamInstanceRepository).findRosterRowsByGameId(groupGameId);
+            verify(individualParticipantRepository).countByGame_Id(leagueGameId);
+            verify(individualParticipantRepository).countByGame_Id(groupGameId);
+            verify(recordedGamePlayers, times(2)).added(eq(leagueGameId), any(), eq(CALLER_ID));
+            verify(recordedGamePlayers, times(2)).added(eq(groupGameId), any(), eq(CALLER_ID));
             verify(gameRepository, never()).findWithLockById(any());
             verify(gameRepository, never()).findWithLockByIdInOrderByIdAsc(any());
-            verifyNoInteractions(gameWriteGate);
-            verify(followService, never()).blockedAmong(any(), any());
+            verifyNoInteractions(gameWriteGate, gameMetadataService);
         }
 
         @Test
@@ -1414,12 +2024,13 @@ class UserRosterCommandsTest {
                     new AuthRow(GAME_ID, GameStatus.COMPLETE, GameVisibility.PUBLIC, null, null, RECORDED_AT));
             when(gameRepository.findWithLockByIdInOrderByIdAsc(Set.of(GAME_ID)))
                     .thenReturn(List.of(recordedSinceTheRead));
+            rosterRows.add(new RosterRow(PLANNED_TEAM_2, GAME_ID, 60L));
 
-            assertNotAddable(
+            assertInvalidInput(
                     () -> commands.updateTeamInstances(
                             List.of(rosterUpdate(TEAM_ID, Set.of(50L, 51L, 60L))), principal),
-                    60L);
-            verify(followService, never()).blockedAmong(any(), any());
+                    "userIds",
+                    "DUPLICATE_PLAYER");
         }
 
         @Test
@@ -1465,6 +2076,38 @@ class UserRosterCommandsTest {
             assertThat(e).hasMessage("These accounts can't be added to this game.");
         });
         verifyNoInteractions(gameParticipantService);
+    }
+
+    private void assertInvalidInput(ThrowingCallable call, String field, String code) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(InvalidInputException.class, e -> {
+            assertThat(e.getField()).isEqualTo(field);
+            assertThat(e.getCode()).isEqualTo(code);
+        });
+        verifyNoInteractions(gameParticipantService);
+    }
+
+    private void assertLeftGame(ThrowingCallable call, Long... userIds) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(PlayerLeftGameException.class, e -> {
+            assertThat(e.getUserIds()).containsExactly(userIds);
+            assertThat(e).hasMessage("These accounts removed themselves from this game.");
+        });
+        verifyNoInteractions(gameParticipantService);
+    }
+
+    private void putOnRecordedTeam(Long teamId, Long userId) {
+        rosterRows.add(new RosterRow(teamId, RECORDED_GAME_ID, userId));
+    }
+
+    private static GameMetadataEntity basketball() {
+        BasketballGameMetadata basketball = new BasketballGameMetadata();
+        basketball.setFormat(BasketballFormat.FIVE_ON_FIVE);
+        return basketball;
+    }
+
+    private static GameMetadataEntity tennisDoubles() {
+        TennisGameMetadata tennis = new TennisGameMetadata();
+        tennis.setFormat(TennisFormat.DOUBLES);
+        return tennis;
     }
 
     private void assertDenied(ThrowingCallable call, String text) {
@@ -1548,6 +2191,14 @@ class UserRosterCommandsTest {
         return request;
     }
 
+    private static UpdateTeamInstanceRequest scoreUpdate(Long teamId) {
+        UpdateTeamInstanceRequest request = new UpdateTeamInstanceRequest();
+        request.setId(teamId);
+        request.setMetadata(ArgumentValue.ofNullable(new ParticipantMetadataInputGraphQLDto(
+                null, new BasketballParticipantMetadataInputGraphQLDto(5), null, null, null, null)));
+        return request;
+    }
+
     private static UpdateTeamInstanceRequest emptyUpdate(Long teamId) {
         UpdateTeamInstanceRequest request = new UpdateTeamInstanceRequest();
         request.setId(teamId);
@@ -1581,4 +2232,6 @@ class UserRosterCommandsTest {
             implements GameAuthRow {}
 
     private record RosterRow(Long getTeamInstanceId, Long getGameId, Long getUserId) implements TeamRosterRow {}
+
+    private record GuestCount(Long getTeamInstanceId, Long getGuestCount) implements TeamGuestCount {}
 }

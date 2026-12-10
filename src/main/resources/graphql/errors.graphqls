@@ -79,6 +79,15 @@ type PlayerNotAddableError implements Error {
   userIds: [ID!]!
 }
 
+"""
+These accounts removed themselves from this game and cannot be added back. userIds lists every such account in the
+request, ascending by numeric id; nothing in the request was saved. Only a caller who may make the add receives it.
+"""
+type PlayerLeftGameError implements Error {
+  message: String!
+  userIds: [ID!]!
+}
+
 type UserNotFoundError implements Error {
   message: String!
   userId: ID!

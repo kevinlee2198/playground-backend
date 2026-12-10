@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.InvalidInputException;
+import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.GameStatus;
@@ -25,6 +26,7 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameOrigin;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.domain.sport.TennisFormat;
+import com.wilton.playground.core.exception.PlayerNotAddableException;
 import com.wilton.playground.core.service.GameRecordingService;
 import com.wilton.playground.core.service.dto.GamePlayerRequest;
 import com.wilton.playground.core.service.dto.GameStart;
@@ -126,7 +128,7 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
     void logGame_invalidInput_mapsToInvalidInputErrorWithFieldAndCode() {
         setAuthentication(principal);
         when(gameRecordingService.logGame(any(), eq(principal)))
-                .thenThrow(new InvalidInputException("sides[1].players[0].userId", "ACCOUNTS_NOT_SUPPORTED"));
+                .thenThrow(new InvalidInputException("sides[1].players[0].userId", "DUPLICATE_PLAYER"));
 
         graphQlTester
                 .document(logGame(REQUEST_ID, TWO_SIDES, ""))
@@ -139,10 +141,59 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("sides[1].players[0].userId")
                 .path("logGame.code")
                 .entity(String.class)
-                .isEqualTo("ACCOUNTS_NOT_SUPPORTED")
+                .isEqualTo("DUPLICATE_PLAYER")
                 .path("logGame.message")
                 .entity(String.class)
-                .isEqualTo("Only you and guests can be added for now.");
+                .isEqualTo("This person is already in this game.");
+    }
+
+    @Test
+    void logGame_userNotFound_fixedMessage_withTheId() {
+        setAuthentication(principal);
+        when(gameRecordingService.logGame(any(), eq(principal)))
+                .thenThrow(new ResourceNotFoundException("user", "id", 8L));
+
+        graphQlTester
+                .document(logGame(REQUEST_ID, TWO_SIDES, ""))
+                .execute()
+                .path("logGame.__typename")
+                .entity(String.class)
+                .isEqualTo("UserNotFoundError")
+                .path("logGame.message")
+                .entity(String.class)
+                .isEqualTo("This account doesn't exist.")
+                .path("logGame.userId")
+                .entity(String.class)
+                .isEqualTo("8");
+    }
+
+    @Test
+    void logGame_anotherResourceNotFound_isTopLevelNotFound_notUserNotFoundError() {
+        setAuthentication(principal);
+        when(gameRecordingService.logGame(any(), eq(principal)))
+                .thenThrow(new ResourceNotFoundException("game", "id", 1L));
+
+        expectTopLevelError(logGame(REQUEST_ID, TWO_SIDES, ""), "NOT_FOUND");
+    }
+
+    @Test
+    void logGame_playerNotAddable_maps() {
+        setAuthentication(principal);
+        when(gameRecordingService.logGame(any(), eq(principal)))
+                .thenThrow(new PlayerNotAddableException(Set.of(9L, 8L)));
+
+        graphQlTester
+                .document(logGame(REQUEST_ID, TWO_SIDES, ""))
+                .execute()
+                .path("logGame.__typename")
+                .entity(String.class)
+                .isEqualTo("PlayerNotAddableError")
+                .path("logGame.message")
+                .entity(String.class)
+                .isEqualTo("These accounts can't be added to this game.")
+                .path("logGame.userIds")
+                .entityList(String.class)
+                .containsExactly("8", "9");
     }
 
     @Test
@@ -470,6 +521,8 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
                     }
                     ... on InvalidInputError { message field code }
                     ... on InvalidSportConfigError { message }
+                    ... on UserNotFoundError { message userId }
+                    ... on PlayerNotAddableError { message userIds }
                     ... on RateLimitedError { message retryAfterSeconds }
                   }
                 }

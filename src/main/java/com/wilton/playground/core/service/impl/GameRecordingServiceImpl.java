@@ -4,6 +4,7 @@ import static com.wilton.playground.common.security.SecurityUtil.canUserPerformA
 import static com.wilton.playground.core.service.impl.GameServiceImpl.GAME_RESOURCE_NAME;
 
 import com.wilton.playground.common.exception.InvalidInputException;
+import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
@@ -22,6 +23,7 @@ import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.domain.sport.GameMetadataEntity;
+import com.wilton.playground.core.exception.PlayerNotAddableException;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GuestParticipantRepository;
@@ -40,12 +42,15 @@ import com.wilton.playground.core.service.exception.InvalidSportConfigException;
 import com.wilton.playground.core.service.exception.RateLimitExceededException;
 import com.wilton.playground.core.service.impl.GameStartResolver.ResolvedStart;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
+import com.wilton.playground.user.service.FollowService;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -72,6 +77,8 @@ public class GameRecordingServiceImpl implements GameRecordingService {
     private final TeamInstanceRepository teamInstanceRepository;
     private final IndividualParticipantRepository individualParticipantRepository;
     private final GuestParticipantRepository guestParticipantRepository;
+    private final FollowService followService;
+    private final RecordedGamePlayers recordedGamePlayers;
     private final Clock clock;
 
     @Autowired
@@ -86,7 +93,9 @@ public class GameRecordingServiceImpl implements GameRecordingService {
             ParticipantMetadataService participantMetadataService,
             TeamInstanceRepository teamInstanceRepository,
             IndividualParticipantRepository individualParticipantRepository,
-            GuestParticipantRepository guestParticipantRepository) {
+            GuestParticipantRepository guestParticipantRepository,
+            FollowService followService,
+            RecordedGamePlayers recordedGamePlayers) {
         this(
                 permissionService,
                 gameRepository,
@@ -99,6 +108,8 @@ public class GameRecordingServiceImpl implements GameRecordingService {
                 teamInstanceRepository,
                 individualParticipantRepository,
                 guestParticipantRepository,
+                followService,
+                recordedGamePlayers,
                 Clock.systemUTC());
     }
 
@@ -114,6 +125,8 @@ public class GameRecordingServiceImpl implements GameRecordingService {
             TeamInstanceRepository teamInstanceRepository,
             IndividualParticipantRepository individualParticipantRepository,
             GuestParticipantRepository guestParticipantRepository,
+            FollowService followService,
+            RecordedGamePlayers recordedGamePlayers,
             Clock clock) {
         this.permissionService = permissionService;
         this.gameRepository = gameRepository;
@@ -126,6 +139,8 @@ public class GameRecordingServiceImpl implements GameRecordingService {
         this.teamInstanceRepository = teamInstanceRepository;
         this.individualParticipantRepository = individualParticipantRepository;
         this.guestParticipantRepository = guestParticipantRepository;
+        this.followService = followService;
+        this.recordedGamePlayers = recordedGamePlayers;
         this.clock = clock;
     }
 
@@ -143,7 +158,8 @@ public class GameRecordingServiceImpl implements GameRecordingService {
         if (!LoggedGameRules.ALLOWED_VISIBILITIES.contains(request.visibility())) {
             throw new InvalidInputException("visibility", "VISIBILITY_NOT_ALLOWED");
         }
-        requireTheCallerAtMostOnce(request.sides(), principal.id());
+        Set<Long> others = requireEachAccountAtMostOnce(request.sides());
+        others.remove(principal.id());
         List<LogGameSideRequest> sides = stripNames(request.sides());
         ParticipationRule rule = ParticipationRule.of(request.metadata());
         for (int i = 0; i < sides.size(); i++) {
@@ -152,6 +168,7 @@ public class GameRecordingServiceImpl implements GameRecordingService {
         boolean scored = scoredOnBothSidesOrNeither(sides);
         requireScoresForTheSport(sides, request.sportType());
         requireUnderTheHourlyLimit(principal.id());
+        requireAddable(others, principal.id());
 
         Game game = gameRepository.saveAndFlush(newLoggedGame(request, start, scored, principal.id()));
         if (request.location() != null) {
@@ -165,6 +182,9 @@ public class GameRecordingServiceImpl implements GameRecordingService {
         }
         if (scored) {
             saveScores(game.getSportType(), rule.type(), sides, sideIds);
+        }
+        if (!others.isEmpty()) {
+            recordedGamePlayers.added(game.getId(), others, principal.id());
         }
 
         gameRepository.flush();
@@ -192,25 +212,34 @@ public class GameRecordingServiceImpl implements GameRecordingService {
         }
     }
 
-    private static void requireTheCallerAtMostOnce(List<LogGameSideRequest> sides, Long callerId) {
-        boolean callerListed = false;
+    private void requireAddable(Set<Long> others, Long callerId) {
+        if (others.isEmpty()) {
+            return;
+        }
+        Set<Long> existing = playgroundUserRepository.findIdsByIdIn(others);
+        for (Long userId : others) {
+            if (!existing.contains(userId)) {
+                throw new ResourceNotFoundException("user", "id", userId);
+            }
+        }
+        Set<Long> blocked = followService.blockedAmong(others, Set.of(callerId));
+        if (!blocked.isEmpty()) {
+            throw new PlayerNotAddableException(blocked);
+        }
+    }
+
+    private static Set<Long> requireEachAccountAtMostOnce(List<LogGameSideRequest> sides) {
+        Set<Long> accounts = new LinkedHashSet<>();
         for (int i = 0; i < sides.size(); i++) {
             List<GamePlayerRequest> players = sides.get(i).players();
             for (int j = 0; j < players.size(); j++) {
                 Long userId = players.get(j).userId();
-                if (userId == null) {
-                    continue;
+                if (userId != null && !accounts.add(userId)) {
+                    throw new InvalidInputException(playerField(i, j) + ".userId", "DUPLICATE_PLAYER");
                 }
-                String field = playerField(i, j) + ".userId";
-                if (!userId.equals(callerId)) {
-                    throw new InvalidInputException(field, "ACCOUNTS_NOT_SUPPORTED");
-                }
-                if (callerListed) {
-                    throw new InvalidInputException(field, "DUPLICATE_PLAYER");
-                }
-                callerListed = true;
             }
         }
+        return accounts;
     }
 
     private static List<LogGameSideRequest> stripNames(List<LogGameSideRequest> sides) {
