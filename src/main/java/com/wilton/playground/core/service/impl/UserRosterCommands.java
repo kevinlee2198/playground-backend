@@ -114,7 +114,7 @@ public class UserRosterCommands {
             Collection<Long> userIds,
             Collection<Long> roster) {}
 
-    private record WrittenTeam(Long teamInstanceId, Set<Long> before, Set<Long> after) {}
+    private record WrittenTeam(Long teamInstanceId, Set<Long> after) {}
 
     @Transactional
     public IndividualParticipant addIndividualParticipant(
@@ -390,14 +390,9 @@ public class UserRosterCommands {
     }
 
     private void admitToTeams(List<TeamAdd> adds, String field, PlaygroundPrincipal principal) {
-        Map<Long, List<TeamAdd>> recordedAddsByGameId = new TreeMap<>();
-        for (TeamAdd add : adds) {
-            if (add.game().recorded()) {
-                recordedAddsByGameId
-                        .computeIfAbsent(add.game().id(), id -> new ArrayList<>())
-                        .add(add);
-            }
-        }
+        Map<Long, List<TeamAdd>> recordedAddsByGameId = adds.stream()
+                .filter(add -> add.game().recorded())
+                .collect(Collectors.groupingBy(add -> add.game().id(), TreeMap::new, Collectors.toList()));
         Map<Long, Set<Long>> newcomersByGameId = new TreeMap<>();
         recordedAddsByGameId.forEach(
                 (gameId, gameAdds) -> newcomersByGameId.put(gameId, admitToRecordedTeams(gameId, gameAdds, field)));
@@ -421,11 +416,13 @@ public class UserRosterCommands {
         current.forEach((teamInstanceId, roster) -> finalRosters.put(teamInstanceId, new HashSet<>(roster)));
         List<WrittenTeam> written = new ArrayList<>();
         List<Set<Long>> rosters = new ArrayList<>();
+        Set<Long> newcomers = new HashSet<>();
         for (TeamAdd add : gameAdds) {
             if (add.teamInstanceId() == null) {
                 Set<Long> created = new HashSet<>(add.userIds());
-                written.add(new WrittenTeam(null, Set.of(), created));
+                written.add(new WrittenTeam(null, created));
                 rosters.add(created);
+                newcomers.addAll(created);
                 continue;
             }
             Set<Long> after = finalRosters.computeIfAbsent(add.teamInstanceId(), id -> new HashSet<>());
@@ -433,18 +430,15 @@ public class UserRosterCommands {
                 after.clear();
             }
             after.addAll(add.userIds());
-            Set<Long> before = new HashSet<>(current.getOrDefault(add.teamInstanceId(), List.of()));
-            written.add(new WrittenTeam(add.teamInstanceId(), before, after));
+            written.add(new WrittenTeam(add.teamInstanceId(), after));
+            List<Long> before = current.getOrDefault(add.teamInstanceId(), List.of());
+            add.userIds().stream().filter(userId -> !before.contains(userId)).forEach(newcomers::add);
         }
         rosters.addAll(finalRosters.values());
 
         Map<Long, Integer> sidesPerAccount = new HashMap<>();
         rosters.forEach(roster -> roster.forEach(userId -> sidesPerAccount.merge(userId, 1, Integer::sum)));
         Set<Long> onIndividualRows = individualParticipantRepository.findUserIdsByGameId(gameId);
-        Set<Long> newcomers = new HashSet<>();
-        for (WrittenTeam team : written) {
-            newcomers.addAll(SetUtils.difference(team.after(), team.before()));
-        }
         if (newcomers.stream()
                 .anyMatch(userId -> sidesPerAccount.get(userId) > 1 || onIndividualRows.contains(userId))) {
             throw new InvalidInputException(field, DUPLICATE_PLAYER);
