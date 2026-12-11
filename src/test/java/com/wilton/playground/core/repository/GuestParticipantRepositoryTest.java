@@ -176,12 +176,14 @@ class GuestParticipantRepositoryTest extends AbstractDataJpaTest {
     void ownedGuests_genericPlan_walksTheOwnerNameIndex() {
         jdbc.execute("SET LOCAL enable_seqscan = off");
         jdbc.execute("SET LOCAL enable_bitmapscan = off");
+        jdbc.execute("SET LOCAL plan_cache_mode = force_generic_plan");
 
         List<String> firstPage = genericPlan(GuestParticipantRepository.OWNED_GUESTS_FIRST_PAGE);
         List<String> nextPage = genericPlan(GuestParticipantRepository.OWNED_GUESTS_NEXT_PAGE);
 
         for (List<String> plan : List.of(firstPage, nextPage)) {
             assertThat(plan).anyMatch(line -> line.contains("Index Scan using guest_participant_owner_name_idx"));
+            assertThat(plan).anyMatch(line -> line.contains("Index Cond") && line.contains("added_by_user_id = $1"));
             assertThat(plan)
                     .noneMatch(line ->
                             line.contains("Sort Key:") && (line.contains("lower(") || line.contains("sort_name")));
@@ -204,15 +206,11 @@ class GuestParticipantRepositoryTest extends AbstractDataJpaTest {
                 numbered = numbered.replace(parameter[0], "$" + arguments.size());
             }
         }
-        jdbc.execute("SET LOCAL plan_cache_mode = force_generic_plan");
         jdbc.execute("PREPARE owned_guests_plan AS " + numbered);
-        try {
-            return jdbc.queryForList(
-                    "EXPLAIN (COSTS OFF) EXECUTE owned_guests_plan(" + String.join(", ", arguments) + ")",
-                    String.class);
-        } finally {
-            jdbc.execute("DEALLOCATE owned_guests_plan");
-        }
+        List<String> plan = jdbc.queryForList(
+                "EXPLAIN (COSTS OFF) EXECUTE owned_guests_plan(" + String.join(", ", arguments) + ")", String.class);
+        jdbc.execute("DEALLOCATE owned_guests_plan");
+        return plan;
     }
 
     private static List<String> names(List<OwnedGuestRow> rows) {
