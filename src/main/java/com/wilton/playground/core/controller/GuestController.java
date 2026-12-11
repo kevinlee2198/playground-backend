@@ -11,7 +11,7 @@ import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.SchemaMapping;
-import org.springframework.graphql.data.query.ScrollSubrange;
+import org.springframework.graphql.data.pagination.CursorStrategy;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
@@ -24,11 +24,16 @@ public class GuestController {
 
     private final GuestService guestService;
     private final ConversionService conversionService;
+    private final CursorStrategy<ScrollPosition> cursorStrategy;
 
     @Autowired
-    public GuestController(GuestService guestService, ConversionService conversionService) {
+    public GuestController(
+            GuestService guestService,
+            ConversionService conversionService,
+            CursorStrategy<ScrollPosition> cursorStrategy) {
         this.guestService = guestService;
         this.conversionService = conversionService;
+        this.cursorStrategy = cursorStrategy;
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -36,7 +41,7 @@ public class GuestController {
     public Window<GuestParticipantGraphQLDto> guests(
             @Argument String search,
             @Argument Integer first,
-            ScrollSubrange subrange,
+            @Argument String after,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         int limit = first == null ? DEFAULT_FIRST : first;
         if (limit < 1 || limit > MAX_FIRST) {
@@ -48,10 +53,18 @@ public class GuestController {
         if (search != null && search.indexOf('\0') >= 0) {
             throw new IllegalArgumentException("search must not contain a NUL character.");
         }
-        ScrollPosition position = subrange.position().orElse(ScrollPosition.keyset());
+        ScrollPosition position = after == null ? ScrollPosition.keyset() : decode(after);
         return guestService
                 .getOwnedGuests(search, position, limit, principal)
                 .map(guest -> conversionService.convert(guest, GuestParticipantGraphQLDto.class));
+    }
+
+    private ScrollPosition decode(String cursor) {
+        try {
+            return cursorStrategy.fromCursor(cursor);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Invalid cursor.");
+        }
     }
 
     @SchemaMapping(typeName = "OwnedGuestEdge", field = "gameCount")

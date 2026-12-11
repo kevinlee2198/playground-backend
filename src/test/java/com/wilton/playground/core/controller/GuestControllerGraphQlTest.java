@@ -193,22 +193,24 @@ class GuestControllerGraphQlTest extends AbstractGraphQlTest {
         guests(null, null, notBase64).errors().satisfy(errors -> {
             assertThat(errors).hasSize(1);
             assertThat(errors.getFirst().getErrorType()).isEqualTo(ErrorType.BAD_REQUEST);
-            assertThat(errors.getFirst().getMessage()).isEqualTo("Illegal base64 character 2a");
+            assertThat(errors.getFirst().getMessage()).isEqualTo("Invalid cursor.");
         });
 
         verifyNoInteractions(guestService);
     }
 
     @Test
-    void guests_afterWithBrokenKeysetJson_badRequest_springEchoesTheDecodedCursor() {
+    void guests_afterWithBrokenKeysetJson_badRequest_fixedMessage_nothingEchoed() {
         signIn();
-        String brokenJson = cursorOf("K_{\"name\":\"sam\",");
+        String marker = "zqxmarker";
+        GraphQlTester.Response response = guests(null, null, cursorOf("K_{\"name\":\"" + marker + "\","));
 
-        guests(null, null, brokenJson).errors().satisfy(errors -> {
+        response.errors().satisfy(errors -> {
             assertThat(errors).hasSize(1);
             assertThat(errors.getFirst().getErrorType()).isEqualTo(ErrorType.BAD_REQUEST);
-            assertThat(errors.getFirst().getMessage()).isEqualTo("Failed to parse cursor: K_{\"name\":\"sam\",");
+            assertThat(errors.getFirst().getMessage()).isEqualTo("Invalid cursor.");
         });
+        assertThat(String.valueOf(response.returnResponse().toMap())).doesNotContain(marker);
 
         verifyNoInteractions(guestService);
     }
