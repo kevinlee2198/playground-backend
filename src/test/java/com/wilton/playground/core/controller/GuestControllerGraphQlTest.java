@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.test.TestConstants;
+import com.wilton.playground.core.controller.converter.OwnedGuestToGuestParticipantGraphQLDto;
 import com.wilton.playground.core.controller.dto.GuestParticipantGraphQLDto;
 import com.wilton.playground.core.service.GuestService;
 import com.wilton.playground.core.service.dto.OwnedGuest;
@@ -67,11 +68,7 @@ class GuestControllerGraphQlTest extends AbstractGraphQlTest {
     @BeforeEach
     void stubConversion() {
         when(conversionService.convert(any(OwnedGuest.class), eq(GuestParticipantGraphQLDto.class)))
-                .thenAnswer(invocation -> {
-                    OwnedGuest guest = invocation.getArgument(0);
-                    return new GuestParticipantGraphQLDto(
-                            guest.id(), guest.displayName(), guest.addedByUserId(), guest.gameCount());
-                });
+                .thenAnswer(inv -> new OwnedGuestToGuestParticipantGraphQLDto().convert(inv.getArgument(0)));
     }
 
     private void signIn() {
