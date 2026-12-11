@@ -10,11 +10,14 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 class GuestReuseIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static final String TENNIS_DOUBLES = "{ tennis: { format: DOUBLES } }";
+    private static final int GUESTS_PER_GAME = 100;
+    private static final int MAX_ROUNDS_TO_MEET = 400;
 
     private static final String GUESTS = """
             query($search: String, $first: Int, $after: String) {
@@ -334,8 +337,7 @@ class GuestReuseIntegrationTest extends AbstractGameRecordingIntegrationTest {
     void logGame_reusedGuest_nobodyNotified() {
         Account logger = account("gr-notify-logger");
         Account friend = account("gr-notify-friend");
-        logTennisSingles(logger, me(), guest("Sam"), false);
-        Long samId = onlyGuestId(logger);
+        Account bystander = bystanderWithTheIdOfAGuestOf(logger);
 
         String gameId = loggedGameId(logGameRaw(
                 logger,
@@ -343,10 +345,52 @@ class GuestReuseIntegrationTest extends AbstractGameRecordingIntegrationTest {
                         logger,
                         TENNIS_DOUBLES,
                         named(null, me(), player(friend)),
-                        named(null, guestId(samId), guest("Ann")))));
+                        named(null, guestId(bystander.id()), guest("Ann")))));
 
+        assertThat(rowsOf("game_tag", bystander)).isZero();
+        assertThat(rowsOf("game_add_notice", bystander)).isZero();
         assertThat(userIdsIn("game_tag", gameId)).containsExactly(friend.id());
         assertThat(userIdsIn("game_add_notice", gameId)).containsExactly(friend.id());
+    }
+
+    private Account bystanderWithTheIdOfAGuestOf(Account owner) {
+        Account bystander = account("gr-bystander-0");
+        for (int round = 1; round <= MAX_ROUNDS_TO_MEET; round++) {
+            List<Long> guestIds = guestIdsOwnedBy(owner);
+            if (guestIds.contains(bystander.id())) {
+                return bystander;
+            }
+            if (guestIds.isEmpty()) {
+                addGuestsOnADeletedGame(owner, 1);
+            } else if (guestIds.getLast() < bystander.id()) {
+                addGuestsOnADeletedGame(owner, (int) Math.min(GUESTS_PER_GAME, bystander.id() - guestIds.getLast()));
+            } else {
+                bystander = account("gr-bystander-" + round);
+            }
+        }
+        throw new AssertionError("No guest id met a bystander's account id within " + MAX_ROUNDS_TO_MEET + " rounds.");
+    }
+
+    private void addGuestsOnADeletedGame(Account owner, int count) {
+        List<LogPlayer> players = IntStream.range(0, count)
+                .mapToObj(i -> new LogPlayer(false, "Guest " + i, null, null))
+                .toList();
+        int half = Math.min(count, GUESTS_PER_GAME / 2);
+        LogSide one = new LogSide(null, players.subList(0, half));
+        LogSide two = count > half ? new LogSide(null, players.subList(half, count)) : named("Rivals");
+        String gameId = loggedGameId(logGameRaw(owner, input(owner, BASKETBALL, one, two)));
+        assertThat(mutationTypename(owner, "deleteGame(input: { id: %s })".formatted(gameId)))
+                .isEqualTo("DeleteGameResponse");
+    }
+
+    private List<Long> guestIdsOwnedBy(Account owner) {
+        return jdbcTemplate.queryForList(
+                "SELECT id FROM guest_participant WHERE added_by_user_id = ? ORDER BY id", Long.class, owner.id());
+    }
+
+    private long rowsOf(String table, Account account) {
+        return jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM " + table + " WHERE user_id = ?", Long.class, account.id());
     }
 
     private static Long onlyGuestId(Account owner) {

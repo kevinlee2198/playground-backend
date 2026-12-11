@@ -787,7 +787,7 @@ class GameRecordingServiceImplTest {
             stubOwnGuests(ownedGuest(2L));
 
             assertRefused(
-                    request(FIVE_ON_FIVE, side(null, me(), ownGuest(3L)), side(null, ownGuest(2L), ownGuest(5L))),
+                    request(FIVE_ON_FIVE, side(null, me(), ownGuest(5L)), side(null, ownGuest(2L), ownGuest(3L))),
                     "sides[0].players[1].guestId",
                     "GUEST_NOT_FOUND");
 
@@ -825,7 +825,7 @@ class GameRecordingServiceImplTest {
 
             service.logGame(request(DOUBLES, side(null, me(), ownGuest(3L)), side(null, ownGuest(5L))), caller);
 
-            ArgumentCaptor<Collection<Long>> ids = collectionCaptor();
+            ArgumentCaptor<Collection<Long>> ids = ArgumentCaptor.captor();
             verify(guestParticipantRepository)
                     .findByIdInAndAddedByUserIdAndSource(ids.capture(), eq(CALLER_ID), eq(GuestSource.ORGANIZER));
             assertThat(ids.getValue()).containsExactlyInAnyOrder(3L, 5L);
@@ -876,11 +876,6 @@ class GameRecordingServiceImplTest {
             guest.setAddedByUserId(CALLER_ID);
             guest.setSource(GuestSource.ORGANIZER);
             return guest;
-        }
-
-        @SuppressWarnings("unchecked")
-        private static ArgumentCaptor<Collection<Long>> collectionCaptor() {
-            return ArgumentCaptor.forClass(Collection.class);
         }
     }
 
