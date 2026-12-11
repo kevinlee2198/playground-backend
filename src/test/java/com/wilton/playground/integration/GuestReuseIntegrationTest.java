@@ -2,9 +2,11 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -185,5 +187,23 @@ class GuestReuseIntegrationTest extends AbstractGameRecordingIntegrationTest {
         Map<String, Object> edge = edges(guests(logger)).getFirst();
 
         assertThat(map(node(edge).get("addedBy"))).containsEntry("id", String.valueOf(logger.id()));
+    }
+
+    @Test
+    void guests_offsetCursor_badRequest_invalidCursor() {
+        Account logger = account("gr-offset");
+        logTennisSingles(logger, me(), guest("Sam"), false);
+        String offsetCursor = Base64.getEncoder().encodeToString("O_5".getBytes(StandardCharsets.UTF_8));
+
+        logger.tester()
+                .document(GUESTS)
+                .variable("after", offsetCursor)
+                .execute()
+                .errors()
+                .satisfy(errors -> {
+                    assertThat(errors).hasSize(1);
+                    assertThat(errors.getFirst().getExtensions()).containsEntry("classification", "BAD_REQUEST");
+                    assertThat(errors.getFirst().getMessage()).isEqualTo("Invalid cursor.");
+                });
     }
 }
