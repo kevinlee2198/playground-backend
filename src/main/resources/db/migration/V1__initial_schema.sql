@@ -67,7 +67,7 @@ CREATE TABLE guest_participant (
     CONSTRAINT guest_participant_source_chk CHECK (source IN ('ORGANIZER', 'RSVP')),
     CONSTRAINT guest_participant_display_name_len CHECK (char_length(display_name) BETWEEN 1 AND 100)
 );
-CREATE INDEX guest_participant_added_by_idx ON guest_participant (added_by_user_id);
+CREATE INDEX guest_participant_owner_name_idx ON guest_participant (added_by_user_id, source, lower(display_name), id);
 
 
 CREATE TABLE location

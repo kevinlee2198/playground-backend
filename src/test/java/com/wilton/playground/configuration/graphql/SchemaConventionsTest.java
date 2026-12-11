@@ -949,6 +949,23 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
     }
 
     @Nested
+    class OwnedGuests {
+
+        @Test
+        void ownedGuestFields_stayOffSharedTypes() {
+            GraphQLSchema schema = graphQlSource.schema();
+
+            assertThat(schema.getObjectType("GuestParticipant").getFieldDefinition("gameCount"))
+                    .isNull();
+            assertThat(schema.getObjectType("User").getFieldDefinition("guests"))
+                    .isNull();
+            GraphQLFieldDefinition guests = schema.getObjectType("CurrentUser").getFieldDefinition("guests");
+            assertThat(guests).isNotNull();
+            assertThat(GraphQLTypeUtil.simplePrint(guests.getType())).isEqualTo("OwnedGuestConnection!");
+        }
+    }
+
+    @Nested
     class TypeResolution {
 
         private final Map<String, Class<?>> classesBySchemaTypeName = scanMainClasses();

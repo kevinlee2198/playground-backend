@@ -226,12 +226,33 @@ type VolleyballSetScore {
 }
 
 """
-A named guest participant (non-registered user) added to a game by a manager.
+A guest: a person without an account, named on a game. addedBy is the account that added the guest.
 """
 type GuestParticipant implements Node {
   id: ID!
   displayName: String!
   addedBy: User!
+}
+
+type OwnedGuestEdge implements Edge {
+  cursor: String!
+  node: GuestParticipant!
+  """The number of games this guest is on, each game counted once. Always at least 1."""
+  gameCount: Int!
+}
+
+type OwnedGuestConnection implements Connection {
+  edges: [OwnedGuestEdge!]!
+  pageInfo: PageInfo!
+}
+
+extend type CurrentUser {
+  """
+  Your guests, sorted by name ignoring case. Only guests on at least one game; +1s brought to group games are not
+  included. search matches the start of the name, ignoring case and spaces around the search; at most 100 characters.
+  first: 1 to 50, default 10.
+  """
+  guests(search: String, first: Int, after: String): OwnedGuestConnection!
 }
 
 """
