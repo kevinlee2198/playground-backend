@@ -174,6 +174,20 @@ class GuestControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
+    void guests_searchLimit_spacesAroundNotCounted() {
+        signIn();
+        String hundredWithSpaces = " " + "z".repeat(100) + " ";
+
+        assertBadRequest(guests(" " + "z".repeat(101) + " ", null, null), "search must be at most 100 characters.");
+        verifyNoInteractions(guestService);
+
+        stubWindow(emptyWindow());
+        assertEdgeCount(guests(hundredWithSpaces, null, null), 0);
+
+        verify(guestService).getOwnedGuests(eq(hundredWithSpaces), any(), eq(10), eq(principal));
+    }
+
+    @Test
     void guests_searchWithANul_badRequest_noServiceCall() {
         signIn();
 

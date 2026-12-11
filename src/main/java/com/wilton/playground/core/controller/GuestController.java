@@ -47,7 +47,7 @@ public class GuestController {
         if (limit < 1 || limit > MAX_FIRST) {
             throw new IllegalArgumentException("first must be between 1 and 50.");
         }
-        if (search != null && search.codePointCount(0, search.length()) > MAX_SEARCH_LENGTH) {
+        if (search != null && search.strip().codePoints().count() > MAX_SEARCH_LENGTH) {
             throw new IllegalArgumentException("search must be at most 100 characters.");
         }
         if (search != null && search.indexOf('\0') >= 0) {
