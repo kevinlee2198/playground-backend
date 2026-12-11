@@ -9,6 +9,6 @@ public class GuestParticipantToGuestParticipantGraphQLDto
 
     @Override
     public GuestParticipantGraphQLDto convert(GuestParticipant source) {
-        return new GuestParticipantGraphQLDto(source.getId(), source.getDisplayName(), source.getAddedByUserId());
+        return new GuestParticipantGraphQLDto(source.getId(), source.getDisplayName(), source.getAddedByUserId(), null);
     }
 }

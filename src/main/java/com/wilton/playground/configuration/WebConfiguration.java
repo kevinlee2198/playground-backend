@@ -16,6 +16,7 @@ import com.wilton.playground.core.controller.converter.GameToGameGraphQLDto;
 import com.wilton.playground.core.controller.converter.GuestParticipantToGuestParticipantGraphQLDto;
 import com.wilton.playground.core.controller.converter.IndividualParticipantToIndividualParticipantGraphQLDto;
 import com.wilton.playground.core.controller.converter.LogGameInputGraphQLDtoToLogGameRequest;
+import com.wilton.playground.core.controller.converter.OwnedGuestToGuestParticipantGraphQLDto;
 import com.wilton.playground.core.controller.converter.StartLivestreamInputGraphQLDtoToStartLivestreamRequest;
 import com.wilton.playground.core.controller.converter.TeamInstanceToTeamGraphQLDto;
 import com.wilton.playground.core.controller.converter.UpdateGameInputGraphQLDtoToUpdateGameRequest;
@@ -217,6 +218,7 @@ public class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new GameSubscriptionEventToGameSubscriptionEventGraphQLDto());
         registry.addConverter(new GameToGameGraphQLDto());
         registry.addConverter(new GuestParticipantToGuestParticipantGraphQLDto());
+        registry.addConverter(new OwnedGuestToGuestParticipantGraphQLDto());
         registry.addConverter(new IndividualParticipantToIndividualParticipantGraphQLDto());
         registry.addConverter(new InvitationToInvitationGraphQLDto());
         registry.addConverter(new InviteLinkToInviteLinkGraphQLDto());

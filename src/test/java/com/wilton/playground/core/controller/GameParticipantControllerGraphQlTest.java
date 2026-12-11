@@ -1323,7 +1323,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         guest.setDisplayName(displayName);
         guest.setAddedByUserId(addedBy);
         when(conversionService.convert(guest, GuestParticipantGraphQLDto.class))
-                .thenReturn(new GuestParticipantGraphQLDto(id, displayName, addedBy));
+                .thenReturn(new GuestParticipantGraphQLDto(id, displayName, addedBy, null));
         return guest;
     }
 
