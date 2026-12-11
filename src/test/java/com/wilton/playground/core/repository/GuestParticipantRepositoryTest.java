@@ -99,8 +99,7 @@ class GuestParticipantRepositoryTest extends AbstractDataJpaTest {
 
     @Test
     void findOwnedGuests_countsTeamAndSinglesGames_eachGameOnce() {
-        long guestId = insertGuest(ownerId, "Dana");
-        attachToTeam(insertTeam(insertGame()), guestId);
+        long guestId = guestOnATeamGame(ownerId, "Dana");
         attachToSingles(insertGame(), guestId);
         long sharedGameId = insertGame();
         attachToTeam(insertTeam(sharedGameId), guestId);
