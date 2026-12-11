@@ -13,8 +13,10 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -279,6 +281,41 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
                         "OTHER"))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("guest_participant_source_chk");
+    }
+
+    @Test
+    void ownerNameIndex_replacesTheOwnerIndex() {
+        List<String> indexNames = jdbc.queryForList(
+                "SELECT indexname FROM pg_indexes WHERE tablename = 'guest_participant'", String.class);
+        List<String> ownerNameDefs = jdbc.queryForList(
+                "SELECT indexdef FROM pg_indexes WHERE indexname = 'guest_participant_owner_name_idx'", String.class);
+
+        assertThat(ownerNameDefs)
+                .singleElement(InstanceOfAssertFactories.STRING)
+                .contains("(added_by_user_id, source, lower(display_name), id)");
+        assertThat(indexNames).doesNotContain("guest_participant_added_by_idx");
+    }
+
+    @Test
+    void guestParticipantForeignKey_hasALeadingIndex() {
+        List<String> unindexed = jdbc.queryForList("""
+                select c.conrelid::regclass || '.' || a.attname
+                from pg_constraint c
+                join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
+                where c.contype = 'f'
+                  and array_length(c.conkey, 1) = 1
+                  and c.conrelid = 'guest_participant'::regclass
+                  and not exists (
+                    select 1 from pg_index i
+                    where i.indrelid = c.conrelid
+                      and i.indkey[0] = c.conkey[1]
+                      and (i.indpred is null
+                           or pg_get_expr(i.indpred, i.indrelid) in (
+                               '(' || a.attname || ' IS NOT NULL)', a.attname || ' IS NOT NULL')))
+                order by 1
+                """, String.class);
+
+        assertThat(unindexed).as("foreign key columns without a leading index").isEmpty();
     }
 
     @Test
