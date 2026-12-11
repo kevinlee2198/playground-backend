@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
+import com.wilton.playground.core.domain.GuestParticipant;
+import com.wilton.playground.core.domain.GuestSource;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -165,6 +167,21 @@ class GuestParticipantRepositoryTest extends AbstractDataJpaTest {
         seen.addAll(second);
         seen.addAll(third);
         assertThat(seen).extracting(OwnedGuestRow::getId).containsExactlyElementsOf(expected);
+    }
+
+    @Test
+    void findByIdInAndAddedByUserIdAndSource_onlyOwnersOrganizerRows() {
+        long ownGuestId = insertGuest(ownerId, "Kim");
+        long ownRsvpGuestId = insertRsvpGuest(ownerId, "Lee");
+        long otherOwnersGuestId = insertGuest(otherOwnerId, "Max");
+        long missingId = otherOwnersGuestId + 1000;
+
+        assertThat(guestParticipantRepository.findByIdInAndAddedByUserIdAndSource(
+                        List.of(ownGuestId, ownRsvpGuestId, otherOwnersGuestId, missingId),
+                        ownerId,
+                        GuestSource.ORGANIZER))
+                .extracting(GuestParticipant::getId)
+                .containsExactly(ownGuestId);
     }
 
     private List<OwnedGuestRow> nextPage(List<OwnedGuestRow> previous) {

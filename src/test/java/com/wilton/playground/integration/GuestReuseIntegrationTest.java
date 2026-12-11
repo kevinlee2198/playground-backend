@@ -6,12 +6,15 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class GuestReuseIntegrationTest extends AbstractGameRecordingIntegrationTest {
+
+    private static final String TENNIS_DOUBLES = "{ tennis: { format: DOUBLES } }";
 
     private static final String GUESTS = """
             query($search: String, $first: Int, $after: String) {
@@ -205,5 +208,243 @@ class GuestReuseIntegrationTest extends AbstractGameRecordingIntegrationTest {
                     assertThat(errors.getFirst().getExtensions()).containsEntry("classification", "BAD_REQUEST");
                     assertThat(errors.getFirst().getMessage()).isEqualTo("Invalid cursor.");
                 });
+    }
+
+    @Test
+    void logGame_reusesAGuest_sameIdOnTheGame_gameCountTwo_oneGuestRow() {
+        Account logger = account("gr-reuse");
+        logBasketball(logger, named("Hoopers", me()), named("Rivals", guest("Dave")), false);
+        Long daveId = onlyGuestId(logger);
+
+        String gameId =
+                logBasketball(logger, named("Hoopers", me()), named("Rivals", guestId(daveId), guest("Ann")), false);
+
+        assertThat(guestIdsOn(logger, gameId)).contains(String.valueOf(daveId));
+        Map<String, Object> dave = edges(guests(logger, "dave", null, null)).getFirst();
+        assertThat(node(dave)).containsEntry("id", String.valueOf(daveId));
+        assertThat(dave).containsEntry("gameCount", 2);
+        assertThat(guestRowsOf(logger, "Dave")).isEqualTo(1L);
+    }
+
+    @Test
+    void logGame_reusedGuestInSingles_isTheSide() {
+        Account logger = account("gr-singles");
+        logTennisSingles(logger, me(), guest("Sam"), false);
+        Long samId = onlyGuestId(logger);
+
+        String gameId = logTennisSingles(logger, me(), guestId(samId), false);
+
+        assertThat(guestIdsOn(logger, gameId)).containsExactly(String.valueOf(samId));
+        assertThat(edges(guests(logger)).getFirst()).containsEntry("gameCount", 2);
+        assertThat(guestRowsOf(logger, "Sam")).isEqualTo(1L);
+    }
+
+    @Test
+    void logGame_anotherOwnersGuestId_sameAnswerAsAMissingId_nothingSaved() {
+        Account owner = account("gr-kim-owner");
+        Account copier = account("gr-copier");
+        String publicGameId = loggedPublic(owner, TENNIS_SINGLES, me(), guest("Kim"));
+        List<String> idsOnThePublicPage = guestIdsOn(copier, publicGameId, tokenOf(owner, publicGameId));
+        assertThat(idsOnThePublicPage).hasSize(1);
+        Long kimId = Long.parseLong(idsOnThePublicPage.getFirst());
+        Long neverExisted = jdbcTemplate.queryForObject("SELECT max(id) FROM guest_participant", Long.class) + 1000;
+        long gamesBefore = gameCount();
+
+        Map<String, Object> foreign = logGameResponse(copier, guestId(kimId));
+        Map<String, Object> missing = logGameResponse(copier, guestId(neverExisted));
+
+        assertThat(foreign).isEqualTo(missing);
+        assertThat(map(map(foreign.get("data")).get("logGame")))
+                .containsEntry("__typename", "InvalidInputError")
+                .containsEntry("field", "sides[1].players[0].guestId")
+                .containsEntry("code", "GUEST_NOT_FOUND")
+                .containsEntry("message", "This isn't one of your guests.");
+        assertThat(foreign.toString()).doesNotContain("Kim");
+        assertThat(gameCount()).isEqualTo(gamesBefore);
+        assertThat(recordedGameCount(copier)).isZero();
+    }
+
+    @Test
+    void logGame_ownRsvpGuest_guestNotFound() {
+        Account logger = account("gr-rsvp");
+        Long rsvpGuestId = jdbcTemplate.queryForObject(
+                "INSERT INTO guest_participant (display_name, added_by_user_id, source) VALUES ('Lee', ?, 'RSVP') "
+                        + "RETURNING id",
+                Long.class,
+                logger.id());
+
+        Map<String, Object> answer = logGameRaw(
+                logger,
+                input(
+                        TENNIS_SINGLES,
+                        yesterdayInChicago(),
+                        side(logger, me(), null),
+                        side(logger, guestId(rsvpGuestId), null),
+                        ""));
+
+        assertThat(answer)
+                .containsEntry("__typename", "InvalidInputError")
+                .containsEntry("field", "sides[1].players[0].guestId")
+                .containsEntry("code", "GUEST_NOT_FOUND");
+        assertThat(recordedGameCount(logger)).isZero();
+    }
+
+    @Test
+    void logGame_sameGuestOnBothTeams_duplicate_nothingSaved() {
+        Account logger = account("gr-both-teams");
+        logTennisSingles(logger, me(), guest("Sam"), false);
+        Long samId = onlyGuestId(logger);
+
+        Map<String, Object> answer = logGameRaw(
+                logger,
+                input(
+                        TENNIS_DOUBLES,
+                        yesterdayInChicago(),
+                        side(logger, named(null, me(), guestId(samId)), null),
+                        side(logger, named(null, guestId(samId), guest("Ann")), null),
+                        ""));
+
+        assertThat(answer)
+                .containsEntry("__typename", "InvalidInputError")
+                .containsEntry("field", "sides[1].players[0].guestId")
+                .containsEntry("code", "DUPLICATE_PLAYER");
+        assertThat(recordedGameCount(logger)).isEqualTo(1L);
+        assertThat(guestRowsOf(logger, "Ann")).isZero();
+    }
+
+    @Test
+    void logGame_reusedGuestsInDoubles_countTowardTheSideSize() {
+        Account logger = account("gr-doubles-size");
+        logTennisSingles(logger, me(), guest("Kim"), false);
+        logTennisSingles(logger, me(), guest("Sam"), false);
+        List<String> guestIds = ids(guests(logger));
+
+        Map<String, Object> answer = logGameRaw(
+                logger,
+                input(
+                        TENNIS_DOUBLES,
+                        yesterdayInChicago(),
+                        side(
+                                logger,
+                                named(
+                                        null,
+                                        me(),
+                                        guestId(Long.parseLong(guestIds.get(0))),
+                                        guestId(Long.parseLong(guestIds.get(1)))),
+                                null),
+                        side(logger, guest("Ann"), null),
+                        ""));
+
+        assertThat(answer)
+                .containsEntry("__typename", "InvalidInputError")
+                .containsEntry("field", "sides[0]")
+                .containsEntry("code", "SIDE_SIZE");
+        assertThat(recordedGameCount(logger)).isEqualTo(2L);
+    }
+
+    @Test
+    void logGame_reusedGuest_nobodyNotified() {
+        Account logger = account("gr-notify-logger");
+        Account friend = account("gr-notify-friend");
+        logTennisSingles(logger, me(), guest("Sam"), false);
+        Long samId = onlyGuestId(logger);
+
+        String gameId = loggedGameId(logGameRaw(
+                logger,
+                input(
+                        TENNIS_DOUBLES,
+                        yesterdayInChicago(),
+                        side(logger, named(null, me(), player(friend)), null),
+                        side(logger, named(null, guestId(samId), guest("Ann")), null),
+                        "")));
+
+        assertThat(userIdsIn("game_tag", gameId)).containsExactly(friend.id());
+        assertThat(userIdsIn("game_add_notice", gameId)).containsExactly(friend.id());
+    }
+
+    private static Long onlyGuestId(Account owner) {
+        List<String> ids = ids(guests(owner));
+        assertThat(ids).hasSize(1);
+        return Long.parseLong(ids.getFirst());
+    }
+
+    private static List<String> guestIdsOn(Account reader, String gameId) {
+        return guestIdsOn(reader, gameId, null);
+    }
+
+    private static List<String> guestIdsOn(Account reader, String gameId, String token) {
+        List<?> nodes = reader.tester()
+                .document("""
+                        query($id: ID!, $token: String) {
+                          game(id: $id, token: $token) {
+                            participants(first: 10) {
+                              edges { node {
+                                ... on TeamInstance { guests { id } }
+                                ... on IndividualParticipant { participant { ... on GuestParticipant { id } } }
+                              } }
+                            }
+                          }
+                        }
+                        """)
+                .variable("id", gameId)
+                .variable("token", token)
+                .execute()
+                .path("game.participants.edges[*].node")
+                .entityList(Object.class)
+                .get();
+        List<String> ids = new ArrayList<>();
+        for (Object value : nodes) {
+            Map<String, Object> participantNode = map(value);
+            if (participantNode.get("guests") instanceof List<?> teamGuests) {
+                teamGuests.forEach(guest -> ids.add((String) map(guest).get("id")));
+            } else if (participantNode.get("participant") instanceof Map<?, ?> participant
+                    && participant.get("id") != null) {
+                ids.add((String) participant.get("id"));
+            }
+        }
+        return ids;
+    }
+
+    private static Map<String, Object> logGameResponse(Account logger, LogSide reused) {
+        return logger.tester()
+                .document("""
+                        mutation {
+                          logGame(input: %s) {
+                            __typename
+                            ... on LogGameResponse { game { id } }
+                            ... on InvalidInputError { message field code }
+                          }
+                        }
+                        """.formatted(input(
+                        TENNIS_SINGLES,
+                        yesterdayInChicago(),
+                        side(logger, me(), null),
+                        side(logger, reused, null),
+                        "")))
+                .execute()
+                .returnResponse()
+                .toMap();
+    }
+
+    private long gameCount() {
+        return jdbcTemplate.queryForObject("SELECT count(*) FROM game", Long.class);
+    }
+
+    private long recordedGameCount(Account logger) {
+        return jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM game WHERE result_recorded_by_id = ?", Long.class, logger.id());
+    }
+
+    private long guestRowsOf(Account owner, String name) {
+        return jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM guest_participant WHERE added_by_user_id = ? AND display_name = ?",
+                Long.class,
+                owner.id(),
+                name);
+    }
+
+    private List<Long> userIdsIn(String table, String gameId) {
+        return jdbcTemplate.queryForList(
+                "SELECT user_id FROM " + table + " WHERE game_id = ?", Long.class, Long.parseLong(gameId));
     }
 }

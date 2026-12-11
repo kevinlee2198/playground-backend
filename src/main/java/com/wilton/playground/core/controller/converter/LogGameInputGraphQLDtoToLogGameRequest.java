@@ -87,6 +87,6 @@ public class LogGameInputGraphQLDtoToLogGameRequest implements Converter<LogGame
     }
 
     private static GamePlayerRequest player(GamePlayerInputGraphQLDto player) {
-        return new GamePlayerRequest(player.userId(), player.newGuestName());
+        return new GamePlayerRequest(player.userId(), player.guestId(), player.newGuestName());
     }
 }

@@ -46,12 +46,16 @@ import com.wilton.playground.user.service.FollowService;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -158,7 +162,7 @@ public class GameRecordingServiceImpl implements GameRecordingService {
         if (!LoggedGameRules.ALLOWED_VISIBILITIES.contains(request.visibility())) {
             throw new InvalidInputException("visibility", "VISIBILITY_NOT_ALLOWED");
         }
-        Set<Long> others = requireEachAccountAtMostOnce(request.sides());
+        Set<Long> others = requireEachPlayerAtMostOnce(request.sides());
         others.remove(principal.id());
         List<LogGameSideRequest> sides = stripNames(request.sides());
         ParticipationRule rule = ParticipationRule.of(request.metadata());
@@ -168,6 +172,7 @@ public class GameRecordingServiceImpl implements GameRecordingService {
         boolean scored = scoredOnBothSidesOrNeither(sides);
         requireScoresForTheSport(sides, request.sportType());
         requireUnderTheHourlyLimit(principal.id());
+        Map<Long, GuestParticipant> guests = requireOwnGuests(sides, principal.id());
         requireAddable(others, principal.id());
 
         Game game = gameRepository.saveAndFlush(newLoggedGame(request, start, scored, principal.id()));
@@ -178,7 +183,7 @@ public class GameRecordingServiceImpl implements GameRecordingService {
         requireStoredRule(rule, createMetadata(game, request.metadata()));
         List<Long> sideIds = new ArrayList<>();
         for (LogGameSideRequest side : sides) {
-            sideIds.add(saveSide(game, rule.type(), side, principal.id()));
+            sideIds.add(saveSide(game, rule.type(), side, guests, principal.id()));
         }
         if (scored) {
             saveScores(game.getSportType(), rule.type(), sides, sideIds);
@@ -228,14 +233,45 @@ public class GameRecordingServiceImpl implements GameRecordingService {
         }
     }
 
-    private static Set<Long> requireEachAccountAtMostOnce(List<LogGameSideRequest> sides) {
-        Set<Long> accounts = new LinkedHashSet<>();
+    private Map<Long, GuestParticipant> requireOwnGuests(List<LogGameSideRequest> sides, Long callerId) {
+        Map<Long, String> fields = new LinkedHashMap<>();
         for (int i = 0; i < sides.size(); i++) {
             List<GamePlayerRequest> players = sides.get(i).players();
             for (int j = 0; j < players.size(); j++) {
-                Long userId = players.get(j).userId();
-                if (userId != null && !accounts.add(userId)) {
+                Long guestId = players.get(j).guestId();
+                if (guestId != null) {
+                    fields.put(guestId, playerField(i, j) + ".guestId");
+                }
+            }
+        }
+        if (fields.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, GuestParticipant> owned =
+                guestParticipantRepository
+                        .findByIdInAndAddedByUserIdAndSource(fields.keySet(), callerId, GuestSource.ORGANIZER)
+                        .stream()
+                        .collect(Collectors.toMap(GuestParticipant::getId, Function.identity()));
+        for (Map.Entry<Long, String> field : fields.entrySet()) {
+            if (!owned.containsKey(field.getKey())) {
+                throw new InvalidInputException(field.getValue(), "GUEST_NOT_FOUND");
+            }
+        }
+        return owned;
+    }
+
+    private static Set<Long> requireEachPlayerAtMostOnce(List<LogGameSideRequest> sides) {
+        Set<Long> accounts = new LinkedHashSet<>();
+        Set<Long> guests = new HashSet<>();
+        for (int i = 0; i < sides.size(); i++) {
+            List<GamePlayerRequest> players = sides.get(i).players();
+            for (int j = 0; j < players.size(); j++) {
+                GamePlayerRequest player = players.get(j);
+                if (player.userId() != null && !accounts.add(player.userId())) {
                     throw new InvalidInputException(playerField(i, j) + ".userId", "DUPLICATE_PLAYER");
+                }
+                if (player.guestId() != null && !guests.add(player.guestId())) {
+                    throw new InvalidInputException(playerField(i, j) + ".guestId", "DUPLICATE_PLAYER");
                 }
             }
         }
@@ -255,6 +291,7 @@ public class GameRecordingServiceImpl implements GameRecordingService {
                                 ? player
                                 : new GamePlayerRequest(
                                         player.userId(),
+                                        player.guestId(),
                                         requireNotBlank(player.newGuestName(), playerField(i, j) + ".newGuestName")));
             }
             stripped.add(new LogGameSideRequest(name, players, side.score()));
@@ -363,7 +400,12 @@ public class GameRecordingServiceImpl implements GameRecordingService {
         }
     }
 
-    private Long saveSide(Game game, ParticipationType type, LogGameSideRequest side, Long callerId) {
+    private Long saveSide(
+            Game game,
+            ParticipationType type,
+            LogGameSideRequest side,
+            Map<Long, GuestParticipant> guests,
+            Long callerId) {
         if (type == ParticipationType.TEAM) {
             TeamInstance team = new TeamInstance();
             team.setGame(game);
@@ -371,6 +413,8 @@ public class GameRecordingServiceImpl implements GameRecordingService {
             for (GamePlayerRequest player : side.players()) {
                 if (player.userId() != null) {
                     team.getRoster().add(playgroundUserRepository.getReferenceById(player.userId()));
+                } else if (player.guestId() != null) {
+                    team.getGuests().add(guests.get(player.guestId()));
                 } else {
                     team.getGuests().add(saveGuest(player.newGuestName(), callerId));
                 }
@@ -384,6 +428,8 @@ public class GameRecordingServiceImpl implements GameRecordingService {
         participant.setGame(game);
         if (player.userId() != null) {
             participant.setUserId(player.userId());
+        } else if (player.guestId() != null) {
+            participant.setGuestParticipantId(player.guestId());
         } else {
             participant.setGuestParticipantId(
                     saveGuest(player.newGuestName(), callerId).getId());

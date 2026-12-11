@@ -24,20 +24,24 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
 
     record Account(HttpGraphQlTester tester, Long id) {}
 
-    record LogPlayer(boolean me, String guestName, Long userId) {}
+    record LogPlayer(boolean me, String guestName, Long userId, Long guestId) {}
 
     record LogSide(String name, List<LogPlayer> players) {}
 
     static LogSide me() {
-        return new LogSide(null, List.of(new LogPlayer(true, null, null)));
+        return new LogSide(null, List.of(new LogPlayer(true, null, null, null)));
     }
 
     static LogSide guest(String name) {
-        return new LogSide(null, List.of(new LogPlayer(false, name, null)));
+        return new LogSide(null, List.of(new LogPlayer(false, name, null, null)));
+    }
+
+    static LogSide guestId(Long id) {
+        return new LogSide(null, List.of(new LogPlayer(false, null, null, id)));
     }
 
     static LogSide player(Account account) {
-        return new LogSide(null, List.of(new LogPlayer(false, null, account.id())));
+        return new LogSide(null, List.of(new LogPlayer(false, null, account.id(), null)));
     }
 
     static LogSide named(String teamName, LogSide... players) {
@@ -249,8 +253,11 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
         String players = side.players().stream()
                 .map(player -> {
                     Long userId = player.me() ? logger.id() : player.userId();
-                    return userId != null
-                            ? "{ userId: \"%s\" }".formatted(userId)
+                    if (userId != null) {
+                        return "{ userId: \"%s\" }".formatted(userId);
+                    }
+                    return player.guestId() != null
+                            ? "{ guestId: \"%s\" }".formatted(player.guestId())
                             : "{ newGuestName: \"%s\" }".formatted(player.guestName());
                 })
                 .collect(Collectors.joining(", "));

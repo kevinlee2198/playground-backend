@@ -48,9 +48,14 @@ class InvalidInputErrorTest {
             assertThat(InvalidInputError.messageFor(code)).isEqualTo(message);
         }
 
+        @Test
+        void guestNotFound_message() {
+            assertThat(InvalidInputError.messageFor("GUEST_NOT_FOUND")).isEqualTo("This isn't one of your guests.");
+        }
+
         @ParameterizedTest
         @CsvSource(delimiter = '|', quoteCharacter = '"', textBlock = """
-                START_NOT_EDITABLE    | The date of this game can't be changed here.
+                START_NOT_EDITABLE   | The date of this game can't be changed here.
                 STAT_ENTRY_MODE_FIXED | Stat entry can't be changed on this game.
                 DESCRIPTION_TOO_LONG  | Use at most 1,000 characters.
                 """)
