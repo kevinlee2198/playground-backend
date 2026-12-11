@@ -10,12 +10,14 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.ResponseError;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
@@ -375,6 +377,86 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
             assertThat(roster(teamId)).isEmpty();
             assertThat(individualRows(singlesId)).isEmpty();
         }
+    }
+
+    @Nested
+    class UnknownAccounts {
+
+        @Test
+        void owner_addUsers_oneUnknownAmongExisting_userNotFoundAsForOneAccount_nothingSaved() throws SQLException {
+            String teamId = createTeam(createBasketballGame());
+            Account unknown = unknownAccount(0);
+
+            assertThat(userNotFound(owner, addUsersCall(teamId, other, unknown, stranger), "addUsersToTeamInstance"))
+                    .isEqualTo(userNotFound(owner, addUserCall(teamId, unknown), "addUserToTeamInstance"))
+                    .containsEntry("__typename", "UserNotFoundError")
+                    .containsEntry("userId", unknown.id());
+            assertThat(roster(teamId)).isEmpty();
+            awaitEventPublicationsDrained();
+            awaitNotificationCount(other.tester(), 0);
+            awaitNotificationCount(stranger.tester(), 0);
+        }
+
+        @Test
+        void owner_addUsers_severalUnknown_namesTheLowest() throws SQLException {
+            String teamId = createTeam(createBasketballGame());
+            Account lower = unknownAccount(1);
+            Account higher = unknownAccount(2);
+
+            assertThat(userNotFound(owner, addUsersCall(teamId, higher, other, lower), "addUsersToTeamInstance"))
+                    .containsEntry("__typename", "UserNotFoundError")
+                    .containsEntry("userId", lower.id());
+            assertThat(roster(teamId)).isEmpty();
+        }
+
+        @Test
+        void owner_addUsers_allUnknown_namesTheLowest() throws SQLException {
+            String teamId = createTeam(createBasketballGame());
+            Account lower = unknownAccount(1);
+            Account higher = unknownAccount(2);
+
+            assertThat(userNotFound(owner, addUsersCall(teamId, higher, lower), "addUsersToTeamInstance"))
+                    .containsEntry("__typename", "UserNotFoundError")
+                    .containsEntry("userId", lower.id());
+            assertThat(roster(teamId)).isEmpty();
+        }
+
+        @Test
+        void stranger_addUsers_getsTheSameForbiddenWhetherOrNotTheAccountsExist() throws SQLException {
+            String teamId = createTeam(createBasketballGame());
+            Account unknown = unknownAccount(0);
+
+            Refusal existing = refusal(stranger, addUsersCall(teamId, other));
+            Refusal missing = refusal(stranger, addUsersCall(teamId, unknown));
+            Refusal mixed = refusal(stranger, addUsersCall(teamId, other, unknown));
+
+            assertThat(existing).isEqualTo(missing).isEqualTo(mixed);
+            assertThat(existing.classifications()).containsExactly("FORBIDDEN");
+            assertThat(roster(teamId)).isEmpty();
+        }
+
+        @Test
+        void owner_addUsers_unknownAndAnAccountThatBlockedTheOwner_playerNotAddableNamesTheBlocker()
+                throws SQLException {
+            String teamId = createTeam(createBasketballGame());
+            block(other, owner);
+
+            assertNotAddable(owner, addUsersCall(teamId, other, unknownAccount(0)), "addUsersToTeamInstance", other);
+            assertThat(roster(teamId)).isEmpty();
+        }
+
+        private Account unknownAccount(int offset) {
+            return new Account(null, String.valueOf(Long.parseLong(other.id()) + 1_000_000 + offset));
+        }
+    }
+
+    private static Map<String, Object> userNotFound(Account caller, String call, String field) {
+        return caller.tester()
+                .document("mutation { " + call + " { __typename ... on UserNotFoundError { message userId } } }")
+                .execute()
+                .path(field)
+                .entity(new ParameterizedTypeReference<Map<String, Object>>() {})
+                .get();
     }
 
     private record Refusal(List<Object> classifications, List<String> messages) {}

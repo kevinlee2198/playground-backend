@@ -1080,9 +1080,11 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         if (CollectionUtils.isEmpty(userIds)) {
             throw new IllegalArgumentException("userIds must not be empty");
         }
-        long count = playgroundUserRepository.countByIdIn(userIds);
-        if (count != userIds.size()) {
-            throw new ResourceNotFoundException("user", "ids", userIds);
+        Set<Long> existing = playgroundUserRepository.findIdsByIdIn(userIds);
+        Optional<Long> lowestUnknown =
+                userIds.stream().filter(userId -> !existing.contains(userId)).min(Long::compare);
+        if (lowestUnknown.isPresent()) {
+            throw new ResourceNotFoundException("user", "id", lowestUnknown.get());
         }
     }
 

@@ -22,8 +22,6 @@ public interface PlaygroundUserRepository extends JpaRepository<PlaygroundUser, 
 
     List<AthleticProfileVisibilityRow> findAthleticProfileVisibilityByIdIn(Collection<Long> ids);
 
-    long countByIdIn(Set<Long> ids);
-
     @Query("select u.id from PlaygroundUser u where u.id in :ids")
     Set<Long> findIdsByIdIn(@Param("ids") Collection<Long> ids);
 }
