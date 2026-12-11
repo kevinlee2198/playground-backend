@@ -273,14 +273,7 @@ class GuestReuseIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 Long.class,
                 logger.id());
 
-        Map<String, Object> answer = logGameRaw(
-                logger,
-                input(
-                        TENNIS_SINGLES,
-                        yesterdayInChicago(),
-                        side(logger, me(), null),
-                        side(logger, guestId(rsvpGuestId), null),
-                        ""));
+        Map<String, Object> answer = logGameRaw(logger, input(logger, TENNIS_SINGLES, me(), guestId(rsvpGuestId)));
 
         assertThat(answer)
                 .containsEntry("__typename", "InvalidInputError")
@@ -298,11 +291,10 @@ class GuestReuseIntegrationTest extends AbstractGameRecordingIntegrationTest {
         Map<String, Object> answer = logGameRaw(
                 logger,
                 input(
+                        logger,
                         TENNIS_DOUBLES,
-                        yesterdayInChicago(),
-                        side(logger, named(null, me(), guestId(samId)), null),
-                        side(logger, named(null, guestId(samId), guest("Ann")), null),
-                        ""));
+                        named(null, me(), guestId(samId)),
+                        named(null, guestId(samId), guest("Ann"))));
 
         assertThat(answer)
                 .containsEntry("__typename", "InvalidInputError")
@@ -322,18 +314,14 @@ class GuestReuseIntegrationTest extends AbstractGameRecordingIntegrationTest {
         Map<String, Object> answer = logGameRaw(
                 logger,
                 input(
+                        logger,
                         TENNIS_DOUBLES,
-                        yesterdayInChicago(),
-                        side(
-                                logger,
-                                named(
-                                        null,
-                                        me(),
-                                        guestId(Long.parseLong(guestIds.get(0))),
-                                        guestId(Long.parseLong(guestIds.get(1)))),
-                                null),
-                        side(logger, guest("Ann"), null),
-                        ""));
+                        named(
+                                null,
+                                me(),
+                                guestId(Long.parseLong(guestIds.get(0))),
+                                guestId(Long.parseLong(guestIds.get(1)))),
+                        guest("Ann")));
 
         assertThat(answer)
                 .containsEntry("__typename", "InvalidInputError")
@@ -352,11 +340,10 @@ class GuestReuseIntegrationTest extends AbstractGameRecordingIntegrationTest {
         String gameId = loggedGameId(logGameRaw(
                 logger,
                 input(
+                        logger,
                         TENNIS_DOUBLES,
-                        yesterdayInChicago(),
-                        side(logger, named(null, me(), player(friend)), null),
-                        side(logger, named(null, guestId(samId), guest("Ann")), null),
-                        "")));
+                        named(null, me(), player(friend)),
+                        named(null, guestId(samId), guest("Ann")))));
 
         assertThat(userIdsIn("game_tag", gameId)).containsExactly(friend.id());
         assertThat(userIdsIn("game_add_notice", gameId)).containsExactly(friend.id());
@@ -415,15 +402,14 @@ class GuestReuseIntegrationTest extends AbstractGameRecordingIntegrationTest {
                             ... on InvalidInputError { message field code }
                           }
                         }
-                        """.formatted(input(
-                        TENNIS_SINGLES,
-                        yesterdayInChicago(),
-                        side(logger, me(), null),
-                        side(logger, reused, null),
-                        "")))
+                        """.formatted(input(logger, TENNIS_SINGLES, me(), reused)))
                 .execute()
                 .returnResponse()
                 .toMap();
+    }
+
+    private static String input(Account logger, String sport, LogSide one, LogSide two) {
+        return input(sport, yesterdayInChicago(), side(logger, one, null), side(logger, two, null), "");
     }
 
     private long gameCount() {
