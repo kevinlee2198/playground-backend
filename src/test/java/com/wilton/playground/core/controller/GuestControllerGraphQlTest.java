@@ -91,6 +91,11 @@ class GuestControllerGraphQlTest extends AbstractGraphQlTest {
         return Window.from(List.of(), ScrollPosition::offset, false);
     }
 
+    private void stubSamWindow(int gameCount, boolean hasNext) {
+        ScrollPosition samPosition = ScrollPosition.forward(Map.of("name", "sam", "id", 7L));
+        stubWindow(Window.from(List.of(new OwnedGuest(7L, "Sam", OWNER_ID, gameCount)), index -> samPosition, hasNext));
+    }
+
     private GraphQlTester.Response guests(String search, Integer first, String after) {
         return graphQlTester
                 .document(GUESTS)
@@ -112,15 +117,16 @@ class GuestControllerGraphQlTest extends AbstractGraphQlTest {
         });
     }
 
+    private static void assertEdgeCount(GraphQlTester.Response response, int count) {
+        response.path("me.guests.edges").entityList(Object.class).hasSize(count);
+    }
+
     @Test
     void guests_defaultFirstIsTen() {
         signIn();
         stubWindow(emptyWindow());
 
-        guests(null, null, null)
-                .path("me.guests.edges")
-                .entityList(Object.class)
-                .hasSize(0);
+        assertEdgeCount(guests(null, null, null), 0);
 
         verify(guestService)
                 .getOwnedGuests(
@@ -148,8 +154,8 @@ class GuestControllerGraphQlTest extends AbstractGraphQlTest {
         signIn();
         stubWindow(emptyWindow());
 
-        guests(null, 1, null).path("me.guests.edges").entityList(Object.class).hasSize(0);
-        guests(null, 50, null).path("me.guests.edges").entityList(Object.class).hasSize(0);
+        assertEdgeCount(guests(null, 1, null), 0);
+        assertEdgeCount(guests(null, 50, null), 0);
 
         verify(guestService).getOwnedGuests(isNull(), any(), eq(1), eq(principal));
         verify(guestService).getOwnedGuests(isNull(), any(), eq(50), eq(principal));
@@ -163,14 +169,8 @@ class GuestControllerGraphQlTest extends AbstractGraphQlTest {
         String hundredEmoji = "😀".repeat(100);
 
         assertBadRequest(guests(tooLong, null, null), "search must be at most 100 characters.");
-        guests("z".repeat(100), null, null)
-                .path("me.guests.edges")
-                .entityList(Object.class)
-                .hasSize(0);
-        guests(hundredEmoji, null, null)
-                .path("me.guests.edges")
-                .entityList(Object.class)
-                .hasSize(0);
+        assertEdgeCount(guests("z".repeat(100), null, null), 0);
+        assertEdgeCount(guests(hundredEmoji, null, null), 0);
 
         verify(guestService).getOwnedGuests(eq("z".repeat(100)), any(), eq(10), eq(principal));
         verify(guestService).getOwnedGuests(eq(hundredEmoji), any(), eq(10), eq(principal));
@@ -188,13 +188,7 @@ class GuestControllerGraphQlTest extends AbstractGraphQlTest {
     @Test
     void guests_afterNotBase64_classificationPinned() {
         signIn();
-        String notBase64 = "not*base64!";
-
-        guests(null, null, notBase64).errors().satisfy(errors -> {
-            assertThat(errors).hasSize(1);
-            assertThat(errors.getFirst().getErrorType()).isEqualTo(ErrorType.BAD_REQUEST);
-            assertThat(errors.getFirst().getMessage()).isEqualTo("Invalid cursor.");
-        });
+        assertBadRequest(guests(null, null, "not*base64!"), "Invalid cursor.");
 
         verifyNoInteractions(guestService);
     }
@@ -205,11 +199,7 @@ class GuestControllerGraphQlTest extends AbstractGraphQlTest {
         String marker = "zqxmarker";
         GraphQlTester.Response response = guests(null, null, cursorOf("K_{\"name\":\"" + marker + "\","));
 
-        response.errors().satisfy(errors -> {
-            assertThat(errors).hasSize(1);
-            assertThat(errors.getFirst().getErrorType()).isEqualTo(ErrorType.BAD_REQUEST);
-            assertThat(errors.getFirst().getMessage()).isEqualTo("Invalid cursor.");
-        });
+        assertBadRequest(response, "Invalid cursor.");
         assertThat(String.valueOf(response.returnResponse().toMap())).doesNotContain(marker);
 
         verifyNoInteractions(guestService);
@@ -229,8 +219,7 @@ class GuestControllerGraphQlTest extends AbstractGraphQlTest {
     @Test
     void guests_edgesCarryGameCount_cursor_andNode() {
         signIn();
-        ScrollPosition samPosition = ScrollPosition.forward(Map.of("name", "sam", "id", 7L));
-        stubWindow(Window.from(List.of(new OwnedGuest(7L, "Sam", OWNER_ID, 3)), index -> samPosition, false));
+        stubSamWindow(3, false);
 
         GraphQlTester.Response response = guests(null, null, null);
 
@@ -252,17 +241,13 @@ class GuestControllerGraphQlTest extends AbstractGraphQlTest {
     @Test
     void guests_cursorRoundTrip_reachesTheServiceAsTheSameNameAndId() {
         signIn();
-        ScrollPosition samPosition = ScrollPosition.forward(Map.of("name", "sam", "id", 7L));
-        stubWindow(Window.from(List.of(new OwnedGuest(7L, "Sam", OWNER_ID, 3)), index -> samPosition, true));
+        stubSamWindow(3, true);
         String cursor = guests(null, null, null)
                 .path("me.guests.pageInfo.endCursor")
                 .entity(String.class)
                 .get();
 
-        guests(null, null, cursor)
-                .path("me.guests.edges")
-                .entityList(Object.class)
-                .hasSize(1);
+        assertEdgeCount(guests(null, null, cursor), 1);
 
         ArgumentCaptor<ScrollPosition> positions = ArgumentCaptor.forClass(ScrollPosition.class);
         verify(guestService, times(2)).getOwnedGuests(isNull(), positions.capture(), eq(10), eq(principal));
@@ -276,8 +261,7 @@ class GuestControllerGraphQlTest extends AbstractGraphQlTest {
     @Test
     void guests_hasNextPage_fromTheWindow() {
         signIn();
-        ScrollPosition samPosition = ScrollPosition.forward(Map.of("name", "sam", "id", 7L));
-        stubWindow(Window.from(List.of(new OwnedGuest(7L, "Sam", OWNER_ID, 1)), index -> samPosition, true));
+        stubSamWindow(1, true);
 
         guests(null, null, null)
                 .path("me.guests.pageInfo.hasNextPage")
