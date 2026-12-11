@@ -111,7 +111,7 @@ class GuestParticipantRepositoryTest extends AbstractDataJpaTest {
     }
 
     @Test
-    void findOwnedGuests_onlyPageRowsAreCounted_limitHonoured() {
+    void findOwnedGuests_limitHonoured_eachRowWithItsCount() {
         guestOnATeamGame(ownerId, "Amy");
         long benId = guestOnATeamGame(ownerId, "Ben");
         attachToSingles(insertGame(), benId);
@@ -187,9 +187,20 @@ class GuestParticipantRepositoryTest extends AbstractDataJpaTest {
             assertThat(plan)
                     .noneMatch(line ->
                             line.contains("Sort Key:") && (line.contains("lower(") || line.contains("sort_name")));
+            assertThat(depthOfFirst(plan, "->  Aggregate"))
+                    .as(String.join("\n", plan))
+                    .isEqualTo(depthOfFirst(plan, "->  Limit"));
         }
         assertThat(nextPage)
                 .anyMatch(line -> line.contains("Index Cond") && line.contains("ROW(lower(display_name), id) >"));
+    }
+
+    private static int depthOfFirst(List<String> plan, String node) {
+        return plan.stream()
+                .filter(line -> line.contains(node))
+                .findFirst()
+                .orElseThrow()
+                .indexOf(node);
     }
 
     private List<String> genericPlan(String sql) {

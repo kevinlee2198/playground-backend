@@ -217,7 +217,7 @@ class GuestControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void guests_offsetCursor_badRequest() {
+    void guests_serviceRejectsTheCursor_badRequestWithItsMessage() {
         signIn();
         when(guestService.getOwnedGuests(any(), any(OffsetScrollPosition.class), anyInt(), any()))
                 .thenThrow(new IllegalArgumentException("Invalid cursor."));
