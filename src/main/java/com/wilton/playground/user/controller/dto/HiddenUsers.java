@@ -31,11 +31,12 @@ public class HiddenUsers {
 
     @Autowired
     public HiddenUsers(HiddenUserProperties properties) {
-        String value = properties.handleHmacKey();
-        if (value == null || value.getBytes(StandardCharsets.UTF_8).length < MIN_KEY_BYTES) {
+        byte[] keyBytes =
+                Objects.requireNonNullElse(properties.handleHmacKey(), "").getBytes(StandardCharsets.UTF_8);
+        if (keyBytes.length < MIN_KEY_BYTES) {
             throw new IllegalStateException("playground.hidden-user.handle-hmac-key must be at least 32 bytes");
         }
-        this.key = new SecretKeySpec(value.getBytes(StandardCharsets.UTF_8), HMAC_ALGORITHM);
+        this.key = new SecretKeySpec(keyBytes, HMAC_ALGORITHM);
     }
 
     public static boolean hides(Long userId, @Nullable BlockedUserContext context) {
@@ -62,15 +63,15 @@ public class HiddenUsers {
             @Nullable PlaygroundPrincipal viewer,
             @Nullable BlockedUserContext context) {
         List<Object> players = new ArrayList<>(users.size());
-        List<HiddenUserGraphQLDto> hidden = new ArrayList<>();
+        List<HiddenUserGraphQLDto> hiddenPlayers = new ArrayList<>();
         for (UserGraphQLDto user : users) {
             if (hides(user.getId(), context)) {
-                hidden.add(hidden(user, gameId, viewer));
+                hiddenPlayers.add(hidden(user, gameId, viewer));
             } else {
                 players.add(user);
             }
         }
-        players.addAll(hidden);
+        players.addAll(hiddenPlayers);
         return players;
     }
 

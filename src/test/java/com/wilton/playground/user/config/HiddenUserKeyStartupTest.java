@@ -27,8 +27,8 @@ class HiddenUserKeyStartupTest {
 
     @Test
     void validKey_starts() {
-        runner.withPropertyValues(PROPERTY + "=" + KEY_32).run(context -> {
-            assertThat(context).hasNotFailed().hasSingleBean(HiddenUsers.class);
+        withKey(KEY_32).run(context -> {
+            assertStarts(context);
             assertThat(handle(context.getBean(HiddenUsers.class)))
                     .isEqualTo(handle(new HiddenUsers(new HiddenUserProperties(KEY_32))));
         });
@@ -41,25 +41,21 @@ class HiddenUserKeyStartupTest {
 
     @Test
     void emptyKey_failsWithTheFixedMessage() {
-        runner.withPropertyValues(PROPERTY + "=").run(HiddenUserKeyStartupTest::assertFailsWithTheFixedMessage);
+        withKey("").run(HiddenUserKeyStartupTest::assertFailsWithTheFixedMessage);
     }
 
     @Test
     void thirtyOneByteKey_fails_thirtyTwoByteKey_starts() {
-        runner.withPropertyValues(PROPERTY + "=" + KEY_32.substring(0, 31))
-                .run(HiddenUserKeyStartupTest::assertFailsWithTheFixedMessage);
-        runner.withPropertyValues(PROPERTY + "=" + "é".repeat(15) + "a")
-                .run(HiddenUserKeyStartupTest::assertFailsWithTheFixedMessage);
-        runner.withPropertyValues(PROPERTY + "=" + KEY_32.substring(0, 32))
-                .run(context -> assertThat(context).hasNotFailed().hasSingleBean(HiddenUsers.class));
-        runner.withPropertyValues(PROPERTY + "=" + "é".repeat(16))
-                .run(context -> assertThat(context).hasNotFailed().hasSingleBean(HiddenUsers.class));
+        withKey(KEY_32.substring(0, 31)).run(HiddenUserKeyStartupTest::assertFailsWithTheFixedMessage);
+        withKey("é".repeat(15) + "a").run(HiddenUserKeyStartupTest::assertFailsWithTheFixedMessage);
+        withKey(KEY_32.substring(0, 32)).run(HiddenUserKeyStartupTest::assertStarts);
+        withKey("é".repeat(16)).run(HiddenUserKeyStartupTest::assertStarts);
     }
 
     @Test
     void shortKey_noBindExceptionInTheChain_noMessageContainsTheKey() {
         String shortKey = "startup-test-short-key";
-        runner.withPropertyValues(PROPERTY + "=" + shortKey).run(context -> {
+        withKey(shortKey).run(context -> {
             assertThat(context).hasFailed();
             for (Throwable t = context.getStartupFailure(); t != null; t = t.getCause()) {
                 assertThat(t).isNotInstanceOf(BindException.class);
@@ -74,6 +70,14 @@ class HiddenUserKeyStartupTest {
 
         assertThat(text.contains(KEY_32)).isFalse();
         assertThat(text).isEqualTo("HiddenUserProperties[handleHmacKey=<redacted>]");
+    }
+
+    private ApplicationContextRunner withKey(String key) {
+        return runner.withPropertyValues(PROPERTY + "=" + key);
+    }
+
+    private static void assertStarts(AssertableApplicationContext context) {
+        assertThat(context).hasNotFailed().hasSingleBean(HiddenUsers.class);
     }
 
     private static void assertFailsWithTheFixedMessage(AssertableApplicationContext context) {
