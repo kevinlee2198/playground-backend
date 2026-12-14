@@ -82,6 +82,22 @@ type User implements Node {
 }
 
 """
+Someone you are in a block with (you blocked them, or they blocked you), shown in their place on a game: on a team's
+roster or as a singles side. Says nothing about who they are and carries no account id. Show "Hidden player"; it links
+nowhere.
+"""
+type HiddenUser {
+    """
+    A handle for this person on this game, for you only. Not an account id: it differs on every other game and for
+    every other viewer, and cannot be turned into an account id. The same on every field of this game.
+    """
+    id: ID!
+}
+
+"""A person on a game: an account, or a HiddenUser in its place. Use __typename to tell them apart."""
+union GameUser = User | HiddenUser
+
+"""
 The current authenticated user with private fields
 """
 type CurrentUser implements Node {

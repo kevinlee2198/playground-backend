@@ -297,7 +297,7 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
                         query {
                           game(id: %s) {
                             participants(first: 10) { edges { node { ... on TeamInstance {
-                              name roster { id } guests { displayName addedBy { id } }
+                              name roster { ... on User { id } } guests { displayName addedBy { id } }
                             } } } }
                           }
                         }

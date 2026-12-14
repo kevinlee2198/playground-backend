@@ -263,7 +263,11 @@ type TeamInstance implements Node & GameParticipant {
   id: ID!
   name: String
   description: String
-  roster: [User!]!
+  """
+  The accounts on this team. Someone you are in a block with (either of you blocked the other) is a HiddenUser, listed
+  after everyone you can see. Guests are in guests.
+  """
+  roster: [GameUser!]!
   guests: [GuestParticipant!]!
   metadata: ParticipantMetadata
 }

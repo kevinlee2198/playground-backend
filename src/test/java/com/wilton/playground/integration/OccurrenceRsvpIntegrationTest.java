@@ -551,7 +551,7 @@ class OccurrenceRsvpIntegrationTest extends AbstractIntegrationTest {
         List<Map<String, Object>> edges = (List<Map<String, Object>>) (List<?>) tester.document("""
                         query {
                           game(id: %s) {
-                            participants(first: 20) { edges { node { ... on TeamInstance { roster { id } } } } }
+                            participants(first: 20) { edges { node { ... on TeamInstance { roster { ... on User { id } } } } } }
                           }
                         }
                         """.formatted(gameId))

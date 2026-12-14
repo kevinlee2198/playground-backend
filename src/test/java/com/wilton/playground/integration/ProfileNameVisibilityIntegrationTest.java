@@ -208,7 +208,7 @@ class ProfileNameVisibilityIntegrationTest extends AbstractIntegrationTest {
                               game(id: %s) {
                                 participants(first: 10) {
                                   edges { node { ... on TeamInstance {
-                                    roster { %s }
+                                    roster { ... on User { %s } }
                                     guests { addedBy { %s } }
                                   } } }
                                 }

@@ -10,6 +10,7 @@ public class TeamInstanceToTeamGraphQLDto implements Converter<TeamInstance, Tea
     public TeamInstanceGraphQLDto convert(TeamInstance source) {
         TeamInstanceGraphQLDto destination = new TeamInstanceGraphQLDto();
         destination.setId(source.getId());
+        destination.setGameId(source.getGame().getId());
         destination.setName(source.getName());
         destination.setDescription(source.getDescription());
         return destination;

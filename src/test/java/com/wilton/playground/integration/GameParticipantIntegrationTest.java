@@ -171,7 +171,7 @@ class GameParticipantIntegrationTest extends AbstractIntegrationTest {
                                   teamInstance {
                                     id
                                     roster {
-                                      id
+                                      ... on User { id }
                                     }
                                   }
                                 }
@@ -210,7 +210,7 @@ class GameParticipantIntegrationTest extends AbstractIntegrationTest {
                                   teamInstance {
                                     id
                                     roster {
-                                      id
+                                      ... on User { id }
                                     }
                                   }
                                 }
