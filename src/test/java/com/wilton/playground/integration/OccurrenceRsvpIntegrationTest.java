@@ -607,11 +607,10 @@ class OccurrenceRsvpIntegrationTest extends AbstractIntegrationTest {
             Object typename = participant.get("__typename");
             if ("HiddenUser".equals(typename)) {
                 labels.add("hidden");
+            } else if ("User".equals(typename)) {
+                labels.add("user:" + participant.get("id"));
             } else {
-                labels.add(
-                        "User".equals(typename)
-                                ? "user:" + participant.get("id")
-                                : "guest:" + participant.get("displayName"));
+                labels.add("guest:" + participant.get("displayName"));
             }
         }
         return labels;

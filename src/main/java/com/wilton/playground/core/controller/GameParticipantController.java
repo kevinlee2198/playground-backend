@@ -638,15 +638,7 @@ public class GameParticipantController {
 
         Set<Long> userIds = new HashSet<>();
         userIdsByGameId.values().forEach(userIds::addAll);
-        Set<Long> shownUserIds = HiddenUsers.shown(userIds, blockedUserContext);
-        if (shownUserIds.isEmpty()) {
-            return result;
-        }
-        Map<Long, UserGraphQLDto> usersById = new HashMap<>();
-        for (PlaygroundUser user :
-                playgroundUserService.getUsers(shownUserIds, Scrollable.ofSize(shownUserIds.size()), principal)) {
-            usersById.put(user.getId(), conversionService.convert(user, UserGraphQLDto.class));
-        }
+        Map<Long, UserGraphQLDto> usersById = loadUsersById(HiddenUsers.shown(userIds, blockedUserContext), principal);
 
         for (GameGraphQLDto game : games) {
             List<Long> gameUserIds = userIdsByGameId.get(game.getId());
@@ -688,19 +680,25 @@ public class GameParticipantController {
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         Set<Long> userIds = HiddenUsers.shown(
                 guests.stream().map(GuestParticipantGraphQLDto::addedByUserId).toList(), blockedUserContext);
-        Map<Long, UserGraphQLDto> usersById = new HashMap<>();
-        if (!userIds.isEmpty()) {
-            for (PlaygroundUser user :
-                    playgroundUserService.getUsers(userIds, Scrollable.ofSize(userIds.size()), principal)) {
-                usersById.put(user.getId(), conversionService.convert(user, UserGraphQLDto.class));
-            }
-        }
+        Map<Long, UserGraphQLDto> usersById = loadUsersById(userIds, principal);
 
         Map<GuestParticipantGraphQLDto, UserGraphQLDto> result = new HashMap<>();
         for (GuestParticipantGraphQLDto guest : guests) {
             result.put(guest, usersById.get(guest.addedByUserId()));
         }
         return result;
+    }
+
+    private Map<Long, UserGraphQLDto> loadUsersById(Set<Long> userIds, PlaygroundPrincipal principal) {
+        Map<Long, UserGraphQLDto> usersById = new HashMap<>();
+        if (userIds.isEmpty()) {
+            return usersById;
+        }
+        for (PlaygroundUser user :
+                playgroundUserService.getUsers(userIds, Scrollable.ofSize(userIds.size()), principal)) {
+            usersById.put(user.getId(), conversionService.convert(user, UserGraphQLDto.class));
+        }
+        return usersById;
     }
 
     @BatchMapping(typeName = "TeamInstance", field = "metadata")

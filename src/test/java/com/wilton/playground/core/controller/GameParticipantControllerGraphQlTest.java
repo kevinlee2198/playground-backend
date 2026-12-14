@@ -1547,17 +1547,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
 
     private void stubTeamWithGuests(
             Long gameId, Long teamId, PlaygroundPrincipal principal, GuestParticipant... guests) {
-        stubGame(gameId, SportType.BASKETBALL, ParticipationType.TEAM);
-        TeamInstance teamInstance = new TeamInstance();
-        teamInstance.setId(teamId);
-        TeamInstanceGraphQLDto teamInstanceDto = new TeamInstanceGraphQLDto();
-        teamInstanceDto.setId(teamId);
-        teamInstanceDto.setGameId(gameId);
-        teamInstanceDto.setSportType(SportType.BASKETBALL);
-        when(gameParticipantService.getTeamInstancesByGameId(eq(gameId), any(Scrollable.class), eq(principal)))
-                .thenReturn(Window.from(List.of(teamInstance), ScrollPosition::offset, false));
-        when(conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class))
-                .thenReturn(teamInstanceDto);
+        stubTeam(gameId, teamId, principal);
         when(gameParticipantService.getGuestsInTeamInstances(Set.of(teamId)))
                 .thenReturn(Map.of(teamId, List.of(guests)));
     }
@@ -1591,17 +1581,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         var principal = TestConstants.principal(1L);
         setAuthentication(principal);
         stubBlockedUser(1L, 7L);
-        stubGame(9L, SportType.TENNIS, ParticipationType.INDIVIDUAL);
-        IndividualParticipant individual = new IndividualParticipant();
-        individual.setId(5L);
-        IndividualParticipantGraphQLDto individualDto = new IndividualParticipantGraphQLDto();
-        individualDto.setId(5L);
-        individualDto.setGameId(9L);
-        individualDto.setUserId(7L);
-        when(gameParticipantService.getIndividualParticipantsByGameId(eq(9L), any(Scrollable.class), eq(principal)))
-                .thenReturn(Window.from(List.of(individual), ScrollPosition::offset, false));
-        when(conversionService.convert(individual, IndividualParticipantGraphQLDto.class))
-                .thenReturn(individualDto);
+        stubSinglesGame(9L, principal, singlesSide(5L, 9L, 7L));
         PlaygroundUser blocked = stubUser(7L, "Ann");
         when(playgroundUserService.getUsers(eq(Set.of(7L)), any(Scrollable.class), eq(principal)))
                 .thenReturn(Window.from(List.of(blocked), ScrollPosition::offset, false));
@@ -1683,7 +1663,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 new IndividualParticipantToIndividualParticipantGraphQLDto();
         for (IndividualParticipant side : sides) {
             when(conversionService.convert(side, IndividualParticipantGraphQLDto.class))
-                    .thenAnswer(invocation -> converter.convert(side));
+                    .thenReturn(converter.convert(side));
         }
     }
 
@@ -1872,6 +1852,12 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
 
     private void stubTeamWithRoster(
             Long gameId, Long teamId, PlaygroundPrincipal principal, PlaygroundUser... members) {
+        stubTeam(gameId, teamId, principal);
+        when(gameParticipantService.getRosterInTeamInstances(Set.of(teamId), principal))
+                .thenReturn(Map.of(teamId, List.of(members)));
+    }
+
+    private void stubTeam(Long gameId, Long teamId, PlaygroundPrincipal principal) {
         stubGame(gameId, SportType.BASKETBALL, ParticipationType.TEAM);
         TeamInstance teamInstance = new TeamInstance();
         teamInstance.setId(teamId);
@@ -1883,8 +1869,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(Window.from(List.of(teamInstance), ScrollPosition::offset, false));
         when(conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class))
                 .thenReturn(teamInstanceDto);
-        when(gameParticipantService.getRosterInTeamInstances(Set.of(teamId), principal))
-                .thenReturn(Map.of(teamId, List.of(members)));
     }
 
     private String expectedHandle(Long userId, Long gameId, PlaygroundPrincipal viewer) {

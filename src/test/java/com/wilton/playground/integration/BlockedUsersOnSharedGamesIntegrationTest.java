@@ -383,8 +383,8 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
 
     @Test
     void leaverBlocksOwner_ownerReadsSelfRemovedUsers_gameReturnedWithoutError() {
-        String gameId = loggedPublic(owner, BASKETBALL, named("Hoopers", me()), named("Rivals", guest("Ann")));
-        joinAndLeave(new LeagueTestFixtures(owner.tester()).teamInstanceId(gameId, "Hoopers"), member);
+        String gameId = loggedTeamGame();
+        joinAndLeave(hoopersOf(gameId), member);
         block(member, owner);
 
         Outcome outcome = read(owner, selfRemovedUsersQuery(gameId));
@@ -399,8 +399,8 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
     @Test
     void ownerBlocksLeaver_leftOut_unblockedLeaverStillListed() {
         Account otherLeaver = account("bur-other-leaver");
-        String gameId = loggedPublic(owner, BASKETBALL, named("Hoopers", me()), named("Rivals", guest("Ann")));
-        String hoopersId = new LeagueTestFixtures(owner.tester()).teamInstanceId(gameId, "Hoopers");
+        String gameId = loggedTeamGame();
+        String hoopersId = hoopersOf(gameId);
         joinAndLeave(hoopersId, member);
         joinAndLeave(hoopersId, otherLeaver);
         block(owner, member);
@@ -534,10 +534,18 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
     }
 
     private String loggedGameWithViewer() {
-        String gameId = loggedPublic(owner, BASKETBALL, named("Hoopers", me()), named("Rivals", guest("Ann")));
-        String hoopersId = new LeagueTestFixtures(owner.tester()).teamInstanceId(gameId, "Hoopers");
-        assertThat(mutationTypename(owner, addUserCall(hoopersId, viewer))).isEqualTo(ADDED);
+        String gameId = loggedTeamGame();
+        assertThat(mutationTypename(owner, addUserCall(hoopersOf(gameId), viewer)))
+                .isEqualTo(ADDED);
         return gameId;
+    }
+
+    private String loggedTeamGame() {
+        return loggedPublic(owner, BASKETBALL, named("Hoopers", me()), named("Rivals", guest("Ann")));
+    }
+
+    private String hoopersOf(String gameId) {
+        return new LeagueTestFixtures(owner.tester()).teamInstanceId(gameId, "Hoopers");
     }
 
     private static String recordingQuery(String gameId) {
