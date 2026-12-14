@@ -74,6 +74,8 @@ public abstract class AbstractIntegrationTest {
         registry.add("spring.quartz.auto-startup", () -> "false");
         registry.add("playground.api-base-url", () -> API_BASE_URL);
         registry.add("playground.ical.feed-hmac-keys.v1", () -> "integration-test-ical-feed-hmac-key-0123456789");
+        registry.add(
+                "playground.hidden-user.handle-hmac-key", () -> "integration-test-hidden-user-handle-key-0123456789");
     }
 
     @MockitoBean

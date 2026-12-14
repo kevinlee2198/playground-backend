@@ -10,6 +10,8 @@ import com.wilton.playground.configuration.api.exception.GraphQLExceptionAdvice;
 import com.wilton.playground.configuration.graphql.GraphQLConfig;
 import com.wilton.playground.configuration.graphql.ResultUnionTypeResolverConfiguration;
 import com.wilton.playground.configuration.security.PlaygroundPrincipalJwtAuthenticationConverter;
+import com.wilton.playground.user.config.HiddenUserConfiguration;
+import com.wilton.playground.user.controller.dto.HiddenUsers;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.domain.UserBlock;
 import com.wilton.playground.user.repository.UserBlockRepository;
@@ -26,14 +28,18 @@ import org.springframework.data.domain.Window;
 import org.springframework.graphql.test.tester.WebGraphQlTester;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.preauth.PreAuthenticatedAuthenticationToken;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @Import({
     GraphQLConfig.class,
     ResultUnionTypeResolverConfiguration.class,
     TestGraphQlConfiguration.class,
-    GraphQLExceptionAdvice.class
+    GraphQLExceptionAdvice.class,
+    HiddenUsers.class,
+    HiddenUserConfiguration.class
 })
+@TestPropertySource(properties = "playground.hidden-user.handle-hmac-key=graphql-slice-test-hidden-user-key-0123456789")
 public abstract class AbstractGraphQlTest {
 
     @Autowired
