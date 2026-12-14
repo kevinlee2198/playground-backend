@@ -1,7 +1,5 @@
 package com.wilton.playground.core.controller;
 
-import static com.wilton.playground.core.controller.BlockedUserRedaction.redactIfBlocked;
-
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
 import com.wilton.playground.common.controller.dto.error.GameReadOnlyError;
@@ -602,7 +600,7 @@ public class GameParticipantController {
                 if (ips != null) {
                     UserGraphQLDto userDto = conversionService.convert(user, UserGraphQLDto.class);
                     for (IndividualParticipantGraphQLDto ip : ips) {
-                        response.put(ip, userDto);
+                        response.put(ip, hiddenUsers.onGame(userDto, ip.getGameId(), principal, blockedUserContext));
                     }
                 }
             }
@@ -613,10 +611,6 @@ public class GameParticipantController {
             }
         } while (hasNext);
 
-        if (blockedUserContext != null) {
-            response.replaceAll((key, who) ->
-                    who instanceof UserGraphQLDto userDto ? redactIfBlocked(userDto, blockedUserContext) : who);
-        }
         return response;
     }
 
@@ -644,12 +638,14 @@ public class GameParticipantController {
 
         Set<Long> userIds = new HashSet<>();
         userIdsByGameId.values().forEach(userIds::addAll);
+        Set<Long> shownUserIds = HiddenUsers.shown(userIds, blockedUserContext);
+        if (shownUserIds.isEmpty()) {
+            return result;
+        }
         Map<Long, UserGraphQLDto> usersById = new HashMap<>();
         for (PlaygroundUser user :
-                playgroundUserService.getUsers(userIds, Scrollable.ofSize(userIds.size()), principal)) {
-            UserGraphQLDto userDto = conversionService.convert(user, UserGraphQLDto.class);
-            usersById.put(
-                    user.getId(), blockedUserContext != null ? redactIfBlocked(userDto, blockedUserContext) : userDto);
+                playgroundUserService.getUsers(shownUserIds, Scrollable.ofSize(shownUserIds.size()), principal)) {
+            usersById.put(user.getId(), conversionService.convert(user, UserGraphQLDto.class));
         }
 
         for (GameGraphQLDto game : games) {
@@ -690,14 +686,14 @@ public class GameParticipantController {
             List<GuestParticipantGraphQLDto> guests,
             @ContextValue(required = false) PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        Set<Long> userIds =
-                guests.stream().map(GuestParticipantGraphQLDto::addedByUserId).collect(Collectors.toSet());
-        Scrollable scrollable = Scrollable.ofSize(userIds.size());
+        Set<Long> userIds = HiddenUsers.shown(
+                guests.stream().map(GuestParticipantGraphQLDto::addedByUserId).toList(), blockedUserContext);
         Map<Long, UserGraphQLDto> usersById = new HashMap<>();
-        for (PlaygroundUser user : playgroundUserService.getUsers(userIds, scrollable, principal)) {
-            UserGraphQLDto userDto = conversionService.convert(user, UserGraphQLDto.class);
-            usersById.put(
-                    user.getId(), blockedUserContext != null ? redactIfBlocked(userDto, blockedUserContext) : userDto);
+        if (!userIds.isEmpty()) {
+            for (PlaygroundUser user :
+                    playgroundUserService.getUsers(userIds, Scrollable.ofSize(userIds.size()), principal)) {
+                usersById.put(user.getId(), conversionService.convert(user, UserGraphQLDto.class));
+            }
         }
 
         Map<GuestParticipantGraphQLDto, UserGraphQLDto> result = new HashMap<>();

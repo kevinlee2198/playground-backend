@@ -5,11 +5,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -94,7 +96,7 @@ class GameHistoryPrivacyIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void acrossABlock_readThroughARoster_sameAsWithoutTheBlock() {
+        void acrossABlock_readThroughARoster_isAHiddenUser() {
             Account organizer = account("ghp-organizer");
             String gameId = tennisGame(organizer, owner, viewer);
 
@@ -112,12 +114,21 @@ class GameHistoryPrivacyIntegrationTest extends AbstractIntegrationTest {
                     .path("user")
                     .valueIsNull();
 
-            assertThat(gameHistoryVisibleOnRoster(viewer.tester(), gameId, owner))
-                    .isTrue();
+            List<Map<String, Object>> sides = singlesSides(viewer.tester(), gameId);
+            assertThat(sides.stream().map(side -> side.get("__typename")).toList())
+                    .as("singles side types")
+                    .containsExactlyInAnyOrder("User", "HiddenUser");
+            for (Map<String, Object> side : sides) {
+                if ("HiddenUser".equals(side.get("__typename"))) {
+                    assertThat(side.keySet().equals(Set.of("__typename")))
+                            .as("hidden side carries no gameHistoryVisible")
+                            .isTrue();
+                }
+            }
 
             setShowGameHistory(owner, false);
 
-            assertThat(gameHistoryVisibleOnRoster(viewer.tester(), gameId, owner))
+            assertThat(gameHistoryVisibleOnRoster(organizer.tester(), gameId, owner))
                     .isFalse();
         }
     }
@@ -436,6 +447,24 @@ class GameHistoryPrivacyIntegrationTest extends AbstractIntegrationTest {
 
     private static List<String> gameIds(GraphQlTester.Response gamesPage) {
         return gamesPage.path("games.edges[*].node.id").entityList(String.class).get();
+    }
+
+    private static List<Map<String, Object>> singlesSides(HttpGraphQlTester reader, String gameId) {
+        return reader.document("""
+                        query {
+                          game(id: %s) {
+                            participants(first: 10) {
+                              edges { node { ... on IndividualParticipant {
+                                participant { __typename ... on User { id gameHistoryVisible } }
+                              } } }
+                            }
+                          }
+                        }
+                        """.formatted(gameId))
+                .execute()
+                .path("game.participants.edges[*].node.participant")
+                .entityList(new ParameterizedTypeReference<Map<String, Object>>() {})
+                .get();
     }
 
     private static Boolean gameHistoryVisibleOnRoster(HttpGraphQlTester reader, String gameId, Account player) {

@@ -11,6 +11,7 @@ public class IndividualParticipantToIndividualParticipantGraphQLDto
     public IndividualParticipantGraphQLDto convert(IndividualParticipant source) {
         IndividualParticipantGraphQLDto destination = new IndividualParticipantGraphQLDto();
         destination.setId(source.getId());
+        destination.setGameId(source.getGame().getId());
         destination.setUserId(source.getUserId());
         destination.setGuestParticipantId(source.getGuestParticipantId());
         return destination;

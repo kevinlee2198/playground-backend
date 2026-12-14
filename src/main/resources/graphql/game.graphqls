@@ -63,7 +63,7 @@ enum GameOrigin {
 
 """That a game's result was entered after it was played, and by whom."""
 type GameRecording {
-  """Null if that account was deleted."""
+  """Null if that account was deleted, or if you and that account are in a block (either of you blocked the other)."""
   recordedBy: User
   recordedAt: DateTime!
 }
@@ -226,13 +226,17 @@ type VolleyballSetScore {
 }
 
 """
-A guest: a person without an account, named on a game. addedBy is the account that added the guest.
-Only that account can reuse it in logGame (CurrentUser.guests); +1s from group sign-ups cannot be reused.
+A guest: a person without an account, named on a game. Only the account that added it can reuse it in logGame
+(CurrentUser.guests); +1s from group sign-ups cannot be reused.
 """
 type GuestParticipant implements Node {
   id: ID!
   displayName: String!
-  addedBy: User!
+  """
+  The account that added the guest. Null if you and that account are in a block (either of you blocked the other).
+  Never null on your own guests (CurrentUser.guests).
+  """
+  addedBy: User
 }
 
 type OwnedGuestEdge implements Edge {
@@ -275,8 +279,9 @@ type TeamInstance implements Node & GameParticipant {
 type IndividualParticipant implements Node & GameParticipant {
   id: ID!
   """
-  The participant — either a registered user or a named guest. Null for a former player: someone who removed themselves
-  from this recorded singles game; their side and its score stay (show "Former player").
+  The participant: a registered user, a named guest, or a HiddenUser in place of someone you are in a block with
+  (either of you blocked the other). Null for a former player: someone who removed themselves from this recorded
+  singles game; their side and its score stay (show "Former player").
   Use __typename to distinguish; IDs are not globally unique across User and GuestParticipant.
   """
   participant: IndividualParticipantWho
@@ -284,10 +289,10 @@ type IndividualParticipant implements Node & GameParticipant {
 }
 
 """
-The participant — either a registered user or a named guest.
+The participant: a registered user, a named guest, or a HiddenUser.
 Use __typename to distinguish; IDs are not globally unique across User and GuestParticipant.
 """
-union IndividualParticipantWho = User | GuestParticipant
+union IndividualParticipantWho = User | GuestParticipant | HiddenUser
 
 interface GameParticipant implements Node {
   id: ID!
@@ -339,7 +344,10 @@ type Game implements Node & HasLocation {
   recording: GameRecording
   """False only on a game saved without a score and not scored since. Show "No score recorded" then."""
   scoreRecorded: Boolean!
-  """Accounts that removed themselves from this recorded game, who cannot be added back. Empty unless the viewer is the owner or an editor."""
+  """
+  Accounts that removed themselves from this recorded game, who cannot be added back. Empty unless the viewer is the
+  owner or an editor. Leaves out accounts you are in a block with (either of you blocked the other).
+  """
   selfRemovedUsers: [User!]!
   """
   The secret part of this LOGGED game's link: pass it to game(id, token). Returned while the game is PUBLIC to its owner,

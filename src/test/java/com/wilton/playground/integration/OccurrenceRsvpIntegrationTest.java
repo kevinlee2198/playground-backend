@@ -343,7 +343,12 @@ class OccurrenceRsvpIntegrationTest extends AbstractIntegrationTest {
 
             String gameId = materialize(admin, seriesId, today);
 
-            assertThat(participantLabels(admin, gameId)).contains("user:" + mayaId);
+            assertThat(participantLabels(maya, gameId).contains("user:" + mayaId))
+                    .as("the member reads herself on the game")
+                    .isTrue();
+            assertThat(participantLabels(admin, gameId).contains("hidden"))
+                    .as("the blocked admin reads a hidden side")
+                    .isTrue();
         }
 
         @Test
@@ -365,7 +370,12 @@ class OccurrenceRsvpIntegrationTest extends AbstractIntegrationTest {
                     .path("withdrawFromOccurrence.promotedUser.id")
                     .entity(String.class)
                     .isEqualTo(daveId.toString());
-            assertThat(participantLabels(admin, gameId)).contains("user:" + daveId);
+            assertThat(participantLabels(dave, gameId).contains("user:" + daveId))
+                    .as("the promoted member reads himself on the game")
+                    .isTrue();
+            assertThat(participantLabels(admin, gameId).contains("hidden"))
+                    .as("the blocked admin reads a hidden side")
+                    .isTrue();
         }
 
         private void block(HttpGraphQlTester tester, Long userId) {
@@ -594,10 +604,15 @@ class OccurrenceRsvpIntegrationTest extends AbstractIntegrationTest {
             if (participant == null) {
                 continue;
             }
-            labels.add(
-                    "User".equals(participant.get("__typename"))
-                            ? "user:" + participant.get("id")
-                            : "guest:" + participant.get("displayName"));
+            Object typename = participant.get("__typename");
+            if ("HiddenUser".equals(typename)) {
+                labels.add("hidden");
+            } else {
+                labels.add(
+                        "User".equals(typename)
+                                ? "user:" + participant.get("id")
+                                : "guest:" + participant.get("displayName"));
+            }
         }
         return labels;
     }

@@ -481,7 +481,7 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void recording_recordedBy_blockedUser_isRedactedToId() {
+    void recording_recordedBy_blockedUser_isNull() {
         setAuthentication(principal);
         stubBlockedUser(1L, 9L);
         stubLoggedGame(new GameRecordingGraphQLDto(30L, 9L, Instant.parse("2026-06-15T12:00:00Z")));
@@ -497,14 +497,14 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
         graphQlTester
                 .document(logGame(REQUEST_ID, TWO_SIDES, ""))
                 .execute()
+                .errors()
+                .verify()
                 .path("logGame.game.recording.recordedAt")
                 .entity(String.class)
                 .isEqualTo("2026-06-15T12:00:00Z")
-                .path("logGame.game.recording.recordedBy.id")
-                .entity(String.class)
-                .isEqualTo("9")
-                .path("logGame.game.recording.recordedBy.firstName")
+                .path("logGame.game.recording.recordedBy")
                 .valueIsNull();
+        verifyNoInteractions(playgroundUserService);
     }
 
     private Game stubLoggedGame(GameRecordingGraphQLDto recording) {
