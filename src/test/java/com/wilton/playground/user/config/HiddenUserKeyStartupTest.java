@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.bind.BindException;
 import org.springframework.boot.test.context.assertj.AssertableApplicationContext;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.boot.test.context.runner.ContextConsumer;
 
 class HiddenUserKeyStartupTest {
 
@@ -36,18 +37,20 @@ class HiddenUserKeyStartupTest {
 
     @Test
     void missingKey_failsWithTheFixedMessage() {
-        runner.run(HiddenUserKeyStartupTest::assertFailsWithTheFixedMessage);
+        runner.run(failsWithTheFixedMessage(""));
     }
 
     @Test
     void emptyKey_failsWithTheFixedMessage() {
-        withKey("").run(HiddenUserKeyStartupTest::assertFailsWithTheFixedMessage);
+        withKey("").run(failsWithTheFixedMessage(""));
     }
 
     @Test
     void thirtyOneByteKey_fails_thirtyTwoByteKey_starts() {
-        withKey(KEY_32.substring(0, 31)).run(HiddenUserKeyStartupTest::assertFailsWithTheFixedMessage);
-        withKey("é".repeat(15) + "a").run(HiddenUserKeyStartupTest::assertFailsWithTheFixedMessage);
+        String asciiKey31 = KEY_32.substring(0, 31);
+        String multiByteKey31 = "é".repeat(15) + "a";
+        withKey(asciiKey31).run(failsWithTheFixedMessage(asciiKey31));
+        withKey(multiByteKey31).run(failsWithTheFixedMessage(multiByteKey31));
         withKey(KEY_32.substring(0, 32)).run(HiddenUserKeyStartupTest::assertStarts);
         withKey("é".repeat(16)).run(HiddenUserKeyStartupTest::assertStarts);
     }
@@ -56,10 +59,14 @@ class HiddenUserKeyStartupTest {
     void shortKey_noBindExceptionInTheChain_noMessageContainsTheKey() {
         String shortKey = "startup-test-short-key";
         withKey(shortKey).run(context -> {
-            assertThat(context).hasFailed();
+            assertThat(context.getStartupFailure() != null).as("startup failed").isTrue();
             for (Throwable t = context.getStartupFailure(); t != null; t = t.getCause()) {
-                assertThat(t).isNotInstanceOf(BindException.class);
-                assertThat(String.valueOf(t.getMessage()).contains(shortKey)).isFalse();
+                assertThat(t instanceof BindException)
+                        .as("a BindException is in the startup failure chain")
+                        .isFalse();
+                assertThat(String.valueOf(t.getMessage()).contains(shortKey))
+                        .as("a startup failure message contains the key")
+                        .isFalse();
             }
         });
     }
@@ -77,15 +84,30 @@ class HiddenUserKeyStartupTest {
     }
 
     private static void assertStarts(AssertableApplicationContext context) {
-        assertThat(context).hasNotFailed().hasSingleBean(HiddenUsers.class);
+        assertThat(context.getStartupFailure() == null)
+                .as("the context started")
+                .isTrue();
+        assertThat(context).hasSingleBean(HiddenUsers.class);
     }
 
-    private static void assertFailsWithTheFixedMessage(AssertableApplicationContext context) {
-        assertThat(context).hasFailed();
-        assertThat(context.getStartupFailure())
-                .rootCause()
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessage(FIXED_MESSAGE);
+    private static ContextConsumer<AssertableApplicationContext> failsWithTheFixedMessage(String key) {
+        return context -> {
+            Throwable failure = context.getStartupFailure();
+            assertThat(failure != null).as("startup failed").isTrue();
+            Throwable root = failure;
+            for (Throwable t = failure; t != null; t = t.getCause()) {
+                assertThat(!key.isEmpty() && String.valueOf(t.getMessage()).contains(key))
+                        .as("a startup failure message contains the key")
+                        .isFalse();
+                root = t;
+            }
+            assertThat(root instanceof IllegalStateException)
+                    .as("the root cause is an IllegalStateException")
+                    .isTrue();
+            assertThat(FIXED_MESSAGE.equals(root.getMessage()))
+                    .as("the root cause carries the fixed message")
+                    .isTrue();
+        };
     }
 
     private static String handle(HiddenUsers hiddenUsers) {

@@ -2,6 +2,7 @@ package com.wilton.playground.user.controller.dto;
 
 import static com.wilton.playground.common.test.TestConstants.principal;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
@@ -14,8 +15,11 @@ import com.wilton.playground.user.domain.UserBlock;
 import com.wilton.playground.user.repository.UserBlockRepository;
 import com.wilton.playground.user.service.BlockedUserContextImpl;
 import java.lang.reflect.RecordComponent;
+import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,6 +28,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.stream.LongStream;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -119,6 +125,16 @@ class HiddenUsersTest {
             assertThat(id).matches(HANDLE_PATTERN).isNotEqualTo(String.valueOf(X_ID));
             assertThat(id).isEqualTo(handle(hiddenUsers, VIEWER_ID, GAME_ID, X_ID));
         }
+
+        @Test
+        void blocked_withoutGameId_throwsWithTheFixedMessage() {
+            UserGraphQLDto x = user(X_ID);
+            BlockedUserContext context = contextOf(VIEWER_ID, block(VIEWER_ID, X_ID));
+
+            assertThatNullPointerException()
+                    .isThrownBy(() -> hiddenUsers.onGame(x, null, principal(VIEWER_ID), context))
+                    .withMessage("gameId");
+        }
     }
 
     @Nested
@@ -182,6 +198,18 @@ class HiddenUsersTest {
         }
 
         @Test
+        void matchesAnIndependentHmac_base64urlForEveryAccount() throws Exception {
+            long[][] triples = {{1, 500, 20}, {2, 501, 21}, {12, 3, 987654321}};
+            for (long[] triple : triples) {
+                assertThat(handle(hiddenUsers, triple[0], triple[1], triple[2]))
+                        .isEqualTo(expectedHandle(triple[0], triple[1], triple[2]));
+            }
+            for (long accountId = 1000; accountId < 1064; accountId++) {
+                assertThat(handle(hiddenUsers, VIEWER_ID, GAME_ID, accountId)).matches(HANDLE_PATTERN);
+            }
+        }
+
+        @Test
         void anotherKey_anotherHandle() {
             HiddenUsers underAnotherKey = new HiddenUsers(new HiddenUserProperties(OTHER_KEY_32));
 
@@ -236,6 +264,14 @@ class HiddenUsersTest {
         Object entry = under.onGame(user(accountId), gameId, principal(viewerId), context);
         assertThat(entry).isInstanceOf(HiddenUserGraphQLDto.class);
         return ((HiddenUserGraphQLDto) entry).id();
+    }
+
+    private static String expectedHandle(long viewerId, long gameId, long accountId) throws GeneralSecurityException {
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(KEY_32.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        String message = "hidden-user|" + viewerId + "|" + gameId + "|" + accountId;
+        byte[] digest = mac.doFinal(message.getBytes(StandardCharsets.UTF_8));
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(Arrays.copyOf(digest, 16));
     }
 
     private BlockedUserContext contextOf(Long viewerId, UserBlock... blocks) {
