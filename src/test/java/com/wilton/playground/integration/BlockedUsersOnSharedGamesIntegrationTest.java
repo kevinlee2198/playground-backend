@@ -262,14 +262,14 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
 
         Outcome outcome = read(joiner, """
                 mutation {
-                  addUserToTeamInstance(input: { teamInstanceId: %s, userId: %s }) {
+                  %s {
                     __typename
                     ... on AddUserToTeamInstanceResponse {
                       teamInstance { id name roster { __typename ... on User { id displayName } } }
                     }
                   }
                 }
-                """.formatted(teams.get("Home"), joiner.id()));
+                """.formatted(addUserCall(teams.get("Home"), joiner)));
 
         assertThat(rosterOf(teams.get("Home")).contains(joiner.id()))
                 .as("join written")
@@ -291,7 +291,7 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
 
         Outcome outcome = read(viewer, recordingQuery(gameId));
 
-        Map<String, Object> game = map(field(outcome, "game"));
+        Map<String, Object> game = game(outcome);
         assertThat(game != null).as("game returned").isTrue();
         Map<String, Object> recording = map(game.get("recording"));
         assertThat(recording != null).as("recording returned").isTrue();
@@ -303,8 +303,8 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
 
     private String loggedGameWithViewer() {
         String gameId = loggedPublic(owner, BASKETBALL, named("Hoopers", me()), named("Rivals", guest("Ann")));
-        assertThat(mutationTypename(owner, addUserCall(loggedTeams(gameId).get("Hoopers"), viewer)))
-                .isEqualTo(ADDED);
+        String hoopersId = new LeagueTestFixtures(owner.tester()).teamInstanceId(gameId, "Hoopers");
+        assertThat(mutationTypename(owner, addUserCall(hoopersId, viewer))).isEqualTo(ADDED);
         return gameId;
     }
 
@@ -352,26 +352,6 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
                 "... on AddGameParticipantResponse { participant { id } }");
         assertThat(payload.get("__typename")).isEqualTo("AddGameParticipantResponse");
         return (String) map(payload.get("participant")).get("id");
-    }
-
-    private Map<String, String> loggedTeams(String gameId) {
-        List<Map<String, Object>> nodes = owner.tester()
-                .document("""
-                        query {
-                          game(id: %s) {
-                            participants(first: 10) { edges { node { ... on TeamInstance { id name } } } }
-                          }
-                        }
-                        """.formatted(gameId))
-                .execute()
-                .path("game.participants.edges[*].node")
-                .entityList(MAP)
-                .get();
-        Map<String, String> idsByName = new HashMap<>();
-        for (Map<String, Object> node : nodes) {
-            idsByName.put((String) node.get("name"), (String) node.get("id"));
-        }
-        return idsByName;
     }
 
     private List<Long> rosterOf(String teamId) {
