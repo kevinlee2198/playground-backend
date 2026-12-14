@@ -117,8 +117,8 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
         assertThat(sent.metadata()).isEqualTo(new TennisGameMetadataRequest(TennisFormat.SINGLES, null, null));
         assertThat(sent.start()).isEqualTo(new GameStart(LocalDate.of(2026, 6, 14), null, "America/Chicago"));
         assertThat(sent.sides()).hasSize(2);
-        assertThat(sent.sides().get(0).players()).containsExactly(new GamePlayerRequest(1L, null));
-        assertThat(sent.sides().get(1).players()).containsExactly(new GamePlayerRequest(null, "Dave"));
+        assertThat(sent.sides().get(0).players()).containsExactly(new GamePlayerRequest(1L, null, null));
+        assertThat(sent.sides().get(1).players()).containsExactly(new GamePlayerRequest(null, null, "Dave"));
         assertThat(sent.description()).isEqualTo("Sunday hit");
         assertThat(sent.location()).isNull();
         assertThat(sent.visibility()).isEqualTo(GameVisibility.PRIVATE);
@@ -326,7 +326,72 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
 
         ArgumentCaptor<LogGameRequest> request = ArgumentCaptor.forClass(LogGameRequest.class);
         verify(gameRecordingService).logGame(request.capture(), eq(principal));
-        assertThat(request.getValue().sides().get(1).players()).containsExactly(new GamePlayerRequest(null, "   "));
+        assertThat(request.getValue().sides().get(1).players())
+                .containsExactly(new GamePlayerRequest(null, null, "   "));
+    }
+
+    @Test
+    void logGame_guestId_reachesTheRequest() {
+        setAuthentication(principal);
+        stubLoggedGame(null);
+
+        graphQlTester
+                .document(logGame(
+                        REQUEST_ID, "[{ players: [{ userId: \"1\" }] }, { players: [{ guestId: \"12\" }] }]", ""))
+                .execute()
+                .path("logGame.__typename")
+                .entity(String.class)
+                .isEqualTo("LogGameResponse");
+
+        ArgumentCaptor<LogGameRequest> request = ArgumentCaptor.forClass(LogGameRequest.class);
+        verify(gameRecordingService).logGame(request.capture(), eq(principal));
+        assertThat(request.getValue().sides().get(1).players()).containsExactly(new GamePlayerRequest(null, 12L, null));
+    }
+
+    @Test
+    void logGame_guestNotFound_invalidInputError_fixedMessage() {
+        setAuthentication(principal);
+        when(gameRecordingService.logGame(any(), eq(principal)))
+                .thenThrow(new InvalidInputException("sides[1].players[0].guestId", "GUEST_NOT_FOUND"));
+
+        graphQlTester
+                .document(logGame(
+                        REQUEST_ID, "[{ players: [{ userId: \"1\" }] }, { players: [{ guestId: \"12\" }] }]", ""))
+                .execute()
+                .path("logGame.__typename")
+                .entity(String.class)
+                .isEqualTo("InvalidInputError")
+                .path("logGame.field")
+                .entity(String.class)
+                .isEqualTo("sides[1].players[0].guestId")
+                .path("logGame.code")
+                .entity(String.class)
+                .isEqualTo("GUEST_NOT_FOUND")
+                .path("logGame.message")
+                .entity(String.class)
+                .isEqualTo("This isn't one of your guests.");
+    }
+
+    @Test
+    void logGame_guestIdAndNewGuestNameTogether_oneOfRefused() {
+        setAuthentication(principal);
+
+        graphQlTester
+                .document(logGame(
+                        REQUEST_ID,
+                        "[{ players: [{ userId: \"1\" }] }, { players: [{ guestId: \"12\", newGuestName: \"Ann\" }] }]",
+                        ""))
+                .execute()
+                .errors()
+                .expect(error -> error.getErrorType() != null
+                        && "ValidationError".equals(error.getErrorType().toString())
+                        && error.getMessage() != null
+                        && error.getMessage()
+                                .contains("Exactly one key must be specified for OneOf type 'GamePlayerInput'."))
+                .verify()
+                .path("logGame")
+                .pathDoesNotExist();
+        verifyNoInteractions(gameRecordingService, conversionService);
     }
 
     @Test

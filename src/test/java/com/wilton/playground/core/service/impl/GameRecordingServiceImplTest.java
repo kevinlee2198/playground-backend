@@ -92,6 +92,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -703,10 +704,187 @@ class GameRecordingServiceImplTest {
             verify(playgroundUserRepository, never()).findIdsByIdIn(any());
             verifyNoInteractions(followService, recordedGamePlayers);
         }
+    }
 
-        private static GamePlayerRequest account(Long userId) {
-            return new GamePlayerRequest(userId, null);
+    @Nested
+    class ReusedGuests {
+
+        private static final Long FRIEND_ID = 8L;
+
+        @BeforeEach
+        void everyAccountExists() {
+            when(playgroundUserRepository.findIdsByIdIn(any())).thenAnswer(inv -> new HashSet<>(inv.getArgument(0)));
         }
+
+        @Test
+        void sameGuestTwice_duplicateAtTheSecondPlace_beforeAnyLookup() {
+            assertRefused(
+                    request(DOUBLES, side(null, me(), ownGuest(3L)), side(null, ownGuest(3L), guest("Ann"))),
+                    "sides[1].players[0].guestId",
+                    "DUPLICATE_PLAYER");
+
+            verify(gameRepository).findByResultRecordedByIdAndRecordRequestId(CALLER_ID, REQUEST_ID);
+            verifyNoMoreInteractions(gameRepository);
+            verifyNoInteractions(
+                    guestParticipantRepository,
+                    playgroundUserRepository,
+                    followService,
+                    recordedGamePlayers,
+                    gameMemberRepository,
+                    locationService);
+        }
+
+        @Test
+        void sameGuestTwiceInOneSide_duplicate() {
+            assertRefused(
+                    request(DOUBLES, side(null, me()), side(null, ownGuest(3L), ownGuest(3L))),
+                    "sides[1].players[1].guestId",
+                    "DUPLICATE_PLAYER");
+
+            verifyNoInteractions(guestParticipantRepository);
+        }
+
+        @Test
+        void accountAndGuestWithTheSameNumber_notADuplicate() {
+            stubOwnGuests(ownedGuest(CALLER_ID));
+
+            service.logGame(request(SINGLES, side(null, me()), side(null, ownGuest(CALLER_ID))), caller);
+
+            ArgumentCaptor<IndividualParticipant> participants = ArgumentCaptor.forClass(IndividualParticipant.class);
+            verify(individualParticipantRepository, times(2)).save(participants.capture());
+            assertThat(participants.getAllValues().get(0).getUserId()).isEqualTo(CALLER_ID);
+            assertThat(participants.getAllValues().get(1).getGuestParticipantId())
+                    .isEqualTo(CALLER_ID);
+        }
+
+        @Test
+        void ownGuest_team_loadedInstanceAttached_noNewGuestSaved() {
+            GuestParticipant loaded = ownedGuest(3L);
+            stubOwnGuests(loaded);
+
+            service.logGame(request(FIVE_ON_FIVE, side(null, me()), side(null, ownGuest(3L))), caller);
+
+            assertThat(savedTeams().get(1).getGuests()).singleElement().isSameAs(loaded);
+            verify(guestParticipantRepository, never()).save(any(GuestParticipant.class));
+        }
+
+        @Test
+        void ownGuest_singles_setsTheGuestParticipantId() {
+            stubOwnGuests(ownedGuest(3L));
+
+            service.logGame(request(SINGLES, side(null, me()), side(null, ownGuest(3L))), caller);
+
+            ArgumentCaptor<IndividualParticipant> participants = ArgumentCaptor.forClass(IndividualParticipant.class);
+            verify(individualParticipantRepository, times(2)).save(participants.capture());
+            assertThat(participants.getAllValues().get(1).getGuestParticipantId())
+                    .isEqualTo(3L);
+            assertThat(participants.getAllValues().get(1).getUserId()).isNull();
+            verify(guestParticipantRepository, never()).save(any(GuestParticipant.class));
+        }
+
+        @Test
+        void missingOrForeignGuest_guestNotFound_firstMissingInInputOrder_nothingSaved() {
+            stubOwnGuests(ownedGuest(2L));
+
+            assertRefused(
+                    request(FIVE_ON_FIVE, side(null, me(), ownGuest(5L)), side(null, ownGuest(2L), ownGuest(3L))),
+                    "sides[0].players[1].guestId",
+                    "GUEST_NOT_FOUND");
+
+            verify(guestParticipantRepository, never()).save(any(GuestParticipant.class));
+            verifyNoInteractions(
+                    gameMemberRepository,
+                    gameMetadataService,
+                    teamInstanceRepository,
+                    individualParticipantRepository,
+                    recordedGamePlayers,
+                    locationService);
+        }
+
+        @Test
+        void guestCheck_afterTheRateLimit_beforeTheAccountChecks_andTheInsert() {
+            stubOwnGuests(ownedGuest(3L));
+
+            service.logGame(
+                    request(DOUBLES, side(null, me(), account(FRIEND_ID)), side(null, ownGuest(3L), guest("Ann"))),
+                    caller);
+
+            InOrder order =
+                    inOrder(gameRepository, guestParticipantRepository, playgroundUserRepository, followService);
+            order.verify(gameRepository)
+                    .countByResultRecordedByIdAndOriginAndResultRecordedAtAfter(any(), any(), any());
+            order.verify(guestParticipantRepository).findByIdInAndAddedByUserIdAndSource(any(), any(), any());
+            order.verify(playgroundUserRepository).findIdsByIdIn(any());
+            order.verify(followService).blockedAmong(any(), any());
+            order.verify(gameRepository).saveAndFlush(any(Game.class));
+        }
+
+        @Test
+        void guestQuery_scopedToTheCallerAndOrganizer() {
+            stubOwnGuests(ownedGuest(3L), ownedGuest(5L));
+
+            service.logGame(request(DOUBLES, side(null, me(), ownGuest(3L)), side(null, ownGuest(5L))), caller);
+
+            ArgumentCaptor<Collection<Long>> ids = ArgumentCaptor.captor();
+            verify(guestParticipantRepository)
+                    .findByIdInAndAddedByUserIdAndSource(ids.capture(), eq(CALLER_ID), eq(GuestSource.ORGANIZER));
+            assertThat(ids.getValue()).containsExactlyInAnyOrder(3L, 5L);
+        }
+
+        @Test
+        void noGuestIds_noGuestQuery() {
+            service.logGame(request(SINGLES, side(null, me()), side(null, guest("Dave"))), caller);
+
+            verify(guestParticipantRepository, never()).findByIdInAndAddedByUserIdAndSource(any(), any(), any());
+        }
+
+        @Test
+        void replay_skipsTheGuestCheck() {
+            Game saved = new Game();
+            saved.setId(77L);
+            when(gameRepository.findByResultRecordedByIdAndRecordRequestId(CALLER_ID, REQUEST_ID))
+                    .thenReturn(Optional.of(saved));
+            when(gameService.isReadable(saved, caller)).thenReturn(true);
+
+            assertThat(service.logGame(request(SINGLES, side(null, me()), side(null, ownGuest(3L))), caller))
+                    .isSameAs(saved);
+
+            verifyNoInteractions(guestParticipantRepository);
+        }
+
+        @Test
+        void reusedGuest_neverPassedToAdded() {
+            stubOwnGuests(ownedGuest(9L));
+
+            service.logGame(
+                    request(DOUBLES, side(null, me(), account(FRIEND_ID)), side(null, ownGuest(9L), guest("Ann"))),
+                    caller);
+
+            verify(recordedGamePlayers).added(GAME_ID, Set.of(FRIEND_ID), CALLER_ID);
+            verifyNoMoreInteractions(recordedGamePlayers);
+        }
+
+        private void stubOwnGuests(GuestParticipant... guests) {
+            when(guestParticipantRepository.findByIdInAndAddedByUserIdAndSource(
+                            any(), eq(CALLER_ID), eq(GuestSource.ORGANIZER)))
+                    .thenReturn(List.of(guests));
+        }
+
+        private static GuestParticipant ownedGuest(Long id) {
+            GuestParticipant guest = new GuestParticipant();
+            guest.setId(id);
+            guest.setAddedByUserId(CALLER_ID);
+            guest.setSource(GuestSource.ORGANIZER);
+            return guest;
+        }
+    }
+
+    private static GamePlayerRequest account(Long userId) {
+        return new GamePlayerRequest(userId, null, null);
+    }
+
+    private static GamePlayerRequest ownGuest(Long guestId) {
+        return new GamePlayerRequest(null, guestId, null);
     }
 
     @Nested
@@ -913,11 +1091,11 @@ class GameRecordingServiceImplTest {
     }
 
     private static GamePlayerRequest me() {
-        return new GamePlayerRequest(CALLER_ID, null);
+        return new GamePlayerRequest(CALLER_ID, null, null);
     }
 
     private static GamePlayerRequest guest(String name) {
-        return new GamePlayerRequest(null, name);
+        return new GamePlayerRequest(null, null, name);
     }
 
     private static ParticipantMetadataInputGraphQLDto basketballScore(int score) {

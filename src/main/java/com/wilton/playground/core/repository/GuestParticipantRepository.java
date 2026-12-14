@@ -1,6 +1,8 @@
 package com.wilton.playground.core.repository;
 
 import com.wilton.playground.core.domain.GuestParticipant;
+import com.wilton.playground.core.domain.GuestSource;
+import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -64,4 +66,7 @@ public interface GuestParticipantRepository extends JpaRepository<GuestParticipa
             @Param("afterName") String afterName,
             @Param("afterId") Long afterId,
             @Param("limit") int limit);
+
+    List<GuestParticipant> findByIdInAndAddedByUserIdAndSource(
+            Collection<Long> ids, Long addedByUserId, GuestSource source);
 }

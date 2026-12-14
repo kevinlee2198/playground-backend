@@ -227,6 +227,7 @@ type VolleyballSetScore {
 
 """
 A guest: a person without an account, named on a game. addedBy is the account that added the guest.
+Only that account can reuse it in logGame (CurrentUser.guests); +1s from group sign-ups cannot be reused.
 """
 type GuestParticipant implements Node {
   id: ID!
@@ -248,9 +249,9 @@ type OwnedGuestConnection implements Connection {
 
 extend type CurrentUser {
   """
-  Your guests, sorted by name ignoring case. Only guests on at least one game; +1s brought to group games are not
-  included. search matches the start of the name, ignoring case and spaces around the search; at most 100 characters.
-  first: 1 to 50, default 10.
+  Your guests, to reuse in logGame with GamePlayerInput.guestId, sorted by name ignoring case. Only guests on at least
+  one game; +1s brought to group games are not included. search matches the start of the name, ignoring case and spaces
+  around the search; at most 100 characters. first: 1 to 50, default 10.
   """
   guests(search: String, first: Int, after: String): OwnedGuestConnection!
 }
@@ -1068,6 +1069,8 @@ input GameStartInput {
 input GamePlayerInput @oneOf {
   """An account: you or someone else. Each account at most once in the whole game (InvalidInputError DUPLICATE_PLAYER); an unknown id returns UserNotFoundError; an account you cannot add returns PlayerNotAddableError. Accounts other than you are told they were added."""
   userId: ID
+  """An existing guest, by id. Each guest at most once in the whole game (InvalidInputError DUPLICATE_PLAYER). In logGame it must be one of your guests (CurrentUser.guests); any other id returns InvalidInputError GUEST_NOT_FOUND."""
+  guestId: ID
   """A new guest, by name: at most 50 characters, stored trimmed; a name of only spaces returns InvalidInputError NAME_BLANK. Anyone who can see the game sees it."""
   newGuestName: String
 }
