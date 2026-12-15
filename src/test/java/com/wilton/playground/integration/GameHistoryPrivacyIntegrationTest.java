@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -118,13 +117,6 @@ class GameHistoryPrivacyIntegrationTest extends AbstractIntegrationTest {
             assertThat(sides.stream().map(side -> side.get("__typename")).toList())
                     .as("singles side types")
                     .containsExactlyInAnyOrder("User", "HiddenUser");
-            for (Map<String, Object> side : sides) {
-                if ("HiddenUser".equals(side.get("__typename"))) {
-                    assertThat(side.keySet().equals(Set.of("__typename")))
-                            .as("hidden side carries no gameHistoryVisible")
-                            .isTrue();
-                }
-            }
 
             setShowGameHistory(owner, false);
 

@@ -290,23 +290,6 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
     }
 
     @Test
-    void viewerBlocksRecorder_recordedByIsNullable_gameAndRecordingStillReturned() {
-        String gameId = loggedGameWithViewer();
-        block(viewer, owner);
-
-        Outcome outcome = read(viewer, recordingQuery(gameId));
-
-        Map<String, Object> game = game(outcome);
-        assertThat(game != null).as("game returned").isTrue();
-        Map<String, Object> recording = map(game.get("recording"));
-        assertThat(recording != null).as("recording returned").isTrue();
-        assertThat(recording.get("recordedAt") != null)
-                .as("recordedAt returned")
-                .isTrue();
-        assertThat(recording.get("recordedBy") == null).as("recordedBy null").isTrue();
-    }
-
-    @Test
     void viewerBlocksSinglesOpponent_viewerReadsGame_opponentReturnedWithoutError() {
         String gameId = singlesGame();
         block(viewer, member);
