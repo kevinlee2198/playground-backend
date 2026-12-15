@@ -3,6 +3,7 @@ package com.wilton.playground.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.AfterEach;
@@ -14,6 +15,7 @@ import org.springframework.boot.logging.LogLevel;
 import org.springframework.boot.logging.LoggingSystem;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.graphql.ResponseError;
 import org.springframework.graphql.client.SubscriptionErrorException;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import reactor.test.StepVerifier;
@@ -136,31 +138,30 @@ class MalformedIdIntegrationTest extends AbstractIntegrationTest {
                         .toFlux("gameEvents", Object.class))
                 .expectErrorSatisfies(ex -> assertThat(ex)
                         .isInstanceOfSatisfying(
-                                SubscriptionErrorException.class,
-                                error -> assertThat(error.getErrors())
-                                        .singleElement()
-                                        .satisfies(e -> {
-                                            assertThat(e.getExtensions())
-                                                    .isEqualTo(Map.of("classification", "BAD_REQUEST"));
-                                            assertThat(e.getMessage()).isEqualTo("Invalid value for: $");
-                                        })))
+                                SubscriptionErrorException.class, error -> assertBadRequest(error.getErrors(), "$")))
                 .verify(Duration.ofSeconds(10));
-        assertThat(output.getAll().substring(logStart))
-                .doesNotContain(MALFORMED_ID)
-                .contains("Invalid argument value at path /gameEvents: $");
+        assertLoggedWithoutTheValue(output, logStart, "gameEvents", "$");
     }
 
     private static void assertRejectedWithoutTheValue(
             HttpGraphQlTester.Response response, String field, String fieldPath, CapturedOutput output, int logStart) {
         SoftAssertions.assertSoftly(softly -> {
-            softly.check(() -> response.errors()
-                    .satisfy(errors -> assertThat(errors).singleElement().satisfies(error -> {
-                        assertThat(error.getExtensions()).isEqualTo(Map.of("classification", "BAD_REQUEST"));
-                        assertThat(error.getMessage()).isEqualTo("Invalid value for: " + fieldPath);
-                    })));
-            softly.check(() -> assertThat(output.getAll().substring(logStart))
-                    .doesNotContain(MALFORMED_ID)
-                    .contains("Invalid argument value at path /" + field + ": " + fieldPath));
+            softly.check(() -> response.errors().satisfy(errors -> assertBadRequest(errors, fieldPath)));
+            softly.check(() -> assertLoggedWithoutTheValue(output, logStart, field, fieldPath));
         });
+    }
+
+    private static void assertBadRequest(List<ResponseError> errors, String fieldPath) {
+        assertThat(errors).singleElement().satisfies(error -> {
+            assertThat(error.getExtensions()).isEqualTo(Map.of("classification", "BAD_REQUEST"));
+            assertThat(error.getMessage()).isEqualTo("Invalid value for: " + fieldPath);
+        });
+    }
+
+    private static void assertLoggedWithoutTheValue(
+            CapturedOutput output, int logStart, String field, String fieldPath) {
+        assertThat(output.getAll().substring(logStart))
+                .doesNotContain(MALFORMED_ID)
+                .contains("Invalid argument value at path /" + field + ": " + fieldPath);
     }
 }
