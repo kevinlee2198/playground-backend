@@ -212,6 +212,22 @@ public abstract class AbstractIntegrationTest {
                 .get();
     }
 
+    protected String createPublicBasketballGameAndGetId(HttpGraphQlTester tester) {
+        return tester.document("""
+                        mutation {
+                          createGame(input: { basketball: {
+                            startDate: "2026-04-01T18:00:00Z", metadata: { format: FIVE_ON_FIVE }, visibility: PUBLIC
+                          } }) {
+                            ... on CreateGameResponse { game { id } }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("createGame.game.id")
+                .entity(String.class)
+                .get();
+    }
+
     protected void followUser(HttpGraphQlTester tester, Long targetUserId) {
         tester.document("""
                         mutation {

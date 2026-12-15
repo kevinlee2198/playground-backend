@@ -726,15 +726,6 @@ class FeedIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 .isEqualTo(showGameHistory);
     }
 
-    private static void block(Account blocker, Account blocked) {
-        blocker.tester()
-                .document("mutation { blockUser(input: { userId: %d }) { __typename } }".formatted(blocked.id()))
-                .execute()
-                .path("blockUser.__typename")
-                .entity(String.class)
-                .isEqualTo("BlockUserResponse");
-    }
-
     private void deletePreferencesRow(Account account) {
         assertThat(jdbcTemplate.update("DELETE FROM user_preferences WHERE user_id = ?", account.id()))
                 .isEqualTo(1);

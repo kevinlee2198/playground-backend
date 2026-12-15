@@ -129,7 +129,7 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
             Long ownerId = getCurrentUserId(ownerHttp);
             Long joinerId = getCurrentUserId(joinerHttp);
             Long viewerId = getCurrentUserId(viewerHttp);
-            String gameId = createPublicTeamGame(ownerHttp);
+            String gameId = createPublicBasketballGameAndGetId(ownerHttp);
             String teamId = addTeam(ownerHttp, gameId, ownerId);
             joinerHttp
                     .document("mutation { blockUser(input: { userId: %d }) { __typename } }".formatted(viewerId))
@@ -201,22 +201,6 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
 
             viewerVerifier.verify(VERIFY_TIMEOUT);
             bystanderVerifier.verify(VERIFY_TIMEOUT);
-        }
-
-        private String createPublicTeamGame(HttpGraphQlTester owner) {
-            return owner.document("""
-                            mutation {
-                              createGame(input: { basketball: {
-                                startDate: "2026-04-01T18:00:00Z", metadata: { format: FIVE_ON_FIVE }, visibility: PUBLIC
-                              } }) {
-                                ... on CreateGameResponse { game { id } }
-                              }
-                            }
-                            """)
-                    .execute()
-                    .path("createGame.game.id")
-                    .entity(String.class)
-                    .get();
         }
 
         private String addTeam(HttpGraphQlTester owner, String gameId, Long playerId) {

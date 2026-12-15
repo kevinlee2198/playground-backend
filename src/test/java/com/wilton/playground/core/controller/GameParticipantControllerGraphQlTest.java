@@ -52,7 +52,6 @@ import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
 import com.wilton.playground.core.service.impl.UserRosterCommands;
-import com.wilton.playground.user.config.HiddenUserProperties;
 import com.wilton.playground.user.controller.dto.HiddenUserGraphQLDto;
 import com.wilton.playground.user.controller.dto.HiddenUsers;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
@@ -69,6 +68,7 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.ScrollPosition;
@@ -83,7 +83,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 @GraphQlTest({GameParticipantController.class, GameController.class})
 class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
 
-    private static final String SLICE_HIDDEN_USER_KEY = "graphql-slice-test-hidden-user-key-0123456789";
     private static final String ROSTER_QUERY = """
             query {
               game(id: %d) {
@@ -151,6 +150,9 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private PlaygroundUserService playgroundUserService;
+
+    @Autowired
+    private HiddenUsers hiddenUsers;
 
     @Test
     void participants_returnsTeamInstances() {
@@ -1874,7 +1876,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
     private String expectedHandle(Long userId, Long gameId, PlaygroundPrincipal viewer) {
         UserGraphQLDto user = new UserGraphQLDto();
         user.setId(userId);
-        HiddenUsers hiddenUsers = new HiddenUsers(new HiddenUserProperties(SLICE_HIDDEN_USER_KEY));
         Object entry =
                 hiddenUsers.onGame(user, gameId, viewer, new BlockedUserContextImpl(viewer.id(), userBlockRepository));
         return ((HiddenUserGraphQLDto) entry).id();

@@ -178,7 +178,7 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
         Outcome outcome = read(viewer, ROSTER_IDS_PAGE.formatted(gameId));
 
         assertNoErrors(outcome);
-        List<Map<String, Object>> away = roster(game(outcome), "Away");
+        List<Map<String, Object>> away = rosterOfTeamNamed(game(outcome), "Away");
         assertThat(typenames(away)).as("roster types").containsExactly("HiddenUser");
         assertThat(member.id().toString().equals(away.getFirst().get("id")))
                 .as("hidden entry carries the account id")
@@ -189,7 +189,7 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
     void viewerBlocksOneOfThree_rosterListsVisibleThenHidden() {
         Account first = account("bur-first");
         Account last = account("bur-last");
-        String gameId = createTeamGame();
+        String gameId = createPublicBasketballGameAndGetId(owner.tester());
         String homeId = addTeam(gameId, "Home", first);
         assertThat(mutationTypename(owner, addUserCall(homeId, member))).isEqualTo(ADDED);
         assertThat(mutationTypename(owner, addUserCall(homeId, last))).isEqualTo(ADDED);
@@ -199,7 +199,7 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
         Outcome outcome = read(viewer, ROSTER_IDS_PAGE.formatted(gameId));
 
         assertNoErrors(outcome);
-        assertThat(typenames(roster(game(outcome), "Home")))
+        assertThat(typenames(rosterOfTeamNamed(game(outcome), "Home")))
                 .as("roster types")
                 .containsExactly("User", "User", "HiddenUser");
     }
@@ -425,7 +425,7 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
     @Test
     void addUsersToTeamInstance_responseRosterHidesTheBlocked() {
         Account added = account("bur-added");
-        String homeId = addTeam(createTeamGame(), "Home", member);
+        String homeId = addTeam(createPublicBasketballGameAndGetId(owner.tester()), "Home", member);
         block(member, owner);
 
         List<Map<String, Object>> roster = teamInstanceResponseRoster(
@@ -534,7 +534,7 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
     }
 
     private String homeWithViewerAndMember() {
-        String homeId = addTeam(createTeamGame(), "Home", viewer);
+        String homeId = addTeam(createPublicBasketballGameAndGetId(owner.tester()), "Home", viewer);
         assertThat(mutationTypename(owner, addUserCall(homeId, member))).isEqualTo(ADDED);
         return homeId;
     }
@@ -695,27 +695,10 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
     }
 
     private String teamGame(Map<String, String> teamIdsByName, Account home, Account away) {
-        String gameId = createTeamGame();
+        String gameId = createPublicBasketballGameAndGetId(owner.tester());
         teamIdsByName.put("Home", addTeam(gameId, "Home", home));
         teamIdsByName.put("Away", addTeam(gameId, "Away", away));
         return gameId;
-    }
-
-    private String createTeamGame() {
-        return owner.tester()
-                .document("""
-                        mutation {
-                          createGame(input: { basketball: {
-                            startDate: "2026-04-01T18:00:00Z", metadata: { format: FIVE_ON_FIVE }, visibility: PUBLIC
-                          } }) {
-                            ... on CreateGameResponse { game { id } }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("createGame.game.id")
-                .entity(String.class)
-                .get();
     }
 
     private String addTeam(String gameId, String name, Account player) {
@@ -733,11 +716,6 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
                 "SELECT user_id FROM team_instance_members WHERE team_instance_id = ?",
                 Long.class,
                 Long.parseLong(teamId));
-    }
-
-    private static void block(Account blocker, Account blocked) {
-        assertThat(mutationTypename(blocker, "blockUser(input: { userId: %s })".formatted(blocked.id())))
-                .isEqualTo("BlockUserResponse");
     }
 
     private static String addUserCall(String teamId, Account account) {
@@ -799,30 +777,24 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
     }
 
     private static void assertHiddenLast(Map<String, Object> game, String teamName, Account hidden) {
-        List<Map<String, Object>> roster = roster(game, teamName);
+        List<Map<String, Object>> roster = rosterOfTeamNamed(game, teamName);
         assertThat(typenames(roster)).as("roster types").endsWith("HiddenUser").containsOnlyOnce("HiddenUser");
         assertHandleIsNotTheAccountId(roster.getLast(), hidden);
     }
 
     private static void assertEveryoneIsAUser(Map<String, Object> game) {
-        assertThat(typenames(roster(game, "Home"))).as("home roster types").containsExactly("User");
-        assertThat(typenames(roster(game, "Away"))).as("away roster types").containsExactly("User");
+        assertThat(typenames(rosterOfTeamNamed(game, "Home")))
+                .as("home roster types")
+                .containsExactly("User");
+        assertThat(typenames(rosterOfTeamNamed(game, "Away")))
+                .as("away roster types")
+                .containsExactly("User");
     }
 
     private static String hiddenId(Map<String, Object> game) {
-        List<Map<String, Object>> away = roster(game, "Away");
+        List<Map<String, Object>> away = rosterOfTeamNamed(game, "Away");
         assertThat(typenames(away)).as("roster types").containsExactly("HiddenUser");
         return (String) away.getFirst().get("id");
-    }
-
-    private static List<Map<String, Object>> roster(Map<String, Object> game, String teamName) {
-        for (Object edge : (List<?>) map(game.get("participants")).get("edges")) {
-            Map<String, Object> node = map(map(edge).get("node"));
-            if (teamName.equals(node.get("name"))) {
-                return rosterEntries(node);
-            }
-        }
-        return List.of();
     }
 
     @SuppressWarnings("unchecked")

@@ -763,17 +763,6 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
                 .get();
     }
 
-    @SuppressWarnings("unchecked")
-    private static List<Map<String, Object>> rosterOfTeamNamed(Map<String, Object> game, String teamName) {
-        for (Object edge : (List<?>) map(game.get("participants")).get("edges")) {
-            Map<String, Object> node = map(map(edge).get("node"));
-            if (teamName.equals(node.get("name"))) {
-                return (List<Map<String, Object>>) node.get("roster");
-            }
-        }
-        return List.of();
-    }
-
     private String loggerOnTeam1() {
         return logBasketball(owner, named("Hoopers", me()), named("Rivals", guest("Ann")), false);
     }
@@ -902,11 +891,6 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
                         .extracting(error -> error.getExtensions().get("classification"))
                         .containsExactly("FORBIDDEN"));
         response.path("$.data").valueIsNull();
-    }
-
-    private static void block(Account blocker, Account blocked) {
-        assertThat(mutationTypename(blocker, "blockUser(input: { userId: %s })".formatted(blocked.id())))
-                .isEqualTo("BlockUserResponse");
     }
 
     private static String addUserCall(String teamId, Account account) {
