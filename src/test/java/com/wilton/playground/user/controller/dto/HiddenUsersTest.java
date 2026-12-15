@@ -173,6 +173,16 @@ class HiddenUsersTest {
                     .filteredOn(HiddenUserGraphQLDto.class::isInstance)
                     .hasSize(3);
         }
+
+        @Test
+        void blocked_withoutGameId_throwsWithTheFixedMessage() {
+            List<UserGraphQLDto> users = List.of(user(A_ID), user(X_ID));
+            BlockedUserContext context = contextOf(VIEWER_ID, block(VIEWER_ID, X_ID));
+
+            assertThatNullPointerException()
+                    .isThrownBy(() -> hiddenUsers.playersOnGame(users, null, principal(VIEWER_ID), context))
+                    .withMessage("gameId");
+        }
     }
 
     @Nested

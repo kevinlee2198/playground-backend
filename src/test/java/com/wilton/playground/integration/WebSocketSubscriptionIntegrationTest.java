@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -130,7 +131,9 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
             Long joinerId = getCurrentUserId(joinerHttp);
             Long viewerId = getCurrentUserId(viewerHttp);
             String gameId = createPublicBasketballGameAndGetId(ownerHttp);
-            String teamId = addTeam(ownerHttp, gameId, ownerId);
+            String awayId = addTeam(ownerHttp, gameId, "Away", ownerId);
+            String homeId = addTeam(ownerHttp, gameId, "Home", ownerId);
+            String teamId = homeId.equals(gameId) ? awayId : homeId;
             joinerHttp
                     .document("mutation { blockUser(input: { userId: %d }) { __typename } }".formatted(viewerId))
                     .execute()
@@ -148,6 +151,7 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
                       }
                     }
                     """.formatted(gameId);
+            AtomicReference<Object> eventHandle = new AtomicReference<>();
             StepVerifier viewerVerifier = StepVerifier.create(authenticatedWsTester(viewerSub)
                             .document(subscription)
                             .executeSubscription()
@@ -164,6 +168,7 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
                         assertThat(joinerId.toString().equals(roster.getLast().get("id")))
                                 .as("hidden entry carries the account id")
                                 .isFalse();
+                        eventHandle.set(roster.getLast().get("id"));
                     })
                     .thenCancel()
                     .verifyLater();
@@ -201,16 +206,41 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
 
             viewerVerifier.verify(VERIFY_TIMEOUT);
             bystanderVerifier.verify(VERIFY_TIMEOUT);
+
+            List<Map<String, Object>> queried = viewerHttp
+                    .document("""
+                            query {
+                              game(id: %s) { participants(first: 10) { edges { node { ... on TeamInstance {
+                                id roster { __typename ... on User { id } ... on HiddenUser { id } }
+                              } } } } }
+                            }
+                            """.formatted(gameId))
+                    .execute()
+                    .path("game.participants.edges[*].node")
+                    .entityList(MAP)
+                    .get()
+                    .stream()
+                    .filter(team -> teamId.equals(team.get("id")))
+                    .map(team -> entries(team.get("roster")))
+                    .findFirst()
+                    .orElseThrow();
+            assertThat(queried)
+                    .extracting(entry -> entry.get("__typename"))
+                    .as("queried roster types")
+                    .containsExactly("User", "HiddenUser");
+            assertThat(queried.getLast().get("id").equals(eventHandle.get()))
+                    .as("the event's handle equals the game read's handle")
+                    .isTrue();
         }
 
-        private String addTeam(HttpGraphQlTester owner, String gameId, Long playerId) {
+        private String addTeam(HttpGraphQlTester owner, String gameId, String name, Long playerId) {
             return owner.document("""
                             mutation {
-                              addGameParticipant(input: { teamInstance: { gameId: %s, name: "Home", userIds: [%d] } }) {
+                              addGameParticipant(input: { teamInstance: { gameId: %s, name: "%s", userIds: [%d] } }) {
                                 ... on AddGameParticipantResponse { participant { id } }
                               }
                             }
-                            """.formatted(gameId, playerId))
+                            """.formatted(gameId, name, playerId))
                     .execute()
                     .path("addGameParticipant.participant.id")
                     .entity(String.class)
@@ -221,6 +251,11 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
             return response.path("gameEvents.teamInstance.roster")
                     .entityList(MAP)
                     .get();
+        }
+
+        @SuppressWarnings("unchecked")
+        private static List<Map<String, Object>> entries(Object roster) {
+            return (List<Map<String, Object>>) roster;
         }
     }
 

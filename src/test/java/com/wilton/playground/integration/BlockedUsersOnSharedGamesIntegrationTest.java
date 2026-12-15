@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -531,6 +532,57 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
                 "RefreshTeamInstanceResponse");
 
         assertVisibleThenHidden(roster, viewer, member);
+    }
+
+    @Test
+    void oneHiddenPersonOnSeveralGames_listRead_hiddenOnEachWithThatGamesOwnHandle() {
+        List<String> gameIds = List.of(singlesGame(), singlesGame(), teamGame(), teamGame());
+        block(member, viewer);
+
+        Outcome listRead = read(viewer, MY_GAMES);
+
+        assertNoErrors(listRead);
+        List<String> listHandles = new ArrayList<>();
+        for (String gameId : gameIds) {
+            Map<String, Object> listed = listedGame(listRead, "games", gameId);
+            assertThat(listed != null).as("game listed").isTrue();
+            String listHandle = memberHandle(listed);
+            Outcome singleRead = read(viewer, GAME_PAGE.formatted(gameId));
+            assertNoErrors(singleRead);
+            assertThat(listHandle.equals(memberHandle(game(singleRead))))
+                    .as("the list read's handle equals the game read's handle for that game")
+                    .isTrue();
+            listHandles.add(listHandle);
+        }
+        assertThat(new HashSet<>(listHandles).size())
+                .as("distinct handles across the four games")
+                .isEqualTo(gameIds.size());
+    }
+
+    private String memberHandle(Map<String, Object> game) {
+        List<Map<String, Object>> people = new ArrayList<>();
+        for (Object edge : (List<?>) map(game.get("participants")).get("edges")) {
+            Map<String, Object> node = map(map(edge).get("node"));
+            if (node.containsKey("roster")) {
+                people.addAll(rosterEntries(node));
+            } else {
+                people.add(map(node.get("participant")));
+            }
+        }
+        assertThat(typenames(people)).as("people types").containsExactlyInAnyOrder("User", "HiddenUser");
+        Map<String, Object> visible = people.stream()
+                .filter(entry -> "User".equals(entry.get("__typename")))
+                .findFirst()
+                .orElseThrow();
+        assertThat(viewer.id().toString().equals(visible.get("id")))
+                .as("the visible entry is the viewer")
+                .isTrue();
+        Map<String, Object> hidden = people.stream()
+                .filter(entry -> "HiddenUser".equals(entry.get("__typename")))
+                .findFirst()
+                .orElseThrow();
+        assertHandleIsNotTheAccountId(hidden, member);
+        return (String) hidden.get("id");
     }
 
     private String homeWithViewerAndMember() {
