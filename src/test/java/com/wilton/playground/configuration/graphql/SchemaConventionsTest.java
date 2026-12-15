@@ -35,10 +35,12 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -83,6 +85,157 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             Map.entry("GroupEdge.node", "CONNECTION"));
 
     private static final Set<String> GATED_TYPE_NAMES = Set.of("League", "Group", "Owner");
+
+    enum BlockTreatment {
+        GAME_USER,
+        NULL_WHEN_HIDDEN,
+        LEFT_OUT_WHEN_HIDDEN,
+        NOT_REACHABLE_IN_A_BLOCK,
+        SHOWN
+    }
+
+    record UserFieldRule(BlockTreatment treatment, @Nullable String pinningTest) {}
+
+    private static final String ON_SHARED_GAMES = "BlockedUsersOnSharedGamesIntegrationTest#";
+
+    static final Map<String, UserFieldRule> USER_FIELDS = Map.ofEntries(
+            pinned(
+                    "TeamInstance.roster",
+                    BlockTreatment.GAME_USER,
+                    ON_SHARED_GAMES + "viewerBlocksOneOfThree_rosterListsVisibleThenHidden"),
+            pinned(
+                    "IndividualParticipant.participant",
+                    BlockTreatment.GAME_USER,
+                    ON_SHARED_GAMES + "viewerBlocksSinglesOpponent_viewerReadsGame_opponentReturnedWithoutError"),
+            pinned(
+                    "GameRecording.recordedBy",
+                    BlockTreatment.NULL_WHEN_HIDDEN,
+                    ON_SHARED_GAMES + "recorderBlocksViewer_recordedByIsNull"),
+            pinned(
+                    "GuestParticipant.addedBy",
+                    BlockTreatment.NULL_WHEN_HIDDEN,
+                    ON_SHARED_GAMES
+                            + "viewerBlocksOwner_teamGuestAddedByOwner_viewerReadsGuestsAddedBy_gameReturnedWithoutError"),
+            pinned(
+                    "Game.selfRemovedUsers",
+                    BlockTreatment.LEFT_OUT_WHEN_HIDDEN,
+                    ON_SHARED_GAMES + "ownerBlocksLeaver_leftOut_unblockedLeaverStillListed"),
+            pinned(
+                    "Query.user",
+                    BlockTreatment.NOT_REACHABLE_IN_A_BLOCK,
+                    "UserControllerGraphQlTest#user_returnsNull_whenBlocked"),
+            pinned(
+                    "FollowRequest.requester",
+                    BlockTreatment.NOT_REACHABLE_IN_A_BLOCK,
+                    "FollowRequestIntegrationTest.BlockWithPendingRequest#blockUserWithPendingRequest_deletesRequest"),
+            pinned(
+                    "FollowRequest.target",
+                    BlockTreatment.NOT_REACHABLE_IN_A_BLOCK,
+                    "FollowRequestIntegrationTest.BlockWithPendingRequest#blockUserWithPendingRequest_deletesRequest"),
+            pinned(
+                    "FollowUserResponse.user",
+                    BlockTreatment.NOT_REACHABLE_IN_A_BLOCK,
+                    "FollowIntegrationTest.Blocking#cannotFollowBlockedUser_returnsUserBlockedError"),
+            pinned(
+                    "GameMedia.addedBy",
+                    BlockTreatment.NOT_REACHABLE_IN_A_BLOCK,
+                    "GameMediaIntegrationTest.Authorization#blockedUserMedia_isExcludedFromGameMedia"),
+            pinned(
+                    "ImageMedia.addedBy",
+                    BlockTreatment.NOT_REACHABLE_IN_A_BLOCK,
+                    "GameMediaIntegrationTest.Authorization#blockedUserMedia_isExcludedFromGameMedia"),
+            pinned(
+                    "VideoMedia.addedBy",
+                    BlockTreatment.NOT_REACHABLE_IN_A_BLOCK,
+                    "GameMediaIntegrationTest.Authorization#blockedUserMedia_isExcludedFromGameMedia"),
+            pinned(
+                    "LivestreamMedia.addedBy",
+                    BlockTreatment.NOT_REACHABLE_IN_A_BLOCK,
+                    "GameMediaIntegrationTest.Authorization#blockedUserMedia_isExcludedFromGameMedia"),
+            pinned(
+                    "LinkMedia.addedBy",
+                    BlockTreatment.NOT_REACHABLE_IN_A_BLOCK,
+                    "GameMediaIntegrationTest.Authorization#blockedUserMedia_isExcludedFromGameMedia"),
+            shown("AddedToGameNotification.addedBy"),
+            shown("BaseballBattingStats.user"),
+            shown("BaseballFieldingStats.user"),
+            shown("BaseballPitchingStats.user"),
+            shown("BasketballStats.user"),
+            shown("ChatRoomMember.user"),
+            shown("Edge.node"),
+            shown("Follow.follower"),
+            shown("Follow.following"),
+            shown("FollowRequestApprovedNotification.approver"),
+            shown("FollowRequestReceivedNotification.requester"),
+            shown("FootballDefensiveStats.user"),
+            shown("FootballOffensiveStats.user"),
+            shown("FootballSpecialTeamsStats.user"),
+            shown("GameInvitation.invitee"),
+            shown("GameInvitation.inviter"),
+            shown("GameInvitationReceivedNotification.inviter"),
+            shown("GameIssueReportedNotification.reporter"),
+            shown("GameMember.user"),
+            shown("GameResult.confirmedBy"),
+            shown("GameResult.reportedBy"),
+            shown("GameResultConfirmedNotification.confirmedBy"),
+            shown("GameResultDisputedNotification.disputedBy"),
+            shown("GameResultReportedNotification.reporter"),
+            shown("GameResultVoidedNotification.voidedBy"),
+            shown("Group.createdBy"),
+            shown("GroupMemberAddedNotification.addedBy"),
+            shown("GroupMemberRemovedNotification.removedBy"),
+            shown("GroupMembership.invitedBy"),
+            shown("GroupMembership.user"),
+            shown("GroupPlayer.user"),
+            shown("HasUser.user"),
+            shown("Invitation.acceptedBy"),
+            shown("Invitation.invitedBy"),
+            shown("Invitation.invitee"),
+            shown("InvitationAcceptedNotification.acceptedBy"),
+            shown("InvitationDeclinedNotification.declinedBy"),
+            shown("InvitationReceivedNotification.inviter"),
+            shown("InviteLink.createdBy"),
+            shown("InviteLink.revokedBy"),
+            shown("InviteLinkRedeemedNotification.redeemedBy"),
+            shown("InvitePreview.displayAdmins"),
+            shown("InvitePreview.invitedByUser"),
+            shown("League.createdBy"),
+            shown("LeagueArchivedNotification.archivedBy"),
+            shown("LeagueMemberAddedNotification.addedBy"),
+            shown("LeagueMemberRemovedNotification.removedBy"),
+            shown("LeagueMembership.invitedBy"),
+            shown("LeagueMembership.user"),
+            shown("LeaguePlayer.user"),
+            shown("LeagueTeam.captain"),
+            shown("MediaChatMessage.user"),
+            shown("MemberJoinedChatMessage.member"),
+            shown("MemberLeftChatMessage.member"),
+            shown("NewFollowerNotification.follower"),
+            shown("OccurrenceRsvp.user"),
+            shown("Organization.createdBy"),
+            shown("OrganizationAdmin.invitedBy"),
+            shown("OrganizationAdmin.user"),
+            shown("PickleballStats.user"),
+            shown("StandingRsvp.user"),
+            shown("TennisStats.user"),
+            shown("TextChatMessage.user"),
+            shown("UnfollowUserResponse.user"),
+            shown("UserChatMessage.user"),
+            shown("UserEdge.node"),
+            shown("ViewerFollowingUsers.nodes"),
+            shown("VolleyballStats.user"),
+            shown("WithdrawFromOccurrenceResponse.promotedUser"));
+
+    private static final Set<BlockTreatment> HIDING_TREATMENTS =
+            Set.of(BlockTreatment.GAME_USER, BlockTreatment.NULL_WHEN_HIDDEN, BlockTreatment.LEFT_OUT_WHEN_HIDDEN);
+
+    private static Map.Entry<String, UserFieldRule> pinned(String field, BlockTreatment treatment, String pinningTest) {
+        return Map.entry(field, new UserFieldRule(treatment, pinningTest));
+    }
+
+    private static Map.Entry<String, UserFieldRule> shown(String field) {
+        return Map.entry(field, new UserFieldRule(BlockTreatment.SHOWN, null));
+    }
 
     static final Set<String> EXPLICITLY_RESOLVED = Set.of(
             "GameParticipant",
@@ -176,6 +329,202 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     .as("A League/Group/Owner-typed field was added or removed: classify it in"
                             + " LEAGUE_GROUP_OWNER_FIELDS (and gate its resolver if it is GATED)")
                     .containsExactlyInAnyOrderElementsOf(LEAGUE_GROUP_OWNER_FIELDS.keySet());
+        }
+    }
+
+    @Nested
+    class BlockedUsers {
+
+        @Test
+        void everyFieldThatCanReturnAUserIsClassified() {
+            GraphQLSchema schema = graphQlSource.schema();
+            Set<String> userInterfaces = schema.getObjectType("User").getInterfaces().stream()
+                    .map(GraphQLNamedType::getName)
+                    .collect(Collectors.toSet());
+            Set<String> found = new HashSet<>();
+            for (GraphQLNamedType type : schema.getAllTypesAsList()) {
+                if (!(type instanceof GraphQLFieldsContainer container)
+                        || type.getName().startsWith("__")) {
+                    continue;
+                }
+                for (GraphQLFieldDefinition field : container.getFieldDefinitions()) {
+                    GraphQLNamedType fieldType = GraphQLTypeUtil.unwrapAll(field.getType());
+                    boolean canReturnAUser = fieldType.getName().equals("User")
+                            || fieldType instanceof GraphQLUnionType union && hasMember(union, "User")
+                            || fieldType instanceof GraphQLInterfaceType
+                                    && userInterfaces.contains(fieldType.getName());
+                    if (canReturnAUser) {
+                        found.add(container.getName() + "." + field.getName());
+                    }
+                }
+            }
+
+            assertThat(found)
+                    .as("A field that can return a User was added or removed. Classify it in USER_FIELDS. SHOWN is a"
+                            + " backlog entry, not a decision that it is safe: route the resolver through HiddenUsers"
+                            + " unless the person cannot be in a block with the viewer there.")
+                    .containsExactlyInAnyOrderElementsOf(USER_FIELDS.keySet());
+        }
+
+        @Test
+        void gameUserFieldsAreUnionsWithHiddenUser() {
+            List<String> offenders = fieldsTreatedAs(BlockTreatment.GAME_USER).stream()
+                    .filter(name ->
+                            !(GraphQLTypeUtil.unwrapAll(fieldNamed(name).getType()) instanceof GraphQLUnionType union
+                                    && hasMember(union, "User")
+                                    && hasMember(union, "HiddenUser")))
+                    .toList();
+
+            assertThat(offenders)
+                    .as("GAME_USER fields must return a union of User and HiddenUser")
+                    .isEmpty();
+        }
+
+        @Test
+        void nullWhenHiddenFieldsAreNullable() {
+            List<String> offenders = fieldsTreatedAs(BlockTreatment.NULL_WHEN_HIDDEN).stream()
+                    .filter(name -> !GraphQLTypeUtil.simplePrint(
+                                    fieldNamed(name).getType())
+                            .equals("User"))
+                    .toList();
+
+            assertThat(offenders)
+                    .as("NULL_WHEN_HIDDEN fields must be a nullable User")
+                    .isEmpty();
+        }
+
+        @Test
+        void leftOutFieldsAreLists() {
+            List<String> offenders = fieldsTreatedAs(BlockTreatment.LEFT_OUT_WHEN_HIDDEN).stream()
+                    .filter(name -> !GraphQLTypeUtil.isList(
+                            GraphQLTypeUtil.unwrapNonNull(fieldNamed(name).getType())))
+                    .toList();
+
+            assertThat(offenders)
+                    .as("LEFT_OUT_WHEN_HIDDEN fields must be lists")
+                    .isEmpty();
+        }
+
+        @Test
+        void hiddenUserIsOnlyInGameUserUnions() {
+            List<String> unionsWithHiddenUser = graphQlSource.schema().getAllTypesAsList().stream()
+                    .filter(type -> type instanceof GraphQLUnionType union && hasMember(union, "HiddenUser"))
+                    .map(GraphQLNamedType::getName)
+                    .toList();
+
+            assertThat(unionsWithHiddenUser).containsExactlyInAnyOrder("GameUser", "IndividualParticipantWho");
+        }
+
+        @Test
+        void hiddenUser_hasExactlyTheIdField() {
+            GraphQLSchema schema = graphQlSource.schema();
+
+            assertThat(schema.getObjectType("HiddenUser").getFieldDefinitions())
+                    .extracting(GraphQLFieldDefinition::getName)
+                    .containsExactly("id");
+            assertThat(((GraphQLUnionType) schema.getType("GameUser")).getTypes())
+                    .extracting(GraphQLNamedType::getName)
+                    .containsExactlyInAnyOrder("User", "HiddenUser");
+        }
+
+        @Test
+        void hiddenFieldsDocumentTheBlock() {
+            List<String> offenders = USER_FIELDS.entrySet().stream()
+                    .filter(entry -> HIDING_TREATMENTS.contains(entry.getValue().treatment()))
+                    .map(Map.Entry::getKey)
+                    .filter(name -> {
+                        String description = fieldNamed(name).getDescription();
+                        return description == null || !description.contains("in a block");
+                    })
+                    .toList();
+
+            assertThat(offenders)
+                    .as("A field that hides someone must say \"in a block\" in its description")
+                    .isEmpty();
+        }
+
+        @Test
+        void everyHidingRuleNamesAnExistingTest() {
+            Map<String, Class<?>> testClasses = testClassesNamed(USER_FIELDS.values().stream()
+                    .map(UserFieldRule::pinningTest)
+                    .filter(Objects::nonNull)
+                    .map(test -> test.substring(0, test.indexOf('#')).split("\\.")[0])
+                    .collect(Collectors.toSet()));
+
+            List<String> offenders = USER_FIELDS.entrySet().stream()
+                    .filter(entry -> entry.getValue().treatment() != BlockTreatment.SHOWN)
+                    .filter(entry -> !namesAnExistingTest(entry.getValue().pinningTest(), testClasses))
+                    .map(Map.Entry::getKey)
+                    .toList();
+
+            assertThat(offenders)
+                    .as("Every rule that is not SHOWN names an existing test as Outer.Inner#method")
+                    .isEmpty();
+        }
+
+        private static boolean hasMember(GraphQLUnionType union, String memberName) {
+            return union.getTypes().stream().anyMatch(member -> member.getName().equals(memberName));
+        }
+
+        private static List<String> fieldsTreatedAs(BlockTreatment treatment) {
+            return USER_FIELDS.entrySet().stream()
+                    .filter(entry -> entry.getValue().treatment() == treatment)
+                    .map(Map.Entry::getKey)
+                    .toList();
+        }
+
+        private GraphQLFieldDefinition fieldNamed(String qualifiedName) {
+            String[] typeAndField = qualifiedName.split("\\.");
+            GraphQLFieldsContainer container =
+                    (GraphQLFieldsContainer) graphQlSource.schema().getType(typeAndField[0]);
+            return container.getFieldDefinition(typeAndField[1]);
+        }
+
+        private static boolean namesAnExistingTest(@Nullable String pinningTest, Map<String, Class<?>> testClasses) {
+            if (pinningTest == null || !pinningTest.contains("#")) {
+                return false;
+            }
+            String[] classAndMethod = pinningTest.split("#", 2);
+            String[] classNames = classAndMethod[0].split("\\.");
+            Class<?> testClass = testClasses.get(classNames[0]);
+            for (int i = 1; i < classNames.length && testClass != null; i++) {
+                String nestedName = classNames[i];
+                testClass = Arrays.stream(testClass.getDeclaredClasses())
+                        .filter(nested -> nested.getSimpleName().equals(nestedName))
+                        .findFirst()
+                        .orElse(null);
+            }
+            return testClass != null
+                    && Arrays.stream(testClass.getDeclaredMethods())
+                            .anyMatch(method -> method.getName().equals(classAndMethod[1])
+                                    && method.isAnnotationPresent(Test.class));
+        }
+
+        private Map<String, Class<?>> testClassesNamed(Set<String> simpleNames) {
+            ClassPathScanningCandidateComponentProvider scanner =
+                    new ClassPathScanningCandidateComponentProvider(false);
+            scanner.addIncludeFilter((reader, factory) -> {
+                String className = reader.getClassMetadata().getClassName();
+                return simpleNames.contains(className.substring(className.lastIndexOf('.') + 1));
+            });
+            Map<String, Class<?>> bySimpleName = new HashMap<>();
+            for (BeanDefinition candidate : scanner.findCandidateComponents("com.wilton.playground")) {
+                Class<?> clazz;
+                try {
+                    clazz = Class.forName(
+                            candidate.getBeanClassName(), false, getClass().getClassLoader());
+                } catch (ClassNotFoundException e) {
+                    throw new IllegalStateException(e);
+                }
+                if (clazz.getProtectionDomain()
+                        .getCodeSource()
+                        .getLocation()
+                        .getPath()
+                        .contains("/test/")) {
+                    bySimpleName.put(clazz.getSimpleName(), clazz);
+                }
+            }
+            return bySimpleName;
         }
     }
 

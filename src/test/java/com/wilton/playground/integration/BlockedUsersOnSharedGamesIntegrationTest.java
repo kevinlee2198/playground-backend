@@ -51,6 +51,8 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
     private static final String ROSTER_IDS_PAGE = "query { game(id: %s) { id " + ROSTER_IDS + " } }";
     private static final String MY_GAMES_ROSTER_IDS =
             "query { games(input: { myGames: true }, first: 20) { edges { node { id " + ROSTER_IDS + " } } } }";
+    private static final String TEAM_ROSTER =
+            "id name roster { __typename ... on User { id } ... on HiddenUser { id } }";
     private static final String ADDED = "AddUserToTeamInstanceResponse";
     private static final String HANDLE_PATTERN = "[A-Za-z0-9_-]{22}";
 
@@ -418,6 +420,155 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
 
         assertNoErrors(outcome);
         assertRecordedByNull(outcome);
+    }
+
+    @Test
+    void addUsersToTeamInstance_responseRosterHidesTheBlocked() {
+        Account added = account("bur-added");
+        String homeId = addTeam(createTeamGame(), "Home", member);
+        block(member, owner);
+
+        List<Map<String, Object>> roster = teamInstanceResponseRoster(
+                owner,
+                "addUsersToTeamInstance(input: { teamInstanceId: %s, userIds: [%s] })".formatted(homeId, added.id()),
+                "AddUsersToTeamInstanceResponse");
+
+        assertVisibleThenHidden(roster, added, member);
+    }
+
+    @Test
+    void removeUserFromTeamInstance_viewerLeaves_responseKeepsTheHiddenMember() {
+        String homeId = homeWithViewerAndMember();
+        block(viewer, member);
+
+        List<Map<String, Object>> roster = teamInstanceResponseRoster(
+                viewer,
+                "removeUserFromTeamInstance(input: { teamInstanceId: %s, userId: %s })".formatted(homeId, viewer.id()),
+                "RemoveUserFromTeamInstanceResponse");
+
+        assertThat(typenames(roster)).as("roster types").containsExactly("HiddenUser");
+        assertHandleIsNotTheAccountId(roster.getFirst(), member);
+    }
+
+    @Test
+    void removeUsersFromTeamInstance_responseRosterHidesTheBlocked() {
+        Account removed = account("bur-removed");
+        String homeId = homeWithViewerAndMember();
+        assertThat(mutationTypename(owner, addUserCall(homeId, removed))).isEqualTo(ADDED);
+        block(owner, member);
+
+        List<Map<String, Object>> roster = teamInstanceResponseRoster(
+                owner,
+                "removeUsersFromTeamInstance(input: { teamInstanceId: %s, userIds: [%s] })"
+                        .formatted(homeId, removed.id()),
+                "RemoveUsersFromTeamInstanceResponse");
+
+        assertVisibleThenHidden(roster, viewer, member);
+    }
+
+    @Test
+    void addGuestToTeamInstance_responseRosterHidesTheBlocked() {
+        String homeId = homeWithViewerAndMember();
+        block(member, owner);
+
+        List<Map<String, Object>> roster = teamInstanceResponseRoster(
+                owner,
+                "addGuestToTeamInstance(input: { teamInstanceId: %s, displayName: \"Cy\" })".formatted(homeId),
+                "AddGuestToTeamInstanceResponse");
+
+        assertVisibleThenHidden(roster, viewer, member);
+    }
+
+    @Test
+    void updateGameParticipant_renameOnly_responseRosterHidesTheBlocked() {
+        String homeId = homeWithViewerAndMember();
+        block(owner, member);
+
+        Map<String, Object> payload = mutationResponse(
+                owner,
+                "updateGameParticipant(input: { teamInstance: { id: %s, name: \"Renamed\" } })".formatted(homeId),
+                "UpdateGameParticipantResponse",
+                "participant { ... on TeamInstance { " + TEAM_ROSTER + " } }");
+
+        assertVisibleThenHidden(rosterEntries(map(payload.get("participant"))), viewer, member);
+    }
+
+    @Test
+    void updateGameParticipants_scoreOnly_responseRosterHidesTheBlocked() {
+        String homeId = homeWithViewerAndMember();
+        block(member, owner);
+
+        Map<String, Object> payload = mutationResponse(
+                owner,
+                "updateGameParticipants(input: { teamInstances: { teamInstances: [{ id: %s, metadata: { basketball: { score: 10 } } }] } })"
+                        .formatted(homeId),
+                "UpdateGameParticipantsResponse",
+                "participants { ... on TeamInstance { " + TEAM_ROSTER + " } }");
+
+        List<?> participants = (List<?>) payload.get("participants");
+        assertThat(participants.size()).as("participants returned").isEqualTo(1);
+        assertVisibleThenHidden(rosterEntries(map(participants.getFirst())), viewer, member);
+    }
+
+    @Test
+    void refreshTeamInstanceFromTeam_leagueAdminWithARosteredBlocker_responseHidesThem() {
+        LeagueTestFixtures leagues = new LeagueTestFixtures(owner.tester());
+        String leagueId = leagues.createLeague(leagues.createOrganization("Blocked Org"), "Blocked League", "PUBLIC");
+        String seasonId = leagues.createSeason(leagueId);
+        String homeTeamId = leagues.createTeam(seasonId, "Home");
+        String awayTeamId = leagues.createTeam(seasonId, "Away");
+        for (Account player : List.of(viewer, member)) {
+            leagues.addMember(leagueId, player.tester(), player.id());
+            leagues.addPlayerToTeam(homeTeamId, leagues.leaguePlayerId(leagueId, player.id()));
+        }
+        String gameId = leagues.scheduleGame(leagueId, seasonId, homeTeamId, awayTeamId, "PUBLIC");
+        String homeId = leagues.teamInstanceId(gameId, "Home");
+        block(member, owner);
+
+        List<Map<String, Object>> roster = teamInstanceResponseRoster(
+                owner,
+                "refreshTeamInstanceFromTeam(input: { teamInstanceId: \"%s\" })".formatted(homeId),
+                "RefreshTeamInstanceResponse");
+
+        assertVisibleThenHidden(roster, viewer, member);
+    }
+
+    private String homeWithViewerAndMember() {
+        String homeId = addTeam(createTeamGame(), "Home", viewer);
+        assertThat(mutationTypename(owner, addUserCall(homeId, member))).isEqualTo(ADDED);
+        return homeId;
+    }
+
+    private static List<Map<String, Object>> teamInstanceResponseRoster(
+            Account caller, String call, String responseType) {
+        Map<String, Object> payload =
+                mutationResponse(caller, call, responseType, "teamInstance { " + TEAM_ROSTER + " }");
+        return rosterEntries(map(payload.get("teamInstance")));
+    }
+
+    private static Map<String, Object> mutationResponse(
+            Account caller, String call, String responseType, String selection) {
+        Outcome outcome = read(
+                caller, "mutation { %s { __typename ... on %s { %s } } }".formatted(call, responseType, selection));
+        assertNoErrors(outcome);
+        Map<String, Object> payload = map(field(outcome, call.substring(0, call.indexOf('('))));
+        assertThat(payload.get("__typename")).isEqualTo(responseType);
+        return payload;
+    }
+
+    private static void assertVisibleThenHidden(List<Map<String, Object>> roster, Account visible, Account hidden) {
+        assertThat(typenames(roster)).as("roster types").containsExactly("User", "HiddenUser");
+        assertThat(visible.id().toString().equals(roster.getFirst().get("id")))
+                .as("the visible entry is the expected account")
+                .isTrue();
+        assertHandleIsNotTheAccountId(roster.getLast(), hidden);
+    }
+
+    private static void assertHandleIsNotTheAccountId(Map<String, Object> entry, Account hidden) {
+        Object handle = entry.get("id");
+        assertThat(handle != null && !handle.equals(hidden.id().toString()))
+                .as("hidden entry has an id that is not the account id")
+                .isTrue();
     }
 
     private String singlesGame() {

@@ -1,14 +1,24 @@
 package com.wilton.playground.integration;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.graphql.test.tester.WebSocketGraphQlTester;
 import reactor.core.publisher.Flux;
 import reactor.test.StepVerifier;
 
 class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
+
+    private static final ParameterizedTypeReference<Map<String, Object>> MAP = new ParameterizedTypeReference<>() {};
 
     private static final Duration VERIFY_TIMEOUT = Duration.ofSeconds(10);
 
@@ -106,6 +116,127 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
 
             ownerVerifier.verify(VERIFY_TIMEOUT);
             strangerVerifier.verify(VERIFY_TIMEOUT);
+        }
+
+        @Test
+        void rosterUpdated_blockedJoiner_isHiddenUser_bystanderSeesUser() throws InterruptedException {
+            String viewerSub = "ws-roster-viewer";
+            String bystanderSub = "ws-roster-bystander";
+            HttpGraphQlTester ownerHttp = authenticatedTester("ws-roster-owner");
+            HttpGraphQlTester joinerHttp = authenticatedTester("ws-roster-joiner");
+            HttpGraphQlTester viewerHttp = authenticatedTester(viewerSub);
+            provisionUser(authenticatedTester(bystanderSub));
+            Long ownerId = getCurrentUserId(ownerHttp);
+            Long joinerId = getCurrentUserId(joinerHttp);
+            Long viewerId = getCurrentUserId(viewerHttp);
+            String gameId = createPublicTeamGame(ownerHttp);
+            String teamId = addTeam(ownerHttp, gameId, ownerId);
+            joinerHttp
+                    .document("mutation { blockUser(input: { userId: %d }) { __typename } }".formatted(viewerId))
+                    .execute()
+                    .path("blockUser.__typename")
+                    .entity(String.class)
+                    .isEqualTo("BlockUserResponse");
+
+            String subscription = """
+                    subscription {
+                      gameEvents(gameId: %s) {
+                        __typename
+                        ... on TeamRosterUpdatedEvent {
+                          teamInstance { roster { __typename ... on User { id } ... on HiddenUser { id } } }
+                        }
+                      }
+                    }
+                    """.formatted(gameId);
+            StepVerifier viewerVerifier = StepVerifier.create(authenticatedWsTester(viewerSub)
+                            .document(subscription)
+                            .executeSubscription()
+                            .toFlux())
+                    .assertNext(response -> {
+                        List<Map<String, Object>> roster = roster(response);
+                        assertThat(roster)
+                                .extracting(entry -> entry.get("__typename"))
+                                .as("roster types")
+                                .containsExactly("User", "HiddenUser");
+                        assertThat(ownerId.toString().equals(roster.getFirst().get("id")))
+                                .as("the visible entry is the owner")
+                                .isTrue();
+                        assertThat(joinerId.toString().equals(roster.getLast().get("id")))
+                                .as("hidden entry carries the account id")
+                                .isFalse();
+                    })
+                    .thenCancel()
+                    .verifyLater();
+            StepVerifier bystanderVerifier = StepVerifier.create(authenticatedWsTester(bystanderSub)
+                            .document(subscription)
+                            .executeSubscription()
+                            .toFlux())
+                    .assertNext(response -> {
+                        List<Map<String, Object>> roster = roster(response);
+                        assertThat(roster)
+                                .extracting(entry -> entry.get("__typename"))
+                                .as("roster types")
+                                .containsExactly("User", "User");
+                        Set<Object> ids =
+                                roster.stream().map(entry -> entry.get("id")).collect(Collectors.toSet());
+                        assertThat(ids.equals(Set.of(ownerId.toString(), joinerId.toString())))
+                                .as("the roster is the owner and the joiner")
+                                .isTrue();
+                    })
+                    .thenCancel()
+                    .verifyLater();
+
+            Thread.sleep(SUBSCRIPTION_SETUP_MILLIS);
+
+            joinerHttp
+                    .document("""
+                            mutation {
+                              addUserToTeamInstance(input: { teamInstanceId: %s, userId: %d }) { __typename }
+                            }
+                            """.formatted(teamId, joinerId))
+                    .execute()
+                    .path("addUserToTeamInstance.__typename")
+                    .entity(String.class)
+                    .isEqualTo("AddUserToTeamInstanceResponse");
+
+            viewerVerifier.verify(VERIFY_TIMEOUT);
+            bystanderVerifier.verify(VERIFY_TIMEOUT);
+        }
+
+        private String createPublicTeamGame(HttpGraphQlTester owner) {
+            return owner.document("""
+                            mutation {
+                              createGame(input: { basketball: {
+                                startDate: "2026-04-01T18:00:00Z", metadata: { format: FIVE_ON_FIVE }, visibility: PUBLIC
+                              } }) {
+                                ... on CreateGameResponse { game { id } }
+                              }
+                            }
+                            """)
+                    .execute()
+                    .path("createGame.game.id")
+                    .entity(String.class)
+                    .get();
+        }
+
+        private String addTeam(HttpGraphQlTester owner, String gameId, Long playerId) {
+            return owner.document("""
+                            mutation {
+                              addGameParticipant(input: { teamInstance: { gameId: %s, name: "Home", userIds: [%d] } }) {
+                                ... on AddGameParticipantResponse { participant { id } }
+                              }
+                            }
+                            """.formatted(gameId, playerId))
+                    .execute()
+                    .path("addGameParticipant.participant.id")
+                    .entity(String.class)
+                    .get();
+        }
+
+        private List<Map<String, Object>> roster(GraphQlTester.Response response) {
+            return response.path("gameEvents.teamInstance.roster")
+                    .entityList(MAP)
+                    .get();
         }
     }
 
