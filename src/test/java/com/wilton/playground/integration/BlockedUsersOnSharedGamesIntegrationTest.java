@@ -801,10 +801,7 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
     private static void assertHiddenLast(Map<String, Object> game, String teamName, Account hidden) {
         List<Map<String, Object>> roster = roster(game, teamName);
         assertThat(typenames(roster)).as("roster types").endsWith("HiddenUser").containsOnlyOnce("HiddenUser");
-        Object handle = roster.getLast().get("id");
-        assertThat(handle != null && !handle.equals(hidden.id().toString()))
-                .as("hidden entry has an id that is not the account id")
-                .isTrue();
+        assertHandleIsNotTheAccountId(roster.getLast(), hidden);
     }
 
     private static void assertEveryoneIsAUser(Map<String, Object> game) {

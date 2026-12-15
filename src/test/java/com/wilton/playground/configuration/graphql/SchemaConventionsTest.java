@@ -37,6 +37,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -305,25 +306,28 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
     @Autowired
     private GraphQlSource graphQlSource;
 
+    private Set<String> fieldsWhoseTypeMatches(Predicate<GraphQLNamedType> fieldType) {
+        Set<String> found = new HashSet<>();
+        for (GraphQLNamedType type : graphQlSource.schema().getAllTypesAsList()) {
+            if (!(type instanceof GraphQLFieldsContainer container)
+                    || type.getName().startsWith("__")) {
+                continue;
+            }
+            for (GraphQLFieldDefinition field : container.getFieldDefinitions()) {
+                if (fieldType.test(GraphQLTypeUtil.unwrapAll(field.getType()))) {
+                    found.add(container.getName() + "." + field.getName());
+                }
+            }
+        }
+        return found;
+    }
+
     @Nested
     class ReadGatedFields {
 
         @Test
         void everyLeagueGroupOrOwnerTypedFieldIsClassified() {
-            Set<String> found = new HashSet<>();
-            for (GraphQLNamedType type : graphQlSource.schema().getAllTypesAsList()) {
-                if (!(type instanceof GraphQLFieldsContainer container)
-                        || type.getName().startsWith("__")) {
-                    continue;
-                }
-                for (GraphQLFieldDefinition field : container.getFieldDefinitions()) {
-                    String fieldType =
-                            GraphQLTypeUtil.unwrapAll(field.getType()).getName();
-                    if (GATED_TYPE_NAMES.contains(fieldType)) {
-                        found.add(container.getName() + "." + field.getName());
-                    }
-                }
-            }
+            Set<String> found = fieldsWhoseTypeMatches(type -> GATED_TYPE_NAMES.contains(type.getName()));
 
             assertThat(found)
                     .as("A League/Group/Owner-typed field was added or removed: classify it in"
@@ -337,27 +341,14 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
 
         @Test
         void everyFieldThatCanReturnAUserIsClassified() {
-            GraphQLSchema schema = graphQlSource.schema();
-            Set<String> userInterfaces = schema.getObjectType("User").getInterfaces().stream()
+            Set<String> userInterfaces = graphQlSource.schema().getObjectType("User").getInterfaces().stream()
                     .map(GraphQLNamedType::getName)
                     .collect(Collectors.toSet());
-            Set<String> found = new HashSet<>();
-            for (GraphQLNamedType type : schema.getAllTypesAsList()) {
-                if (!(type instanceof GraphQLFieldsContainer container)
-                        || type.getName().startsWith("__")) {
-                    continue;
-                }
-                for (GraphQLFieldDefinition field : container.getFieldDefinitions()) {
-                    GraphQLNamedType fieldType = GraphQLTypeUtil.unwrapAll(field.getType());
-                    boolean canReturnAUser = fieldType.getName().equals("User")
+            Set<String> found =
+                    fieldsWhoseTypeMatches(fieldType -> fieldType.getName().equals("User")
                             || fieldType instanceof GraphQLUnionType union && hasMember(union, "User")
                             || fieldType instanceof GraphQLInterfaceType
-                                    && userInterfaces.contains(fieldType.getName());
-                    if (canReturnAUser) {
-                        found.add(container.getName() + "." + field.getName());
-                    }
-                }
-            }
+                                    && userInterfaces.contains(fieldType.getName()));
 
             assertThat(found)
                     .as("A field that can return a User was added or removed. Classify it in USER_FIELDS. SHOWN is a"
@@ -448,7 +439,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             Map<String, Class<?>> testClasses = testClassesNamed(USER_FIELDS.values().stream()
                     .map(UserFieldRule::pinningTest)
                     .filter(Objects::nonNull)
-                    .map(test -> test.substring(0, test.indexOf('#')).split("\\.")[0])
+                    .map(test -> test.split("[.#]")[0])
                     .collect(Collectors.toSet()));
 
             List<String> offenders = USER_FIELDS.entrySet().stream()
