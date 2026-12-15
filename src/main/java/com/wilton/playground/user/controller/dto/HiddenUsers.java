@@ -78,10 +78,7 @@ public class HiddenUsers {
     }
 
     public Optional<Long> accountFor(
-            @Nullable String hiddenUserId, Long gameId, Collection<Long> candidates, PlaygroundPrincipal viewer) {
-        if (hiddenUserId == null) {
-            return Optional.empty();
-        }
+            String hiddenUserId, Long gameId, Collection<Long> candidates, PlaygroundPrincipal viewer) {
         byte[] wanted = hiddenUserId.getBytes(StandardCharsets.US_ASCII);
         for (Long candidate : candidates) {
             if (!candidate.equals(viewer.id())

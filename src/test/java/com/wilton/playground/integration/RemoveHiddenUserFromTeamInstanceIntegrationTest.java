@@ -5,10 +5,14 @@ import static com.wilton.playground.integration.ArchiveRaceSupport.principal;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameParticipantService;
+import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
+import com.wilton.playground.core.service.dto.event.TeamRosterUpdatedEvent;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
 import com.wilton.playground.user.config.HiddenUserProperties;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -18,11 +22,13 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -32,6 +38,7 @@ import org.springframework.boot.logging.LoggingSystem;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.transaction.PlatformTransactionManager;
+import reactor.core.Disposable;
 
 @ExtendWith(OutputCaptureExtension.class)
 class RemoveHiddenUserFromTeamInstanceIntegrationTest extends AbstractGameRecordingIntegrationTest {
@@ -40,6 +47,8 @@ class RemoveHiddenUserFromTeamInstanceIntegrationTest extends AbstractGameRecord
     private static final String REMOVED = "RemoveHiddenUserFromTeamInstanceResponse";
     private static final String NOT_FOUND = "HiddenUserNotFoundError";
     private static final String NOT_FOUND_MESSAGE = "No one on this team matches that hidden player.";
+    private static final Map<String, Object> NOT_FOUND_BODY =
+            Map.of("data", Map.of(REMOVE, Map.of("__typename", NOT_FOUND, "message", NOT_FOUND_MESSAGE)));
     private static final String ROSTER = "roster { __typename ... on User { id } ... on HiddenUser { id } }";
     private static final String REMOVE_DOCUMENT = """
             mutation {
@@ -69,6 +78,9 @@ class RemoveHiddenUserFromTeamInstanceIntegrationTest extends AbstractGameRecord
 
     @Autowired
     private LoggingSystem loggingSystem;
+
+    @Autowired
+    private GameEventPublisher gameEventPublisher;
 
     private Account owner;
     private Account member;
@@ -192,16 +204,50 @@ class RemoveHiddenUserFromTeamInstanceIntegrationTest extends AbstractGameRecord
                 memberHandle.substring(0, 21),
                 member.id().toString());
 
-        Map<String, Object> expected =
-                Map.of("data", Map.of(REMOVE, Map.of("__typename", NOT_FOUND, "message", NOT_FOUND_MESSAGE)));
         for (String handle : handles) {
-            assertThat(expected.equals(removeByHandle(owner, homeId, handle)))
+            assertThat(NOT_FOUND_BODY.equals(removeByHandle(owner, homeId, handle)))
                     .as("every unmatched handle gets the identical not-found body")
                     .isTrue();
         }
         assertThat(rosterOf(homeId).equals(List.of(member.id())))
                 .as("the roster is unchanged")
                 .isTrue();
+    }
+
+    @Test
+    void awayMembersHandleWithTheHomeTeamsId_notFound_nothingChanges_awayTeamsIdRemoves() {
+        Account homePlayer = account("rhu-home-player");
+        String gameId = createPublicBasketballGameAndGetId(owner.tester());
+        String homeId = addTeam(gameId, "Home", homePlayer);
+        String awayId = addTeam(gameId, "Away", member);
+        block(member, owner);
+        String handle = hiddenHandle(owner, gameId, "Away");
+        List<GameSubscriptionEvent> events = new CopyOnWriteArrayList<>();
+        Disposable subscription =
+                gameEventPublisher.subscribe(Long.parseLong(gameId)).subscribe(events::add);
+
+        try {
+            assertThat(NOT_FOUND_BODY.equals(removeByHandle(owner, homeId, handle)))
+                    .as("another team's handle gets the fixed not-found body")
+                    .isTrue();
+            assertThat(rosterOf(homeId).equals(List.of(homePlayer.id())))
+                    .as("the Home roster is unchanged")
+                    .isTrue();
+            assertThat(rosterOf(awayId).equals(List.of(member.id())))
+                    .as("the Away roster is unchanged")
+                    .isTrue();
+
+            assertRemoved(owner, awayId, handle, member);
+
+            Awaitility.await()
+                    .atMost(Duration.ofSeconds(5))
+                    .until(() -> events.stream().anyMatch(event -> rosterUpdateOf(event, awayId)));
+            assertThat(events.stream().noneMatch(event -> rosterUpdateOf(event, homeId)))
+                    .as("the refused call published no roster change")
+                    .isTrue();
+        } finally {
+            subscription.dispose();
+        }
     }
 
     @Test
@@ -413,6 +459,11 @@ class RemoveHiddenUserFromTeamInstanceIntegrationTest extends AbstractGameRecord
                 "SELECT user_id FROM team_instance_members WHERE team_instance_id = ?",
                 Long.class,
                 Long.parseLong(teamId));
+    }
+
+    private static boolean rosterUpdateOf(GameSubscriptionEvent event, String teamId) {
+        return event instanceof TeamRosterUpdatedEvent updated
+                && updated.teamInstanceId().equals(Long.parseLong(teamId));
     }
 
     private long tagsOf(String gameId, Account player) {

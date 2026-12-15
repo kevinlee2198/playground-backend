@@ -297,13 +297,12 @@ class HiddenUsersTest {
         }
 
         @Test
-        void malformedEmptyNullOrDecimalId_empty() {
+        void malformedEmptyOrDecimalId_empty() {
             String handle = handle(hiddenUsers, VIEWER_ID, GAME_ID, X_ID);
             List<Long> candidates = List.of(X_ID, A_ID);
             PlaygroundPrincipal viewer = principal(VIEWER_ID);
 
-            for (String malformed :
-                    Arrays.asList(null, "", "not base64!", handle.substring(0, 21), String.valueOf(X_ID))) {
+            for (String malformed : List.of("", "not base64!", handle.substring(0, 21), String.valueOf(X_ID))) {
                 assertThat(hiddenUsers.accountFor(malformed, GAME_ID, candidates, viewer))
                         .as("a malformed handle matches no one")
                         .isEmpty();
