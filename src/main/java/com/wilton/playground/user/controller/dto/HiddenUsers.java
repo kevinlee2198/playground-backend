@@ -5,6 +5,7 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.user.config.HiddenUserProperties;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
@@ -12,6 +13,7 @@ import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import javax.crypto.Mac;
@@ -73,6 +75,22 @@ public class HiddenUsers {
         }
         players.addAll(hiddenPlayers);
         return players;
+    }
+
+    public Optional<Long> accountFor(
+            @Nullable String hiddenUserId, Long gameId, Collection<Long> candidates, PlaygroundPrincipal viewer) {
+        if (hiddenUserId == null) {
+            return Optional.empty();
+        }
+        byte[] wanted = hiddenUserId.getBytes(StandardCharsets.US_ASCII);
+        for (Long candidate : candidates) {
+            if (!candidate.equals(viewer.id())
+                    && MessageDigest.isEqual(
+                            wanted, handle(viewer.id(), gameId, candidate).getBytes(StandardCharsets.US_ASCII))) {
+                return Optional.of(candidate);
+            }
+        }
+        return Optional.empty();
     }
 
     private HiddenUserGraphQLDto hidden(UserGraphQLDto user, Long gameId, @Nullable PlaygroundPrincipal viewer) {

@@ -2,15 +2,23 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.wilton.playground.core.service.GameEventPublisher;
+import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
+import com.wilton.playground.core.service.dto.event.TeamRosterUpdatedEvent;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
+import reactor.core.Disposable;
 
 class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
@@ -58,6 +66,9 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
     private static final String HANDLE_PATTERN = "[A-Za-z0-9_-]{22}";
 
     private record Outcome(Map<String, Object> data, List<Map<String, Object>> errors) {}
+
+    @Autowired
+    private GameEventPublisher gameEventPublisher;
 
     private Account owner;
     private Account viewer;
@@ -557,6 +568,40 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
         assertThat(new HashSet<>(listHandles).size())
                 .as("distinct handles across the four games")
                 .isEqualTo(gameIds.size());
+    }
+
+    @Test
+    void seatHolding_selfJoinThenBlockTheOwner_ownerRemovesByHandle() {
+        String gameId = createPublicBasketballGameAndGetId(owner.tester());
+        String awayId = addTeam(gameId, "Away", viewer);
+        assertThat(mutationTypename(member, addUserCall(awayId, member))).isEqualTo(ADDED);
+        block(member, owner);
+        Outcome ownersRead = read(owner, GAME_PAGE.formatted(gameId));
+        assertNoErrors(ownersRead);
+        assertHiddenLast(game(ownersRead), "Away", member);
+        String handle =
+                (String) rosterOfTeamNamed(game(ownersRead), "Away").getLast().get("id");
+        List<GameSubscriptionEvent> events = new CopyOnWriteArrayList<>();
+        Disposable subscription =
+                gameEventPublisher.subscribe(Long.parseLong(gameId)).subscribe(events::add);
+
+        try {
+            List<Map<String, Object>> roster = teamInstanceResponseRoster(
+                    owner,
+                    "removeHiddenUserFromTeamInstance(input: { teamInstanceId: %s, hiddenUserId: \"%s\" })"
+                            .formatted(awayId, handle),
+                    "RemoveHiddenUserFromTeamInstanceResponse");
+
+            assertThat(typenames(roster)).as("roster types").containsExactly("User");
+            assertThat(rosterOf(awayId).contains(member.id())).as("member gone").isFalse();
+            Awaitility.await()
+                    .atMost(Duration.ofSeconds(5))
+                    .until(() -> events.stream()
+                            .anyMatch(event -> event instanceof TeamRosterUpdatedEvent updated
+                                    && updated.teamInstanceId().equals(Long.parseLong(awayId))));
+        } finally {
+            subscription.dispose();
+        }
     }
 
     private String memberHandle(Map<String, Object> game) {

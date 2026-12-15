@@ -38,6 +38,7 @@ import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.domain.TeamInstance;
+import com.wilton.playground.core.exception.HiddenUserNotFoundException;
 import com.wilton.playground.core.exception.PlayerLeftGameException;
 import com.wilton.playground.core.exception.PlayerNotAddableException;
 import com.wilton.playground.core.repository.GameRepository;
@@ -981,6 +982,112 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         assertGameReadOnlyError(
                 "removeUsersFromTeamInstance(input: { teamInstanceId: 10, userIds: [1, 2] })",
                 "removeUsersFromTeamInstance");
+    }
+
+    private static final String HIDDEN_USER_ID = "hiddenUserHandle-0123x";
+    private static final String REMOVE_HIDDEN_USER_CALL =
+            "removeHiddenUserFromTeamInstance(input: { teamInstanceId: 10, hiddenUserId: \"%s\" })"
+                    .formatted(HIDDEN_USER_ID);
+
+    @Test
+    void removeHiddenUser_success_returnsTheTeam() {
+        var principal = TestConstants.principal(7L);
+        setAuthentication(principal);
+        Game game = new Game();
+        game.setId(1L);
+        game.setSportType(SportType.BASKETBALL);
+        TeamInstance teamInstance = new TeamInstance();
+        teamInstance.setId(10L);
+        teamInstance.setGame(game);
+        TeamInstanceGraphQLDto teamInstanceDto = new TeamInstanceGraphQLDto();
+        teamInstanceDto.setId(10L);
+        teamInstanceDto.setGameId(1L);
+        when(gameParticipantService.removeHiddenUserFromTeamInstance(10L, HIDDEN_USER_ID, principal))
+                .thenReturn(teamInstance);
+        when(conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class))
+                .thenReturn(teamInstanceDto);
+        when(gameService.getGames(any(Set.class), any(Scrollable.class), eq(principal), any()))
+                .thenReturn(Window.from(List.of(game), ScrollPosition::offset, false));
+
+        graphQlTester
+                .document("mutation { " + REMOVE_HIDDEN_USER_CALL
+                        + " { __typename ... on RemoveHiddenUserFromTeamInstanceResponse { teamInstance { id } } } }")
+                .execute()
+                .path("removeHiddenUserFromTeamInstance.__typename")
+                .entity(String.class)
+                .isEqualTo("RemoveHiddenUserFromTeamInstanceResponse")
+                .path("removeHiddenUserFromTeamInstance.teamInstance.id")
+                .entity(String.class)
+                .isEqualTo("10");
+        assertThat(teamInstanceDto.getSportType()).isEqualTo(SportType.BASKETBALL);
+    }
+
+    @Test
+    void removeHiddenUser_teamMissing_teamInstanceNotFoundError() {
+        var principal = TestConstants.principal(7L);
+        setAuthentication(principal);
+        when(gameParticipantService.removeHiddenUserFromTeamInstance(10L, HIDDEN_USER_ID, principal))
+                .thenThrow(new ResourceNotFoundException("team-instance", "id", 10L));
+
+        graphQlTester
+                .document("mutation { " + REMOVE_HIDDEN_USER_CALL
+                        + " { __typename ... on TeamInstanceNotFoundError { teamInstanceId } } }")
+                .execute()
+                .path("removeHiddenUserFromTeamInstance.__typename")
+                .entity(String.class)
+                .isEqualTo("TeamInstanceNotFoundError")
+                .path("removeHiddenUserFromTeamInstance.teamInstanceId")
+                .entity(String.class)
+                .isEqualTo("10");
+    }
+
+    @Test
+    void removeHiddenUser_noMatch_hiddenUserNotFoundError_onlyMessage() {
+        var principal = TestConstants.principal(7L);
+        setAuthentication(principal);
+        when(gameParticipantService.removeHiddenUserFromTeamInstance(10L, HIDDEN_USER_ID, principal))
+                .thenThrow(new HiddenUserNotFoundException());
+
+        graphQlTester
+                .document("mutation { " + REMOVE_HIDDEN_USER_CALL + " { __typename ... on Error { message } } }")
+                .execute()
+                .path("removeHiddenUserFromTeamInstance")
+                .entity(Map.class)
+                .isEqualTo(Map.of(
+                        "__typename",
+                        "HiddenUserNotFoundError",
+                        "message",
+                        "No one on this team matches that hidden player."));
+        graphQlTester
+                .document("query { __type(name: \"HiddenUserNotFoundError\") { fields { name } } }")
+                .execute()
+                .path("__type.fields[*].name")
+                .entityList(String.class)
+                .containsExactly("message");
+    }
+
+    @Test
+    void removeHiddenUser_archived_gameReadOnlyError() {
+        var principal = TestConstants.principal(7L);
+        setAuthentication(principal);
+        when(gameParticipantService.removeHiddenUserFromTeamInstance(10L, HIDDEN_USER_ID, principal))
+                .thenThrow(new GameReadOnlyException(7L));
+
+        assertGameReadOnlyError(REMOVE_HIDDEN_USER_CALL, "removeHiddenUserFromTeamInstance");
+    }
+
+    @Test
+    void removeHiddenUser_signedOut_refused() {
+        graphQlTester
+                .document("mutation { " + REMOVE_HIDDEN_USER_CALL + " { __typename } }")
+                .execute()
+                .errors()
+                .expect(error -> error.getErrorType() != null
+                        && "UNAUTHORIZED".equals(error.getErrorType().toString()))
+                .verify()
+                .path("removeHiddenUserFromTeamInstance")
+                .pathDoesNotExist();
+        verifyNoInteractions(gameParticipantService);
     }
 
     private static final PlayerNotAddableException NOT_ADDABLE = new PlayerNotAddableException(List.of(33L, 31L));

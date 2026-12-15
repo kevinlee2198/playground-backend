@@ -811,6 +811,17 @@ type RemoveUserFromTeamInstanceResponse {
   teamInstance: TeamInstance!
 }
 
+"""Remove a team member shown to you as a HiddenUser."""
+input RemoveHiddenUserFromTeamInstanceInput {
+  teamInstanceId: ID!
+  """HiddenUser.id as this team's game showed it to you."""
+  hiddenUserId: ID!
+}
+
+type RemoveHiddenUserFromTeamInstanceResponse {
+  teamInstance: TeamInstance!
+}
+
 """
 Remove multiple users from a team instance.
 """
@@ -1255,6 +1266,7 @@ union AddUsersToTeamInstanceResult = AddUsersToTeamInstanceResponse | TeamInstan
 union AddGuestToTeamInstanceResult = AddGuestToTeamInstanceResponse | TeamInstanceNotFoundError | GameReadOnlyError
 union RemoveUserFromTeamInstanceResult = RemoveUserFromTeamInstanceResponse | TeamInstanceNotFoundError | UserNotFoundError | GameReadOnlyError
 union RemoveUsersFromTeamInstanceResult = RemoveUsersFromTeamInstanceResponse | TeamInstanceNotFoundError | UserNotFoundError | GameReadOnlyError
+union RemoveHiddenUserFromTeamInstanceResult = RemoveHiddenUserFromTeamInstanceResponse | TeamInstanceNotFoundError | HiddenUserNotFoundError | GameReadOnlyError
 
 """
 Add a user as an editor to a game.

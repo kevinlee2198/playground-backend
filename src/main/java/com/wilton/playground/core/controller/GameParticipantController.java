@@ -30,6 +30,8 @@ import com.wilton.playground.core.controller.dto.RemoveGameParticipantInputGraph
 import com.wilton.playground.core.controller.dto.RemoveGameParticipantResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.RemoveGameParticipantsInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.RemoveGameParticipantsResponseGraphQLDto;
+import com.wilton.playground.core.controller.dto.RemoveHiddenUserFromTeamInstanceInputGraphQLDto;
+import com.wilton.playground.core.controller.dto.RemoveHiddenUserFromTeamInstanceResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.RemoveUserFromTeamInstanceInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.RemoveUserFromTeamInstanceResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.RemoveUsersFromTeamInstanceInputGraphQLDto;
@@ -39,6 +41,7 @@ import com.wilton.playground.core.controller.dto.UpdateGameParticipantInputGraph
 import com.wilton.playground.core.controller.dto.UpdateGameParticipantResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.UpdateGameParticipantsInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.UpdateGameParticipantsResponseGraphQLDto;
+import com.wilton.playground.core.controller.dto.error.HiddenUserNotFoundError;
 import com.wilton.playground.core.controller.dto.error.InvalidParticipantTypeError;
 import com.wilton.playground.core.controller.dto.error.ParticipantNotFoundError;
 import com.wilton.playground.core.controller.dto.error.PlayerLeftGameError;
@@ -66,6 +69,7 @@ import com.wilton.playground.core.domain.sport.TeamParticipantMetadataEntity;
 import com.wilton.playground.core.domain.sport.TennisIndividualMetadata;
 import com.wilton.playground.core.domain.sport.TennisTeamMetadata;
 import com.wilton.playground.core.domain.sport.VolleyballTeamMetadata;
+import com.wilton.playground.core.exception.HiddenUserNotFoundException;
 import com.wilton.playground.core.exception.PlayerLeftGameException;
 import com.wilton.playground.core.exception.PlayerNotAddableException;
 import com.wilton.playground.core.service.GameParticipantService;
@@ -440,6 +444,26 @@ public class GameParticipantController {
             return new RemoveUserFromTeamInstanceResponseGraphQLDto(dto);
         } catch (ResourceNotFoundException e) {
             return mapTeamOrUserNotFound(e);
+        } catch (GameReadOnlyException e) {
+            return new GameReadOnlyError(e.getMessage(), e.getGameId());
+        }
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public Object removeHiddenUserFromTeamInstance(
+            @Argument RemoveHiddenUserFromTeamInstanceInputGraphQLDto input,
+            @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        try {
+            TeamInstance teamInstance = gameParticipantService.removeHiddenUserFromTeamInstance(
+                    input.teamInstanceId(), input.hiddenUserId(), principal);
+            TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
+            dto.setSportType(getSportType(teamInstance.getGame().getId(), principal));
+            return new RemoveHiddenUserFromTeamInstanceResponseGraphQLDto(dto);
+        } catch (ResourceNotFoundException e) {
+            return mapTeamOrUserNotFound(e);
+        } catch (HiddenUserNotFoundException e) {
+            return new HiddenUserNotFoundError(e.getMessage());
         } catch (GameReadOnlyException e) {
             return new GameReadOnlyError(e.getMessage(), e.getGameId());
         }

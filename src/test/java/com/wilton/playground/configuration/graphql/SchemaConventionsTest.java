@@ -1213,6 +1213,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     "AddGuestToTeamInstanceResult",
                     "RemoveUserFromTeamInstanceResult",
                     "RemoveUsersFromTeamInstanceResult",
+                    "RemoveHiddenUserFromTeamInstanceResult",
                     "SendGameInvitationResult",
                     "SendGameInvitationsResult",
                     "SaveBasketballStatsResult",
