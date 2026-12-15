@@ -24,7 +24,7 @@ class StrictIdConversionServiceTest {
     @Nested
     class Rejects {
 
-        @ParameterizedTest
+        @ParameterizedTest(name = "[{index}]")
         @ValueSource(
                 strings = {
                     "",
@@ -73,7 +73,7 @@ class StrictIdConversionServiceTest {
         }
 
         @Test
-        void otherTargetsAndSources_unchanged() throws BindException {
+        void everyOtherConversion_keepsSpringDefaults() throws BindException {
             assertThat(binder.bind(" 12 ", false, ResolvableType.forClass(String.class)))
                     .isEqualTo(" 12 ");
             assertThat(binder.bind(5, false, LONG)).isEqualTo(5L);
