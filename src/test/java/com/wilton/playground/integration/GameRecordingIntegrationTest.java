@@ -122,7 +122,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
                               edges { node {
                                 ... on TeamInstance {
                                   name
-                                  roster { id }
+                                  roster { ... on User { id } }
                                   guests { displayName addedBy { id } }
                                   metadata { ... on BasketballParticipantMetadata { score } }
                                 }

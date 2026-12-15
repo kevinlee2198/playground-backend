@@ -287,6 +287,64 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
     }
 
     @Test
+    void addedToGame_gameRoster_hidesAMemberInABlock() {
+        Account other = account("ahl-other");
+        String gameId = loggerOnTeam1();
+        Map<String, String> teams = teams(gameId);
+        assertThat(mutationTypename(owner, addUserCall(teams.get("Hoopers"), other)))
+                .isEqualTo(ADDED);
+        block(other, friend);
+
+        assertThat(mutationTypename(owner, addUserCall(teams.get("Rivals"), friend)))
+                .isEqualTo(ADDED);
+
+        awaitEventPublicationsDrained();
+        awaitNotificationCount(friend.tester(), 1);
+        List<Map<String, Object>> notifications = friend.tester()
+                .document("""
+                        query {
+                          notifications(first: 10) {
+                            edges {
+                              node {
+                                __typename
+                                ... on AddedToGameNotification {
+                                  game {
+                                    id
+                                    participants(first: 10) { edges { node { ... on TeamInstance {
+                                      name
+                                      roster { __typename ... on User { id } ... on HiddenUser { id } }
+                                    } } } }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("notifications.edges[*].node")
+                .entityList(MAP)
+                .get();
+        assertThat(notifications.size()).as("notifications").isEqualTo(1);
+        Map<String, Object> game = map(notifications.getFirst().get("game"));
+        assertThat(gameId.equals(game.get("id")))
+                .as("the notification is for the game")
+                .isTrue();
+        List<Map<String, Object>> hoopers = rosterOfTeamNamed(game, "Hoopers");
+
+        assertThat(hoopers)
+                .extracting(entry -> entry.get("__typename"))
+                .as("roster types")
+                .containsExactly("User", "HiddenUser");
+        assertThat(String.valueOf(owner.id()).equals(hoopers.getFirst().get("id")))
+                .as("the visible entry is the owner")
+                .isTrue();
+        assertThat(String.valueOf(other.id()).equals(hoopers.getLast().get("id")))
+                .as("hidden entry carries the account id")
+                .isFalse();
+    }
+
+    @Test
     void owner_addUserToTeamInstance_otherAccount_isAdded_andNotified() {
         String gameId = loggerOnTeam1();
         String rivals = teams(gameId).get("Rivals");
@@ -833,11 +891,6 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
                         .extracting(error -> error.getExtensions().get("classification"))
                         .containsExactly("FORBIDDEN"));
         response.path("$.data").valueIsNull();
-    }
-
-    private static void block(Account blocker, Account blocked) {
-        assertThat(mutationTypename(blocker, "blockUser(input: { userId: %s })".formatted(blocked.id())))
-                .isEqualTo("BlockUserResponse");
     }
 
     private static String addUserCall(String teamId, Account account) {

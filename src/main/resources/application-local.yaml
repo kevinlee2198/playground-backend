@@ -38,6 +38,8 @@ playground:
   ical:
     feed-hmac-keys:
       v1: 'local-only-throwaway-ical-feed-hmac-key-0123456789'
+  hidden-user:
+    handle-hmac-key: 'local-only-throwaway-hidden-user-handle-key-0123456789'
   cors:
     allowed-origins: 'http://localhost:3000'
     allowed-origin-patterns: 'https://*.githubpreview.dev'

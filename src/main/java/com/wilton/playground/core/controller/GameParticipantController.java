@@ -1,7 +1,5 @@
 package com.wilton.playground.core.controller;
 
-import static com.wilton.playground.core.controller.BlockedUserRedaction.redactIfBlocked;
-
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
 import com.wilton.playground.common.controller.dto.error.GameReadOnlyError;
@@ -78,6 +76,7 @@ import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.core.service.dto.UpdateIndividualParticipantRequest;
 import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
 import com.wilton.playground.core.service.impl.UserRosterCommands;
+import com.wilton.playground.user.controller.dto.HiddenUsers;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.service.PlaygroundUserService;
@@ -120,6 +119,7 @@ public class GameParticipantController {
     private final ParticipantMetadataService participantMetadataService;
     private final ConversionService conversionService;
     private final PlaygroundUserService playgroundUserService;
+    private final HiddenUsers hiddenUsers;
 
     @Autowired
     public GameParticipantController(
@@ -128,13 +128,15 @@ public class GameParticipantController {
             GameService gameService,
             ParticipantMetadataService participantMetadataService,
             ConversionService conversionService,
-            PlaygroundUserService playgroundUserService) {
+            PlaygroundUserService playgroundUserService,
+            HiddenUsers hiddenUsers) {
         this.gameParticipantService = gameParticipantService;
         this.userRosterCommands = userRosterCommands;
         this.gameService = gameService;
         this.participantMetadataService = participantMetadataService;
         this.conversionService = conversionService;
         this.playgroundUserService = playgroundUserService;
+        this.hiddenUsers = hiddenUsers;
     }
 
     @SchemaMapping(typeName = "Game", field = "participants")
@@ -598,7 +600,7 @@ public class GameParticipantController {
                 if (ips != null) {
                     UserGraphQLDto userDto = conversionService.convert(user, UserGraphQLDto.class);
                     for (IndividualParticipantGraphQLDto ip : ips) {
-                        response.put(ip, userDto);
+                        response.put(ip, hiddenUsers.onGame(userDto, ip.getGameId(), principal, blockedUserContext));
                     }
                 }
             }
@@ -609,10 +611,6 @@ public class GameParticipantController {
             }
         } while (hasNext);
 
-        if (blockedUserContext != null) {
-            response.replaceAll((key, who) ->
-                    who instanceof UserGraphQLDto userDto ? redactIfBlocked(userDto, blockedUserContext) : who);
-        }
         return response;
     }
 
@@ -640,13 +638,7 @@ public class GameParticipantController {
 
         Set<Long> userIds = new HashSet<>();
         userIdsByGameId.values().forEach(userIds::addAll);
-        Map<Long, UserGraphQLDto> usersById = new HashMap<>();
-        for (PlaygroundUser user :
-                playgroundUserService.getUsers(userIds, Scrollable.ofSize(userIds.size()), principal)) {
-            UserGraphQLDto userDto = conversionService.convert(user, UserGraphQLDto.class);
-            usersById.put(
-                    user.getId(), blockedUserContext != null ? redactIfBlocked(userDto, blockedUserContext) : userDto);
-        }
+        Map<Long, UserGraphQLDto> usersById = loadUsersById(HiddenUsers.shown(userIds, blockedUserContext), principal);
 
         for (GameGraphQLDto game : games) {
             List<Long> gameUserIds = userIdsByGameId.get(game.getId());
@@ -686,21 +678,27 @@ public class GameParticipantController {
             List<GuestParticipantGraphQLDto> guests,
             @ContextValue(required = false) PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        Set<Long> userIds =
-                guests.stream().map(GuestParticipantGraphQLDto::addedByUserId).collect(Collectors.toSet());
-        Scrollable scrollable = Scrollable.ofSize(userIds.size());
-        Map<Long, UserGraphQLDto> usersById = new HashMap<>();
-        for (PlaygroundUser user : playgroundUserService.getUsers(userIds, scrollable, principal)) {
-            UserGraphQLDto userDto = conversionService.convert(user, UserGraphQLDto.class);
-            usersById.put(
-                    user.getId(), blockedUserContext != null ? redactIfBlocked(userDto, blockedUserContext) : userDto);
-        }
+        Set<Long> userIds = HiddenUsers.shown(
+                guests.stream().map(GuestParticipantGraphQLDto::addedByUserId).toList(), blockedUserContext);
+        Map<Long, UserGraphQLDto> usersById = loadUsersById(userIds, principal);
 
         Map<GuestParticipantGraphQLDto, UserGraphQLDto> result = new HashMap<>();
         for (GuestParticipantGraphQLDto guest : guests) {
             result.put(guest, usersById.get(guest.addedByUserId()));
         }
         return result;
+    }
+
+    private Map<Long, UserGraphQLDto> loadUsersById(Set<Long> userIds, PlaygroundPrincipal principal) {
+        Map<Long, UserGraphQLDto> usersById = new HashMap<>();
+        if (userIds.isEmpty()) {
+            return usersById;
+        }
+        for (PlaygroundUser user :
+                playgroundUserService.getUsers(userIds, Scrollable.ofSize(userIds.size()), principal)) {
+            usersById.put(user.getId(), conversionService.convert(user, UserGraphQLDto.class));
+        }
+        return usersById;
     }
 
     @BatchMapping(typeName = "TeamInstance", field = "metadata")
@@ -776,7 +774,7 @@ public class GameParticipantController {
     }
 
     @BatchMapping(typeName = "TeamInstance", field = "roster")
-    public Map<TeamInstanceGraphQLDto, List<UserGraphQLDto>> roster(
+    public Map<TeamInstanceGraphQLDto, List<Object>> roster(
             List<TeamInstanceGraphQLDto> teamInstances,
             @ContextValue(required = false) PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
@@ -786,20 +784,16 @@ public class GameParticipantController {
         Map<Long, List<PlaygroundUser>> rosterByTeamInstanceId =
                 gameParticipantService.getRosterInTeamInstances(teamInstanceIds, principal);
 
-        Map<TeamInstanceGraphQLDto, List<UserGraphQLDto>> result = new HashMap<>();
+        Map<TeamInstanceGraphQLDto, List<Object>> result = new HashMap<>();
         for (TeamInstanceGraphQLDto teamInstance : teamInstances) {
             List<PlaygroundUser> users =
                     rosterByTeamInstanceId.getOrDefault(teamInstance.getId(), Collections.emptyList());
             List<UserGraphQLDto> userDtos = users.stream()
                     .map(user -> conversionService.convert(user, UserGraphQLDto.class))
                     .toList();
-            result.put(teamInstance, userDtos);
-        }
-
-        if (blockedUserContext != null) {
-            result.replaceAll((key, userList) -> userList.stream()
-                    .map(userDto -> redactIfBlocked(userDto, blockedUserContext))
-                    .toList());
+            result.put(
+                    teamInstance,
+                    hiddenUsers.playersOnGame(userDtos, teamInstance.getGameId(), principal, blockedUserContext));
         }
         return result;
     }

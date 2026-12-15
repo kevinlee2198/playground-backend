@@ -343,7 +343,12 @@ class OccurrenceRsvpIntegrationTest extends AbstractIntegrationTest {
 
             String gameId = materialize(admin, seriesId, today);
 
-            assertThat(participantLabels(admin, gameId)).contains("user:" + mayaId);
+            assertThat(participantLabels(maya, gameId).contains("user:" + mayaId))
+                    .as("the member reads herself on the game")
+                    .isTrue();
+            assertThat(participantLabels(admin, gameId).contains("hidden"))
+                    .as("the blocked admin reads a hidden side")
+                    .isTrue();
         }
 
         @Test
@@ -365,7 +370,12 @@ class OccurrenceRsvpIntegrationTest extends AbstractIntegrationTest {
                     .path("withdrawFromOccurrence.promotedUser.id")
                     .entity(String.class)
                     .isEqualTo(daveId.toString());
-            assertThat(participantLabels(admin, gameId)).contains("user:" + daveId);
+            assertThat(participantLabels(dave, gameId).contains("user:" + daveId))
+                    .as("the promoted member reads himself on the game")
+                    .isTrue();
+            assertThat(participantLabels(admin, gameId).contains("hidden"))
+                    .as("the blocked admin reads a hidden side")
+                    .isTrue();
         }
 
         private void block(HttpGraphQlTester tester, Long userId) {
@@ -551,7 +561,7 @@ class OccurrenceRsvpIntegrationTest extends AbstractIntegrationTest {
         List<Map<String, Object>> edges = (List<Map<String, Object>>) (List<?>) tester.document("""
                         query {
                           game(id: %s) {
-                            participants(first: 20) { edges { node { ... on TeamInstance { roster { id } } } } }
+                            participants(first: 20) { edges { node { ... on TeamInstance { roster { ... on User { id } } } } } }
                           }
                         }
                         """.formatted(gameId))
@@ -594,10 +604,14 @@ class OccurrenceRsvpIntegrationTest extends AbstractIntegrationTest {
             if (participant == null) {
                 continue;
             }
-            labels.add(
-                    "User".equals(participant.get("__typename"))
-                            ? "user:" + participant.get("id")
-                            : "guest:" + participant.get("displayName"));
+            Object typename = participant.get("__typename");
+            if ("HiddenUser".equals(typename)) {
+                labels.add("hidden");
+            } else if ("User".equals(typename)) {
+                labels.add("user:" + participant.get("id"));
+            } else {
+                labels.add("guest:" + participant.get("displayName"));
+            }
         }
         return labels;
     }

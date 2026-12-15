@@ -428,7 +428,7 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
                         query {
                           game(id: %s) {
                             participants(first: 10) {
-                              edges { node { ... on TeamInstance { roster { id } } } }
+                              edges { node { ... on TeamInstance { roster { ... on User { id } } } } }
                             }
                           }
                         }

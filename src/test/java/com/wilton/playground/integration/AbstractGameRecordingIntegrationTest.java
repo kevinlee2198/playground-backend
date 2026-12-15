@@ -201,6 +201,11 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
         return (String) mutation(caller, call, "").get("__typename");
     }
 
+    static void block(Account blocker, Account blocked) {
+        assertThat(mutationTypename(blocker, "blockUser(input: { userId: %s })".formatted(blocked.id())))
+                .isEqualTo("BlockUserResponse");
+    }
+
     static void assertInvalidInput(Account caller, String call, String field, String code) {
         assertThat(mutation(caller, call, "... on InvalidInputError { field code }"))
                 .containsEntry("__typename", "InvalidInputError")
@@ -270,6 +275,17 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
             literal.append(", score: ").append(score);
         }
         return literal.append(" }").toString();
+    }
+
+    @SuppressWarnings("unchecked")
+    static List<Map<String, Object>> rosterOfTeamNamed(Map<String, Object> game, String teamName) {
+        for (Object edge : (List<?>) map(game.get("participants")).get("edges")) {
+            Map<String, Object> node = map(map(edge).get("node"));
+            if (teamName.equals(node.get("name"))) {
+                return (List<Map<String, Object>>) node.get("roster");
+            }
+        }
+        return List.of();
     }
 
     @SuppressWarnings("unchecked")

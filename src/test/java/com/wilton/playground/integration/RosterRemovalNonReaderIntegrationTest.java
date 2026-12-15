@@ -157,7 +157,7 @@ class RosterRemovalNonReaderIntegrationTest extends AbstractIntegrationTest {
                           ... on Error { message }
                           ... on TeamInstanceNotFoundError { teamInstanceId }
                           ... on RemoveUsersFromTeamInstanceResponse {
-                            teamInstance { id name description roster { id username } guests { displayName } }
+                            teamInstance { id name description roster { ... on User { id username } } guests { displayName } }
                           }
                         } }
                         """.formatted(teamId, String.join(", ", userIds)))

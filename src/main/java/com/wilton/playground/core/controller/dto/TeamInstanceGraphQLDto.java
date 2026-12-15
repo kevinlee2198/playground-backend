@@ -4,6 +4,7 @@ import com.wilton.playground.common.shared.SportType;
 
 public class TeamInstanceGraphQLDto implements GameParticipantGraphQLDto {
     private Long id;
+    private Long gameId;
     private String name;
     private String description;
     private SportType sportType;
@@ -14,6 +15,14 @@ public class TeamInstanceGraphQLDto implements GameParticipantGraphQLDto {
 
     public void setId(Long id) {
         this.id = id;
+    }
+
+    public Long getGameId() {
+        return gameId;
+    }
+
+    public void setGameId(Long gameId) {
+        this.gameId = gameId;
     }
 
     public String getName() {

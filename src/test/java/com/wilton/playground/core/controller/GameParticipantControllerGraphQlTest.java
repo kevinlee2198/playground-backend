@@ -22,6 +22,7 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
+import com.wilton.playground.core.controller.converter.IndividualParticipantToIndividualParticipantGraphQLDto;
 import com.wilton.playground.core.controller.dto.AddTeamInstanceDataGraphQLDto;
 import com.wilton.playground.core.controller.dto.AddTeamInstanceInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
@@ -51,8 +52,11 @@ import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
 import com.wilton.playground.core.service.impl.UserRosterCommands;
+import com.wilton.playground.user.controller.dto.HiddenUserGraphQLDto;
+import com.wilton.playground.user.controller.dto.HiddenUsers;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
+import com.wilton.playground.user.service.BlockedUserContextImpl;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.time.Instant;
 import java.util.List;
@@ -64,15 +68,52 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
+import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.core.authority.AuthorityUtils;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @GraphQlTest({GameParticipantController.class, GameController.class})
 class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
+
+    private static final String ROSTER_QUERY = """
+            query {
+              game(id: %d) {
+                participants(first: 10) {
+                  edges { node { ... on TeamInstance {
+                    roster { __typename ... on User { id firstName } ... on HiddenUser { id } }
+                  } } }
+                }
+              }
+            }
+            """;
+    private static final String SINGLES_QUERY = """
+            query {
+              game(id: %d) {
+                participants(first: 10) {
+                  edges { node { ... on IndividualParticipant {
+                    participant { __typename ... on User { id firstName } ... on HiddenUser { id } }
+                  } } }
+                }
+              }
+            }
+            """;
+    private static final String GUESTS_ADDED_BY_QUERY = """
+            query {
+              game(id: 1) {
+                participants(first: 10) {
+                  edges { node { ... on TeamInstance { guests { id addedBy { id } } } } }
+                }
+              }
+            }
+            """;
 
     @MockitoBean
     private GameParticipantService gameParticipantService;
@@ -109,6 +150,9 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private PlaygroundUserService playgroundUserService;
+
+    @Autowired
+    private HiddenUsers hiddenUsers;
 
     @Test
     void participants_returnsTeamInstances() {
@@ -1456,6 +1500,176 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
+    void guestAddedBy_blockedAdder_isNull() {
+        var principal = TestConstants.principal(1L);
+        setAuthentication(principal);
+        stubBlockedUser(1L, 7L);
+        stubTeamWithGuests(1L, 10L, principal, stubGuest(500L, "Dave", 7L), stubGuest(501L, "Eve", 8L));
+        List<PlaygroundUser> adders = List.of(stubUser(7L, "Ann"), stubUser(8L, "Bo"));
+        when(playgroundUserService.getUsers(any(), any(Scrollable.class), any()))
+                .thenAnswer(invocation -> {
+                    Set<Long> requested = invocation.getArgument(0);
+                    return Window.from(
+                            adders.stream()
+                                    .filter(adder -> requested.contains(adder.getId()))
+                                    .toList(),
+                            ScrollPosition::offset,
+                            false);
+                });
+
+        graphQlTester
+                .document(GUESTS_ADDED_BY_QUERY)
+                .execute()
+                .errors()
+                .verify()
+                .path("game.participants.edges[0].node.guests[0].addedBy")
+                .valueIsNull()
+                .path("game.participants.edges[0].node.guests[1].addedBy.id")
+                .entity(String.class)
+                .isEqualTo("8");
+        verify(playgroundUserService).getUsers(eq(Set.of(8L)), any(Scrollable.class), eq(principal));
+    }
+
+    @Test
+    void guestAddedBy_everyAdderHidden_getUsersNotCalled() {
+        var principal = TestConstants.principal(1L);
+        setAuthentication(principal);
+        stubBlockedUser(1L, 7L);
+        stubTeamWithGuests(1L, 10L, principal, stubGuest(500L, "Dave", 7L));
+
+        graphQlTester
+                .document(GUESTS_ADDED_BY_QUERY)
+                .execute()
+                .errors()
+                .verify()
+                .path("game.participants.edges[0].node.guests[0].addedBy")
+                .valueIsNull();
+        verifyNoInteractions(playgroundUserService);
+    }
+
+    private void stubTeamWithGuests(
+            Long gameId, Long teamId, PlaygroundPrincipal principal, GuestParticipant... guests) {
+        stubTeam(gameId, teamId, principal);
+        when(gameParticipantService.getGuestsInTeamInstances(Set.of(teamId)))
+                .thenReturn(Map.of(teamId, List.of(guests)));
+    }
+
+    @Test
+    void participant_blockedUser_isHiddenUser() {
+        var principal = TestConstants.principal(1L);
+        setAuthentication(principal);
+        stubBlockedUser(1L, 9L);
+        stubSinglesGame(2L, principal, singlesSide(20L, 2L, 9L), singlesSide(21L, 2L, 1L));
+        PlaygroundUser blocked = stubUser(9L, "Bo");
+        PlaygroundUser self = stubUser(1L, "Ann");
+        when(playgroundUserService.getUsers(any(), any(Scrollable.class), any()))
+                .thenReturn(Window.from(List.of(blocked, self), ScrollPosition::offset, false));
+
+        graphQlTester
+                .document(SINGLES_QUERY.formatted(2))
+                .execute()
+                .errors()
+                .verify()
+                .path("game.participants.edges[*].node.participant.__typename")
+                .entityList(String.class)
+                .containsExactly("HiddenUser", "User")
+                .path("game.participants.edges[1].node.participant.firstName")
+                .entity(String.class)
+                .isEqualTo("Ann");
+    }
+
+    @Test
+    void participant_handleIsComputedFromTheGameId() {
+        var principal = TestConstants.principal(1L);
+        setAuthentication(principal);
+        stubBlockedUser(1L, 7L);
+        stubSinglesGame(9L, principal, singlesSide(5L, 9L, 7L));
+        PlaygroundUser blocked = stubUser(7L, "Ann");
+        when(playgroundUserService.getUsers(eq(Set.of(7L)), any(Scrollable.class), eq(principal)))
+                .thenReturn(Window.from(List.of(blocked), ScrollPosition::offset, false));
+
+        String handle = graphQlTester
+                .document(SINGLES_QUERY.formatted(9))
+                .execute()
+                .path("game.participants.edges[0].node.participant.id")
+                .entity(String.class)
+                .get();
+
+        assertThat(handle.equals(expectedHandle(7L, 9L, principal)))
+                .as("handle computed from the game id")
+                .isTrue();
+        assertThat(handle.equals(expectedHandle(7L, 5L, principal)))
+                .as("handle computed from the participant id")
+                .isFalse();
+    }
+
+    @Test
+    void participant_guest_unchanged_whenTheViewerHasBlocks() {
+        var principal = TestConstants.principal(2L);
+        setAuthentication(principal);
+        stubBlockedUser(2L, 500L);
+        stubGame(2L, SportType.TENNIS, ParticipationType.INDIVIDUAL);
+
+        IndividualParticipant individual = new IndividualParticipant();
+        individual.setId(20L);
+        IndividualParticipantGraphQLDto individualDto = new IndividualParticipantGraphQLDto();
+        individualDto.setId(20L);
+        individualDto.setGuestParticipantId(500L);
+        individualDto.setSportType(SportType.TENNIS);
+        when(gameParticipantService.getIndividualParticipantsByGameId(eq(2L), any(Scrollable.class), eq(principal)))
+                .thenReturn(Window.from(List.of(individual), ScrollPosition::offset, false));
+        when(conversionService.convert(individual, IndividualParticipantGraphQLDto.class))
+                .thenReturn(individualDto);
+        GuestParticipant guest = stubGuest(500L, "Dave", 500L);
+        when(gameParticipantService.getGuestParticipants(Set.of(500L))).thenReturn(List.of(guest));
+
+        graphQlTester
+                .document("""
+                        query {
+                          game(id: 2) {
+                            participants(first: 10) {
+                              edges { node { ... on IndividualParticipant {
+                                participant { __typename ... on GuestParticipant { id displayName } }
+                              } } }
+                            }
+                          }
+                        }
+                        """)
+                .execute()
+                .errors()
+                .verify()
+                .path("game.participants.edges[0].node.participant.__typename")
+                .entity(String.class)
+                .isEqualTo("GuestParticipant")
+                .path("game.participants.edges[0].node.participant.displayName")
+                .entity(String.class)
+                .isEqualTo("Dave");
+        verifyNoInteractions(playgroundUserService);
+    }
+
+    private IndividualParticipant singlesSide(Long id, Long gameId, Long userId) {
+        Game game = new Game();
+        game.setId(gameId);
+        IndividualParticipant side = new IndividualParticipant();
+        side.setId(id);
+        side.setGame(game);
+        side.setUserId(userId);
+        return side;
+    }
+
+    private void stubSinglesGame(Long gameId, PlaygroundPrincipal principal, IndividualParticipant... sides) {
+        stubGame(gameId, SportType.TENNIS, ParticipationType.INDIVIDUAL);
+        when(gameParticipantService.getIndividualParticipantsByGameId(eq(gameId), any(Scrollable.class), eq(principal)))
+                .thenReturn(Window.from(List.of(sides), ScrollPosition::offset, false));
+        IndividualParticipantToIndividualParticipantGraphQLDto converter =
+                new IndividualParticipantToIndividualParticipantGraphQLDto();
+        for (IndividualParticipant side : sides) {
+            when(conversionService.convert(side, IndividualParticipantGraphQLDto.class))
+                    .thenReturn(converter.convert(side));
+        }
+    }
+
+    @Test
     void teamInstanceWithoutGuests_resolvesEmptyList() {
         var principal = TestConstants.principal(1L);
         setAuthentication(principal);
@@ -1504,7 +1718,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void selfRemovedUsers_blockedUser_isRedacted() {
+    void selfRemovedUsers_blockedUser_isLeftOut() {
         var principal = TestConstants.principal(1L);
         setAuthentication(principal);
         stubBlockedUser(1L, 9L);
@@ -1512,22 +1726,25 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .setRecording(new GameRecordingGraphQLDto(1L, 1L, Instant.parse("2026-03-10T10:00:00Z")));
         when(gameParticipantService.getSelfRemovedUserIds(Set.of(1L), principal))
                 .thenReturn(Map.of(1L, List.of(7L, 9L)));
-        PlaygroundUser kept = stubUser(7L, "Ann");
-        PlaygroundUser blocked = stubUser(9L, "Bo");
-        when(playgroundUserService.getUsers(eq(Set.of(7L, 9L)), any(Scrollable.class), eq(principal)))
-                .thenReturn(Window.from(List.of(kept, blocked), ScrollPosition::offset, false));
+        PlaygroundUser kept = new PlaygroundUser();
+        kept.setId(7L);
+        UserGraphQLDto keptDto = new UserGraphQLDto();
+        keptDto.setId(7L);
+        keptDto.setUsername("ann");
+        keptDto.setDisplayName("Ann");
+        when(conversionService.convert(kept, UserGraphQLDto.class)).thenReturn(keptDto);
+        when(playgroundUserService.getUsers(eq(Set.of(7L)), any(Scrollable.class), eq(principal)))
+                .thenReturn(Window.from(List.of(kept), ScrollPosition::offset, false));
 
         graphQlTester
-                .document("query { game(id: 1) { selfRemovedUsers { id firstName } } }")
+                .document("query { game(id: 1) { selfRemovedUsers { id username displayName } } }")
                 .execute()
+                .errors()
+                .verify()
                 .path("game.selfRemovedUsers[*].id")
                 .entityList(String.class)
-                .containsExactly("7", "9")
-                .path("game.selfRemovedUsers[0].firstName")
-                .entity(String.class)
-                .isEqualTo("Ann")
-                .path("game.selfRemovedUsers[1].firstName")
-                .valueIsNull();
+                .containsExactly("7");
+        verify(playgroundUserService).getUsers(eq(Set.of(7L)), any(Scrollable.class), eq(principal));
     }
 
     @Test
@@ -1568,6 +1785,100 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         userDto.setFirstName(firstName);
         when(conversionService.convert(user, UserGraphQLDto.class)).thenReturn(userDto);
         return user;
+    }
+
+    @Test
+    void roster_blockedMember_isHiddenUserLast_withTheExpectedHandle() {
+        var principal = TestConstants.principal(1L);
+        setAuthentication(principal);
+        stubBlockedUser(1L, 9L);
+        stubTeamWithRoster(1L, 10L, principal, stubUser(9L, "Bo"), stubUser(7L, "Ann"));
+
+        GraphQlTester.Response response =
+                graphQlTester.document(ROSTER_QUERY.formatted(1)).execute();
+
+        response.path("game.participants.edges[0].node.roster[*].__typename")
+                .entityList(String.class)
+                .containsExactly("User", "HiddenUser")
+                .path("game.participants.edges[0].node.roster[0].firstName")
+                .entity(String.class)
+                .isEqualTo("Ann");
+        String handle = response.path("game.participants.edges[0].node.roster[1].id")
+                .entity(String.class)
+                .get();
+        assertThat(handle.equals(expectedHandle(9L, 1L, principal)))
+                .as("hidden entry carries the expected handle")
+                .isTrue();
+        verify(gameParticipantService).getRosterInTeamInstances(Set.of(10L), principal);
+    }
+
+    @Test
+    void roster_handleIsComputedFromTheGameId_notTheTeamId() {
+        var principal = TestConstants.principal(1L);
+        setAuthentication(principal);
+        stubBlockedUser(1L, 7L);
+        stubTeamWithRoster(9L, 5L, principal, stubUser(7L, "Ann"));
+
+        String handle = graphQlTester
+                .document(ROSTER_QUERY.formatted(9))
+                .execute()
+                .path("game.participants.edges[0].node.roster[0].id")
+                .entity(String.class)
+                .get();
+
+        assertThat(handle.equals(expectedHandle(7L, 9L, principal)))
+                .as("handle computed from the game id")
+                .isTrue();
+        assertThat(handle.equals(expectedHandle(7L, 5L, principal)))
+                .as("handle computed from the team id")
+                .isFalse();
+    }
+
+    @Test
+    void roster_noContext_everyoneIsAUser() {
+        SecurityContextHolder.getContext()
+                .setAuthentication(new AnonymousAuthenticationToken(
+                        "anonymous", "anonymousUser", AuthorityUtils.createAuthorityList("ROLE_ANONYMOUS")));
+        stubTeamWithRoster(1L, 10L, null, stubUser(9L, "Bo"), stubUser(7L, "Ann"));
+
+        graphQlTester
+                .document(ROSTER_QUERY.formatted(1))
+                .execute()
+                .path("game.participants.edges[0].node.roster[*].__typename")
+                .entityList(String.class)
+                .containsExactly("User", "User")
+                .path("game.participants.edges[0].node.roster[*].firstName")
+                .entityList(String.class)
+                .containsExactly("Bo", "Ann");
+    }
+
+    private void stubTeamWithRoster(
+            Long gameId, Long teamId, PlaygroundPrincipal principal, PlaygroundUser... members) {
+        stubTeam(gameId, teamId, principal);
+        when(gameParticipantService.getRosterInTeamInstances(Set.of(teamId), principal))
+                .thenReturn(Map.of(teamId, List.of(members)));
+    }
+
+    private void stubTeam(Long gameId, Long teamId, PlaygroundPrincipal principal) {
+        stubGame(gameId, SportType.BASKETBALL, ParticipationType.TEAM);
+        TeamInstance teamInstance = new TeamInstance();
+        teamInstance.setId(teamId);
+        TeamInstanceGraphQLDto teamInstanceDto = new TeamInstanceGraphQLDto();
+        teamInstanceDto.setId(teamId);
+        teamInstanceDto.setGameId(gameId);
+        teamInstanceDto.setSportType(SportType.BASKETBALL);
+        when(gameParticipantService.getTeamInstancesByGameId(eq(gameId), any(Scrollable.class), eq(principal)))
+                .thenReturn(Window.from(List.of(teamInstance), ScrollPosition::offset, false));
+        when(conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class))
+                .thenReturn(teamInstanceDto);
+    }
+
+    private String expectedHandle(Long userId, Long gameId, PlaygroundPrincipal viewer) {
+        UserGraphQLDto user = new UserGraphQLDto();
+        user.setId(userId);
+        Object entry =
+                hiddenUsers.onGame(user, gameId, viewer, new BlockedUserContextImpl(viewer.id(), userBlockRepository));
+        return ((HiddenUserGraphQLDto) entry).id();
     }
 
     @Test

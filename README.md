@@ -37,6 +37,7 @@ A Java 21 Spring Boot application serving a GraphQL API, secured by Keycloak.
 6. **Re-Run the App**:
     ```bash
     export PLAYGROUND_ICAL_FEEDHMACKEYS_V1="$(openssl rand -base64 48)"  # iCal feed HMAC key (≥ 32 bytes); the dev profile has no committed key
+    export PLAYGROUND_HIDDENUSER_HANDLEHMACKEY="$(openssl rand -base64 48)"  # hidden-user handle HMAC key (≥ 32 bytes); the dev profile has no committed key
     ./gradlew bootRun --args='--spring.profiles.active=dev'
     ```
    Due to the `org.springframework.boot:spring-boot-docker-compose` dependency this will trigger docker to spin up the deps

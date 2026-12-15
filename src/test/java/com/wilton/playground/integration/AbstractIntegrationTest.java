@@ -74,6 +74,8 @@ public abstract class AbstractIntegrationTest {
         registry.add("spring.quartz.auto-startup", () -> "false");
         registry.add("playground.api-base-url", () -> API_BASE_URL);
         registry.add("playground.ical.feed-hmac-keys.v1", () -> "integration-test-ical-feed-hmac-key-0123456789");
+        registry.add(
+                "playground.hidden-user.handle-hmac-key", () -> "integration-test-hidden-user-handle-key-0123456789");
     }
 
     @MockitoBean
@@ -201,6 +203,22 @@ public abstract class AbstractIntegrationTest {
                             ... on CreateGameResponse {
                               game { id }
                             }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("createGame.game.id")
+                .entity(String.class)
+                .get();
+    }
+
+    protected String createPublicBasketballGameAndGetId(HttpGraphQlTester tester) {
+        return tester.document("""
+                        mutation {
+                          createGame(input: { basketball: {
+                            startDate: "2026-04-01T18:00:00Z", metadata: { format: FIVE_ON_FIVE }, visibility: PUBLIC
+                          } }) {
+                            ... on CreateGameResponse { game { id } }
                           }
                         }
                         """)
