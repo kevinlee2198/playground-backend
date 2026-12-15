@@ -811,7 +811,6 @@ type RemoveUserFromTeamInstanceResponse {
   teamInstance: TeamInstance!
 }
 
-"""Remove a team member shown to you as a HiddenUser."""
 input RemoveHiddenUserFromTeamInstanceInput {
   teamInstanceId: ID!
   """HiddenUser.id as this team's game showed it to you."""

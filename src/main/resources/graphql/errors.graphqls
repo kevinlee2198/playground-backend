@@ -66,8 +66,8 @@ type TeamInstanceNotFoundError implements Error {
 }
 
 """
-No one on this team matches that HiddenUser.id for you: they already left, or the handle is from another game,
-another viewer, or malformed.
+No one on this team matches that HiddenUser.id for you: they already left or are on another team, or the handle is
+from another game, another viewer, or malformed.
 """
 type HiddenUserNotFoundError implements Error {
   message: String!
