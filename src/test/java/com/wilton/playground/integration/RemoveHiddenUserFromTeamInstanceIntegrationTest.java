@@ -1,11 +1,12 @@
 package com.wilton.playground.integration;
 
 import static com.wilton.playground.integration.ArchiveRaceSupport.WAITER_SECONDS;
+import static com.wilton.playground.integration.ArchiveRaceSupport.principal;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.core.service.GameParticipantService;
+import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
 import com.wilton.playground.user.config.HiddenUserProperties;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -15,11 +16,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -33,7 +31,6 @@ import org.springframework.boot.logging.LogLevel;
 import org.springframework.boot.logging.LoggingSystem;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.transaction.PlatformTransactionManager;
 
 @ExtendWith(OutputCaptureExtension.class)
@@ -84,16 +81,18 @@ class RemoveHiddenUserFromTeamInstanceIntegrationTest extends AbstractGameRecord
 
     @Test
     void owner_memberBlockedOwner_removed() {
-        String homeId = addTeam(createPublicBasketballGameAndGetId(owner.tester()), "Home", member);
+        String gameId = createPublicBasketballGameAndGetId(owner.tester());
+        String homeId = addTeam(gameId, "Home", member);
         block(member, owner);
 
-        assertRemoved(owner, homeId, hiddenHandle(owner, gameOf(homeId), "Home"), member);
+        assertRemoved(owner, homeId, hiddenHandle(owner, gameId, "Home"), member);
 
         Account blockedByOwner = account("rhu-blocked-by-owner");
-        String otherHomeId = addTeam(createPublicBasketballGameAndGetId(owner.tester()), "Home", blockedByOwner);
+        String otherGameId = createPublicBasketballGameAndGetId(owner.tester());
+        String otherHomeId = addTeam(otherGameId, "Home", blockedByOwner);
         block(owner, blockedByOwner);
 
-        assertRemoved(owner, otherHomeId, hiddenHandle(owner, gameOf(otherHomeId), "Home"), blockedByOwner);
+        assertRemoved(owner, otherHomeId, hiddenHandle(owner, otherGameId, "Home"), blockedByOwner);
     }
 
     @Test
@@ -193,14 +192,10 @@ class RemoveHiddenUserFromTeamInstanceIntegrationTest extends AbstractGameRecord
                 memberHandle.substring(0, 21),
                 member.id().toString());
 
-        List<Map<String, Object>> bodies = new ArrayList<>();
+        Map<String, Object> expected =
+                Map.of("data", Map.of(REMOVE, Map.of("__typename", NOT_FOUND, "message", NOT_FOUND_MESSAGE)));
         for (String handle : handles) {
-            bodies.add(removeByHandle(owner, homeId, handle));
-        }
-
-        Map<String, Object> expected = Map.of("data", Map.of(REMOVE, notFound()));
-        for (Map<String, Object> body : bodies) {
-            assertThat(expected.equals(body))
+            assertThat(expected.equals(removeByHandle(owner, homeId, handle)))
                     .as("every unmatched handle gets the identical not-found body")
                     .isTrue();
         }
@@ -228,16 +223,7 @@ class RemoveHiddenUserFromTeamInstanceIntegrationTest extends AbstractGameRecord
         block(member, owner);
         String handle = hiddenHandle(owner, game.gameId(), "Home");
         Long homeId = Long.parseLong(game.homeId());
-        PlaygroundPrincipal leaving = new PlaygroundPrincipal(
-                member.id(),
-                "rhu-leaving",
-                "rhu-leaving@example.com",
-                "Rhu",
-                "Leaving",
-                "Rhu Leaving",
-                Set.of(new SimpleGrantedAuthority(SecurityConstants.ROLE_PREFIX + "USER")),
-                Locale.US,
-                new ConcurrentHashMap<>());
+        PlaygroundPrincipal leaving = principal(new Caller(member.tester(), member.id(), "rhu-leaving"));
 
         Map<String, Object> raced;
         try (ExecutorService pool = Executors.newSingleThreadExecutor();
@@ -273,12 +259,7 @@ class RemoveHiddenUserFromTeamInstanceIntegrationTest extends AbstractGameRecord
                 new LeagueTestFixtures(owner.tester()), member, Instant.now().minus(1, ChronoUnit.DAYS));
         block(member, owner);
         String handle = hiddenHandle(owner, game.gameId(), "Home");
-        assertThat(typename(
-                        body(
-                                owner,
-                                "mutation { archiveLeague(leagueId: \"%s\") { __typename } }"
-                                        .formatted(game.leagueId())),
-                        "archiveLeague"))
+        assertThat(mutationTypename(owner, "archiveLeague(leagueId: \"%s\")".formatted(game.leagueId())))
                 .isEqualTo("ArchiveLeagueResponse");
 
         Map<String, Object> archived = field(removeByHandle(owner, game.homeId(), handle), REMOVE);
@@ -427,11 +408,6 @@ class RemoveHiddenUserFromTeamInstanceIntegrationTest extends AbstractGameRecord
                 .isEqualTo("AddUserToTeamInstanceResponse");
     }
 
-    private String gameOf(String teamId) {
-        return String.valueOf(jdbcTemplate.queryForObject(
-                "SELECT game_id FROM team_instance WHERE id = ?", Long.class, Long.parseLong(teamId)));
-    }
-
     private List<Long> rosterOf(String teamId) {
         return jdbcTemplate.queryForList(
                 "SELECT user_id FROM team_instance_members WHERE team_instance_id = ?",
@@ -456,17 +432,13 @@ class RemoveHiddenUserFromTeamInstanceIntegrationTest extends AbstractGameRecord
                 .toList();
     }
 
-    private String hiddenHandle(Account reader, String gameId, String teamName) {
-        List<Map<String, Object>> hidden = hiddenEntries(reader, gameId, teamName);
-        assertThat(hidden.size()).as("one hidden entry").isEqualTo(1);
-        return (String) hidden.getFirst().get("id");
-    }
-
-    private List<Map<String, Object>> hiddenEntries(Account reader, String gameId, String teamName) {
+    private static String hiddenHandle(Account reader, String gameId, String teamName) {
         Map<String, Object> game = field(body(reader, GAME_ROSTERS.formatted(gameId)), "game");
-        return rosterOfTeamNamed(game, teamName).stream()
+        List<Map<String, Object>> hidden = rosterOfTeamNamed(game, teamName).stream()
                 .filter(entry -> "HiddenUser".equals(entry.get("__typename")))
                 .toList();
+        assertThat(hidden.size()).as("one hidden entry").isEqualTo(1);
+        return (String) hidden.getFirst().get("id");
     }
 
     private static Map<String, Object> removeByHandle(Account caller, String teamId, String handle) {
@@ -491,10 +463,6 @@ class RemoveHiddenUserFromTeamInstanceIntegrationTest extends AbstractGameRecord
 
     private static String typename(Map<String, Object> body, String name) {
         return (String) field(body, name).get("__typename");
-    }
-
-    private static Map<String, Object> notFound() {
-        return Map.of("__typename", NOT_FOUND, "message", NOT_FOUND_MESSAGE);
     }
 
     @SuppressWarnings("unchecked")

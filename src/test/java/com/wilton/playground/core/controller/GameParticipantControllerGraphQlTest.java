@@ -994,20 +994,17 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         var principal = TestConstants.principal(7L);
         setAuthentication(principal);
         Game game = new Game();
-        game.setId(1L);
-        game.setSportType(SportType.BASKETBALL);
+        game.setId(7L);
         TeamInstance teamInstance = new TeamInstance();
         teamInstance.setId(10L);
         teamInstance.setGame(game);
         TeamInstanceGraphQLDto teamInstanceDto = new TeamInstanceGraphQLDto();
         teamInstanceDto.setId(10L);
-        teamInstanceDto.setGameId(1L);
         when(gameParticipantService.removeHiddenUserFromTeamInstance(10L, HIDDEN_USER_ID, principal))
                 .thenReturn(teamInstance);
         when(conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class))
                 .thenReturn(teamInstanceDto);
-        when(gameService.getGames(any(Set.class), any(Scrollable.class), eq(principal), any()))
-                .thenReturn(Window.from(List.of(game), ScrollPosition::offset, false));
+        stubSportTypeLookup(principal);
 
         graphQlTester
                 .document("mutation { " + REMOVE_HIDDEN_USER_CALL
