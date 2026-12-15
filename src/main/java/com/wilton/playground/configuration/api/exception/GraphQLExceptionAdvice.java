@@ -18,6 +18,8 @@ import org.springframework.graphql.execution.ErrorType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.validation.BindException;
+import org.springframework.validation.FieldError;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 
 @ControllerAdvice
@@ -91,6 +93,21 @@ public class GraphQLExceptionAdvice {
         return GraphQLError.newError()
                 .errorType(ErrorType.BAD_REQUEST)
                 .message(ex.getMessage())
+                .path(env.getExecutionStepInfo().getPath())
+                .location(env.getField().getSourceLocation())
+                .build();
+    }
+
+    @GraphQlExceptionHandler
+    public GraphQLError handleBindException(BindException ex, DataFetchingEnvironment env) {
+        String fields = ex.getFieldErrors().stream().map(FieldError::getField).collect(Collectors.joining(", "));
+        log.debug(
+                "Invalid argument value at path {}: {}",
+                env.getExecutionStepInfo().getPath(),
+                fields);
+        return GraphQLError.newError()
+                .errorType(ErrorType.BAD_REQUEST)
+                .message("Invalid value for: " + fields)
                 .path(env.getExecutionStepInfo().getPath())
                 .location(env.getField().getSourceLocation())
                 .build();
