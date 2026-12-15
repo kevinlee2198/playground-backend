@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -528,6 +529,27 @@ class FeedIntegrationTest extends AbstractGameRecordingIntegrationTest {
                     team.stream().map(Account::id).sorted().limit(10).toList();
             assertThat(followingUserIds(feed, teamGameId)).containsExactlyElementsOf(lowestTen);
             assertThat(followingUserIds(feed, singlesGameId)).containsExactly(followed.id());
+        }
+
+        @Test
+        void viewerBlocksSomeoneTheyFollow_thatPersonIsNotInNodes() {
+            Account viewer = account("vfu-viewer");
+            Account owner = account("vfu-owner");
+            Account blocked = account("vfu-blocked");
+            Account kept = account("vfu-kept");
+            followUser(viewer.tester(), blocked.id());
+            followUser(viewer.tester(), kept.id());
+            String gameId = tennisGameAt(owner, START, blocked, kept);
+            List<Long> both = Stream.of(blocked.id(), kept.id()).sorted().toList();
+            assertThat(followingUserIds(viewer.tester(), gameId).equals(both))
+                    .as("both followed players listed before the block")
+                    .isTrue();
+
+            block(viewer, blocked);
+
+            assertThat(followingUserIds(viewer.tester(), gameId).equals(List.of(kept.id())))
+                    .as("only the player not in a block with the viewer listed")
+                    .isTrue();
         }
     }
 

@@ -138,15 +138,11 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     BlockTreatment.NOT_REACHABLE_IN_A_BLOCK,
                     "FollowIntegrationTest.Blocking#cannotFollowBlockedUser_returnsUserBlockedError"),
             pinned(
-                    "GameMedia.addedBy",
+                    "ViewerFollowingUsers.nodes",
                     BlockTreatment.NOT_REACHABLE_IN_A_BLOCK,
-                    "GameMediaIntegrationTest.Authorization#blockedUserMedia_isExcludedFromGameMedia"),
+                    "FeedIntegrationTest.ViewerFollowingUsers#viewerBlocksSomeoneTheyFollow_thatPersonIsNotInNodes"),
             pinned(
                     "ImageMedia.addedBy",
-                    BlockTreatment.NOT_REACHABLE_IN_A_BLOCK,
-                    "GameMediaIntegrationTest.Authorization#blockedUserMedia_isExcludedFromGameMedia"),
-            pinned(
-                    "VideoMedia.addedBy",
                     BlockTreatment.NOT_REACHABLE_IN_A_BLOCK,
                     "GameMediaIntegrationTest.Authorization#blockedUserMedia_isExcludedFromGameMedia"),
             pinned(
@@ -175,6 +171,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             shown("GameInvitation.inviter"),
             shown("GameInvitationReceivedNotification.inviter"),
             shown("GameIssueReportedNotification.reporter"),
+            shown("GameMedia.addedBy"),
             shown("GameMember.user"),
             shown("GameResult.confirmedBy"),
             shown("GameResult.reportedBy"),
@@ -223,7 +220,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             shown("UnfollowUserResponse.user"),
             shown("UserChatMessage.user"),
             shown("UserEdge.node"),
-            shown("ViewerFollowingUsers.nodes"),
+            shown("VideoMedia.addedBy"),
             shown("VolleyballStats.user"),
             shown("WithdrawFromOccurrenceResponse.promotedUser"));
 
@@ -404,6 +401,44 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     .toList();
 
             assertThat(unionsWithHiddenUser).containsExactlyInAnyOrder("GameUser", "IndividualParticipantWho");
+            assertThat(fieldsWhoseTypeMatches(fieldType -> fieldType.getName().equals("HiddenUser")))
+                    .as("HiddenUser is only reached through a union with User; these fields return it directly")
+                    .isEmpty();
+        }
+
+        @Test
+        void fieldsReturningAUnionWithHiddenUserAreGameUser() {
+            List<String> offenders =
+                    fieldsWhoseTypeMatches(fieldType ->
+                                    fieldType instanceof GraphQLUnionType union && hasMember(union, "HiddenUser"))
+                            .stream()
+                            .filter(name -> !USER_FIELDS.containsKey(name)
+                                    || USER_FIELDS.get(name).treatment() != BlockTreatment.GAME_USER)
+                            .sorted()
+                            .toList();
+
+            assertThat(offenders)
+                    .as("A field that returns a union with HiddenUser must be classified GAME_USER")
+                    .isEmpty();
+        }
+
+        @Test
+        void fieldsDocumentingABlockHaveAHidingTreatment() {
+            List<String> offenders = USER_FIELDS.entrySet().stream()
+                    .filter(entry ->
+                            !HIDING_TREATMENTS.contains(entry.getValue().treatment()))
+                    .map(Map.Entry::getKey)
+                    .filter(name -> {
+                        String description = fieldNamed(name).getDescription();
+                        return description != null && description.contains("in a block");
+                    })
+                    .sorted()
+                    .toList();
+
+            assertThat(offenders)
+                    .as("A field whose description says \"in a block\" must be classified GAME_USER, NULL_WHEN_HIDDEN"
+                            + " or LEFT_OUT_WHEN_HIDDEN")
+                    .isEmpty();
         }
 
         @Test
