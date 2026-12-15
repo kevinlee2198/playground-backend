@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -127,6 +128,21 @@ class MalformedIdIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void twoMalformedIdsInAList_answerOneBadRequestNamingBoth_andAreNotLogged(CapturedOutput output) {
+        int logStart = output.getAll().length();
+
+        HttpGraphQlTester.Response response =
+                user.document("""
+                        mutation {
+                          readNotifications(input: { ids: ["%1$s", "%1$s-2"] }) { __typename }
+                        }
+                        """.formatted(MALFORMED_ID)).execute();
+
+        assertRejectedWithoutTheValue(response, "readNotifications", "$.ids[0], $.ids[1]", output, logStart);
+        response.path("readNotifications").pathDoesNotExist();
+    }
+
+    @Test
     void subscriptionIdArgument_answersBadRequest_andIsNotLogged(CapturedOutput output) {
         int logStart = output.getAll().length();
 
@@ -138,7 +154,8 @@ class MalformedIdIntegrationTest extends AbstractIntegrationTest {
                         .toFlux("gameEvents", Object.class))
                 .expectErrorSatisfies(ex -> assertThat(ex)
                         .isInstanceOfSatisfying(
-                                SubscriptionErrorException.class, error -> assertBadRequest(error.getErrors(), "$")))
+                                SubscriptionErrorException.class,
+                                error -> assertBadRequest(error.getErrors(), "gameEvents", "$")))
                 .verify(Duration.ofSeconds(10));
         assertLoggedWithoutTheValue(output, logStart, "gameEvents", "$");
     }
@@ -146,15 +163,17 @@ class MalformedIdIntegrationTest extends AbstractIntegrationTest {
     private static void assertRejectedWithoutTheValue(
             HttpGraphQlTester.Response response, String field, String fieldPath, CapturedOutput output, int logStart) {
         SoftAssertions.assertSoftly(softly -> {
-            softly.check(() -> response.errors().satisfy(errors -> assertBadRequest(errors, fieldPath)));
+            softly.check(() -> response.errors().satisfy(errors -> assertBadRequest(errors, field, fieldPath)));
             softly.check(() -> assertLoggedWithoutTheValue(output, logStart, field, fieldPath));
         });
     }
 
-    private static void assertBadRequest(List<ResponseError> errors, String fieldPath) {
+    private static void assertBadRequest(List<ResponseError> errors, String field, String fieldPath) {
+        assertThat(errors).allSatisfy(error -> assertThat(error.getParsedPath()).containsExactly(field));
         assertThat(errors).singleElement().satisfies(error -> {
             assertThat(error.getExtensions()).isEqualTo(Map.of("classification", "BAD_REQUEST"));
             assertThat(error.getMessage()).isEqualTo("Invalid value for: " + fieldPath);
+            assertThat(error.getLocations()).isNotEmpty();
         });
     }
 
@@ -162,6 +181,7 @@ class MalformedIdIntegrationTest extends AbstractIntegrationTest {
             CapturedOutput output, int logStart, String field, String fieldPath) {
         assertThat(output.getAll().substring(logStart))
                 .doesNotContain(MALFORMED_ID)
-                .contains("Invalid argument value at path /" + field + ": " + fieldPath);
+                .containsPattern(" DEBUG \\[[^\\n]*\\.GraphQLExceptionAdvice - "
+                        + Pattern.quote("Invalid argument value at path /" + field + ": " + fieldPath));
     }
 }
