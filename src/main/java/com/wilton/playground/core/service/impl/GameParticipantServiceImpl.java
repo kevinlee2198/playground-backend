@@ -112,6 +112,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     private final GameService gameService;
     private final RecordedGamePlayers recordedGamePlayers;
     private final HiddenUsers hiddenUsers;
+    private final SelfJoinAcrossABlock selfJoinAcrossABlock;
 
     @Autowired
     public GameParticipantServiceImpl(
@@ -133,7 +134,8 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             GameWriteGate gameWriteGate,
             GameService gameService,
             RecordedGamePlayers recordedGamePlayers,
-            HiddenUsers hiddenUsers) {
+            HiddenUsers hiddenUsers,
+            SelfJoinAcrossABlock selfJoinAcrossABlock) {
         this.teamInstanceRepository = teamInstanceRepository;
         this.individualParticipantRepository = individualParticipantRepository;
         this.gameRepository = gameRepository;
@@ -153,6 +155,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         this.gameService = gameService;
         this.recordedGamePlayers = recordedGamePlayers;
         this.hiddenUsers = hiddenUsers;
+        this.selfJoinAcrossABlock = selfJoinAcrossABlock;
     }
 
     @Override
@@ -977,6 +980,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     public TeamInstance addUserToTeamInstance(Long teamInstanceId, Long userId, PlaygroundPrincipal principal) {
         TeamInstance teamInstance = lockTeamInstanceForRosterAction(
                 teamInstanceId, principal, PlaygroundResourceAction.ADD_USER, List.of(userId));
+        refuseSelfJoinOntoTeam(teamInstance, List.of(userId), principal);
         validateUserExists(userId);
 
         GameMetadataEntity metadata = gameMetadataService.getGameMetadata(teamInstance.getGame());
@@ -1001,6 +1005,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     public TeamInstance addUsersToTeamInstance(Long teamInstanceId, Set<Long> userIds, PlaygroundPrincipal principal) {
         TeamInstance teamInstance = lockTeamInstanceForRosterAction(
                 teamInstanceId, principal, PlaygroundResourceAction.ADD_USER, SetUtils.emptyIfNull(userIds));
+        refuseSelfJoinOntoTeam(teamInstance, SetUtils.emptyIfNull(userIds), principal);
         validateUsersExist(userIds);
 
         GameMetadataEntity metadata = gameMetadataService.getGameMetadata(teamInstance.getGame());
@@ -1023,6 +1028,19 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         gameEventPublisher.publishAfterCommit(
                 new TeamRosterUpdatedEvent(teamInstance.getGame().getId(), Instant.now(), teamInstanceId));
         return getTeamInstanceStrict(teamInstanceId, principal);
+    }
+
+    private void refuseSelfJoinOntoTeam(TeamInstance locked, Collection<Long> userIds, PlaygroundPrincipal principal) {
+        if (!userIds.contains(principal.id())
+                || teamInstanceRepository.existsByIdAndRoster_Id(locked.getId(), principal.id())) {
+            return;
+        }
+        Game game = locked.getGame();
+        selfJoinAcrossABlock.refuse(
+                GameAuthScope.of(game),
+                gameOwnershipResolver.resolve(game.getId()),
+                principal.id(),
+                rosterActionDenied(PlaygroundResourceAction.ADD_USER));
     }
 
     @Override

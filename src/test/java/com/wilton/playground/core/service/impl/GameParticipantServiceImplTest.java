@@ -167,6 +167,9 @@ class GameParticipantServiceImplTest {
     @Mock
     private HiddenUsers hiddenUsers;
 
+    @Mock
+    private SelfJoinAcrossABlock selfJoinAcrossABlock;
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
@@ -199,7 +202,8 @@ class GameParticipantServiceImplTest {
                 gameWriteGate,
                 gameService,
                 recordedGamePlayers,
-                hiddenUsers);
+                hiddenUsers,
+                selfJoinAcrossABlock);
         TransactionSynchronizationManager.initSynchronization();
         when(gameInviteeResolver.resolve(any())).thenReturn(new GameInviteeResolver.GameInvitees(List.of(), List.of()));
     }
@@ -2725,6 +2729,121 @@ class GameParticipantServiceImplTest {
             verify(gameWriteGate).lockParentsOf(List.of(1L));
             verify(teamInstanceRepository).findWithLockAndRosterById(10L);
             verify(teamInstanceRepository, never()).addUsersToTeamInstance(any(), any(), anyInt());
+        }
+    }
+
+    @Nested
+    class SelfJoinOntoATeam {
+
+        private static final Long GAME_ID = 1L;
+        private static final Long OWNER_ID = 1L;
+        private static final Long CALLER_ID = 20L;
+        private static final PlaygroundPrincipal CALLER = TestConstants.principal(CALLER_ID);
+        private static final String DENIED = "User cannot ADD_USER on team-instance";
+
+        private Game game;
+
+        @BeforeEach
+        void stubTheTeam() {
+            game = createGame(GAME_ID, OWNER_ID);
+            stubLockedTeamInstance(game, parentLock(Set.of(), game));
+            stubPermissionAllowed(PlaygroundResourceAction.ADD_USER);
+            stubBatchPermissionAllowed(PlaygroundResourceAction.ADD_USER);
+            when(playgroundUserRepository.existsById(any())).thenReturn(true);
+            when(playgroundUserRepository.findIdsByIdIn(anyCollection()))
+                    .thenAnswer(inv -> new HashSet<>(inv.<Collection<Long>>getArgument(0)));
+            BasketballGameMetadata basketballMetadata = new BasketballGameMetadata();
+            basketballMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
+            when(gameMetadataService.getGameMetadata(game)).thenReturn(basketballMetadata);
+        }
+
+        @Test
+        void lockThenFreshMembershipReadThenBlockCheck_inOrder() {
+            when(teamInstanceRepository.findWithLockAndRosterById(10L))
+                    .thenReturn(Optional.of(teamWithRoster(game, CALLER_ID)));
+            when(teamInstanceRepository.existsByIdAndRoster_Id(10L, CALLER_ID)).thenReturn(false);
+
+            service.addUserToTeamInstance(10L, CALLER_ID, CALLER);
+
+            InOrder order = inOrder(gameWriteGate, teamInstanceRepository, permissionService, selfJoinAcrossABlock);
+            order.verify(gameWriteGate).lockParentsOf(List.of(GAME_ID));
+            order.verify(teamInstanceRepository).findWithLockAndRosterById(10L);
+            order.verify(permissionService)
+                    .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));
+            order.verify(teamInstanceRepository).existsByIdAndRoster_Id(10L, CALLER_ID);
+            order.verify(selfJoinAcrossABlock)
+                    .refuse(
+                            GameAuthScope.of(game),
+                            new GameOwnershipResolver.GameOwnership(OWNER_ID, List.of()),
+                            CALLER_ID,
+                            DENIED);
+            order.verify(teamInstanceRepository).addUserToTeamInstanceUncapped(10L, CALLER_ID);
+        }
+
+        @Test
+        void refused_nothingInserted_noEvent() {
+            doThrow(new AccessDeniedException(DENIED))
+                    .when(selfJoinAcrossABlock)
+                    .refuse(any(), any(), any(), any());
+
+            assertThatThrownBy(() -> service.addUserToTeamInstance(10L, CALLER_ID, CALLER))
+                    .isInstanceOf(AccessDeniedException.class)
+                    .hasMessage(DENIED);
+            assertThatThrownBy(() -> service.addUsersToTeamInstance(10L, Set.of(CALLER_ID, 21L), CALLER))
+                    .isInstanceOf(AccessDeniedException.class)
+                    .hasMessage(DENIED);
+            verify(teamInstanceRepository, never()).addUserToTeamInstance(any(), any(), anyInt());
+            verify(teamInstanceRepository, never()).addUserToTeamInstanceUncapped(any(), any());
+            verify(teamInstanceRepository, never()).addUsersToTeamInstance(any(), any(), anyInt());
+            verify(teamInstanceRepository, never()).addUsersToTeamInstanceUncapped(any(), any());
+            verifyNoInteractions(gameEventPublisher);
+        }
+
+        @Test
+        void reAddOntoOwnTeam_freshReadFindsTheCaller_noBlockCheck() {
+            when(teamInstanceRepository.existsByIdAndRoster_Id(10L, CALLER_ID)).thenReturn(true);
+
+            TeamInstance result = service.addUserToTeamInstance(10L, CALLER_ID, CALLER);
+
+            assertThat(result.getId()).isEqualTo(10L);
+            verifyNoInteractions(selfJoinAcrossABlock);
+            verify(teamInstanceRepository).addUserToTeamInstanceUncapped(10L, CALLER_ID);
+            verify(gameEventPublisher).publishAfterCommit(any(TeamRosterUpdatedEvent.class));
+        }
+
+        @Test
+        void addUsers_callerAmongTheIds_notOnTheTeam_blockCheckRuns() {
+            service.addUsersToTeamInstance(10L, Set.of(CALLER_ID, 21L), CALLER);
+
+            verify(teamInstanceRepository).existsByIdAndRoster_Id(10L, CALLER_ID);
+            verify(selfJoinAcrossABlock)
+                    .refuse(
+                            GameAuthScope.of(game),
+                            new GameOwnershipResolver.GameOwnership(OWNER_ID, List.of()),
+                            CALLER_ID,
+                            DENIED);
+        }
+
+        @Test
+        void addingSomeoneElse_noMembershipReadForTheCaller_noBlockCheck() {
+            service.addUserToTeamInstance(10L, 21L, CALLER);
+            service.addUsersToTeamInstance(10L, Set.of(21L, 22L), CALLER);
+
+            verify(teamInstanceRepository, never()).existsByIdAndRoster_Id(10L, CALLER_ID);
+            verifyNoInteractions(selfJoinAcrossABlock);
+        }
+
+        @Test
+        void policyDenied_neverReachesTheBlockCheck() {
+            stubPermissionDenied(PlaygroundResourceAction.ADD_USER);
+            stubBatchPermissionDenied(PlaygroundResourceAction.ADD_USER);
+
+            assertThatThrownBy(() -> service.addUserToTeamInstance(10L, CALLER_ID, CALLER))
+                    .isInstanceOf(AccessDeniedException.class);
+            assertThatThrownBy(() -> service.addUsersToTeamInstance(10L, Set.of(CALLER_ID, 21L), CALLER))
+                    .isInstanceOf(AccessDeniedException.class);
+            verify(teamInstanceRepository, never()).existsByIdAndRoster_Id(any(), any());
+            verifyNoInteractions(selfJoinAcrossABlock);
         }
     }
 

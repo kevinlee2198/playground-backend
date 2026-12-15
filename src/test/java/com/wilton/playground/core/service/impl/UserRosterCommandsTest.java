@@ -53,6 +53,7 @@ import com.wilton.playground.core.service.GameInviteeResolver.GameInvitees;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameOwnershipResolver.GameOwnership;
+import com.wilton.playground.core.service.GameParentAdmins;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
@@ -145,6 +146,9 @@ class UserRosterCommandsTest {
     @Mock
     private PlaygroundUserRepository playgroundUserRepository;
 
+    @Mock
+    private GameParentAdmins gameParentAdmins;
+
     private UserRosterCommands commands;
     private GameMetadataEntity metadata = basketball();
 
@@ -170,7 +174,8 @@ class UserRosterCommandsTest {
                 followService,
                 recordedGamePlayers,
                 gameMetadataService,
-                playgroundUserRepository);
+                playgroundUserRepository,
+                new SelfJoinAcrossABlock(followService, gameParentAdmins));
 
         games.put(GAME_ID, new AuthRow(GAME_ID, GameStatus.SCHEDULED, GameVisibility.PUBLIC, null, null, null));
         games.put(
@@ -597,13 +602,35 @@ class UserRosterCommandsTest {
         }
 
         @Test
-        void selfAdd_runsNoBlockQuery() {
+        void singlesSelfAdd_noBlock_oneBlockQueryOverTheOwnerPerPath() {
+            stubEveryPermission(true);
+
+            commands.addIndividualParticipant(individualRequest(GAME_ID, CALLER_ID), principal);
+            commands.addIndividualParticipants(GAME_ID, Set.of(CALLER_ID), principal);
+
+            verify(followService, times(2)).blockedAmong(Set.of(CALLER_ID), Set.of(OWNER_ID));
+            verifyNoMoreInteractions(followService);
+            verify(gameParticipantService, times(2))
+                    .createIndividualParticipant(
+                            argThat(request -> CALLER_ID.equals(request.getUserId())), eq(principal));
+        }
+
+        @Test
+        void teamSelfAdd_noBlockQueryInTheCommandsLayer() {
             stubEveryPermission(true);
 
             commands.addUserToTeamInstance(TEAM_ID, CALLER_ID, principal);
             commands.addUsersToTeamInstance(TEAM_ID, Set.of(CALLER_ID), principal);
-            commands.addIndividualParticipant(individualRequest(GAME_ID, CALLER_ID), principal);
-            commands.addIndividualParticipants(GAME_ID, Set.of(CALLER_ID), principal);
+
+            verifyNoInteractions(followService);
+            verify(gameParticipantService).addUserToTeamInstance(TEAM_ID, CALLER_ID, principal);
+            verify(gameParticipantService).addUsersToTeamInstance(TEAM_ID, Set.of(CALLER_ID), principal);
+        }
+
+        @Test
+        void createTeamInstance_selfAdd_runsNoBlockQuery() {
+            stubEveryPermission(true);
+
             commands.createTeamInstance(teamRequest(GAME_ID, Set.of(CALLER_ID)), principal);
 
             verifyNoInteractions(followService);
@@ -685,6 +712,69 @@ class UserRosterCommandsTest {
             assertNotAddable(() -> commands.addUserToTeamInstance(LEAGUE_TEAM_ID, 60L, principal), 60L);
             assertThatThrownBy(() -> commands.addUserToTeamInstance(LEAGUE_TEAM_ID, 61L, principal))
                     .isInstanceOf(GameReadOnlyException.class);
+        }
+    }
+
+    @Nested
+    class SelfJoinRefusal {
+
+        private static final String INDIVIDUAL_DENIED = "User cannot CREATE on individual-participant";
+
+        @Test
+        void singles_callerInABlockWithTheOwner_refusedWithTheIndividualText_beforeTheLock() {
+            stubPermission(PlaygroundResourceAction.CREATE, true);
+            when(followService.blockedAmong(Set.of(CALLER_ID), Set.of(OWNER_ID)))
+                    .thenReturn(Set.of(CALLER_ID));
+
+            assertDenied(
+                    () -> commands.addIndividualParticipant(individualRequest(GAME_ID, CALLER_ID), principal),
+                    INDIVIDUAL_DENIED);
+            assertDenied(
+                    () -> commands.addIndividualParticipants(GAME_ID, Set.of(CALLER_ID, 60L), principal),
+                    INDIVIDUAL_DENIED);
+        }
+
+        @Test
+        void singles_callerAlreadyHasASide_inABlock_stillRefused_noMembershipQuery() {
+            stubPermission(PlaygroundResourceAction.CREATE, true);
+            when(individualParticipantRepository.findUserIdsByGameId(GAME_ID)).thenReturn(Set.of(CALLER_ID));
+            when(followService.blockedAmong(Set.of(CALLER_ID), Set.of(OWNER_ID)))
+                    .thenReturn(Set.of(CALLER_ID));
+
+            assertDenied(
+                    () -> commands.addIndividualParticipant(individualRequest(GAME_ID, CALLER_ID), principal),
+                    INDIVIDUAL_DENIED);
+            verifyNoInteractions(individualParticipantRepository);
+        }
+
+        @Test
+        void organizerAddsSomeoneElse_noSelfJoinCheck() {
+            PlaygroundPrincipal owner = TestConstants.principal(OWNER_ID);
+            stubPermission(PlaygroundResourceAction.CREATE, true);
+
+            commands.addIndividualParticipant(individualRequest(GAME_ID, 60L), owner);
+            commands.addIndividualParticipants(GAME_ID, Set.of(61L), owner);
+
+            verify(followService).blockedAmong(Set.of(60L), Set.of(OWNER_ID));
+            verify(followService).blockedAmong(Set.of(61L), Set.of(OWNER_ID));
+            verifyNoMoreInteractions(followService);
+            verifyNoInteractions(gameParentAdmins);
+        }
+
+        @Test
+        void policyDenied_neverQueriesBlocks() {
+            stubEveryPermission(false);
+            when(followService.blockedAmong(anyCollection(), anyCollection())).thenReturn(Set.of(CALLER_ID));
+            List<ThrowingCallable> calls = List.of(
+                    () -> commands.addIndividualParticipant(individualRequest(GAME_ID, CALLER_ID), principal),
+                    () -> commands.addIndividualParticipants(GAME_ID, Set.of(CALLER_ID), principal),
+                    () -> commands.addUserToTeamInstance(TEAM_ID, CALLER_ID, principal),
+                    () -> commands.addUsersToTeamInstance(TEAM_ID, Set.of(CALLER_ID), principal));
+
+            for (ThrowingCallable call : calls) {
+                assertThatThrownBy(call).isInstanceOf(AccessDeniedException.class);
+            }
+            verifyNoInteractions(followService, gameParentAdmins, gameParticipantService);
         }
     }
 
