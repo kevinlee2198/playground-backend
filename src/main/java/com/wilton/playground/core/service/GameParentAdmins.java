@@ -5,8 +5,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Supplies the admins of a game's league or group: the people besides its owner and editors who may manage its
- * roster. Defined in core and implemented by the leagues module (which owns league and group membership), keeping the
- * module dependency pointing league → core.
+ * roster.
  */
 public interface GameParentAdmins {
 
