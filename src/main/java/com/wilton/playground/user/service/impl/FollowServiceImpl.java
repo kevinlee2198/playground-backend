@@ -9,17 +9,16 @@ import com.wilton.playground.user.domain.FollowRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.domain.ProfileVisibility;
 import com.wilton.playground.user.domain.UserBlock;
-import com.wilton.playground.user.domain.UserPreferences;
 import com.wilton.playground.user.exception.SelfActionException;
 import com.wilton.playground.user.repository.FollowRepository;
 import com.wilton.playground.user.repository.FollowRequestRepository;
 import com.wilton.playground.user.repository.UserBlockPairRow;
 import com.wilton.playground.user.repository.UserBlockRepository;
+import com.wilton.playground.user.repository.UserPreferencesRepository;
 import com.wilton.playground.user.service.FollowRequestService;
-import com.wilton.playground.user.service.FollowRequestService.CreateFollowRequestResult;
 import com.wilton.playground.user.service.FollowService;
 import com.wilton.playground.user.service.PlaygroundUserService;
-import com.wilton.playground.user.service.UserPreferencesService;
+import com.wilton.playground.user.service.UserPairLock;
 import com.wilton.playground.user.service.dto.UnfollowResult;
 import com.wilton.playground.user.service.dto.event.NewFollowerEvent;
 import java.util.ArrayList;
@@ -52,8 +51,9 @@ public class FollowServiceImpl implements FollowService {
     private final UserBlockRepository userBlockRepository;
     private final PlaygroundUserService playgroundUserService;
     private final ApplicationEventPublisher applicationEventPublisher;
-    private final UserPreferencesService userPreferencesService;
+    private final UserPreferencesRepository userPreferencesRepository;
     private final FollowRequestService followRequestService;
+    private final UserPairLock userPairLock;
 
     @Autowired
     public FollowServiceImpl(
@@ -62,15 +62,17 @@ public class FollowServiceImpl implements FollowService {
             UserBlockRepository userBlockRepository,
             PlaygroundUserService playgroundUserService,
             ApplicationEventPublisher applicationEventPublisher,
-            UserPreferencesService userPreferencesService,
-            FollowRequestService followRequestService) {
+            UserPreferencesRepository userPreferencesRepository,
+            FollowRequestService followRequestService,
+            UserPairLock userPairLock) {
         this.followRepository = followRepository;
         this.followRequestRepository = followRequestRepository;
         this.userBlockRepository = userBlockRepository;
         this.playgroundUserService = playgroundUserService;
         this.applicationEventPublisher = applicationEventPublisher;
-        this.userPreferencesService = userPreferencesService;
+        this.userPreferencesRepository = userPreferencesRepository;
         this.followRequestService = followRequestService;
+        this.userPairLock = userPairLock;
     }
 
     @Override
@@ -82,6 +84,7 @@ public class FollowServiceImpl implements FollowService {
 
         PlaygroundUser principalUser = playgroundUserService.getUserStrict(principal.id(), principal);
         PlaygroundUser targetUser = playgroundUserService.getUserStrict(targetUserId, principal);
+        userPairLock.lock(principal.id(), targetUserId);
 
         boolean blocked = userBlockRepository.existsByBlocker_IdAndBlocked_IdOrBlocker_IdAndBlocked_Id(
                 principal.id(), targetUserId, targetUserId, principal.id());
@@ -94,37 +97,26 @@ public class FollowServiceImpl implements FollowService {
             return new FollowUserResult.InstantFollow(existing.get());
         }
 
-        UserPreferences targetPrefs = userPreferencesService.getByUserId(targetUserId);
-        if (targetPrefs.getProfileVisibility() == ProfileVisibility.PRIVATE) {
+        ProfileVisibility targetVisibility = userPreferencesRepository
+                .findProfileVisibilityForShare(targetUserId)
+                .orElseThrow();
+        if (targetVisibility == ProfileVisibility.PRIVATE) {
             Optional<FollowRequest> existingRequest =
                     followRequestRepository.findByRequester_IdAndTarget_Id(principal.id(), targetUserId);
             if (existingRequest.isPresent()) {
                 return new FollowUserResult.RequestAlreadyExists(existingRequest.get());
             }
 
-            CreateFollowRequestResult createResult = followRequestService.create(principalUser, targetUser);
-            return switch (createResult) {
-                case CreateFollowRequestResult.RequestCreated(var request) -> new FollowUserResult.RequestSent(request);
-                case CreateFollowRequestResult.InstantFollowCreated(var follow) ->
-                    new FollowUserResult.InstantFollow(follow);
-            };
+            return new FollowUserResult.RequestSent(followRequestService.create(principalUser, targetUser));
         }
 
         Follow follow = new Follow();
         follow.setFollower(principalUser);
         follow.setFollowing(targetUser);
         Follow saved = followRepository.save(follow);
-
-        boolean blockedAfterSave = userBlockRepository.existsByBlocker_IdAndBlocked_IdOrBlocker_IdAndBlocked_Id(
-                principal.id(), targetUserId, targetUserId, principal.id());
-        if (blockedAfterSave) {
-            followRepository.delete(saved);
-            throw new AccessDeniedException("Cannot follow: one of the users has blocked the other");
-        }
-
         applicationEventPublisher.publishEvent(new NewFollowerEvent(targetUserId, principal.id()));
 
-        log.debug("User {} followed user {}", principal.id(), targetUserId);
+        log.debug("Followed a public account");
         return new FollowUserResult.InstantFollow(saved);
     }
 
@@ -147,7 +139,7 @@ public class FollowServiceImpl implements FollowService {
         boolean wasMutualFollow = followRepository.existsByFollower_IdAndFollowing_Id(targetUserId, principal.id());
         followRepository.delete(follow);
 
-        log.debug("User {} unfollowed user {}", principal.id(), targetUserId);
+        log.debug("Unfollowed an account");
         return Optional.of(new UnfollowResult(follow, wasMutualFollow));
     }
 
@@ -167,7 +159,7 @@ public class FollowServiceImpl implements FollowService {
         Follow follow = followOptional.get();
         followRepository.delete(follow);
 
-        log.debug("User {} removed follower {}", principal.id(), followerUserId);
+        log.debug("Removed a follower");
         return Optional.of(follow);
     }
 
@@ -294,6 +286,7 @@ public class FollowServiceImpl implements FollowService {
         }
 
         PlaygroundUser targetUser = playgroundUserService.getUserStrict(targetUserId, principal);
+        userPairLock.lock(principal.id(), targetUserId);
 
         followRepository.deleteByFollower_IdAndFollowing_IdOrFollower_IdAndFollowing_Id(
                 principal.id(), targetUserId, targetUserId, principal.id());
@@ -311,7 +304,7 @@ public class FollowServiceImpl implements FollowService {
         userBlock.setBlocker(principalUser);
         userBlock.setBlocked(targetUser);
 
-        log.debug("User {} blocked user {}", principal.id(), targetUserId);
+        log.debug("Blocked an account");
         return userBlockRepository.save(userBlock);
     }
 
@@ -323,7 +316,7 @@ public class FollowServiceImpl implements FollowService {
                 .orElseThrow(() -> new ResourceNotFoundException("blocked_user", "userId", targetUserId));
 
         userBlockRepository.delete(userBlock);
-        log.debug("User {} unblocked user {}", principal.id(), targetUserId);
+        log.debug("Unblocked an account");
     }
 
     @Override

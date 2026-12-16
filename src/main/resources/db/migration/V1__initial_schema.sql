@@ -324,7 +324,7 @@ CREATE TABLE follow_request
 );
 
 CREATE UNIQUE INDEX follow_request_requester_target_ux ON follow_request (requester_id, target_id);
-CREATE INDEX follow_request_target_id_idx ON follow_request (target_id);
+CREATE INDEX follow_request_target_created_idx ON follow_request (target_id, created_date DESC, id DESC);
 
 CREATE TABLE user_block
 (

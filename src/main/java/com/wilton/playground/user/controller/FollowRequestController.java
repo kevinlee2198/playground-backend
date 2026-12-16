@@ -42,7 +42,6 @@ import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.graphql.data.query.ScrollSubrange;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
@@ -102,8 +101,6 @@ public class FollowRequestController {
             FollowGraphQLDto followDto = conversionService.convert(follow, FollowGraphQLDto.class);
             return new ApproveFollowRequestResponseGraphQLDto(followDto);
         } catch (ResourceNotFoundException e) {
-            return new FollowRequestNotFoundError(e.getMessage(), input.requestId());
-        } catch (AccessDeniedException e) {
             return new FollowRequestNotFoundError(e.getMessage(), input.requestId());
         }
     }

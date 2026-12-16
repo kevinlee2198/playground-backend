@@ -12,6 +12,8 @@ import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 public interface UserBlockRepository extends JpaRepository<UserBlock, Long> {
 
@@ -33,4 +35,11 @@ public interface UserBlockRepository extends JpaRepository<UserBlock, Long> {
             + " or (b.blocker.id in :others and b.blocked.id in :users)")
     List<UserBlockPairRow> findPairsBetween(
             @Param("users") Collection<Long> users, @Param("others") Collection<Long> others);
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Query(
+            value = "select count(pg_advisory_xact_lock(k)) from (select distinct hashtextextended(x, 0) as k"
+                    + " from unnest(cast(:keys as text[])) x order by k) s",
+            nativeQuery = true)
+    Long lockPairs(@Param("keys") String[] keys);
 }
