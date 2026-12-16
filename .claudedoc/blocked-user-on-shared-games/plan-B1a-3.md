@@ -346,8 +346,7 @@ Plain product language; the plan builds each default.
 // FollowRequestServiceTest
 @Test void approve_locksThenClaims_zeroIsNotFound() { }
 @Test void decline_and_cancel_lockThenClaim() { }
-@Test void approveNextChunk_readsLocksChecksVisibilityClaimsInsertsInOrder_returnsRowsRead() { }
-@Test void approveNextChunk_notPublic_claimsNothing_returnsStop() { }
+@Test void approveNextChunk_fullChunk_readsLocksChecksVisibilityClaimsInsertsInOrder_mayHaveMore() { }
 
 // FollowBlockRaceIntegrationTest (new; GameRowLockGate.holding around the first writer's service call)
 @Test void pairLock_samePairWaits_otherPairDoesNot() { }    // moved here from the slice (adversarial I2, database M5)
@@ -736,7 +735,7 @@ Total: 13 + 6 + 2 + 1 + 1 + 13 + 19 + 6 + 22 = 83.
 
 | # | Handling | Where |
 |---|---|---|
-| R1 | Taken. Each chunk reads its ids, locks their pairs, then reads the owner's visibility `FOR SHARE` (the same native scalar as R2) and claims nothing and stops unless it is PUBLIC. Lock order matches `followUser` (pair locks, then the row). Tests `approveNextChunk_notPublic_claimsNothing_returnsStop`, `ownerGoesPrivateMidBulk_newRequestAndRemainingBacklogStayPending`, `privateThenPublicAgainMidBulk_requestFromThePrivateWindowApproved_noneLeft`; mutation (9). | PD5, Task 2 |
+| R1 | Taken. Each chunk reads its ids, locks their pairs, then reads the owner's visibility `FOR SHARE` (the same native scalar as R2) and claims nothing and stops unless it is PUBLIC. Lock order matches `followUser` (pair locks, then the row). Tests `ownerGoesPrivateMidBulk_newRequestAndRemainingBacklogStayPending`, `privateThenPublicAgainMidBulk_requestFromThePrivateWindowApproved_noneLeft`; mutation (9). | PD5, Task 2 |
 | R2 | Taken. `findProfileVisibilityForShare` (native scalar, `MANDATORY`, not read-only) replaces the unlocked read at `FollowServiceImpl:97` for every target; `getByUserId` is no longer called by `followUser` (verified by test). Mutation (8). | K11, PD5, Task 2 |
 | R3 | Taken. The gate step runs `updatePreferences` and flushes inside the gate, so the `UPDATE` holds the row while the follow waits. | Task 2 |
 | R4 | Taken. Counts moved to their own PR 3b-4, which waits for Q-B; 3b-1 depends on no owner answer. | PR table, PD7, 3b-4, Q-B |

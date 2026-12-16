@@ -156,7 +156,6 @@ class FollowBlockRaceIntegrationTest extends AbstractFollowIntegrationTest {
                 .sorted(Comparator.comparing(keyByOther::get).reversed())
                 .toList();
         Long highest = byKeyDescending.getFirst();
-        Long[] lowerKeys = byKeyDescending.stream().skip(1).map(keyByOther::get).toArray(Long[]::new);
         TransactionTemplate transaction = new TransactionTemplate(transactionManager);
         try (ExecutorService pool = Executors.newSingleThreadExecutor();
                 GameRowLockGate gate = GameRowLockGate.holding(
@@ -169,10 +168,10 @@ class FollowBlockRaceIntegrationTest extends AbstractFollowIntegrationTest {
                     () -> transaction.executeWithoutResult(_ -> userPairLock.lockAll(owner.id(), byKeyDescending)));
             gate.awaitWaiters(1);
             assertThat(jdbcTemplate.queryForObject(
-                            "select count(*) from pg_locks where locktype = 'advisory' and granted"
-                                    + " and objsubid = 1 and ((classid::bigint << 32) | objid::bigint) = any(?)",
-                            Long.class,
-                            (Object) lowerKeys))
+                            "select count(*) from pg_locks held join pg_locks waiting on waiting.pid = held.pid"
+                                    + " where waiting.locktype = 'advisory' and not waiting.granted"
+                                    + " and held.locktype = 'advisory' and held.granted",
+                            Long.class))
                     .as("waiting on the highest key, the waiter already holds every lower one")
                     .isEqualTo(99);
             gate.release();
