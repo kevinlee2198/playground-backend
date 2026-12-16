@@ -748,6 +748,9 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
                     .thenReturn(buildUserDto(2L, "targetuser"));
             when(userPreferencesService.filterProfileVisible(anyCollection(), any()))
                     .thenReturn(Set.of());
+            Window<Follow> empty = Window.from(List.of(), ScrollPosition::offset, false);
+            when(followService.getFollowers(any(), any(), any())).thenReturn(empty);
+            when(followService.getFollowing(any(), any(), any())).thenReturn(empty);
 
             graphQlTester
                     .document("""

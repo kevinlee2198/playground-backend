@@ -100,31 +100,18 @@ class FollowListVisibilityIntegrationTest extends AbstractIntegrationTest {
             followUser(followed.tester(), follower.id());
             setProfileVisibility(follower, "PRIVATE");
 
-            Profile strangerView = onlyFollowerOf(stranger.tester(), target);
+            Profile strangerView =
+                    followerProfiles(stranger.tester(), target, LISTS).getFirst();
             assertThat(strangerView.id()).isEqualTo(follower.id().toString());
             assertThat(strangerView.followers()).isNull();
             assertThat(strangerView.following()).isNull();
 
-            Profile followedView = onlyFollowerOf(followed.tester(), target);
+            Profile followedView =
+                    followerProfiles(followed.tester(), target, LISTS).getFirst();
             assertThat(ids(followedView.followers(), Link::follower))
                     .containsExactly(followed.id().toString());
             assertThat(ids(followedView.following(), Link::following))
                     .containsExactly(target.id().toString());
-        }
-
-        private static Profile onlyFollowerOf(GraphQlTester viewer, Account owner) {
-            GraphQlTester.Response response =
-                    viewer.document("""
-                            query {
-                              user(input: { id: %d }) {
-                                followers(first: 20) { edges { node { follower { %s } } } }
-                              }
-                            }
-                            """.formatted(owner.id(), LISTS)).execute();
-            response.errors().verify();
-            return response.path("user.followers.edges[0].node.follower")
-                    .entity(Profile.class)
-                    .get();
         }
     }
 
@@ -145,10 +132,12 @@ class FollowListVisibilityIntegrationTest extends AbstractIntegrationTest {
                         .as("statements for 15 users (5 users ran %d)", fiveExtra)
                         .isEqualTo(fiveExtra);
                 softly.assertThat(fiveExtra).as("statements").isEqualTo(2);
-                softly.assertThat(followerProfiles(fifteen, LISTS)).hasSize(15).allSatisfy(profile -> {
-                    assertThat(profile.followers()).isNull();
-                    assertThat(profile.following()).isNull();
-                });
+                softly.assertThat(followerProfiles(stranger.tester(), fifteen, LISTS))
+                        .hasSize(15)
+                        .allSatisfy(profile -> {
+                            assertThat(profile.followers()).isNull();
+                            assertThat(profile.following()).isNull();
+                        });
             });
         }
 
@@ -163,24 +152,8 @@ class FollowListVisibilityIntegrationTest extends AbstractIntegrationTest {
         }
 
         private long nestedListStatements(Account owner) {
-            long base = preparedStatements(() -> followerProfiles(owner, "id"));
-            return preparedStatements(() -> followerProfiles(owner, LISTS)) - base;
-        }
-
-        private List<Profile> followerProfiles(Account owner, String fields) {
-            GraphQlTester.Response response = stranger.tester()
-                    .document("""
-                            query {
-                              user(input: { id: %d }) {
-                                followers(first: 20) { edges { node { follower { %s } } } }
-                              }
-                            }
-                            """.formatted(owner.id(), fields))
-                    .execute();
-            response.errors().verify();
-            return response.path("user.followers.edges[*].node.follower")
-                    .entityList(Profile.class)
-                    .get();
+            long base = preparedStatements(() -> followerProfiles(stranger.tester(), owner, "id"));
+            return preparedStatements(() -> followerProfiles(stranger.tester(), owner, LISTS)) - base;
         }
 
         private long preparedStatements(Runnable call) {
@@ -241,6 +214,21 @@ class FollowListVisibilityIntegrationTest extends AbstractIntegrationTest {
                         """.formatted(owner.id(), LISTS)).execute();
         response.errors().verify();
         return response.path("user").entity(Profile.class).get();
+    }
+
+    private static List<Profile> followerProfiles(GraphQlTester viewer, Account owner, String fields) {
+        GraphQlTester.Response response =
+                viewer.document("""
+                        query {
+                          user(input: { id: %d }) {
+                            followers(first: 20) { edges { node { follower { %s } } } }
+                          }
+                        }
+                        """.formatted(owner.id(), fields)).execute();
+        response.errors().verify();
+        return response.path("user.followers.edges[*].node.follower")
+                .entityList(Profile.class)
+                .get();
     }
 
     private void assertLists(Profile profile, boolean visible) {
