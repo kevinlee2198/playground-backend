@@ -30,6 +30,8 @@ class SelfJoinOrganizerPolicyConventionsTest {
     @ParameterizedTest
     @CsvSource({
         "team_instance.yaml, remove_user, target_user_id",
+        "team_instance.yaml, update, target_user_id",
+        "team_instance.yaml, delete, target_user_id",
         "individual_participant.yaml, delete, participant_user_id"
     })
     void theRolesThatMayRemoveSomeoneElseAreExactlyTheOrganizers(String policy, String action, String targetAttribute)

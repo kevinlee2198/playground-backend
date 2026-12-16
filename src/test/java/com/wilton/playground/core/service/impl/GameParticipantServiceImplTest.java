@@ -2846,6 +2846,17 @@ class GameParticipantServiceImplTest {
             verify(teamInstanceRepository, never()).existsByIdAndRoster_Id(any(), any());
             verifyNoInteractions(selfJoinAcrossABlock);
         }
+
+        @Test
+        void removingThemself_noBlockCheck() {
+            stubPermissionAllowed(PlaygroundResourceAction.REMOVE_USER);
+            stubBatchPermissionAllowed(PlaygroundResourceAction.REMOVE_USER);
+
+            service.removeUserFromTeamInstance(10L, CALLER_ID, CALLER);
+            service.removeUsersFromTeamInstance(10L, Set.of(CALLER_ID, 21L), CALLER);
+
+            verifyNoInteractions(selfJoinAcrossABlock);
+        }
     }
 
     @Nested
