@@ -31,6 +31,7 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
     private static final String ADD_USER = "addUserToTeamInstance";
     private static final String ADD_USERS = "addUsersToTeamInstance";
     private static final String ADD_PARTICIPANT = "addGameParticipant";
+    private static final String ADD_PARTICIPANTS = "addGameParticipants";
     private static final Refusal FORBIDDEN =
             new Refusal("You do not have permission to access this resource.", "FORBIDDEN");
     private static final Pattern LOG_LINE_PREFIX = Pattern.compile("^.*?\\[uid:[^\\]]*\\] \\S+ - ");
@@ -316,6 +317,77 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
     }
 
     @Test
+    void editorInABlockWithTheOwner_addsThemself_succeeds() {
+        String gameId = plannedGame("basketball", "FIVE_ON_FIVE", "PUBLIC");
+        String teamId = addTeam(gameId, "Home");
+        Account editor = account("sjb-blocking-editor");
+        addEditor(gameId, editor);
+        block(editor, owner);
+
+        assertJoined(editor, teamId);
+        assertThat(rosterOf(teamId).contains(editor.id()))
+                .as("the editor is on the team")
+                .isTrue();
+    }
+
+    @Test
+    void leagueGame_leagueAdminInABlockWithTheOwner_addsThemself_succeeds() {
+        LeagueTestFixtures leagues = new LeagueTestFixtures(owner.tester());
+        LeagueGame game = leagueGame(leagues);
+        Account admin = account("sjb-blocking-league-admin");
+        leagues.addMember(game.leagueId(), admin.tester(), admin.id());
+        leagues.promoteToAdmin(game.leagueId(), admin.id());
+        block(admin, owner);
+
+        assertJoined(admin, game.homeId());
+        assertThat(rosterOf(game.homeId()).contains(admin.id()))
+                .as("the league admin is on the team")
+                .isTrue();
+    }
+
+    @Test
+    void groupGame_groupAdminInABlockWithTheOwner_addsThemself_succeeds() {
+        GroupTestFixtures groups = new GroupTestFixtures(owner.tester());
+        String groupId = groups.createGroup("Blocking Admin Pickup");
+        String seriesId = groups.createGameSeries(groupId);
+        Account admin = account("sjb-blocking-group-admin");
+        groups.addGroupMember(groupId, admin.id());
+        groups.promoteToGroupAdmin(groupId, admin.id());
+        String teamId = addTeam(publicGameFromSeries(seriesId), "Away");
+        block(owner, admin);
+
+        assertJoined(admin, teamId);
+        assertThat(rosterOf(teamId).contains(admin.id()))
+                .as("the group admin is on the team")
+                .isTrue();
+    }
+
+    @Test
+    void batchSinglesSelfAdd_inABlockWithTheOwner_sameErrorAsAPolicyRefusal_noIdOrName_nothingWritten() {
+        String singlesId = plannedGame("tennis", "SINGLES", "PUBLIC");
+        block(joiner, owner);
+        Map<String, Object> blockRefusal = selfJoinSinglesMany(joiner, singlesId);
+
+        Account stranger = account("sjb-batch-stranger");
+        String loggedSinglesId = loggedPublic(owner, TENNIS_SINGLES, me(), guest("Dave"));
+
+        Refusal refused = refusal(blockRefusal, ADD_PARTICIPANTS);
+        assertThat(refused).isEqualTo(FORBIDDEN);
+        assertThat(refused).isEqualTo(refusal(selfJoinSinglesMany(stranger, loggedSinglesId), ADD_PARTICIPANTS));
+        assertThat(sidesOf(singlesId, joiner)).as("nothing written").isZero();
+        String text = withoutLocations(blockRefusal).toString();
+        List<String> names = new ArrayList<>(namesOf(owner));
+        names.addAll(namesOf(joiner));
+        assertThat(names.stream().noneMatch(text::contains))
+                .as("the refusal carries no name")
+                .isTrue();
+        List<Pattern> ids = List.of(idPattern(owner), idPattern(joiner));
+        assertThat(ids.stream().noneMatch(id -> id.matcher(text).find()))
+                .as("the refusal carries no account id")
+                .isTrue();
+    }
+
+    @Test
     void blockAfterJoining_playerStays_hiddenFromThatOrganizer() {
         String gameId = plannedGame("basketball", "FIVE_ON_FIVE", "PUBLIC");
         String teamId = addTeam(gameId, "Away");
@@ -568,6 +640,13 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
         return body(
                 caller,
                 "mutation { addGameParticipant(input: { individual: { gameId: %s, userId: %s } }) { __typename } }"
+                        .formatted(gameId, caller.id()));
+    }
+
+    private static Map<String, Object> selfJoinSinglesMany(Account caller, String gameId) {
+        return body(
+                caller,
+                "mutation { addGameParticipants(input: { individuals: { gameId: %s, userIds: [%s] } }) { __typename } }"
                         .formatted(gameId, caller.id()));
     }
 }

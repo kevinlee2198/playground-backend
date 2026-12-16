@@ -1,5 +1,6 @@
 package com.wilton.playground.integration;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
@@ -12,7 +13,9 @@ import java.time.temporal.ChronoUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 class GameMediaIntegrationTest extends AbstractIntegrationTest {
@@ -22,6 +25,9 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
 
     @MockitoBean
     private UrlResolutionService urlResolutionService;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @BeforeEach
     void stubUrlResolutionService() {
@@ -143,6 +149,29 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
                 .execute()
                 .path("addGameParticipant.participant.id")
                 .hasValue();
+    }
+
+    private String addTeamAndGetId(HttpGraphQlTester tester, String gameId, Long userId) {
+        return tester.document("""
+                        mutation {
+                          addGameParticipant(input: {
+                            teamInstance: { gameId: %s, name: "Home", userIds: [%s] }
+                          }) {
+                            ... on AddGameParticipantResponse {
+                              participant { id }
+                            }
+                          }
+                        }
+                        """.formatted(gameId, userId))
+                .execute()
+                .path("addGameParticipant.participant.id")
+                .entity(String.class)
+                .get();
+    }
+
+    private String mediaTypeOf(String mediaId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT media_type FROM game_media WHERE id = ?", String.class, Long.parseLong(mediaId));
     }
 
     private String startLivestreamAndGetId(HttpGraphQlTester tester, String gameId) {
@@ -457,6 +486,30 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
                     .errors()
                     .expect(error -> "BAD_REQUEST".equals(error.getExtensions().get("classification")))
                     .verify();
+        }
+
+        @Test
+        void removeUserFromTeamInstance_byAccountId_endsTheRemovedMembersLivestream() {
+            HttpGraphQlTester owner = authenticatedTester(USER_ID + "-remover");
+            HttpGraphQlTester member = authenticatedTester(USER_ID + "-removed");
+            Long memberId = getCurrentUserId(member);
+            String gameId = createBasketballGameAndGetId(owner);
+            String teamId = addTeamAndGetId(owner, gameId, memberId);
+            startGame(owner, gameId);
+            String mediaId = startLivestreamAndGetId(member, gameId);
+            assertThat(mediaTypeOf(mediaId)).isEqualTo("LIVESTREAM");
+
+            owner.document("""
+                            mutation {
+                              removeUserFromTeamInstance(input: { teamInstanceId: %s, userId: %s }) { __typename }
+                            }
+                            """.formatted(teamId, memberId))
+                    .execute()
+                    .path("removeUserFromTeamInstance.__typename")
+                    .entity(String.class)
+                    .isEqualTo("RemoveUserFromTeamInstanceResponse");
+
+            assertThat(mediaTypeOf(mediaId)).as("the member's livestream ended").isEqualTo("VIDEO");
         }
     }
 
