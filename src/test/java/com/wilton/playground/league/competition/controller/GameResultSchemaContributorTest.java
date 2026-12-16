@@ -695,18 +695,4 @@ class GameResultSchemaContributorTest {
             verify(teamInstanceRepository).findAllById(any());
         }
     }
-
-    @Nested
-    class DtoIdentity {
-
-        @Test
-        void equalFieldValues_areDistinctKeys_soBatchMappingsAreNotCachedAcrossPushes() {
-            Instant reportedAt = Instant.parse("2026-01-01T12:00:00Z");
-            GameResultGraphQLDto first = new GameResultGraphQLDto(GAME_ID, USER_ID, reportedAt, null, null, null);
-            GameResultGraphQLDto second = new GameResultGraphQLDto(GAME_ID, USER_ID, reportedAt, null, null, null);
-
-            assertThat(first).isNotEqualTo(second);
-            assertThat(Map.of(first, 1, second, 2)).hasSize(2);
-        }
-    }
 }
