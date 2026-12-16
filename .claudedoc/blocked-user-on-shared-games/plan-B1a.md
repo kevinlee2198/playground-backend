@@ -189,7 +189,7 @@ Security and privacy items first; each names the test that proves it and its PR.
     - `Object onGame(UserGraphQLDto user, Long gameId, @Nullable PlaygroundPrincipal viewer, @Nullable BlockedUserContext context)`: the user, or `new HiddenUserGraphQLDto(handle(...))`. When hiding, `Objects.requireNonNull(gameId, "gameId")` and `requireNonNull(viewer, "viewer")`.
     - `List<Object> playersOnGame(List<UserGraphQLDto> users, Long gameId, …)`: kept users in order, then one hidden entry per dropped user, in input order (D4).
     - `handle` is private. **`Mac.getInstance("HmacSHA256")` and `init` on every call**, as `IcalFeedTokenCodec` does; never a shared `Mac` field (a `Mac` is not thread-safe). `GeneralSecurityException` → `IllegalStateException("HMAC computation failed")`.
-  - B1a-2 (Task 5): `Optional<Long> accountFor(@Nullable String hiddenUserId, Long gameId, Collection<Long> candidates, PlaygroundPrincipal viewer)`: skips the viewer's own id (you are never hidden from yourself); computes each candidate's handle and compares the ASCII bytes with `MessageDigest.isEqual`; returns the one match or empty. Null, empty or malformed input matches nothing. It matches every candidate, hidden from the viewer now or not.
+  - B1a-2 (Task 5): `Optional<Long> accountFor(String hiddenUserId, Long gameId, Collection<Long> candidates, PlaygroundPrincipal viewer)`: skips the viewer's own id (you are never hidden from yourself); computes each candidate's handle and compares the ASCII bytes with `MessageDigest.isEqual`; returns the one match or empty. Empty or malformed input matches nothing; null cannot arrive (`hiddenUserId: ID!`). It matches every candidate, hidden from the viewer now or not.
 - **PD4. Port for D22** (B1a-2). `core.service.GameParentAdmins` (Javadoc as K14's precedent): `Set<Long> adminIds(@Nullable Long leagueId, @Nullable Long groupId)`. `LeaguePrincipalAttributeContributor` implements it with existing queries only:
   - league: `findByLeagueIdAndRoleAndDepartedAtIsNull(leagueId, ADMIN)` user ids, plus `leagueRepository.findById(leagueId)` → `organizationId` → `findByOrganizationIdAndDepartedAtIsNull` user ids (the set Cerbos' `game_league_admin` grants from, K14);
   - group: `findByGroupIdAndRoleAndDepartedAtIsNull(groupId, ADMIN)` user ids;
@@ -1008,8 +1008,9 @@ accountThatBlockedTheOwner_selfJoinsThePublicGame_succeeds → accountThatBlocke
      """
      A handle for this person on this game, for you only. Not an account id: it differs on every other game and for
 -    every other viewer, and cannot be turned into an account id. The same on every field of this game.
-+    every other viewer, and cannot be turned into an account id. The same on every field of this game. Pass it to
-+    removeHiddenUserFromTeamInstance.
++    every other viewer, and cannot be turned into an account id. The same on every field of this game. A team
++    member's is passed to removeHiddenUserFromTeamInstance; a hidden singles side is removed by its
++    IndividualParticipant.id with removeGameParticipant.
      """
      id: ID!
 ```
@@ -1039,8 +1040,8 @@ In the result unions, after `RemoveUsersFromTeamInstanceResult`:
 
 ```graphql
 +"""
-+No one on this team matches that HiddenUser.id for you: they already left, or the handle is from another game,
-+another viewer, or malformed.
++No one on this team matches that HiddenUser.id for you: they already left or are on another team, or the handle is
++from another game, another viewer, or malformed.
 +"""
 +type HiddenUserNotFoundError implements Error {
 +  message: String!
@@ -1051,8 +1052,9 @@ In the result unions, after `RemoveUsersFromTeamInstanceResult`:
 
 ```graphql
 +  """
-+  Remove a team member shown to you as a HiddenUser. Who may: the same as removing someone else by account id (the
-+  game's owner or an editor, or an admin of its League or Group).
++  Remove a team member shown to you as a HiddenUser. Only the Game's owner, an editor, or an admin of its League or
++  Group may remove one; anyone else gets a FORBIDDEN error.
++  On a game whose result was entered after it was played, an account taken off it loses its stats for that game.
 +  Returns GameReadOnlyError once the Game's League or Group is archived.
 +  """
 +  removeHiddenUserFromTeamInstance(input: RemoveHiddenUserFromTeamInstanceInput!): RemoveHiddenUserFromTeamInstanceResult!
