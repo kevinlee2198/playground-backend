@@ -159,9 +159,11 @@ public class BulkFollowPublisherImpl implements BulkFollowPublisher {
 // Event record — minimal payload, only what the listener needs
 public record AcceptAllFollowRequestsEvent(String userId) {}
 
-// Event listener
+// Event listener — no surrounding transaction; each chunk commits on its own
 @Component
 public class BulkFollowEventListener {
+    private static final int CHUNK_SIZE = 100;
+
     private final FollowRequestService followRequestService;
 
     @Autowired
@@ -169,9 +171,12 @@ public class BulkFollowEventListener {
         this.followRequestService = followRequestService;
     }
 
-    @ApplicationModuleListener
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void onAcceptAllFollowRequests(AcceptAllFollowRequestsEvent event) {
-        followRequestService.bulkApprove(event.userId());
+        ChunkCursor cursor = followRequestService.approveNextChunk(event.userId(), null, CHUNK_SIZE);
+        while (cursor != null) {
+            cursor = followRequestService.approveNextChunk(event.userId(), cursor, CHUNK_SIZE);
+        }
     }
 }
 ```
