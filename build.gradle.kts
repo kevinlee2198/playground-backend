@@ -38,6 +38,7 @@ dependencies {
 	implementation("org.flywaydb:flyway-database-postgresql")
 	implementation("org.springframework.modulith:spring-modulith-starter-core")
 	implementation("org.springframework.modulith:spring-modulith-starter-jpa")
+	implementation("org.springframework.modulith:spring-modulith-events-core")
 	implementation("org.springframework.security:spring-security-messaging")
 
 	implementation("io.micrometer:context-propagation")

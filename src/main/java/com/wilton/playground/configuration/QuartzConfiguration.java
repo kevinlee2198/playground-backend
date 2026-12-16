@@ -7,6 +7,7 @@ import com.wilton.playground.league.job.PreGameReminderJob;
 import com.wilton.playground.league.job.SeasonAutoTransitionJob;
 import com.wilton.playground.league.job.StandingRsvpMaterializationJob;
 import com.wilton.playground.resource.job.StaleResourceCleanupJob;
+import com.wilton.playground.user.job.FollowRequestBulkApprovalResubmitJob;
 import java.util.TimeZone;
 import org.quartz.CronScheduleBuilder;
 import org.quartz.Job;
@@ -106,6 +107,22 @@ public class QuartzConfiguration {
     @Bean
     public Trigger preGameReminderTrigger(JobDetail preGameReminderJobDetail) {
         return utcCronTrigger(preGameReminderJobDetail, "preGameReminderTrigger", "0 0/15 * * * ?");
+    }
+
+    @Bean
+    public JobDetail followRequestBulkApprovalResubmitJobDetail() {
+        return durableJob(FollowRequestBulkApprovalResubmitJob.class, "followRequestBulkApprovalResubmitJob");
+    }
+
+    @Bean
+    public Trigger followRequestBulkApprovalResubmitTrigger(JobDetail followRequestBulkApprovalResubmitJobDetail) {
+        return TriggerBuilder.newTrigger()
+                .forJob(followRequestBulkApprovalResubmitJobDetail)
+                .withIdentity("followRequestBulkApprovalResubmitTrigger")
+                .withSchedule(SimpleScheduleBuilder.simpleSchedule()
+                        .withIntervalInMinutes(5)
+                        .repeatForever())
+                .build();
     }
 
     private static JobDetail durableJob(Class<? extends Job> jobClass, String identity) {
