@@ -340,7 +340,7 @@ CREATE TABLE user_block
 );
 
 CREATE UNIQUE INDEX user_block_blocker_blocked_ux ON user_block (blocker_id, blocked_id);
-CREATE INDEX user_block_blocked_id_idx ON user_block (blocked_id);
+CREATE INDEX user_block_blocked_blocker_idx ON user_block (blocked_id, blocker_id);
 
 CREATE TABLE user_preferences
 (
