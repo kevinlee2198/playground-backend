@@ -86,10 +86,10 @@ class BlockedUserContextTest {
             when(userBlockRepository.findCounterpartIdsOf(PRINCIPAL_ID)).thenAnswer(invocation -> {
                 if (calls.incrementAndGet() == 1) {
                     firstCallSawTheSecond.set(secondCall.await(SECOND_CALL_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS));
-                } else {
-                    secondCall.countDown();
+                    return Set.of(10L);
                 }
-                return Set.of(10L);
+                secondCall.countDown();
+                return Set.of(20L);
             });
 
             try (ExecutorService threads = Executors.newFixedThreadPool(2)) {
@@ -98,8 +98,12 @@ class BlockedUserContextTest {
                 CompletableFuture<Set<Long>> second =
                         CompletableFuture.supplyAsync(blockedUserContext::getBlockedUserIds, threads);
 
-                assertThat(first.join()).containsExactly(10L);
-                assertThat(second.join()).containsExactly(10L);
+                assertThat(first.join() == second.join())
+                        .as("both callers get the same set instance")
+                        .isTrue();
+                assertThat(first.join() == blockedUserContext.getBlockedUserIds())
+                        .as("the shared set is the one the context kept")
+                        .isTrue();
             }
             assertThat(firstCallSawTheSecond)
                     .as("the second thread reached the query while the first was loading")

@@ -3,6 +3,7 @@ package com.wilton.playground.configuration.graphql;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -11,11 +12,13 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.user.repository.UserBlockRepository;
+import com.wilton.playground.user.service.BlockedUserContextFactory;
 import com.wilton.playground.user.service.BlockedUserContextImpl;
 import graphql.GraphQLContext;
 import graphql.execution.ExecutionContext;
 import graphql.execution.instrumentation.parameters.InstrumentationFieldParameters;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.dataloader.DataLoader;
@@ -92,19 +95,21 @@ class SubscriptionEventPrincipalInstrumentationTest {
         void eachEvent_replacesTheBlockedUserContext_withoutLoadingIt() {
             PlaygroundPrincipal principal = TestConstants.principal(1L);
             BlockedUserContext previous = mock(BlockedUserContext.class);
-            BlockedUserContext fresh = new BlockedUserContextImpl(principal.id(), userBlockRepository);
-            when(blockedUserContextFactory.create(principal.id())).thenReturn(fresh);
+            when(userBlockRepository.findCounterpartIdsOf(principal.id())).thenReturn(Set.of());
             GraphQLContext context = GraphQLContext.newContext()
                     .of(AuthenticationGraphQlInterceptor.PRINCIPAL_KEY, principal)
                     .of(AuthenticationGraphQlInterceptor.BLOCKED_CONTEXT_KEY, previous)
                     .build();
             when(executionContext.getGraphQLContext()).thenReturn(context);
 
-            instrumentation.beginSubscribedFieldEvent(parameters, null);
+            new SubscriptionEventPrincipalInstrumentation(new BlockedUserContextFactory(userBlockRepository))
+                    .beginSubscribedFieldEvent(parameters, null);
 
-            assertThat((Object) context.get(AuthenticationGraphQlInterceptor.BLOCKED_CONTEXT_KEY))
-                    .isSameAs(fresh);
+            BlockedUserContext fresh = context.get(AuthenticationGraphQlInterceptor.BLOCKED_CONTEXT_KEY);
+            assertThat(fresh).isInstanceOf(BlockedUserContextImpl.class).isNotSameAs(previous);
             verifyNoInteractions(previous, userBlockRepository);
+            fresh.getBlockedUserIds();
+            verify(userBlockRepository).findCounterpartIdsOf(principal.id());
         }
 
         @Test

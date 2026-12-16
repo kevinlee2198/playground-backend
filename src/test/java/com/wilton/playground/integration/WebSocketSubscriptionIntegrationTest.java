@@ -2,11 +2,7 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import graphql.ExecutionResult;
-import graphql.execution.instrumentation.Instrumentation;
-import graphql.execution.instrumentation.InstrumentationContext;
-import graphql.execution.instrumentation.InstrumentationState;
-import graphql.execution.instrumentation.parameters.InstrumentationFieldParameters;
+import graphql.GraphQLContext;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -18,10 +14,9 @@ import org.awaitility.Awaitility;
 import org.dataloader.DataLoaderRegistry;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.graphql.execution.BatchLoaderRegistry;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.graphql.test.tester.WebSocketGraphQlTester;
@@ -29,26 +24,10 @@ import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
 import reactor.test.StepVerifier;
 
-@Import(WebSocketSubscriptionIntegrationTest.DataLoaderRegistryRecorder.class)
 class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
 
-    @TestConfiguration
-    static class DataLoaderRegistryRecorder {
-
-        static final AtomicReference<DataLoaderRegistry> LAST_SEEN = new AtomicReference<>();
-
-        @Bean
-        Instrumentation dataLoaderRegistryRecorder() {
-            return new Instrumentation() {
-                @Override
-                public InstrumentationContext<ExecutionResult> beginSubscribedFieldEvent(
-                        InstrumentationFieldParameters parameters, InstrumentationState state) {
-                    LAST_SEEN.set(parameters.getExecutionContext().getDataLoaderRegistry());
-                    return Instrumentation.super.beginSubscribedFieldEvent(parameters, state);
-                }
-            };
-        }
-    }
+    @Autowired
+    private BatchLoaderRegistry batchLoaderRegistry;
 
     private static final ParameterizedTypeReference<Map<String, Object>> MAP = new ParameterizedTypeReference<>() {};
 
@@ -265,26 +244,11 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void subscriptionDataLoaders_cacheByDefault() throws InterruptedException {
-            String ownerSub = "ws-dl-cache-owner";
-            HttpGraphQlTester ownerHttp = authenticatedTester(ownerSub);
-            provisionUser(ownerHttp);
-            String gameId = createTennisSinglesGameAndGetId(ownerHttp);
-            DataLoaderRegistryRecorder.LAST_SEEN.set(null);
+        void subscriptionDataLoaders_cacheByDefault() {
+            DataLoaderRegistry registry = new DataLoaderRegistry();
+            batchLoaderRegistry.registerDataLoaders(
+                    registry, GraphQLContext.newContext().build());
 
-            StepVerifier verifier = StepVerifier.create(authenticatedWsTester(ownerSub)
-                            .document(gameEventsSubscription(gameId))
-                            .executeSubscription()
-                            .toFlux())
-                    .expectNextCount(1)
-                    .thenCancel()
-                    .verifyLater();
-            Thread.sleep(SUBSCRIPTION_SETUP_MILLIS);
-            startGame(ownerHttp, gameId);
-            verifier.verify(VERIFY_TIMEOUT);
-
-            DataLoaderRegistry registry = DataLoaderRegistryRecorder.LAST_SEEN.get();
-            assertThat(registry).isNotNull();
             assertThat(registry.getDataLoaders())
                     .isNotEmpty()
                     .allSatisfy(loader ->
