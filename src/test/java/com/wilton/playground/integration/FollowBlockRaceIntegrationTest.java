@@ -198,6 +198,81 @@ class FollowBlockRaceIntegrationTest extends AbstractFollowIntegrationTest {
     }
 
     @Test
+    void approveHolds_unfollowWaits_unfollowed() throws Exception {
+        Long requestId = pendingRequest();
+
+        Map<String, Object> answer = waiterBehind(
+                "approve",
+                () -> followRequestService.approve(requestId, owner.principal()),
+                () -> unfollow(other, owner));
+
+        assertThat(answer).isEqualTo(Map.of("__typename", "UnfollowUserResponse", "wasMutualFollow", false));
+        assertThat(follows(other.id(), owner.id())).isZero();
+    }
+
+    @Test
+    void unfollowHolds_approveOfALeftoverRequestWaits_followsAgain() throws Exception {
+        assertThat(follow(other, owner)).isEqualTo("FollowUserResponse");
+        Long requestId = nativeId();
+        jdbcTemplate.update(
+                "insert into follow_request (id, requester_id, target_id, created_date) values (?, ?, ?, now())",
+                requestId,
+                other.id(),
+                owner.id());
+
+        Map<String, Object> answer = waiterBehind(
+                "unfollow",
+                () -> followService.unfollowUser(owner.id(), other.principal()),
+                () -> approve(owner, requestId));
+
+        assertThat(answer.get("__typename")).isEqualTo("ApproveFollowRequestResponse");
+        assertThat(follows(other.id(), owner.id())).isOne();
+        assertThat(requests(other.id(), owner.id())).isZero();
+    }
+
+    @Test
+    void unfollowHolds_secondUnfollowWaits_notFollowing() throws Exception {
+        assertThat(follow(other, owner)).isEqualTo("FollowUserResponse");
+
+        Map<String, Object> answer = waiterBehind(
+                "unfollow",
+                () -> followService.unfollowUser(owner.id(), other.principal()),
+                () -> unfollow(other, owner));
+
+        assertThat(answer).isEqualTo(Map.of("__typename", "UnfollowUserResponse", "wasMutualFollow", false));
+        assertThat(follows(other.id(), owner.id())).isZero();
+    }
+
+    @Test
+    void removeFollowerHolds_secondRemoveWaits_removed() throws Exception {
+        assertThat(follow(other, owner)).isEqualTo("FollowUserResponse");
+
+        Map<String, Object> answer = waiterBehind(
+                "remove follower",
+                () -> followService.removeFollower(other.id(), owner.principal()),
+                () -> removeFollower(owner, other));
+
+        assertThat(answer)
+                .isEqualTo(Map.of(
+                        "__typename",
+                        "RemoveFollowerResponse",
+                        "userId",
+                        other.id().toString()));
+        assertThat(follows(other.id(), owner.id())).isZero();
+    }
+
+    @Test
+    void unblockHolds_secondUnblockWaits_blockNotFound() throws Exception {
+        assertThat(block(owner, other)).isEqualTo("BlockUserResponse");
+
+        Map<String, Object> answer = waiterBehind(
+                "unblock", () -> followService.unblockUser(other.id(), owner.principal()), () -> unblock(owner, other));
+
+        assertThat(answer.get("__typename")).isEqualTo("BlockNotFoundError");
+        assertThat(blocks(owner.id(), other.id())).isZero();
+    }
+
+    @Test
     void visibilityChangeHolds_privateFollowWaits_followsDirectly() throws Exception {
         setVisibility(owner, "PRIVATE");
         UpdateUserPreferencesRequest toPublic = new UpdateUserPreferencesRequest();
@@ -301,6 +376,24 @@ class FollowBlockRaceIntegrationTest extends AbstractFollowIntegrationTest {
         setVisibility(owner, "PRIVATE");
         assertThat(follow(other, owner)).isEqualTo("FollowRequestSentResponse");
         return requestId(other.id(), owner.id());
+    }
+
+    private static Map<String, Object> unfollow(Account follower, Account target) {
+        return mutation(
+                follower,
+                "unfollowUser(input: { userId: %s })".formatted(target.id()),
+                "... on UnfollowUserResponse { wasMutualFollow }");
+    }
+
+    private static Map<String, Object> removeFollower(Account target, Account follower) {
+        return mutation(
+                target,
+                "removeFollower(input: { userId: %s })".formatted(follower.id()),
+                "... on RemoveFollowerResponse { userId }");
+    }
+
+    private static Map<String, Object> unblock(Account blocker, Account blocked) {
+        return mutation(blocker, "unblockUser(input: { userId: %s })".formatted(blocked.id()), "");
     }
 
     private List<String> namesOf(Account account) {

@@ -128,6 +128,7 @@ public class FollowServiceImpl implements FollowService {
         }
 
         playgroundUserService.getUserStrict(targetUserId, principal);
+        userPairLock.lock(principal.id(), targetUserId);
 
         Optional<Follow> followOptional =
                 followRepository.findByFollower_IdAndFollowing_Id(principal.id(), targetUserId);
@@ -149,6 +150,7 @@ public class FollowServiceImpl implements FollowService {
         if (principal.id().equals(followerUserId)) {
             throw new SelfActionException("Cannot remove yourself as a follower");
         }
+        userPairLock.lock(followerUserId, principal.id());
 
         Optional<Follow> followOptional =
                 followRepository.findByFollower_IdAndFollowing_Id(followerUserId, principal.id());
@@ -311,6 +313,7 @@ public class FollowServiceImpl implements FollowService {
     @Override
     @Transactional
     public void unblockUser(Long targetUserId, PlaygroundPrincipal principal) {
+        userPairLock.lock(principal.id(), targetUserId);
         UserBlock userBlock = userBlockRepository
                 .findByBlocker_IdAndBlocked_Id(principal.id(), targetUserId)
                 .orElseThrow(() -> new ResourceNotFoundException("blocked_user", "userId", targetUserId));
