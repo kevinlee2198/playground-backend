@@ -13,10 +13,8 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -38,10 +36,6 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
     private static final String ADD_PARTICIPANT = "addGameParticipant";
     private static final Refusal FORBIDDEN =
             new Refusal("You do not have permission to access this resource.", "FORBIDDEN");
-    private static final String ROSTER = "roster { __typename ... on User { id } ... on HiddenUser { id } }";
-    private static final String GAME_ROSTERS =
-            "query { game(id: %s) { participants(first: 50) { edges { node { ... on TeamInstance { id name " + ROSTER
-                    + " } } } } } }";
     private static final ZoneId GROUP_ZONE = ZoneId.of("America/New_York");
 
     @Autowired
@@ -344,8 +338,6 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
 
     private record LeagueGame(String leagueId, String gameId, String homeId) {}
 
-    private record Refusal(Object message, Object classification) {}
-
     private void assertLoopClosed(Account blocker, Account blocked) {
         String gameId = plannedGame("basketball", "FIVE_ON_FIVE", "PUBLIC");
         String teamId = addTeam(gameId, "Away");
@@ -470,26 +462,8 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
                 player.id());
     }
 
-    private List<String> namesOf(Account account) {
-        Map<String, Object> row = jdbcTemplate.queryForMap(
-                "SELECT username, display_name FROM playground_user WHERE id = ?", account.id());
-        return row.values().stream()
-                .filter(Objects::nonNull)
-                .map(String::valueOf)
-                .toList();
-    }
-
     private static Pattern idPattern(Account account) {
         return Pattern.compile("(?<![0-9])" + account.id() + "(?![0-9])");
-    }
-
-    private static String hiddenHandle(Account reader, String gameId, String teamName) {
-        Map<String, Object> game = field(body(reader, GAME_ROSTERS.formatted(gameId)), "game");
-        List<Map<String, Object>> hidden = rosterOfTeamNamed(game, teamName).stream()
-                .filter(entry -> "HiddenUser".equals(entry.get("__typename")))
-                .toList();
-        assertThat(hidden.size()).as("one hidden entry").isEqualTo(1);
-        return (String) hidden.getFirst().get("id");
     }
 
     private static Map<String, Object> selfJoin(Account caller, String teamId) {
@@ -519,48 +493,5 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
                 "mutation { removeHiddenUserFromTeamInstance(input: { teamInstanceId: %s, hiddenUserId: \"%s\" })"
                                 .formatted(teamId, handle)
                         + " { __typename } }");
-    }
-
-    private static Map<String, Object> body(Account caller, String document) {
-        return caller.tester().document(document).execute().returnResponse().toMap();
-    }
-
-    private static Map<String, Object> field(Map<String, Object> body, String name) {
-        assertThat(body.get("errors") == null).as("no errors").isTrue();
-        return map(map(body.get("data")).get(name));
-    }
-
-    private static String typename(Map<String, Object> body, String name) {
-        return (String) field(body, name).get("__typename");
-    }
-
-    @SuppressWarnings("unchecked")
-    private static Refusal refusal(Map<String, Object> body, String name) {
-        Map<String, Object> data = map(body.get("data"));
-        assertThat(data == null || data.get(name) == null)
-                .as("no data for the field")
-                .isTrue();
-        List<Map<String, Object>> errors = (List<Map<String, Object>>) body.get("errors");
-        assertThat(errors != null && errors.size() == 1).as("one error").isTrue();
-        Map<String, Object> error = errors.getFirst();
-        return new Refusal(error.get("message"), map(error.get("extensions")).get("classification"));
-    }
-
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> withoutLocations(Map<String, Object> body) {
-        Map<String, Object> copy = new HashMap<>(body);
-        List<Map<String, Object>> errors = (List<Map<String, Object>>) body.get("errors");
-        if (errors != null) {
-            copy.put(
-                    "errors",
-                    errors.stream()
-                            .map(error -> {
-                                Map<String, Object> trimmed = new HashMap<>(error);
-                                trimmed.remove("locations");
-                                return trimmed;
-                            })
-                            .toList());
-        }
-        return copy;
     }
 }

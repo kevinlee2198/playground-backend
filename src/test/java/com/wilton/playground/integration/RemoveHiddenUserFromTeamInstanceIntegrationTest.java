@@ -18,10 +18,8 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -49,7 +47,6 @@ class RemoveHiddenUserFromTeamInstanceIntegrationTest extends AbstractGameRecord
     private static final String NOT_FOUND_MESSAGE = "No one on this team matches that hidden player.";
     private static final Map<String, Object> NOT_FOUND_BODY =
             Map.of("data", Map.of(REMOVE, Map.of("__typename", NOT_FOUND, "message", NOT_FOUND_MESSAGE)));
-    private static final String ROSTER = "roster { __typename ... on User { id } ... on HiddenUser { id } }";
     private static final String REMOVE_DOCUMENT = """
             mutation {
               removeHiddenUserFromTeamInstance(input: { teamInstanceId: %s, hiddenUserId: "%s" }) {
@@ -61,9 +58,6 @@ class RemoveHiddenUserFromTeamInstanceIntegrationTest extends AbstractGameRecord
               }
             }
             """;
-    private static final String GAME_ROSTERS =
-            "query { game(id: %s) { participants(first: 50) { edges { node { ... on TeamInstance { id name " + ROSTER
-                    + " } } } } } }";
     private static final String APP_LOGGER = "com.wilton.playground";
     private static final ZoneId GROUP_ZONE = ZoneId.of("America/New_York");
 
@@ -394,8 +388,6 @@ class RemoveHiddenUserFromTeamInstanceIntegrationTest extends AbstractGameRecord
 
     private record LeagueGame(String leagueId, String gameId, String homeId) {}
 
-    private record Refusal(Object message, Object classification) {}
-
     private LeagueGame leagueGame(LeagueTestFixtures leagues, Account rostered, Instant startDate) {
         String leagueId = leagues.createLeague(leagues.createOrganization("Hidden Org"), "Hidden League", "PUBLIC");
         String seasonId = leagues.createSeason(leagueId);
@@ -474,24 +466,6 @@ class RemoveHiddenUserFromTeamInstanceIntegrationTest extends AbstractGameRecord
                 player.id());
     }
 
-    private List<String> namesOf(Account account) {
-        Map<String, Object> row = jdbcTemplate.queryForMap(
-                "SELECT username, display_name FROM playground_user WHERE id = ?", account.id());
-        return row.values().stream()
-                .filter(Objects::nonNull)
-                .map(String::valueOf)
-                .toList();
-    }
-
-    private static String hiddenHandle(Account reader, String gameId, String teamName) {
-        Map<String, Object> game = field(body(reader, GAME_ROSTERS.formatted(gameId)), "game");
-        List<Map<String, Object>> hidden = rosterOfTeamNamed(game, teamName).stream()
-                .filter(entry -> "HiddenUser".equals(entry.get("__typename")))
-                .toList();
-        assertThat(hidden.size()).as("one hidden entry").isEqualTo(1);
-        return (String) hidden.getFirst().get("id");
-    }
-
     private static Map<String, Object> removeByHandle(Account caller, String teamId, String handle) {
         return body(caller, REMOVE_DOCUMENT.formatted(teamId, handle, ROSTER));
     }
@@ -501,49 +475,6 @@ class RemoveHiddenUserFromTeamInstanceIntegrationTest extends AbstractGameRecord
                 caller,
                 "mutation { removeUserFromTeamInstance(input: { teamInstanceId: %s, userId: %s }) { __typename } }"
                         .formatted(teamId, removed.id()));
-    }
-
-    private static Map<String, Object> body(Account caller, String document) {
-        return caller.tester().document(document).execute().returnResponse().toMap();
-    }
-
-    private static Map<String, Object> field(Map<String, Object> body, String name) {
-        assertThat(body.get("errors") == null).as("no errors").isTrue();
-        return map(map(body.get("data")).get(name));
-    }
-
-    private static String typename(Map<String, Object> body, String name) {
-        return (String) field(body, name).get("__typename");
-    }
-
-    @SuppressWarnings("unchecked")
-    private static Refusal refusal(Map<String, Object> body, String name) {
-        Map<String, Object> data = map(body.get("data"));
-        assertThat(data == null || data.get(name) == null)
-                .as("no data for the field")
-                .isTrue();
-        List<Map<String, Object>> errors = (List<Map<String, Object>>) body.get("errors");
-        assertThat(errors != null && errors.size() == 1).as("one error").isTrue();
-        Map<String, Object> error = errors.getFirst();
-        return new Refusal(error.get("message"), map(error.get("extensions")).get("classification"));
-    }
-
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> withoutLocations(Map<String, Object> body) {
-        Map<String, Object> copy = new HashMap<>(body);
-        List<Map<String, Object>> errors = (List<Map<String, Object>>) body.get("errors");
-        if (errors != null) {
-            copy.put(
-                    "errors",
-                    errors.stream()
-                            .map(error -> {
-                                Map<String, Object> trimmed = new HashMap<>(error);
-                                trimmed.remove("locations");
-                                return trimmed;
-                            })
-                            .toList());
-        }
-        return copy;
     }
 
     @SuppressWarnings("unchecked")

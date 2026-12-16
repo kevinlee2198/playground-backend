@@ -6,8 +6,10 @@ import com.wilton.playground.common.shared.GameVisibility;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,8 +23,14 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
     static final ParameterizedTypeReference<Map<String, Object>> MAP = new ParameterizedTypeReference<>() {};
     static final String TENNIS_SINGLES = "{ tennis: { format: SINGLES } }";
     static final String BASKETBALL = "{ basketball: { format: FIVE_ON_FIVE } }";
+    static final String ROSTER = "roster { __typename ... on User { id } ... on HiddenUser { id } }";
+    static final String GAME_ROSTERS =
+            "query { game(id: %s) { participants(first: 50) { edges { node { ... on TeamInstance { id name " + ROSTER
+                    + " } } } } } }";
 
     record Account(HttpGraphQlTester tester, Long id) {}
+
+    record Refusal(Object message, Object classification) {}
 
     record LogPlayer(boolean me, String guestName, Long userId, Long guestId) {}
 
@@ -275,6 +283,67 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
             literal.append(", score: ").append(score);
         }
         return literal.append(" }").toString();
+    }
+
+    List<String> namesOf(Account account) {
+        Map<String, Object> row = jdbcTemplate.queryForMap(
+                "SELECT username, display_name FROM playground_user WHERE id = ?", account.id());
+        return row.values().stream()
+                .filter(Objects::nonNull)
+                .map(String::valueOf)
+                .toList();
+    }
+
+    static String hiddenHandle(Account reader, String gameId, String teamName) {
+        Map<String, Object> game = field(body(reader, GAME_ROSTERS.formatted(gameId)), "game");
+        List<Map<String, Object>> hidden = rosterOfTeamNamed(game, teamName).stream()
+                .filter(entry -> "HiddenUser".equals(entry.get("__typename")))
+                .toList();
+        assertThat(hidden.size()).as("one hidden entry").isEqualTo(1);
+        return (String) hidden.getFirst().get("id");
+    }
+
+    static Map<String, Object> body(Account caller, String document) {
+        return caller.tester().document(document).execute().returnResponse().toMap();
+    }
+
+    static Map<String, Object> field(Map<String, Object> body, String name) {
+        assertThat(body.get("errors") == null).as("no errors").isTrue();
+        return map(map(body.get("data")).get(name));
+    }
+
+    static String typename(Map<String, Object> body, String name) {
+        return (String) field(body, name).get("__typename");
+    }
+
+    @SuppressWarnings("unchecked")
+    static Refusal refusal(Map<String, Object> body, String name) {
+        Map<String, Object> data = map(body.get("data"));
+        assertThat(data == null || data.get(name) == null)
+                .as("no data for the field")
+                .isTrue();
+        List<Map<String, Object>> errors = (List<Map<String, Object>>) body.get("errors");
+        assertThat(errors != null && errors.size() == 1).as("one error").isTrue();
+        Map<String, Object> error = errors.getFirst();
+        return new Refusal(error.get("message"), map(error.get("extensions")).get("classification"));
+    }
+
+    @SuppressWarnings("unchecked")
+    static Map<String, Object> withoutLocations(Map<String, Object> body) {
+        Map<String, Object> copy = new HashMap<>(body);
+        List<Map<String, Object>> errors = (List<Map<String, Object>>) body.get("errors");
+        if (errors != null) {
+            copy.put(
+                    "errors",
+                    errors.stream()
+                            .map(error -> {
+                                Map<String, Object> trimmed = new HashMap<>(error);
+                                trimmed.remove("locations");
+                                return trimmed;
+                            })
+                            .toList());
+        }
+        return copy;
     }
 
     @SuppressWarnings("unchecked")
