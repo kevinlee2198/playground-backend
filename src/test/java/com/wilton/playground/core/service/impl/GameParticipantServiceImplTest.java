@@ -2778,6 +2778,7 @@ class GameParticipantServiceImplTest {
                             CALLER_ID,
                             DENIED);
             order.verify(teamInstanceRepository).addUserToTeamInstanceUncapped(10L, CALLER_ID);
+            verify(gameOwnershipResolver).resolve(GAME_ID);
         }
 
         @Test

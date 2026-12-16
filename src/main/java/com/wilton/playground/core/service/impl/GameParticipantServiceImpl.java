@@ -980,7 +980,6 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     public TeamInstance addUserToTeamInstance(Long teamInstanceId, Long userId, PlaygroundPrincipal principal) {
         TeamInstance teamInstance = lockTeamInstanceForRosterAction(
                 teamInstanceId, principal, PlaygroundResourceAction.ADD_USER, List.of(userId));
-        refuseSelfJoinOntoTeam(teamInstance, List.of(userId), principal);
         validateUserExists(userId);
 
         GameMetadataEntity metadata = gameMetadataService.getGameMetadata(teamInstance.getGame());
@@ -1005,7 +1004,6 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     public TeamInstance addUsersToTeamInstance(Long teamInstanceId, Set<Long> userIds, PlaygroundPrincipal principal) {
         TeamInstance teamInstance = lockTeamInstanceForRosterAction(
                 teamInstanceId, principal, PlaygroundResourceAction.ADD_USER, SetUtils.emptyIfNull(userIds));
-        refuseSelfJoinOntoTeam(teamInstance, SetUtils.emptyIfNull(userIds), principal);
         validateUsersExist(userIds);
 
         GameMetadataEntity metadata = gameMetadataService.getGameMetadata(teamInstance.getGame());
@@ -1030,15 +1028,18 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         return getTeamInstanceStrict(teamInstanceId, principal);
     }
 
-    private void refuseSelfJoinOntoTeam(TeamInstance locked, Collection<Long> userIds, PlaygroundPrincipal principal) {
+    private void refuseSelfJoinOntoTeam(
+            TeamInstance locked,
+            GameOwnershipResolver.GameOwnership ownership,
+            Collection<Long> userIds,
+            PlaygroundPrincipal principal) {
         if (!userIds.contains(principal.id())
                 || teamInstanceRepository.existsByIdAndRoster_Id(locked.getId(), principal.id())) {
             return;
         }
-        Game game = locked.getGame();
         selfJoinAcrossABlock.refuse(
-                GameAuthScope.of(game),
-                gameOwnershipResolver.resolve(game.getId()),
+                GameAuthScope.of(locked.getGame()),
+                ownership,
                 principal.id(),
                 rosterActionDenied(PlaygroundResourceAction.ADD_USER));
     }
@@ -1162,6 +1163,9 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                         teamInstanceId, GameAuthScope.of(game), ownership, invitees, rosterUserIds, targetUserIds),
                 rosterActionDenied(action));
         parentLock.requireWritable(game.getId(), GameWriteKind.ROSTER);
+        if (action == PlaygroundResourceAction.ADD_USER) {
+            refuseSelfJoinOntoTeam(teamInstance, ownership, targetUserIds, principal);
+        }
         return teamInstance;
     }
 
