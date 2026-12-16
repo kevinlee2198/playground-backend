@@ -37,6 +37,7 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
     private static final Refusal FORBIDDEN =
             new Refusal("You do not have permission to access this resource.", "FORBIDDEN");
     private static final ZoneId GROUP_ZONE = ZoneId.of("America/New_York");
+    private static final Pattern LOG_LINE_PREFIX = Pattern.compile("^.*?\\[uid:[^\\]]*\\] \\S+ - ");
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -103,10 +104,7 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
         Account admin = account("sjb-group-admin");
         groups.addGroupMember(groupId, admin.id());
         groups.promoteToGroupAdmin(groupId, admin.id());
-        String gameId = gameFromSeries(seriesId);
-        assertThat(mutationTypename(owner, "updateGame(input: { id: %s, visibility: PUBLIC })".formatted(gameId)))
-                .isEqualTo("UpdateGameResponse");
-        String teamId = addTeam(gameId, "Away");
+        String teamId = addTeam(publicGameFromSeries(seriesId), "Away");
         Account bystander = account("sjb-group-bystander");
         block(admin, joiner);
 
@@ -115,6 +113,62 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
         assertThat(rosterOf(teamId).contains(joiner.id()))
                 .as("the joiner is not on the team")
                 .isFalse();
+    }
+
+    @Test
+    void leagueGame_joinerInABlockWithAnOrganizationAdminOutsideTheLeague_refused_rosterUnchanged() {
+        LeagueTestFixtures leagues = new LeagueTestFixtures(owner.tester());
+        LeagueGame game = leagueGame(leagues);
+        Account organizationAdmin = account("sjb-organization-admin");
+        leagues.addOrgAdmin(game.organizationId(), organizationAdmin.id());
+        assertThat(leagueMembershipRows(game.leagueId(), organizationAdmin))
+                .as("the organization admin is not a league member")
+                .isZero();
+        Account bystander = account("sjb-organization-bystander");
+        block(organizationAdmin, joiner);
+        List<Long> rosterBefore = rosterOf(game.homeId());
+
+        assertRefused(selfJoin(joiner, game.homeId()), ADD_USER);
+        assertThat(rosterOf(game.homeId()).equals(rosterBefore))
+                .as("the roster is unchanged")
+                .isTrue();
+        assertJoined(bystander, game.homeId());
+    }
+
+    @Test
+    void leagueGame_leagueAdminWhoLeft_inABlockWithTheJoiner_joinSucceeds() {
+        LeagueTestFixtures leagues = new LeagueTestFixtures(owner.tester());
+        LeagueGame game = leagueGame(leagues);
+        Account departed = account("sjb-departed-league-admin");
+        leagues.addMember(game.leagueId(), departed.tester(), departed.id());
+        leagues.promoteToAdmin(game.leagueId(), departed.id());
+        assertThat(mutationTypename(departed, "leaveLeague(leagueId: %s)".formatted(game.leagueId())))
+                .isEqualTo("LeaveLeagueResponse");
+        assertThat(departedAdmins("league_membership", "league_id", game.leagueId(), departed))
+                .as("the admin left and kept the ADMIN role")
+                .isOne();
+        block(joiner, departed);
+
+        assertJoined(joiner, game.homeId());
+    }
+
+    @Test
+    void groupGame_groupAdminWhoLeft_inABlockWithTheJoiner_joinSucceeds() {
+        GroupTestFixtures groups = new GroupTestFixtures(owner.tester());
+        String groupId = groups.createGroup("Departed Admin Pickup");
+        String seriesId = groups.createGameSeries(groupId);
+        Account departed = account("sjb-departed-group-admin");
+        groups.addGroupMember(groupId, departed.id());
+        groups.promoteToGroupAdmin(groupId, departed.id());
+        String teamId = addTeam(publicGameFromSeries(seriesId), "Away");
+        assertThat(mutationTypename(departed, "leaveGroup(groupId: %s)".formatted(groupId)))
+                .isEqualTo("LeaveGroupResponse");
+        assertThat(departedAdmins("group_membership", "group_id", groupId, departed))
+                .as("the admin left and kept the ADMIN role")
+                .isOne();
+        block(departed, joiner);
+
+        assertJoined(joiner, teamId);
     }
 
     @Test
@@ -204,6 +258,15 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
         names.addAll(namesOf(joiner));
         assertThat(names.stream().noneMatch(logged::contains))
                 .as("no log line carries a name")
+                .isTrue();
+        List<Pattern> ids = List.of(idPattern(owner), idPattern(joiner));
+        List<String> messages = logged.lines()
+                .map(line -> LOG_LINE_PREFIX.matcher(line).replaceFirst(""))
+                .toList();
+        assertThat(messages.stream()
+                        .noneMatch(message ->
+                                ids.stream().anyMatch(id -> id.matcher(message).find())))
+                .as("no log message carries an account id")
                 .isTrue();
     }
 
@@ -336,7 +399,7 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
         assertThat(sidesOf(singlesId, joiner)).isOne();
     }
 
-    private record LeagueGame(String leagueId, String gameId, String homeId) {}
+    private record LeagueGame(String organizationId, String leagueId, String gameId, String homeId) {}
 
     private void assertLoopClosed(Account blocker, Account blocked) {
         String gameId = plannedGame("basketball", "FIVE_ON_FIVE", "PUBLIC");
@@ -364,8 +427,8 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
     }
 
     private LeagueGame leagueGame(LeagueTestFixtures leagues) {
-        String leagueId =
-                leagues.createLeague(leagues.createOrganization("Self Join Org"), "Self Join League", "PUBLIC");
+        String organizationId = leagues.createOrganization("Self Join Org");
+        String leagueId = leagues.createLeague(organizationId, "Self Join League", "PUBLIC");
         String seasonId = leagues.createSeason(leagueId);
         String homeTeamId = leagues.createTeam(seasonId, "Home");
         String awayTeamId = leagues.createTeam(seasonId, "Away");
@@ -376,7 +439,14 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
                 awayTeamId,
                 "PUBLIC",
                 Instant.now().plus(3, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS));
-        return new LeagueGame(leagueId, gameId, leagues.teamInstanceId(gameId, "Home"));
+        return new LeagueGame(organizationId, leagueId, gameId, leagues.teamInstanceId(gameId, "Home"));
+    }
+
+    private String publicGameFromSeries(String seriesId) {
+        String gameId = gameFromSeries(seriesId);
+        assertThat(mutationTypename(owner, "updateGame(input: { id: %s, visibility: PUBLIC })".formatted(gameId)))
+                .isEqualTo("UpdateGameResponse");
+        return gameId;
     }
 
     private String gameFromSeries(String seriesId) {
@@ -452,6 +522,23 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
                 "SELECT user_id FROM team_instance_members WHERE team_instance_id = ?",
                 Long.class,
                 Long.parseLong(teamId));
+    }
+
+    private long leagueMembershipRows(String leagueId, Account account) {
+        return jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM league_membership WHERE league_id = ? AND user_id = ?",
+                Long.class,
+                Long.parseLong(leagueId),
+                account.id());
+    }
+
+    private long departedAdmins(String membershipTable, String parentColumn, String parentId, Account admin) {
+        return jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM %s WHERE %s = ? AND user_id = ? AND role = 'ADMIN' AND departed_at IS NOT NULL"
+                        .formatted(membershipTable, parentColumn),
+                Long.class,
+                Long.parseLong(parentId),
+                admin.id());
     }
 
     private long sidesOf(String gameId, Account player) {
