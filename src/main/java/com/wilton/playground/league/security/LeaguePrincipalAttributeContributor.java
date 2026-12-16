@@ -2,6 +2,7 @@ package com.wilton.playground.league.security;
 
 import com.wilton.playground.core.service.GameGroupAccessLookup;
 import com.wilton.playground.core.service.GameLeagueAccessLookup;
+import com.wilton.playground.core.service.GameParentAdmins;
 import com.wilton.playground.league.casual.domain.GroupMembership;
 import com.wilton.playground.league.casual.domain.GroupRole;
 import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
@@ -18,12 +19,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
 public class LeaguePrincipalAttributeContributor
-        implements LeaguePrincipalAttributes, GameGroupAccessLookup, GameLeagueAccessLookup {
+        implements LeaguePrincipalAttributes, GameGroupAccessLookup, GameLeagueAccessLookup, GameParentAdmins {
 
     private final OrganizationAdminRepository organizationAdminRepository;
     private final LeagueMembershipRepository leagueMembershipRepository;
@@ -102,5 +104,26 @@ public class LeaguePrincipalAttributeContributor
             leagueRepository.findByOrganizationIdIn(orgAdminIds).forEach(league -> adminLeagueIds.add(league.getId()));
         }
         return adminLeagueIds;
+    }
+
+    @Override
+    public Set<Long> adminIds(@Nullable Long leagueId, @Nullable Long groupId) {
+        Set<Long> adminIds = new HashSet<>();
+        if (leagueId != null) {
+            leagueMembershipRepository
+                    .findByLeagueIdAndRoleAndDepartedAtIsNull(leagueId, LeagueRole.ADMIN)
+                    .forEach(membership -> adminIds.add(membership.getUserId()));
+            leagueRepository
+                    .findById(leagueId)
+                    .ifPresent(league -> organizationAdminRepository
+                            .findByOrganizationIdAndDepartedAtIsNull(league.getOrganizationId())
+                            .forEach(admin -> adminIds.add(admin.getUserId())));
+        }
+        if (groupId != null) {
+            groupMembershipRepository
+                    .findByGroupIdAndRoleAndDepartedAtIsNull(groupId, GroupRole.ADMIN)
+                    .forEach(membership -> adminIds.add(membership.getUserId()));
+        }
+        return adminIds;
     }
 }

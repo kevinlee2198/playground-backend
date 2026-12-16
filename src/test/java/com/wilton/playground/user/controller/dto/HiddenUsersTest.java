@@ -269,6 +269,63 @@ class HiddenUsersTest {
         }
     }
 
+    @Nested
+    class AccountFor {
+
+        @Test
+        void matchingHandle_returnsThatCandidate() {
+            String handle = handle(hiddenUsers, VIEWER_ID, GAME_ID, X_ID);
+
+            assertThat(hiddenUsers.accountFor(handle, GAME_ID, List.of(A_ID, X_ID, B_ID), principal(VIEWER_ID)))
+                    .contains(X_ID);
+        }
+
+        @Test
+        void handleFromAnotherGame_empty() {
+            String handle = handle(hiddenUsers, VIEWER_ID, OTHER_GAME_ID, X_ID);
+
+            assertThat(hiddenUsers.accountFor(handle, GAME_ID, List.of(X_ID, A_ID), principal(VIEWER_ID)))
+                    .isEmpty();
+        }
+
+        @Test
+        void handleOfAnotherViewer_empty() {
+            String handle = handle(hiddenUsers, OTHER_VIEWER_ID, GAME_ID, X_ID);
+
+            assertThat(hiddenUsers.accountFor(handle, GAME_ID, List.of(X_ID, A_ID), principal(VIEWER_ID)))
+                    .isEmpty();
+        }
+
+        @Test
+        void malformedEmptyOrDecimalId_empty() {
+            String handle = handle(hiddenUsers, VIEWER_ID, GAME_ID, X_ID);
+            List<Long> candidates = List.of(X_ID, A_ID);
+            PlaygroundPrincipal viewer = principal(VIEWER_ID);
+
+            for (String malformed : List.of("", "not base64!", handle.substring(0, 21), String.valueOf(X_ID))) {
+                assertThat(hiddenUsers.accountFor(malformed, GAME_ID, candidates, viewer))
+                        .as("a malformed handle matches no one")
+                        .isEmpty();
+            }
+        }
+
+        @Test
+        void personNotAmongCandidates_empty() {
+            String handle = handle(hiddenUsers, VIEWER_ID, GAME_ID, X_ID);
+
+            assertThat(hiddenUsers.accountFor(handle, GAME_ID, List.of(A_ID, B_ID), principal(VIEWER_ID)))
+                    .isEmpty();
+        }
+
+        @Test
+        void viewersOwnId_neverMatched() {
+            String ownHandle = handle(hiddenUsers, VIEWER_ID, GAME_ID, VIEWER_ID);
+
+            assertThat(hiddenUsers.accountFor(ownHandle, GAME_ID, List.of(VIEWER_ID, A_ID), principal(VIEWER_ID)))
+                    .isEmpty();
+        }
+    }
+
     private String handle(HiddenUsers under, Long viewerId, Long gameId, Long accountId) {
         BlockedUserContext context = contextOf(viewerId, block(viewerId, accountId));
         Object entry = under.onGame(user(accountId), gameId, principal(viewerId), context);

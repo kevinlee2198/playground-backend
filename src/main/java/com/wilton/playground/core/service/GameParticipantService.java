@@ -97,6 +97,9 @@ public interface GameParticipantService {
     TeamInstance removeUserFromTeamInstance(Long teamInstanceId, Long userId, PlaygroundPrincipal principal)
             throws ResourceNotFoundException;
 
+    TeamInstance removeHiddenUserFromTeamInstance(
+            Long teamInstanceId, String hiddenUserId, PlaygroundPrincipal principal) throws ResourceNotFoundException;
+
     TeamInstance removeUsersFromTeamInstance(Long teamInstanceId, Set<Long> userIds, PlaygroundPrincipal principal)
             throws ResourceNotFoundException;
 

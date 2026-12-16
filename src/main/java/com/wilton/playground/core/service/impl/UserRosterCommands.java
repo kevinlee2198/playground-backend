@@ -74,6 +74,7 @@ public class UserRosterCommands {
     private final RecordedGamePlayers recordedGamePlayers;
     private final GameMetadataService gameMetadataService;
     private final PlaygroundUserRepository playgroundUserRepository;
+    private final SelfJoinAcrossABlock selfJoinAcrossABlock;
 
     @Autowired
     public UserRosterCommands(
@@ -89,7 +90,8 @@ public class UserRosterCommands {
             FollowService followService,
             RecordedGamePlayers recordedGamePlayers,
             GameMetadataService gameMetadataService,
-            PlaygroundUserRepository playgroundUserRepository) {
+            PlaygroundUserRepository playgroundUserRepository,
+            SelfJoinAcrossABlock selfJoinAcrossABlock) {
         this.gameParticipantService = gameParticipantService;
         this.gameRepository = gameRepository;
         this.gameWriteGate = gameWriteGate;
@@ -103,6 +105,7 @@ public class UserRosterCommands {
         this.recordedGamePlayers = recordedGamePlayers;
         this.gameMetadataService = gameMetadataService;
         this.playgroundUserRepository = playgroundUserRepository;
+        this.selfJoinAcrossABlock = selfJoinAcrossABlock;
     }
 
     private record GameAccess(GameAuthScope scope, GameOwnership ownership, GameInvitees invitees) {}
@@ -127,6 +130,7 @@ public class UserRosterCommands {
         GameAccess game = gameAccess(gameId);
         List<Long> userIds = List.of(request.getUserId());
         assertMayAddIndividuals(game, userIds, principal);
+        refuseSelfJoinAcrossABlock(game, userIds, principal);
         TargetGame target = lockedGame(gameId, game.scope());
         admitIndividuals(target, userIds, USER_ID, principal);
         return joining(
@@ -143,6 +147,7 @@ public class UserRosterCommands {
         }
         GameAccess game = gameAccess(gameId);
         assertMayAddIndividuals(game, userIds, principal);
+        refuseSelfJoinAcrossABlock(game, userIds, principal);
         TargetGame target = lockedGame(gameId, game.scope());
         admitIndividuals(target, userIds, USER_IDS, principal);
         return joining(
@@ -506,6 +511,16 @@ public class UserRosterCommands {
                 principal);
     }
 
+    private void refuseSelfJoinAcrossABlock(GameAccess game, Collection<Long> userIds, PlaygroundPrincipal principal) {
+        if (userIds.contains(principal.id())) {
+            selfJoinAcrossABlock.refuse(
+                    game.scope(),
+                    game.ownership(),
+                    principal.id(),
+                    denied(PlaygroundResourceAction.CREATE, INDIVIDUAL_PARTICIPANT));
+        }
+    }
+
     private void assertMayCreateTeam(GameAccess game, PlaygroundPrincipal principal) {
         authorize(
                 TEAM_INSTANCE, PlaygroundResourceAction.CREATE, List.of(teamCheckWithoutRoster(null, game)), principal);
@@ -524,7 +539,11 @@ public class UserRosterCommands {
 
     private void authorize(
             String kind, PlaygroundResourceAction action, List<RosterCheck> checks, PlaygroundPrincipal principal) {
-        authorize(kind, action, checks, "User cannot " + action + " on " + kind, principal);
+        authorize(kind, action, checks, denied(action, kind), principal);
+    }
+
+    private static String denied(PlaygroundResourceAction action, String kind) {
+        return "User cannot " + action + " on " + kind;
     }
 
     private void authorize(

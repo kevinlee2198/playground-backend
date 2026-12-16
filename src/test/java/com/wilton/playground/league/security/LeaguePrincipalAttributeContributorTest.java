@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.core.service.GameGroupAccessLookup.GroupAccess;
@@ -19,6 +20,7 @@ import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.competition.repository.OrganizationAdminRepository;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -101,6 +103,51 @@ class LeaguePrincipalAttributeContributorTest {
 
             assertThat(contributor.loadAdminLeagueIds(5L)).containsExactly(1L);
             verify(leagueRepository, never()).findByOrganizationIdIn(any());
+        }
+    }
+
+    @Nested
+    class GameParentAdminIds {
+
+        @Test
+        void parentAdmins_league_adminMembersAndOrganizationAdmins() {
+            LeagueMembership leagueAdmin = leagueMembership(1L, LeagueRole.ADMIN);
+            leagueAdmin.setUserId(11L);
+            when(leagueMembershipRepository.findByLeagueIdAndRoleAndDepartedAtIsNull(1L, LeagueRole.ADMIN))
+                    .thenReturn(List.of(leagueAdmin));
+            League league = league(1L);
+            league.setOrganizationId(9L);
+            when(leagueRepository.findById(1L)).thenReturn(Optional.of(league));
+            OrganizationAdmin organizationAdmin = orgAdmin(9L);
+            organizationAdmin.setUserId(12L);
+            when(organizationAdminRepository.findByOrganizationIdAndDepartedAtIsNull(9L))
+                    .thenReturn(List.of(organizationAdmin));
+
+            assertThat(contributor.adminIds(1L, null)).containsExactlyInAnyOrder(11L, 12L);
+        }
+
+        @Test
+        void parentAdmins_group_adminMembersOnly() {
+            GroupMembership admin = membership(3L, GroupRole.ADMIN);
+            admin.setUserId(21L);
+            GroupMembership member = membership(3L, GroupRole.MEMBER);
+            member.setUserId(22L);
+            when(groupMembershipRepository.findByGroupIdAndDepartedAtIsNull(3L)).thenReturn(List.of(admin, member));
+            when(groupMembershipRepository.findByGroupIdAndRoleAndDepartedAtIsNull(3L, GroupRole.ADMIN))
+                    .thenReturn(List.of(admin));
+
+            assertThat(contributor.adminIds(null, 3L)).containsExactly(21L);
+        }
+
+        @Test
+        void parentAdmins_standalone_emptyWithNoQuery() {
+            assertThat(contributor.adminIds(null, null)).isEmpty();
+            verifyNoInteractions(
+                    organizationAdminRepository,
+                    leagueMembershipRepository,
+                    groupMembershipRepository,
+                    leagueTeamRepository,
+                    leagueRepository);
         }
     }
 

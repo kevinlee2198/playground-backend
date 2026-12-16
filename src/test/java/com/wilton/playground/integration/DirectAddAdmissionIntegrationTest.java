@@ -348,12 +348,14 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void accountThatBlockedTheOwner_selfJoinsThePublicGame_succeeds() throws SQLException {
+        void accountThatBlockedTheOwner_selfJoinsThePublicGame_isRefused() throws SQLException {
             String teamId = createTeam(createBasketballGame());
             block(other, owner);
 
-            assertTypename(other, addUserCall(teamId, other), "addUserToTeamInstance", "AddUserToTeamInstanceResponse");
-            assertThat(roster(teamId)).containsExactly(other.id());
+            assertForbidden(other.tester()
+                    .document("mutation { " + addUserCall(teamId, other) + " { __typename } }")
+                    .execute());
+            assertThat(roster(teamId).isEmpty()).as("nothing written").isTrue();
         }
 
         @Test

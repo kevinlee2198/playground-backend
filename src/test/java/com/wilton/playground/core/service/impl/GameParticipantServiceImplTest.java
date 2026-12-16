@@ -51,6 +51,7 @@ import com.wilton.playground.core.domain.sport.BasketballGameMetadata;
 import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.core.domain.sport.TennisGameMetadata;
 import com.wilton.playground.core.exception.GameParentLockMismatchException;
+import com.wilton.playground.core.exception.HiddenUserNotFoundException;
 import com.wilton.playground.core.repository.GameAuthRow;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GuestParticipantRepository;
@@ -78,6 +79,8 @@ import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.core.service.dto.UpdateIndividualParticipantRequest;
 import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
 import com.wilton.playground.core.service.dto.event.GameParticipantRemovedEvent;
+import com.wilton.playground.core.service.dto.event.TeamRosterUpdatedEvent;
+import com.wilton.playground.user.controller.dto.HiddenUsers;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.time.Instant;
@@ -103,6 +106,7 @@ import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.ArgumentValue;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 class GameParticipantServiceImplTest {
@@ -160,6 +164,12 @@ class GameParticipantServiceImplTest {
     @Mock
     private RecordedGamePlayers recordedGamePlayers;
 
+    @Mock
+    private HiddenUsers hiddenUsers;
+
+    @Mock
+    private SelfJoinAcrossABlock selfJoinAcrossABlock;
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
@@ -191,7 +201,9 @@ class GameParticipantServiceImplTest {
                 List.of(gameScoreEditHook),
                 gameWriteGate,
                 gameService,
-                recordedGamePlayers);
+                recordedGamePlayers,
+                hiddenUsers,
+                selfJoinAcrossABlock);
         TransactionSynchronizationManager.initSynchronization();
         when(gameInviteeResolver.resolve(any())).thenReturn(new GameInviteeResolver.GameInvitees(List.of(), List.of()));
     }
@@ -2721,6 +2733,133 @@ class GameParticipantServiceImplTest {
     }
 
     @Nested
+    class SelfJoinOntoATeam {
+
+        private static final Long GAME_ID = 1L;
+        private static final Long OWNER_ID = 1L;
+        private static final Long CALLER_ID = 20L;
+        private static final PlaygroundPrincipal CALLER = TestConstants.principal(CALLER_ID);
+        private static final String DENIED = "User cannot ADD_USER on team-instance";
+
+        private Game game;
+
+        @BeforeEach
+        void stubTheTeam() {
+            game = createGame(GAME_ID, OWNER_ID);
+            stubLockedTeamInstance(game, parentLock(Set.of(), game));
+            stubPermissionAllowed(PlaygroundResourceAction.ADD_USER);
+            stubBatchPermissionAllowed(PlaygroundResourceAction.ADD_USER);
+            when(playgroundUserRepository.existsById(any())).thenReturn(true);
+            when(playgroundUserRepository.findIdsByIdIn(anyCollection()))
+                    .thenAnswer(inv -> new HashSet<>(inv.<Collection<Long>>getArgument(0)));
+            BasketballGameMetadata basketballMetadata = new BasketballGameMetadata();
+            basketballMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
+            when(gameMetadataService.getGameMetadata(game)).thenReturn(basketballMetadata);
+        }
+
+        @Test
+        void lockThenFreshMembershipReadThenBlockCheck_inOrder() {
+            when(teamInstanceRepository.findWithLockAndRosterById(10L))
+                    .thenReturn(Optional.of(teamWithRoster(game, CALLER_ID)));
+            when(teamInstanceRepository.existsByIdAndRoster_Id(10L, CALLER_ID)).thenReturn(false);
+
+            service.addUserToTeamInstance(10L, CALLER_ID, CALLER);
+
+            InOrder order = inOrder(gameWriteGate, teamInstanceRepository, permissionService, selfJoinAcrossABlock);
+            order.verify(gameWriteGate).lockParentsOf(List.of(GAME_ID));
+            order.verify(teamInstanceRepository).findWithLockAndRosterById(10L);
+            order.verify(permissionService)
+                    .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));
+            order.verify(teamInstanceRepository).existsByIdAndRoster_Id(10L, CALLER_ID);
+            order.verify(selfJoinAcrossABlock)
+                    .refuse(
+                            GameAuthScope.of(game),
+                            new GameOwnershipResolver.GameOwnership(OWNER_ID, List.of()),
+                            CALLER_ID,
+                            DENIED);
+            order.verify(teamInstanceRepository).addUserToTeamInstanceUncapped(10L, CALLER_ID);
+            verify(gameOwnershipResolver).resolve(GAME_ID);
+        }
+
+        @Test
+        void refused_nothingInserted_noEvent() {
+            doThrow(new AccessDeniedException(DENIED))
+                    .when(selfJoinAcrossABlock)
+                    .refuse(any(), any(), any(), any());
+
+            assertThatThrownBy(() -> service.addUserToTeamInstance(10L, CALLER_ID, CALLER))
+                    .isInstanceOf(AccessDeniedException.class)
+                    .hasMessage(DENIED);
+            assertThatThrownBy(() -> service.addUsersToTeamInstance(10L, Set.of(CALLER_ID, 21L), CALLER))
+                    .isInstanceOf(AccessDeniedException.class)
+                    .hasMessage(DENIED);
+            verify(teamInstanceRepository, never()).addUserToTeamInstance(any(), any(), anyInt());
+            verify(teamInstanceRepository, never()).addUserToTeamInstanceUncapped(any(), any());
+            verify(teamInstanceRepository, never()).addUsersToTeamInstance(any(), any(), anyInt());
+            verify(teamInstanceRepository, never()).addUsersToTeamInstanceUncapped(any(), any());
+            verifyNoInteractions(gameEventPublisher);
+        }
+
+        @Test
+        void reAddOntoOwnTeam_freshReadFindsTheCaller_noBlockCheck() {
+            when(teamInstanceRepository.existsByIdAndRoster_Id(10L, CALLER_ID)).thenReturn(true);
+
+            TeamInstance result = service.addUserToTeamInstance(10L, CALLER_ID, CALLER);
+
+            assertThat(result.getId()).isEqualTo(10L);
+            verifyNoInteractions(selfJoinAcrossABlock);
+            verify(teamInstanceRepository).addUserToTeamInstanceUncapped(10L, CALLER_ID);
+            verify(gameEventPublisher).publishAfterCommit(any(TeamRosterUpdatedEvent.class));
+        }
+
+        @Test
+        void addUsers_callerAmongTheIds_notOnTheTeam_blockCheckRuns() {
+            service.addUsersToTeamInstance(10L, Set.of(CALLER_ID, 21L), CALLER);
+
+            verify(teamInstanceRepository).existsByIdAndRoster_Id(10L, CALLER_ID);
+            verify(selfJoinAcrossABlock)
+                    .refuse(
+                            GameAuthScope.of(game),
+                            new GameOwnershipResolver.GameOwnership(OWNER_ID, List.of()),
+                            CALLER_ID,
+                            DENIED);
+        }
+
+        @Test
+        void addingSomeoneElse_noMembershipReadForTheCaller_noBlockCheck() {
+            service.addUserToTeamInstance(10L, 21L, CALLER);
+            service.addUsersToTeamInstance(10L, Set.of(21L, 22L), CALLER);
+
+            verify(teamInstanceRepository, never()).existsByIdAndRoster_Id(10L, CALLER_ID);
+            verifyNoInteractions(selfJoinAcrossABlock);
+        }
+
+        @Test
+        void policyDenied_neverReachesTheBlockCheck() {
+            stubPermissionDenied(PlaygroundResourceAction.ADD_USER);
+            stubBatchPermissionDenied(PlaygroundResourceAction.ADD_USER);
+
+            assertThatThrownBy(() -> service.addUserToTeamInstance(10L, CALLER_ID, CALLER))
+                    .isInstanceOf(AccessDeniedException.class);
+            assertThatThrownBy(() -> service.addUsersToTeamInstance(10L, Set.of(CALLER_ID, 21L), CALLER))
+                    .isInstanceOf(AccessDeniedException.class);
+            verify(teamInstanceRepository, never()).existsByIdAndRoster_Id(any(), any());
+            verifyNoInteractions(selfJoinAcrossABlock);
+        }
+
+        @Test
+        void removingThemself_noBlockCheck() {
+            stubPermissionAllowed(PlaygroundResourceAction.REMOVE_USER);
+            stubBatchPermissionAllowed(PlaygroundResourceAction.REMOVE_USER);
+
+            service.removeUserFromTeamInstance(10L, CALLER_ID, CALLER);
+            service.removeUsersFromTeamInstance(10L, Set.of(CALLER_ID, 21L), CALLER);
+
+            verifyNoInteractions(selfJoinAcrossABlock);
+        }
+    }
+
+    @Nested
     class RemoveUserFromTeamInstance {
 
         @Test
@@ -2803,6 +2942,133 @@ class GameParticipantServiceImplTest {
                     AccessDeniedException.class,
                     () -> service.removeUserFromTeamInstance(10L, 20L, TestConstants.principal(3L)));
             verify(teamInstanceRepository, never()).removeUserFromTeamInstance(any(), any());
+        }
+    }
+
+    @Nested
+    class RemoveHiddenUserFromTeamInstance {
+
+        private static final String HANDLE = "hiddenUserHandle-0123x";
+        private static final String NOT_FOUND_MESSAGE = "No one on this team matches that hidden player.";
+        private static final Long GAME_ID = 1L;
+        private static final Long OWNER_ID = 1L;
+        private static final Long HIDDEN_ID = 20L;
+        private static final Long STALE_ID = 30L;
+        private static final PlaygroundPrincipal OWNER = TestConstants.principal(OWNER_ID);
+
+        @Test
+        void denied_neverMatchesAHandle() {
+            Game game = createGame(GAME_ID, OWNER_ID);
+            stubLockedTeamInstance(game, parentLock(Set.of(), game));
+            stubPermissionDenied(PlaygroundResourceAction.REMOVE_USER);
+
+            assertThatThrownBy(() -> service.removeHiddenUserFromTeamInstance(10L, HANDLE, TestConstants.principal(5L)))
+                    .isInstanceOf(AccessDeniedException.class)
+                    .hasMessage("User cannot REMOVE_USER on team-instance");
+            verifyNoInteractions(hiddenUsers);
+            verify(gameWriteGate, never()).lockParentsOf(anyCollection());
+            verify(teamInstanceRepository, never()).removeUserFromTeamInstance(any(), any());
+        }
+
+        @Test
+        void matchesAgainstTheLockedRoster_inOrder() {
+            Game game = createGame(GAME_ID, OWNER_ID);
+            stubFreshRoster(game, OWNER_ID, HIDDEN_ID);
+            when(teamInstanceRepository.findWithLockAndRosterById(10L))
+                    .thenReturn(Optional.of(teamWithRoster(game, OWNER_ID, STALE_ID)));
+            when(hiddenUsers.accountFor(HANDLE, GAME_ID, List.of(OWNER_ID, HIDDEN_ID), OWNER))
+                    .thenReturn(Optional.of(HIDDEN_ID));
+
+            service.removeHiddenUserFromTeamInstance(10L, HANDLE, OWNER);
+
+            InOrder order = inOrder(permissionService, gameWriteGate, teamInstanceRepository, hiddenUsers);
+            order.verify(permissionService)
+                    .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));
+            order.verify(gameWriteGate).lockParentsOf(List.of(GAME_ID));
+            order.verify(teamInstanceRepository).findWithLockAndRosterById(10L);
+            order.verify(teamInstanceRepository).findRosterRowsByIdIn(List.of(10L));
+            order.verify(hiddenUsers).accountFor(HANDLE, GAME_ID, List.of(OWNER_ID, HIDDEN_ID), OWNER);
+            order.verify(teamInstanceRepository).removeUserFromTeamInstance(10L, HIDDEN_ID);
+        }
+
+        @Test
+        void noMatch_hiddenUserNotFound_fixedMessage_nothingRemoved() {
+            Game game = createGame(GAME_ID, OWNER_ID);
+            stubFreshRoster(game, OWNER_ID, HIDDEN_ID);
+            when(hiddenUsers.accountFor(any(), any(), any(), any())).thenReturn(Optional.empty());
+
+            assertThatThrownBy(() -> service.removeHiddenUserFromTeamInstance(10L, HANDLE, OWNER))
+                    .isInstanceOf(HiddenUserNotFoundException.class)
+                    .hasMessage(NOT_FOUND_MESSAGE)
+                    .hasNoCause();
+            verify(teamInstanceRepository, never()).removeUserFromTeamInstance(any(), any());
+            verifyNoInteractions(gameMediaService, gameEventPublisher);
+        }
+
+        @Test
+        void match_sameStepsAsRemovalById() {
+            Game game = createGame(GAME_ID, OWNER_ID);
+            game.setGameStatus(GameStatus.COMPLETE);
+            game.setOrigin(GameOrigin.LOGGED);
+            game.setResultRecordedAt(Instant.parse("2025-06-01T14:00:00Z"));
+            stubFreshRoster(game, OWNER_ID, HIDDEN_ID);
+            when(recordedGamePlayers.accountsOn(GAME_ID)).thenReturn(Set.of(OWNER_ID, HIDDEN_ID), Set.of(OWNER_ID));
+            when(hiddenUsers.accountFor(HANDLE, GAME_ID, List.of(OWNER_ID, HIDDEN_ID), OWNER))
+                    .thenReturn(Optional.of(HIDDEN_ID));
+
+            TeamInstance result = service.removeHiddenUserFromTeamInstance(10L, HANDLE, OWNER);
+
+            assertThat(result.getId()).isEqualTo(10L);
+            InOrder order = inOrder(recordedGamePlayers, teamInstanceRepository, gameMediaService);
+            order.verify(recordedGamePlayers).accountsOn(GAME_ID);
+            order.verify(teamInstanceRepository).removeUserFromTeamInstance(10L, HIDDEN_ID);
+            order.verify(recordedGamePlayers).left(game, Set.of(HIDDEN_ID), OWNER_ID);
+            order.verify(gameMediaService).endLivestreamByUserAndGame(HIDDEN_ID, GAME_ID);
+            verify(gameEventPublisher)
+                    .publishAfterCommit(argThat(event -> event instanceof TeamRosterUpdatedEvent updated
+                            && updated.gameId().equals(GAME_ID)
+                            && updated.teamInstanceId().equals(10L)));
+        }
+
+        @Test
+        void authorizesWithNoTarget() {
+            Game game = createGame(GAME_ID, OWNER_ID);
+            stubFreshRoster(game, OWNER_ID, HIDDEN_ID);
+            ArgumentCaptor<PermissionActionsOnResource> captor =
+                    ArgumentCaptor.forClass(PermissionActionsOnResource.class);
+            when(permissionService.hasPermission(any(PermissionPrincipal.class), captor.capture()))
+                    .thenReturn(Map.of(PlaygroundResourceAction.REMOVE_USER, true));
+            when(hiddenUsers.accountFor(HANDLE, GAME_ID, List.of(OWNER_ID, HIDDEN_ID), OWNER))
+                    .thenReturn(Optional.of(HIDDEN_ID));
+
+            service.removeHiddenUserFromTeamInstance(10L, HANDLE, OWNER);
+
+            assertThat(captor.getAllValues()).hasSize(2).allSatisfy(check -> {
+                assertThat(check.getResourceActions()).containsExactly(PlaygroundResourceAction.REMOVE_USER);
+                assertThat(check.getResource().getId()).isEqualTo("10");
+                assertThat(stringAttribute(check.getResource(), "target_user_id"))
+                        .isNull();
+            });
+        }
+
+        @Test
+        void isTransactional() throws NoSuchMethodException {
+            Transactional transactional = GameParticipantServiceImpl.class
+                    .getMethod("removeHiddenUserFromTeamInstance", Long.class, String.class, PlaygroundPrincipal.class)
+                    .getAnnotation(Transactional.class);
+
+            assertThat(transactional).isNotNull();
+            assertThat(transactional.readOnly()).isFalse();
+        }
+
+        private void stubFreshRoster(Game game, Long... rosterUserIds) {
+            stubLockedTeamInstance(game, parentLock(Set.of(), game));
+            List<TeamRosterRow> rows = new ArrayList<>();
+            for (Long userId : rosterUserIds) {
+                rows.add(new RosterRow(10L, game.getId(), userId));
+            }
+            when(teamInstanceRepository.findRosterRowsByIdIn(List.of(10L))).thenReturn(rows);
+            stubPermissionAllowed(PlaygroundResourceAction.REMOVE_USER);
         }
     }
 

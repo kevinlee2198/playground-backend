@@ -22,6 +22,7 @@ import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.domain.sport.GameMetadataEntity;
+import com.wilton.playground.core.exception.HiddenUserNotFoundException;
 import com.wilton.playground.core.repository.GameAuthRow;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GuestParticipantRepository;
@@ -52,6 +53,7 @@ import com.wilton.playground.core.service.dto.event.GameParticipantRemovedEvent;
 import com.wilton.playground.core.service.dto.event.GameScoreUpdatedEvent;
 import com.wilton.playground.core.service.dto.event.TeamRosterUpdatedEvent;
 import com.wilton.playground.core.service.impl.RosterResources.RosterCheck;
+import com.wilton.playground.user.controller.dto.HiddenUsers;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.time.Instant;
@@ -109,6 +111,8 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     private final GameWriteGate gameWriteGate;
     private final GameService gameService;
     private final RecordedGamePlayers recordedGamePlayers;
+    private final HiddenUsers hiddenUsers;
+    private final SelfJoinAcrossABlock selfJoinAcrossABlock;
 
     @Autowired
     public GameParticipantServiceImpl(
@@ -129,7 +133,9 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             List<GameScoreEditHook> gameScoreEditHooks,
             GameWriteGate gameWriteGate,
             GameService gameService,
-            RecordedGamePlayers recordedGamePlayers) {
+            RecordedGamePlayers recordedGamePlayers,
+            HiddenUsers hiddenUsers,
+            SelfJoinAcrossABlock selfJoinAcrossABlock) {
         this.teamInstanceRepository = teamInstanceRepository;
         this.individualParticipantRepository = individualParticipantRepository;
         this.gameRepository = gameRepository;
@@ -148,6 +154,8 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         this.gameWriteGate = gameWriteGate;
         this.gameService = gameService;
         this.recordedGamePlayers = recordedGamePlayers;
+        this.hiddenUsers = hiddenUsers;
+        this.selfJoinAcrossABlock = selfJoinAcrossABlock;
     }
 
     @Override
@@ -1026,8 +1034,30 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         authorizeRosterActionUnlocked(teamInstanceId, PlaygroundResourceAction.REMOVE_USER, List.of(userId), principal);
         TeamInstance teamInstance = lockTeamInstanceForRosterAction(
                 teamInstanceId, principal, PlaygroundResourceAction.REMOVE_USER, List.of(userId));
-        Long gameId = teamInstance.getGame().getId();
-        List<AccountsBefore> before = accountsBefore(List.of(teamInstance.getGame()));
+        return removeLocked(teamInstance, userId, principal);
+    }
+
+    @Override
+    @Transactional
+    public TeamInstance removeHiddenUserFromTeamInstance(
+            Long teamInstanceId, String hiddenUserId, PlaygroundPrincipal principal) {
+        authorizeRosterActionUnlocked(teamInstanceId, PlaygroundResourceAction.REMOVE_USER, List.of(), principal);
+        TeamInstance teamInstance = lockTeamInstanceForRosterAction(
+                teamInstanceId, principal, PlaygroundResourceAction.REMOVE_USER, List.of());
+        List<Long> rosterUserIds = teamInstanceRepository.findRosterRowsByIdIn(List.of(teamInstanceId)).stream()
+                .map(TeamRosterRow::getUserId)
+                .filter(Objects::nonNull)
+                .toList();
+        Long userId = hiddenUsers
+                .accountFor(hiddenUserId, teamInstance.getGame().getId(), rosterUserIds, principal)
+                .orElseThrow(HiddenUserNotFoundException::new);
+        return removeLocked(teamInstance, userId, principal);
+    }
+
+    private TeamInstance removeLocked(TeamInstance locked, Long userId, PlaygroundPrincipal principal) {
+        Long teamInstanceId = locked.getId();
+        Long gameId = locked.getGame().getId();
+        List<AccountsBefore> before = accountsBefore(List.of(locked.getGame()));
 
         teamInstanceRepository.removeUserFromTeamInstance(teamInstanceId, userId);
         recordLeaves(before, principal);
@@ -1117,7 +1147,26 @@ public class GameParticipantServiceImpl implements GameParticipantService {
                         teamInstanceId, GameAuthScope.of(game), ownership, invitees, rosterUserIds, targetUserIds),
                 rosterActionDenied(action));
         parentLock.requireWritable(game.getId(), GameWriteKind.ROSTER);
+        if (action == PlaygroundResourceAction.ADD_USER) {
+            refuseSelfJoinOntoTeam(teamInstance, ownership, targetUserIds, principal);
+        }
         return teamInstance;
+    }
+
+    private void refuseSelfJoinOntoTeam(
+            TeamInstance locked,
+            GameOwnershipResolver.GameOwnership ownership,
+            Collection<Long> userIds,
+            PlaygroundPrincipal principal) {
+        if (!userIds.contains(principal.id())
+                || teamInstanceRepository.existsByIdAndRoster_Id(locked.getId(), principal.id())) {
+            return;
+        }
+        selfJoinAcrossABlock.refuse(
+                GameAuthScope.of(locked.getGame()),
+                ownership,
+                principal.id(),
+                rosterActionDenied(PlaygroundResourceAction.ADD_USER));
     }
 
     private void lockStandaloneGames(GameParentLock parentLock) {

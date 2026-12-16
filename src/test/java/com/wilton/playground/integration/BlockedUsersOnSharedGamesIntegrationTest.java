@@ -2,15 +2,22 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.wilton.playground.core.service.GameEventPublisher;
+import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
+import reactor.core.Disposable;
 
 class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
@@ -58,6 +65,9 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
     private static final String HANDLE_PATTERN = "[A-Za-z0-9_-]{22}";
 
     private record Outcome(Map<String, Object> data, List<Map<String, Object>> errors) {}
+
+    @Autowired
+    private GameEventPublisher gameEventPublisher;
 
     private Account owner;
     private Account viewer;
@@ -559,6 +569,45 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
                 .isEqualTo(gameIds.size());
     }
 
+    @Test
+    void seatHolding_selfJoinThenBlockTheOwner_ownerRemovesByHandle() {
+        String gameId = createPublicBasketballGameAndGetId(owner.tester());
+        String awayId = addTeam(gameId, "Away", viewer);
+        assertThat(mutationTypename(member, addUserCall(awayId, member))).isEqualTo(ADDED);
+        assertThat(mutationTypename(owner, "startGame(input: { id: %s })".formatted(gameId)))
+                .isEqualTo("StartGameResponse");
+        Long streamId = startLivestream(member, gameId);
+        assertThat(mediaTypeOf(streamId)).isEqualTo("LIVESTREAM");
+        block(member, owner);
+        Outcome ownersRead = read(owner, GAME_PAGE.formatted(gameId));
+        assertNoErrors(ownersRead);
+        assertHiddenLast(game(ownersRead), "Away", member);
+        String handle =
+                (String) rosterOfTeamNamed(game(ownersRead), "Away").getLast().get("id");
+        List<GameSubscriptionEvent> events = new CopyOnWriteArrayList<>();
+        Disposable subscription =
+                gameEventPublisher.subscribe(Long.parseLong(gameId)).subscribe(events::add);
+
+        try {
+            List<Map<String, Object>> roster = teamInstanceResponseRoster(
+                    owner,
+                    "removeHiddenUserFromTeamInstance(input: { teamInstanceId: %s, hiddenUserId: \"%s\" })"
+                            .formatted(awayId, handle),
+                    "RemoveHiddenUserFromTeamInstanceResponse");
+
+            assertThat(typenames(roster)).as("roster types").containsExactly("User");
+            assertThat(rosterOf(awayId).contains(member.id())).as("member gone").isFalse();
+            assertThat(mediaTypeOf(streamId))
+                    .as("the member's livestream ended")
+                    .isEqualTo("VIDEO");
+            Awaitility.await()
+                    .atMost(Duration.ofSeconds(5))
+                    .until(() -> events.stream().anyMatch(event -> rosterUpdateOf(event, awayId)));
+        } finally {
+            subscription.dispose();
+        }
+    }
+
     private String memberHandle(Map<String, Object> game) {
         List<Map<String, Object>> people = new ArrayList<>();
         for (Object edge : (List<?>) map(game.get("participants")).get("edges")) {
@@ -763,11 +812,20 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
         return (String) map(payload.get("participant")).get("id");
     }
 
-    private List<Long> rosterOf(String teamId) {
-        return jdbcTemplate.queryForList(
-                "SELECT user_id FROM team_instance_members WHERE team_instance_id = ?",
-                Long.class,
-                Long.parseLong(teamId));
+    private static Long startLivestream(Account streamer, String gameId) {
+        Map<String, Object> payload = mutation(
+                streamer,
+                ("startLivestream(input: { gameId: %s, source: YOUTUBE, title: \"Away bench\","
+                                + " url: \"https://www.youtube.com/live/seat\","
+                                + " embedUrl: \"https://www.youtube.com/embed/seat\" })")
+                        .formatted(gameId),
+                "... on StartLivestreamResponse { gameMedia { id } }");
+        assertThat(payload.get("__typename")).isEqualTo("StartLivestreamResponse");
+        return Long.parseLong((String) map(payload.get("gameMedia")).get("id"));
+    }
+
+    private String mediaTypeOf(Long mediaId) {
+        return jdbcTemplate.queryForObject("SELECT media_type FROM game_media WHERE id = ?", String.class, mediaId);
     }
 
     private static String addUserCall(String teamId, Account account) {

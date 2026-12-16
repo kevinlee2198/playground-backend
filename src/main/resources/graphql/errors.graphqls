@@ -65,6 +65,14 @@ type TeamInstanceNotFoundError implements Error {
   teamInstanceId: ID!
 }
 
+"""
+No one on this team matches that HiddenUser.id for you: they already left or are on another team, or the handle is
+from another game, another viewer, or malformed.
+"""
+type HiddenUserNotFoundError implements Error {
+  message: String!
+}
+
 type InvalidParticipantTypeError implements Error {
   message: String!
 }
