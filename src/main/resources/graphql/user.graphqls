@@ -89,8 +89,9 @@ nowhere.
 type HiddenUser {
     """
     A handle for this person on this game, for you only. Not an account id: it differs on every other game and for
-    every other viewer, and cannot be turned into an account id. The same on every field of this game. Pass it to
-    removeHiddenUserFromTeamInstance.
+    every other viewer, and cannot be turned into an account id. The same on every field of this game. A team
+    member's is passed to removeHiddenUserFromTeamInstance; a hidden singles side is removed by its
+    IndividualParticipant.id with removeGameParticipant.
     """
     id: ID!
 }

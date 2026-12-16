@@ -454,8 +454,8 @@ type Mutation {
   """
   removeUserFromTeamInstance(input: RemoveUserFromTeamInstanceInput!): RemoveUserFromTeamInstanceResult!
   """
-  Remove a team member shown to you as a HiddenUser. Who may: the same as removing someone else by account id (the
-  game's owner or an editor, or an admin of its League or Group).
+  Remove a team member shown to you as a HiddenUser. Only the Game's owner, an editor, or an admin of its League or
+  Group may remove one; anyone else gets a FORBIDDEN error.
   On a game whose result was entered after it was played, an account taken off it loses its stats for that game.
   Returns GameReadOnlyError once the Game's League or Group is archived.
   """

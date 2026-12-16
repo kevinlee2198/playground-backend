@@ -3,10 +3,6 @@ package com.wilton.playground.core.service;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
-/**
- * Supplies the admins of a game's league or group: the people besides its owner and editors who may manage its
- * roster.
- */
 public interface GameParentAdmins {
 
     /**
