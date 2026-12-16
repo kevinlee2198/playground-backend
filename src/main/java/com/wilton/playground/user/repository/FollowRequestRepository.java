@@ -18,11 +18,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 public interface FollowRequestRepository extends JpaRepository<FollowRequest, Long> {
 
-    String CHUNK_COLUMNS = "select id, requester_id as \"requesterId\", created_date as \"createdDate\""
+    String PENDING_FOR_TARGET = "select id, requester_id as \"requesterId\", created_date as \"createdDate\""
             + " from follow_request where target_id = :targetId";
 
-    String CHUNK_AFTER = CHUNK_COLUMNS
-            + " and (created_date, id) > (:afterCreatedDate, :afterId) order by created_date, id limit :size";
+    String OLDEST_FIRST = " order by created_date, id limit :size";
+
+    String CHUNK_AFTER = PENDING_FOR_TARGET + " and (created_date, id) > (:afterCreatedDate, :afterId)" + OLDEST_FIRST;
 
     Optional<FollowRequest> findByRequester_IdAndTarget_Id(Long requesterId, Long targetId);
 
@@ -49,7 +50,7 @@ public interface FollowRequestRepository extends JpaRepository<FollowRequest, Lo
     @Query("delete from FollowRequest r where r.id = :id and r.requester.id = :requesterId")
     int deleteForRequester(@Param("id") Long id, @Param("requesterId") Long requesterId);
 
-    @Query(value = CHUNK_COLUMNS + " order by created_date, id limit :size", nativeQuery = true)
+    @Query(value = PENDING_FOR_TARGET + OLDEST_FIRST, nativeQuery = true)
     List<PendingFollowRequestRow> findChunk(@Param("targetId") Long targetId, @Param("size") int size);
 
     @Query(value = CHUNK_AFTER, nativeQuery = true)

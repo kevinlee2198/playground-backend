@@ -10,18 +10,11 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.Callable;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 class FollowRequestBulkApprovalIntegrationTest extends AbstractFollowIntegrationTest {
-
-    private static final long WAITER_SECONDS = 10;
 
     @Autowired
     private FollowRequestService followRequestService;
@@ -202,16 +195,5 @@ class FollowRequestBulkApprovalIntegrationTest extends AbstractFollowIntegration
                 jdbcTemplate,
                 "second chunk's pair",
                 () -> userPairLock.lock(owner.id(), requesters.get(149)));
-    }
-
-    private <T> T waiterBehind(String label, Runnable holderStep, Callable<T> waiter) throws Exception {
-        try (ExecutorService pool = Executors.newSingleThreadExecutor();
-                GameRowLockGate gate = GameRowLockGate.holding(transactionManager, jdbcTemplate, label, holderStep)) {
-            gate.hold();
-            Future<T> answer = pool.submit(waiter);
-            gate.awaitWaiters(1);
-            gate.release();
-            return answer.get(WAITER_SECONDS, TimeUnit.SECONDS);
-        }
     }
 }

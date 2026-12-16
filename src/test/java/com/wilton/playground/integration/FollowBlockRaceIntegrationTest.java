@@ -10,9 +10,9 @@ import com.wilton.playground.user.service.FollowService;
 import com.wilton.playground.user.service.UserPairLock;
 import com.wilton.playground.user.service.UserPreferencesService;
 import com.wilton.playground.user.service.dto.UpdateUserPreferencesRequest;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -33,7 +33,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 @ExtendWith(OutputCaptureExtension.class)
 class FollowBlockRaceIntegrationTest extends AbstractFollowIntegrationTest {
 
-    private static final long WAITER_SECONDS = 10;
     private static final Pattern LOG_LINE = Pattern.compile("\\[uid:[^\\]]*\\] (\\S+) - (.*)$");
 
     @Autowired
@@ -213,12 +212,7 @@ class FollowBlockRaceIntegrationTest extends AbstractFollowIntegrationTest {
     @Test
     void unfollowHolds_approveOfALeftoverRequestWaits_followsAgain() throws Exception {
         assertThat(follow(other, owner)).isEqualTo("FollowUserResponse");
-        Long requestId = nativeId();
-        jdbcTemplate.update(
-                "insert into follow_request (id, requester_id, target_id, created_date) values (?, ?, ?, now())",
-                requestId,
-                other.id(),
-                owner.id());
+        Long requestId = insertRequest(other.id(), owner.id(), Instant.now());
 
         Map<String, Object> answer = waiterBehind(
                 "unfollow",
@@ -411,16 +405,5 @@ class FollowBlockRaceIntegrationTest extends AbstractFollowIntegrationTest {
                         ResourceNotFoundException.getErrorMessage("FollowRequest", "id", requestId))))
                 .as("the answer is the unknown-request answer, word for word")
                 .isTrue();
-    }
-
-    private <T> T waiterBehind(String label, Runnable holderStep, Callable<T> waiter) throws Exception {
-        try (ExecutorService pool = Executors.newSingleThreadExecutor();
-                GameRowLockGate gate = GameRowLockGate.holding(transactionManager, jdbcTemplate, label, holderStep)) {
-            gate.hold();
-            Future<T> answer = pool.submit(waiter);
-            gate.awaitWaiters(1);
-            gate.release();
-            return answer.get(WAITER_SECONDS, TimeUnit.SECONDS);
-        }
     }
 }

@@ -81,12 +81,16 @@ class FollowRequestBulkApprovalResubmitJobIntegrationTest extends AbstractFollow
         setVisibility(owner, "PUBLIC");
         awaitBulkPublications("COMPLETED", 1);
         insertBacklog(owner.id(), 120);
-        jdbcTemplate.update("insert into event_publication select gen_random_uuid(), event_type, listener_id,"
-                + " serialized_event, 'PROCESSING', now() - interval '29 minutes', null, null, 0"
-                + " from event_publication where event_type = '" + BULK_EVENT + "'");
-        jdbcTemplate.update("update event_publication set status = 'PROCESSING', completion_date = null,"
-                + " publication_date = now() - interval '31 minutes'"
-                + " where event_type = '" + BULK_EVENT + "' and status = 'COMPLETED'");
+        jdbcTemplate.update(
+                "insert into event_publication select gen_random_uuid(), event_type, listener_id,"
+                        + " serialized_event, 'PROCESSING', now() - interval '29 minutes', null, null, 0"
+                        + " from event_publication where event_type = ?",
+                BULK_EVENT);
+        jdbcTemplate.update(
+                "update event_publication set status = 'PROCESSING', completion_date = null,"
+                        + " publication_date = now() - interval '31 minutes'"
+                        + " where event_type = ? and status = 'COMPLETED'",
+                BULK_EVENT);
 
         resubmitJob.execute(null);
         awaitBulkPublications("COMPLETED", 1);

@@ -10,6 +10,11 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import org.awaitility.Awaitility;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,6 +29,7 @@ abstract class AbstractFollowIntegrationTest extends AbstractIntegrationTest {
     static final String NOT_FOUND = "FollowRequestNotFoundError";
     static final Instant BACKLOG_START = Instant.parse("2026-01-01T00:00:00Z");
     static final String BULK_EVENT = "com.wilton.playground.user.service.impl.dto.AcceptAllFollowRequestsEvent";
+    static final long WAITER_SECONDS = 10;
 
     private static final AtomicLong NEXT_NATIVE_ID = new AtomicLong(900_000_000L);
 
@@ -163,15 +169,21 @@ abstract class AbstractFollowIntegrationTest extends AbstractIntegrationTest {
                     requesterId,
                     "backlog-sub-" + requesterId,
                     "backlog" + requesterId);
-            jdbcTemplate.update(
-                    "insert into follow_request (id, requester_id, target_id, created_date) values (?, ?, ?, ?)",
-                    nativeId(),
-                    requesterId,
-                    targetId,
-                    Timestamp.from(createdDate));
+            insertRequest(requesterId, targetId, createdDate);
             requesterIds.add(requesterId);
         }
         return requesterIds;
+    }
+
+    Long insertRequest(Long requesterId, Long targetId, Instant createdDate) {
+        Long requestId = nativeId();
+        jdbcTemplate.update(
+                "insert into follow_request (id, requester_id, target_id, created_date) values (?, ?, ?, ?)",
+                requestId,
+                requesterId,
+                targetId,
+                Timestamp.from(createdDate));
+        return requestId;
     }
 
     long bulkPublications(String status) {
@@ -187,5 +199,16 @@ abstract class AbstractFollowIntegrationTest extends AbstractIntegrationTest {
                 .atMost(Duration.ofSeconds(10))
                 .pollInterval(Duration.ofMillis(50))
                 .until(() -> bulkPublications(status) == count);
+    }
+
+    <T> T waiterBehind(String label, Runnable holderStep, Callable<T> waiter) throws Exception {
+        try (ExecutorService pool = Executors.newSingleThreadExecutor();
+                GameRowLockGate gate = GameRowLockGate.holding(transactionManager, jdbcTemplate, label, holderStep)) {
+            gate.hold();
+            Future<T> answer = pool.submit(waiter);
+            gate.awaitWaiters(1);
+            gate.release();
+            return answer.get(WAITER_SECONDS, TimeUnit.SECONDS);
+        }
     }
 }

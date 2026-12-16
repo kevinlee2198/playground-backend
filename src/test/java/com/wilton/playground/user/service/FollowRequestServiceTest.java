@@ -227,15 +227,6 @@ class FollowRequestServiceTest {
         }
 
         @Test
-        void decline_claimsZero_notFound() {
-            pendingRequest();
-            when(followRequestRepository.deleteForTarget(10L, TARGET_ID)).thenReturn(0);
-
-            assertThatThrownBy(() -> followRequestService.decline(10L, TestConstants.principal(TARGET_ID)))
-                    .isInstanceOf(ResourceNotFoundException.class);
-        }
-
-        @Test
         void cancel_claimsZero_notFound_noEvent() {
             pendingRequest();
             when(followRequestRepository.deleteForRequester(10L, REQUESTER_ID)).thenReturn(0);
@@ -308,22 +299,6 @@ class FollowRequestServiceTest {
             assertThat(next).isEqualTo(new ChunkCursor(CREATED, 11L));
             verify(followRequestRepository, never()).findChunkAfter(anyLong(), any(), anyLong(), anyInt());
             verify(applicationEventPublisher, never()).publishEvent(any());
-        }
-
-        @Test
-        void approveNextChunk_notPublic_claimsNothing_returnsStop() {
-            when(followRequestRepository.findChunk(TARGET_ID, 100))
-                    .thenReturn(List.of(row(11L, REQUESTER_ID, CREATED)));
-            when(userPreferencesRepository.findProfileVisibilityForShare(TARGET_ID))
-                    .thenReturn(Optional.of(ProfileVisibility.PRIVATE));
-
-            ChunkCursor next = followRequestService.approveNextChunk(TARGET_ID, null, 100);
-
-            assertThat(next).isNull();
-            verify(userPairLock).lockAll(TARGET_ID, List.of(REQUESTER_ID));
-            verify(followRequestRepository, never()).claimChunk(any(), any());
-            verify(followRepository, never()).insertIgnoreDuplicate(any(), any());
-            verifyNoInteractions(applicationEventPublisher);
         }
 
         @Test

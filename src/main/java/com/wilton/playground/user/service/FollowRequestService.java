@@ -67,13 +67,7 @@ public class FollowRequestService {
 
     @Transactional
     public Follow approve(Long requestId, PlaygroundPrincipal principal) {
-        Long requesterId = findOwned(requestId, FollowRequest::getTarget, principal)
-                .getRequester()
-                .getId();
-        userPairLock.lock(requesterId, principal.id());
-        if (followRequestRepository.deleteForTarget(requestId, principal.id()) == 0) {
-            throw notFound(requestId);
-        }
+        Long requesterId = claimAsTarget(requestId, principal);
         if (followRepository.insertIgnoreDuplicate(requesterId, principal.id()) > 0) {
             applicationEventPublisher.publishEvent(new FollowRequestApprovedEvent(requesterId, principal.id()));
         }
@@ -85,13 +79,7 @@ public class FollowRequestService {
 
     @Transactional
     public void decline(Long requestId, PlaygroundPrincipal principal) {
-        Long requesterId = findOwned(requestId, FollowRequest::getTarget, principal)
-                .getRequester()
-                .getId();
-        userPairLock.lock(requesterId, principal.id());
-        if (followRequestRepository.deleteForTarget(requestId, principal.id()) == 0) {
-            throw notFound(requestId);
-        }
+        claimAsTarget(requestId, principal);
         log.debug("Follow request declined");
     }
 
@@ -140,6 +128,17 @@ public class FollowRequestService {
         log.debug("Bulk follow approval chunk done");
         PendingFollowRequestRow last = chunk.getLast();
         return new ChunkCursor(last.getCreatedDate(), last.getId());
+    }
+
+    private Long claimAsTarget(Long requestId, PlaygroundPrincipal principal) {
+        Long requesterId = findOwned(requestId, FollowRequest::getTarget, principal)
+                .getRequester()
+                .getId();
+        userPairLock.lock(requesterId, principal.id());
+        if (followRequestRepository.deleteForTarget(requestId, principal.id()) == 0) {
+            throw notFound(requestId);
+        }
+        return requesterId;
     }
 
     private FollowRequest findOwned(
