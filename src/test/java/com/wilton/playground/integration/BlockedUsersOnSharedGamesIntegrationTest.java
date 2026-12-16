@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
-import com.wilton.playground.core.service.dto.event.TeamRosterUpdatedEvent;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -596,9 +595,7 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
             assertThat(rosterOf(awayId).contains(member.id())).as("member gone").isFalse();
             Awaitility.await()
                     .atMost(Duration.ofSeconds(5))
-                    .until(() -> events.stream()
-                            .anyMatch(event -> event instanceof TeamRosterUpdatedEvent updated
-                                    && updated.teamInstanceId().equals(Long.parseLong(awayId))));
+                    .until(() -> events.stream().anyMatch(event -> rosterUpdateOf(event, awayId)));
         } finally {
             subscription.dispose();
         }
@@ -806,13 +803,6 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
                 "... on AddGameParticipantResponse { participant { id } }");
         assertThat(payload.get("__typename")).isEqualTo("AddGameParticipantResponse");
         return (String) map(payload.get("participant")).get("id");
-    }
-
-    private List<Long> rosterOf(String teamId) {
-        return jdbcTemplate.queryForList(
-                "SELECT user_id FROM team_instance_members WHERE team_instance_id = ?",
-                Long.class,
-                Long.parseLong(teamId));
     }
 
     private static String addUserCall(String teamId, Account account) {

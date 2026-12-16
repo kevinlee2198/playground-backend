@@ -8,14 +8,10 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
-import com.wilton.playground.core.service.dto.event.TeamRosterUpdatedEvent;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
 import com.wilton.playground.user.config.HiddenUserProperties;
-import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
@@ -47,19 +43,7 @@ class RemoveHiddenUserFromTeamInstanceIntegrationTest extends AbstractGameRecord
     private static final String NOT_FOUND_MESSAGE = "No one on this team matches that hidden player.";
     private static final Map<String, Object> NOT_FOUND_BODY =
             Map.of("data", Map.of(REMOVE, Map.of("__typename", NOT_FOUND, "message", NOT_FOUND_MESSAGE)));
-    private static final String REMOVE_DOCUMENT = """
-            mutation {
-              removeHiddenUserFromTeamInstance(input: { teamInstanceId: %s, hiddenUserId: "%s" }) {
-                __typename
-                ... on Error { message }
-                ... on RemoveHiddenUserFromTeamInstanceResponse { teamInstance { id %s } }
-                ... on TeamInstanceNotFoundError { teamInstanceId }
-                ... on GameReadOnlyError { gameId }
-              }
-            }
-            """;
     private static final String APP_LOGGER = "com.wilton.playground";
-    private static final ZoneId GROUP_ZONE = ZoneId.of("America/New_York");
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -135,7 +119,7 @@ class RemoveHiddenUserFromTeamInstanceIntegrationTest extends AbstractGameRecord
         groups.addGroupMember(groupId, admin.id());
         groups.promoteToGroupAdmin(groupId, admin.id());
         groups.addGroupMember(groupId, member.id());
-        String gameId = gameFromSeries(seriesId);
+        String gameId = gameFromSeries(owner, seriesId);
         String homeId = addTeam(gameId, "Home", member);
         block(member, admin);
 
@@ -348,7 +332,7 @@ class RemoveHiddenUserFromTeamInstanceIntegrationTest extends AbstractGameRecord
         List<String> secrets = new ArrayList<>(namesOf(member));
         secrets.add(handle);
         secrets.add(strangersHandle);
-        Pattern accountId = Pattern.compile("(?<![0-9])" + member.id() + "(?![0-9])");
+        Pattern accountId = idPattern(member);
         for (Map<String, Object> body : bodies) {
             String text = withoutLocations(body).toString();
             assertThat(secrets.stream().noneMatch(text::contains))
@@ -400,22 +384,6 @@ class RemoveHiddenUserFromTeamInstanceIntegrationTest extends AbstractGameRecord
         return new LeagueGame(leagueId, gameId, leagues.teamInstanceId(gameId, "Home"));
     }
 
-    private String gameFromSeries(String seriesId) {
-        LocalDate occurrenceDate = jdbcTemplate
-                .queryForObject(
-                        "select dtstart from game_series where id = ?", Timestamp.class, Long.parseLong(seriesId))
-                .toInstant()
-                .atZone(GROUP_ZONE)
-                .toLocalDate();
-        Map<String, Object> created = mutation(
-                owner,
-                "createGameFromSeriesOccurrence(input: { seriesId: %s, occurrenceDate: \"%s\" })"
-                        .formatted(seriesId, occurrenceDate),
-                "... on CreateGameFromSeriesOccurrenceResponse { game { id } }");
-        assertThat(created.get("__typename")).isEqualTo("CreateGameFromSeriesOccurrenceResponse");
-        return (String) map(created.get("game")).get("id");
-    }
-
     private void assertRemoved(Account caller, String teamId, String handle, Account removed) {
         Map<String, Object> payload = field(removeByHandle(caller, teamId, handle), REMOVE);
         assertThat(payload.get("__typename")).isEqualTo(REMOVED);
@@ -446,28 +414,12 @@ class RemoveHiddenUserFromTeamInstanceIntegrationTest extends AbstractGameRecord
                 .isEqualTo("AddUserToTeamInstanceResponse");
     }
 
-    private List<Long> rosterOf(String teamId) {
-        return jdbcTemplate.queryForList(
-                "SELECT user_id FROM team_instance_members WHERE team_instance_id = ?",
-                Long.class,
-                Long.parseLong(teamId));
-    }
-
-    private static boolean rosterUpdateOf(GameSubscriptionEvent event, String teamId) {
-        return event instanceof TeamRosterUpdatedEvent updated
-                && updated.teamInstanceId().equals(Long.parseLong(teamId));
-    }
-
     private long tagsOf(String gameId, Account player) {
         return jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM game_tag WHERE game_id = ? AND user_id = ?",
                 Long.class,
                 Long.parseLong(gameId),
                 player.id());
-    }
-
-    private static Map<String, Object> removeByHandle(Account caller, String teamId, String handle) {
-        return body(caller, REMOVE_DOCUMENT.formatted(teamId, handle, ROSTER));
     }
 
     private static Map<String, Object> removeById(Account caller, String teamId, Account removed) {

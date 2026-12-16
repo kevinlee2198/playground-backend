@@ -7,10 +7,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
-import java.sql.Timestamp;
 import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
@@ -36,7 +33,6 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
     private static final String ADD_PARTICIPANT = "addGameParticipant";
     private static final Refusal FORBIDDEN =
             new Refusal("You do not have permission to access this resource.", "FORBIDDEN");
-    private static final ZoneId GROUP_ZONE = ZoneId.of("America/New_York");
     private static final Pattern LOG_LINE_PREFIX = Pattern.compile("^.*?\\[uid:[^\\]]*\\] \\S+ - ");
 
     @Autowired
@@ -462,26 +458,10 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
     }
 
     private String publicGameFromSeries(String seriesId) {
-        String gameId = gameFromSeries(seriesId);
+        String gameId = gameFromSeries(owner, seriesId);
         assertThat(mutationTypename(owner, "updateGame(input: { id: %s, visibility: PUBLIC })".formatted(gameId)))
                 .isEqualTo("UpdateGameResponse");
         return gameId;
-    }
-
-    private String gameFromSeries(String seriesId) {
-        LocalDate occurrenceDate = jdbcTemplate
-                .queryForObject(
-                        "select dtstart from game_series where id = ?", Timestamp.class, Long.parseLong(seriesId))
-                .toInstant()
-                .atZone(GROUP_ZONE)
-                .toLocalDate();
-        Map<String, Object> created = mutation(
-                owner,
-                "createGameFromSeriesOccurrence(input: { seriesId: %s, occurrenceDate: \"%s\" })"
-                        .formatted(seriesId, occurrenceDate),
-                "... on CreateGameFromSeriesOccurrenceResponse { game { id } }");
-        assertThat(created.get("__typename")).isEqualTo("CreateGameFromSeriesOccurrenceResponse");
-        return (String) map(created.get("game")).get("id");
     }
 
     private String plannedGame(String sport, String format, String visibility) {
@@ -536,13 +516,6 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
         assertThat(refusal(body, field)).isEqualTo(FORBIDDEN);
     }
 
-    private List<Long> rosterOf(String teamId) {
-        return jdbcTemplate.queryForList(
-                "SELECT user_id FROM team_instance_members WHERE team_instance_id = ?",
-                Long.class,
-                Long.parseLong(teamId));
-    }
-
     private long leagueMembershipRows(String leagueId, Account account) {
         return jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM league_membership WHERE league_id = ? AND user_id = ?",
@@ -577,10 +550,6 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
                 player.id());
     }
 
-    private static Pattern idPattern(Account account) {
-        return Pattern.compile("(?<![0-9])" + account.id() + "(?![0-9])");
-    }
-
     private static Map<String, Object> selfJoin(Account caller, String teamId) {
         return body(
                 caller,
@@ -600,13 +569,5 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
                 caller,
                 "mutation { addGameParticipant(input: { individual: { gameId: %s, userId: %s } }) { __typename } }"
                         .formatted(gameId, caller.id()));
-    }
-
-    private static Map<String, Object> removeByHandle(Account caller, String teamId, String handle) {
-        return body(
-                caller,
-                "mutation { removeHiddenUserFromTeamInstance(input: { teamInstanceId: %s, hiddenUserId: \"%s\" })"
-                                .formatted(teamId, handle)
-                        + " { __typename } }");
     }
 }
