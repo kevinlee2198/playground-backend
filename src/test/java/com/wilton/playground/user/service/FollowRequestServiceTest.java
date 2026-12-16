@@ -3,8 +3,6 @@ package com.wilton.playground.user.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
@@ -20,15 +18,14 @@ import com.wilton.playground.user.domain.FollowRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.domain.ProfileVisibility;
 import com.wilton.playground.user.repository.FollowRepository;
+import com.wilton.playground.user.repository.FollowRequestPairRow;
 import com.wilton.playground.user.repository.FollowRequestRepository;
 import com.wilton.playground.user.repository.PendingFollowRequestRow;
 import com.wilton.playground.user.repository.UserPreferencesRepository;
-import com.wilton.playground.user.service.FollowRequestService.ChunkCursor;
 import com.wilton.playground.user.service.dto.event.BulkFollowRequestApprovedEvent;
 import com.wilton.playground.user.service.dto.event.FollowRequestApprovedEvent;
 import com.wilton.playground.user.service.dto.event.FollowRequestCancelledEvent;
 import com.wilton.playground.user.service.dto.event.FollowRequestReceivedEvent;
-import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,7 +42,6 @@ class FollowRequestServiceTest {
     private static final Long REQUESTER_ID = 1L;
     private static final Long TARGET_ID = 2L;
     private static final Long OTHER_ID = 3L;
-    private static final Instant CREATED = Instant.parse("2026-01-01T00:00:00Z");
 
     private FollowRequestService followRequestService;
 
@@ -89,13 +85,21 @@ class FollowRequestServiceTest {
         return request;
     }
 
-    private FollowRequest pendingRequest() {
-        FollowRequest request = createFollowRequest(10L, createUser(REQUESTER_ID), createUser(TARGET_ID));
-        when(followRequestRepository.findById(10L)).thenReturn(Optional.of(request));
-        return request;
+    private void pendingRequest() {
+        when(followRequestRepository.findPairById(10L)).thenReturn(Optional.of(new FollowRequestPairRow() {
+            @Override
+            public Long getRequesterId() {
+                return REQUESTER_ID;
+            }
+
+            @Override
+            public Long getTargetId() {
+                return TARGET_ID;
+            }
+        }));
     }
 
-    private static PendingFollowRequestRow row(Long id, Long requesterId, Instant createdDate) {
+    private static PendingFollowRequestRow row(Long id, Long requesterId) {
         return new PendingFollowRequestRow() {
             @Override
             public Long getId() {
@@ -105,11 +109,6 @@ class FollowRequestServiceTest {
             @Override
             public Long getRequesterId() {
                 return requesterId;
-            }
-
-            @Override
-            public Instant getCreatedDate() {
-                return createdDate;
             }
         };
     }
@@ -168,6 +167,22 @@ class FollowRequestServiceTest {
         }
 
         @Test
+        void approve_requesterAlreadyFollows_returnsTheFollow_noEvent() {
+            pendingRequest();
+            Follow follow = new Follow();
+            when(followRequestRepository.deleteForTarget(10L, TARGET_ID)).thenReturn(1);
+            when(followRepository.insertIgnoreDuplicate(REQUESTER_ID, TARGET_ID))
+                    .thenReturn(0);
+            when(followRepository.findByFollower_IdAndFollowing_Id(REQUESTER_ID, TARGET_ID))
+                    .thenReturn(Optional.of(follow));
+
+            Follow result = followRequestService.approve(10L, TestConstants.principal(TARGET_ID));
+
+            assertThat(result).isSameAs(follow);
+            verifyNoInteractions(applicationEventPublisher);
+        }
+
+        @Test
         void approve_locksThenClaims_zeroIsNotFound() {
             pendingRequest();
             when(followRequestRepository.deleteForTarget(10L, TARGET_ID)).thenReturn(0);
@@ -185,7 +200,7 @@ class FollowRequestServiceTest {
 
         @Test
         void notFound_throwsResourceNotFound_noLock() {
-            when(followRequestRepository.findById(99L)).thenReturn(Optional.empty());
+            when(followRequestRepository.findPairById(99L)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> followRequestService.approve(99L, TestConstants.principal(TARGET_ID)))
                     .isInstanceOf(ResourceNotFoundException.class);
@@ -252,10 +267,9 @@ class FollowRequestServiceTest {
     class ApproveNextChunk {
 
         @Test
-        void approveNextChunk_readsLocksChecksVisibilityClaimsInsertsInOrder_returnsTheCursorAfterTheLastRowRead() {
-            Instant later = CREATED.plusSeconds(1);
-            when(followRequestRepository.findChunkAfter(TARGET_ID, CREATED, 7L, 100))
-                    .thenReturn(List.of(row(11L, REQUESTER_ID, CREATED), row(12L, OTHER_ID, later)));
+        void approveNextChunk_fullChunk_readsLocksChecksVisibilityClaimsInsertsInOrder_mayHaveMore() {
+            when(followRequestRepository.findChunk(TARGET_ID, 2))
+                    .thenReturn(List.of(row(11L, REQUESTER_ID), row(12L, OTHER_ID)));
             when(userPreferencesRepository.findProfileVisibilityForShare(TARGET_ID))
                     .thenReturn(Optional.of(ProfileVisibility.PUBLIC));
             when(followRequestRepository.claimChunk(any(), any())).thenReturn(List.of(REQUESTER_ID, OTHER_ID));
@@ -263,16 +277,16 @@ class FollowRequestServiceTest {
                     .thenReturn(1);
             when(followRepository.insertIgnoreDuplicate(OTHER_ID, TARGET_ID)).thenReturn(0);
 
-            ChunkCursor next = followRequestService.approveNextChunk(TARGET_ID, new ChunkCursor(CREATED, 7L), 100);
+            boolean mayHaveMore = followRequestService.approveNextChunk(TARGET_ID, 2);
 
-            assertThat(next).isEqualTo(new ChunkCursor(later, 12L));
+            assertThat(mayHaveMore).isTrue();
             InOrder order = inOrder(
                     followRequestRepository,
                     userPairLock,
                     userPreferencesRepository,
                     followRepository,
                     applicationEventPublisher);
-            order.verify(followRequestRepository).findChunkAfter(TARGET_ID, CREATED, 7L, 100);
+            order.verify(followRequestRepository).findChunk(TARGET_ID, 2);
             order.verify(userPairLock).lockAll(TARGET_ID, List.of(REQUESTER_ID, OTHER_ID));
             order.verify(userPreferencesRepository).findProfileVisibilityForShare(TARGET_ID);
             ArgumentCaptor<Long[]> claimedIds = ArgumentCaptor.forClass(Long[].class);
@@ -287,26 +301,21 @@ class FollowRequestServiceTest {
         }
 
         @Test
-        void approveNextChunk_firstChunk_readsWithoutACursor() {
-            when(followRequestRepository.findChunk(TARGET_ID, 100))
-                    .thenReturn(List.of(row(11L, REQUESTER_ID, CREATED)));
+        void approveNextChunk_partialChunk_nobodyNewlyFollowed_noMore_noEvent() {
+            when(followRequestRepository.findChunk(TARGET_ID, 100)).thenReturn(List.of(row(11L, REQUESTER_ID)));
             when(userPreferencesRepository.findProfileVisibilityForShare(TARGET_ID))
                     .thenReturn(Optional.of(ProfileVisibility.PUBLIC));
             when(followRequestRepository.claimChunk(any(), any())).thenReturn(List.of());
 
-            ChunkCursor next = followRequestService.approveNextChunk(TARGET_ID, null, 100);
-
-            assertThat(next).isEqualTo(new ChunkCursor(CREATED, 11L));
-            verify(followRequestRepository, never()).findChunkAfter(anyLong(), any(), anyLong(), anyInt());
+            assertThat(followRequestService.approveNextChunk(TARGET_ID, 100)).isFalse();
             verify(applicationEventPublisher, never()).publishEvent(any());
         }
 
         @Test
-        void approveNextChunk_nothingRead_returnsStop_noLock() {
+        void approveNextChunk_nothingRead_noMore_noLock() {
             when(followRequestRepository.findChunk(TARGET_ID, 100)).thenReturn(List.of());
 
-            assertThat(followRequestService.approveNextChunk(TARGET_ID, null, 100))
-                    .isNull();
+            assertThat(followRequestService.approveNextChunk(TARGET_ID, 100)).isFalse();
             verifyNoInteractions(userPairLock, userPreferencesRepository);
         }
     }

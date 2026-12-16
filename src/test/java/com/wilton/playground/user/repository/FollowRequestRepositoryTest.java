@@ -6,7 +6,6 @@ import com.wilton.playground.common.repository.AbstractDataJpaTest;
 import jakarta.persistence.EntityManager;
 import java.sql.Timestamp;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -56,27 +55,22 @@ class FollowRequestRepositoryTest extends AbstractDataJpaTest {
     class Chunks {
 
         @Test
-        void findChunkAfter_oldestFirst_rowValueCursor() {
-            List<Long> walked = new ArrayList<>();
-            List<PendingFollowRequestRow> chunk = followRequestRepository.findChunk(TARGET_ID, 2);
-            while (!chunk.isEmpty()) {
-                chunk.forEach(row -> walked.add(row.getId()));
-                PendingFollowRequestRow last = chunk.getLast();
-                chunk = followRequestRepository.findChunkAfter(TARGET_ID, last.getCreatedDate(), last.getId(), 2);
-            }
+        void findChunk_oldestFirst_tiesById_onlyTheTargets() {
+            List<Long> ids = followRequestRepository.findChunk(TARGET_ID, 4).stream()
+                    .map(PendingFollowRequestRow::getId)
+                    .toList();
 
-            assertThat(walked.equals(List.of(30L, 20L, 22L, 25L, 5L)))
-                    .as("every request of the target once, by creation time, ties by id, across chunk boundaries")
+            assertThat(ids.equals(List.of(30L, 20L, 22L, 25L)))
+                    .as("by creation time, ties by id, limited to the size")
                     .isTrue();
         }
 
         @Test
-        void findChunk_readsRequesterAndCreationTime() {
+        void findChunk_readsTheRequester() {
             PendingFollowRequestRow first =
                     followRequestRepository.findChunk(TARGET_ID, 1).getFirst();
 
             assertThat(first.getRequesterId().equals(3L)).as("the requester").isTrue();
-            assertThat(first.getCreatedDate()).isEqualTo(FIRST);
         }
 
         @Test
@@ -103,20 +97,23 @@ class FollowRequestRepositoryTest extends AbstractDataJpaTest {
         }
 
         @Test
-        void findChunkAfter_planIsIndexScanBackwardWithTheRowValueAsIndexCond_noSort() {
+        void findChunk_planIsIndexScanBackward_noSort() {
             List<String> plan = plan(
-                    FollowRequestRepository.CHUNK_AFTER
-                            .replace(":targetId", "$1")
-                            .replace(":afterCreatedDate", "$2::timestamptz")
-                            .replace(":afterId", "$3::bigint")
-                            .replace(":size", "$4::int"),
-                    "(1, '2026-01-01T00:01:00Z', 20, 100)");
+                    FollowRequestRepository.CHUNK.replace(":targetId", "$1").replace(":size", "$2::int"), "(1, 100)");
 
             assertThat(plan)
                     .as(String.join("\n", plan))
                     .anyMatch(line -> line.contains("Index Scan Backward using follow_request_target_created_idx"))
-                    .anyMatch(line -> line.contains("Index Cond") && line.contains("ROW("))
                     .noneMatch(line -> line.contains("Sort"));
+        }
+
+        @Test
+        void findPublicTargetsWithPendingRequests_onlyPublicAccountsWithARequest() {
+            jdbc.update("insert into user_preferences (id, user_id, profile_visibility) values"
+                    + " (1, 1, 'PUBLIC'), (2, 2, 'PRIVATE'), (8, 8, 'PUBLIC')");
+
+            assertThat(followRequestRepository.findPublicTargetsWithPendingRequests())
+                    .containsExactly(TARGET_ID);
         }
 
         @Test

@@ -1,7 +1,6 @@
 package com.wilton.playground.user.repository;
 
 import com.wilton.playground.user.domain.FollowRequest;
-import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -18,14 +17,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 public interface FollowRequestRepository extends JpaRepository<FollowRequest, Long> {
 
-    String PENDING_FOR_TARGET = "select id, requester_id as \"requesterId\", created_date as \"createdDate\""
-            + " from follow_request where target_id = :targetId";
-
-    String OLDEST_FIRST = " order by created_date, id limit :size";
-
-    String CHUNK_AFTER = PENDING_FOR_TARGET + " and (created_date, id) > (:afterCreatedDate, :afterId)" + OLDEST_FIRST;
+    String CHUNK = "select id, requester_id as \"requesterId\" from follow_request where target_id = :targetId"
+            + " order by created_date, id limit :size";
 
     Optional<FollowRequest> findByRequester_IdAndTarget_Id(Long requesterId, Long targetId);
+
+    @Query("select r.requester.id as requesterId, r.target.id as targetId from FollowRequest r where r.id = :id")
+    Optional<FollowRequestPairRow> findPairById(@Param("id") Long id);
 
     boolean existsByRequester_IdAndTarget_Id(Long requesterId, Long targetId);
 
@@ -35,8 +33,6 @@ public interface FollowRequestRepository extends JpaRepository<FollowRequest, Lo
 
     void deleteByRequester_IdAndTarget_IdOrRequester_IdAndTarget_Id(
             Long requesterId1, Long targetId1, Long requesterId2, Long targetId2);
-
-    List<FollowRequest> findByTarget_Id(Long targetId);
 
     List<FollowRequest> findByRequester_IdAndTarget_IdIn(Long requesterId, Collection<Long> targetIds);
 
@@ -50,15 +46,15 @@ public interface FollowRequestRepository extends JpaRepository<FollowRequest, Lo
     @Query("delete from FollowRequest r where r.id = :id and r.requester.id = :requesterId")
     int deleteForRequester(@Param("id") Long id, @Param("requesterId") Long requesterId);
 
-    @Query(value = PENDING_FOR_TARGET + OLDEST_FIRST, nativeQuery = true)
+    @Query(value = CHUNK, nativeQuery = true)
     List<PendingFollowRequestRow> findChunk(@Param("targetId") Long targetId, @Param("size") int size);
 
-    @Query(value = CHUNK_AFTER, nativeQuery = true)
-    List<PendingFollowRequestRow> findChunkAfter(
-            @Param("targetId") Long targetId,
-            @Param("afterCreatedDate") Instant afterCreatedDate,
-            @Param("afterId") Long afterId,
-            @Param("size") int size);
+    @Query(
+            value = "select distinct r.target_id from follow_request r"
+                    + " join user_preferences p on p.user_id = r.target_id"
+                    + " where p.profile_visibility = 'PUBLIC' order by r.target_id",
+            nativeQuery = true)
+    List<Long> findPublicTargetsWithPendingRequests();
 
     @Transactional(propagation = Propagation.MANDATORY)
     @Query(

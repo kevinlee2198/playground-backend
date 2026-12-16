@@ -7,7 +7,7 @@ import com.wilton.playground.league.job.PreGameReminderJob;
 import com.wilton.playground.league.job.SeasonAutoTransitionJob;
 import com.wilton.playground.league.job.StandingRsvpMaterializationJob;
 import com.wilton.playground.resource.job.StaleResourceCleanupJob;
-import com.wilton.playground.user.job.FollowRequestBulkApprovalResubmitJob;
+import com.wilton.playground.user.job.PublicAccountFollowRequestApprovalJob;
 import java.util.TimeZone;
 import org.quartz.CronScheduleBuilder;
 import org.quartz.Job;
@@ -110,15 +110,15 @@ public class QuartzConfiguration {
     }
 
     @Bean
-    public JobDetail followRequestBulkApprovalResubmitJobDetail() {
-        return durableJob(FollowRequestBulkApprovalResubmitJob.class, "followRequestBulkApprovalResubmitJob");
+    public JobDetail publicAccountFollowRequestApprovalJobDetail() {
+        return durableJob(PublicAccountFollowRequestApprovalJob.class, "publicAccountFollowRequestApprovalJob");
     }
 
     @Bean
-    public Trigger followRequestBulkApprovalResubmitTrigger(JobDetail followRequestBulkApprovalResubmitJobDetail) {
+    public Trigger publicAccountFollowRequestApprovalTrigger(JobDetail publicAccountFollowRequestApprovalJobDetail) {
         return TriggerBuilder.newTrigger()
-                .forJob(followRequestBulkApprovalResubmitJobDetail)
-                .withIdentity("followRequestBulkApprovalResubmitTrigger")
+                .forJob(publicAccountFollowRequestApprovalJobDetail)
+                .withIdentity("publicAccountFollowRequestApprovalTrigger")
                 .withSchedule(SimpleScheduleBuilder.simpleSchedule()
                         .withIntervalInMinutes(5)
                         .repeatForever())

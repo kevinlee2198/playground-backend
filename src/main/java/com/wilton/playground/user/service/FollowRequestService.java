@@ -7,6 +7,7 @@ import com.wilton.playground.user.domain.FollowRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.domain.ProfileVisibility;
 import com.wilton.playground.user.repository.FollowRepository;
+import com.wilton.playground.user.repository.FollowRequestPairRow;
 import com.wilton.playground.user.repository.FollowRequestRepository;
 import com.wilton.playground.user.repository.PendingFollowRequestRow;
 import com.wilton.playground.user.repository.UserPreferencesRepository;
@@ -14,7 +15,6 @@ import com.wilton.playground.user.service.dto.event.BulkFollowRequestApprovedEve
 import com.wilton.playground.user.service.dto.event.FollowRequestApprovedEvent;
 import com.wilton.playground.user.service.dto.event.FollowRequestCancelledEvent;
 import com.wilton.playground.user.service.dto.event.FollowRequestReceivedEvent;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
@@ -28,8 +28,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class FollowRequestService {
-
-    public record ChunkCursor(Instant createdDate, Long id) {}
 
     private static final Logger log = LoggerFactory.getLogger(FollowRequestService.class);
 
@@ -85,9 +83,8 @@ public class FollowRequestService {
 
     @Transactional
     public void cancel(Long requestId, PlaygroundPrincipal principal) {
-        Long targetId = findOwned(requestId, FollowRequest::getRequester, principal)
-                .getTarget()
-                .getId();
+        Long targetId = findOwned(requestId, FollowRequestPairRow::getRequesterId, principal)
+                .getTargetId();
         userPairLock.lock(principal.id(), targetId);
         if (followRequestRepository.deleteForRequester(requestId, principal.id()) == 0) {
             throw notFound(requestId);
@@ -97,12 +94,10 @@ public class FollowRequestService {
     }
 
     @Transactional
-    public ChunkCursor approveNextChunk(Long targetUserId, ChunkCursor after, int size) {
-        List<PendingFollowRequestRow> chunk = after == null
-                ? followRequestRepository.findChunk(targetUserId, size)
-                : followRequestRepository.findChunkAfter(targetUserId, after.createdDate(), after.id(), size);
+    public boolean approveNextChunk(Long targetUserId, int size) {
+        List<PendingFollowRequestRow> chunk = followRequestRepository.findChunk(targetUserId, size);
         if (chunk.isEmpty()) {
-            return null;
+            return false;
         }
         userPairLock.lockAll(
                 targetUserId,
@@ -112,7 +107,7 @@ public class FollowRequestService {
                 .filter(ProfileVisibility.PUBLIC::equals)
                 .isEmpty()) {
             log.debug("Bulk follow approval stopped: the account is no longer public");
-            return null;
+            return false;
         }
         List<Long> claimed = followRequestRepository.claimChunk(
                 targetUserId, chunk.stream().map(PendingFollowRequestRow::getId).toArray(Long[]::new));
@@ -126,14 +121,12 @@ public class FollowRequestService {
             applicationEventPublisher.publishEvent(new BulkFollowRequestApprovedEvent(approvals));
         }
         log.debug("Bulk follow approval chunk done");
-        PendingFollowRequestRow last = chunk.getLast();
-        return new ChunkCursor(last.getCreatedDate(), last.getId());
+        return chunk.size() == size;
     }
 
     private Long claimAsTarget(Long requestId, PlaygroundPrincipal principal) {
-        Long requesterId = findOwned(requestId, FollowRequest::getTarget, principal)
-                .getRequester()
-                .getId();
+        Long requesterId = findOwned(requestId, FollowRequestPairRow::getTargetId, principal)
+                .getRequesterId();
         userPairLock.lock(requesterId, principal.id());
         if (followRequestRepository.deleteForTarget(requestId, principal.id()) == 0) {
             throw notFound(requestId);
@@ -141,13 +134,14 @@ public class FollowRequestService {
         return requesterId;
     }
 
-    private FollowRequest findOwned(
-            Long requestId, Function<FollowRequest, PlaygroundUser> owner, PlaygroundPrincipal principal) {
-        FollowRequest request = followRequestRepository.findById(requestId).orElseThrow(() -> notFound(requestId));
-        if (!owner.apply(request).getId().equals(principal.id())) {
+    private FollowRequestPairRow findOwned(
+            Long requestId, Function<FollowRequestPairRow, Long> owner, PlaygroundPrincipal principal) {
+        FollowRequestPairRow pair =
+                followRequestRepository.findPairById(requestId).orElseThrow(() -> notFound(requestId));
+        if (!owner.apply(pair).equals(principal.id())) {
             throw notFound(requestId);
         }
-        return request;
+        return pair;
     }
 
     private static ResourceNotFoundException notFound(Long requestId) {

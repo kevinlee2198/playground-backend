@@ -63,7 +63,7 @@ class FollowRequestBulkApprovalIntegrationTest extends AbstractFollowIntegration
         waiterBehind(
                 "block",
                 () -> followService.blockUser(owner.id(), TestConstants.principal(requesters.get(0))),
-                () -> followRequestService.approveNextChunk(owner.id(), null, 100));
+                () -> followRequestService.approveNextChunk(owner.id(), 100));
 
         assertThat(follows(requesters.get(0), owner.id())).isZero();
         assertThat(follows(requesters.get(1), owner.id())).isOne();
@@ -77,7 +77,7 @@ class FollowRequestBulkApprovalIntegrationTest extends AbstractFollowIntegration
 
         String answer = waiterBehind(
                 "bulk chunk",
-                () -> followRequestService.approveNextChunk(owner.id(), null, 100),
+                () -> followRequestService.approveNextChunk(owner.id(), 100),
                 () -> block(owner, new Account(null, requester)));
 
         assertThat(answer).isEqualTo("BlockUserResponse");
@@ -94,7 +94,7 @@ class FollowRequestBulkApprovalIntegrationTest extends AbstractFollowIntegration
 
         Map<String, Object> answer = waiterBehind(
                 "bulk chunk",
-                () -> followRequestService.approveNextChunk(owner.id(), null, 100),
+                () -> followRequestService.approveNextChunk(owner.id(), 100),
                 () -> cancel(canceller, requestId));
 
         assertThat(answer.get("__typename")).isEqualTo(NOT_FOUND);
