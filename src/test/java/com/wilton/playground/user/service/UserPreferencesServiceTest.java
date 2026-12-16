@@ -100,7 +100,8 @@ class UserPreferencesServiceTest {
         @Test
         void appliesOnlyProvidedFields() {
             UserPreferences preferences = defaultPreferences();
-            when(userPreferencesRepository.findByPlaygroundUser_Id(USER_ID)).thenReturn(Optional.of(preferences));
+            when(userPreferencesRepository.findLockedByPlaygroundUser_Id(USER_ID))
+                    .thenReturn(Optional.of(preferences));
             when(userPreferencesRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
             UpdateUserPreferencesRequest request = new UpdateUserPreferencesRequest();
@@ -119,7 +120,8 @@ class UserPreferencesServiceTest {
         @Test
         void updatesPreferredSports() {
             UserPreferences preferences = defaultPreferences();
-            when(userPreferencesRepository.findByPlaygroundUser_Id(USER_ID)).thenReturn(Optional.of(preferences));
+            when(userPreferencesRepository.findLockedByPlaygroundUser_Id(USER_ID))
+                    .thenReturn(Optional.of(preferences));
             when(userPreferencesRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
             Set<SportType> sports = Set.of(SportType.BASKETBALL, SportType.TENNIS);
@@ -134,7 +136,8 @@ class UserPreferencesServiceTest {
 
         @Test
         void throwsResourceNotFoundExceptionWhenNotFound() {
-            when(userPreferencesRepository.findByPlaygroundUser_Id(USER_ID)).thenReturn(Optional.empty());
+            when(userPreferencesRepository.findLockedByPlaygroundUser_Id(USER_ID))
+                    .thenReturn(Optional.empty());
 
             assertThatThrownBy(
                             () -> userPreferencesService.updatePreferences(USER_ID, new UpdateUserPreferencesRequest()))
@@ -146,7 +149,8 @@ class UserPreferencesServiceTest {
         void callsBulkApproveWhenVisibilityChangesFromPrivateToPublic() {
             UserPreferences preferences = defaultPreferences();
             preferences.setProfileVisibility(ProfileVisibility.PRIVATE);
-            when(userPreferencesRepository.findByPlaygroundUser_Id(USER_ID)).thenReturn(Optional.of(preferences));
+            when(userPreferencesRepository.findLockedByPlaygroundUser_Id(USER_ID))
+                    .thenReturn(Optional.of(preferences));
             when(userPreferencesRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
             UpdateUserPreferencesRequest request = new UpdateUserPreferencesRequest();
@@ -161,7 +165,8 @@ class UserPreferencesServiceTest {
         void doesNotCallBulkApproveWhenVisibilityRemainsPublic() {
             UserPreferences preferences = defaultPreferences();
             preferences.setProfileVisibility(ProfileVisibility.PUBLIC);
-            when(userPreferencesRepository.findByPlaygroundUser_Id(USER_ID)).thenReturn(Optional.of(preferences));
+            when(userPreferencesRepository.findLockedByPlaygroundUser_Id(USER_ID))
+                    .thenReturn(Optional.of(preferences));
             when(userPreferencesRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
             UpdateUserPreferencesRequest request = new UpdateUserPreferencesRequest();

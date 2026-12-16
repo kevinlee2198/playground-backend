@@ -54,7 +54,7 @@ public class UserPreferencesService {
     @Transactional
     public UserPreferences updatePreferences(Long userId, UpdateUserPreferencesRequest request) {
         UserPreferences preferences = userPreferencesRepository
-                .findByPlaygroundUser_Id(userId)
+                .findLockedByPlaygroundUser_Id(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("UserPreferences", "userId", userId));
 
         callIfNotOmittedRejectNull(request.getMeasurementUnit(), preferences::setMeasurementUnit, "measurementUnit");

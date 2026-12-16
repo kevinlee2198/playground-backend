@@ -11,6 +11,8 @@ import com.wilton.playground.user.service.UserPairLock;
 import com.wilton.playground.user.service.UserPreferencesService;
 import com.wilton.playground.user.service.dto.UpdateUserPreferencesRequest;
 import java.time.Instant;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -144,6 +146,58 @@ class FollowBlockRaceIntegrationTest extends AbstractFollowIntegrationTest {
     }
 
     @Test
+    void lockAll_takesTheKeysInHashOrder_whateverTheOrderGiven() throws Exception {
+        Map<Long, Long> keyByOther = new HashMap<>();
+        for (int i = 0; i < 100; i++) {
+            Long otherId = nativeId();
+            keyByOther.put(otherId, pairKey(owner.id(), otherId));
+        }
+        List<Long> byKeyDescending = keyByOther.keySet().stream()
+                .sorted(Comparator.comparing(keyByOther::get).reversed())
+                .toList();
+        Long highest = byKeyDescending.getFirst();
+        Long[] lowerKeys = byKeyDescending.stream().skip(1).map(keyByOther::get).toArray(Long[]::new);
+        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+        try (ExecutorService pool = Executors.newSingleThreadExecutor();
+                GameRowLockGate gate = GameRowLockGate.holding(
+                        transactionManager,
+                        jdbcTemplate,
+                        "highest pair",
+                        () -> userPairLock.lock(owner.id(), highest))) {
+            gate.hold();
+            Future<?> all = pool.submit(
+                    () -> transaction.executeWithoutResult(_ -> userPairLock.lockAll(owner.id(), byKeyDescending)));
+            gate.awaitWaiters(1);
+            assertThat(jdbcTemplate.queryForObject(
+                            "select count(*) from pg_locks where locktype = 'advisory' and granted"
+                                    + " and objsubid = 1 and ((classid::bigint << 32) | objid::bigint) = any(?)",
+                            Long.class,
+                            (Object) lowerKeys))
+                    .as("waiting on the highest key, the waiter already holds every lower one")
+                    .isEqualTo(99);
+            gate.release();
+            all.get(WAITER_SECONDS, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    void approveOfARequesterWhoAlreadyFollows_succeeds_oneFollow_noApprovalNotification() {
+        assertThat(follow(other, owner)).isEqualTo("FollowUserResponse");
+        Long requestId = insertRequest(other.id(), owner.id(), Instant.now());
+
+        assertThat(approve(owner, requestId).get("__typename")).isEqualTo("ApproveFollowRequestResponse");
+        awaitEventPublicationsDrained();
+
+        assertThat(follows(other.id(), owner.id())).isOne();
+        assertThat(requests(other.id(), owner.id())).isZero();
+        assertThat(jdbcTemplate.queryForObject(
+                        "select count(*) from notification where template = 'FOLLOW_REQUEST_APPROVED' and user_id = ?",
+                        Long.class,
+                        other.id()))
+                .isZero();
+    }
+
+    @Test
     void approveHolds_blockWaits_followDeleted() throws Exception {
         Long requestId = pendingRequest();
 
@@ -246,12 +300,13 @@ class FollowBlockRaceIntegrationTest extends AbstractFollowIntegrationTest {
                 () -> followService.removeFollower(other.id(), owner.principal()),
                 () -> removeFollower(owner, other));
 
-        assertThat(answer)
-                .isEqualTo(Map.of(
+        assertThat(answer.equals(Map.of(
                         "__typename",
                         "RemoveFollowerResponse",
                         "userId",
-                        other.id().toString()));
+                        other.id().toString())))
+                .as("the second remove answers as one arriving after the first")
+                .isTrue();
         assertThat(follows(other.id(), owner.id())).isZero();
     }
 
@@ -297,6 +352,39 @@ class FollowBlockRaceIntegrationTest extends AbstractFollowIntegrationTest {
         awaitBulkPublications("COMPLETED", 1);
         assertThat(follows(other.id(), owner.id())).isOne();
         assertThat(requests(other.id(), owner.id())).isZero();
+    }
+
+    @Test
+    void visibilitySaveHolds_otherPreferenceSaveWaits_bothKept() throws Exception {
+        UpdateUserPreferencesRequest toPrivate = new UpdateUserPreferencesRequest();
+        toPrivate.setProfileVisibility(ArgumentValue.ofNullable(ProfileVisibility.PRIVATE));
+
+        String answer = waiterBehind(
+                "visibility save",
+                () -> {
+                    userPreferencesService.updatePreferences(owner.id(), toPrivate);
+                    userPreferencesRepository.flush();
+                },
+                () -> hideStatistics(owner));
+
+        assertThat(answer).isEqualTo("UpdateUserPreferencesResponse");
+        assertThat(preferencesOf(owner)).isEqualTo(Map.of("profile_visibility", "PRIVATE", "show_statistics", false));
+    }
+
+    @Test
+    void preferenceSaveHolds_switchToPrivateWaits_noRequestLeftOnAPublicAccount() throws Exception {
+        UpdateUserPreferencesRequest hideStatistics = new UpdateUserPreferencesRequest();
+        hideStatistics.setShowStatistics(ArgumentValue.ofNullable(false));
+
+        String answer = waiterBehind(
+                "preference save", () -> userPreferencesService.updatePreferences(owner.id(), hideStatistics), () -> {
+                    setVisibility(owner, "PRIVATE");
+                    return follow(other, owner);
+                });
+
+        assertThat(answer).isEqualTo("FollowRequestSentResponse");
+        assertThat(preferencesOf(owner)).isEqualTo(Map.of("profile_visibility", "PRIVATE", "show_statistics", false));
+        assertThat(requests(other.id(), owner.id())).isOne();
     }
 
     @Test
@@ -388,6 +476,26 @@ class FollowBlockRaceIntegrationTest extends AbstractFollowIntegrationTest {
 
     private static Map<String, Object> unblock(Account blocker, Account blocked) {
         return mutation(blocker, "unblockUser(input: { userId: %s })".formatted(blocked.id()), "");
+    }
+
+    private static String hideStatistics(Account account) {
+        return (String) mutation(
+                        account,
+                        "updateUserPreferences(input: { showStatistics: false })",
+                        "... on UpdateUserPreferencesResponse { preferences { showStatistics } }")
+                .get("__typename");
+    }
+
+    private Map<String, Object> preferencesOf(Account account) {
+        return jdbcTemplate.queryForMap(
+                "select profile_visibility, show_statistics from user_preferences where user_id = ?", account.id());
+    }
+
+    private Long pairKey(Long userId, Long otherUserId) {
+        return jdbcTemplate.queryForObject(
+                "select hashtextextended(?, 0)",
+                Long.class,
+                "user-pair:" + Math.min(userId, otherUserId) + ":" + Math.max(userId, otherUserId));
     }
 
     private List<String> namesOf(Account account) {
