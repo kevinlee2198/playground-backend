@@ -172,6 +172,25 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
     }
 
     @Test
+    void leagueGame_organizationAdminWhoLeft_inABlockWithTheJoiner_joinSucceeds() {
+        LeagueTestFixtures leagues = new LeagueTestFixtures(owner.tester());
+        LeagueGame game = leagueGame(leagues);
+        Account departed = account("sjb-departed-organization-admin");
+        leagues.addOrgAdmin(game.organizationId(), departed.id());
+        assertThat(mutationTypename(departed, "leaveOrganization(organizationId: %s)".formatted(game.organizationId())))
+                .isEqualTo("LeaveOrganizationResponse");
+        assertThat(departedOrganizationAdmins(game.organizationId(), departed))
+                .as("the organization admin left")
+                .isOne();
+        assertThat(leagueMembershipRows(game.leagueId(), departed))
+                .as("the organization admin is not a league member")
+                .isZero();
+        block(joiner, departed);
+
+        assertJoined(joiner, game.homeId());
+    }
+
+    @Test
     void plainPlayerBlocksJoinerFirst_joinSucceeds_eachSeesTheOtherHidden() {
         Account plain = account("sjb-plain-blocker");
         assertNoShutOut(plain, joiner, plain, joiner);
@@ -538,6 +557,15 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
                         .formatted(membershipTable, parentColumn),
                 Long.class,
                 Long.parseLong(parentId),
+                admin.id());
+    }
+
+    private long departedOrganizationAdmins(String organizationId, Account admin) {
+        return jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM organization_admin WHERE organization_id = ? AND user_id = ?"
+                        + " AND departed_at IS NOT NULL",
+                Long.class,
+                Long.parseLong(organizationId),
                 admin.id());
     }
 
