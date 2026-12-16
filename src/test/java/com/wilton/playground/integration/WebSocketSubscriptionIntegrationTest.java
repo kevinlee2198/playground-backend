@@ -301,7 +301,19 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
             Long memberId = getCurrentUserId(memberHttp);
             Long viewerId = getCurrentUserId(viewerHttp);
             String gameId = createPublicBasketballGameAndGetId(ownerHttp);
-            String teamId = ownersTeamWith(ownerHttp, gameId, ownerId, memberHttp, memberId);
+            String awayId = addTeam(ownerHttp, gameId, "Away", ownerId);
+            String homeId = addTeam(ownerHttp, gameId, "Home", ownerId);
+            String teamId = homeId.equals(gameId) ? awayId : homeId;
+            memberHttp
+                    .document("""
+                            mutation {
+                              addUserToTeamInstance(input: { teamInstanceId: %s, userId: %d }) { __typename }
+                            }
+                            """.formatted(teamId, memberId))
+                    .execute()
+                    .path("addUserToTeamInstance.__typename")
+                    .entity(String.class)
+                    .isEqualTo("AddUserToTeamInstanceResponse");
 
             List<List<Map<String, Object>>> events = new CopyOnWriteArrayList<>();
             Disposable subscription =
@@ -376,24 +388,6 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
             assertThat(afterBlock.get("addedBy") == null)
                     .as("after the block the guest's adder is withheld")
                     .isTrue();
-        }
-
-        private String ownersTeamWith(
-                HttpGraphQlTester ownerHttp, String gameId, Long ownerId, HttpGraphQlTester memberHttp, Long memberId) {
-            String awayId = addTeam(ownerHttp, gameId, "Away", ownerId);
-            String homeId = addTeam(ownerHttp, gameId, "Home", ownerId);
-            String teamId = homeId.equals(gameId) ? awayId : homeId;
-            memberHttp
-                    .document("""
-                            mutation {
-                              addUserToTeamInstance(input: { teamInstanceId: %s, userId: %d }) { __typename }
-                            }
-                            """.formatted(teamId, memberId))
-                    .execute()
-                    .path("addUserToTeamInstance.__typename")
-                    .entity(String.class)
-                    .isEqualTo("AddUserToTeamInstanceResponse");
-            return teamId;
         }
 
         private Flux<List<Map<String, Object>>> rosterEvents(
