@@ -22,13 +22,16 @@ class SelfJoinAcrossABlock {
     }
 
     void refuse(GameAuthScope scope, GameOwnership ownership, Long callerId, String denyMessage) {
-        Set<Long> organizers = new HashSet<>(ownership.editorIds());
-        if (ownership.ownerId() != null) {
-            organizers.add(ownership.ownerId());
+        if (callerId.equals(ownership.ownerId()) || ownership.editorIds().contains(callerId)) {
+            return;
         }
-        organizers.addAll(gameParentAdmins.adminIds(scope.leagueId(), scope.groupId()));
+        Set<Long> organizers = new HashSet<>(gameParentAdmins.adminIds(scope.leagueId(), scope.groupId()));
         if (organizers.contains(callerId)) {
             return;
+        }
+        organizers.addAll(ownership.editorIds());
+        if (ownership.ownerId() != null) {
+            organizers.add(ownership.ownerId());
         }
         if (!followService.blockedAmong(Set.of(callerId), organizers).isEmpty()) {
             throw new AccessDeniedException(denyMessage);

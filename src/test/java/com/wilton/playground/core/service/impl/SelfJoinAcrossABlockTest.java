@@ -99,6 +99,14 @@ class SelfJoinAcrossABlockTest {
     }
 
     @Test
+    void callerIsTheOwnerOrAnEditor_neverLooksUpParentAdmins() {
+        selfJoin.refuse(LEAGUE_GAME, new GameOwnership(CALLER_ID, List.of(EDITOR_ID)), CALLER_ID, DENIED);
+        selfJoin.refuse(LEAGUE_GAME, new GameOwnership(OWNER_ID, List.of(CALLER_ID)), CALLER_ID, DENIED);
+
+        verifyNoInteractions(gameParentAdmins, followService);
+    }
+
+    @Test
     void standaloneGameWithNoOwner_onlyEditorsCount() {
         selfJoin.refuse(STANDALONE, new GameOwnership(null, List.of(EDITOR_ID)), CALLER_ID, DENIED);
 
