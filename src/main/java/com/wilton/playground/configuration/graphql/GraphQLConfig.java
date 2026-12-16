@@ -70,12 +70,27 @@ import com.wilton.playground.notification.controller.dto.event.ChatRoomMemberRem
 import com.wilton.playground.resource.controller.dto.FileResourceGraphQLDto;
 import com.wilton.playground.resource.controller.dto.ImageResourceGraphQLDto;
 import graphql.schema.GraphQLScalarType;
+import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.graphql.data.method.annotation.support.AnnotatedControllerConfigurer;
 import org.springframework.graphql.execution.RuntimeWiringConfigurer;
 
 @Configuration
 public class GraphQLConfig {
+    @Bean
+    static BeanPostProcessor strictIdArgumentBinding() {
+        return new BeanPostProcessor() {
+            @Override
+            public Object postProcessBeforeInitialization(Object bean, String beanName) {
+                if (bean instanceof AnnotatedControllerConfigurer configurer) {
+                    configurer.configureBinder(options -> options.conversionService(new StrictIdConversionService()));
+                }
+                return bean;
+            }
+        };
+    }
+
     @Bean
     public RuntimeWiringConfigurer runtimeWiringConfigurer() {
         return wiringBuilder -> wiringBuilder
