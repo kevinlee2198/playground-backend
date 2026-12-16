@@ -1028,22 +1028,6 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         return getTeamInstanceStrict(teamInstanceId, principal);
     }
 
-    private void refuseSelfJoinOntoTeam(
-            TeamInstance locked,
-            GameOwnershipResolver.GameOwnership ownership,
-            Collection<Long> userIds,
-            PlaygroundPrincipal principal) {
-        if (!userIds.contains(principal.id())
-                || teamInstanceRepository.existsByIdAndRoster_Id(locked.getId(), principal.id())) {
-            return;
-        }
-        selfJoinAcrossABlock.refuse(
-                GameAuthScope.of(locked.getGame()),
-                ownership,
-                principal.id(),
-                rosterActionDenied(PlaygroundResourceAction.ADD_USER));
-    }
-
     @Override
     @Transactional
     public TeamInstance removeUserFromTeamInstance(Long teamInstanceId, Long userId, PlaygroundPrincipal principal) {
@@ -1167,6 +1151,22 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             refuseSelfJoinOntoTeam(teamInstance, ownership, targetUserIds, principal);
         }
         return teamInstance;
+    }
+
+    private void refuseSelfJoinOntoTeam(
+            TeamInstance locked,
+            GameOwnershipResolver.GameOwnership ownership,
+            Collection<Long> userIds,
+            PlaygroundPrincipal principal) {
+        if (!userIds.contains(principal.id())
+                || teamInstanceRepository.existsByIdAndRoster_Id(locked.getId(), principal.id())) {
+            return;
+        }
+        selfJoinAcrossABlock.refuse(
+                GameAuthScope.of(locked.getGame()),
+                ownership,
+                principal.id(),
+                rosterActionDenied(PlaygroundResourceAction.ADD_USER));
     }
 
     private void lockStandaloneGames(GameParentLock parentLock) {

@@ -231,18 +231,8 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
         assertThat(refusal(teamRefusal, ADD_USER)).isEqualTo(refusal(selfJoin(stranger, rivalsId), ADD_USER));
         assertThat(refusal(singlesRefusal, ADD_PARTICIPANT))
                 .isEqualTo(refusal(selfJoinSingles(stranger, loggedSinglesId), ADD_PARTICIPANT));
-        List<String> names = new ArrayList<>(namesOf(owner));
-        names.addAll(namesOf(joiner));
-        List<Pattern> ids = List.of(idPattern(owner), idPattern(joiner));
-        for (Map<String, Object> body : List.of(teamRefusal, singlesRefusal)) {
-            String text = withoutLocations(body).toString();
-            assertThat(names.stream().noneMatch(text::contains))
-                    .as("the refusal carries no name")
-                    .isTrue();
-            assertThat(ids.stream().noneMatch(id -> id.matcher(text).find()))
-                    .as("the refusal carries no account id")
-                    .isTrue();
-        }
+        assertCarriesNoIdOrName(teamRefusal);
+        assertCarriesNoIdOrName(singlesRefusal);
     }
 
     @Test
@@ -375,16 +365,7 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
         assertThat(refused).isEqualTo(FORBIDDEN);
         assertThat(refused).isEqualTo(refusal(selfJoinSinglesMany(stranger, loggedSinglesId), ADD_PARTICIPANTS));
         assertThat(sidesOf(singlesId, joiner)).as("nothing written").isZero();
-        String text = withoutLocations(blockRefusal).toString();
-        List<String> names = new ArrayList<>(namesOf(owner));
-        names.addAll(namesOf(joiner));
-        assertThat(names.stream().noneMatch(text::contains))
-                .as("the refusal carries no name")
-                .isTrue();
-        List<Pattern> ids = List.of(idPattern(owner), idPattern(joiner));
-        assertThat(ids.stream().noneMatch(id -> id.matcher(text).find()))
-                .as("the refusal carries no account id")
-                .isTrue();
+        assertCarriesNoIdOrName(blockRefusal);
     }
 
     @Test
@@ -586,6 +567,19 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
 
     private static void assertRefused(Map<String, Object> body, String field) {
         assertThat(refusal(body, field)).isEqualTo(FORBIDDEN);
+    }
+
+    private void assertCarriesNoIdOrName(Map<String, Object> refusal) {
+        String text = withoutLocations(refusal).toString();
+        List<String> names = new ArrayList<>(namesOf(owner));
+        names.addAll(namesOf(joiner));
+        assertThat(names.stream().noneMatch(text::contains))
+                .as("the refusal carries no name")
+                .isTrue();
+        List<Pattern> ids = List.of(idPattern(owner), idPattern(joiner));
+        assertThat(ids.stream().noneMatch(id -> id.matcher(text).find()))
+                .as("the refusal carries no account id")
+                .isTrue();
     }
 
     private long leagueMembershipRows(String leagueId, Account account) {

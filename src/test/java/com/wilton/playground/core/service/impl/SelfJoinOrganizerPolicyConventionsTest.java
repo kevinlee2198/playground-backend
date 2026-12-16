@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -51,35 +50,30 @@ class SelfJoinOrganizerPolicyConventionsTest {
         Set<String> roles = new TreeSet<>();
         for (Object item : list(map(document.get("resourcePolicy")).get("rules"))) {
             Map<String, Object> rule = map(item);
-            List<Object> actions = list(rule.get("actions"));
+            List<String> actions = list(rule.get("actions"));
+            Map<String, Object> condition = map(rule.getOrDefault("condition", Map.of()));
             if ("EFFECT_ALLOW".equals(rule.get("effect"))
                     && (actions.contains(action) || actions.contains("*"))
-                    && !pinsTheTargetToTheCaller(match(rule), targetAttribute)) {
-                list(rule.getOrDefault("roles", List.of())).forEach(role -> roles.add((String) role));
-                list(rule.getOrDefault("derivedRoles", List.of())).forEach(role -> roles.add((String) role));
+                    && !pinsTheTargetToTheCaller(condition.get("match"), targetAttribute)) {
+                roles.addAll(list(rule.getOrDefault("roles", List.of())));
+                roles.addAll(list(rule.getOrDefault("derivedRoles", List.of())));
             }
         }
         roles.removeAll(SYSTEM_PRINCIPAL_ROLES);
         return roles;
     }
 
-    private static @Nullable Object match(Map<String, Object> rule) {
-        Object condition = rule.get("condition");
-        return condition == null ? null : map(condition).get("match");
-    }
-
     private static boolean pinsTheTargetToTheCaller(@Nullable Object match, String targetAttribute) {
-        if (match == null) {
+        if (!(match instanceof Map<?, ?> node)) {
             return false;
         }
-        Map<String, Object> node = map(match);
         if (node.get("expr") instanceof String expr) {
-            String target = Pattern.quote("request.resource.attr." + targetAttribute);
-            String caller = Pattern.quote("request.principal.id");
-            Pattern pin = Pattern.compile("%1$s\\s*==\\s*%2$s|%2$s\\s*==\\s*%1$s".formatted(target, caller));
+            String target = "request.resource.attr." + targetAttribute;
+            String caller = "request.principal.id";
+            Set<String> pins = Set.of(target + "==" + caller, caller + "==" + target);
             return !expr.contains("||")
                     && Arrays.stream(expr.split("&&"))
-                            .anyMatch(conjunct -> pin.matcher(conjunct.strip()).matches());
+                            .anyMatch(conjunct -> pins.contains(conjunct.replaceAll("\\s", "")));
         }
         if (node.get("all") instanceof Map<?, ?> all) {
             return list(all.get("of")).stream().anyMatch(child -> pinsTheTargetToTheCaller(child, targetAttribute));
@@ -93,7 +87,7 @@ class SelfJoinOrganizerPolicyConventionsTest {
     }
 
     @SuppressWarnings("unchecked")
-    private static List<Object> list(Object value) {
-        return (List<Object>) value;
+    private static <T> List<T> list(Object value) {
+        return (List<T>) value;
     }
 }
