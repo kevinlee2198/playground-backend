@@ -138,17 +138,17 @@ public class UserPreferencesController {
 
     @SchemaMapping(typeName = "User", field = "firstName")
     public CompletableFuture<String> firstName(UserGraphQLDto user, DataFetchingEnvironment environment) {
-        return ifVisible(PROFILE_VISIBLE_LOADER, user, environment, UserGraphQLDto::getFirstName);
+        return ifProfileVisible(user, environment, UserGraphQLDto::getFirstName);
     }
 
     @SchemaMapping(typeName = "User", field = "lastName")
     public CompletableFuture<String> lastName(UserGraphQLDto user, DataFetchingEnvironment environment) {
-        return ifVisible(PROFILE_VISIBLE_LOADER, user, environment, UserGraphQLDto::getLastName);
+        return ifProfileVisible(user, environment, UserGraphQLDto::getLastName);
     }
 
     @SchemaMapping(typeName = "User", field = "biography")
     public CompletableFuture<String> biography(UserGraphQLDto user, DataFetchingEnvironment environment) {
-        return ifVisible(PROFILE_VISIBLE_LOADER, user, environment, UserGraphQLDto::getBiography);
+        return ifProfileVisible(user, environment, UserGraphQLDto::getBiography);
     }
 
     @SchemaMapping(typeName = "User", field = "birthDate")
@@ -169,6 +169,11 @@ public class UserPreferencesController {
     @SchemaMapping(typeName = "User", field = "weight")
     public CompletableFuture<Float> weight(UserGraphQLDto user, DataFetchingEnvironment environment) {
         return ifVisible(ATHLETIC_PROFILE_VISIBLE_LOADER, user, environment, UserGraphQLDto::getWeight);
+    }
+
+    static <T> CompletableFuture<T> ifProfileVisible(
+            UserGraphQLDto user, DataFetchingEnvironment environment, Function<UserGraphQLDto, T> field) {
+        return ifVisible(PROFILE_VISIBLE_LOADER, user, environment, field);
     }
 
     private static <T> CompletableFuture<T> ifVisible(

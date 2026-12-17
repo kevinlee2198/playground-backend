@@ -195,7 +195,7 @@ Rules of thumb:
 - `!` on fields that always exist when the parent exists
 - Nullable for optional or lazy-loaded fields
 - `[Type!]!` for lists — the list always exists (possibly empty), items are non-null
-- Connection fields are always `!` — they return an empty connection, not null
+- Connection fields are `!` (an empty connection, not null) unless null carries a meaning the field's description states, as `User.followers`/`following` are null when the viewer may not see the list
 
 ## Subscriptions
 
