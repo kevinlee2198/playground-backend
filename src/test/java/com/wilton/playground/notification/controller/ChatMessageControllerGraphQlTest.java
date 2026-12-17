@@ -3,7 +3,6 @@ package com.wilton.playground.notification.controller;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -455,7 +454,7 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void mediaResource_fileGoneBecauseTheMessageWasDeletedSinceItWasRead_isNullWithoutAnError() {
-        MediaChatMessageGraphQLDto messageDto = stubRoomWithMediaMessages(202L).getFirst();
+        stubRoomWithMediaMessages(202L);
         when(resourceService.getResourcesByOwners(eq(UploadPurpose.CHAT_MEDIA), any(), any()))
                 .thenReturn(Window.from(List.of(), ScrollPosition::offset, false));
         when(chatMessageService.getDeletedMediaMessageIds(Set.of(202L))).thenReturn(Set.of(202L));
@@ -467,14 +466,14 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
                 .verify()
                 .path("chatRoom.chatMessages.edges[0].node.id")
                 .entity(String.class)
-                .isEqualTo(String.valueOf(messageDto.getId()))
+                .isEqualTo("202")
                 .path("chatRoom.chatMessages.edges[0].node.resource")
                 .valueIsNull();
     }
 
     @Test
     void mediaResource_missingForAMessageThatIsStillLive_isAnErrorOnTheField_andOnlyTheMissesAreLookedUp() {
-        List<MediaChatMessageGraphQLDto> messageDtos = stubRoomWithMediaMessages(201L, 203L);
+        stubRoomWithMediaMessages(201L, 203L);
         ResourceMetadata file = new ResourceMetadata();
         file.setId(7L);
         file.setOwnerEntityId(201L);
@@ -483,7 +482,6 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
         when(resourceService.getResourcesByOwners(eq(UploadPurpose.CHAT_MEDIA), any(), any()))
                 .thenReturn(Window.from(List.of(file), ScrollPosition::offset, false));
         when(conversionService.convert(eq(file), eq(ResourceGraphQLDto.class))).thenReturn(fileDto);
-        when(chatMessageService.getDeletedMediaMessageIds(any())).thenReturn(Set.of());
 
         graphQlTester
                 .document(MEDIA_RESOURCES_QUERY)
@@ -497,11 +495,11 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("7")
                 .path("chatRoom.chatMessages.edges[1].node.id")
                 .entity(String.class)
-                .isEqualTo(String.valueOf(messageDtos.get(1).getId()))
+                .isEqualTo("203")
                 .path("chatRoom.chatMessages.edges[1].node.resource")
                 .valueIsNull();
 
-        verify(chatMessageService, times(1)).getDeletedMediaMessageIds(Set.of(203L));
+        verify(chatMessageService).getDeletedMediaMessageIds(Set.of(203L));
     }
 
     @Test
