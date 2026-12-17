@@ -288,9 +288,7 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
                 .path("chatRoom.chatMessages.edges[1].node.replyTo.resource")
                 .valueIsNull();
 
-        assertThat(jdbcTemplate.queryForObject(
-                        "select caption from chat_message where id = ?", String.class, Long.valueOf(messageId)))
-                .isNull();
+        assertThat(storedCaption(messageId)).isNull();
         assertThat(jdbcTemplate.queryForObject(
                         "select count(*) from resource_metadata where id = ?", Integer.class, Long.valueOf(resourceId)))
                 .isZero();
@@ -309,9 +307,7 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
             status.setRollbackOnly();
         });
 
-        assertThat(jdbcTemplate.queryForObject(
-                        "select caption from chat_message where id = ?", String.class, Long.valueOf(messageId)))
-                .isEqualTo(CAPTION);
+        assertThat(storedCaption(messageId)).isEqualTo(CAPTION);
         assertThat(fixtures.status(resourceId)).isEqualTo("PERMANENT");
         verify(s3Client, never()).deleteObject(any(DeleteObjectRequest.class));
     }
@@ -387,6 +383,11 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
                 t,
                 "sendChatMessage",
                 "mediaMessage: { chatRoomId: %s, resourceId: %s }".formatted(chatRoomId, resourceId));
+    }
+
+    private String storedCaption(String messageId) {
+        return jdbcTemplate.queryForObject(
+                "select caption from chat_message where id = ?", String.class, Long.valueOf(messageId));
     }
 
     private List<Long> mediaMessageIds(String chatRoomId) {

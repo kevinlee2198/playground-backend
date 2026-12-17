@@ -343,18 +343,7 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
 
             deleteMessage(owner, messageId);
 
-            memberEvents
-                    .next()
-                    .errors()
-                    .verify()
-                    .path("chatEvents.__typename")
-                    .entity(String.class)
-                    .isEqualTo("ChatMessageDeletedEvent")
-                    .path("chatEvents.chatMessage.id")
-                    .entity(String.class)
-                    .isEqualTo(messageId)
-                    .path("chatEvents.chatMessage.deletedDate")
-                    .hasValue()
+            assertDeletedEvent(memberEvents.next(), messageId)
                     .path("chatEvents.chatMessage.content")
                     .valueIsNull();
 
@@ -384,9 +373,15 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
 
             deleteMessage(owner, messageId);
 
-            memberEvents
-                    .next()
-                    .errors()
+            assertDeletedEvent(memberEvents.next(), messageId)
+                    .path("chatEvents.chatMessage.caption")
+                    .valueIsNull()
+                    .path("chatEvents.chatMessage.resource")
+                    .valueIsNull();
+        }
+
+        private GraphQlTester.Path assertDeletedEvent(GraphQlTester.Response push, String messageId) {
+            return push.errors()
                     .verify()
                     .path("chatEvents.__typename")
                     .entity(String.class)
@@ -395,11 +390,7 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
                     .entity(String.class)
                     .isEqualTo(messageId)
                     .path("chatEvents.chatMessage.deletedDate")
-                    .hasValue()
-                    .path("chatEvents.chatMessage.caption")
-                    .valueIsNull()
-                    .path("chatEvents.chatMessage.resource")
-                    .valueIsNull();
+                    .hasValue();
         }
 
         private String sendMessage(HttpGraphQlTester sender, String input) {

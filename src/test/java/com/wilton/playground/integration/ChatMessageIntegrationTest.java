@@ -378,12 +378,7 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
         void updateChatMessage_afterDelete_returnsMessageNotEditableError_andTheTextStaysErased() {
             HttpGraphQlTester user1 = authenticatedTester(USER1_SUB + "-del-edit");
             HttpGraphQlTester user2 = authenticatedTester(USER2_SUB + "-del-edit");
-            provisionUser(user2);
-            Long user1Id = getCurrentUserId(user1);
-            Long user2Id = getCurrentUserId(user2);
-            makeMutualFollows(user1, user1Id, user2, user2Id);
-            String chatRoomId = createDirectMessageAndGetId(user1, user2Id);
-            String messageId = sendTextMessageAndGetId(user1, chatRoomId, "Said and gone");
+            String messageId = textMessageInDirectChat(user1, user2);
             assertThat(deleteTypename(user1, messageId)).isEqualTo("DeleteChatMessageResponse");
 
             assertThat(updateTypename(user1, messageId, "Back again")).isEqualTo("MessageNotEditableError");
@@ -396,12 +391,7 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
         void deleteChatMessage_twice_succeedsAndKeepsTheFirstDeletedDate() {
             HttpGraphQlTester user1 = authenticatedTester(USER1_SUB + "-del-twice");
             HttpGraphQlTester user2 = authenticatedTester(USER2_SUB + "-del-twice");
-            provisionUser(user2);
-            Long user1Id = getCurrentUserId(user1);
-            Long user2Id = getCurrentUserId(user2);
-            makeMutualFollows(user1, user1Id, user2, user2Id);
-            String chatRoomId = createDirectMessageAndGetId(user1, user2Id);
-            String messageId = sendTextMessageAndGetId(user1, chatRoomId, "Once is enough");
+            String messageId = textMessageInDirectChat(user1, user2);
             assertThat(deleteTypename(user1, messageId)).isEqualTo("DeleteChatMessageResponse");
             Timestamp firstDeletedDate = storedDeletedDate(messageId);
 
@@ -420,7 +410,7 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
         void deleteQueuedBeforeEdit_refusesTheEdit_andTheMessageStaysErased() throws Exception {
             HttpGraphQlTester user1 = authenticatedTester(USER1_SUB + "-race-de");
             HttpGraphQlTester user2 = authenticatedTester(USER2_SUB + "-race-de");
-            String messageId = messageInDirectChat(user1, user2);
+            String messageId = textMessageInDirectChat(user1, user2);
 
             List<String> typenames = raceOnTheMessageRow(
                     messageId,
@@ -436,7 +426,7 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
         void editQueuedBeforeDelete_deleteErasesTheEditedText() throws Exception {
             HttpGraphQlTester user1 = authenticatedTester(USER1_SUB + "-race-ed");
             HttpGraphQlTester user2 = authenticatedTester(USER2_SUB + "-race-ed");
-            String messageId = messageInDirectChat(user1, user2);
+            String messageId = textMessageInDirectChat(user1, user2);
 
             List<String> typenames = raceOnTheMessageRow(
                     messageId,
@@ -446,15 +436,6 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
             assertThat(typenames).containsExactly("UpdateChatMessageResponse", "DeleteChatMessageResponse");
             assertThat(storedDeletedDate(messageId)).isNotNull();
             assertThat(storedContent(messageId)).isNull();
-        }
-
-        private String messageInDirectChat(HttpGraphQlTester user1, HttpGraphQlTester user2) {
-            provisionUser(user2);
-            Long user1Id = getCurrentUserId(user1);
-            Long user2Id = getCurrentUserId(user2);
-            makeMutualFollows(user1, user1Id, user2, user2Id);
-            String chatRoomId = createDirectMessageAndGetId(user1, user2Id);
-            return sendTextMessageAndGetId(user1, chatRoomId, "Original");
         }
 
         private List<String> raceOnTheMessageRow(String messageId, Callable<String> first, Callable<String> second)
@@ -477,6 +458,15 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
                 return List.of(firstResult.get(10, TimeUnit.SECONDS), secondResult.get(10, TimeUnit.SECONDS));
             }
         }
+    }
+
+    private String textMessageInDirectChat(HttpGraphQlTester user1, HttpGraphQlTester user2) {
+        provisionUser(user2);
+        Long user1Id = getCurrentUserId(user1);
+        Long user2Id = getCurrentUserId(user2);
+        makeMutualFollows(user1, user1Id, user2, user2Id);
+        String chatRoomId = createDirectMessageAndGetId(user1, user2Id);
+        return sendTextMessageAndGetId(user1, chatRoomId, "Original");
     }
 
     private String sendReplyAndGetId(HttpGraphQlTester tester, String chatRoomId, String replyToId) {
