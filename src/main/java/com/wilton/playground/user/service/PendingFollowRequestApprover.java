@@ -32,9 +32,11 @@ public class PendingFollowRequestApprover {
             try {
                 approveAll(accountId);
             } catch (RuntimeException e) {
+                StackTraceElement[] trace = e.getStackTrace();
                 log.warn(
-                        "Approving the pending follow requests of a public account failed: {}",
-                        e.getClass().getName());
+                        "Approving the pending follow requests of a public account failed: {} at {}",
+                        e.getClass().getName(),
+                        trace.length == 0 ? "an unknown frame" : trace[0]);
             }
         }
     }

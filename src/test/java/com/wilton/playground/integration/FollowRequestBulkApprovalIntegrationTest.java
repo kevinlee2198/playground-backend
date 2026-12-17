@@ -132,6 +132,32 @@ class FollowRequestBulkApprovalIntegrationTest extends AbstractFollowIntegration
     }
 
     @Test
+    void requestGoneBetweenReadAndClaim_fullChunkReadGoesOn_othersApproved_noneLeft() throws Exception {
+        List<Long> requesters = insertBacklog(owner.id(), 150);
+        Long cancelled = requesters.get(10);
+
+        try (GameRowLockGate gate = GameRowLockGate.holding(
+                transactionManager,
+                jdbcTemplate,
+                "first chunk's pair",
+                () -> userPairLock.lock(owner.id(), requesters.get(50)))) {
+            gate.hold();
+            setVisibility(owner, "PUBLIC");
+            gate.awaitWaiterOn("pg_advisory_xact_lock");
+            assertThat(jdbcTemplate.update(
+                            "delete from follow_request where requester_id = ? and target_id = ?",
+                            cancelled,
+                            owner.id()))
+                    .isOne();
+        }
+        awaitBulkPublications("COMPLETED", 1);
+
+        assertThat(follows(cancelled, owner.id())).isZero();
+        assertThat(followersOf(owner.id())).isEqualTo(149);
+        assertThat(pendingFor(owner.id())).isZero();
+    }
+
+    @Test
     void ownerGoesPrivateMidBulk_newRequestAndRemainingBacklogStayPending() throws Exception {
         List<Long> requesters = insertBacklog(owner.id(), 250);
         Account late = account("fba-late");

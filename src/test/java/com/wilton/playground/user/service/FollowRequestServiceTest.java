@@ -312,6 +312,21 @@ class FollowRequestServiceTest {
         }
 
         @Test
+        void approveNextChunk_notPublic_claimsNothing_returnsStop() {
+            when(followRequestRepository.findChunk(TARGET_ID, 2))
+                    .thenReturn(List.of(row(11L, REQUESTER_ID), row(12L, OTHER_ID)));
+            when(userPreferencesRepository.findProfileVisibilityForShare(TARGET_ID))
+                    .thenReturn(Optional.of(ProfileVisibility.PRIVATE));
+
+            assertThat(followRequestService.approveNextChunk(TARGET_ID, 2)).isFalse();
+            InOrder order = inOrder(userPairLock, userPreferencesRepository);
+            order.verify(userPairLock).lockAll(TARGET_ID, List.of(REQUESTER_ID, OTHER_ID));
+            order.verify(userPreferencesRepository).findProfileVisibilityForShare(TARGET_ID);
+            verify(followRequestRepository, never()).claimChunk(any(), any());
+            verifyNoInteractions(followRepository, applicationEventPublisher);
+        }
+
+        @Test
         void approveNextChunk_nothingRead_noMore_noLock() {
             when(followRequestRepository.findChunk(TARGET_ID, 100)).thenReturn(List.of());
 
