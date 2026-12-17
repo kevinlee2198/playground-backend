@@ -11,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 class UserBlockRepositoryTest extends AbstractDataJpaTest {
 
@@ -25,6 +26,9 @@ class UserBlockRepositoryTest extends AbstractDataJpaTest {
 
     @Autowired
     private EntityManager entityManager;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @BeforeEach
     void setUp() {
@@ -57,6 +61,34 @@ class UserBlockRepositoryTest extends AbstractDataJpaTest {
                     .extracting(UserBlockPairRow::getBlockerId, UserBlockPairRow::getBlockedId)
                     .containsExactlyInAnyOrder(tuple(A_ID, OWNER_ID), tuple(OWNER_ID, B_ID))
                     .doesNotContain(tuple(C_ID, D_ID), tuple(A_ID, B_ID), tuple(D_ID, OWNER_ID), tuple(OWNER_ID, D_ID));
+        }
+    }
+
+    @Nested
+    class FindCounterpartIdsOf {
+
+        @Test
+        void findCounterpartIdsOf_bothDirections_mutualOnce() {
+            assertThat(userBlockRepository.findCounterpartIdsOf(OWNER_ID).equals(Set.of(A_ID, B_ID, D_ID)))
+                    .as("the owner's counterparts in both directions, the mutual one once")
+                    .isTrue();
+        }
+
+        @Test
+        void findCounterpartIdsOf_bothArmsIndexOnly() {
+            jdbc.execute("SET LOCAL enable_seqscan = off");
+            jdbc.execute("SET LOCAL enable_bitmapscan = off");
+            jdbc.execute("SET LOCAL plan_cache_mode = force_generic_plan");
+            jdbc.execute(
+                    "PREPARE counterpart_ids_plan AS " + UserBlockRepository.COUNTERPART_IDS.replace(":userId", "$1"));
+            List<String> plan = jdbc.queryForList("EXPLAIN (COSTS OFF) EXECUTE counterpart_ids_plan(1)", String.class);
+            jdbc.execute("DEALLOCATE counterpart_ids_plan");
+
+            assertThat(plan)
+                    .as(String.join("\n", plan))
+                    .anyMatch(line -> line.contains("Index Only Scan using user_block_blocker_blocked_ux"))
+                    .anyMatch(line -> line.contains("Index Only Scan using user_block_blocked_blocker_idx"))
+                    .noneMatch(line -> line.contains("Index Scan using"));
         }
     }
 

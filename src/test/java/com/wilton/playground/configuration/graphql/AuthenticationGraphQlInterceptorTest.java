@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.security.BlockedUserContext;
@@ -205,6 +206,25 @@ class AuthenticationGraphQlInterceptorTest {
             assertThat(sessionPrincipal.attributes()).containsKey("league.roles");
             assertThat(handshakeContext.getAuthentication().getPrincipal()).isSameAs(sessionPrincipal);
             assertThat(graphQlContextPrincipal.get()).isSameAs(operationPrincipal);
+        }
+
+        @Test
+        void anonymousOperation_emptyBlockedContext_factoryNotCalled() {
+            WebSocketSessionInfo sessionInfo = mock(WebSocketSessionInfo.class);
+            when(sessionInfo.getAttributes()).thenReturn(new HashMap<>());
+            when(blockedUserContextFactory.create(any())).thenReturn(mock(BlockedUserContext.class));
+            AtomicReference<Object> blockedContext = new AtomicReference<>();
+            WebGraphQlInterceptor.Chain chain = request -> {
+                blockedContext.set(request.toExecutionInput()
+                        .getGraphQLContext()
+                        .get(AuthenticationGraphQlInterceptor.BLOCKED_CONTEXT_KEY));
+                return Mono.just(mock(WebGraphQlResponse.class));
+            };
+
+            interceptor.intercept(webSocketRequest(sessionInfo), chain).block();
+
+            assertThat(blockedContext.get()).isSameAs(BlockedUserContext.empty());
+            verifyNoInteractions(blockedUserContextFactory);
         }
 
         private WebSocketGraphQlRequest webSocketRequest(WebSocketSessionInfo sessionInfo) {

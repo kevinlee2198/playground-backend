@@ -1,7 +1,11 @@
 package com.wilton.playground.integration;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.List;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
 class FollowIntegrationTest extends AbstractIntegrationTest {
@@ -512,6 +516,115 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
                     .path("user.following.edges")
                     .entityList(Object.class)
                     .hasSize(0);
+        }
+
+        @Test
+        void followerInABlockWithTheViewer_absentFromAnotherUsersFollowers() {
+            HttpGraphQlTester owner = authenticatedTester("follow-blk-owner-fr");
+            HttpGraphQlTester blocker = authenticatedTester("follow-blk-blocker-fr");
+            HttpGraphQlTester other = authenticatedTester("follow-blk-other-fr");
+            HttpGraphQlTester viewer = authenticatedTester("follow-blk-viewer-fr");
+            Long ownerId = getCurrentUserId(owner);
+            Long otherId = getCurrentUserId(other);
+            followUser(blocker, ownerId);
+            followUser(other, ownerId);
+            block(blocker, getCurrentUserId(viewer));
+
+            assertThat(listedIds(viewer, ownerId, "followers", "follower")).containsExactly(String.valueOf(otherId));
+        }
+
+        @Test
+        void followedUserInABlockWithTheViewer_absentFromAnotherUsersFollowing() {
+            HttpGraphQlTester owner = authenticatedTester("follow-blk-owner-fg");
+            HttpGraphQlTester blocker = authenticatedTester("follow-blk-blocker-fg");
+            HttpGraphQlTester other = authenticatedTester("follow-blk-other-fg");
+            HttpGraphQlTester viewer = authenticatedTester("follow-blk-viewer-fg");
+            Long otherId = getCurrentUserId(other);
+            followUser(owner, getCurrentUserId(blocker));
+            followUser(owner, otherId);
+            block(blocker, getCurrentUserId(viewer));
+
+            assertThat(listedIds(viewer, getCurrentUserId(owner), "following", "following"))
+                    .containsExactly(String.valueOf(otherId));
+        }
+
+        private static void block(HttpGraphQlTester blocker, Long blockedId) {
+            blocker.document("""
+                            mutation {
+                              blockUser(input: { userId: %d }) {
+                                ... on BlockUserResponse { userId }
+                              }
+                            }
+                            """.formatted(blockedId))
+                    .execute()
+                    .path("blockUser.userId")
+                    .entity(String.class)
+                    .isEqualTo(String.valueOf(blockedId));
+        }
+
+        private static List<String> listedIds(HttpGraphQlTester viewer, Long ownerId, String list, String side) {
+            return viewer.document("""
+                            query {
+                              user(input: { id: %d }) {
+                                %s(first: 10) { edges { node { %s { id } } } }
+                              }
+                            }
+                            """.formatted(ownerId, list, side))
+                    .execute()
+                    .path("user.%s.edges[*].node.%s.id".formatted(list, side))
+                    .entityList(String.class)
+                    .get();
+        }
+    }
+
+    @Nested
+    class Paging {
+
+        @Test
+        void followers_secondPageAfterTheEndCursor_holdsTheOtherFollower() {
+            HttpGraphQlTester owner = authenticatedTester("follow-page-owner");
+            HttpGraphQlTester first = authenticatedTester("follow-page-first");
+            HttpGraphQlTester second = authenticatedTester("follow-page-second");
+            Long ownerId = getCurrentUserId(owner);
+            Long firstId = getCurrentUserId(first);
+            Long secondId = getCurrentUserId(second);
+            followUser(first, ownerId);
+            followUser(second, ownerId);
+
+            GraphQlTester.Response pageOne = followersPage(owner, ownerId, "");
+            pageOne.path("user.followers.edges[*].node.follower.id")
+                    .entityList(String.class)
+                    .containsExactly(String.valueOf(secondId));
+            pageOne.path("user.followers.pageInfo.hasNextPage")
+                    .entity(Boolean.class)
+                    .isEqualTo(true);
+            String endCursor = pageOne.path("user.followers.pageInfo.endCursor")
+                    .entity(String.class)
+                    .get();
+
+            GraphQlTester.Response pageTwo = followersPage(owner, ownerId, ", after: \"%s\"".formatted(endCursor));
+            pageTwo.path("user.followers.edges[*].node.follower.id")
+                    .entityList(String.class)
+                    .containsExactly(String.valueOf(firstId));
+            pageTwo.path("user.followers.pageInfo.hasNextPage")
+                    .entity(Boolean.class)
+                    .isEqualTo(false);
+        }
+
+        private static GraphQlTester.Response followersPage(HttpGraphQlTester viewer, Long ownerId, String after) {
+            GraphQlTester.Response response =
+                    viewer.document("""
+                            query {
+                              user(input: { id: %d }) {
+                                followers(first: 1%s) {
+                                  edges { node { follower { id } } }
+                                  pageInfo { hasNextPage endCursor }
+                                }
+                              }
+                            }
+                            """.formatted(ownerId, after)).execute();
+            response.errors().verify();
+            return response;
         }
     }
 

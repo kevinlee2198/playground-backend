@@ -3,8 +3,6 @@ package com.wilton.playground.user.controller.dto;
 import static com.wilton.playground.common.test.TestConstants.principal;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.security.BlockedUserContext;
@@ -23,10 +21,12 @@ import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.stream.Collectors;
 import java.util.stream.LongStream;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -35,10 +35,6 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
-import org.springframework.data.domain.Limit;
-import org.springframework.data.domain.ScrollPosition;
-import org.springframework.data.domain.Sort;
-import org.springframework.data.domain.Window;
 
 class HiddenUsersTest {
 
@@ -342,9 +338,12 @@ class HiddenUsersTest {
     }
 
     private BlockedUserContext contextOf(Long viewerId, UserBlock... blocks) {
-        when(userBlockRepository.findByBlocker_IdOrBlocked_Id(
-                        eq(viewerId), eq(viewerId), any(ScrollPosition.class), any(Limit.class), any(Sort.class)))
-                .thenReturn(Window.from(List.of(blocks), ScrollPosition::offset, false));
+        Set<Long> counterparts = Arrays.stream(blocks)
+                .map(block -> viewerId.equals(block.getBlocker().getId())
+                        ? block.getBlocked().getId()
+                        : block.getBlocker().getId())
+                .collect(Collectors.toSet());
+        when(userBlockRepository.findCounterpartIdsOf(viewerId)).thenReturn(counterparts);
         return new BlockedUserContextImpl(viewerId, userBlockRepository);
     }
 

@@ -1,31 +1,33 @@
 package com.wilton.playground.user.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.security.BlockedUserContext;
-import com.wilton.playground.user.domain.PlaygroundUser;
-import com.wilton.playground.user.domain.UserBlock;
 import com.wilton.playground.user.repository.UserBlockRepository;
-import java.util.List;
+import java.time.Duration;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
-import org.springframework.data.domain.Limit;
-import org.springframework.data.domain.ScrollPosition;
-import org.springframework.data.domain.Sort;
-import org.springframework.data.domain.Window;
 
 class BlockedUserContextTest {
 
     private static final Long PRINCIPAL_ID = 1L;
+
+    private static final Duration SECOND_CALL_TIMEOUT = Duration.ofSeconds(5);
 
     private BlockedUserContext blockedUserContext;
 
@@ -38,27 +40,8 @@ class BlockedUserContextTest {
         blockedUserContext = new BlockedUserContextImpl(PRINCIPAL_ID, userBlockRepository);
     }
 
-    private UserBlock userBlock(Long blockerId, Long blockedId) {
-        PlaygroundUser blocker = new PlaygroundUser();
-        blocker.setId(blockerId);
-        PlaygroundUser blocked = new PlaygroundUser();
-        blocked.setId(blockedId);
-
-        UserBlock block = new UserBlock();
-        block.setBlocker(blocker);
-        block.setBlocked(blocked);
-        return block;
-    }
-
-    private void mockSingleWindow(List<UserBlock> blocks) {
-        Window<UserBlock> window = Window.from(blocks, ScrollPosition::offset, false);
-        when(userBlockRepository.findByBlocker_IdOrBlocked_Id(
-                        eq(PRINCIPAL_ID),
-                        eq(PRINCIPAL_ID),
-                        any(ScrollPosition.class),
-                        any(Limit.class),
-                        any(Sort.class)))
-                .thenReturn(window);
+    private void stubCounterparts(Long... ids) {
+        when(userBlockRepository.findCounterpartIdsOf(PRINCIPAL_ID)).thenReturn(Set.of(ids));
     }
 
     @Nested
@@ -66,71 +49,65 @@ class BlockedUserContextTest {
 
         @Test
         void returnsEmptySetWhenNoBlockedUsers() {
-            mockSingleWindow(List.of());
+            stubCounterparts();
 
-            Set<Long> result = blockedUserContext.getBlockedUserIds();
-
-            assertThat(result).isEmpty();
+            assertThat(blockedUserContext.getBlockedUserIds()).isEmpty();
         }
 
         @Test
-        void returnBlockedUserIdWhenPrincipalIsBlocker() {
-            mockSingleWindow(List.of(userBlock(PRINCIPAL_ID, 10L)));
+        void returnsTheCounterpartIds() {
+            stubCounterparts(10L, 20L);
 
-            Set<Long> result = blockedUserContext.getBlockedUserIds();
-
-            assertThat(result).containsExactly(10L);
+            assertThat(blockedUserContext.getBlockedUserIds()).containsExactlyInAnyOrder(10L, 20L);
         }
 
         @Test
-        void returnBlockedUserIdWhenPrincipalIsBlocked() {
-            mockSingleWindow(List.of(userBlock(20L, PRINCIPAL_ID)));
-
-            Set<Long> result = blockedUserContext.getBlockedUserIds();
-
-            assertThat(result).containsExactly(20L);
-        }
-
-        @Test
-        void returnsBothDirections() {
-            mockSingleWindow(List.of(userBlock(PRINCIPAL_ID, 10L), userBlock(20L, PRINCIPAL_ID)));
-
-            Set<Long> result = blockedUserContext.getBlockedUserIds();
-
-            assertThat(result).containsExactlyInAnyOrder(10L, 20L);
-        }
-
-        @Test
-        void lazilyLoadsOnlyOnce() {
-            mockSingleWindow(List.of(userBlock(PRINCIPAL_ID, 10L)));
+        void firstUse_loadsWithOneCounterpartQuery_secondUseDoesNot() {
+            stubCounterparts(10L);
 
             blockedUserContext.getBlockedUserIds();
-            blockedUserContext.getBlockedUserIds();
+            blockedUserContext.isBlocked(10L);
 
-            verify(userBlockRepository, times(1)).findByBlocker_IdOrBlocked_Id(any(), any(), any(), any(), any());
+            verify(userBlockRepository, times(1)).findCounterpartIdsOf(PRINCIPAL_ID);
         }
 
         @Test
-        void aggregatesResultsAcrossMultiplePages() {
-            UserBlock page1Block = userBlock(PRINCIPAL_ID, 10L);
-            UserBlock page2Block = userBlock(PRINCIPAL_ID, 11L);
+        void neverUsed_neverLoaded() {
+            new BlockedUserContextImpl(PRINCIPAL_ID, userBlockRepository);
 
-            Window<UserBlock> firstWindow = Window.from(List.of(page1Block), ScrollPosition::offset, true);
-            Window<UserBlock> secondWindow = Window.from(List.of(page2Block), ScrollPosition::offset, false);
+            verifyNoInteractions(userBlockRepository);
+        }
 
-            when(userBlockRepository.findByBlocker_IdOrBlocked_Id(
-                            eq(PRINCIPAL_ID),
-                            eq(PRINCIPAL_ID),
-                            any(ScrollPosition.class),
-                            any(Limit.class),
-                            any(Sort.class)))
-                    .thenReturn(firstWindow)
-                    .thenReturn(secondWindow);
+        @Test
+        void concurrentFirstUse_noMonitorHeldWhileLoading() {
+            AtomicInteger calls = new AtomicInteger();
+            CountDownLatch secondCall = new CountDownLatch(1);
+            AtomicBoolean firstCallSawTheSecond = new AtomicBoolean();
+            when(userBlockRepository.findCounterpartIdsOf(PRINCIPAL_ID)).thenAnswer(invocation -> {
+                if (calls.incrementAndGet() == 1) {
+                    firstCallSawTheSecond.set(secondCall.await(SECOND_CALL_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS));
+                    return Set.of(10L);
+                }
+                secondCall.countDown();
+                return Set.of(20L);
+            });
 
-            Set<Long> result = blockedUserContext.getBlockedUserIds();
+            try (ExecutorService threads = Executors.newFixedThreadPool(2)) {
+                CompletableFuture<Set<Long>> first =
+                        CompletableFuture.supplyAsync(blockedUserContext::getBlockedUserIds, threads);
+                CompletableFuture<Set<Long>> second =
+                        CompletableFuture.supplyAsync(blockedUserContext::getBlockedUserIds, threads);
 
-            assertThat(result).containsExactlyInAnyOrder(10L, 11L);
-            verify(userBlockRepository, times(2)).findByBlocker_IdOrBlocked_Id(any(), any(), any(), any(), any());
+                assertThat(first.join() == second.join())
+                        .as("both callers get the same set instance")
+                        .isTrue();
+                assertThat(first.join() == blockedUserContext.getBlockedUserIds())
+                        .as("the shared set is the one the context kept")
+                        .isTrue();
+            }
+            assertThat(firstCallSawTheSecond)
+                    .as("the second thread reached the query while the first was loading")
+                    .isTrue();
         }
     }
 
@@ -168,14 +145,14 @@ class BlockedUserContextTest {
 
         @Test
         void returnsTrueForBlockedUser() {
-            mockSingleWindow(List.of(userBlock(PRINCIPAL_ID, 10L)));
+            stubCounterparts(10L);
 
             assertThat(blockedUserContext.isBlocked(10L)).isTrue();
         }
 
         @Test
         void returnsFalseForNonBlockedUser() {
-            mockSingleWindow(List.of(userBlock(PRINCIPAL_ID, 10L)));
+            stubCounterparts(10L);
 
             assertThat(blockedUserContext.isBlocked(99L)).isFalse();
         }

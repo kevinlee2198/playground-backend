@@ -361,7 +361,7 @@ class UserPreferencesIntegrationTest extends AbstractIntegrationTest {
                     .document("""
                             query {
                               user(input: { id: "%s" }) {
-                                followers(first: 10) {
+                                following(first: 10) {
                                   edges {
                                     node {
                                       follower {
@@ -373,27 +373,30 @@ class UserPreferencesIntegrationTest extends AbstractIntegrationTest {
                                         id
                                         displayName
                                         firstName
+                                        followers(first: 10) { edges { node { id } } }
                                       }
                                     }
                                   }
                                 }
                               }
                             }
-                            """.formatted(userAInternalId))
+                            """.formatted(userBInternalId))
                     .execute()
-                    .path("user.followers.edges")
+                    .path("user.following.edges")
                     .entityList(Object.class)
                     .hasSize(1)
-                    .path("user.followers.edges[0].node.follower.id")
+                    .path("user.following.edges[0].node.follower.id")
                     .entity(String.class)
                     .isEqualTo(String.valueOf(userBInternalId))
-                    .path("user.followers.edges[0].node.following.id")
+                    .path("user.following.edges[0].node.following.id")
                     .entity(String.class)
                     .isEqualTo(String.valueOf(userAInternalId))
-                    .path("user.followers.edges[0].node.following.displayName")
+                    .path("user.following.edges[0].node.following.displayName")
                     .entity(String.class)
                     .isEqualTo(TARGET_USERNAME + "-fol")
-                    .path("user.followers.edges[0].node.following.firstName")
+                    .path("user.following.edges[0].node.following.firstName")
+                    .valueIsNull()
+                    .path("user.following.edges[0].node.following.followers")
                     .valueIsNull();
         }
     }
