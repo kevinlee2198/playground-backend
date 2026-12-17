@@ -16,6 +16,8 @@ public interface ChatMessageService {
     Window<ChatMessage> getChatMessages(
             Set<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext);
 
+    Set<Long> getDeletedMediaMessageIds(Set<Long> ids);
+
     ChatMessage sendChatMessage(SendChatMessageRequest request, PlaygroundPrincipal principal);
 
     ChatMessage updateChatMessage(UpdateChatMessageRequest request, PlaygroundPrincipal principal);

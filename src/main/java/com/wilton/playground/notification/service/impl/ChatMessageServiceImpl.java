@@ -28,6 +28,7 @@ import com.wilton.playground.notification.exception.MessageNotEditableException;
 import com.wilton.playground.notification.repository.ChatMessageRepository;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.repository.ChatRoomRepository;
+import com.wilton.playground.notification.repository.MediaChatMessageRepository;
 import com.wilton.playground.notification.service.ChatEventPublisher;
 import com.wilton.playground.notification.service.ChatMessageService;
 import com.wilton.playground.notification.service.dto.SendChatMessageRequest;
@@ -53,6 +54,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -67,6 +69,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     private static final Logger log = LoggerFactory.getLogger(ChatMessageServiceImpl.class);
 
     private final ChatMessageRepository chatMessageRepository;
+    private final MediaChatMessageRepository mediaChatMessageRepository;
     private final ChatRoomRepository chatRoomRepository;
     private final ChatRoomMemberRepository chatRoomMemberRepository;
     private final PlaygroundUserRepository playgroundUserRepository;
@@ -94,6 +97,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     @Autowired
     public ChatMessageServiceImpl(
             ChatMessageRepository chatMessageRepository,
+            MediaChatMessageRepository mediaChatMessageRepository,
             ChatRoomRepository chatRoomRepository,
             ChatRoomMemberRepository chatRoomMemberRepository,
             PlaygroundUserRepository playgroundUserRepository,
@@ -102,6 +106,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
             ResourceService resourceService,
             FollowService followService) {
         this.chatMessageRepository = chatMessageRepository;
+        this.mediaChatMessageRepository = mediaChatMessageRepository;
         this.chatRoomRepository = chatRoomRepository;
         this.chatRoomMemberRepository = chatRoomMemberRepository;
         this.playgroundUserRepository = playgroundUserRepository;
@@ -181,6 +186,14 @@ public class ChatMessageServiceImpl implements ChatMessageService {
                 query -> query.sortBy(scrollable.sort())
                         .limit(scrollable.limit().max())
                         .scroll(scrollable.position()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<Long> getDeletedMediaMessageIds(Set<Long> ids) {
+        return mediaChatMessageRepository.findByIdInAndDeletedDateIsNotNull(ids).stream()
+                .map(MediaChatMessage::getId)
+                .collect(Collectors.toSet());
     }
 
     @Override

@@ -37,6 +37,7 @@ import com.wilton.playground.user.controller.dto.error.MutualFollowRequiredError
 import com.wilton.playground.user.exception.MutualFollowRequiredException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -215,12 +216,19 @@ public class ChatMessageController {
                 .collect(Collectors.toSet());
 
         Map<Long, List<ResourceGraphQLDto>> resourcesByOwner = new HashMap<>();
-        fetchResourcesByOwners(UploadPurpose.CHAT_MEDIA, ownerIds, resourcesByOwner);
+        if (!ownerIds.isEmpty()) {
+            fetchResourcesByOwners(UploadPurpose.CHAT_MEDIA, ownerIds, resourcesByOwner);
+        }
+
+        Set<Long> withoutFile = new HashSet<>(ownerIds);
+        withoutFile.removeAll(resourcesByOwner.keySet());
+        Set<Long> deletedSinceRead =
+                withoutFile.isEmpty() ? Set.of() : chatMessageService.getDeletedMediaMessageIds(withoutFile);
 
         Map<MediaChatMessageGraphQLDto, Try<ResourceGraphQLDto>> result = new HashMap<>();
         for (MediaChatMessageGraphQLDto message : messages) {
             List<ResourceGraphQLDto> resources = resourcesByOwner.get(message.getId());
-            if (message.getDeletedDate() != null) {
+            if (message.getDeletedDate() != null || deletedSinceRead.contains(message.getId())) {
                 result.put(message, Try.succeeded(null));
             } else if (resources == null) {
                 result.put(message, Try.failed(new IllegalStateException("A media message has no stored file")));

@@ -2,6 +2,9 @@ package com.wilton.playground.notification.controller;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.exception.ResourceNotFoundException;
@@ -12,6 +15,7 @@ import com.wilton.playground.notification.controller.dto.ChatRoomGraphQLDto;
 import com.wilton.playground.notification.controller.dto.DirectMessageChatRoomGraphQLDto;
 import com.wilton.playground.notification.controller.dto.MediaChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.TextChatMessageGraphQLDto;
+import com.wilton.playground.notification.domain.ChatMessage;
 import com.wilton.playground.notification.domain.DirectMessageChatRoom;
 import com.wilton.playground.notification.domain.MediaChatMessage;
 import com.wilton.playground.notification.domain.TextChatMessage;
@@ -21,12 +25,19 @@ import com.wilton.playground.notification.service.ChatMessageService;
 import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.notification.service.dto.SendChatMessageRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatMessageRequest;
+import com.wilton.playground.resource.controller.dto.FileResourceGraphQLDto;
+import com.wilton.playground.resource.controller.dto.ResourceGraphQLDto;
+import com.wilton.playground.resource.domain.ResourceMetadata;
+import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.domain.UploadRejectionReason;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.resource.service.UploadRejectedException;
 import com.wilton.playground.user.service.FollowService;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
@@ -36,6 +47,16 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @GraphQlTest({ChatMessageController.class, ChatRoomController.class})
 class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
+
+    private static final String MEDIA_RESOURCES_QUERY = """
+            query {
+              chatRoom(id: 1) {
+                chatMessages(last: 20) {
+                  edges { node { ... on MediaChatMessage { id resource { id } } } }
+                }
+              }
+            }
+            """;
 
     @MockitoBean
     private ChatMessageService chatMessageService;
@@ -430,6 +451,101 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("201")
                 .path("chatRoom.chatMessages.edges[0].node.resource")
                 .valueIsNull();
+    }
+
+    @Test
+    void mediaResource_fileGoneBecauseTheMessageWasDeletedSinceItWasRead_isNullWithoutAnError() {
+        MediaChatMessageGraphQLDto messageDto = stubRoomWithMediaMessages(202L).getFirst();
+        when(resourceService.getResourcesByOwners(eq(UploadPurpose.CHAT_MEDIA), any(), any()))
+                .thenReturn(Window.from(List.of(), ScrollPosition::offset, false));
+        when(chatMessageService.getDeletedMediaMessageIds(Set.of(202L))).thenReturn(Set.of(202L));
+
+        graphQlTester
+                .document(MEDIA_RESOURCES_QUERY)
+                .execute()
+                .errors()
+                .verify()
+                .path("chatRoom.chatMessages.edges[0].node.id")
+                .entity(String.class)
+                .isEqualTo(String.valueOf(messageDto.getId()))
+                .path("chatRoom.chatMessages.edges[0].node.resource")
+                .valueIsNull();
+    }
+
+    @Test
+    void mediaResource_missingForAMessageThatIsStillLive_isAnErrorOnTheField_andOnlyTheMissesAreLookedUp() {
+        List<MediaChatMessageGraphQLDto> messageDtos = stubRoomWithMediaMessages(201L, 203L);
+        ResourceMetadata file = new ResourceMetadata();
+        file.setId(7L);
+        file.setOwnerEntityId(201L);
+        FileResourceGraphQLDto fileDto = new FileResourceGraphQLDto();
+        fileDto.setId(7L);
+        when(resourceService.getResourcesByOwners(eq(UploadPurpose.CHAT_MEDIA), any(), any()))
+                .thenReturn(Window.from(List.of(file), ScrollPosition::offset, false));
+        when(conversionService.convert(eq(file), eq(ResourceGraphQLDto.class))).thenReturn(fileDto);
+        when(chatMessageService.getDeletedMediaMessageIds(any())).thenReturn(Set.of());
+
+        graphQlTester
+                .document(MEDIA_RESOURCES_QUERY)
+                .execute()
+                .errors()
+                .expect(error -> "chatRoom.chatMessages.edges[1].node.resource".equals(error.getPath())
+                        && "INTERNAL_ERROR".equals(String.valueOf(error.getErrorType())))
+                .verify()
+                .path("chatRoom.chatMessages.edges[0].node.resource.id")
+                .entity(String.class)
+                .isEqualTo("7")
+                .path("chatRoom.chatMessages.edges[1].node.id")
+                .entity(String.class)
+                .isEqualTo(String.valueOf(messageDtos.get(1).getId()))
+                .path("chatRoom.chatMessages.edges[1].node.resource")
+                .valueIsNull();
+
+        verify(chatMessageService, times(1)).getDeletedMediaMessageIds(Set.of(203L));
+    }
+
+    @Test
+    void mediaResource_everyMessageDeleted_looksUpNoFile() {
+        List<MediaChatMessageGraphQLDto> messageDtos = stubRoomWithMediaMessages(204L);
+        messageDtos.getFirst().setDeletedDate(Instant.parse("2026-01-01T00:00:00Z"));
+
+        graphQlTester
+                .document(MEDIA_RESOURCES_QUERY)
+                .execute()
+                .errors()
+                .verify()
+                .path("chatRoom.chatMessages.edges[0].node.resource")
+                .valueIsNull();
+
+        verify(resourceService, never()).getResourcesByOwners(any(), any(), any());
+        verify(chatMessageService, never()).getDeletedMediaMessageIds(any());
+    }
+
+    private List<MediaChatMessageGraphQLDto> stubRoomWithMediaMessages(Long... messageIds) {
+        setAuthentication(TestConstants.principal(1L));
+        DirectMessageChatRoom chatRoom = new DirectMessageChatRoom();
+        chatRoom.setId(1L);
+        DirectMessageChatRoomGraphQLDto chatRoomDto = new DirectMessageChatRoomGraphQLDto();
+        chatRoomDto.setId(1L);
+        when(chatRoomService.getChatRoomStrict(eq(1L), any())).thenReturn(chatRoom);
+        when(conversionService.convert(eq(chatRoom), eq(ChatRoomGraphQLDto.class)))
+                .thenReturn(chatRoomDto);
+
+        List<ChatMessage> messages = new ArrayList<>();
+        List<MediaChatMessageGraphQLDto> messageDtos = new ArrayList<>();
+        for (Long messageId : messageIds) {
+            MediaChatMessage message = new MediaChatMessage();
+            message.setId(messageId);
+            MediaChatMessageGraphQLDto messageDto = new MediaChatMessageGraphQLDto();
+            messageDto.setId(messageId);
+            when(conversionService.convert(eq(message), eq(ChatMessageGraphQLDto.class)))
+                    .thenReturn(messageDto);
+            messages.add(message);
+            messageDtos.add(messageDto);
+        }
+        when(chatMessageService.getMessages(eq(1L), any(), any()))
+                .thenReturn(Window.from(messages, ScrollPosition::offset, false));
+        return messageDtos;
     }
 
     @Test
