@@ -73,7 +73,10 @@ class ChatRoomMemberRepositoryTest extends AbstractDataJpaTest {
     }
 
     private <T> T inOneStatement(Supplier<T> query) {
-        Statistics stats = statistics();
+        Statistics stats = entityManager
+                .getEntityManagerFactory()
+                .unwrap(SessionFactory.class)
+                .getStatistics();
         boolean statsWereEnabled = stats.isStatisticsEnabled();
         stats.setStatisticsEnabled(true);
         stats.clear();
@@ -84,13 +87,6 @@ class ChatRoomMemberRepositoryTest extends AbstractDataJpaTest {
         } finally {
             stats.setStatisticsEnabled(statsWereEnabled);
         }
-    }
-
-    private Statistics statistics() {
-        return entityManager
-                .getEntityManagerFactory()
-                .unwrap(SessionFactory.class)
-                .getStatistics();
     }
 
     private void insertUser(long id) {

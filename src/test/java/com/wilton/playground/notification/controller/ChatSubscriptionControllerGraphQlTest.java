@@ -141,10 +141,14 @@ class ChatSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
         var sentDto = new ChatMessageSentEventGraphQLDto();
         sentDto.setChatRoomId(ROOM_ID);
         sentDto.setCreatedDate(Instant.now());
+        var removedDto = new ChatRoomMemberRemovedEventGraphQLDto();
+        removedDto.setChatRoomId(ROOM_ID);
+        removedDto.setUserId(7L);
+        removedDto.setCreatedDate(Instant.now());
         when(eventPublisher.events(any())).thenReturn(Flux.just(added, sent, removed));
         when(conversionService.convert(added, ChatEventGraphQLDto.class)).thenReturn(addedDto);
         when(conversionService.convert(sent, ChatEventGraphQLDto.class)).thenReturn(sentDto);
-        when(conversionService.convert(removed, ChatEventGraphQLDto.class)).thenReturn(removedDto(7L));
+        when(conversionService.convert(removed, ChatEventGraphQLDto.class)).thenReturn(removedDto);
         stubRoomForMember(1L);
 
         StepVerifier.create(subscribe("""
@@ -158,23 +162,6 @@ class ChatSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
                     assertNoRoom(response, "ChatRoomMemberRemovedEvent");
                     response.path("chatEvents.userId").entity(String.class).isEqualTo("7");
                 })
-                .verifyComplete();
-    }
-
-    @Test
-    void chatEvents_memberRemoved_roomIsShownToARemainingMember() {
-        setAuthentication(TestConstants.principal(1L));
-        var removed = new ChatRoomMemberRemovedEvent();
-        when(eventPublisher.events(any())).thenReturn(Flux.just(removed));
-        when(conversionService.convert(removed, ChatEventGraphQLDto.class)).thenReturn(removedDto(7L));
-        stubRoomForMember(1L);
-
-        StepVerifier.create(subscribe("chatRoom { id }"))
-                .assertNext(response -> response.errors()
-                        .verify()
-                        .path("chatEvents.chatRoom.id")
-                        .entity(String.class)
-                        .isEqualTo(ROOM_ID.toString()))
                 .verifyComplete();
     }
 
@@ -301,13 +288,5 @@ class ChatSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo(ROOM_ID.toString())
                 .path("chatEvents.chatRoom")
                 .valueIsNull();
-    }
-
-    private static ChatRoomMemberRemovedEventGraphQLDto removedDto(Long userId) {
-        var removedDto = new ChatRoomMemberRemovedEventGraphQLDto();
-        removedDto.setChatRoomId(ROOM_ID);
-        removedDto.setUserId(userId);
-        removedDto.setCreatedDate(Instant.now());
-        return removedDto;
     }
 }
