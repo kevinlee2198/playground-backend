@@ -42,8 +42,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.dataloader.Try;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Limit;
@@ -62,8 +61,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 public class ChatMessageController {
-    private static final Logger log = LoggerFactory.getLogger(ChatMessageController.class);
-
     private final ChatMessageService chatMessageService;
     private final ConversionService conversionService;
     private final ResourceService resourceService;
@@ -210,29 +207,25 @@ public class ChatMessageController {
     }
 
     @BatchMapping(typeName = "MediaChatMessage", field = "resource")
-    public Map<MediaChatMessageGraphQLDto, ResourceGraphQLDto> mediaChatMessageResource(
+    public Map<MediaChatMessageGraphQLDto, Try<ResourceGraphQLDto>> mediaChatMessageResource(
             List<MediaChatMessageGraphQLDto> messages) {
-        Set<Long> ownerIds =
-                messages.stream().map(MediaChatMessageGraphQLDto::getId).collect(Collectors.toSet());
+        Set<Long> ownerIds = messages.stream()
+                .filter(message -> message.getDeletedDate() == null)
+                .map(MediaChatMessageGraphQLDto::getId)
+                .collect(Collectors.toSet());
 
         Map<Long, List<ResourceGraphQLDto>> resourcesByOwner = new HashMap<>();
-        try {
-            fetchResourcesByOwners(UploadPurpose.CHAT_MEDIA, ownerIds, resourcesByOwner);
-        } catch (Exception e) {
-            log.warn("Failed to fetch resources for MediaChatMessage batch, returning nulls", e);
-            Map<MediaChatMessageGraphQLDto, ResourceGraphQLDto> result = new HashMap<>();
-            messages.forEach(m -> result.put(m, null));
-            return result;
-        }
+        fetchResourcesByOwners(UploadPurpose.CHAT_MEDIA, ownerIds, resourcesByOwner);
 
-        Map<MediaChatMessageGraphQLDto, ResourceGraphQLDto> result = new HashMap<>();
+        Map<MediaChatMessageGraphQLDto, Try<ResourceGraphQLDto>> result = new HashMap<>();
         for (MediaChatMessageGraphQLDto message : messages) {
             List<ResourceGraphQLDto> resources = resourcesByOwner.get(message.getId());
-            if (resources == null || resources.isEmpty()) {
-                log.warn("Missing resource for MediaChatMessage id={}", message.getId());
-                result.put(message, null);
+            if (message.getDeletedDate() != null) {
+                result.put(message, Try.succeeded(null));
+            } else if (resources == null) {
+                result.put(message, Try.failed(new IllegalStateException("A media message has no stored file")));
             } else {
-                result.put(message, resources.getFirst());
+                result.put(message, Try.succeeded(resources.getFirst()));
             }
         }
         return result;

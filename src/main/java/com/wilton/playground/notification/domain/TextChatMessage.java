@@ -3,12 +3,11 @@ package com.wilton.playground.notification.domain;
 import jakarta.persistence.Column;
 import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
-import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.AssertTrue;
 
 @Entity
 @DiscriminatorValue("TEXT")
 public class TextChatMessage extends UserChatMessage {
-    @NotEmpty
     @Column(name = "content", columnDefinition = "TEXT")
     private String content;
 
@@ -18,5 +17,10 @@ public class TextChatMessage extends UserChatMessage {
 
     public void setContent(String content) {
         this.content = content;
+    }
+
+    @AssertTrue
+    private boolean isContentPresentUnlessDeleted() {
+        return getDeletedDate() != null || (content != null && !content.isEmpty());
     }
 }

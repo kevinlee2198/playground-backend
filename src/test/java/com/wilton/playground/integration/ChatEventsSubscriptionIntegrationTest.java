@@ -12,10 +12,14 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
+import org.springframework.jdbc.core.JdbcTemplate;
 import reactor.core.Disposable;
 import reactor.core.Disposables;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
 
@@ -51,6 +55,15 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
             """;
 
     private final Disposable.Composite subscriptions = Disposables.composite();
+
+    @Autowired
+    private S3Client s3Client;
+
+    @Autowired
+    private S3Presigner s3Presigner;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @AfterEach
     void disposeSubscriptions() {
@@ -295,6 +308,124 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
             assertMemberLeftMessage(adminEvents.next(), joinerId);
             assertRemovedEventForThePersonRemoved(joinerEvents.next(), roomId, joinerId);
             joinerEvents.assertSilent();
+        }
+    }
+
+    @Nested
+    class DeletedMessages {
+
+        private static final String MESSAGE_EVENTS = """
+                subscription {
+                  chatEvents {
+                    __typename
+                    ... on ChatMessageEvent {
+                      chatMessage {
+                        ... on UserChatMessage { id deletedDate }
+                        ... on TextChatMessage { content }
+                        ... on MediaChatMessage { caption resource { id } }
+                      }
+                    }
+                  }
+                }
+                """;
+
+        @Test
+        void deletedText_eventCarriesNoText_andASecondDeleteSendsNothing() throws InterruptedException {
+            HttpGraphQlTester owner = provisionedTester("ce-del-owner");
+            HttpGraphQlTester member = provisionedTester("ce-del-member");
+            Long memberId = getCurrentUserId(member);
+            String roomId = createGroupChat(owner, memberId);
+            Listener memberEvents = listen("ce-del-member", MESSAGE_EVENTS);
+            awaitListening(owner, new Long[] {memberId}, memberEvents);
+            String messageId =
+                    sendMessage(owner, "textMessage: { chatRoomId: %s, content: \"Take it back\" }".formatted(roomId));
+            memberEvents.next();
+
+            deleteMessage(owner, messageId);
+
+            memberEvents
+                    .next()
+                    .errors()
+                    .verify()
+                    .path("chatEvents.__typename")
+                    .entity(String.class)
+                    .isEqualTo("ChatMessageDeletedEvent")
+                    .path("chatEvents.chatMessage.id")
+                    .entity(String.class)
+                    .isEqualTo(messageId)
+                    .path("chatEvents.chatMessage.deletedDate")
+                    .hasValue()
+                    .path("chatEvents.chatMessage.content")
+                    .valueIsNull();
+
+            deleteMessage(owner, messageId);
+
+            memberEvents.assertSilent();
+        }
+
+        @Test
+        void deletedMedia_eventCarriesNoCaptionAndNoFile() throws InterruptedException {
+            UploadTestFixtures fixtures = new UploadTestFixtures(s3Client, s3Presigner, jdbcTemplate);
+            fixtures.stubPresign();
+            fixtures.stubObjectPresent();
+            HttpGraphQlTester owner = provisionedTester("ce-del-media-owner");
+            HttpGraphQlTester member = provisionedTester("ce-del-media-member");
+            Long memberId = getCurrentUserId(member);
+            String roomId = createGroupChat(owner, memberId);
+            Listener memberEvents = listen("ce-del-media-member", MESSAGE_EVENTS);
+            awaitListening(owner, new Long[] {memberId}, memberEvents);
+            String resourceId =
+                    fixtures.requestUpload(owner, "chatMedia: { chatRoomId: %s }".formatted(roomId), "image/png");
+            String messageId = sendMessage(
+                    owner,
+                    "mediaMessage: { chatRoomId: %s, resourceId: %s, caption: \"Not for long\" }"
+                            .formatted(roomId, resourceId));
+            memberEvents.next();
+
+            deleteMessage(owner, messageId);
+
+            memberEvents
+                    .next()
+                    .errors()
+                    .verify()
+                    .path("chatEvents.__typename")
+                    .entity(String.class)
+                    .isEqualTo("ChatMessageDeletedEvent")
+                    .path("chatEvents.chatMessage.id")
+                    .entity(String.class)
+                    .isEqualTo(messageId)
+                    .path("chatEvents.chatMessage.deletedDate")
+                    .hasValue()
+                    .path("chatEvents.chatMessage.caption")
+                    .valueIsNull()
+                    .path("chatEvents.chatMessage.resource")
+                    .valueIsNull();
+        }
+
+        private String sendMessage(HttpGraphQlTester sender, String input) {
+            return sender.document("""
+                            mutation { sendChatMessage(input: { %s }) {
+                              ... on SendChatMessageResponse { chatMessage { id } }
+                            } }
+                            """.formatted(input))
+                    .execute()
+                    .errors()
+                    .verify()
+                    .path("sendChatMessage.chatMessage.id")
+                    .entity(String.class)
+                    .get();
+        }
+
+        private void deleteMessage(HttpGraphQlTester sender, String messageId) {
+            sender.document("""
+                            mutation { deleteChatMessage(input: { id: %s }) { __typename } }
+                            """.formatted(messageId))
+                    .execute()
+                    .errors()
+                    .verify()
+                    .path("deleteChatMessage.__typename")
+                    .entity(String.class)
+                    .isEqualTo("DeleteChatMessageResponse");
         }
     }
 

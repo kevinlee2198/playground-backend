@@ -135,14 +135,6 @@ public class ChatMessageServiceImpl implements ChatMessageService {
 
     @Override
     @Transactional(readOnly = true)
-    public ChatMessage getChatMessageStrict(Long id, PlaygroundPrincipal principal) {
-        return chatMessageRepository
-                .findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("chat-message", "id", id));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public Window<ChatMessage> getMessages(Long chatRoomId, Scrollable scrollable, PlaygroundPrincipal principal) {
         ChatRoom chatRoom = chatRoomRepository
                 .findById(chatRoomId)
@@ -156,9 +148,8 @@ public class ChatMessageServiceImpl implements ChatMessageService {
                 PlaygroundResourceAction.READ,
                 chatRoomEnricher(chatRoom.getId()));
 
-        return chatMessageRepository
-                .findByRoom_Id(chatRoom.getId(), scrollable.position(), scrollable.limit(), scrollable.sort())
-                .map(this::removeDeletedContent);
+        return chatMessageRepository.findByRoom_Id(
+                chatRoom.getId(), scrollable.position(), scrollable.limit(), scrollable.sort());
     }
 
     @Override
@@ -190,15 +181,6 @@ public class ChatMessageServiceImpl implements ChatMessageService {
                 query -> query.sortBy(scrollable.sort())
                         .limit(scrollable.limit().max())
                         .scroll(scrollable.position()));
-    }
-
-    private ChatMessage removeDeletedContent(ChatMessage chatMessage) {
-        if (chatMessage instanceof UserChatMessage userChatMessage
-                && userChatMessage.getDeletedDate() != null
-                && userChatMessage instanceof TextChatMessage textChatMessage) {
-            textChatMessage.setContent(null);
-        }
-        return chatMessage;
     }
 
     @Override
@@ -266,7 +248,9 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     @Override
     @Transactional
     public ChatMessage updateChatMessage(UpdateChatMessageRequest request, PlaygroundPrincipal principal) {
-        ChatMessage chatMessage = getChatMessageStrict(request.getId(), principal);
+        ChatMessage chatMessage = chatMessageRepository
+                .findWithLockById(request.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("chat-message", "id", request.getId()));
 
         if (!(chatMessage instanceof TextChatMessage textChatMessage)
                 || !(request instanceof UpdateTextChatMessageRequest textRequest)) {
@@ -282,6 +266,10 @@ public class ChatMessageServiceImpl implements ChatMessageService {
                 textChatMessage,
                 PlaygroundResourceAction.UPDATE,
                 chatMessageEnricher(textChatMessage, chatRoom.getId()));
+
+        if (textChatMessage.getDeletedDate() != null) {
+            throw new MessageNotEditableException("Deleted messages cannot be updated");
+        }
 
         TextChatMessage savedMessage = updateTextMessage(textChatMessage, textRequest);
 
@@ -305,7 +293,7 @@ public class ChatMessageServiceImpl implements ChatMessageService {
     @Override
     @Transactional
     public Optional<ChatMessage> deleteMessage(Long id, PlaygroundPrincipal principal) {
-        Optional<ChatMessage> chatMessageOptional = chatMessageRepository.findById(id);
+        Optional<ChatMessage> chatMessageOptional = chatMessageRepository.findWithLockById(id);
         if (chatMessageOptional.isEmpty()) {
             return chatMessageOptional;
         }
@@ -325,7 +313,19 @@ public class ChatMessageServiceImpl implements ChatMessageService {
                 PlaygroundResourceAction.DELETE,
                 chatMessageEnricher(userChatMessage, chatRoom.getId()));
 
+        if (userChatMessage.getDeletedDate() != null) {
+            return Optional.of(userChatMessage);
+        }
+
         userChatMessage.setDeletedDate(Instant.now());
+        if (userChatMessage instanceof TextChatMessage textChatMessage) {
+            textChatMessage.setContent(null);
+        } else if (userChatMessage instanceof MediaChatMessage mediaChatMessage) {
+            mediaChatMessage.setCaption(null);
+            resourceService
+                    .getResourcesByOwner(UploadPurpose.CHAT_MEDIA, mediaChatMessage.getId(), Scrollable.unbounded())
+                    .forEach(resource -> resourceService.deleteForOwningModule(resource.getId()));
+        }
 
         ChatMessage savedMessage = chatMessageRepository.save(chatMessage);
         chatRoom.setLastModifiedDate(Instant.now());

@@ -13,6 +13,7 @@ import com.wilton.playground.notification.controller.dto.DirectMessageChatRoomGr
 import com.wilton.playground.notification.controller.dto.MediaChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.TextChatMessageGraphQLDto;
 import com.wilton.playground.notification.domain.DirectMessageChatRoom;
+import com.wilton.playground.notification.domain.MediaChatMessage;
 import com.wilton.playground.notification.domain.TextChatMessage;
 import com.wilton.playground.notification.exception.MessageNotEditableException;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
@@ -385,6 +386,50 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("updateChatMessage.message")
                 .entity(String.class)
                 .isEqualTo("Message is no longer editable");
+    }
+
+    @Test
+    void mediaResource_lookupFails_isAnErrorOnTheField_notAMissingFile() {
+        setAuthentication(TestConstants.principal(1L));
+        DirectMessageChatRoom chatRoom = new DirectMessageChatRoom();
+        chatRoom.setId(1L);
+        DirectMessageChatRoomGraphQLDto chatRoomDto = new DirectMessageChatRoomGraphQLDto();
+        chatRoomDto.setId(1L);
+        MediaChatMessage message = new MediaChatMessage();
+        message.setId(201L);
+        MediaChatMessageGraphQLDto messageDto = new MediaChatMessageGraphQLDto();
+        messageDto.setId(201L);
+
+        when(chatRoomService.getChatRoomStrict(eq(1L), any())).thenReturn(chatRoom);
+        when(conversionService.convert(eq(chatRoom), eq(ChatRoomGraphQLDto.class)))
+                .thenReturn(chatRoomDto);
+        when(chatMessageService.getMessages(eq(1L), any(), any()))
+                .thenReturn(Window.from(List.of(message), ScrollPosition::offset, false));
+        when(conversionService.convert(eq(message), eq(ChatMessageGraphQLDto.class)))
+                .thenReturn(messageDto);
+        when(resourceService.getResourcesByOwners(any(), any(), any()))
+                .thenThrow(new IllegalStateException("storage unavailable"));
+
+        graphQlTester
+                .document("""
+                        query {
+                          chatRoom(id: 1) {
+                            chatMessages(last: 20) {
+                              edges { node { ... on MediaChatMessage { id resource { id } } } }
+                            }
+                          }
+                        }
+                        """)
+                .execute()
+                .errors()
+                .expect(error -> "chatRoom.chatMessages.edges[0].node.resource".equals(error.getPath())
+                        && "INTERNAL_ERROR".equals(String.valueOf(error.getErrorType())))
+                .verify()
+                .path("chatRoom.chatMessages.edges[0].node.id")
+                .entity(String.class)
+                .isEqualTo("201")
+                .path("chatRoom.chatMessages.edges[0].node.resource")
+                .valueIsNull();
     }
 
     @Test

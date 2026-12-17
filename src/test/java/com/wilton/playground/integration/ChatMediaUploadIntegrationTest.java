@@ -6,6 +6,9 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
+import com.wilton.playground.notification.service.ChatMessageService;
 import com.wilton.playground.resource.service.impl.SniffFixtures;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -18,6 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
@@ -25,6 +29,10 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
 
     private static final String MIME = "image/png";
+    private static final String CAPTION = "A private caption";
+
+    @Autowired
+    private ChatMessageService chatMessageService;
 
     @Autowired
     private S3Client s3Client;
@@ -226,6 +234,152 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
         assertThat(messageIds).hasSize(1);
         assertThat(fixtures.ownerEntityId(resourceId)).isEqualTo(messageIds.getFirst());
         assertThat(fixtures.status(resourceId)).isEqualTo("PERMANENT");
+    }
+
+    @Test
+    void deletedMediaMessage_erasesCaptionAndFile_fromTheListTheReplyAndStorage() {
+        String resourceId = fixtures.requestUpload(member, chatMedia(roomA), MIME);
+        String key = fixtures.key(resourceId);
+        String messageId = sendWithCaption(member, roomA, resourceId);
+        String replyId = replyTo(sender, roomA, messageId);
+
+        assertThat(fixtures.typename(member, "deleteChatMessage", "id: " + messageId))
+                .isEqualTo("DeleteChatMessageResponse");
+
+        sender.document("""
+                        query {
+                          chatRoom(id: %s) {
+                            chatMessages(last: 10) {
+                              edges {
+                                node {
+                                  ... on UserChatMessage { id deletedDate }
+                                  ... on MediaChatMessage { caption resource { id } }
+                                  ... on TextChatMessage {
+                                    replyTo { id deletedDate ... on MediaChatMessage { caption resource { id } } }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                        """.formatted(roomA))
+                .execute()
+                .errors()
+                .verify()
+                .path("chatRoom.chatMessages.edges[0].node.id")
+                .entity(String.class)
+                .isEqualTo(messageId)
+                .path("chatRoom.chatMessages.edges[0].node.deletedDate")
+                .hasValue()
+                .path("chatRoom.chatMessages.edges[0].node.caption")
+                .valueIsNull()
+                .path("chatRoom.chatMessages.edges[0].node.resource")
+                .valueIsNull()
+                .path("chatRoom.chatMessages.edges[1].node.id")
+                .entity(String.class)
+                .isEqualTo(replyId)
+                .path("chatRoom.chatMessages.edges[1].node.replyTo.id")
+                .entity(String.class)
+                .isEqualTo(messageId)
+                .path("chatRoom.chatMessages.edges[1].node.replyTo.deletedDate")
+                .hasValue()
+                .path("chatRoom.chatMessages.edges[1].node.replyTo.caption")
+                .valueIsNull()
+                .path("chatRoom.chatMessages.edges[1].node.replyTo.resource")
+                .valueIsNull();
+
+        assertThat(jdbcTemplate.queryForObject(
+                        "select caption from chat_message where id = ?", String.class, Long.valueOf(messageId)))
+                .isNull();
+        assertThat(jdbcTemplate.queryForObject(
+                        "select count(*) from resource_metadata where id = ?", Integer.class, Long.valueOf(resourceId)))
+                .isZero();
+        verify(s3Client).deleteObject(argThat((DeleteObjectRequest r) -> key.equals(r.key())));
+    }
+
+    @Test
+    void deleteOfAMediaMessage_rolledBack_keepsTheCaptionTheRowAndTheFile() {
+        String resourceId = fixtures.requestUpload(member, chatMedia(roomA), MIME);
+        String messageId = sendWithCaption(member, roomA, resourceId);
+        PlaygroundPrincipal memberPrincipal =
+                ArchiveRaceSupport.principal(new Caller(member, getCurrentUserId(member), "cmu-member"));
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            chatMessageService.deleteMessage(Long.valueOf(messageId), memberPrincipal);
+            status.setRollbackOnly();
+        });
+
+        assertThat(jdbcTemplate.queryForObject(
+                        "select caption from chat_message where id = ?", String.class, Long.valueOf(messageId)))
+                .isEqualTo(CAPTION);
+        assertThat(fixtures.status(resourceId)).isEqualTo("PERMANENT");
+        verify(s3Client, never()).deleteObject(any(DeleteObjectRequest.class));
+    }
+
+    @Test
+    void mediaMessageWhoseFileIsMissing_answersAnErrorOnTheResourceField() {
+        String resourceId = fixtures.requestUpload(member, chatMedia(roomA), MIME);
+        String messageId = sendWithCaption(member, roomA, resourceId);
+        jdbcTemplate.update("delete from resource_metadata where id = ?", Long.valueOf(resourceId));
+
+        sender.document("""
+                        query {
+                          chatRoom(id: %s) {
+                            chatMessages(last: 10) {
+                              edges { node { ... on MediaChatMessage { id caption resource { id } } } }
+                            }
+                          }
+                        }
+                        """.formatted(roomA))
+                .execute()
+                .errors()
+                .expect(error -> "chatRoom.chatMessages.edges[0].node.resource".equals(error.getPath())
+                        && "INTERNAL_ERROR".equals(String.valueOf(error.getErrorType())))
+                .verify()
+                .path("chatRoom.chatMessages.edges[0].node.id")
+                .entity(String.class)
+                .isEqualTo(messageId)
+                .path("chatRoom.chatMessages.edges[0].node.caption")
+                .entity(String.class)
+                .isEqualTo(CAPTION)
+                .path("chatRoom.chatMessages.edges[0].node.resource")
+                .valueIsNull();
+    }
+
+    private String sendWithCaption(HttpGraphQlTester t, String chatRoomId, String resourceId) {
+        return t.document("""
+                        mutation {
+                          sendChatMessage(input: {
+                            mediaMessage: { chatRoomId: %s, resourceId: %s, caption: "%s" }
+                          }) {
+                            ... on SendChatMessageResponse { chatMessage { id } }
+                          }
+                        }
+                        """.formatted(chatRoomId, resourceId, CAPTION))
+                .execute()
+                .errors()
+                .verify()
+                .path("sendChatMessage.chatMessage.id")
+                .entity(String.class)
+                .get();
+    }
+
+    private static String replyTo(HttpGraphQlTester t, String chatRoomId, String replyToId) {
+        return t.document("""
+                        mutation {
+                          sendChatMessage(input: {
+                            textMessage: { chatRoomId: %s, content: "Nice", replyToId: %s }
+                          }) {
+                            ... on SendChatMessageResponse { chatMessage { id } }
+                          }
+                        }
+                        """.formatted(chatRoomId, replyToId))
+                .execute()
+                .errors()
+                .verify()
+                .path("sendChatMessage.chatMessage.id")
+                .entity(String.class)
+                .get();
     }
 
     private String send(HttpGraphQlTester t, String chatRoomId, String resourceId) {
