@@ -48,20 +48,24 @@ public final class FollowSpecifications {
             Path<Long> listed = root.get(listedSide).get("id");
             return cb.and(
                     owner,
-                    cb.not(blockExists(query, cb, "blocker", viewerId, listed)),
-                    cb.not(blockExists(query, cb, "blocked", viewerId, listed)));
+                    cb.not(blockExists(query, cb, "blocker", viewerId, "blocked", listed)),
+                    cb.not(blockExists(query, cb, "blocked", viewerId, "blocker", listed)));
         };
     }
 
     private static Predicate blockExists(
-            CriteriaQuery<?> query, CriteriaBuilder cb, String viewerSide, Long viewerId, Path<Long> listed) {
-        String listedSide = viewerSide.equals("blocker") ? "blocked" : "blocker";
+            CriteriaQuery<?> query,
+            CriteriaBuilder cb,
+            String viewerRole,
+            Long viewerId,
+            String listedRole,
+            Path<Long> listed) {
         Subquery<Integer> block = query.subquery(Integer.class);
         Root<UserBlock> row = block.from(UserBlock.class);
         block.select(cb.literal(1))
                 .where(
-                        cb.equal(row.get(viewerSide).get("id"), viewerId),
-                        cb.equal(row.get(listedSide).get("id"), listed));
+                        cb.equal(row.get(viewerRole).get("id"), viewerId),
+                        cb.equal(row.get(listedRole).get("id"), listed));
         return cb.exists(block);
     }
 }
