@@ -1,7 +1,7 @@
 package com.wilton.playground.notification.service.impl;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.notification.repository.ChatRoomRepository;
+import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.service.ChatEventPublisher;
 import com.wilton.playground.notification.service.dto.event.ChatEvent;
 import com.wilton.playground.notification.service.dto.event.ChatRoomMemberRemovedEvent;
@@ -19,11 +19,11 @@ import reactor.core.publisher.Sinks;
 public class ChatEventPublisherImpl implements ChatEventPublisher {
     private final Map<Long, Sinks.Many<ChatEvent>> SINKS = new ConcurrentHashMap<>();
 
-    private final ChatRoomRepository chatRoomRepository;
+    private final ChatRoomMemberRepository chatRoomMemberRepository;
 
     @Autowired
-    public ChatEventPublisherImpl(ChatRoomRepository chatRoomRepository) {
-        this.chatRoomRepository = chatRoomRepository;
+    public ChatEventPublisherImpl(ChatRoomMemberRepository chatRoomMemberRepository) {
+        this.chatRoomMemberRepository = chatRoomMemberRepository;
     }
 
     @Override
@@ -34,11 +34,7 @@ public class ChatEventPublisherImpl implements ChatEventPublisher {
     @Override
     @Transactional(readOnly = true)
     public void publish(ChatEvent event) {
-        Set<Long> recipientIds = new HashSet<>();
-        chatRoomRepository
-                .findById(event.getChatRoomId())
-                .ifPresent(chatRoom -> chatRoom.getMembers()
-                        .forEach(member -> recipientIds.add(member.getUser().getId())));
+        Set<Long> recipientIds = new HashSet<>(chatRoomMemberRepository.findUserIdsByChatRoomId(event.getChatRoomId()));
         if (event instanceof ChatRoomMemberRemovedEvent removed) {
             recipientIds.add(removed.getUserId());
         }

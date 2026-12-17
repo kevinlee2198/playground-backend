@@ -5,20 +5,15 @@ import static com.wilton.playground.common.test.TestConstants.USER_2_ID;
 import static com.wilton.playground.common.test.TestConstants.principal;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.common.shared.ChatRoomRole;
 import com.wilton.playground.common.test.OverlappingPublishes;
 import com.wilton.playground.common.test.OverlappingPublishes.Target;
-import com.wilton.playground.notification.domain.ChatRoomMember;
-import com.wilton.playground.notification.domain.GroupChatRoom;
-import com.wilton.playground.notification.repository.ChatRoomRepository;
+import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.service.dto.event.ChatEvent;
 import com.wilton.playground.notification.service.dto.event.ChatMessageSentEvent;
 import com.wilton.playground.notification.service.dto.event.ChatRoomMemberRemovedEvent;
-import com.wilton.playground.user.domain.PlaygroundUser;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Optional;
-import java.util.Set;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -30,12 +25,12 @@ class ChatEventPublisherImplTest {
     private static final Long ROOM_ID = 10L;
 
     @Mock
-    private ChatRoomRepository chatRoomRepository;
+    private ChatRoomMemberRepository chatRoomMemberRepository;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        when(chatRoomRepository.findById(ROOM_ID)).thenReturn(Optional.of(roomWithOneMember()));
+        when(chatRoomMemberRepository.findUserIdsByChatRoomId(ROOM_ID)).thenReturn(List.of(USER_1_ID));
     }
 
     @Nested
@@ -43,7 +38,7 @@ class ChatEventPublisherImplTest {
 
         @Test
         void memberRemoved_reachesRemainingMembersAndThePersonRemoved() {
-            ChatEventPublisherImpl publisher = new ChatEventPublisherImpl(chatRoomRepository);
+            ChatEventPublisherImpl publisher = new ChatEventPublisherImpl(chatRoomMemberRepository);
             ChatRoomMemberRemovedEvent removed = new ChatRoomMemberRemovedEvent();
             removed.setChatRoomId(ROOM_ID);
             removed.setUserId(USER_2_ID);
@@ -66,7 +61,7 @@ class ChatEventPublisherImplTest {
 
         @Test
         void messageEvent_reachesOnlyCurrentMembers() {
-            ChatEventPublisherImpl publisher = new ChatEventPublisherImpl(chatRoomRepository);
+            ChatEventPublisherImpl publisher = new ChatEventPublisherImpl(chatRoomMemberRepository);
             ChatEvent message = chatMessageSentEvent(1L);
 
             StepVerifier member = StepVerifier.create(publisher.events(principal(USER_1_ID)))
@@ -92,7 +87,7 @@ class ChatEventPublisherImplTest {
         @Test
         void twoThreadsPublishingToOneMemberAtOnce_subscriberReceivesEveryEvent() throws Exception {
             OverlappingPublishes.assertBothArrive(chatMessageSentEvent(1L), chatMessageSentEvent(2L), () -> {
-                ChatEventPublisherImpl publisher = new ChatEventPublisherImpl(chatRoomRepository);
+                ChatEventPublisherImpl publisher = new ChatEventPublisherImpl(chatRoomMemberRepository);
                 return new Target<>(publisher.events(principal(USER_1_ID)), publisher::publish);
             });
         }
@@ -104,20 +99,5 @@ class ChatEventPublisherImplTest {
         event.setChatMessageId(chatMessageId);
         event.setCreatedDate(Instant.now());
         return event;
-    }
-
-    private static GroupChatRoom roomWithOneMember() {
-        PlaygroundUser user = new PlaygroundUser();
-        user.setId(USER_1_ID);
-        ChatRoomMember member = new ChatRoomMember();
-        member.setId(1L);
-        member.setUser(user);
-        member.setRole(ChatRoomRole.MEMBER);
-        GroupChatRoom room = new GroupChatRoom();
-        room.setId(ROOM_ID);
-        room.setName("Test Group");
-        member.setChatRoom(room);
-        room.setMembers(Set.of(member));
-        return room;
     }
 }
