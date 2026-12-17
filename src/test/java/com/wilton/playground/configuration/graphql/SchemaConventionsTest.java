@@ -577,8 +577,8 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
 
             assertThat(offenders)
                     .as("An object a notification points to can be deleted or stop being readable. A non-null field"
-                            + " turns that one null into the loss of the whole notification list. Make it nullable"
-                            + " and say when it is null.")
+                            + " then loses the whole notification list or ends the live stream. Make it nullable and"
+                            + " say when it is null.")
                     .isEmpty();
         }
     }

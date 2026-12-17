@@ -137,19 +137,18 @@ class NotificationIntegrationTest extends AbstractIntegrationTest {
 
         private HttpGraphQlTester owner;
         private HttpGraphQlTester player;
-        private Long ownerId;
         private Long playerId;
 
         @BeforeEach
         void setUp() {
             owner = authenticatedTester("notif-missing-owner");
             player = authenticatedTester("notif-missing-player");
-            ownerId = getCurrentUserId(owner);
             playerId = getCurrentUserId(player);
         }
 
         @Test
         void invitationDeclined_listLoads_gameAndInvitationNull_otherNotificationWhole() {
+            Long ownerId = getCurrentUserId(owner);
             String gameId = createPrivateGame();
             String invitationId = invite(gameId);
             followUser(owner, playerId);
