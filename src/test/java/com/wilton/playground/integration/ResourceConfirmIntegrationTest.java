@@ -470,8 +470,7 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
     private List<String> confirmConcurrently(HttpGraphQlTester user, Long userId, String first, String second)
             throws Exception {
         try (ExecutorService pool = Executors.newFixedThreadPool(2);
-                GameRowLockGate gate = GameRowLockGate.forOwnerSlot(
-                        transactionManager, advisoryLock, jdbcTemplate, UploadPurpose.USER_PROFILE_PICTURE, userId)) {
+                GameRowLockGate gate = profilePictureSlot(userId)) {
             gate.hold();
             Future<String> firstConfirm = pool.submit(() -> confirm(user, first));
             Future<String> secondConfirm = pool.submit(() -> confirm(user, second));
