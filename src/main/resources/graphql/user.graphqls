@@ -244,8 +244,8 @@ type GameStartedNotification implements Notification & Node {
     id: ID!
     isRead: Boolean!
     createdDate: DateTime!
-    """The game that started."""
-    game: Game!
+    """The game that started. Null if it was deleted or you can no longer view it."""
+    game: Game
 }
 
 """Someone added you to a game that has already been played. Sent at most once per game."""
@@ -265,9 +265,9 @@ type GameInvitationReceivedNotification implements Notification & Node {
     createdDate: DateTime!
     """The user who sent the invitation."""
     inviter: User!
-    """The game the invitation is for."""
-    game: Game!
-    """The invitation itself. Null if the invitation was declined (deleted) after the notification was created."""
+    """The game the invitation is for. Null if it was deleted or you can no longer view it."""
+    game: Game
+    """The invitation itself. Null if it was declined or its game was deleted."""
     invitation: GameInvitation
 }
 
@@ -308,7 +308,8 @@ type ReadNotificationsResponse {
 }
 
 type NotificationEvent {
-    notification: Notification!
+    """Null if the notification was deleted before this event reached you."""
+    notification: Notification
 }
 
 input QueryUserInput @oneOf {
