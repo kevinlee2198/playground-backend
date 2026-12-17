@@ -730,6 +730,46 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
                     .entity(String.class)
                     .isEqualTo(gameId);
         }
+
+        @Test
+        void cancelledInvitationToPrivateGame_reachedFromNotification_gameNull() {
+            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-c");
+            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB + "-c");
+            provisionUser(inviteeTester);
+            Long inviteeId = getCurrentUserId(inviteeTester);
+
+            String gameId = createPrivateGame(ownerTester);
+            String invitationId = sendInvitation(ownerTester, gameId, inviteeId);
+            awaitNotificationCount(inviteeTester, 1);
+            cancelInvitation(ownerTester, invitationId);
+
+            inviteeTester
+                    .document("""
+                            query {
+                              notifications(first: 10) {
+                                edges {
+                                  node {
+                                    ... on GameInvitationReceivedNotification {
+                                      game { id }
+                                      invitation { id status game { id } }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                            """)
+                    .execute()
+                    .path("notifications.edges[0].node.game")
+                    .valueIsNull()
+                    .path("notifications.edges[0].node.invitation.id")
+                    .entity(String.class)
+                    .isEqualTo(invitationId)
+                    .path("notifications.edges[0].node.invitation.status")
+                    .entity(String.class)
+                    .isEqualTo("CANCELLED")
+                    .path("notifications.edges[0].node.invitation.game")
+                    .valueIsNull();
+        }
     }
 
     @Nested

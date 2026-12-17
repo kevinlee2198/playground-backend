@@ -1398,7 +1398,8 @@ enum GameInvitationStatus {
 
 type GameInvitation implements Node {
   id: ID!
-  game: Game!
+  """The game the invitation is for. Null if you can no longer view it, for example after the invitation was cancelled."""
+  game: Game
   """The user who sent the invitation."""
   inviter: User!
   """The user being invited."""
