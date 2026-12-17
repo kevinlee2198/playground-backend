@@ -443,6 +443,27 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void blockMidSubscription_disputeNoteWithheldOnTheNextEvent() throws InterruptedException {
+        DisputeScenario s = disputeScenario("n-mid");
+        Long secondGameId = createScheduledGame(s.admin(), s.leagueId(), s.seasonId(), s.rickTeamId(), s.mortyTeamId());
+        reportWithScore(s.rick(), s.gameId());
+        reportWithScore(s.rick(), secondGameId);
+        awaitNoIncompletePublications();
+        List<Map<String, Object>> reporterPushes = subscribeToResultNotifications("n-mid-rick");
+
+        dispute(s.morty(), s.gameId(), "first note");
+        Map<String, Object> beforeBlock = awaitPush(reporterPushes, "GameResultDisputedNotification");
+        blockUser(s.morty(), s.rickId());
+        dispute(s.morty(), secondGameId, "second note");
+        Map<String, Object> afterBlock = awaitPush(
+                reporterPushes,
+                push -> "GameResultDisputedNotification".equals(push.get("__typename")) && push != beforeBlock);
+
+        assertThat(beforeBlock.get("note")).isEqualTo("first note");
+        assertThat(afterBlock.get("note")).isNull();
+    }
+
+    @Test
     void adminReports_bothCaptainsNotified() {
         HttpGraphQlTester admin = provisionedTester("n-admin-report-admin");
         Long adminId = getCurrentUserId(admin);
@@ -594,6 +615,10 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
             Long rickId,
             HttpGraphQlTester morty,
             Long mortyId,
+            Long leagueId,
+            Long seasonId,
+            Long rickTeamId,
+            Long mortyTeamId,
             Long gameId) {}
 
     private DisputeScenario disputeScenario(String prefix) {
@@ -608,7 +633,17 @@ class LeagueNotificationIntegrationTest extends AbstractIntegrationTest {
         Long mortyTeamId = provisionLeagueMemberAsCaptain(admin, morty, leagueId, seasonId, "Blues");
         Long gameId = createScheduledGame(admin, leagueId, seasonId, rickTeamId, mortyTeamId);
         return new DisputeScenario(
-                admin, getCurrentUserId(admin), rick, getCurrentUserId(rick), morty, getCurrentUserId(morty), gameId);
+                admin,
+                getCurrentUserId(admin),
+                rick,
+                getCurrentUserId(rick),
+                morty,
+                getCurrentUserId(morty),
+                leagueId,
+                seasonId,
+                rickTeamId,
+                mortyTeamId,
+                gameId);
     }
 
     private void dispute(HttpGraphQlTester tester, Long gameId, String note) {
