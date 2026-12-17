@@ -2,8 +2,10 @@ package com.wilton.playground.core.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
+import com.wilton.playground.common.controller.dto.error.InvalidInputError;
 import com.wilton.playground.common.controller.dto.error.RateLimitedError;
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -255,6 +257,8 @@ public class GameMediaController {
             return new EndLivestreamResponseGraphQLDto(conversionService.convert(gameMedia, GameMediaGraphQLDto.class));
         } catch (ResourceNotFoundException e) {
             return new GameMediaNotFoundError(e.getMessage());
+        } catch (InvalidInputException e) {
+            return InvalidInputError.from(e);
         }
     }
 

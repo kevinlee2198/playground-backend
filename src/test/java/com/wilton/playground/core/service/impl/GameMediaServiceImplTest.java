@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -834,6 +835,43 @@ class GameMediaServiceImplTest {
 
             assertThatThrownBy(() -> service.endLivestream(10L, TestConstants.principal(2L)))
                     .isInstanceOf(AccessDeniedException.class);
+            verify(gameMediaRepository, never()).save(any());
+        }
+
+        @Test
+        void endLivestream_image_refused_unchanged() {
+            assertEndingIsRefused(MediaType.IMAGE);
+        }
+
+        @Test
+        void endLivestream_link_refused_unchanged() {
+            assertEndingIsRefused(MediaType.LINK);
+        }
+
+        @Test
+        void endLivestream_deniedCallerOnAnImage_sameAccessDeniedAsToday() {
+            GameMedia gameMedia = createGameMedia(10L, MediaType.IMAGE, MediaSource.UPLOAD, 1L);
+            when(gameMediaRepository.findById(10L)).thenReturn(Optional.of(gameMedia));
+            stubParticipantsAndOwnership(1L);
+            stubPermissionDenied(PlaygroundResourceAction.END);
+
+            assertThatThrownBy(() -> service.endLivestream(10L, TestConstants.principal(2L)))
+                    .isInstanceOf(AccessDeniedException.class);
+            verify(gameMediaRepository, never()).save(any());
+        }
+
+        private void assertEndingIsRefused(MediaType type) {
+            GameMedia gameMedia = createGameMedia(10L, type, MediaSource.UPLOAD, 1L);
+            when(gameMediaRepository.findById(10L)).thenReturn(Optional.of(gameMedia));
+            stubParticipantsAndOwnership(1L);
+            stubPermissionAllowed(PlaygroundResourceAction.END);
+
+            assertThatThrownBy(() -> service.endLivestream(10L, TestConstants.principal(1L)))
+                    .isInstanceOfSatisfying(InvalidInputException.class, e -> {
+                        assertThat(e.getField()).isNull();
+                        assertThat(e.getCode()).isEqualTo("NOT_A_LIVESTREAM");
+                    });
+            assertThat(gameMedia.getType()).isEqualTo(type);
             verify(gameMediaRepository, never()).save(any());
         }
 

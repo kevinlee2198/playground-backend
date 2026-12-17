@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 
+import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -761,6 +762,37 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
                     .path("endLivestream.message")
                     .entity(String.class)
                     .matches(msg -> msg.contains("gameMedia"));
+        }
+
+        @Test
+        void notALivestream_invalidInputError_fieldNull_fixedCode() {
+            PlaygroundPrincipal principal = TestConstants.principal(42L);
+            setAuthentication(principal);
+
+            when(gameMediaService.endLivestream(eq(301L), eq(principal)))
+                    .thenThrow(new InvalidInputException(null, "NOT_A_LIVESTREAM"));
+
+            graphQlTester
+                    .document("""
+                            mutation {
+                              endLivestream(input: { id: "301" }) {
+                                __typename
+                                ... on InvalidInputError { message field code }
+                              }
+                            }
+                            """)
+                    .execute()
+                    .path("endLivestream.__typename")
+                    .entity(String.class)
+                    .isEqualTo("InvalidInputError")
+                    .path("endLivestream.message")
+                    .entity(String.class)
+                    .isEqualTo("Only a livestream can be ended.")
+                    .path("endLivestream.field")
+                    .valueIsNull()
+                    .path("endLivestream.code")
+                    .entity(String.class)
+                    .isEqualTo("NOT_A_LIVESTREAM");
         }
     }
 

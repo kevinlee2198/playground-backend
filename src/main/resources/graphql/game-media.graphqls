@@ -258,6 +258,7 @@ type EndLivestreamResponse {
 union EndLivestreamResult =
     EndLivestreamResponse
   | GameMediaNotFoundError
+  | InvalidInputError
 
 input UpdateLivestreamInput {
   """The GameMedia ID of the livestream."""

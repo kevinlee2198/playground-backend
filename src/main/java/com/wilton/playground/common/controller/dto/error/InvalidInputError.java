@@ -31,6 +31,7 @@ public record InvalidInputError(String message, String field, String code) {
             case "START_NOT_EDITABLE" -> "The date of this game can't be changed here.";
             case "STAT_ENTRY_MODE_FIXED" -> "Stat entry can't be changed on this game.";
             case "DESCRIPTION_TOO_LONG" -> "Use at most 1,000 characters.";
+            case "NOT_A_LIVESTREAM" -> "Only a livestream can be ended.";
             default -> "Invalid value.";
         };
     }

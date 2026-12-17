@@ -4,6 +4,7 @@ import static com.wilton.playground.common.security.SecurityUtil.canUserPerformA
 import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitted;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -239,6 +240,9 @@ public class GameMediaServiceImpl implements GameMediaService {
 
         if (gameMedia.getType() == MediaType.VIDEO) {
             return gameMedia;
+        }
+        if (gameMedia.getType() != MediaType.LIVESTREAM) {
+            throw new InvalidInputException(null, "NOT_A_LIVESTREAM");
         }
 
         gameMedia.setType(MediaType.VIDEO);

@@ -523,6 +523,8 @@ type Mutation {
   startLivestream(input: StartLivestreamInput!): StartLivestreamResult!
   """
   End a livestream on a game. Transitions LivestreamMedia to VideoMedia.
+  A VideoMedia, such as a livestream that has already ended, is returned unchanged. An image or a link returns
+  InvalidInputError with code NOT_A_LIVESTREAM.
   """
   endLivestream(input: EndLivestreamInput!): EndLivestreamResult!
   """
