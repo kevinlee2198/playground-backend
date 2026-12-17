@@ -159,19 +159,18 @@ public class BulkFollowPublisherImpl implements BulkFollowPublisher {
 // Event record — minimal payload, only what the listener needs
 public record AcceptAllFollowRequestsEvent(String userId) {}
 
-// Event listener
 @Component
 public class BulkFollowEventListener {
-    private final FollowRequestService followRequestService;
+    private final PendingFollowRequestApprover pendingFollowRequestApprover;
 
     @Autowired
-    public BulkFollowEventListener(FollowRequestService followRequestService) {
-        this.followRequestService = followRequestService;
+    public BulkFollowEventListener(PendingFollowRequestApprover pendingFollowRequestApprover) {
+        this.pendingFollowRequestApprover = pendingFollowRequestApprover;
     }
 
-    @ApplicationModuleListener
+    @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void onAcceptAllFollowRequests(AcceptAllFollowRequestsEvent event) {
-        followRequestService.bulkApprove(event.userId());
+        pendingFollowRequestApprover.approveAll(event.userId());
     }
 }
 ```

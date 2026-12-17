@@ -6,159 +6,145 @@ import com.wilton.playground.user.domain.Follow;
 import com.wilton.playground.user.domain.FollowRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.domain.ProfileVisibility;
-import com.wilton.playground.user.domain.UserPreferences;
 import com.wilton.playground.user.repository.FollowRepository;
+import com.wilton.playground.user.repository.FollowRequestPairRow;
 import com.wilton.playground.user.repository.FollowRequestRepository;
-import com.wilton.playground.user.repository.UserBlockRepository;
+import com.wilton.playground.user.repository.PendingFollowRequestRow;
+import com.wilton.playground.user.repository.UserPreferencesRepository;
 import com.wilton.playground.user.service.dto.event.BulkFollowRequestApprovedEvent;
 import com.wilton.playground.user.service.dto.event.FollowRequestApprovedEvent;
 import com.wilton.playground.user.service.dto.event.FollowRequestCancelledEvent;
 import com.wilton.playground.user.service.dto.event.FollowRequestReceivedEvent;
-import com.wilton.playground.user.service.dto.event.NewFollowerEvent;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class FollowRequestService {
 
-    public sealed interface CreateFollowRequestResult {
-        record RequestCreated(FollowRequest followRequest) implements CreateFollowRequestResult {}
-
-        record InstantFollowCreated(Follow follow) implements CreateFollowRequestResult {}
-    }
-
     private static final Logger log = LoggerFactory.getLogger(FollowRequestService.class);
 
     private final FollowRequestRepository followRequestRepository;
     private final FollowRepository followRepository;
-    private final UserPreferencesService userPreferencesService;
-    private final UserBlockRepository userBlockRepository;
+    private final UserPreferencesRepository userPreferencesRepository;
+    private final UserPairLock userPairLock;
     private final ApplicationEventPublisher applicationEventPublisher;
 
     @Autowired
     public FollowRequestService(
             FollowRequestRepository followRequestRepository,
             FollowRepository followRepository,
-            UserPreferencesService userPreferencesService,
-            UserBlockRepository userBlockRepository,
+            UserPreferencesRepository userPreferencesRepository,
+            UserPairLock userPairLock,
             ApplicationEventPublisher applicationEventPublisher) {
         this.followRequestRepository = followRequestRepository;
         this.followRepository = followRepository;
-        this.userPreferencesService = userPreferencesService;
-        this.userBlockRepository = userBlockRepository;
+        this.userPreferencesRepository = userPreferencesRepository;
+        this.userPairLock = userPairLock;
         this.applicationEventPublisher = applicationEventPublisher;
     }
 
-    @Transactional
-    public CreateFollowRequestResult create(PlaygroundUser requesterUser, PlaygroundUser targetUser) {
-        UserPreferences prefs = userPreferencesService.getByUserId(targetUser.getId());
-        if (prefs.getProfileVisibility() == ProfileVisibility.PUBLIC) {
-            Follow follow = new Follow();
-            follow.setFollower(requesterUser);
-            follow.setFollowing(targetUser);
-            Follow saved = followRepository.save(follow);
-            applicationEventPublisher.publishEvent(new NewFollowerEvent(targetUser.getId(), requesterUser.getId()));
-            log.debug(
-                    "TOCTOU: target {} switched to PUBLIC, created instant follow for {}",
-                    targetUser.getId(),
-                    requesterUser.getId());
-            return new CreateFollowRequestResult.InstantFollowCreated(saved);
-        }
-
+    @Transactional(propagation = Propagation.MANDATORY)
+    public FollowRequest create(PlaygroundUser requesterUser, PlaygroundUser targetUser) {
         FollowRequest request = new FollowRequest();
         request.setRequester(requesterUser);
         request.setTarget(targetUser);
         FollowRequest saved = followRequestRepository.save(request);
         applicationEventPublisher.publishEvent(
                 new FollowRequestReceivedEvent(targetUser.getId(), requesterUser.getId(), saved.getId()));
-        log.debug("User {} sent follow request to {}", requesterUser.getId(), targetUser.getId());
-        return new CreateFollowRequestResult.RequestCreated(saved);
-    }
-
-    @Transactional
-    public Follow approve(Long requestId, PlaygroundPrincipal principal) {
-        FollowRequest request = followRequestRepository
-                .findById(requestId)
-                .orElseThrow(() -> new ResourceNotFoundException("FollowRequest", "id", requestId));
-        if (!request.getTarget().getId().equals(principal.id())) {
-            throw new ResourceNotFoundException("FollowRequest", "id", requestId);
-        }
-        Follow follow = new Follow();
-        follow.setFollower(request.getRequester());
-        follow.setFollowing(request.getTarget());
-        Follow saved = followRepository.save(follow);
-        followRequestRepository.delete(request);
-        boolean blocked = userBlockRepository.existsByBlocker_IdAndBlocked_IdOrBlocker_IdAndBlocked_Id(
-                request.getRequester().getId(),
-                principal.id(),
-                principal.id(),
-                request.getRequester().getId());
-        if (blocked) {
-            followRepository.delete(saved);
-            throw new AccessDeniedException("Cannot approve: one of the users has blocked the other");
-        }
-        applicationEventPublisher.publishEvent(
-                new FollowRequestApprovedEvent(request.getRequester().getId(), principal.id()));
-        log.debug(
-                "User {} approved follow request {} from {}",
-                principal.id(),
-                requestId,
-                request.getRequester().getId());
+        log.debug("Follow request sent");
         return saved;
     }
 
     @Transactional
-    public void decline(Long requestId, PlaygroundPrincipal principal) {
-        FollowRequest request = followRequestRepository
-                .findById(requestId)
-                .orElseThrow(() -> new ResourceNotFoundException("FollowRequest", "id", requestId));
-        if (!request.getTarget().getId().equals(principal.id())) {
-            throw new ResourceNotFoundException("FollowRequest", "id", requestId);
+    public Follow approve(Long requestId, PlaygroundPrincipal principal) {
+        Long requesterId = claimAsTarget(requestId, principal);
+        if (followRepository.insertIgnoreDuplicate(requesterId, principal.id()) > 0) {
+            applicationEventPublisher.publishEvent(new FollowRequestApprovedEvent(requesterId, principal.id()));
         }
-        followRequestRepository.delete(request);
-        log.debug("User {} declined follow request {}", principal.id(), requestId);
+        log.debug("Follow request approved");
+        return followRepository
+                .findByFollower_IdAndFollowing_Id(requesterId, principal.id())
+                .orElseThrow();
+    }
+
+    @Transactional
+    public void decline(Long requestId, PlaygroundPrincipal principal) {
+        claimAsTarget(requestId, principal);
+        log.debug("Follow request declined");
     }
 
     @Transactional
     public void cancel(Long requestId, PlaygroundPrincipal principal) {
-        FollowRequest request = followRequestRepository
-                .findById(requestId)
-                .orElseThrow(() -> new ResourceNotFoundException("FollowRequest", "id", requestId));
-        if (!request.getRequester().getId().equals(principal.id())) {
-            throw new ResourceNotFoundException("FollowRequest", "id", requestId);
+        Long targetId = findOwned(requestId, FollowRequestPairRow::getRequesterId, principal)
+                .getTargetId();
+        userPairLock.lock(principal.id(), targetId);
+        if (followRequestRepository.deleteForRequester(requestId, principal.id()) == 0) {
+            throw notFound(requestId);
         }
-        followRequestRepository.delete(request);
-        applicationEventPublisher.publishEvent(
-                new FollowRequestCancelledEvent(request.getTarget().getId(), principal.id()));
-        log.debug("User {} cancelled follow request {}", principal.id(), requestId);
+        applicationEventPublisher.publishEvent(new FollowRequestCancelledEvent(targetId, principal.id()));
+        log.debug("Follow request cancelled");
     }
 
     @Transactional
-    public void bulkApprove(Long targetUserId) {
-        List<FollowRequest> requests = followRequestRepository.findByTarget_Id(targetUserId);
-        if (requests.isEmpty()) {
-            return;
+    public boolean approveNextChunk(Long targetUserId, int size) {
+        List<PendingFollowRequestRow> chunk = followRequestRepository.findChunk(targetUserId, size);
+        if (chunk.isEmpty()) {
+            return false;
         }
+        userPairLock.lockAll(
+                targetUserId,
+                chunk.stream().map(PendingFollowRequestRow::getRequesterId).toList());
+        if (userPreferencesRepository
+                .findProfileVisibilityForShare(targetUserId)
+                .filter(ProfileVisibility.PUBLIC::equals)
+                .isEmpty()) {
+            log.debug("Bulk follow approval stopped: the account is no longer public");
+            return false;
+        }
+        List<Long> claimed = followRequestRepository.claimChunk(
+                targetUserId, chunk.stream().map(PendingFollowRequestRow::getId).toArray(Long[]::new));
         List<FollowRequestApprovedEvent> approvals = new ArrayList<>();
-        for (FollowRequest request : requests) {
-            int inserted = followRepository.insertIgnoreDuplicate(
-                    request.getRequester().getId(), targetUserId);
-            if (inserted > 0) {
-                approvals.add(
-                        new FollowRequestApprovedEvent(request.getRequester().getId(), targetUserId));
+        for (Long requesterId : claimed) {
+            if (followRepository.insertIgnoreDuplicate(requesterId, targetUserId) > 0) {
+                approvals.add(new FollowRequestApprovedEvent(requesterId, targetUserId));
             }
         }
-        followRequestRepository.deleteAll(requests);
         if (!approvals.isEmpty()) {
             applicationEventPublisher.publishEvent(new BulkFollowRequestApprovedEvent(approvals));
         }
-        log.debug("Bulk-approved {} follow requests for user {}", requests.size(), targetUserId);
+        log.debug("Bulk follow approval chunk done");
+        return chunk.size() == size;
+    }
+
+    private Long claimAsTarget(Long requestId, PlaygroundPrincipal principal) {
+        Long requesterId = findOwned(requestId, FollowRequestPairRow::getTargetId, principal)
+                .getRequesterId();
+        userPairLock.lock(requesterId, principal.id());
+        if (followRequestRepository.deleteForTarget(requestId, principal.id()) == 0) {
+            throw notFound(requestId);
+        }
+        return requesterId;
+    }
+
+    private FollowRequestPairRow findOwned(
+            Long requestId, Function<FollowRequestPairRow, Long> owner, PlaygroundPrincipal principal) {
+        FollowRequestPairRow pair =
+                followRequestRepository.findPairById(requestId).orElseThrow(() -> notFound(requestId));
+        if (!owner.apply(pair).equals(principal.id())) {
+            throw notFound(requestId);
+        }
+        return pair;
+    }
+
+    private static ResourceNotFoundException notFound(Long requestId) {
+        return new ResourceNotFoundException("FollowRequest", "id", requestId);
     }
 }
