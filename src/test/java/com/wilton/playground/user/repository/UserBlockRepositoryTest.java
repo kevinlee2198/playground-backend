@@ -1,6 +1,7 @@
 package com.wilton.playground.user.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
@@ -12,6 +13,10 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.IllegalTransactionStateException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class UserBlockRepositoryTest extends AbstractDataJpaTest {
 
@@ -26,6 +31,9 @@ class UserBlockRepositoryTest extends AbstractDataJpaTest {
 
     @Autowired
     private EntityManager entityManager;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -89,6 +97,29 @@ class UserBlockRepositoryTest extends AbstractDataJpaTest {
                     .anyMatch(line -> line.contains("Index Only Scan using user_block_blocker_blocked_ux"))
                     .anyMatch(line -> line.contains("Index Only Scan using user_block_blocked_blocker_idx"))
                     .noneMatch(line -> line.contains("Index Scan using"));
+        }
+    }
+
+    @Nested
+    class LockPairs {
+
+        @Test
+        void lockPairs_outsideATransaction_throws() {
+            TransactionTemplate noTransaction = new TransactionTemplate(transactionManager);
+            noTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
+
+            assertThatThrownBy(() -> noTransaction.executeWithoutResult(
+                            _ -> userBlockRepository.lockPairs(new String[] {"pair-a"})))
+                    .isInstanceOf(IllegalTransactionStateException.class);
+        }
+
+        @Test
+        void lockPairs_takesOneAdvisoryLockPerDistinctHash() {
+            userBlockRepository.lockPairs(new String[] {"pair-a", "pair-b", "pair-a"});
+
+            Long advisoryLocks = jdbc.queryForObject(
+                    "select count(*) from pg_locks where locktype = 'advisory' and pid = pg_backend_pid()", Long.class);
+            assertThat(advisoryLocks).isEqualTo(2);
         }
     }
 

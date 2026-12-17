@@ -4,9 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
@@ -19,17 +21,17 @@ import com.wilton.playground.user.domain.FollowRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.domain.ProfileVisibility;
 import com.wilton.playground.user.domain.UserBlock;
-import com.wilton.playground.user.domain.UserPreferences;
 import com.wilton.playground.user.exception.SelfActionException;
 import com.wilton.playground.user.repository.FollowRepository;
 import com.wilton.playground.user.repository.FollowRequestRepository;
 import com.wilton.playground.user.repository.UserBlockPairRow;
 import com.wilton.playground.user.repository.UserBlockRepository;
+import com.wilton.playground.user.repository.UserPreferencesRepository;
 import com.wilton.playground.user.service.FollowRequestService;
 import com.wilton.playground.user.service.FollowService;
 import com.wilton.playground.user.service.FollowService.FollowUserResult;
 import com.wilton.playground.user.service.PlaygroundUserService;
-import com.wilton.playground.user.service.UserPreferencesService;
+import com.wilton.playground.user.service.UserPairLock;
 import com.wilton.playground.user.service.dto.UnfollowResult;
 import com.wilton.playground.user.service.dto.event.NewFollowerEvent;
 import java.util.List;
@@ -40,6 +42,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.context.ApplicationEventPublisher;
@@ -67,10 +70,13 @@ class FollowServiceImplTest {
     private ApplicationEventPublisher applicationEventPublisher;
 
     @Mock
-    private UserPreferencesService userPreferencesService;
+    private UserPreferencesRepository userPreferencesRepository;
 
     @Mock
     private FollowRequestService followRequestService;
+
+    @Mock
+    private UserPairLock userPairLock;
 
     @Mock
     private BlockedUserContext blockedUserContext;
@@ -84,8 +90,9 @@ class FollowServiceImplTest {
                 userBlockRepository,
                 playgroundUserService,
                 applicationEventPublisher,
-                userPreferencesService,
-                followRequestService);
+                userPreferencesRepository,
+                followRequestService,
+                userPairLock);
     }
 
     @Nested
@@ -175,7 +182,8 @@ class FollowServiceImplTest {
             when(userBlockRepository.existsByBlocker_IdAndBlocked_IdOrBlocker_IdAndBlocked_Id(1L, 2L, 2L, 1L))
                     .thenReturn(false);
             when(followRepository.findByFollower_IdAndFollowing_Id(1L, 2L)).thenReturn(Optional.empty());
-            when(userPreferencesService.getByUserId(2L)).thenReturn(createPublicPrefs());
+            when(userPreferencesRepository.findProfileVisibilityForShare(2L))
+                    .thenReturn(Optional.of(ProfileVisibility.PUBLIC));
             when(followRepository.save(any(Follow.class))).thenReturn(savedFollow);
 
             FollowUserResult result = followService.followUser(2L, principal);
@@ -192,30 +200,49 @@ class FollowServiceImplTest {
         }
 
         @Test
-        void blockAppearsAfterSave_deletesFollowAndThrows() {
+        void followUser_locksBeforeTheBlockCheck() {
             PlaygroundPrincipal principal = TestConstants.principal(1L);
-            PlaygroundUser targetUser = createUser(2L);
-            PlaygroundUser followerUser = createUser(1L);
-            Follow savedFollow = createFollow(1L, 2L);
-
-            when(playgroundUserService.getUserStrict(eq(2L), any(PlaygroundPrincipal.class)))
-                    .thenReturn(targetUser);
-            when(playgroundUserService.getUserStrict(eq(1L), any(PlaygroundPrincipal.class)))
-                    .thenReturn(followerUser);
-            when(followRepository.findByFollower_IdAndFollowing_Id(1L, 2L)).thenReturn(Optional.empty());
-            when(userPreferencesService.getByUserId(2L)).thenReturn(createPublicPrefs());
-            when(followRepository.save(any(Follow.class))).thenReturn(savedFollow);
-
+            when(playgroundUserService.getUserStrict(eq(1L), any())).thenReturn(createUser(1L));
+            when(playgroundUserService.getUserStrict(eq(2L), any())).thenReturn(createUser(2L));
             when(userBlockRepository.existsByBlocker_IdAndBlocked_IdOrBlocker_IdAndBlocked_Id(1L, 2L, 2L, 1L))
-                    .thenReturn(false)
                     .thenReturn(true);
 
-            assertThatThrownBy(() -> followService.followUser(2L, principal))
-                    .isInstanceOf(AccessDeniedException.class)
-                    .hasMessage("Cannot follow: one of the users has blocked the other");
+            assertThatThrownBy(() -> followService.followUser(2L, principal)).isInstanceOf(AccessDeniedException.class);
 
-            verify(followRepository).delete(savedFollow);
-            verify(applicationEventPublisher, never()).publishEvent(any(NewFollowerEvent.class));
+            InOrder order = inOrder(userPairLock, userBlockRepository);
+            order.verify(userPairLock).lock(1L, 2L);
+            order.verify(userBlockRepository).existsByBlocker_IdAndBlocked_IdOrBlocker_IdAndBlocked_Id(1L, 2L, 2L, 1L);
+        }
+
+        @Test
+        void followUser_readsVisibilityForShareAfterTheLock_noOtherPreferencesRead() {
+            PlaygroundPrincipal principal = TestConstants.principal(1L);
+            PlaygroundUser principalUser = createUser(1L);
+            PlaygroundUser publicTarget = createUser(2L);
+            PlaygroundUser privateTarget = createUser(3L);
+            when(playgroundUserService.getUserStrict(eq(1L), any())).thenReturn(principalUser);
+            when(playgroundUserService.getUserStrict(eq(2L), any())).thenReturn(publicTarget);
+            when(playgroundUserService.getUserStrict(eq(3L), any())).thenReturn(privateTarget);
+            when(followRepository.findByFollower_IdAndFollowing_Id(eq(1L), any()))
+                    .thenReturn(Optional.empty());
+            when(followRepository.save(any(Follow.class))).thenReturn(createFollow(1L, 2L));
+            when(userPreferencesRepository.findProfileVisibilityForShare(2L))
+                    .thenReturn(Optional.of(ProfileVisibility.PUBLIC));
+            when(userPreferencesRepository.findProfileVisibilityForShare(3L))
+                    .thenReturn(Optional.of(ProfileVisibility.PRIVATE));
+            when(followRequestRepository.findByRequester_IdAndTarget_Id(1L, 3L)).thenReturn(Optional.empty());
+            when(followRequestService.create(principalUser, privateTarget))
+                    .thenReturn(createFollowRequest(1L, principalUser, privateTarget));
+
+            followService.followUser(2L, principal);
+            followService.followUser(3L, principal);
+
+            InOrder order = inOrder(userPairLock, userPreferencesRepository);
+            order.verify(userPairLock).lock(1L, 2L);
+            order.verify(userPreferencesRepository).findProfileVisibilityForShare(2L);
+            order.verify(userPairLock).lock(1L, 3L);
+            order.verify(userPreferencesRepository).findProfileVisibilityForShare(3L);
+            verifyNoMoreInteractions(userPreferencesRepository);
         }
 
         @Test
@@ -230,10 +257,10 @@ class FollowServiceImplTest {
             when(userBlockRepository.existsByBlocker_IdAndBlocked_IdOrBlocker_IdAndBlocked_Id(1L, 2L, 2L, 1L))
                     .thenReturn(false);
             when(followRepository.findByFollower_IdAndFollowing_Id(1L, 2L)).thenReturn(Optional.empty());
-            when(userPreferencesService.getByUserId(2L)).thenReturn(createPrivatePrefs());
+            when(userPreferencesRepository.findProfileVisibilityForShare(2L))
+                    .thenReturn(Optional.of(ProfileVisibility.PRIVATE));
             when(followRequestRepository.findByRequester_IdAndTarget_Id(1L, 2L)).thenReturn(Optional.empty());
-            when(followRequestService.create(principalUser, targetUser))
-                    .thenReturn(new FollowRequestService.CreateFollowRequestResult.RequestCreated(savedRequest));
+            when(followRequestService.create(principalUser, targetUser)).thenReturn(savedRequest);
 
             FollowUserResult result = followService.followUser(2L, principal);
 
@@ -253,7 +280,8 @@ class FollowServiceImplTest {
             when(userBlockRepository.existsByBlocker_IdAndBlocked_IdOrBlocker_IdAndBlocked_Id(1L, 2L, 2L, 1L))
                     .thenReturn(false);
             when(followRepository.findByFollower_IdAndFollowing_Id(1L, 2L)).thenReturn(Optional.empty());
-            when(userPreferencesService.getByUserId(2L)).thenReturn(createPrivatePrefs());
+            when(userPreferencesRepository.findProfileVisibilityForShare(2L))
+                    .thenReturn(Optional.of(ProfileVisibility.PRIVATE));
             when(followRequestRepository.findByRequester_IdAndTarget_Id(1L, 2L))
                     .thenReturn(Optional.of(existingRequest));
 
@@ -467,6 +495,25 @@ class FollowServiceImplTest {
             followService.blockUser(2L, principal);
 
             verify(followRequestRepository).deleteByRequester_IdAndTarget_IdOrRequester_IdAndTarget_Id(1L, 2L, 2L, 1L);
+        }
+
+        @Test
+        void blockUser_locksBeforeTheDeletes() {
+            PlaygroundPrincipal principal = TestConstants.principal(1L);
+            when(playgroundUserService.getUserStrict(eq(2L), any())).thenReturn(createUser(2L));
+            when(playgroundUserService.getUserStrict(eq(1L), any())).thenReturn(createUser(1L));
+            when(userBlockRepository.findByBlocker_IdAndBlocked_Id(1L, 2L)).thenReturn(Optional.empty());
+            when(userBlockRepository.save(any(UserBlock.class))).thenReturn(createUserBlock(1L, 2L));
+
+            followService.blockUser(2L, principal);
+
+            InOrder order = inOrder(userPairLock, followRepository, followRequestRepository, userBlockRepository);
+            order.verify(userPairLock).lock(1L, 2L);
+            order.verify(followRepository)
+                    .deleteByFollower_IdAndFollowing_IdOrFollower_IdAndFollowing_Id(1L, 2L, 2L, 1L);
+            order.verify(followRequestRepository)
+                    .deleteByRequester_IdAndTarget_IdOrRequester_IdAndTarget_Id(1L, 2L, 2L, 1L);
+            order.verify(userBlockRepository).save(any(UserBlock.class));
         }
     }
 
@@ -692,18 +739,6 @@ class FollowServiceImplTest {
                 return blockedId;
             }
         };
-    }
-
-    private UserPreferences createPublicPrefs() {
-        UserPreferences prefs = new UserPreferences();
-        prefs.setProfileVisibility(ProfileVisibility.PUBLIC);
-        return prefs;
-    }
-
-    private UserPreferences createPrivatePrefs() {
-        UserPreferences prefs = new UserPreferences();
-        prefs.setProfileVisibility(ProfileVisibility.PRIVATE);
-        return prefs;
     }
 
     private FollowRequest createFollowRequest(Long id, PlaygroundUser requester, PlaygroundUser target) {

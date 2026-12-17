@@ -2,12 +2,15 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.wilton.playground.common.exception.ResourceNotFoundException;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -191,6 +194,55 @@ class FollowRequestIntegrationTest extends AbstractIntegrationTest {
                     .isEqualTo(true)
                     .path("user.viewerSentFollowRequest")
                     .valueIsNull();
+        }
+
+        @Test
+        void requestRemovedByABlock_sameBodyAsUnknownId() {
+            HttpGraphQlTester userA = authenticatedTester(USER_A_SUB);
+            HttpGraphQlTester userB = authenticatedTester(USER_B_SUB);
+            provisionUser(userA);
+            provisionUser(userB);
+            Long userBId = getCurrentUserId(userB);
+            setProfilePrivate(userB);
+            String requestId = followPrivateUserAndGetRequestId(userA, userBId);
+            userA.document("mutation { blockUser(input: { userId: %d }) { __typename } }".formatted(userBId))
+                    .execute()
+                    .path("blockUser.__typename")
+                    .entity(String.class)
+                    .isEqualTo("BlockUserResponse");
+            String unknownId = String.valueOf(Long.MAX_VALUE);
+
+            assertThat(approveBody(userB, requestId).equals(notFoundBody(requestId)))
+                    .as("a request a block removed answers like an unknown one")
+                    .isTrue();
+            assertThat(approveBody(userB, unknownId).equals(notFoundBody(unknownId)))
+                    .as("the unknown-request answer")
+                    .isTrue();
+        }
+
+        private Map<String, Object> approveBody(HttpGraphQlTester tester, String requestId) {
+            return tester.document("""
+                            mutation {
+                              approveFollowRequest(input: { requestId: "%s" }) {
+                                __typename
+                                ... on FollowRequestNotFoundError { message requestId }
+                              }
+                            }
+                            """.formatted(requestId))
+                    .execute()
+                    .path("approveFollowRequest")
+                    .entity(new ParameterizedTypeReference<Map<String, Object>>() {})
+                    .get();
+        }
+
+        private Map<String, Object> notFoundBody(String requestId) {
+            return Map.of(
+                    "__typename",
+                    "FollowRequestNotFoundError",
+                    "message",
+                    ResourceNotFoundException.getErrorMessage("FollowRequest", "id", Long.parseLong(requestId)),
+                    "requestId",
+                    requestId);
         }
     }
 
