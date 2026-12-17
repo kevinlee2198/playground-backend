@@ -376,6 +376,32 @@ class ChatMessageServiceImplTest {
 
             verify(chatMessageRepository, never()).save(any());
         }
+
+        @Test
+        void otherMemberTriesToUpdateADeletedMessage_isDeniedLikeALiveMessage() {
+            GroupChatRoom chatRoom = createGroupChatRoom(1L);
+            ChatRoomMember senderMember = createMember(30L, 30L, ChatRoomRole.MEMBER);
+            ChatRoomMember otherMember = createMember(31L, 31L, ChatRoomRole.MEMBER);
+            TextChatMessage msg = createTextMessage(100L, 30L, chatRoom);
+            msg.setContent(null);
+            msg.setDeletedDate(Instant.parse("2026-01-01T00:00:00Z"));
+
+            when(chatMessageRepository.findWithLockById(100L)).thenReturn(Optional.of(msg));
+            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
+                    .thenReturn(Window.from(List.of(senderMember, otherMember), p -> ScrollPosition.offset()));
+            stubPermissionDenied(PlaygroundResourceAction.UPDATE);
+
+            UpdateTextChatMessageRequest request = new UpdateTextChatMessageRequest();
+            request.setId(100L);
+            request.setMessage("Hacked content");
+
+            assertThrows(
+                    AccessDeniedException.class,
+                    () -> chatMessageService.updateChatMessage(request, TestConstants.principal(31L)));
+
+            verify(chatMessageRepository, never()).save(any());
+            verifyNoInteractions(chatEventPublisher);
+        }
     }
 
     @Nested
@@ -518,6 +544,28 @@ class ChatMessageServiceImplTest {
             assertThat(msg.getDeletedDate()).isEqualTo(deletedDate);
             verify(chatMessageRepository, never()).save(any());
             verify(chatRoomRepository, never()).save(any());
+            verifyNoInteractions(chatEventPublisher);
+        }
+
+        @Test
+        void memberTriesToDeleteAnotherMembersDeletedMessage_isDeniedLikeALiveMessage() {
+            GroupChatRoom chatRoom = createGroupChatRoom(1L);
+            ChatRoomMember senderMember = createMember(30L, 30L, ChatRoomRole.MEMBER);
+            ChatRoomMember otherMember = createMember(31L, 31L, ChatRoomRole.MEMBER);
+            TextChatMessage msg = createTextMessage(100L, 30L, chatRoom);
+            msg.setContent(null);
+            msg.setDeletedDate(Instant.parse("2026-01-01T00:00:00Z"));
+
+            when(chatMessageRepository.findWithLockById(100L)).thenReturn(Optional.of(msg));
+            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
+                    .thenReturn(Window.from(List.of(senderMember, otherMember), p -> ScrollPosition.offset()));
+            stubPermissionDenied(PlaygroundResourceAction.DELETE);
+
+            assertThrows(
+                    AccessDeniedException.class,
+                    () -> chatMessageService.deleteMessage(100L, TestConstants.principal(31L)));
+
+            verify(chatMessageRepository, never()).save(any());
             verifyNoInteractions(chatEventPublisher);
         }
     }

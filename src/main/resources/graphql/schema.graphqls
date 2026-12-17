@@ -614,7 +614,8 @@ type Mutation {
   """
   sendChatMessage(input: SendChatMessageInput!): SendChatMessageResult!
   """
-  Update a text message. A media message or a deleted message returns MessageNotEditableError.
+  Update a text message. Any message other than a text message, or a deleted message, returns
+  MessageNotEditableError.
   """
   updateChatMessage(input: UpdateChatMessageInput!): UpdateChatMessageResult!
   """

@@ -19,7 +19,7 @@ public class TextChatMessage extends UserChatMessage {
         this.content = content;
     }
 
-    @AssertTrue
+    @AssertTrue(message = "must not be empty")
     private boolean isContentPresentUnlessDeleted() {
         return getDeletedDate() != null || (content != null && !content.isEmpty());
     }

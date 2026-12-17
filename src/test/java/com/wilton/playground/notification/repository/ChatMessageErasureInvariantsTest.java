@@ -73,21 +73,23 @@ class ChatMessageErasureInvariantsTest extends AbstractDataJpaTest {
                 .doesNotThrowAnyException();
     }
 
-    @Test
-    void textWithoutContent_thatIsNotDeleted_failsBeanValidation() {
-        TextChatMessage message = textMessage(null);
+    @ParameterizedTest
+    @NullAndEmptySource
+    void textWithoutContent_thatIsNotDeleted_failsBeanValidation(String content) {
+        TextChatMessage message = textMessage(content, null);
 
         assertThatThrownBy(() -> {
                     entityManager.persist(message);
                     entityManager.flush();
                 })
                 .isInstanceOf(ConstraintViolationException.class)
-                .hasMessageContaining("contentPresentUnlessDeleted");
+                .hasMessageContaining("contentPresentUnlessDeleted")
+                .hasMessageContaining("must not be empty");
     }
 
     @Test
     void deletedTextWithoutContent_passesBeanValidation() {
-        TextChatMessage message = textMessage(Instant.now());
+        TextChatMessage message = textMessage(null, Instant.now());
 
         assertThatCode(() -> {
                     entityManager.persist(message);
@@ -96,8 +98,9 @@ class ChatMessageErasureInvariantsTest extends AbstractDataJpaTest {
                 .doesNotThrowAnyException();
     }
 
-    private TextChatMessage textMessage(Instant deletedDate) {
+    private TextChatMessage textMessage(String content, Instant deletedDate) {
         TextChatMessage message = new TextChatMessage();
+        message.setContent(content);
         message.setRoom(entityManager.getReference(ChatRoom.class, roomId));
         message.setSender(entityManager.getReference(PlaygroundUser.class, SENDER_ID));
         message.setDeletedDate(deletedDate);
