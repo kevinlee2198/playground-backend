@@ -222,18 +222,18 @@ public class ChatMessageController {
 
         Set<Long> withoutFile = new HashSet<>(ownerIds);
         withoutFile.removeAll(resourcesByOwner.keySet());
-        Set<Long> deletedSinceRead =
-                withoutFile.isEmpty() ? Set.of() : chatMessageService.getDeletedMediaMessageIds(withoutFile);
+        Set<Long> liveWithoutFile =
+                withoutFile.isEmpty() ? Set.of() : chatMessageService.getLiveMediaMessageIds(withoutFile);
 
         Map<MediaChatMessageGraphQLDto, Try<ResourceGraphQLDto>> result = new HashMap<>();
         for (MediaChatMessageGraphQLDto message : messages) {
             List<ResourceGraphQLDto> resources = resourcesByOwner.get(message.getId());
-            if (message.getDeletedDate() != null || deletedSinceRead.contains(message.getId())) {
-                result.put(message, Try.succeeded(null));
-            } else if (resources == null) {
+            if (resources != null) {
+                result.put(message, Try.succeeded(resources.getFirst()));
+            } else if (liveWithoutFile.contains(message.getId())) {
                 result.put(message, Try.failed(new IllegalStateException("A media message has no stored file")));
             } else {
-                result.put(message, Try.succeeded(resources.getFirst()));
+                result.put(message, Try.succeeded(null));
             }
         }
         return result;

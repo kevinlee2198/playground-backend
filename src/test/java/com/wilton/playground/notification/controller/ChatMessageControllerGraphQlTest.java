@@ -453,22 +453,22 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void mediaResource_fileGoneBecauseTheMessageWasDeletedSinceItWasRead_isNullWithoutAnError() {
-        stubRoomWithMediaMessages(202L);
+    void mediaResource_messageDeletedOrGoneSinceItWasRead_isNullWithoutAnError() {
+        stubRoomWithMediaMessages(202L, 205L);
         when(resourceService.getResourcesByOwners(eq(UploadPurpose.CHAT_MEDIA), any(), any()))
                 .thenReturn(Window.from(List.of(), ScrollPosition::offset, false));
-        when(chatMessageService.getDeletedMediaMessageIds(Set.of(202L))).thenReturn(Set.of(202L));
 
         graphQlTester
                 .document(MEDIA_RESOURCES_QUERY)
                 .execute()
                 .errors()
                 .verify()
-                .path("chatRoom.chatMessages.edges[0].node.id")
-                .entity(String.class)
-                .isEqualTo("202")
                 .path("chatRoom.chatMessages.edges[0].node.resource")
+                .valueIsNull()
+                .path("chatRoom.chatMessages.edges[1].node.resource")
                 .valueIsNull();
+
+        verify(chatMessageService).getLiveMediaMessageIds(Set.of(202L, 205L));
     }
 
     @Test
@@ -482,6 +482,7 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
         when(resourceService.getResourcesByOwners(eq(UploadPurpose.CHAT_MEDIA), any(), any()))
                 .thenReturn(Window.from(List.of(file), ScrollPosition::offset, false));
         when(conversionService.convert(eq(file), eq(ResourceGraphQLDto.class))).thenReturn(fileDto);
+        when(chatMessageService.getLiveMediaMessageIds(Set.of(203L))).thenReturn(Set.of(203L));
 
         graphQlTester
                 .document(MEDIA_RESOURCES_QUERY)
@@ -499,7 +500,7 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("chatRoom.chatMessages.edges[1].node.resource")
                 .valueIsNull();
 
-        verify(chatMessageService).getDeletedMediaMessageIds(Set.of(203L));
+        verify(chatMessageService).getLiveMediaMessageIds(Set.of(203L));
     }
 
     @Test
@@ -516,7 +517,7 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
                 .valueIsNull();
 
         verify(resourceService, never()).getResourcesByOwners(any(), any(), any());
-        verify(chatMessageService, never()).getDeletedMediaMessageIds(any());
+        verify(chatMessageService, never()).getLiveMediaMessageIds(any());
     }
 
     private List<MediaChatMessageGraphQLDto> stubRoomWithMediaMessages(Long... messageIds) {

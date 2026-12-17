@@ -36,7 +36,6 @@ import com.wilton.playground.notification.exception.ChatRoomReadOnlyException;
 import com.wilton.playground.notification.repository.ChatMessageRepository;
 import com.wilton.playground.notification.repository.ChatRoomMemberRepository;
 import com.wilton.playground.notification.repository.ChatRoomRepository;
-import com.wilton.playground.notification.repository.MediaChatMessageRepository;
 import com.wilton.playground.notification.service.ChatEventPublisher;
 import com.wilton.playground.notification.service.ChatMessageService;
 import com.wilton.playground.notification.service.dto.SendMediaChatMessageRequest;
@@ -79,9 +78,6 @@ class ChatMessageServiceImplTest {
     private ChatMessageRepository chatMessageRepository;
 
     @Mock
-    private MediaChatMessageRepository mediaChatMessageRepository;
-
-    @Mock
     private ChatRoomRepository chatRoomRepository;
 
     @Mock
@@ -113,7 +109,6 @@ class ChatMessageServiceImplTest {
         MockitoAnnotations.openMocks(this);
         chatMessageService = new ChatMessageServiceImpl(
                 chatMessageRepository,
-                mediaChatMessageRepository,
                 chatRoomRepository,
                 chatRoomMemberRepository,
                 playgroundUserRepository,
@@ -702,21 +697,6 @@ class ChatMessageServiceImplTest {
                     Set.of(100L), scrollable, TestConstants.principal(1L), blockedUserContext);
 
             verify(chatMessageRepository).findBy(any(Specification.class), any());
-        }
-    }
-
-    @Nested
-    class GetDeletedMediaMessageIds {
-
-        @Test
-        void answersTheIdsOfTheMessagesTheDatabaseHoldsAsDeleted() {
-            MediaChatMessage deleted = new MediaChatMessage();
-            deleted.setId(202L);
-            when(mediaChatMessageRepository.findByIdInAndDeletedDateIsNotNull(Set.of(201L, 202L)))
-                    .thenReturn(List.of(deleted));
-
-            assertThat(chatMessageService.getDeletedMediaMessageIds(Set.of(201L, 202L)))
-                    .containsExactly(202L);
         }
     }
 
