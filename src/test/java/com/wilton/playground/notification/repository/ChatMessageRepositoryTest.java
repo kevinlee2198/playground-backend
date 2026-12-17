@@ -39,7 +39,7 @@ class ChatMessageRepositoryTest extends AbstractDataJpaTest {
         long deletedMedia = insert("MEDIA", null, DELETED);
         long liveText = insert("TEXT", "hello", null);
         long deletedText = insert("TEXT", null, DELETED);
-        long missing = Math.max(Math.max(liveMedia, deletedMedia), Math.max(liveText, deletedText)) + 1000;
+        long missing = Long.MAX_VALUE;
 
         assertThat(chatMessageRepository.findLiveMediaMessageIds(
                         List.of(liveMedia, deletedMedia, liveText, deletedText, missing)))
