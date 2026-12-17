@@ -4,25 +4,18 @@ import com.wilton.playground.user.domain.Follow;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import org.springframework.data.domain.Limit;
-import org.springframework.data.domain.ScrollPosition;
-import org.springframework.data.domain.Sort;
-import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface FollowRepository extends JpaRepository<Follow, Long> {
+public interface FollowRepository extends JpaRepository<Follow, Long>, JpaSpecificationExecutor<Follow> {
 
     Optional<Follow> findByFollower_IdAndFollowing_Id(Long followerId, Long followingId);
 
     boolean existsByFollower_IdAndFollowing_Id(Long followerId, Long followingId);
-
-    Window<Follow> findByFollowing_Id(Long followingId, ScrollPosition position, Limit limit, Sort sort);
-
-    Window<Follow> findByFollower_Id(Long followerId, ScrollPosition position, Limit limit, Sort sort);
 
     long countByFollowing_Id(Long followingId);
 

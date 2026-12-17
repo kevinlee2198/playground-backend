@@ -2,13 +2,18 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
 class FollowIntegrationTest extends AbstractIntegrationTest {
+
+    private final Map<String, String> names = new HashMap<>();
 
     private void unfollowUser(HttpGraphQlTester tester, Long targetUserId) {
         tester.document("""
@@ -517,64 +522,257 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
                     .entityList(Object.class)
                     .hasSize(0);
         }
+    }
+
+    @Nested
+    class FollowListsAcrossABlock {
 
         @Test
-        void followerInABlockWithTheViewer_absentFromAnotherUsersFollowers() {
-            HttpGraphQlTester owner = authenticatedTester("follow-blk-owner-fr");
-            HttpGraphQlTester blocker = authenticatedTester("follow-blk-blocker-fr");
-            HttpGraphQlTester other = authenticatedTester("follow-blk-other-fr");
-            HttpGraphQlTester viewer = authenticatedTester("follow-blk-viewer-fr");
+        void viewerReadsUsersFollowers_personInABlockNotListed() {
+            HttpGraphQlTester owner = account("lists-fr-owner", "owner");
+            HttpGraphQlTester blocker = account("lists-fr-blocker", "blocker");
+            HttpGraphQlTester other = account("lists-fr-other", "other");
+            HttpGraphQlTester viewer = account("lists-fr-viewer", "viewer");
             Long ownerId = getCurrentUserId(owner);
-            Long otherId = getCurrentUserId(other);
             followUser(blocker, ownerId);
             followUser(other, ownerId);
             block(blocker, getCurrentUserId(viewer));
 
-            assertThat(listedIds(viewer, ownerId, "followers", "follower")).containsExactly(String.valueOf(otherId));
+            assertThat(listed(page(viewer, ownerId, "followers", "first: 10"), "followers"))
+                    .containsExactly("other");
         }
 
         @Test
-        void followedUserInABlockWithTheViewer_absentFromAnotherUsersFollowing() {
-            HttpGraphQlTester owner = authenticatedTester("follow-blk-owner-fg");
-            HttpGraphQlTester blocker = authenticatedTester("follow-blk-blocker-fg");
-            HttpGraphQlTester other = authenticatedTester("follow-blk-other-fg");
-            HttpGraphQlTester viewer = authenticatedTester("follow-blk-viewer-fg");
-            Long otherId = getCurrentUserId(other);
-            followUser(owner, getCurrentUserId(blocker));
-            followUser(owner, otherId);
-            block(blocker, getCurrentUserId(viewer));
+        void viewerReadsUsersFollowing_personInABlockNotListed() {
+            HttpGraphQlTester owner = account("lists-fg-owner", "owner");
+            HttpGraphQlTester blocked = account("lists-fg-blocked", "blocked");
+            HttpGraphQlTester other = account("lists-fg-other", "other");
+            HttpGraphQlTester viewer = account("lists-fg-viewer", "viewer");
+            followUser(owner, getCurrentUserId(blocked));
+            followUser(owner, getCurrentUserId(other));
+            block(viewer, getCurrentUserId(blocked));
 
-            assertThat(listedIds(viewer, getCurrentUserId(owner), "following", "following"))
-                    .containsExactly(String.valueOf(otherId));
+            assertThat(listed(page(viewer, getCurrentUserId(owner), "following", "first: 10"), "following"))
+                    .containsExactly("other");
         }
 
-        private static void block(HttpGraphQlTester blocker, Long blockedId) {
-            blocker.document("""
-                            mutation {
-                              blockUser(input: { userId: %d }) {
-                                ... on BlockUserResponse { userId }
-                              }
-                            }
-                            """.formatted(blockedId))
-                    .execute()
-                    .path("blockUser.userId")
+        @Test
+        void firstOne_newestFollowerInABlock_returnsTheNext_hasNextPageRight() {
+            HttpGraphQlTester owner = account("lists-f1-owner", "owner");
+            HttpGraphQlTester viewer = account("lists-f1-viewer", "viewer");
+            Long ownerId = getCurrentUserId(owner);
+            followUser(account("lists-f1-a", "a"), ownerId);
+            followUser(account("lists-f1-b", "b"), ownerId);
+            HttpGraphQlTester newest = account("lists-f1-x", "x");
+            followUser(newest, ownerId);
+            block(newest, getCurrentUserId(viewer));
+
+            GraphQlTester.Response page = page(viewer, ownerId, "followers", "first: 1");
+
+            assertThat(listed(page, "followers")).containsExactly("b");
+            page.path("user.followers.pageInfo.hasNextPage")
+                    .entity(Boolean.class)
+                    .isEqualTo(true);
+        }
+
+        @Test
+        void pageOfTwo_middleRowInABlock_pageIsFull() {
+            HttpGraphQlTester owner = account("lists-p2-owner", "owner");
+            HttpGraphQlTester viewer = account("lists-p2-viewer", "viewer");
+            Long ownerId = getCurrentUserId(owner);
+            followUser(account("lists-p2-a", "a"), ownerId);
+            followUser(account("lists-p2-b", "b"), ownerId);
+            HttpGraphQlTester middle = account("lists-p2-x", "x");
+            followUser(middle, ownerId);
+            followUser(account("lists-p2-c", "c"), ownerId);
+            block(viewer, getCurrentUserId(middle));
+
+            assertThat(listed(page(viewer, ownerId, "followers", "first: 2"), "followers"))
+                    .containsExactly("c", "b");
+        }
+
+        @Test
+        void lastOne_backward_skipsThePersonInABlock() {
+            HttpGraphQlTester owner = account("lists-l1-owner", "owner");
+            HttpGraphQlTester viewer = account("lists-l1-viewer", "viewer");
+            Long ownerId = getCurrentUserId(owner);
+            followUser(account("lists-l1-b", "b"), ownerId);
+            HttpGraphQlTester between = account("lists-l1-x", "x");
+            followUser(between, ownerId);
+            followUser(account("lists-l1-a", "a"), ownerId);
+            block(between, getCurrentUserId(viewer));
+            String oldestCursor = page(owner, ownerId, "followers", "first: 3")
+                    .path("user.followers.pageInfo.endCursor")
                     .entity(String.class)
-                    .isEqualTo(String.valueOf(blockedId));
+                    .get();
+
+            GraphQlTester.Response page =
+                    page(viewer, ownerId, "followers", "last: 1, before: \"%s\"".formatted(oldestCursor));
+
+            assertThat(listed(page, "followers")).containsExactly("a");
         }
 
-        private static List<String> listedIds(HttpGraphQlTester viewer, Long ownerId, String list, String side) {
-            return viewer.document("""
+        @Test
+        void cursorsWalkTheWholeList_eachFollowerOnce() {
+            HttpGraphQlTester owner = account("lists-walk-owner", "owner");
+            HttpGraphQlTester viewer = account("lists-walk-viewer", "viewer");
+            Long ownerId = getCurrentUserId(owner);
+            for (String name : List.of("f1", "f2", "f3", "f4", "f5", "f6", "f7")) {
+                HttpGraphQlTester follower = account("lists-walk-" + name, name);
+                followUser(follower, ownerId);
+                if (name.equals("f4")) {
+                    block(follower, getCurrentUserId(viewer));
+                } else if (name.equals("f5")) {
+                    block(viewer, getCurrentUserId(follower));
+                }
+            }
+
+            assertThat(walk(viewer, ownerId)).containsExactly("f7", "f6", "f3", "f2", "f1");
+        }
+
+        @Test
+        void noBlocks_sameAsBefore() {
+            HttpGraphQlTester owner = account("lists-none-owner", "owner");
+            HttpGraphQlTester viewer = account("lists-none-viewer", "viewer");
+            Long ownerId = getCurrentUserId(owner);
+            for (String name : List.of("a", "b", "c")) {
+                followUser(account("lists-none-" + name, name), ownerId);
+            }
+
+            assertThat(walk(viewer, ownerId)).containsExactly("c", "b", "a");
+        }
+
+        private List<String> walk(HttpGraphQlTester viewer, Long ownerId) {
+            List<String> seen = new ArrayList<>();
+            String window = "first: 2";
+            for (int pages = 0; pages < 10; pages++) {
+                GraphQlTester.Response page = page(viewer, ownerId, "followers", window);
+                seen.addAll(listed(page, "followers"));
+                if (!page.path("user.followers.pageInfo.hasNextPage")
+                        .entity(Boolean.class)
+                        .get()) {
+                    return seen;
+                }
+                window = "first: 2, after: \"%s\""
+                        .formatted(page.path("user.followers.pageInfo.endCursor")
+                                .entity(String.class)
+                                .get());
+            }
+            throw new AssertionError("the list did not end within 10 pages");
+        }
+
+        private List<String> listed(GraphQlTester.Response page, String list) {
+            return named(page.path("user.%s.edges[*].node.%s.id".formatted(list, side(list)))
+                    .entityList(String.class)
+                    .get());
+        }
+
+        private static String side(String list) {
+            return list.equals("followers") ? "follower" : "following";
+        }
+
+        private static GraphQlTester.Response page(HttpGraphQlTester viewer, Long ownerId, String list, String window) {
+            GraphQlTester.Response response = viewer.document("""
                             query {
                               user(input: { id: %d }) {
-                                %s(first: 10) { edges { node { %s { id } } } }
+                                %s(%s) {
+                                  edges { node { %s { id } } }
+                                  pageInfo { hasNextPage endCursor }
+                                }
                               }
                             }
-                            """.formatted(ownerId, list, side))
-                    .execute()
-                    .path("user.%s.edges[*].node.%s.id".formatted(list, side))
-                    .entityList(String.class)
-                    .get();
+                            """.formatted(ownerId, list, window, side(list)))
+                    .execute();
+            response.errors().verify();
+            return response;
         }
+    }
+
+    @Nested
+    class MutualFollowsPaging {
+
+        @Test
+        void pageWithNoMutualFollow_doesNotEndTheList() {
+            HttpGraphQlTester viewer = account("mutual-gap-viewer", "viewer");
+            Long viewerId = getCurrentUserId(viewer);
+            followUser(viewer, getCurrentUserId(account("mutual-gap-n1", "n1")));
+            mutual(viewer, viewerId, "mutual-gap-m1", "m1");
+            mutual(viewer, viewerId, "mutual-gap-m2", "m2");
+            followUser(viewer, getCurrentUserId(account("mutual-gap-n2", "n2")));
+            followUser(viewer, getCurrentUserId(account("mutual-gap-n3", "n3")));
+
+            assertThat(listed(mutualFollows(viewer, "first: 2"))).containsExactly("m2", "m1");
+        }
+
+        @Test
+        void mutualFollows_newestFirst_cursorsWalkAll() {
+            HttpGraphQlTester viewer = account("mutual-walk-viewer", "viewer");
+            Long viewerId = getCurrentUserId(viewer);
+            mutual(viewer, viewerId, "mutual-walk-m1", "m1");
+            mutual(viewer, viewerId, "mutual-walk-m2", "m2");
+            mutual(viewer, viewerId, "mutual-walk-m3", "m3");
+
+            GraphQlTester.Response first = mutualFollows(viewer, "first: 2");
+            assertThat(listed(first)).containsExactly("m3", "m2");
+            first.path("mutualFollows.pageInfo.hasNextPage")
+                    .entity(Boolean.class)
+                    .isEqualTo(true);
+            String endCursor = first.path("mutualFollows.pageInfo.endCursor")
+                    .entity(String.class)
+                    .get();
+
+            GraphQlTester.Response second = mutualFollows(viewer, "first: 2, after: \"%s\"".formatted(endCursor));
+            assertThat(listed(second)).containsExactly("m1");
+            second.path("mutualFollows.pageInfo.hasNextPage")
+                    .entity(Boolean.class)
+                    .isEqualTo(false);
+        }
+
+        private void mutual(HttpGraphQlTester viewer, Long viewerId, String sub, String name) {
+            HttpGraphQlTester other = account(sub, name);
+            followUser(viewer, getCurrentUserId(other));
+            followUser(other, viewerId);
+        }
+
+        private List<String> listed(GraphQlTester.Response page) {
+            return named(page.path("mutualFollows.edges[*].node.id")
+                    .entityList(String.class)
+                    .get());
+        }
+
+        private static GraphQlTester.Response mutualFollows(HttpGraphQlTester viewer, String window) {
+            GraphQlTester.Response response =
+                    viewer.document("""
+                            query {
+                              mutualFollows(%s) {
+                                edges { node { id } }
+                                pageInfo { hasNextPage endCursor }
+                              }
+                            }
+                            """.formatted(window)).execute();
+            response.errors().verify();
+            return response;
+        }
+    }
+
+    private HttpGraphQlTester account(String sub, String name) {
+        HttpGraphQlTester tester = authenticatedTester(sub);
+        names.put(String.valueOf(getCurrentUserId(tester)), name);
+        return tester;
+    }
+
+    private List<String> named(List<String> ids) {
+        return ids.stream().map(id -> names.getOrDefault(id, "someone else")).toList();
+    }
+
+    private static void block(HttpGraphQlTester blocker, Long blockedId) {
+        blocker.document("""
+                        mutation { blockUser(input: { userId: %d }) { __typename } }
+                        """.formatted(blockedId))
+                .execute()
+                .path("blockUser.__typename")
+                .entity(String.class)
+                .isEqualTo("BlockUserResponse");
     }
 
     @Nested

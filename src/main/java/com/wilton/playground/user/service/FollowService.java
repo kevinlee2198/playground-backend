@@ -1,7 +1,6 @@
 package com.wilton.playground.user.service;
 
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.user.domain.Follow;
 import com.wilton.playground.user.domain.FollowRequest;
@@ -12,6 +11,7 @@ import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Window;
 
 public interface FollowService {
@@ -30,9 +30,9 @@ public interface FollowService {
 
     Optional<Follow> removeFollower(Long followerUserId, PlaygroundPrincipal principal);
 
-    Window<Follow> getFollowers(Long userId, Scrollable scrollable, BlockedUserContext blockedUserContext);
+    Window<Follow> getFollowers(Long userId, Scrollable scrollable, @Nullable PlaygroundPrincipal viewer);
 
-    Window<Follow> getFollowing(Long userId, Scrollable scrollable, BlockedUserContext blockedUserContext);
+    Window<Follow> getFollowing(Long userId, Scrollable scrollable, @Nullable PlaygroundPrincipal viewer);
 
     Window<PlaygroundUser> getMutualFollows(Scrollable scrollable, PlaygroundPrincipal principal);
 

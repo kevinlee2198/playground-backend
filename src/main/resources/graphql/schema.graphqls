@@ -112,6 +112,7 @@ type Query {
   """
   Get mutual follows for the current user (paginated).
   Users where both parties follow each other.
+  Ordered by follow date DESC (most recently followed first).
   For the chat "new conversation" selector.
   User must be authenticated.
   """
