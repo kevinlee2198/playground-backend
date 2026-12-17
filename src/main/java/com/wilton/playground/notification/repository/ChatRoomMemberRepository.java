@@ -16,8 +16,6 @@ public interface ChatRoomMemberRepository extends JpaRepository<ChatRoomMember, 
 
     Window<ChatRoomMember> findByChatRoom_Id(Long chatRoomId, ScrollPosition position, Limit limit, Sort sort);
 
-    Window<ChatRoomMember> findAllByIdIn(Set<Long> ids, ScrollPosition position, Limit limit, Sort sort);
-
     List<ChatRoomMember> findByChatRoom_IdIn(Set<Long> chatRoomIds);
 
     // Fetch-joins the room so callers get the concrete subtype, not a lazy proxy.

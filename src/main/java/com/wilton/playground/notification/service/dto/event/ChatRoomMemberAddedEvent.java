@@ -1,15 +1,43 @@
 package com.wilton.playground.notification.service.dto.event;
 
-import com.wilton.playground.notification.domain.ChatRoomMember;
+import com.wilton.playground.common.shared.ChatRoomRole;
+import java.time.Instant;
 
 public final class ChatRoomMemberAddedEvent extends AbstractChatEvent {
-    private ChatRoomMember chatRoomMember;
+    private Long chatRoomMemberId;
+    private Long userId;
+    private ChatRoomRole role;
+    private Instant joinedDate;
 
-    public ChatRoomMember getChatRoomMember() {
-        return chatRoomMember;
+    public Long getChatRoomMemberId() {
+        return chatRoomMemberId;
     }
 
-    public void setChatRoomMember(ChatRoomMember chatRoomMember) {
-        this.chatRoomMember = chatRoomMember;
+    public void setChatRoomMemberId(Long chatRoomMemberId) {
+        this.chatRoomMemberId = chatRoomMemberId;
+    }
+
+    public Long getUserId() {
+        return userId;
+    }
+
+    public void setUserId(Long userId) {
+        this.userId = userId;
+    }
+
+    public ChatRoomRole getRole() {
+        return role;
+    }
+
+    public void setRole(ChatRoomRole role) {
+        this.role = role;
+    }
+
+    public Instant getJoinedDate() {
+        return joinedDate;
+    }
+
+    public void setJoinedDate(Instant joinedDate) {
+        this.joinedDate = joinedDate;
     }
 }

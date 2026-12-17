@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -47,6 +48,8 @@ import com.wilton.playground.notification.service.ChatRoomService;
 import com.wilton.playground.notification.service.dto.ChatRoomCapabilities;
 import com.wilton.playground.notification.service.dto.CreateDirectMessageRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatRoomMemberRoleResult;
+import com.wilton.playground.notification.service.dto.event.ChatEvent;
+import com.wilton.playground.notification.service.dto.event.ChatRoomMemberAddedEvent;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
@@ -334,6 +337,35 @@ class ChatRoomServiceImplTest {
 
             assertNotNull(result);
             verify(chatRoomMemberRepository).save(any(ChatRoomMember.class));
+        }
+
+        @Test
+        void newMember_publishesAddedEventCarryingTheMember() {
+            GroupChatRoom chatRoom = createGroupChatRoom(1L);
+            ChatRoomMember ownerMember = createMember(10L, 10L, ChatRoomRole.OWNER);
+            ChatRoomMember saved = createMember(30L, 40L, ChatRoomRole.MEMBER);
+            saved.setCreatedDate(Instant.parse("2026-12-16T10:00:00Z"));
+
+            when(chatRoomRepository.findById(1L)).thenReturn(Optional.of(chatRoom));
+            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
+                    .thenReturn(Window.from(List.of(ownerMember), p -> ScrollPosition.offset()));
+            stubPermissionAlwaysAllowed();
+            when(followService.areMutualFollows(10L, 40L)).thenReturn(true);
+            when(chatRoomMemberRepository.findByChatRoom_IdAndUser_Id(1L, 40L)).thenReturn(Optional.empty());
+            when(chatRoomMemberRepository.save(any(ChatRoomMember.class))).thenReturn(saved);
+            when(playgroundUserRepository.getReferenceById(40L)).thenReturn(createUser(40L));
+            when(chatRoomRepository.getReferenceById(1L)).thenReturn(chatRoom);
+            when(chatMessageRepository.save(any())).thenReturn(createSystemMessage(100L));
+
+            chatRoomService.addChatRoomMember(1L, 40L, TestConstants.principal(10L));
+
+            ChatRoomMemberAddedEvent event = publishedEvent(ChatRoomMemberAddedEvent.class);
+            assertEquals(1L, event.getChatRoomId());
+            assertEquals(30L, event.getChatRoomMemberId());
+            assertEquals(40L, event.getUserId());
+            assertEquals(ChatRoomRole.MEMBER, event.getRole());
+            assertEquals(saved.getCreatedDate(), event.getJoinedDate());
+            assertEquals(saved.getCreatedDate(), event.getCreatedDate());
         }
 
         @Test
@@ -1051,6 +1083,10 @@ class ChatRoomServiceImplTest {
             assertEquals(room, result.getChatRoom());
             verify(chatMessageRepository).save(any(SystemChatMessage.class));
             verify(chatEventPublisher, times(2)).publishAfterCommit(any());
+            ChatRoomMemberAddedEvent event = publishedEvent(ChatRoomMemberAddedEvent.class);
+            assertEquals(1L, event.getChatRoomId());
+            assertEquals(40L, event.getUserId());
+            assertEquals(ChatRoomRole.ADMIN, event.getRole());
         }
 
         @Test
@@ -1392,6 +1428,16 @@ class ChatRoomServiceImplTest {
         SystemChatMessage msg = new SystemChatMessage();
         msg.setId(id);
         return msg;
+    }
+
+    private <E extends ChatEvent> E publishedEvent(Class<E> type) {
+        ArgumentCaptor<ChatEvent> events = ArgumentCaptor.forClass(ChatEvent.class);
+        verify(chatEventPublisher, atLeastOnce()).publishAfterCommit(events.capture());
+        return events.getAllValues().stream()
+                .filter(type::isInstance)
+                .map(type::cast)
+                .findFirst()
+                .orElseThrow();
     }
 
     private void stubPermissionAlwaysAllowed() {

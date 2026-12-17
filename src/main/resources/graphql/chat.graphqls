@@ -341,43 +341,68 @@ type DeleteChatMessageResponse implements DeleteResponse {
 }
 
 interface ChatEvent {
-    chatRoom: ChatRoom!
+    chatRoomId: ID!
+    """
+    Null only on a ChatRoomMemberRemovedEvent whose userId is the viewer, who is no longer in the room.
+    """
+    chatRoom: ChatRoom
     createdDate: DateTime!
 }
 
 interface ChatMessageEvent implements ChatEvent {
+    chatRoomId: ID!
     chatRoom: ChatRoom!
     createdDate: DateTime!
     chatMessage: ChatMessage!
 }
 
 type ChatMessageSentEvent implements ChatMessageEvent & ChatEvent {
+    chatRoomId: ID!
     chatRoom: ChatRoom!
     createdDate: DateTime!
     chatMessage: ChatMessage!
 }
 
 type ChatMessageUpdatedEvent implements ChatMessageEvent & ChatEvent {
+    chatRoomId: ID!
     chatRoom: ChatRoom!
     createdDate: DateTime!
     chatMessage: ChatMessage!
 }
 
 type ChatMessageDeletedEvent implements ChatMessageEvent & ChatEvent {
+    chatRoomId: ID!
     chatRoom: ChatRoom!
     createdDate: DateTime!
     chatMessage: ChatMessage!
 }
 
+"""
+Sent to every member of the room, the new member included.
+"""
 type ChatRoomMemberAddedEvent implements ChatEvent {
+    chatRoomId: ID!
     chatRoom: ChatRoom!
     createdDate: DateTime!
+    """
+    The member as they were when added.
+    """
     member: ChatRoomMember!
 }
 
+"""
+Sent to every remaining member of the room and to the person removed, on all their devices.
+"""
 type ChatRoomMemberRemovedEvent implements ChatEvent {
-    chatRoom: ChatRoom!
+    chatRoomId: ID!
+    """
+    Null when the viewer is the person removed, who is no longer in the room.
+    """
+    chatRoom: ChatRoom
     createdDate: DateTime!
+    """
+    The user who was removed or who left.
+    """
     userId: ID!
 }
 

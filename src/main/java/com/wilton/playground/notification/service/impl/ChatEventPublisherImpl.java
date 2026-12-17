@@ -1,12 +1,13 @@
 package com.wilton.playground.notification.service.impl;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.repository.ChatRoomRepository;
 import com.wilton.playground.notification.service.ChatEventPublisher;
 import com.wilton.playground.notification.service.dto.event.ChatEvent;
+import com.wilton.playground.notification.service.dto.event.ChatRoomMemberRemovedEvent;
+import java.util.HashSet;
 import java.util.Map;
-import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -33,9 +34,15 @@ public class ChatEventPublisherImpl implements ChatEventPublisher {
     @Override
     @Transactional(readOnly = true)
     public void publish(ChatEvent event) {
-        Optional<ChatRoom> chatRoomOptional = chatRoomRepository.findById(event.getChatRoomId());
-        chatRoomOptional.ifPresent(chatRoom -> chatRoom.getMembers()
-                .forEach(member -> emit(sink(member.getUser().getId()), event)));
+        Set<Long> recipientIds = new HashSet<>();
+        chatRoomRepository
+                .findById(event.getChatRoomId())
+                .ifPresent(chatRoom -> chatRoom.getMembers()
+                        .forEach(member -> recipientIds.add(member.getUser().getId())));
+        if (event instanceof ChatRoomMemberRemovedEvent removed) {
+            recipientIds.add(removed.getUserId());
+        }
+        recipientIds.forEach(userId -> emit(sink(userId), event));
     }
 
     private void emit(Sinks.Many<ChatEvent> sink, ChatEvent event) {
