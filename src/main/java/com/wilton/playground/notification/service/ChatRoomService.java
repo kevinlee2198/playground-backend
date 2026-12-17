@@ -32,8 +32,6 @@ public interface ChatRoomService {
 
     Map<Long, ChatRoomCapabilities> capabilitiesFor(Collection<Long> chatRoomIds, PlaygroundPrincipal principal);
 
-    Window<ChatRoom> getChatRooms(Set<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal);
-
     Window<ChatRoom> getChatRooms(
             Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext);
 

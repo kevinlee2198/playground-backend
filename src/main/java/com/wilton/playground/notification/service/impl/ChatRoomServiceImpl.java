@@ -281,12 +281,6 @@ public class ChatRoomServiceImpl implements ChatRoomService {
 
     @Override
     @Transactional(readOnly = true)
-    public Window<ChatRoom> getChatRooms(Set<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal) {
-        return chatRoomRepository.findByIdIn(ids, scrollable.position(), scrollable.limit(), scrollable.sort());
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public Window<ChatRoom> getChatRooms(
             Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
         PermissionPrincipal permPrincipal = SecurityUtil.buildPrincipalWithBlockedIds(principal, blockedUserContext);

@@ -7,13 +7,11 @@ import com.wilton.playground.notification.controller.dto.ChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ChatRoomGraphQLDto;
 import com.wilton.playground.notification.controller.dto.event.ChatEventGraphQLDto;
 import com.wilton.playground.notification.controller.dto.event.ChatMessageEventGraphQLDto;
-import com.wilton.playground.notification.controller.dto.event.ChatRoomMemberRemovedEventGraphQLDto;
 import com.wilton.playground.notification.domain.ChatMessage;
 import com.wilton.playground.notification.domain.ChatRoom;
 import com.wilton.playground.notification.service.ChatEventPublisher;
 import com.wilton.playground.notification.service.ChatMessageService;
 import com.wilton.playground.notification.service.ChatRoomService;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -62,33 +60,16 @@ public class ChatSubscriptionController {
     @BatchMapping(typeName = "ChatEvent", field = "chatRoom")
     public Map<ChatEventGraphQLDto, ChatRoomGraphQLDto> chatRoom(
             List<ChatEventGraphQLDto> chatEvents, @ContextValue PlaygroundPrincipal principal) {
-        Map<Long, List<ChatEventGraphQLDto>> chatRoomIdToChatEvents = new HashMap<>();
-        for (ChatEventGraphQLDto chatEvent : chatEvents) {
-            if (chatEvent instanceof ChatRoomMemberRemovedEventGraphQLDto removed
-                    && removed.getUserId().equals(principal.id())) {
-                continue;
-            }
-            chatRoomIdToChatEvents
-                    .computeIfAbsent(chatEvent.getChatRoomId(), _ -> new ArrayList<>())
-                    .add(chatEvent);
-        }
-
-        Scrollable scrollable = Scrollable.unbounded();
+        Set<Long> chatRoomIds =
+                chatEvents.stream().map(ChatEventGraphQLDto::getChatRoomId).collect(Collectors.toSet());
+        Map<Long, ChatRoom> roomsById = chatRoomService.findRoomsWhereMember(chatRoomIds, principal.id());
         Map<ChatEventGraphQLDto, ChatRoomGraphQLDto> response = new HashMap<>();
-        boolean hasNext;
-        do {
-            Window<ChatRoom> window =
-                    chatRoomService.getChatRooms(chatRoomIdToChatEvents.keySet(), scrollable, principal);
-            for (ChatRoom chatRoom : window) {
-                ChatRoomGraphQLDto chatRoomGraphQLDto = conversionService.convert(chatRoom, ChatRoomGraphQLDto.class);
-                chatRoomIdToChatEvents.get(chatRoom.getId()).forEach(event -> response.put(event, chatRoomGraphQLDto));
+        for (ChatEventGraphQLDto chatEvent : chatEvents) {
+            ChatRoom chatRoom = roomsById.get(chatEvent.getChatRoomId());
+            if (chatRoom != null) {
+                response.put(chatEvent, conversionService.convert(chatRoom, ChatRoomGraphQLDto.class));
             }
-
-            hasNext = window.hasNext();
-            if (hasNext) {
-                scrollable = scrollable.withPosition(window.positionAt(window.size() - 1));
-            }
-        } while (hasNext);
+        }
         return response;
     }
 

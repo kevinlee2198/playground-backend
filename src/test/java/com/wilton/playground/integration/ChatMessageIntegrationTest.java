@@ -243,6 +243,50 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
                     .path("updateChatMessage.chatMessage.updatedDate")
                     .hasValue();
         }
+
+        @Test
+        void updateTextMessage_afterLeavingTheRoom_carriesNoRoom() {
+            HttpGraphQlTester owner = authenticatedTester(USER1_SUB + "-upd-left");
+            HttpGraphQlTester leaver = authenticatedTester(USER2_SUB + "-upd-left");
+            provisionUser(owner);
+            provisionUser(leaver);
+            Long leaverId = getCurrentUserId(leaver);
+            String chatRoomId = owner.document("""
+                            mutation { createGroupChat(input: { name: "Left Behind", userIds: [%d] }) {
+                              ... on CreateGroupChatResponse { chatRoom { id } }
+                            } }
+                            """.formatted(leaverId))
+                    .execute()
+                    .path("createGroupChat.chatRoom.id")
+                    .entity(String.class)
+                    .get();
+            String messageId = sendTextMessageAndGetId(leaver, chatRoomId, "Before leaving");
+            leaver.document("""
+                            mutation { leaveChatRoom(input: { chatRoomId: %s }) { __typename } }
+                            """.formatted(chatRoomId))
+                    .execute()
+                    .path("leaveChatRoom.__typename")
+                    .entity(String.class)
+                    .isEqualTo("LeaveChatRoomResponse");
+
+            leaver.document("""
+                            mutation {
+                              updateChatMessage(input: { textMessage: { id: %s, content: "After leaving" } }) {
+                                ... on UpdateChatMessageResponse {
+                                  chatMessage { id chatRoom { id } }
+                                }
+                              }
+                            }
+                            """.formatted(messageId))
+                    .execute()
+                    .errors()
+                    .verify()
+                    .path("updateChatMessage.chatMessage.id")
+                    .entity(String.class)
+                    .isEqualTo(messageId)
+                    .path("updateChatMessage.chatMessage.chatRoom")
+                    .valueIsNull();
+        }
     }
 
     @Nested

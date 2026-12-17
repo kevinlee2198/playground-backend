@@ -1,12 +1,18 @@
 interface ChatMessage implements Node {
     id: ID!
-    chatRoom: ChatRoom!
+    """
+    Null when you are not in the room.
+    """
+    chatRoom: ChatRoom
     createdDate: DateTime!
 }
 
 interface UserChatMessage implements ChatMessage & Node & HasUser {
     id: ID!
-    chatRoom: ChatRoom!
+    """
+    Null when you are not in the room.
+    """
+    chatRoom: ChatRoom
     user: User!
     createdDate: DateTime!
     """
@@ -25,7 +31,10 @@ interface UserChatMessage implements ChatMessage & Node & HasUser {
 
 type TextChatMessage implements UserChatMessage & ChatMessage & Node & HasUser {
     id: ID!
-    chatRoom: ChatRoom!
+    """
+    Null when you are not in the room.
+    """
+    chatRoom: ChatRoom
     user: User!
     """
     Can be null if the message has been deleted
@@ -64,7 +73,10 @@ the kind of media. Use inline fragments on the resource field:
 """
 type MediaChatMessage implements UserChatMessage & ChatMessage & Node & HasUser {
     id: ID!
-    chatRoom: ChatRoom!
+    """
+    Null when you are not in the room.
+    """
+    chatRoom: ChatRoom
     user: User!
     createdDate: DateTime!
     """
@@ -91,20 +103,29 @@ type MediaChatMessage implements UserChatMessage & ChatMessage & Node & HasUser 
 
 interface SystemChatMessage implements ChatMessage & Node {
     id: ID!
-    chatRoom: ChatRoom!
+    """
+    Null when you are not in the room.
+    """
+    chatRoom: ChatRoom
     createdDate: DateTime!
 }
 
 type MemberJoinedChatMessage implements SystemChatMessage & ChatMessage & Node {
     id: ID!
-    chatRoom: ChatRoom!
+    """
+    Null when you are not in the room.
+    """
+    chatRoom: ChatRoom
     createdDate: DateTime!
     member: User!
 }
 
 type MemberLeftChatMessage implements SystemChatMessage & ChatMessage & Node {
     id: ID!
-    chatRoom: ChatRoom!
+    """
+    Null when you are not in the room.
+    """
+    chatRoom: ChatRoom
     createdDate: DateTime!
     member: User!
 }
@@ -343,7 +364,7 @@ type DeleteChatMessageResponse implements DeleteResponse {
 interface ChatEvent {
     chatRoomId: ID!
     """
-    Null only on a ChatRoomMemberRemovedEvent sent to the person removed.
+    Null when you are not in the room when the event reaches you.
     """
     chatRoom: ChatRoom
     createdDate: DateTime!
@@ -351,28 +372,40 @@ interface ChatEvent {
 
 interface ChatMessageEvent implements ChatEvent {
     chatRoomId: ID!
-    chatRoom: ChatRoom!
+    """
+    Null when you are not in the room when the event reaches you.
+    """
+    chatRoom: ChatRoom
     createdDate: DateTime!
     chatMessage: ChatMessage!
 }
 
 type ChatMessageSentEvent implements ChatMessageEvent & ChatEvent {
     chatRoomId: ID!
-    chatRoom: ChatRoom!
+    """
+    Null when you are not in the room when the event reaches you.
+    """
+    chatRoom: ChatRoom
     createdDate: DateTime!
     chatMessage: ChatMessage!
 }
 
 type ChatMessageUpdatedEvent implements ChatMessageEvent & ChatEvent {
     chatRoomId: ID!
-    chatRoom: ChatRoom!
+    """
+    Null when you are not in the room when the event reaches you.
+    """
+    chatRoom: ChatRoom
     createdDate: DateTime!
     chatMessage: ChatMessage!
 }
 
 type ChatMessageDeletedEvent implements ChatMessageEvent & ChatEvent {
     chatRoomId: ID!
-    chatRoom: ChatRoom!
+    """
+    Null when you are not in the room when the event reaches you.
+    """
+    chatRoom: ChatRoom
     createdDate: DateTime!
     chatMessage: ChatMessage!
 }
@@ -382,7 +415,10 @@ Sent to every member of the room, the new member included.
 """
 type ChatRoomMemberAddedEvent implements ChatEvent {
     chatRoomId: ID!
-    chatRoom: ChatRoom!
+    """
+    Null when you are not in the room when the event reaches you.
+    """
+    chatRoom: ChatRoom
     createdDate: DateTime!
     """
     The member as they were when added.
@@ -396,7 +432,7 @@ Sent to every remaining member of the room and to the person removed, on all the
 type ChatRoomMemberRemovedEvent implements ChatEvent {
     chatRoomId: ID!
     """
-    Null for the person removed, who is no longer in the room.
+    Null when you are not in the room when the event reaches you.
     """
     chatRoom: ChatRoom
     createdDate: DateTime!
