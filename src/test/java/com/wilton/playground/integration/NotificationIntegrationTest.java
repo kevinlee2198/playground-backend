@@ -177,11 +177,12 @@ class NotificationIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void removedFromStartedPrivateGame_listLoads_gameNull() {
+        void startedPrivateGame_gameShownUntilPlayerRemoved_listStillLoads() {
             String gameId = createPrivateGame();
             String participantId = addPlayer(gameId);
             startGame(gameId);
             awaitNotificationCount(player, 1);
+            assertThat(node(notifications(), "GameStartedNotification")).containsEntry("game", Map.of("id", gameId));
 
             owner.document("""
                             mutation {

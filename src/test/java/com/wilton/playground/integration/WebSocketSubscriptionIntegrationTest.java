@@ -520,6 +520,7 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
                             subscription {
                               notificationEvents {
                                 notification {
+                                  id
                                   __typename
                                   ... on GameInvitationReceivedNotification { game { id } }
                                   ... on NewFollowerNotification { follower { id } }
@@ -545,10 +546,8 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
                     .entity(String.class)
                     .get();
             Awaitility.await().atMost(VERIFY_TIMEOUT).until(() -> !events.isEmpty() || ended.get() != null);
-            String notificationId = inviteeHttp
-                    .document("query { notifications(first: 1) { edges { node { id } } } }")
-                    .execute()
-                    .path("notifications.edges[0].node.id")
+            String notificationId = events.getFirst()
+                    .path("notificationEvents.notification.id")
                     .entity(String.class)
                     .get();
             inviteeHttp
@@ -591,8 +590,21 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
         void eventForANotificationDeletedBeforeDelivery_notificationNull_streamGoesOn() throws InterruptedException {
             String followeeSub = "ws-notif-gone-followee";
             HttpGraphQlTester followerHttp = authenticatedTester("ws-notif-gone-follower");
+            HttpGraphQlTester followeeHttp = authenticatedTester(followeeSub);
             Long followerId = getCurrentUserId(followerHttp);
-            Long followeeId = getCurrentUserId(authenticatedTester(followeeSub));
+            Long followeeId = getCurrentUserId(followeeHttp);
+            followeeHttp
+                    .document("""
+                            mutation {
+                              updateUserPreferences(input: { profileVisibility: PRIVATE }) {
+                                ... on UpdateUserPreferencesResponse { preferences { profileVisibility } }
+                              }
+                            }
+                            """)
+                    .execute()
+                    .path("updateUserPreferences.preferences.profileVisibility")
+                    .entity(String.class)
+                    .isEqualTo("PRIVATE");
 
             List<GraphQlTester.Response> events = new CopyOnWriteArrayList<>();
             AtomicReference<String> ended = new AtomicReference<>();
@@ -600,7 +612,7 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
                     .document("""
                             subscription {
                               notificationEvents {
-                                notification { ... on NewFollowerNotification { follower { id } } }
+                                notification { id ... on FollowRequestReceivedNotification { requester { id } } }
                               }
                             }
                             """)
@@ -609,17 +621,49 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
                     .subscribe(events::add, error -> ended.set("error: " + error), () -> ended.set("complete"));
             Thread.sleep(SUBSCRIPTION_SETUP_MILLIS);
 
-            notificationEventPublisher.publish(notificationEvent(followeeId, Long.MAX_VALUE));
-            followUser(followerHttp, followeeId);
-            Awaitility.await().atMost(VERIFY_TIMEOUT).until(() -> events.size() >= 2 || ended.get() != null);
+            String requestId = requestToFollow(followerHttp, followeeId);
+            Awaitility.await().atMost(VERIFY_TIMEOUT).until(() -> !events.isEmpty() || ended.get() != null);
+            String notificationId = events.getFirst()
+                    .path("notificationEvents.notification.id")
+                    .entity(String.class)
+                    .get();
+            followerHttp
+                    .document("mutation { cancelFollowRequest(input: { requestId: %s }) { __typename } }"
+                            .formatted(requestId))
+                    .execute()
+                    .path("cancelFollowRequest.__typename")
+                    .entity(String.class)
+                    .isEqualTo("CancelFollowRequestResponse");
+            awaitNotificationCount(followeeHttp, 0);
+            notificationEventPublisher.publish(notificationEvent(followeeId, Long.valueOf(notificationId)));
+            requestToFollow(followerHttp, followeeId);
+            Awaitility.await().atMost(VERIFY_TIMEOUT).until(() -> events.size() >= 3 || ended.get() != null);
             subscription.dispose();
 
             assertThat(ended.get()).as("how the stream ended").isNull();
-            events.getFirst().path("notificationEvents.notification").valueIsNull();
-            events.get(1)
-                    .path("notificationEvents.notification.follower.id")
+            events.getFirst()
+                    .path("notificationEvents.notification.requester.id")
                     .entity(String.class)
                     .isEqualTo(String.valueOf(followerId));
+            events.get(1).path("notificationEvents.notification").valueIsNull();
+            events.get(2)
+                    .path("notificationEvents.notification.requester.id")
+                    .entity(String.class)
+                    .isEqualTo(String.valueOf(followerId));
+        }
+
+        private String requestToFollow(HttpGraphQlTester follower, Long privateUserId) {
+            return follower.document("""
+                            mutation {
+                              followUser(input: { userId: %d }) {
+                                ... on FollowRequestSentResponse { followRequest { id } }
+                              }
+                            }
+                            """.formatted(privateUserId))
+                    .execute()
+                    .path("followUser.followRequest.id")
+                    .entity(String.class)
+                    .get();
         }
     }
 

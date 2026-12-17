@@ -21,6 +21,7 @@ import graphql.schema.GraphQLFieldsContainer;
 import graphql.schema.GraphQLInputObjectType;
 import graphql.schema.GraphQLInterfaceType;
 import graphql.schema.GraphQLNamedType;
+import graphql.schema.GraphQLNonNull;
 import graphql.schema.GraphQLObjectType;
 import graphql.schema.GraphQLSchema;
 import graphql.schema.GraphQLTypeUtil;
@@ -568,8 +569,8 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                             schema.getImplementations(schema.getTypeAs("Notification")).stream(),
                             REACHED_FROM_A_NOTIFICATION.stream().map(schema::getObjectType))
                     .flatMap(type -> type.getFieldDefinitions().stream()
-                            .filter(field -> GraphQLTypeUtil.isNonNull(field.getType())
-                                    && GraphQLTypeUtil.unwrapAll(field.getType()) instanceof GraphQLCompositeType)
+                            .filter(field -> field.getType() instanceof GraphQLNonNull nonNull
+                                    && nonNull.getWrappedType() instanceof GraphQLCompositeType)
                             .map(field -> type.getName() + "." + field.getName()))
                     .filter(name -> !USER_FIELDS.containsKey(name))
                     .sorted()

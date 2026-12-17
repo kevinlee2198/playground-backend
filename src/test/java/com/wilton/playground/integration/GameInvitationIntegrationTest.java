@@ -732,32 +732,42 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void cancelledInvitationToPrivateGame_reachedFromNotification_gameNull() {
+        void invitationToPrivateGame_reachedFromNotification_gameShownUntilCancelled() {
             HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-c");
             HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB + "-c");
             provisionUser(inviteeTester);
             Long inviteeId = getCurrentUserId(inviteeTester);
+            String notifications = """
+                    query {
+                      notifications(first: 10) {
+                        edges {
+                          node {
+                            ... on GameInvitationReceivedNotification {
+                              game { id }
+                              invitation { id status game { id } }
+                            }
+                          }
+                        }
+                      }
+                    }
+                    """;
 
             String gameId = createPrivateGame(ownerTester);
             String invitationId = sendInvitation(ownerTester, gameId, inviteeId);
             awaitNotificationCount(inviteeTester, 1);
+            inviteeTester
+                    .document(notifications)
+                    .execute()
+                    .path("notifications.edges[0].node.game.id")
+                    .entity(String.class)
+                    .isEqualTo(gameId)
+                    .path("notifications.edges[0].node.invitation.game.id")
+                    .entity(String.class)
+                    .isEqualTo(gameId);
             cancelInvitation(ownerTester, invitationId);
 
             inviteeTester
-                    .document("""
-                            query {
-                              notifications(first: 10) {
-                                edges {
-                                  node {
-                                    ... on GameInvitationReceivedNotification {
-                                      game { id }
-                                      invitation { id status game { id } }
-                                    }
-                                  }
-                                }
-                              }
-                            }
-                            """)
+                    .document(notifications)
                     .execute()
                     .path("notifications.edges[0].node.game")
                     .valueIsNull()
