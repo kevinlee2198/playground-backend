@@ -1,8 +1,11 @@
 package com.wilton.playground.user.controller;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.exception.ResourceNotFoundException;
@@ -22,6 +25,7 @@ import com.wilton.playground.user.service.FollowRequestService;
 import com.wilton.playground.user.service.FollowService;
 import com.wilton.playground.user.service.FollowService.FollowUserResult;
 import com.wilton.playground.user.service.PlaygroundUserService;
+import com.wilton.playground.user.service.UserPreferencesService;
 import com.wilton.playground.user.service.dto.UnfollowResult;
 import java.time.Instant;
 import java.util.List;
@@ -37,11 +41,19 @@ import org.springframework.data.domain.Window;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-@GraphQlTest({FollowController.class, FollowRequestController.class, UserController.class})
+@GraphQlTest({
+    FollowController.class,
+    FollowRequestController.class,
+    UserController.class,
+    UserPreferencesController.class
+})
 class FollowControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private FollowService followService;
+
+    @MockitoBean
+    private UserPreferencesService userPreferencesService;
 
     @MockitoBean
     private PlaygroundUserService playgroundUserService;
@@ -677,6 +689,8 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
 
             when(playgroundUserService.getUserStrict(eq(2L), any())).thenReturn(targetUser);
             when(conversionService.convert(targetUser, UserGraphQLDto.class)).thenReturn(targetUserDto);
+            when(userPreferencesService.filterProfileVisible(anyCollection(), any()))
+                    .thenReturn(Set.of(2L));
 
             PlaygroundUser followerUser = buildUser(5L, "follower");
             Follow follow = buildFollow(1L, followerUser, targetUser);
@@ -720,6 +734,46 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Nested
+    class HiddenLists {
+
+        @Test
+        void hiddenProfile_answersNullForBothLists_withoutReadingTheRows() {
+            var principal = TestConstants.principal(10L);
+            setAuthentication(principal);
+            stubNoBlockedUsers(principal.id());
+
+            PlaygroundUser targetUser = buildUser(2L, "targetuser");
+            when(playgroundUserService.getUserStrict(eq(2L), any())).thenReturn(targetUser);
+            when(conversionService.convert(targetUser, UserGraphQLDto.class))
+                    .thenReturn(buildUserDto(2L, "targetuser"));
+            when(userPreferencesService.filterProfileVisible(anyCollection(), any()))
+                    .thenReturn(Set.of());
+            Window<Follow> empty = Window.from(List.of(), ScrollPosition::offset, false);
+            when(followService.getFollowers(any(), any(), any())).thenReturn(empty);
+            when(followService.getFollowing(any(), any(), any())).thenReturn(empty);
+
+            graphQlTester
+                    .document("""
+                            query {
+                              user(input: { id: "2" }) {
+                                followers(first: 10) { edges { node { id } } }
+                                following(first: 10) { edges { node { id } } }
+                              }
+                            }
+                            """)
+                    .execute()
+                    .path("user.followers")
+                    .valueIsNull()
+                    .path("user.following")
+                    .valueIsNull();
+
+            verify(userPreferencesService).filterProfileVisible(Set.of(2L), principal);
+            verify(followService, never()).getFollowers(any(), any(), any());
+            verify(followService, never()).getFollowing(any(), any(), any());
+        }
+    }
+
+    @Nested
     class Following {
 
         @Test
@@ -733,6 +787,8 @@ class FollowControllerGraphQlTest extends AbstractGraphQlTest {
 
             when(playgroundUserService.getUserStrict(eq(1L), any())).thenReturn(sourceUser);
             when(conversionService.convert(sourceUser, UserGraphQLDto.class)).thenReturn(sourceUserDto);
+            when(userPreferencesService.filterProfileVisible(anyCollection(), any()))
+                    .thenReturn(Set.of(1L));
 
             PlaygroundUser followingUser = buildUser(2L, "targetuser");
             Follow follow = buildFollow(2L, sourceUser, followingUser);

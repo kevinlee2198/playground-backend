@@ -33,6 +33,7 @@ import com.wilton.playground.user.service.FollowService;
 import com.wilton.playground.user.service.FollowService.FollowUserResult;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import com.wilton.playground.user.service.dto.UnfollowResult;
+import graphql.schema.DataFetchingEnvironment;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -40,6 +41,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -81,35 +83,44 @@ public class FollowController {
     }
 
     @SchemaMapping(typeName = "User", field = "followers")
-    public Window<FollowGraphQLDto> followers(
+    public CompletableFuture<Window<FollowGraphQLDto>> followers(
             UserGraphQLDto source,
             ScrollSubrange subrange,
-            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
-        Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
-
-        return followService
-                .getFollowers(
-                        source.getId(),
-                        new Scrollable(position, limit, FOLLOW_DEFAULT_SORT),
-                        BlockedUserContext.orEmpty(blockedUserContext))
-                .map(follow -> conversionService.convert(follow, FollowGraphQLDto.class));
+            @ContextValue(required = false) BlockedUserContext blockedUserContext,
+            DataFetchingEnvironment environment) {
+        return UserPreferencesController.ifProfileVisible(
+                source,
+                environment,
+                user -> followService
+                        .getFollowers(
+                                user.getId(),
+                                followScrollable(subrange),
+                                BlockedUserContext.orEmpty(blockedUserContext))
+                        .map(follow -> conversionService.convert(follow, FollowGraphQLDto.class)));
     }
 
     @SchemaMapping(typeName = "User", field = "following")
-    public Window<FollowGraphQLDto> following(
+    public CompletableFuture<Window<FollowGraphQLDto>> following(
             UserGraphQLDto source,
             ScrollSubrange subrange,
-            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
-        Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
+            @ContextValue(required = false) BlockedUserContext blockedUserContext,
+            DataFetchingEnvironment environment) {
+        return UserPreferencesController.ifProfileVisible(
+                source,
+                environment,
+                user -> followService
+                        .getFollowing(
+                                user.getId(),
+                                followScrollable(subrange),
+                                BlockedUserContext.orEmpty(blockedUserContext))
+                        .map(follow -> conversionService.convert(follow, FollowGraphQLDto.class)));
+    }
 
-        return followService
-                .getFollowing(
-                        source.getId(),
-                        new Scrollable(position, limit, FOLLOW_DEFAULT_SORT),
-                        BlockedUserContext.orEmpty(blockedUserContext))
-                .map(follow -> conversionService.convert(follow, FollowGraphQLDto.class));
+    private static Scrollable followScrollable(ScrollSubrange subrange) {
+        return new Scrollable(
+                GraphQLScrollUtil.defaultKeysetPosition(subrange),
+                GraphQLScrollUtil.defaultLimit(subrange),
+                FOLLOW_DEFAULT_SORT);
     }
 
     @PreAuthorize("isAuthenticated()")
