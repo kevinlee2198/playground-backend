@@ -343,7 +343,7 @@ type DeleteChatMessageResponse implements DeleteResponse {
 interface ChatEvent {
     chatRoomId: ID!
     """
-    Null only on a ChatRoomMemberRemovedEvent whose userId is the viewer, who is no longer in the room.
+    Null only on a ChatRoomMemberRemovedEvent sent to the person removed.
     """
     chatRoom: ChatRoom
     createdDate: DateTime!
@@ -396,7 +396,7 @@ Sent to every remaining member of the room and to the person removed, on all the
 type ChatRoomMemberRemovedEvent implements ChatEvent {
     chatRoomId: ID!
     """
-    Null when the viewer is the person removed, who is no longer in the room.
+    Null for the person removed, who is no longer in the room.
     """
     chatRoom: ChatRoom
     createdDate: DateTime!

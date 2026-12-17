@@ -93,45 +93,6 @@ class ChatSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void chatEvents_streamsMemberRemovedEvent() {
-        setAuthentication(TestConstants.principal(1L));
-
-        var removed = new ChatRoomMemberRemovedEvent();
-        var removedDto = new ChatRoomMemberRemovedEventGraphQLDto();
-        removedDto.setChatRoomId(42L);
-        removedDto.setUserId(7L);
-        removedDto.setCreatedDate(Instant.now());
-
-        when(eventPublisher.events(any())).thenReturn(Flux.just(removed));
-        when(conversionService.convert(removed, ChatEventGraphQLDto.class)).thenReturn(removedDto);
-
-        Flux<GraphQlTester.Response> result =
-                graphQlTester.document("""
-                        subscription {
-                          chatEvents {
-                            __typename
-                            chatRoomId
-                            ... on ChatRoomMemberRemovedEvent { userId }
-                          }
-                        }
-                        """).executeSubscription().toFlux();
-
-        StepVerifier.create(result)
-                .assertNext(response -> response.errors()
-                        .verify()
-                        .path("chatEvents.__typename")
-                        .entity(String.class)
-                        .isEqualTo("ChatRoomMemberRemovedEvent")
-                        .path("chatEvents.chatRoomId")
-                        .entity(String.class)
-                        .isEqualTo("42")
-                        .path("chatEvents.userId")
-                        .entity(String.class)
-                        .isEqualTo("7"))
-                .verifyComplete();
-    }
-
-    @Test
     void chatEvents_memberAdded_resolvesTheMemberFromTheEventAndTheRoomForAMember() {
         setAuthentication(TestConstants.principal(1L));
         Instant joined = Instant.parse("2026-12-16T10:00:00Z");
@@ -253,33 +214,6 @@ class ChatSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
                 .verifyComplete();
     }
 
-    private Flux<GraphQlTester.Response> subscribe(String selection) {
-        return graphQlTester
-                .document("subscription { chatEvents { __typename %s } }".formatted(selection))
-                .executeSubscription()
-                .toFlux();
-    }
-
-    private void stubRoom() {
-        var room = new GroupChatRoom();
-        room.setId(ROOM_ID);
-        var roomDto = new GroupChatRoomGraphQLDto();
-        roomDto.setId(ROOM_ID);
-        when(chatRoomService.getChatRooms(anySet(), any(), any()))
-                .thenReturn(Window.from(List.of(), ScrollPosition::offset, false));
-        when(chatRoomService.getChatRooms(eq(Set.of(ROOM_ID)), any(), any()))
-                .thenReturn(Window.from(List.of(room), ScrollPosition::offset, false));
-        when(conversionService.convert(room, ChatRoomGraphQLDto.class)).thenReturn(roomDto);
-    }
-
-    private static ChatRoomMemberRemovedEventGraphQLDto removedDto(Long userId) {
-        var removedDto = new ChatRoomMemberRemovedEventGraphQLDto();
-        removedDto.setChatRoomId(ROOM_ID);
-        removedDto.setUserId(userId);
-        removedDto.setCreatedDate(Instant.now());
-        return removedDto;
-    }
-
     @Test
     void chatEvents_streamsEmptyFlux_whenNoEvents() {
         var principal = TestConstants.principal(2L);
@@ -335,5 +269,32 @@ class ChatSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
                 .toFlux("chatEvents", ChatMessageSentEventGraphQLDto.class);
 
         StepVerifier.create(result).expectNextCount(2).verifyComplete();
+    }
+
+    private Flux<GraphQlTester.Response> subscribe(String selection) {
+        return graphQlTester
+                .document("subscription { chatEvents { __typename %s } }".formatted(selection))
+                .executeSubscription()
+                .toFlux();
+    }
+
+    private void stubRoom() {
+        var room = new GroupChatRoom();
+        room.setId(ROOM_ID);
+        var roomDto = new GroupChatRoomGraphQLDto();
+        roomDto.setId(ROOM_ID);
+        when(chatRoomService.getChatRooms(anySet(), any(), any()))
+                .thenReturn(Window.from(List.of(), ScrollPosition::offset, false));
+        when(chatRoomService.getChatRooms(eq(Set.of(ROOM_ID)), any(), any()))
+                .thenReturn(Window.from(List.of(room), ScrollPosition::offset, false));
+        when(conversionService.convert(room, ChatRoomGraphQLDto.class)).thenReturn(roomDto);
+    }
+
+    private static ChatRoomMemberRemovedEventGraphQLDto removedDto(Long userId) {
+        var removedDto = new ChatRoomMemberRemovedEventGraphQLDto();
+        removedDto.setChatRoomId(ROOM_ID);
+        removedDto.setUserId(userId);
+        removedDto.setCreatedDate(Instant.now());
+        return removedDto;
     }
 }

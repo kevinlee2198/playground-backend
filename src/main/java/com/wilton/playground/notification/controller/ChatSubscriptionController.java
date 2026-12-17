@@ -64,12 +64,13 @@ public class ChatSubscriptionController {
             List<ChatEventGraphQLDto> chatEvents, @ContextValue PlaygroundPrincipal principal) {
         Map<Long, List<ChatEventGraphQLDto>> chatRoomIdToChatEvents = new HashMap<>();
         for (ChatEventGraphQLDto chatEvent : chatEvents) {
-            if (!(chatEvent instanceof ChatRoomMemberRemovedEventGraphQLDto removed)
-                    || !removed.getUserId().equals(principal.id())) {
-                chatRoomIdToChatEvents
-                        .computeIfAbsent(chatEvent.getChatRoomId(), _ -> new ArrayList<>())
-                        .add(chatEvent);
+            if (chatEvent instanceof ChatRoomMemberRemovedEventGraphQLDto removed
+                    && removed.getUserId().equals(principal.id())) {
+                continue;
             }
+            chatRoomIdToChatEvents
+                    .computeIfAbsent(chatEvent.getChatRoomId(), _ -> new ArrayList<>())
+                    .add(chatEvent);
         }
 
         Scrollable scrollable = Scrollable.unbounded();
