@@ -3,6 +3,8 @@ package com.wilton.playground.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
+import java.util.IdentityHashMap;
+import java.util.Map;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -19,7 +21,9 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
 
     private static final Duration PUSH_TIMEOUT = Duration.ofSeconds(10);
     private static final Duration SILENCE = Duration.ofSeconds(2);
-    private static final String WARM_UP = "warm-up";
+    private static final String WARM_UP = "warm-up-";
+    private static final Duration WARM_UP_WAIT = Duration.ofSeconds(1);
+    private static final int MAX_WARM_UPS = 10;
 
     private static final String CHAT_EVENTS = """
             subscription {
@@ -27,7 +31,7 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
                 __typename
                 chatRoomId
                 createdDate
-                chatRoom { id }
+                chatRoom { id members(first: 10) { edges { node { user { id } } } } }
                 ... on ChatRoomMemberAddedEvent { member { id role joinedDate user { id username displayName viewerFollowsUser } } }
                 ... on ChatRoomMemberRemovedEvent { userId }
                 ... on ChatMessageEvent {
@@ -307,6 +311,9 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
                 .path("chatEvents.chatRoom.id")
                 .entity(String.class)
                 .isEqualTo(roomId)
+                .path("chatEvents.chatRoom.members.edges[*].node.user.id")
+                .entityList(String.class)
+                .contains(userId.toString())
                 .path("chatEvents.member.id")
                 .entity(String.class)
                 .isEqualTo(memberId)
@@ -376,13 +383,35 @@ class ChatEventsSubscriptionIntegrationTest extends AbstractIntegrationTest {
 
     private void awaitListening(HttpGraphQlTester sender, Long[] otherMemberIds, Listener... listeners)
             throws InterruptedException {
-        sendText(sender, createGroupChat(sender, otherMemberIds), WARM_UP);
-        for (Listener listener : listeners) {
-            listener.next()
-                    .path("chatEvents.chatMessage.content")
-                    .entity(String.class)
-                    .isEqualTo(WARM_UP);
+        String roomId = createGroupChat(sender, otherMemberIds);
+        Map<Listener, Integer> firstWarmUpSeen = new IdentityHashMap<>();
+        int sent = 0;
+        while (firstWarmUpSeen.size() < listeners.length) {
+            assertThat(sent).as("warm-ups sent before every listener had one").isLessThan(MAX_WARM_UPS);
+            sent++;
+            sendText(sender, roomId, WARM_UP + sent);
+            for (Listener listener : listeners) {
+                if (!firstWarmUpSeen.containsKey(listener)) {
+                    GraphQlTester.Response push =
+                            listener.pushes().poll(WARM_UP_WAIT.toMillis(), TimeUnit.MILLISECONDS);
+                    if (push != null) {
+                        firstWarmUpSeen.put(listener, warmUpNumber(push));
+                    }
+                }
+            }
         }
+        for (Listener listener : listeners) {
+            for (int later = firstWarmUpSeen.get(listener) + 1; later <= sent; later++) {
+                assertThat(warmUpNumber(listener.next())).isEqualTo(later);
+            }
+        }
+    }
+
+    private static int warmUpNumber(GraphQlTester.Response push) {
+        String content =
+                push.path("chatEvents.chatMessage.content").entity(String.class).get();
+        assertThat(content).startsWith(WARM_UP);
+        return Integer.parseInt(content.substring(WARM_UP.length()));
     }
 
     private String createGroupChat(HttpGraphQlTester owner, Long... memberIds) {

@@ -72,6 +72,15 @@ class ChatRoomMemberRepositoryTest extends AbstractDataJpaTest {
         assertThat(userIds).containsExactlyInAnyOrder(VIEWER_ID, OTHER_ID, THIRD_ID);
     }
 
+    @Test
+    void membership_trueOnlyForTheRoomsThePersonIsIn_inOneStatement() {
+        assertThat(inOneStatement(() -> chatRoomMemberRepository.existsByChatRoom_IdAndUser_Id(groupId, VIEWER_ID)))
+                .isTrue();
+        assertThat(inOneStatement(
+                        () -> chatRoomMemberRepository.existsByChatRoom_IdAndUser_Id(otherGroupId, VIEWER_ID)))
+                .isFalse();
+    }
+
     private <T> T inOneStatement(Supplier<T> query) {
         Statistics stats = entityManager
                 .getEntityManagerFactory()

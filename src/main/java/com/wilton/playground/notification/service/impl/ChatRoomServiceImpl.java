@@ -499,6 +499,10 @@ public class ChatRoomServiceImpl implements ChatRoomService {
     @Transactional(readOnly = true)
     public Window<ChatRoomMember> getChatRoomMembers(
             Long chatRoomId, Scrollable scrollable, PlaygroundPrincipal principal) {
+        if (!chatRoomMemberRepository.existsByChatRoom_IdAndUser_Id(chatRoomId, principal.id())) {
+            throw new AccessDeniedException(
+                    "User cannot " + PlaygroundResourceAction.READ + " on " + CHAT_ROOM_RESOURCE_NAME);
+        }
         return chatRoomMemberRepository.findByChatRoom_Id(
                 chatRoomId, scrollable.position(), scrollable.limit(), scrollable.sort());
     }

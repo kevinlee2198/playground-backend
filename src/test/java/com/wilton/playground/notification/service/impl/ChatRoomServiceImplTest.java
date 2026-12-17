@@ -1186,6 +1186,36 @@ class ChatRoomServiceImplTest {
     }
 
     @Nested
+    class GetChatRoomMembers {
+        private final Scrollable scrollable = new Scrollable(
+                ScrollPosition.keyset(), Limit.of(10), Sort.by("id").ascending());
+
+        @Test
+        void member_getsTheMembers() {
+            PlaygroundPrincipal viewer = TestConstants.principal(10L);
+            ChatRoomMember member = createMember(1L, 10L, ChatRoomRole.MEMBER);
+            Window<ChatRoomMember> page = Window.from(List.of(member), ScrollPosition::offset, false);
+            when(chatRoomMemberRepository.existsByChatRoom_IdAndUser_Id(5L, 10L))
+                    .thenReturn(true);
+            when(chatRoomMemberRepository.findByChatRoom_Id(
+                            5L, scrollable.position(), scrollable.limit(), scrollable.sort()))
+                    .thenReturn(page);
+
+            assertEquals(page, chatRoomService.getChatRoomMembers(5L, scrollable, viewer));
+        }
+
+        @Test
+        void notInTheRoom_isRefusedWithoutReadingMembers() {
+            PlaygroundPrincipal viewer = TestConstants.principal(10L);
+            when(chatRoomMemberRepository.existsByChatRoom_IdAndUser_Id(5L, 10L))
+                    .thenReturn(false);
+
+            assertThrows(AccessDeniedException.class, () -> chatRoomService.getChatRoomMembers(5L, scrollable, viewer));
+            verify(chatRoomMemberRepository, never()).findByChatRoom_Id(any(), any(), any(), any());
+        }
+    }
+
+    @Nested
     class FindRoomsWhereMember {
 
         @Test
