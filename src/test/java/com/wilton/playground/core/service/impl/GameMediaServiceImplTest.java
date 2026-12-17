@@ -59,6 +59,8 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
@@ -838,29 +840,11 @@ class GameMediaServiceImplTest {
             verify(gameMediaRepository, never()).save(any());
         }
 
-        @Test
-        void endLivestream_image_refused_unchanged() {
-            assertEndingIsRefused(MediaType.IMAGE);
-        }
-
-        @Test
-        void endLivestream_link_refused_unchanged() {
-            assertEndingIsRefused(MediaType.LINK);
-        }
-
-        @Test
-        void endLivestream_deniedCallerOnAnImage_sameAccessDeniedAsToday() {
-            GameMedia gameMedia = createGameMedia(10L, MediaType.IMAGE, MediaSource.UPLOAD, 1L);
-            when(gameMediaRepository.findById(10L)).thenReturn(Optional.of(gameMedia));
-            stubParticipantsAndOwnership(1L);
-            stubPermissionDenied(PlaygroundResourceAction.END);
-
-            assertThatThrownBy(() -> service.endLivestream(10L, TestConstants.principal(2L)))
-                    .isInstanceOf(AccessDeniedException.class);
-            verify(gameMediaRepository, never()).save(any());
-        }
-
-        private void assertEndingIsRefused(MediaType type) {
+        @ParameterizedTest
+        @EnumSource(
+                value = MediaType.class,
+                names = {"IMAGE", "LINK"})
+        void endLivestream_notALivestream_refused_unchanged(MediaType type) {
             GameMedia gameMedia = createGameMedia(10L, type, MediaSource.UPLOAD, 1L);
             when(gameMediaRepository.findById(10L)).thenReturn(Optional.of(gameMedia));
             stubParticipantsAndOwnership(1L);
@@ -872,6 +856,18 @@ class GameMediaServiceImplTest {
                         assertThat(e.getCode()).isEqualTo("NOT_A_LIVESTREAM");
                     });
             assertThat(gameMedia.getType()).isEqualTo(type);
+            verify(gameMediaRepository, never()).save(any());
+        }
+
+        @Test
+        void endLivestream_image_notAuthorized_throwsAccessDenied() {
+            GameMedia gameMedia = createGameMedia(10L, MediaType.IMAGE, MediaSource.UPLOAD, 1L);
+            when(gameMediaRepository.findById(10L)).thenReturn(Optional.of(gameMedia));
+            stubParticipantsAndOwnership(1L);
+            stubPermissionDenied(PlaygroundResourceAction.END);
+
+            assertThatThrownBy(() -> service.endLivestream(10L, TestConstants.principal(2L)))
+                    .isInstanceOf(AccessDeniedException.class);
             verify(gameMediaRepository, never()).save(any());
         }
 
