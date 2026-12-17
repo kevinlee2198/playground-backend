@@ -6,6 +6,10 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -410,6 +414,8 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
     @Nested
     class EditAgainstDelete {
 
+        private static final String MESSAGE_ROW_LOCK = "id=$1 for no key update";
+
         @Test
         void deleteQueuedBeforeEdit_refusesTheEdit_andTheMessageStaysErased() throws Exception {
             HttpGraphQlTester user1 = authenticatedTester(USER1_SUB + "-race-de");
@@ -453,15 +459,22 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
 
         private List<String> raceOnTheMessageRow(String messageId, Callable<String> first, Callable<String> second)
                 throws Exception {
-            try (GameRowLockGate gate = GameRowLockGate.holding(
-                    transactionManager,
-                    jdbcTemplate,
-                    "ChatMessage",
-                    () -> jdbcTemplate.queryForObject(
-                            "select id from chat_message where id = ? for update",
-                            Long.class,
-                            Long.valueOf(messageId)))) {
-                return gate.runInQueueOrder(first, second);
+            try (ExecutorService pool = Executors.newFixedThreadPool(2);
+                    GameRowLockGate gate = GameRowLockGate.holding(
+                            transactionManager,
+                            jdbcTemplate,
+                            "ChatMessage",
+                            () -> jdbcTemplate.queryForObject(
+                                    "select id from chat_message where id = ? for update",
+                                    Long.class,
+                                    Long.valueOf(messageId)))) {
+                gate.hold();
+                Future<String> firstResult = pool.submit(first);
+                gate.awaitWaitersOn(MESSAGE_ROW_LOCK, 1);
+                Future<String> secondResult = pool.submit(second);
+                gate.awaitWaitersOn(MESSAGE_ROW_LOCK, 2);
+                gate.release();
+                return List.of(firstResult.get(10, TimeUnit.SECONDS), secondResult.get(10, TimeUnit.SECONDS));
             }
         }
     }
