@@ -1,13 +1,15 @@
 package com.wilton.playground.notification.controller.dto.event;
 
-public class ChatRoomMemberAddedEventGraphQLDto extends AbstractChatEventGraphQLDto {
-    private Long chatRoomMemberId;
+import com.wilton.playground.notification.controller.dto.ChatRoomMemberGraphQLDto;
 
-    public Long getChatRoomMemberId() {
-        return chatRoomMemberId;
+public class ChatRoomMemberAddedEventGraphQLDto extends AbstractChatEventGraphQLDto {
+    private ChatRoomMemberGraphQLDto member;
+
+    public ChatRoomMemberGraphQLDto getMember() {
+        return member;
     }
 
-    public void setChatRoomMemberId(Long chatRoomMemberId) {
-        this.chatRoomMemberId = chatRoomMemberId;
+    public void setMember(ChatRoomMemberGraphQLDto member) {
+        this.member = member;
     }
 }

@@ -5,18 +5,13 @@ import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.notification.controller.dto.ChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.ChatRoomGraphQLDto;
-import com.wilton.playground.notification.controller.dto.ChatRoomMemberGraphQLDto;
 import com.wilton.playground.notification.controller.dto.event.ChatEventGraphQLDto;
 import com.wilton.playground.notification.controller.dto.event.ChatMessageEventGraphQLDto;
-import com.wilton.playground.notification.controller.dto.event.ChatRoomMemberAddedEventGraphQLDto;
 import com.wilton.playground.notification.domain.ChatMessage;
 import com.wilton.playground.notification.domain.ChatRoom;
-import com.wilton.playground.notification.domain.ChatRoomMember;
 import com.wilton.playground.notification.service.ChatEventPublisher;
 import com.wilton.playground.notification.service.ChatMessageService;
 import com.wilton.playground.notification.service.ChatRoomService;
-import com.wilton.playground.notification.service.dto.event.ChatMessageEvent;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -59,44 +54,22 @@ public class ChatSubscriptionController {
     public Flux<ChatEventGraphQLDto> chatEvents(@AuthenticationPrincipal PlaygroundPrincipal principal) {
         return eventPublisher
                 .events(principal)
-                .ofType(ChatMessageEvent.class)
                 .map(event -> conversionService.convert(event, ChatEventGraphQLDto.class));
     }
 
     @BatchMapping(typeName = "ChatEvent", field = "chatRoom")
     public Map<ChatEventGraphQLDto, ChatRoomGraphQLDto> chatRoom(
             List<ChatEventGraphQLDto> chatEvents, @ContextValue PlaygroundPrincipal principal) {
-        Set<Long> roomIds = chatEvents.stream()
-                .map(ChatEventGraphQLDto::getChatRoomId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-
-        Scrollable scrollable = Scrollable.unbounded();
-
+        Set<Long> chatRoomIds =
+                chatEvents.stream().map(ChatEventGraphQLDto::getChatRoomId).collect(Collectors.toSet());
+        Map<Long, ChatRoom> roomsById = chatRoomService.findRoomsWhereMember(chatRoomIds, principal.id());
         Map<ChatEventGraphQLDto, ChatRoomGraphQLDto> response = new HashMap<>();
-        Map<Long, List<ChatEventGraphQLDto>> chatRoomIdToChatEvents = new HashMap<>();
         for (ChatEventGraphQLDto chatEvent : chatEvents) {
-            chatRoomIdToChatEvents
-                    .computeIfAbsent(chatEvent.getChatRoomId(), chatRoomId -> new ArrayList<>())
-                    .add(chatEvent);
+            ChatRoom chatRoom = roomsById.get(chatEvent.getChatRoomId());
+            if (chatRoom != null) {
+                response.put(chatEvent, conversionService.convert(chatRoom, ChatRoomGraphQLDto.class));
+            }
         }
-
-        boolean hasNext;
-        do {
-            Window<ChatRoom> window = chatRoomService.getChatRooms(roomIds, scrollable, principal);
-            for (ChatRoom chatRoom : window) {
-                ChatRoomGraphQLDto chatRoomGraphQLDto = conversionService.convert(chatRoom, ChatRoomGraphQLDto.class);
-                List<ChatEventGraphQLDto> events = chatRoomIdToChatEvents.get(chatRoom.getId());
-                if (events != null) {
-                    events.forEach(chatEvent -> response.put(chatEvent, chatRoomGraphQLDto));
-                }
-            }
-
-            hasNext = window.hasNext();
-            if (hasNext) {
-                scrollable = scrollable.withPosition(window.positionAt(window.size() - 1));
-            }
-        } while (hasNext);
         return response;
     }
 
@@ -136,41 +109,6 @@ public class ChatSubscriptionController {
             }
         } while (hasNext);
 
-        return response;
-    }
-
-    @BatchMapping(typeName = "ChatRoomMemberAddedEvent", field = "member")
-    public Map<ChatRoomMemberAddedEventGraphQLDto, ChatRoomMemberGraphQLDto> member(
-            List<ChatRoomMemberAddedEventGraphQLDto> chatEvents, @ContextValue PlaygroundPrincipal principal) {
-        Set<Long> chatRoomMemberIds = chatEvents.stream()
-                .map(ChatRoomMemberAddedEventGraphQLDto::getChatRoomMemberId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-
-        Scrollable scrollable = Scrollable.unbounded();
-
-        Map<ChatRoomMemberAddedEventGraphQLDto, ChatRoomMemberGraphQLDto> response = new HashMap<>();
-        Map<Long, ChatRoomMemberAddedEventGraphQLDto> eventByChatRoomMemberId = chatEvents.stream()
-                .collect(
-                        Collectors.toMap(ChatRoomMemberAddedEventGraphQLDto::getChatRoomMemberId, Function.identity()));
-
-        boolean hasNext;
-        do {
-            Window<ChatRoomMember> window =
-                    chatRoomService.getChatRoomMembers(chatRoomMemberIds, scrollable, principal);
-
-            for (ChatRoomMember chatRoomMember : window) {
-                ChatRoomMemberAddedEventGraphQLDto event = eventByChatRoomMemberId.get(chatRoomMember.getId());
-                if (event != null) {
-                    response.put(event, conversionService.convert(chatRoomMember, ChatRoomMemberGraphQLDto.class));
-                }
-            }
-
-            hasNext = window.hasNext();
-            if (hasNext) {
-                scrollable = scrollable.withPosition(window.positionAt(window.size() - 1));
-            }
-        } while (hasNext);
         return response;
     }
 }

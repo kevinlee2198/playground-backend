@@ -281,12 +281,6 @@ public class ChatRoomServiceImpl implements ChatRoomService {
 
     @Override
     @Transactional(readOnly = true)
-    public Window<ChatRoom> getChatRooms(Set<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal) {
-        return chatRoomRepository.findByIdIn(ids, scrollable.position(), scrollable.limit(), scrollable.sort());
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public Window<ChatRoom> getChatRooms(
             Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
         PermissionPrincipal permPrincipal = SecurityUtil.buildPrincipalWithBlockedIds(principal, blockedUserContext);
@@ -404,7 +398,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         }
 
         ChatRoomMember chatRoomMember = createChatRoomMember(chatRoom, role, userId);
-        publishMemberChange(chatRoomId, userId, SystemChatMessageType.MEMBER_JOINED, chatRoomMember.getCreatedDate());
+        publishMemberAdded(chatRoomId, chatRoomMember);
         log.debug("Synced member {} added to chat room {} as {}", userId, chatRoomId, role);
         return chatRoomMember;
     }
@@ -420,7 +414,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         }
 
         chatRoomMemberRepository.deleteById(existing.get().getId());
-        publishMemberChange(chatRoomId, userId, SystemChatMessageType.MEMBER_LEFT, Instant.now());
+        publishMemberRemoved(chatRoomId, userId);
         log.debug("Synced member {} removed from chat room {}", userId, chatRoomId);
     }
 
@@ -454,24 +448,31 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         }
     }
 
-    private void publishMemberChange(
-            Long chatRoomId, Long userId, SystemChatMessageType type, Instant memberEventDate) {
+    private void publishMemberAdded(Long chatRoomId, ChatRoomMember member) {
+        Long userId = member.getUser().getId();
+        ChatRoomMemberAddedEvent memberEvent = new ChatRoomMemberAddedEvent();
+        memberEvent.setChatRoomId(chatRoomId);
+        memberEvent.setCreatedDate(member.getCreatedDate());
+        memberEvent.setChatRoomMemberId(member.getId());
+        memberEvent.setUserId(userId);
+        memberEvent.setRole(member.getRole());
+        memberEvent.setJoinedDate(member.getCreatedDate());
+        chatEventPublisher.publishAfterCommit(memberEvent);
+        publishMemberSystemMessage(chatRoomId, userId, SystemChatMessageType.MEMBER_JOINED);
+    }
+
+    private void publishMemberRemoved(Long chatRoomId, Long userId) {
+        ChatRoomMemberRemovedEvent memberEvent = new ChatRoomMemberRemovedEvent();
+        memberEvent.setChatRoomId(chatRoomId);
+        memberEvent.setCreatedDate(Instant.now());
+        memberEvent.setUserId(userId);
+        chatEventPublisher.publishAfterCommit(memberEvent);
+        publishMemberSystemMessage(chatRoomId, userId, SystemChatMessageType.MEMBER_LEFT);
+    }
+
+    private void publishMemberSystemMessage(Long chatRoomId, Long userId, SystemChatMessageType type) {
         SystemChatMessage savedSystemMessage =
                 chatMessageRepository.save(createMemberSystemMessage(chatRoomId, userId, type));
-
-        if (type == SystemChatMessageType.MEMBER_JOINED) {
-            ChatRoomMemberAddedEvent memberEvent = new ChatRoomMemberAddedEvent();
-            memberEvent.setChatRoomId(chatRoomId);
-            memberEvent.setCreatedDate(memberEventDate);
-            chatEventPublisher.publishAfterCommit(memberEvent);
-        } else {
-            ChatRoomMemberRemovedEvent memberEvent = new ChatRoomMemberRemovedEvent();
-            memberEvent.setChatRoomId(chatRoomId);
-            memberEvent.setCreatedDate(memberEventDate);
-            memberEvent.setUserId(userId);
-            chatEventPublisher.publishAfterCommit(memberEvent);
-        }
-
         ChatMessageSentEvent messageEvent = new ChatMessageSentEvent();
         messageEvent.setChatRoomId(chatRoomId);
         messageEvent.setChatMessageId(savedSystemMessage.getId());
@@ -497,15 +498,11 @@ public class ChatRoomServiceImpl implements ChatRoomService {
     @Override
     @Transactional(readOnly = true)
     public Window<ChatRoomMember> getChatRoomMembers(
-            Set<Long> memberIds, Scrollable scrollable, PlaygroundPrincipal principal) {
-        return chatRoomMemberRepository.findAllByIdIn(
-                memberIds, scrollable.position(), scrollable.limit(), scrollable.sort());
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Window<ChatRoomMember> getChatRoomMembers(
             Long chatRoomId, Scrollable scrollable, PlaygroundPrincipal principal) {
+        if (!chatRoomMemberRepository.existsByChatRoom_IdAndUser_Id(chatRoomId, principal.id())) {
+            throw new AccessDeniedException(
+                    "User cannot " + PlaygroundResourceAction.READ + " on " + CHAT_ROOM_RESOURCE_NAME);
+        }
         return chatRoomMemberRepository.findByChatRoom_Id(
                 chatRoomId, scrollable.position(), scrollable.limit(), scrollable.sort());
     }
@@ -538,21 +535,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         chatRoomMember.setChatRoom(chatRoom);
 
         chatRoomMember = chatRoomMemberRepository.save(chatRoomMember);
-
-        SystemChatMessage systemMessage =
-                createMemberSystemMessage(chatRoomId, userId, SystemChatMessageType.MEMBER_JOINED);
-        SystemChatMessage savedSystemMessage = chatMessageRepository.save(systemMessage);
-
-        ChatRoomMemberAddedEvent memberEvent = new ChatRoomMemberAddedEvent();
-        memberEvent.setChatRoomId(chatRoomId);
-        memberEvent.setCreatedDate(chatRoomMember.getCreatedDate());
-        chatEventPublisher.publishAfterCommit(memberEvent);
-
-        ChatMessageSentEvent messageEvent = new ChatMessageSentEvent();
-        messageEvent.setChatRoomId(chatRoomId);
-        messageEvent.setChatMessageId(savedSystemMessage.getId());
-        messageEvent.setCreatedDate(savedSystemMessage.getCreatedDate());
-        chatEventPublisher.publishAfterCommit(messageEvent);
+        publishMemberAdded(chatRoomId, chatRoomMember);
 
         log.debug("Member {} added to chat room {}", userId, chatRoomId);
         return chatRoomMember;
@@ -589,22 +572,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         }
 
         chatRoomMemberRepository.deleteById(targetMember.getId());
-
-        SystemChatMessage systemMessage =
-                createMemberSystemMessage(chatRoomId, userId, SystemChatMessageType.MEMBER_LEFT);
-        SystemChatMessage savedSystemMessage = chatMessageRepository.save(systemMessage);
-
-        ChatRoomMemberRemovedEvent memberEvent = new ChatRoomMemberRemovedEvent();
-        memberEvent.setChatRoomId(chatRoomId);
-        memberEvent.setCreatedDate(Instant.now());
-        memberEvent.setUserId(userId);
-        chatEventPublisher.publishAfterCommit(memberEvent);
-
-        ChatMessageSentEvent messageEvent = new ChatMessageSentEvent();
-        messageEvent.setChatRoomId(chatRoomId);
-        messageEvent.setChatMessageId(savedSystemMessage.getId());
-        messageEvent.setCreatedDate(savedSystemMessage.getCreatedDate());
-        chatEventPublisher.publishAfterCommit(messageEvent);
+        publishMemberRemoved(chatRoomId, userId);
 
         log.debug("Member {} removed from chat room {}", userId, chatRoomId);
         return Optional.of(targetMember);
@@ -716,22 +684,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
         checkChatRoomPermission(chatRoom, PlaygroundResourceAction.LEAVE, principal);
 
         chatRoomMemberRepository.deleteById(member.getId());
-
-        SystemChatMessage systemMessage =
-                createMemberSystemMessage(chatRoomId, principal.id(), SystemChatMessageType.MEMBER_LEFT);
-        SystemChatMessage savedSystemMessage = chatMessageRepository.save(systemMessage);
-
-        ChatRoomMemberRemovedEvent memberEvent = new ChatRoomMemberRemovedEvent();
-        memberEvent.setChatRoomId(chatRoomId);
-        memberEvent.setCreatedDate(Instant.now());
-        memberEvent.setUserId(principal.id());
-        chatEventPublisher.publishAfterCommit(memberEvent);
-
-        ChatMessageSentEvent messageEvent = new ChatMessageSentEvent();
-        messageEvent.setChatRoomId(chatRoomId);
-        messageEvent.setChatMessageId(savedSystemMessage.getId());
-        messageEvent.setCreatedDate(savedSystemMessage.getCreatedDate());
-        chatEventPublisher.publishAfterCommit(messageEvent);
+        publishMemberRemoved(chatRoomId, principal.id());
     }
 
     @Override

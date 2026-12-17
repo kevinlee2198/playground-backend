@@ -32,8 +32,6 @@ public interface ChatRoomService {
 
     Map<Long, ChatRoomCapabilities> capabilitiesFor(Collection<Long> chatRoomIds, PlaygroundPrincipal principal);
 
-    Window<ChatRoom> getChatRooms(Set<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal);
-
     Window<ChatRoom> getChatRooms(
             Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext);
 
@@ -84,9 +82,6 @@ public interface ChatRoomService {
      * {@code REQUIRES_NEW} listener transaction in {@code LeagueChatRoomSyncListener}).
      */
     void markReadOnly(Long chatRoomId);
-
-    Window<ChatRoomMember> getChatRoomMembers(
-            Set<Long> memberIds, Scrollable scrollable, PlaygroundPrincipal principal);
 
     Window<ChatRoomMember> getChatRoomMembers(Long chatRoomId, Scrollable scrollable, PlaygroundPrincipal principal);
 
