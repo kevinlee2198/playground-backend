@@ -2,6 +2,8 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.wilton.playground.notification.service.NotificationEventPublisher;
+import com.wilton.playground.notification.service.dto.event.NotificationEvent;
 import graphql.GraphQLContext;
 import java.time.Duration;
 import java.util.List;
@@ -29,6 +31,9 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private BatchLoaderRegistry batchLoaderRegistry;
 
+    @Autowired
+    private NotificationEventPublisher notificationEventPublisher;
+
     private static final ParameterizedTypeReference<Map<String, Object>> MAP = new ParameterizedTypeReference<>() {};
 
     private static final Duration VERIFY_TIMEOUT = Duration.ofSeconds(10);
@@ -43,6 +48,13 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
                   }
                 }
                 """.formatted(gameId);
+    }
+
+    private static NotificationEvent notificationEvent(Long userId, Long notificationId) {
+        NotificationEvent event = new NotificationEvent();
+        event.setUserId(userId);
+        event.setNotificationId(notificationId);
+        return event;
     }
 
     private void startGame(HttpGraphQlTester tester, String gameId) {
@@ -477,6 +489,181 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
             followUser(user1Http, user2InternalId);
 
             verifier.verify(VERIFY_TIMEOUT);
+        }
+
+        @Test
+        void eventForADeclinedPrivateGameInvitation_gameNull_streamGoesOn() throws InterruptedException {
+            String inviteeSub = "ws-notif-missing-invitee";
+            HttpGraphQlTester ownerHttp = authenticatedTester("ws-notif-missing-owner");
+            HttpGraphQlTester inviteeHttp = authenticatedTester(inviteeSub);
+            Long ownerId = getCurrentUserId(ownerHttp);
+            Long inviteeId = getCurrentUserId(inviteeHttp);
+            String gameId = ownerHttp
+                    .document("""
+                            mutation {
+                              createGame(input: { tennis: {
+                                startDate: "2026-04-01T18:00:00Z", metadata: { format: SINGLES }, visibility: PRIVATE
+                              } }) {
+                                ... on CreateGameResponse { game { id } }
+                              }
+                            }
+                            """)
+                    .execute()
+                    .path("createGame.game.id")
+                    .entity(String.class)
+                    .get();
+
+            List<GraphQlTester.Response> events = new CopyOnWriteArrayList<>();
+            AtomicReference<String> ended = new AtomicReference<>();
+            Disposable subscription = authenticatedWsTester(inviteeSub)
+                    .document("""
+                            subscription {
+                              notificationEvents {
+                                notification {
+                                  id
+                                  __typename
+                                  ... on GameInvitationReceivedNotification { game { id } }
+                                  ... on NewFollowerNotification { follower { id } }
+                                }
+                              }
+                            }
+                            """)
+                    .executeSubscription()
+                    .toFlux()
+                    .subscribe(events::add, error -> ended.set("error: " + error), () -> ended.set("complete"));
+            Thread.sleep(SUBSCRIPTION_SETUP_MILLIS);
+
+            String invitationId = ownerHttp
+                    .document("""
+                            mutation {
+                              sendGameInvitation(input: { gameId: %s, userId: %d }) {
+                                ... on SendGameInvitationResponse { invitation { id } }
+                              }
+                            }
+                            """.formatted(gameId, inviteeId))
+                    .execute()
+                    .path("sendGameInvitation.invitation.id")
+                    .entity(String.class)
+                    .get();
+            Awaitility.await().atMost(VERIFY_TIMEOUT).until(() -> !events.isEmpty() || ended.get() != null);
+            String notificationId = events.getFirst()
+                    .path("notificationEvents.notification.id")
+                    .entity(String.class)
+                    .get();
+            inviteeHttp
+                    .document("""
+                            mutation {
+                              declineGameInvitation(input: { invitationId: %s }) {
+                                ... on DeclineGameInvitationResponse { id }
+                              }
+                            }
+                            """.formatted(invitationId))
+                    .execute()
+                    .path("declineGameInvitation.id")
+                    .hasValue();
+            notificationEventPublisher.publish(notificationEvent(inviteeId, Long.valueOf(notificationId)));
+            followUser(ownerHttp, inviteeId);
+            Awaitility.await().atMost(VERIFY_TIMEOUT).until(() -> events.size() >= 3 || ended.get() != null);
+            subscription.dispose();
+
+            assertThat(ended.get()).as("how the stream ended").isNull();
+            events.getFirst()
+                    .path("notificationEvents.notification.game.id")
+                    .entity(String.class)
+                    .isEqualTo(gameId);
+            events.get(1)
+                    .path("notificationEvents.notification.__typename")
+                    .entity(String.class)
+                    .isEqualTo("GameInvitationReceivedNotification")
+                    .path("notificationEvents.notification.game")
+                    .valueIsNull();
+            events.get(2)
+                    .path("notificationEvents.notification.__typename")
+                    .entity(String.class)
+                    .isEqualTo("NewFollowerNotification")
+                    .path("notificationEvents.notification.follower.id")
+                    .entity(String.class)
+                    .isEqualTo(String.valueOf(ownerId));
+        }
+
+        @Test
+        void eventForANotificationDeletedBeforeDelivery_notificationNull_streamGoesOn() throws InterruptedException {
+            String followeeSub = "ws-notif-gone-followee";
+            HttpGraphQlTester followerHttp = authenticatedTester("ws-notif-gone-follower");
+            HttpGraphQlTester followeeHttp = authenticatedTester(followeeSub);
+            Long followerId = getCurrentUserId(followerHttp);
+            Long followeeId = getCurrentUserId(followeeHttp);
+            followeeHttp
+                    .document("""
+                            mutation {
+                              updateUserPreferences(input: { profileVisibility: PRIVATE }) {
+                                ... on UpdateUserPreferencesResponse { preferences { profileVisibility } }
+                              }
+                            }
+                            """)
+                    .execute()
+                    .path("updateUserPreferences.preferences.profileVisibility")
+                    .entity(String.class)
+                    .isEqualTo("PRIVATE");
+
+            List<GraphQlTester.Response> events = new CopyOnWriteArrayList<>();
+            AtomicReference<String> ended = new AtomicReference<>();
+            Disposable subscription = authenticatedWsTester(followeeSub)
+                    .document("""
+                            subscription {
+                              notificationEvents {
+                                notification { id ... on FollowRequestReceivedNotification { requester { id } } }
+                              }
+                            }
+                            """)
+                    .executeSubscription()
+                    .toFlux()
+                    .subscribe(events::add, error -> ended.set("error: " + error), () -> ended.set("complete"));
+            Thread.sleep(SUBSCRIPTION_SETUP_MILLIS);
+
+            String requestId = requestToFollow(followerHttp, followeeId);
+            Awaitility.await().atMost(VERIFY_TIMEOUT).until(() -> !events.isEmpty() || ended.get() != null);
+            String notificationId = events.getFirst()
+                    .path("notificationEvents.notification.id")
+                    .entity(String.class)
+                    .get();
+            followerHttp
+                    .document("mutation { cancelFollowRequest(input: { requestId: %s }) { __typename } }"
+                            .formatted(requestId))
+                    .execute()
+                    .path("cancelFollowRequest.__typename")
+                    .entity(String.class)
+                    .isEqualTo("CancelFollowRequestResponse");
+            awaitNotificationCount(followeeHttp, 0);
+            notificationEventPublisher.publish(notificationEvent(followeeId, Long.valueOf(notificationId)));
+            requestToFollow(followerHttp, followeeId);
+            Awaitility.await().atMost(VERIFY_TIMEOUT).until(() -> events.size() >= 3 || ended.get() != null);
+            subscription.dispose();
+
+            assertThat(ended.get()).as("how the stream ended").isNull();
+            events.getFirst()
+                    .path("notificationEvents.notification.requester.id")
+                    .entity(String.class)
+                    .isEqualTo(String.valueOf(followerId));
+            events.get(1).path("notificationEvents.notification").valueIsNull();
+            events.get(2)
+                    .path("notificationEvents.notification.requester.id")
+                    .entity(String.class)
+                    .isEqualTo(String.valueOf(followerId));
+        }
+
+        private String requestToFollow(HttpGraphQlTester follower, Long privateUserId) {
+            return follower.document("""
+                            mutation {
+                              followUser(input: { userId: %d }) {
+                                ... on FollowRequestSentResponse { followRequest { id } }
+                              }
+                            }
+                            """.formatted(privateUserId))
+                    .execute()
+                    .path("followUser.followRequest.id")
+                    .entity(String.class)
+                    .get();
         }
     }
 
