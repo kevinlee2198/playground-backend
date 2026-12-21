@@ -574,10 +574,11 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             throw new IllegalArgumentException("Sport " + game.getSportType() + " does not support teams");
         }
 
+        Set<Long> rosterUserIds = Objects.requireNonNullElse(request.getUserIds(), Collections.emptySet());
         TeamInstance teamInstance = new TeamInstance();
         teamInstance.setName(request.getName());
         teamInstance.setDescription(request.getDescription());
-        teamInstance.setRoster(Objects.requireNonNullElse(request.getUserIds(), Collections.<Long>emptySet()).stream()
+        teamInstance.setRoster(rosterUserIds.stream()
                 .map(playgroundUserRepository::getReferenceById)
                 .collect(Collectors.toSet()));
         teamInstance.setGame(game);

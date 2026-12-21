@@ -369,7 +369,7 @@ public class IcalFeedServiceImpl implements IcalFeedService {
     }
 
     private static String joinNonBlank(String separator, Stream<String> parts) {
-        return parts.filter(p -> nonBlank(p) != null).collect(Collectors.joining(separator));
+        return parts.filter(StringUtils::hasText).collect(Collectors.joining(separator));
     }
 
     private static @Nullable String nonBlank(@Nullable String value) {
