@@ -546,11 +546,14 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
         void viewerReadsUsersFollowing_personInABlockNotListed() {
             HttpGraphQlTester owner = account("lists-fg-owner", "owner");
             HttpGraphQlTester blocked = account("lists-fg-blocked", "blocked");
+            HttpGraphQlTester blocker = account("lists-fg-blocker", "blocker");
             HttpGraphQlTester other = account("lists-fg-other", "other");
             HttpGraphQlTester viewer = account("lists-fg-viewer", "viewer");
             followUser(owner, getCurrentUserId(blocked));
+            followUser(owner, getCurrentUserId(blocker));
             followUser(owner, getCurrentUserId(other));
             block(viewer, getCurrentUserId(blocked));
+            block(blocker, getCurrentUserId(viewer));
 
             assertThat(listed(page(viewer, getCurrentUserId(owner), "following", "first: 10"), "following"))
                     .containsExactly("other");
@@ -600,8 +603,9 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester between = account("lists-l1-x", "x");
             followUser(between, ownerId);
             followUser(account("lists-l1-a", "a"), ownerId);
+            followUser(account("lists-l1-c", "c"), ownerId);
             block(between, getCurrentUserId(viewer));
-            String oldestCursor = page(owner, ownerId, "followers", "first: 3")
+            String oldestCursor = page(owner, ownerId, "followers", "first: 4")
                     .path("user.followers.pageInfo.endCursor")
                     .entity(String.class)
                     .get();
@@ -610,6 +614,53 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
                     page(viewer, ownerId, "followers", "last: 1, before: \"%s\"".formatted(oldestCursor));
 
             assertThat(listed(page, "followers")).containsExactly("a");
+            page.path("user.followers.pageInfo.hasPreviousPage")
+                    .entity(Boolean.class)
+                    .isEqualTo(true);
+            page.path("user.followers.pageInfo.hasNextPage")
+                    .entity(Boolean.class)
+                    .isEqualTo(false);
+
+            GraphQlTester.Response newest = page(
+                    viewer,
+                    ownerId,
+                    "followers",
+                    "last: 1, before: \"%s\""
+                            .formatted(page.path("user.followers.pageInfo.startCursor")
+                                    .entity(String.class)
+                                    .get()));
+
+            assertThat(listed(newest, "followers")).containsExactly("c");
+            newest.path("user.followers.pageInfo.hasPreviousPage")
+                    .entity(Boolean.class)
+                    .isEqualTo(false);
+        }
+
+        @Test
+        void cursorIssuedBeforeABlock_laterPageSkipsThePeopleNowInABlock_pageIsFull() {
+            HttpGraphQlTester owner = account("lists-old-owner", "owner");
+            HttpGraphQlTester viewer = account("lists-old-viewer", "viewer");
+            Long ownerId = getCurrentUserId(owner);
+            Map<String, HttpGraphQlTester> followers = new HashMap<>();
+            for (String name : List.of("a", "b", "c", "d", "e")) {
+                followers.put(name, account("lists-old-" + name, name));
+                followUser(followers.get(name), ownerId);
+            }
+            GraphQlTester.Response first = page(viewer, ownerId, "followers", "first: 2");
+            assertThat(listed(first, "followers")).containsExactly("e", "d");
+            String cursorOnD = first.path("user.followers.pageInfo.endCursor")
+                    .entity(String.class)
+                    .get();
+            block(viewer, getCurrentUserId(followers.get("d")));
+            block(followers.get("c"), getCurrentUserId(viewer));
+
+            GraphQlTester.Response next =
+                    page(viewer, ownerId, "followers", "first: 2, after: \"%s\"".formatted(cursorOnD));
+
+            assertThat(listed(next, "followers")).containsExactly("b", "a");
+            next.path("user.followers.pageInfo.hasNextPage")
+                    .entity(Boolean.class)
+                    .isEqualTo(false);
         }
 
         @Test
@@ -677,7 +728,7 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
                               user(input: { id: %d }) {
                                 %s(%s) {
                                   edges { node { %s { id } } }
-                                  pageInfo { hasNextPage endCursor }
+                                  pageInfo { hasNextPage hasPreviousPage startCursor endCursor }
                                 }
                               }
                             }
