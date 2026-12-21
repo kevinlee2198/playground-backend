@@ -338,7 +338,7 @@ class ChatMessageServiceImplTest {
             ChatRoomMember senderMember = createMember(30L, 30L, ChatRoomRole.MEMBER);
             TextChatMessage msg = createTextMessage(100L, 30L, chatRoom);
 
-            when(chatMessageRepository.findById(100L)).thenReturn(Optional.of(msg));
+            when(chatMessageRepository.findWithLockById(100L)).thenReturn(Optional.of(msg));
             when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ownerMember, senderMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
@@ -360,7 +360,7 @@ class ChatMessageServiceImplTest {
             ChatRoomMember otherMember = createMember(31L, 31L, ChatRoomRole.MEMBER);
             TextChatMessage msg = createTextMessage(100L, 30L, chatRoom);
 
-            when(chatMessageRepository.findById(100L)).thenReturn(Optional.of(msg));
+            when(chatMessageRepository.findWithLockById(100L)).thenReturn(Optional.of(msg));
             when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(
                             Window.from(List.of(ownerMember, senderMember, otherMember), p -> ScrollPosition.offset()));
@@ -376,6 +376,32 @@ class ChatMessageServiceImplTest {
 
             verify(chatMessageRepository, never()).save(any());
         }
+
+        @Test
+        void otherMemberTriesToUpdateADeletedMessage_isDeniedLikeALiveMessage() {
+            GroupChatRoom chatRoom = createGroupChatRoom(1L);
+            ChatRoomMember senderMember = createMember(30L, 30L, ChatRoomRole.MEMBER);
+            ChatRoomMember otherMember = createMember(31L, 31L, ChatRoomRole.MEMBER);
+            TextChatMessage msg = createTextMessage(100L, 30L, chatRoom);
+            msg.setContent(null);
+            msg.setDeletedDate(Instant.parse("2026-01-01T00:00:00Z"));
+
+            when(chatMessageRepository.findWithLockById(100L)).thenReturn(Optional.of(msg));
+            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
+                    .thenReturn(Window.from(List.of(senderMember, otherMember), p -> ScrollPosition.offset()));
+            stubPermissionDenied(PlaygroundResourceAction.UPDATE);
+
+            UpdateTextChatMessageRequest request = new UpdateTextChatMessageRequest();
+            request.setId(100L);
+            request.setMessage("Hacked content");
+
+            assertThrows(
+                    AccessDeniedException.class,
+                    () -> chatMessageService.updateChatMessage(request, TestConstants.principal(31L)));
+
+            verify(chatMessageRepository, never()).save(any());
+            verifyNoInteractions(chatEventPublisher);
+        }
     }
 
     @Nested
@@ -388,7 +414,7 @@ class ChatMessageServiceImplTest {
             ChatRoomMember senderMember = createMember(30L, 30L, ChatRoomRole.MEMBER);
             TextChatMessage msg = createTextMessage(100L, 30L, chatRoom);
 
-            when(chatMessageRepository.findById(100L)).thenReturn(Optional.of(msg));
+            when(chatMessageRepository.findWithLockById(100L)).thenReturn(Optional.of(msg));
             when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ownerMember, senderMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
@@ -405,7 +431,7 @@ class ChatMessageServiceImplTest {
             ChatRoomMember senderMember = createMember(30L, 30L, ChatRoomRole.MEMBER);
             TextChatMessage msg = createTextMessage(100L, 30L, chatRoom);
 
-            when(chatMessageRepository.findById(100L)).thenReturn(Optional.of(msg));
+            when(chatMessageRepository.findWithLockById(100L)).thenReturn(Optional.of(msg));
             when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ownerMember, senderMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
@@ -423,7 +449,7 @@ class ChatMessageServiceImplTest {
             ChatRoomMember senderMember = createMember(30L, 30L, ChatRoomRole.MEMBER);
             TextChatMessage msg = createTextMessage(100L, 30L, chatRoom);
 
-            when(chatMessageRepository.findById(100L)).thenReturn(Optional.of(msg));
+            when(chatMessageRepository.findWithLockById(100L)).thenReturn(Optional.of(msg));
             when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(
                             Window.from(List.of(ownerMember, adminMember, senderMember), p -> ScrollPosition.offset()));
@@ -442,7 +468,7 @@ class ChatMessageServiceImplTest {
             ChatRoomMember otherMember = createMember(31L, 31L, ChatRoomRole.MEMBER);
             TextChatMessage msg = createTextMessage(100L, 30L, chatRoom);
 
-            when(chatMessageRepository.findById(100L)).thenReturn(Optional.of(msg));
+            when(chatMessageRepository.findWithLockById(100L)).thenReturn(Optional.of(msg));
             when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(
                             Window.from(List.of(ownerMember, senderMember, otherMember), p -> ScrollPosition.offset()));
@@ -462,7 +488,7 @@ class ChatMessageServiceImplTest {
             ChatRoomMember adminMember = createMember(20L, 20L, ChatRoomRole.ADMIN);
             TextChatMessage msg = createTextMessage(100L, 10L, chatRoom);
 
-            when(chatMessageRepository.findById(100L)).thenReturn(Optional.of(msg));
+            when(chatMessageRepository.findWithLockById(100L)).thenReturn(Optional.of(msg));
             when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
                     .thenReturn(Window.from(List.of(ownerMember, adminMember), p -> ScrollPosition.offset()));
             stubPermissionAlwaysAllowed();
@@ -470,6 +496,77 @@ class ChatMessageServiceImplTest {
             when(chatRoomRepository.save(chatRoom)).thenReturn(chatRoom);
 
             assertNotNull(chatMessageService.deleteMessage(100L, TestConstants.principal(20L)));
+        }
+
+        @Test
+        void senderDeletesOwnMediaMessage_erasesCaption_andDeletesTheFileThroughTheResourceModule() {
+            GroupChatRoom chatRoom = createGroupChatRoom(1L);
+            ChatRoomMember senderMember = createMember(30L, 30L, ChatRoomRole.MEMBER);
+            MediaChatMessage msg = new MediaChatMessage();
+            msg.setId(100L);
+            msg.setCreatedBy(30L);
+            msg.setRoom(chatRoom);
+            msg.setCaption("Look at this");
+            ResourceMetadata file = new ResourceMetadata();
+            file.setId(7L);
+
+            when(chatMessageRepository.findWithLockById(100L)).thenReturn(Optional.of(msg));
+            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
+                    .thenReturn(Window.from(List.of(senderMember), p -> ScrollPosition.offset()));
+            stubPermissionAlwaysAllowed();
+            when(resourceService.getResourcesByOwner(eq(UploadPurpose.CHAT_MEDIA), eq(100L), any()))
+                    .thenReturn(Window.from(List.of(file), p -> ScrollPosition.offset()));
+            when(chatMessageRepository.save(msg)).thenReturn(msg);
+
+            chatMessageService.deleteMessage(100L, TestConstants.principal(30L));
+
+            assertThat(msg.getCaption()).isNull();
+            assertThat(msg.getDeletedDate()).isNotNull();
+            verify(resourceService).deleteForOwningModule(7L);
+        }
+
+        @Test
+        void deletingADeletedMessage_changesNothing_andPublishesNoEvent() {
+            GroupChatRoom chatRoom = createGroupChatRoom(1L);
+            ChatRoomMember senderMember = createMember(30L, 30L, ChatRoomRole.MEMBER);
+            TextChatMessage msg = createTextMessage(100L, 30L, chatRoom);
+            Instant deletedDate = Instant.parse("2026-01-01T00:00:00Z");
+            msg.setContent(null);
+            msg.setDeletedDate(deletedDate);
+
+            when(chatMessageRepository.findWithLockById(100L)).thenReturn(Optional.of(msg));
+            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
+                    .thenReturn(Window.from(List.of(senderMember), p -> ScrollPosition.offset()));
+            stubPermissionAlwaysAllowed();
+
+            chatMessageService.deleteMessage(100L, TestConstants.principal(30L));
+
+            assertThat(msg.getDeletedDate()).isEqualTo(deletedDate);
+            verify(chatMessageRepository, never()).save(any());
+            verify(chatRoomRepository, never()).save(any());
+            verifyNoInteractions(chatEventPublisher);
+        }
+
+        @Test
+        void memberTriesToDeleteAnotherMembersDeletedMessage_isDeniedLikeALiveMessage() {
+            GroupChatRoom chatRoom = createGroupChatRoom(1L);
+            ChatRoomMember senderMember = createMember(30L, 30L, ChatRoomRole.MEMBER);
+            ChatRoomMember otherMember = createMember(31L, 31L, ChatRoomRole.MEMBER);
+            TextChatMessage msg = createTextMessage(100L, 30L, chatRoom);
+            msg.setContent(null);
+            msg.setDeletedDate(Instant.parse("2026-01-01T00:00:00Z"));
+
+            when(chatMessageRepository.findWithLockById(100L)).thenReturn(Optional.of(msg));
+            when(chatRoomMemberRepository.findByChatRoom_Id(eq(1L), any(), any(), any()))
+                    .thenReturn(Window.from(List.of(senderMember, otherMember), p -> ScrollPosition.offset()));
+            stubPermissionDenied(PlaygroundResourceAction.DELETE);
+
+            assertThrows(
+                    AccessDeniedException.class,
+                    () -> chatMessageService.deleteMessage(100L, TestConstants.principal(31L)));
+
+            verify(chatMessageRepository, never()).save(any());
+            verifyNoInteractions(chatEventPublisher);
         }
     }
 

@@ -1,8 +1,10 @@
 package com.wilton.playground.common.security.service.dto;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
-import org.apache.commons.collections4.MapUtils;
+import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.springframework.util.StringUtils;
 
 public class PermissionResource {
@@ -10,14 +12,15 @@ public class PermissionResource {
     private final String id;
     private final Map<String, PermissionAttribute> attributes;
 
-    private PermissionResource(String kind, String id, Map<String, PermissionAttribute> attributes) {
+    private PermissionResource(
+            @Nullable String kind, @Nullable String id, @Nullable Map<String, PermissionAttribute> attributes) {
         if (!StringUtils.hasText(kind)) {
             throw new IllegalStateException("kind cannot be empty");
         }
 
         this.kind = kind;
         this.id = id;
-        this.attributes = MapUtils.emptyIfNull(attributes);
+        this.attributes = Objects.requireNonNullElse(attributes, Collections.emptyMap());
     }
 
     public String getKind() {

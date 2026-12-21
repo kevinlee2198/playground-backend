@@ -59,6 +59,7 @@ import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -71,7 +72,6 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import org.apache.commons.collections4.SetUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -79,7 +79,6 @@ import org.springframework.data.domain.Window;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.CollectionUtils;
 
 @Service
 public class GameParticipantServiceImpl implements GameParticipantService {
@@ -325,7 +324,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     }
 
     private static GuestParticipant newGuest(String displayName, Long addedByUserId, GuestSource source) {
-        if (displayName == null || displayName.isBlank()) {
+        if (displayName.isBlank()) {
             throw new IllegalArgumentException("Guest displayName must not be blank");
         }
         GuestParticipant guest = new GuestParticipant();
@@ -575,10 +574,11 @@ public class GameParticipantServiceImpl implements GameParticipantService {
             throw new IllegalArgumentException("Sport " + game.getSportType() + " does not support teams");
         }
 
+        Set<Long> rosterUserIds = Objects.requireNonNullElse(request.getUserIds(), Collections.emptySet());
         TeamInstance teamInstance = new TeamInstance();
         teamInstance.setName(request.getName());
         teamInstance.setDescription(request.getDescription());
-        teamInstance.setRoster(SetUtils.emptyIfNull(request.getUserIds()).stream()
+        teamInstance.setRoster(rosterUserIds.stream()
                 .map(playgroundUserRepository::getReferenceById)
                 .collect(Collectors.toSet()));
         teamInstance.setGame(game);
@@ -1002,8 +1002,8 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional
     public TeamInstance addUsersToTeamInstance(Long teamInstanceId, Set<Long> userIds, PlaygroundPrincipal principal) {
-        TeamInstance teamInstance = lockTeamInstanceForRosterAction(
-                teamInstanceId, principal, PlaygroundResourceAction.ADD_USER, SetUtils.emptyIfNull(userIds));
+        TeamInstance teamInstance =
+                lockTeamInstanceForRosterAction(teamInstanceId, principal, PlaygroundResourceAction.ADD_USER, userIds);
         validateUsersExist(userIds);
 
         GameMetadataEntity metadata = gameMetadataService.getGameMetadata(teamInstance.getGame());
@@ -1071,7 +1071,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Transactional
     public TeamInstance removeUsersFromTeamInstance(
             Long teamInstanceId, Set<Long> userIds, PlaygroundPrincipal principal) {
-        if (CollectionUtils.isEmpty(userIds)) {
+        if (userIds.isEmpty()) {
             TeamInstance teamInstance = getTeamInstanceStrict(teamInstanceId, principal);
             if (!gameService.isReadable(teamInstance.getGame(), principal)) {
                 throw new AccessDeniedException(rosterActionDenied(PlaygroundResourceAction.REMOVE_USER));
@@ -1107,7 +1107,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     }
 
     private void validateUsersExist(Set<Long> userIds) {
-        if (CollectionUtils.isEmpty(userIds)) {
+        if (userIds.isEmpty()) {
             throw new IllegalArgumentException("userIds must not be empty");
         }
         Set<Long> existing = playgroundUserRepository.findIdsByIdIn(userIds);

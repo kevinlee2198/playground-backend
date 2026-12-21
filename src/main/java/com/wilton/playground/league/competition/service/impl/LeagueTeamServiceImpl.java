@@ -53,6 +53,7 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.CollectionUtils;
 
 @Service
 public class LeagueTeamServiceImpl implements LeagueTeamService {
@@ -208,8 +209,7 @@ public class LeagueTeamServiceImpl implements LeagueTeamService {
         }
 
         List<LeagueTeam> sourceTeams = teamRepository.findBySeasonIdAndArchivedAtIsNull(source.getId()).stream()
-                .filter(t -> request.teamIds() == null
-                        || request.teamIds().isEmpty()
+                .filter(t -> CollectionUtils.isEmpty(request.teamIds())
                         || request.teamIds().contains(t.getId()))
                 .toList();
 

@@ -32,6 +32,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,6 +42,7 @@ import org.springframework.data.domain.Window;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 @Service
 public class OrganizationServiceImpl implements OrganizationService {
@@ -225,7 +227,7 @@ public class OrganizationServiceImpl implements OrganizationService {
     @Override
     @Transactional(readOnly = true)
     public Optional<Organization> resolveByIdOrSlug(String idOrSlug) {
-        if (idOrSlug == null || idOrSlug.isBlank()) {
+        if (idOrSlug.isBlank()) {
             return Optional.empty();
         }
         Optional<Organization> byId = parseLong(idOrSlug).flatMap(organizationRepository::findById);
@@ -251,8 +253,8 @@ public class OrganizationServiceImpl implements OrganizationService {
 
     @Override
     @Transactional(readOnly = true)
-    public Window<Organization> searchOrganizations(String nameContains, Scrollable scrollable) {
-        if (nameContains == null || nameContains.isBlank()) {
+    public Window<Organization> searchOrganizations(@Nullable String nameContains, Scrollable scrollable) {
+        if (!StringUtils.hasText(nameContains)) {
             return organizationRepository.findByArchivedAtIsNull(
                     scrollable.position(), scrollable.limit(), scrollable.sort());
         }

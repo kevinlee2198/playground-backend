@@ -617,11 +617,13 @@ type Mutation {
   """
   sendChatMessage(input: SendChatMessageInput!): SendChatMessageResult!
   """
-  Update a chat message
+  Update a text message. Any message other than a text message, or a deleted message, returns
+  MessageNotEditableError.
   """
   updateChatMessage(input: UpdateChatMessageInput!): UpdateChatMessageResult!
   """
-  Delete a message
+  Delete a message. Its text, caption and file are erased; the message stays with deletedDate set, so replies
+  still point to it. Deleting a deleted message changes nothing.
   """
   deleteChatMessage(input: DeleteChatMessageInput!): DeleteChatMessageResult!
   """
@@ -859,7 +861,8 @@ The server validates that the authenticated user is authorized for the requested
 type Subscription {
   """
   Subscribe to chat events (messages sent/updated/deleted, members added/removed) for the current user.
-  User must be authenticated and will only receive notifications for chat rooms the are a part of
+  User must be authenticated and will only receive events for chat rooms they are a part of, plus the
+  ChatRoomMemberRemovedEvent that takes them out of a room.
   """
   chatEvents: ChatEvent!
   """

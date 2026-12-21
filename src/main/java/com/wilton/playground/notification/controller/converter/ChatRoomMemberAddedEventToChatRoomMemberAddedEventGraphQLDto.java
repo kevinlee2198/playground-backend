@@ -1,5 +1,6 @@
 package com.wilton.playground.notification.controller.converter;
 
+import com.wilton.playground.notification.controller.dto.ChatRoomMemberGraphQLDto;
 import com.wilton.playground.notification.controller.dto.event.ChatRoomMemberAddedEventGraphQLDto;
 import com.wilton.playground.notification.service.dto.event.ChatRoomMemberAddedEvent;
 import org.jspecify.annotations.Nullable;
@@ -12,7 +13,8 @@ public class ChatRoomMemberAddedEventToChatRoomMemberAddedEventGraphQLDto
         ChatRoomMemberAddedEventGraphQLDto destination = new ChatRoomMemberAddedEventGraphQLDto();
         destination.setChatRoomId(source.getChatRoomId());
         destination.setCreatedDate(source.getCreatedDate());
-        destination.setChatRoomMemberId(source.getChatRoomMember().getId());
+        destination.setMember(new ChatRoomMemberGraphQLDto(
+                source.getChatRoomMemberId(), source.getUserId(), source.getRole(), source.getJoinedDate()));
         return destination;
     }
 }

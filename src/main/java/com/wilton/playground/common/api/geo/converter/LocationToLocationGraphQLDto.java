@@ -4,7 +4,9 @@ import com.wilton.playground.common.api.geo.dto.AddressGraphQLDto;
 import com.wilton.playground.common.api.geo.dto.CoordinatesGraphQLDto;
 import com.wilton.playground.common.api.geo.dto.LocationGraphQLDto;
 import com.wilton.playground.common.domain.geo.Location;
+import org.jspecify.annotations.Nullable;
 import org.springframework.core.convert.converter.Converter;
+import org.springframework.util.StringUtils;
 
 public class LocationToLocationGraphQLDto implements Converter<Location, LocationGraphQLDto> {
     @Override
@@ -31,7 +33,7 @@ public class LocationToLocationGraphQLDto implements Converter<Location, Locatio
         return destination;
     }
 
-    private static String emptyToNull(String value) {
-        return value == null || value.isEmpty() ? null : value;
+    private static @Nullable String emptyToNull(@Nullable String value) {
+        return StringUtils.hasLength(value) ? value : null;
     }
 }

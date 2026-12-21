@@ -1,30 +1,29 @@
 package com.wilton.playground.user.service;
 
-import com.wilton.playground.user.repository.UserBlockRepository;
+import com.wilton.playground.common.repository.AdvisoryLock;
 import java.util.Collection;
+import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
 public class UserPairLock {
 
-    private final UserBlockRepository userBlockRepository;
+    private final AdvisoryLock advisoryLock;
 
     @Autowired
-    public UserPairLock(UserBlockRepository userBlockRepository) {
-        this.userBlockRepository = userBlockRepository;
+    public UserPairLock(AdvisoryLock advisoryLock) {
+        this.advisoryLock = advisoryLock;
     }
 
     public void lock(Long userId, Long otherUserId) {
-        userBlockRepository.lockPairs(new String[] {key(userId, otherUserId)});
+        advisoryLock.lock(List.of(key(userId, otherUserId)));
     }
 
     public void lockAll(Long userId, Collection<Long> otherUserIds) {
-        String[] keys = otherUserIds.stream()
+        advisoryLock.lock(otherUserIds.stream()
                 .map(otherUserId -> key(userId, otherUserId))
-                .distinct()
-                .toArray(String[]::new);
-        userBlockRepository.lockPairs(keys);
+                .toList());
     }
 
     private static String key(Long userId, Long otherUserId) {

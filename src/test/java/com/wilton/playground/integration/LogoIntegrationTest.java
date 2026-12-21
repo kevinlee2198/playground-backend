@@ -10,8 +10,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.resource.domain.UploadPurpose;
-import com.wilton.playground.resource.repository.ResourceMetadataRepository;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.resource.service.impl.SniffFixtures;
 import java.util.HashMap;
@@ -55,7 +55,7 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
     private PlatformTransactionManager transactionManager;
 
     @Autowired
-    private ResourceMetadataRepository resourceMetadataRepository;
+    private AdvisoryLock advisoryLock;
 
     @MockitoSpyBean
     private ResourceService resourceService;
@@ -403,7 +403,7 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         List<String> typenames;
         try (GameRowLockGate gate = GameRowLockGate.forOwnerSlot(
                 transactionManager,
-                resourceMetadataRepository,
+                advisoryLock,
                 jdbcTemplate,
                 UploadPurpose.LEAGUE_LOGO,
                 Long.valueOf(setup.leagueId()))) {
@@ -675,7 +675,7 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
             throws Exception {
         try (GameRowLockGate gate = GameRowLockGate.forOwnerSlot(
                 transactionManager,
-                resourceMetadataRepository,
+                advisoryLock,
                 jdbcTemplate,
                 UploadPurpose.LEAGUE_LOGO,
                 Long.valueOf(setup.leagueId()))) {

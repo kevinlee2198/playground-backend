@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
@@ -58,6 +59,9 @@ class ResourceServiceImplConfirmTest {
     private ResourceMetadataRepository resourceMetadataRepository;
 
     @Mock
+    private AdvisoryLock advisoryLock;
+
+    @Mock
     private S3StorageClient s3StorageClient;
 
     @Mock
@@ -86,6 +90,7 @@ class ResourceServiceImplConfirmTest {
         MockitoAnnotations.openMocks(this);
         service = new ResourceServiceImpl(
                 resourceMetadataRepository,
+                advisoryLock,
                 s3StorageClient,
                 playgroundUserRepository,
                 permissionService,
@@ -309,9 +314,9 @@ class ResourceServiceImplConfirmTest {
 
             ResourceMetadata result = service.verifyAndPromote(pending, null);
 
-            InOrder inOrder = inOrder(uploadVerifier, resourceMetadataRepository);
+            InOrder inOrder = inOrder(uploadVerifier, advisoryLock, resourceMetadataRepository);
             inOrder.verify(uploadVerifier).verify(pending);
-            inOrder.verify(resourceMetadataRepository).lockOwnerSlot("USER_PROFILE_PICTURE:7");
+            inOrder.verify(advisoryLock).lock(List.of("USER_PROFILE_PICTURE:7"));
             inOrder.verify(resourceMetadataRepository)
                     .findByPurposeAndOwnerEntityIdAndResourceStatus(
                             UploadPurpose.USER_PROFILE_PICTURE, 7L, ResourceStatus.PERMANENT);
@@ -335,11 +340,11 @@ class ResourceServiceImplConfirmTest {
 
             service.verifyAndPromote(pending, 9L);
 
-            verify(resourceMetadataRepository).lockOwnerSlot("USER_PROFILE_PICTURE:9");
+            verify(advisoryLock).lock(List.of("USER_PROFILE_PICTURE:9"));
             verify(resourceMetadataRepository)
                     .findByPurposeAndOwnerEntityIdAndResourceStatus(
                             UploadPurpose.USER_PROFILE_PICTURE, 9L, ResourceStatus.PERMANENT);
-            verify(resourceMetadataRepository, never()).lockOwnerSlot("USER_PROFILE_PICTURE:7");
+            verify(advisoryLock, never()).lock(List.of("USER_PROFILE_PICTURE:7"));
         }
 
         @Test
@@ -349,7 +354,7 @@ class ResourceServiceImplConfirmTest {
 
             ResourceMetadata result = service.verifyAndPromote(pending, null);
 
-            verify(resourceMetadataRepository).lockOwnerSlot("USER_PROFILE_PICTURE:7");
+            verify(advisoryLock).lock(List.of("USER_PROFILE_PICTURE:7"));
             verify(resourceMetadataRepository, never()).deleteAllInBatch(anyIterable());
             assertThat(TransactionSynchronizationManager.getSynchronizations()).isEmpty();
             assertThat(result.getResourceStatus()).isEqualTo(ResourceStatus.PERMANENT);
@@ -363,7 +368,7 @@ class ResourceServiceImplConfirmTest {
             ResourceMetadata result = service.verifyAndPromote(pending, null);
 
             assertThat(result.getResourceStatus()).isEqualTo(ResourceStatus.PERMANENT);
-            verify(resourceMetadataRepository, never()).lockOwnerSlot(any());
+            verifyNoInteractions(advisoryLock);
             verify(resourceMetadataRepository, never())
                     .findByPurposeAndOwnerEntityIdAndResourceStatus(any(), any(), any());
             verify(resourceMetadataRepository, never()).deleteAllInBatch(anyIterable());
@@ -378,7 +383,7 @@ class ResourceServiceImplConfirmTest {
             Throwable thrown = catchThrowable(() -> service.verifyAndPromote(pending, null));
 
             assertThat(thrown).isInstanceOf(UploadRejectedException.class);
-            verify(resourceMetadataRepository, never()).lockOwnerSlot(any());
+            verifyNoInteractions(advisoryLock);
             verify(resourceMetadataRepository, never()).deleteAllInBatch(anyIterable());
             assertThat(TransactionSynchronizationManager.getSynchronizations()).isEmpty();
         }

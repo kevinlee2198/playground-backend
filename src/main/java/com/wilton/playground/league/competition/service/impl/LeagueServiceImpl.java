@@ -65,6 +65,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -75,6 +76,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 @Service
 public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
@@ -258,7 +260,7 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     @Override
     @Transactional(readOnly = true)
     public Optional<League> resolveByIdOrSlug(String idOrSlug, PlaygroundPrincipal principal) {
-        if (idOrSlug == null || idOrSlug.isBlank()) {
+        if (idOrSlug.isBlank()) {
             return Optional.empty();
         }
         Optional<League> league = tryResolveById(idOrSlug).or(() -> tryResolveByOrgAndSlug(idOrSlug));
@@ -396,8 +398,9 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
 
     @Override
     @Transactional(readOnly = true)
-    public Window<League> searchPublicLeagues(String nameContains, SportType sportType, Scrollable scrollable) {
-        if (nameContains != null && !nameContains.isBlank()) {
+    public Window<League> searchPublicLeagues(
+            @Nullable String nameContains, SportType sportType, Scrollable scrollable) {
+        if (StringUtils.hasText(nameContains)) {
             return leagueRepository.findByVisibilityAndStatusAndNameContainingIgnoreCase(
                     LeagueVisibility.PUBLIC,
                     LeagueStatus.ACTIVE,
@@ -492,7 +495,7 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     }
 
     private static void validateTimezone(String tz) {
-        if (tz == null || tz.isBlank()) {
+        if (tz.isBlank()) {
             throw new InvalidTimezoneException(tz);
         }
         try {

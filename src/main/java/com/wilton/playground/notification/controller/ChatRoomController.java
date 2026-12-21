@@ -46,7 +46,6 @@ import com.wilton.playground.notification.service.dto.CreateGroupChatRequest;
 import com.wilton.playground.notification.service.dto.UpdateChatRoomMemberRoleResult;
 import com.wilton.playground.user.controller.dto.error.MutualFollowRequiredError;
 import com.wilton.playground.user.exception.MutualFollowRequiredException;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -145,34 +144,14 @@ public class ChatRoomController {
                 .map(ChatMessageGraphQLDto::getChatRoomId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-
-        Scrollable scrollable = Scrollable.unbounded();
-
+        Map<Long, ChatRoom> roomsById = chatRoomService.findRoomsWhereMember(roomIds, principal.id());
         Map<ChatMessageGraphQLDto, ChatRoomGraphQLDto> response = new HashMap<>();
-        Map<Long, List<ChatMessageGraphQLDto>> chatMessageByChatRoom = new HashMap<>();
-        for (ChatMessageGraphQLDto chatMessageGraphQLDto : chatMessages) {
-            chatMessageByChatRoom
-                    .computeIfAbsent(chatMessageGraphQLDto.getChatRoomId(), _ -> new ArrayList<>())
-                    .add(chatMessageGraphQLDto);
+        for (ChatMessageGraphQLDto chatMessage : chatMessages) {
+            ChatRoom chatRoom = roomsById.get(chatMessage.getChatRoomId());
+            if (chatRoom != null) {
+                response.put(chatMessage, conversionService.convert(chatRoom, ChatRoomGraphQLDto.class));
+            }
         }
-
-        boolean hasNext;
-        do {
-            Window<ChatRoom> window = chatRoomService.getChatRooms(roomIds, scrollable, principal);
-
-            for (ChatRoom chatRoom : window) {
-                ChatRoomGraphQLDto chatRoomGraphQLDto = conversionService.convert(chatRoom, ChatRoomGraphQLDto.class);
-                List<ChatMessageGraphQLDto> messages = chatMessageByChatRoom.get(chatRoom.getId());
-                if (messages != null) {
-                    messages.forEach(chatEvent -> response.put(chatEvent, chatRoomGraphQLDto));
-                }
-            }
-
-            hasNext = window.hasNext();
-            if (hasNext) {
-                scrollable = scrollable.withPosition(window.positionAt(window.size() - 1));
-            }
-        } while (hasNext);
         return response;
     }
 

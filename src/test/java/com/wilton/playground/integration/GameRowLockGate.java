@@ -1,8 +1,8 @@
 package com.wilton.playground.integration;
 
+import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.resource.domain.UploadPurpose;
-import com.wilton.playground.resource.repository.ResourceMetadataRepository;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
@@ -97,13 +97,15 @@ final class GameRowLockGate implements AutoCloseable {
 
     static GameRowLockGate forOwnerSlot(
             PlatformTransactionManager transactionManager,
-            ResourceMetadataRepository repository,
+            AdvisoryLock advisoryLock,
             JdbcTemplate jdbcTemplate,
             UploadPurpose purpose,
             Long ownerEntityId) {
-        String slotKey = purpose.slotKey(ownerEntityId);
         return new GameRowLockGate(
-                transactionManager, jdbcTemplate, () -> repository.lockOwnerSlot(slotKey), "Slot " + slotKey);
+                transactionManager,
+                jdbcTemplate,
+                () -> advisoryLock.lock(List.of(purpose.slotKey(ownerEntityId))),
+                purpose + " slot");
     }
 
     static GameRowLockGate holding(
