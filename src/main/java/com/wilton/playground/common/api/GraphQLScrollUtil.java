@@ -1,12 +1,12 @@
 package com.wilton.playground.common.api;
 
 import java.util.List;
-import org.apache.commons.collections4.CollectionUtils;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.graphql.data.query.ScrollSubrange;
+import org.springframework.util.CollectionUtils;
 
 public final class GraphQLScrollUtil {
     private static final int DEFAULT_LIMIT = 20;
@@ -16,7 +16,7 @@ public final class GraphQLScrollUtil {
     public static <T extends SortInputGraphQLDto> Sort buildSort(@Nullable List<T> sortInputs) {
         Sort primarySort = Sort.unsorted();
 
-        if (CollectionUtils.isNotEmpty(sortInputs)) {
+        if (!CollectionUtils.isEmpty(sortInputs)) {
             for (SortInputGraphQLDto input : sortInputs) {
                 Sort.Order order =
                         new Sort.Order(input.direction(), input.field().getEntityProperty());

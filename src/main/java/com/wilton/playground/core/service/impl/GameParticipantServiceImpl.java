@@ -59,6 +59,7 @@ import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -71,7 +72,6 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import org.apache.commons.collections4.SetUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -577,7 +577,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
         TeamInstance teamInstance = new TeamInstance();
         teamInstance.setName(request.getName());
         teamInstance.setDescription(request.getDescription());
-        teamInstance.setRoster(SetUtils.emptyIfNull(request.getUserIds()).stream()
+        teamInstance.setRoster(Objects.requireNonNullElse(request.getUserIds(), Collections.<Long>emptySet()).stream()
                 .map(playgroundUserRepository::getReferenceById)
                 .collect(Collectors.toSet()));
         teamInstance.setGame(game);
@@ -1001,8 +1001,8 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional
     public TeamInstance addUsersToTeamInstance(Long teamInstanceId, Set<Long> userIds, PlaygroundPrincipal principal) {
-        TeamInstance teamInstance = lockTeamInstanceForRosterAction(
-                teamInstanceId, principal, PlaygroundResourceAction.ADD_USER, SetUtils.emptyIfNull(userIds));
+        TeamInstance teamInstance =
+                lockTeamInstanceForRosterAction(teamInstanceId, principal, PlaygroundResourceAction.ADD_USER, userIds);
         validateUsersExist(userIds);
 
         GameMetadataEntity metadata = gameMetadataService.getGameMetadata(teamInstance.getGame());
