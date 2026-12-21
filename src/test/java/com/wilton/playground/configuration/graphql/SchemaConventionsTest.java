@@ -13,6 +13,7 @@ import graphql.execution.TypeResolutionParameters;
 import graphql.language.Definition;
 import graphql.language.ObjectTypeDefinition;
 import graphql.parser.Parser;
+import graphql.schema.GraphQLCompositeType;
 import graphql.schema.GraphQLEnumType;
 import graphql.schema.GraphQLEnumValueDefinition;
 import graphql.schema.GraphQLFieldDefinition;
@@ -20,6 +21,7 @@ import graphql.schema.GraphQLFieldsContainer;
 import graphql.schema.GraphQLInputObjectType;
 import graphql.schema.GraphQLInterfaceType;
 import graphql.schema.GraphQLNamedType;
+import graphql.schema.GraphQLNonNull;
 import graphql.schema.GraphQLObjectType;
 import graphql.schema.GraphQLSchema;
 import graphql.schema.GraphQLTypeUtil;
@@ -41,6 +43,7 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -551,6 +554,33 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                 }
             }
             return bySimpleName;
+        }
+    }
+
+    @Nested
+    class NotificationObjects {
+
+        private static final Set<String> REACHED_FROM_A_NOTIFICATION = Set.of("NotificationEvent", "GameInvitation");
+
+        @Test
+        void objectFieldsOnNotificationsAreNullable() {
+            GraphQLSchema schema = graphQlSource.schema();
+            List<String> offenders = Stream.concat(
+                            schema.getImplementations(schema.getTypeAs("Notification")).stream(),
+                            REACHED_FROM_A_NOTIFICATION.stream().map(schema::getObjectType))
+                    .flatMap(type -> type.getFieldDefinitions().stream()
+                            .filter(field -> field.getType() instanceof GraphQLNonNull nonNull
+                                    && nonNull.getWrappedType() instanceof GraphQLCompositeType)
+                            .map(field -> type.getName() + "." + field.getName()))
+                    .filter(name -> !USER_FIELDS.containsKey(name))
+                    .sorted()
+                    .toList();
+
+            assertThat(offenders)
+                    .as("An object a notification points to can be deleted or stop being readable. A non-null field"
+                            + " then loses the whole notification list or ends the live stream. Make it nullable and"
+                            + " say when it is null.")
+                    .isEmpty();
         }
     }
 

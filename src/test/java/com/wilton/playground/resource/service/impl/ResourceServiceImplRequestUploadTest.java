@@ -14,6 +14,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.exception.InvalidInputException;
+import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.test.TestConstants;
@@ -53,6 +54,9 @@ class ResourceServiceImplRequestUploadTest {
     private ResourceMetadataRepository resourceMetadataRepository;
 
     @Mock
+    private AdvisoryLock advisoryLock;
+
+    @Mock
     private S3StorageClient s3StorageClient;
 
     @Mock
@@ -82,6 +86,7 @@ class ResourceServiceImplRequestUploadTest {
         MockitoAnnotations.openMocks(this);
         service = new ResourceServiceImpl(
                 resourceMetadataRepository,
+                advisoryLock,
                 s3StorageClient,
                 playgroundUserRepository,
                 permissionService,

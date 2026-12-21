@@ -730,6 +730,56 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
                     .entity(String.class)
                     .isEqualTo(gameId);
         }
+
+        @Test
+        void invitationToPrivateGame_reachedFromNotification_gameShownUntilCancelled() {
+            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-c");
+            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB + "-c");
+            provisionUser(inviteeTester);
+            Long inviteeId = getCurrentUserId(inviteeTester);
+            String notifications = """
+                    query {
+                      notifications(first: 10) {
+                        edges {
+                          node {
+                            ... on GameInvitationReceivedNotification {
+                              game { id }
+                              invitation { id status game { id } }
+                            }
+                          }
+                        }
+                      }
+                    }
+                    """;
+
+            String gameId = createPrivateGame(ownerTester);
+            String invitationId = sendInvitation(ownerTester, gameId, inviteeId);
+            awaitNotificationCount(inviteeTester, 1);
+            inviteeTester
+                    .document(notifications)
+                    .execute()
+                    .path("notifications.edges[0].node.game.id")
+                    .entity(String.class)
+                    .isEqualTo(gameId)
+                    .path("notifications.edges[0].node.invitation.game.id")
+                    .entity(String.class)
+                    .isEqualTo(gameId);
+            cancelInvitation(ownerTester, invitationId);
+
+            inviteeTester
+                    .document(notifications)
+                    .execute()
+                    .path("notifications.edges[0].node.game")
+                    .valueIsNull()
+                    .path("notifications.edges[0].node.invitation.id")
+                    .entity(String.class)
+                    .isEqualTo(invitationId)
+                    .path("notifications.edges[0].node.invitation.status")
+                    .entity(String.class)
+                    .isEqualTo("CANCELLED")
+                    .path("notifications.edges[0].node.invitation.game")
+                    .valueIsNull();
+        }
     }
 
     @Nested

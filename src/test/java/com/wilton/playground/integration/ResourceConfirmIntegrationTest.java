@@ -9,8 +9,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
+import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.resource.domain.UploadPurpose;
-import com.wilton.playground.resource.repository.ResourceMetadataRepository;
 import com.wilton.playground.resource.service.impl.SniffFixtures;
 import com.wilton.playground.resource.service.impl.UploadTargetGuards;
 import java.util.List;
@@ -61,7 +61,7 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
     private PlatformTransactionManager transactionManager;
 
     @Autowired
-    private ResourceMetadataRepository resourceMetadataRepository;
+    private AdvisoryLock advisoryLock;
 
     private UploadTestFixtures fixtures;
 
@@ -458,11 +458,7 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
 
     private GameRowLockGate profilePictureSlot(Long userId) {
         return GameRowLockGate.forOwnerSlot(
-                transactionManager,
-                resourceMetadataRepository,
-                jdbcTemplate,
-                UploadPurpose.USER_PROFILE_PICTURE,
-                userId);
+                transactionManager, advisoryLock, jdbcTemplate, UploadPurpose.USER_PROFILE_PICTURE, userId);
     }
 
     private String confirmedProfilePicture(HttpGraphQlTester user) {
@@ -474,12 +470,7 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
     private List<String> confirmConcurrently(HttpGraphQlTester user, Long userId, String first, String second)
             throws Exception {
         try (ExecutorService pool = Executors.newFixedThreadPool(2);
-                GameRowLockGate gate = GameRowLockGate.forOwnerSlot(
-                        transactionManager,
-                        resourceMetadataRepository,
-                        jdbcTemplate,
-                        UploadPurpose.USER_PROFILE_PICTURE,
-                        userId)) {
+                GameRowLockGate gate = profilePictureSlot(userId)) {
             gate.hold();
             Future<String> firstConfirm = pool.submit(() -> confirm(user, first));
             Future<String> secondConfirm = pool.submit(() -> confirm(user, second));

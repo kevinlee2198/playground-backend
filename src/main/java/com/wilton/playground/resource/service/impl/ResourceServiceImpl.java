@@ -3,6 +3,7 @@ package com.wilton.playground.resource.service.impl;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.ResourceAttributeEnricher;
@@ -65,6 +66,7 @@ public class ResourceServiceImpl implements ResourceService {
             Map.of("request.resource.attr.owner", new AttributeMapping.PathMapping<>(root -> root.get("createdBy")));
 
     private final ResourceMetadataRepository resourceMetadataRepository;
+    private final AdvisoryLock advisoryLock;
     private final S3StorageClient s3StorageClient;
     private final PlaygroundUserRepository playgroundUserRepository;
     private final PermissionService permissionService;
@@ -75,6 +77,7 @@ public class ResourceServiceImpl implements ResourceService {
     @Autowired
     public ResourceServiceImpl(
             ResourceMetadataRepository resourceMetadataRepository,
+            AdvisoryLock advisoryLock,
             S3StorageClient s3StorageClient,
             PlaygroundUserRepository playgroundUserRepository,
             PermissionService permissionService,
@@ -82,6 +85,7 @@ public class ResourceServiceImpl implements ResourceService {
             UploadRateLimiter uploadRateLimiter,
             UploadVerifier uploadVerifier) {
         this.resourceMetadataRepository = resourceMetadataRepository;
+        this.advisoryLock = advisoryLock;
         this.s3StorageClient = s3StorageClient;
         this.playgroundUserRepository = playgroundUserRepository;
         this.permissionService = permissionService;
@@ -231,7 +235,7 @@ public class ResourceServiceImpl implements ResourceService {
      */
     private void replaceCurrent(ResourceMetadata pending, Long owner) {
         UploadPurpose purpose = pending.getPurpose();
-        resourceMetadataRepository.lockOwnerSlot(purpose.slotKey(owner));
+        advisoryLock.lock(List.of(purpose.slotKey(owner)));
         List<ResourceMetadata> previous = resourceMetadataRepository.findByPurposeAndOwnerEntityIdAndResourceStatus(
                 purpose, owner, ResourceStatus.PERMANENT);
         if (previous.isEmpty()) {
@@ -277,7 +281,7 @@ public class ResourceServiceImpl implements ResourceService {
         }
 
         if (purpose.single()) {
-            resourceMetadataRepository.lockOwnerSlot(purpose.slotKey(owner));
+            advisoryLock.lock(List.of(purpose.slotKey(owner)));
             // Must query: findById/getReferenceById return the entity cached at step 1 and miss a replace that
             // committed while we waited on the slot.
             if (!resourceMetadataRepository.existsById(resourceId)) {
