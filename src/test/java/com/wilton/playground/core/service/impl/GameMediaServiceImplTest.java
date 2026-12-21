@@ -854,6 +854,7 @@ class GameMediaServiceImplTest {
                     .isInstanceOfSatisfying(InvalidInputException.class, e -> {
                         assertThat(e.getField()).isNull();
                         assertThat(e.getCode()).isEqualTo("NOT_A_LIVESTREAM");
+                        assertThat(e.getMessage()).isEqualTo("NOT_A_LIVESTREAM");
                     });
             assertThat(gameMedia.getType()).isEqualTo(type);
             verify(gameMediaRepository, never()).save(any());

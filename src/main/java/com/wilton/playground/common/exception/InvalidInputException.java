@@ -7,7 +7,7 @@ public class InvalidInputException extends RuntimeException {
     private final String code;
 
     public InvalidInputException(String field, String code) {
-        super(field + ": " + code);
+        super(field == null ? code : field + ": " + code);
         this.field = field;
         this.code = code;
     }
