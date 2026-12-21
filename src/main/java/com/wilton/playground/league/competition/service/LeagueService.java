@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Window;
 
 public interface LeagueService {
@@ -38,7 +39,7 @@ public interface LeagueService {
 
     Map<Long, LeagueArchivePreview> archivePreviews(Set<Long> leagueIds, PlaygroundPrincipal principal);
 
-    Window<League> searchPublicLeagues(String nameContains, SportType sportType, Scrollable scrollable);
+    Window<League> searchPublicLeagues(@Nullable String nameContains, SportType sportType, Scrollable scrollable);
 
     Window<League> findByOrganization(Long organizationId, PlaygroundPrincipal principal, Scrollable scrollable);
 

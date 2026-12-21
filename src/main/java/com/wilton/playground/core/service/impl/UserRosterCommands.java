@@ -32,6 +32,7 @@ import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -43,7 +44,6 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
-import org.apache.commons.collections4.SetUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -273,7 +273,7 @@ public class UserRosterCommands {
                         new TargetGame(scope.gameId(), game.isRecorded(), game),
                         request.getId(),
                         true,
-                        SetUtils.emptyIfNull(request.getUserIds().value()),
+                        Objects.requireNonNullElse(request.getUserIds().value(), Collections.emptySet()),
                         roster));
             }
         }
@@ -296,7 +296,7 @@ public class UserRosterCommands {
     public TeamInstance addUsersToTeamInstance(Long teamInstanceId, Set<Long> userIds, PlaygroundPrincipal principal) {
         TeamAccess team = teamAccess(teamInstanceId);
         assertMayAddUsers(teamInstanceId, team, userIds, principal);
-        List<TeamAdd> adds = List.of(lockedTeamAdd(teamInstanceId, team, false, SetUtils.emptyIfNull(userIds)));
+        List<TeamAdd> adds = List.of(lockedTeamAdd(teamInstanceId, team, false, userIds));
         admitToTeams(adds, USER_IDS, principal);
         return joining(
                 recordedGameIds(adds),
@@ -334,7 +334,8 @@ public class UserRosterCommands {
     }
 
     private static TeamAdd createdTeam(TargetGame game, CreateTeamInstanceRequest request) {
-        return new TeamAdd(game, null, true, SetUtils.emptyIfNull(request.getUserIds()), List.of());
+        return new TeamAdd(
+                game, null, true, Objects.requireNonNullElse(request.getUserIds(), Collections.emptySet()), List.of());
     }
 
     private TargetGame lockedGame(Long gameId, GameAuthScope scope) {

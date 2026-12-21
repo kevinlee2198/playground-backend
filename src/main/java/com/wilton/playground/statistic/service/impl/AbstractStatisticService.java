@@ -45,13 +45,14 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import org.apache.commons.collections4.CollectionUtils;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.util.CollectionUtils;
 
 public abstract class AbstractStatisticService<T extends AbstractStatistic, S extends AbstractStatisticSaveRequest> {
     protected final String resourceName;
@@ -89,8 +90,8 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
     }
 
     protected Window<T> getStatistics(
-            Set<Long> gameIds,
-            Set<Long> userIds,
+            @Nullable Set<Long> gameIds,
+            @Nullable Set<Long> userIds,
             Scrollable scrollable,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext,
@@ -118,8 +119,8 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
     }
 
     private Window<T> executeWithGameVisibility(
-            Set<Long> gameIds,
-            Set<Long> userIds,
+            @Nullable Set<Long> gameIds,
+            @Nullable Set<Long> userIds,
             Scrollable scrollable,
             PermissionPrincipal permPrincipal,
             Set<Long> linkGrantedGameIds) {
@@ -147,7 +148,7 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
                                 .scroll(scrollable.position()));
     }
 
-    private Specification<T> buildBaseSpec(Set<Long> gameIds, Set<Long> userIds) {
+    private Specification<T> buildBaseSpec(@Nullable Set<Long> gameIds, @Nullable Set<Long> userIds) {
         boolean hasGameIds = !CollectionUtils.isEmpty(gameIds);
         boolean hasUserIds = !CollectionUtils.isEmpty(userIds);
 
@@ -244,7 +245,7 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
     }
 
     protected List<T> deleteStatistics(Set<Long> gameIds, Set<Long> userIds, PlaygroundPrincipal principal) {
-        if (CollectionUtils.isEmpty(gameIds) && CollectionUtils.isEmpty(userIds)) {
+        if (gameIds.isEmpty() && userIds.isEmpty()) {
             return List.of();
         }
 
@@ -348,7 +349,7 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
 
     protected Specification<T> gameAndUserPairSpec(Set<StatisticEntityId> pairs) {
         return (root, _, cb) -> {
-            if (CollectionUtils.isEmpty(pairs)) {
+            if (pairs.isEmpty()) {
                 return cb.conjunction();
             }
 

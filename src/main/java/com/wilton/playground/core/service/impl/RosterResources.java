@@ -49,7 +49,7 @@ final class RosterResources {
             GameInvitees invitees,
             List<Long> rosterUserIds,
             Collection<Long> targetUserIds) {
-        if (targetUserIds == null || targetUserIds.isEmpty()) {
+        if (targetUserIds.isEmpty()) {
             return List.of(
                     new RosterCheck(teamInstanceId, teamInstance(scope, ownership, invitees, rosterUserIds, null)));
         }

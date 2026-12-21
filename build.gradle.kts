@@ -47,7 +47,6 @@ dependencies {
     // generated classes were built with (4.35.1 for SDK 0.20.1); an older runtime fails every Cerbos check with
     // ProtobufRuntimeVersionException.
     implementation("com.google.protobuf:protobuf-java")
-    implementation("org.apache.commons:commons-collections4:4.6.0")
     implementation("com.bucket4j:bucket4j_jdk17-core:8.23.0")
     implementation("org.apache.httpcomponents.client5:httpclient5")
 	implementation("org.hibernate.orm:hibernate-spatial") {

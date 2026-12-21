@@ -70,10 +70,7 @@ public class BasketballStatsController extends AbstractStatisticController {
             ScrollSubrange subrange,
             @AuthenticationPrincipal PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        if ((input.gameIds() == null || input.gameIds().isEmpty())
-                && (input.userIds() == null || input.userIds().isEmpty())) {
-            throw new IllegalArgumentException("At least one of gameIds or userIds must be provided");
-        }
+        requireGameOrUserIds(input.gameIds(), input.userIds());
 
         Sort sortObj = buildSort(sort);
         ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
