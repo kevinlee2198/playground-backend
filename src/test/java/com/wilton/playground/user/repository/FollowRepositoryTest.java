@@ -200,10 +200,7 @@ class FollowRepositoryTest extends AbstractDataJpaTest {
         @ParameterizedTest(name = "page of {0}")
         @ValueSource(ints = {5, 20})
         void followersPage_oneStatement(int pageSize) {
-            for (long id = FIRST_LISTED_ID; id < FIRST_LISTED_ID + LISTED; id++) {
-                insertUser(id, "listed" + id, "Listed", "Follower");
-                insertFollow(id, BOB_ID);
-            }
+            insertListedUsers("Follower", id -> insertFollow(id, BOB_ID));
 
             List<String> statements = statementsFor(
                     followersOf(BOB_ID, CAROL_ID), pageSize, page -> page.forEach(FOLLOW_TO_DTO::convert));
@@ -214,10 +211,7 @@ class FollowRepositoryTest extends AbstractDataJpaTest {
         @ParameterizedTest(name = "page of {0}")
         @ValueSource(ints = {5, 20})
         void followingPage_oneStatement(int pageSize) {
-            for (long id = FIRST_LISTED_ID; id < FIRST_LISTED_ID + LISTED; id++) {
-                insertUser(id, "listed" + id, "Listed", "Followed");
-                insertFollow(ALICE_ID, id);
-            }
+            insertListedUsers("Followed", id -> insertFollow(ALICE_ID, id));
 
             List<String> statements = statementsFor(
                     followingOf(ALICE_ID, CAROL_ID), pageSize, page -> page.forEach(FOLLOW_TO_DTO::convert));
@@ -228,11 +222,10 @@ class FollowRepositoryTest extends AbstractDataJpaTest {
         @ParameterizedTest(name = "page of {0}")
         @ValueSource(ints = {5, 20})
         void mutualFollowsPage_oneStatement_withTheUsersTheCallerConverts(int pageSize) {
-            for (long id = FIRST_LISTED_ID; id < FIRST_LISTED_ID + LISTED; id++) {
-                insertUser(id, "listed" + id, "Listed", "Mutual");
+            insertListedUsers("Mutual", id -> {
                 insertFollow(ALICE_ID, id);
                 insertFollow(id, ALICE_ID);
-            }
+            });
 
             List<String> statements = statementsFor(
                     mutualFollowsOf(ALICE_ID),
@@ -240,6 +233,13 @@ class FollowRepositoryTest extends AbstractDataJpaTest {
                     page -> page.map(Follow::getFollowing).forEach(USER_TO_DTO::convert));
 
             assertThat(statements).as(String.join("\n", statements)).hasSize(1);
+        }
+
+        private void insertListedUsers(String lastName, Consumer<Long> follows) {
+            for (long id = FIRST_LISTED_ID; id < FIRST_LISTED_ID + LISTED; id++) {
+                insertUser(id, "listed" + id, "Listed", lastName);
+                follows.accept(id);
+            }
         }
 
         private List<String> statementsFor(Specification<Follow> spec, int pageSize, Consumer<Window<Follow>> caller) {

@@ -643,8 +643,9 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
             Long ownerId = getCurrentUserId(owner);
             Map<String, HttpGraphQlTester> followers = new HashMap<>();
             for (String name : List.of("a", "b", "c", "d", "e")) {
-                followers.put(name, account("lists-old-" + name, name));
-                followUser(followers.get(name), ownerId);
+                HttpGraphQlTester follower = account("lists-old-" + name, name);
+                followUser(follower, ownerId);
+                followers.put(name, follower);
             }
             GraphQlTester.Response first = page(viewer, ownerId, "followers", "first: 2");
             assertThat(listed(first, "followers")).containsExactly("e", "d");

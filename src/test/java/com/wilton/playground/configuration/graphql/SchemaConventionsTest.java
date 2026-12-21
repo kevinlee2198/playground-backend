@@ -636,12 +636,10 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                 if (type instanceof GraphQLFieldsContainer container
                         && !type.getName().startsWith("__")
                         && !isAnError(type)) {
+                    boolean carriesAPerson = typesCarryingAPerson.contains(type.getName());
                     container.getFieldDefinitions().stream()
                             .filter(field -> NAME_OR_AUTHORED_TEXT_FIELD_NAMES.contains(field.getName())
-                                    || typesCarryingAPerson.contains(type.getName())
-                                            && GraphQLTypeUtil.unwrapAll(field.getType())
-                                                    .getName()
-                                                    .equals("String"))
+                                    || carriesAPerson && isString(field))
                             .forEach(field -> found.add(type.getName() + "." + field.getName()));
                 }
             }
@@ -673,6 +671,10 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             return fieldsWhoseTypeMatches(fieldType -> fieldType.getName().equals("User")
                     || fieldType instanceof GraphQLUnionType union && hasMember(union, "User")
                     || fieldType instanceof GraphQLInterfaceType && userInterfaces.contains(fieldType.getName()));
+        }
+
+        private static boolean isString(GraphQLFieldDefinition field) {
+            return GraphQLTypeUtil.unwrapAll(field.getType()).getName().equals("String");
         }
 
         private static boolean isAnError(GraphQLNamedType type) {
