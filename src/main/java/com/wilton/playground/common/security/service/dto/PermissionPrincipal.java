@@ -4,7 +4,6 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import org.jspecify.annotations.Nullable;
 import org.springframework.util.StringUtils;
 
 public class PermissionPrincipal {
@@ -12,8 +11,7 @@ public class PermissionPrincipal {
     private final Set<String> roles;
     private final Map<String, PermissionAttribute> attributes;
 
-    private PermissionPrincipal(
-            @Nullable String id, @Nullable Set<String> roles, @Nullable Map<String, PermissionAttribute> attributes) {
+    private PermissionPrincipal(String id, Set<String> roles, Map<String, PermissionAttribute> attributes) {
         if (!StringUtils.hasText(id)) {
             throw new IllegalStateException("principal cannot be empty");
         }

@@ -7,7 +7,6 @@ import com.wilton.playground.statistic.domain.baseball.BaseballPitchingStats;
 import com.wilton.playground.statistic.service.dto.BaseballPitchingStatsSaveRequest;
 import java.util.List;
 import java.util.Set;
-import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Window;
 
 public interface BaseballPitchingStatsService {
@@ -21,8 +20,8 @@ public interface BaseballPitchingStatsService {
     }
 
     Window<BaseballPitchingStats> getStats(
-            @Nullable Set<Long> gameIds,
-            @Nullable Set<Long> userIds,
+            Set<Long> gameIds,
+            Set<Long> userIds,
             Scrollable scrollable,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext,

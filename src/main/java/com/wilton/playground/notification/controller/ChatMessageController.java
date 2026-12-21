@@ -58,7 +58,6 @@ import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.graphql.data.query.ScrollSubrange;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.util.CollectionUtils;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -229,7 +228,7 @@ public class ChatMessageController {
         Map<MediaChatMessageGraphQLDto, ResourceGraphQLDto> result = new HashMap<>();
         for (MediaChatMessageGraphQLDto message : messages) {
             List<ResourceGraphQLDto> resources = resourcesByOwner.get(message.getId());
-            if (CollectionUtils.isEmpty(resources)) {
+            if (resources == null || resources.isEmpty()) {
                 log.warn("Missing resource for MediaChatMessage id={}", message.getId());
                 result.put(message, null);
             } else {

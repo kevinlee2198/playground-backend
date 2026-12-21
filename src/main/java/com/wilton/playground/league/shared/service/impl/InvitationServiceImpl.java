@@ -157,7 +157,7 @@ public class InvitationServiceImpl implements InvitationService {
         ownerArchiveGate.requireNotArchived(request.ownerType(), request.ownerId());
 
         List<InvitationRecipient> recipients = request.recipients();
-        if (recipients.isEmpty()) {
+        if (recipients == null || recipients.isEmpty()) {
             return new SendInvitationsResult(List.of(), List.of());
         }
         if (recipients.size() > MAX_BATCH_RECIPIENTS) {

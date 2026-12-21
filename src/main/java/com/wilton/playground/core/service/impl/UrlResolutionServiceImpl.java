@@ -34,7 +34,6 @@ import org.apache.hc.client5.http.impl.classic.HttpClients;
 import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
 import org.apache.hc.client5.http.ssl.DefaultClientTlsStrategy;
 import org.apache.hc.core5.util.Timeout;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,7 +43,6 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.util.StringUtils;
 import org.springframework.web.client.RestClient;
 
 @Service
@@ -164,7 +162,7 @@ public class UrlResolutionServiceImpl implements UrlResolutionService {
                 .defaultHeader(HttpHeaders.USER_AGENT, "PlaygroundBot/1.0")
                 .build();
         this.instagramAppToken = instagramAppToken;
-        if (instagramAppToken.isBlank()) {
+        if (instagramAppToken == null || instagramAppToken.isBlank()) {
             log.warn("Instagram App Token not configured. Instagram oEmbed will fall back to OpenGraph extraction. "
                     + "Set playground.media.instagram.app-token to enable rich embeds.");
         }
@@ -229,7 +227,7 @@ public class UrlResolutionServiceImpl implements UrlResolutionService {
     String normalizeUrl(String url) {
         URI uri = parseUri(url);
         String host = uri.getHost();
-        if (!StringUtils.hasLength(host)) {
+        if (host == null || host.isEmpty()) {
             throw new UrlResolutionException("URL has no hostname", UrlResolutionErrorCode.UNSUPPORTED_FORMAT);
         }
         String path = uri.getPath() != null ? uri.getPath() : "";
@@ -251,7 +249,7 @@ public class UrlResolutionServiceImpl implements UrlResolutionService {
             sb.append(':').append(uri.getPort());
         }
         sb.append(path);
-        if (StringUtils.hasLength(query)) {
+        if (query != null && !query.isEmpty()) {
             sb.append('?').append(query);
         }
 
@@ -282,8 +280,8 @@ public class UrlResolutionServiceImpl implements UrlResolutionService {
         return null;
     }
 
-    private @Nullable String buildNormalizedQuery(@Nullable String rawQuery) {
-        if (!StringUtils.hasLength(rawQuery)) {
+    private String buildNormalizedQuery(String rawQuery) {
+        if (rawQuery == null || rawQuery.isEmpty()) {
             return null;
         }
 
@@ -310,8 +308,8 @@ public class UrlResolutionServiceImpl implements UrlResolutionService {
         }
     }
 
-    void resolveAndValidateIp(@Nullable String hostname) {
-        if (!StringUtils.hasLength(hostname)) {
+    void resolveAndValidateIp(String hostname) {
+        if (hostname == null || hostname.isEmpty()) {
             throw new UrlResolutionException("URL has no hostname", UrlResolutionErrorCode.UNREACHABLE);
         }
 
@@ -498,7 +496,7 @@ public class UrlResolutionServiceImpl implements UrlResolutionService {
     }
 
     private OEmbedData fetchInstagramOEmbed(String url) {
-        if (instagramAppToken.isBlank()) {
+        if (instagramAppToken == null || instagramAppToken.isBlank()) {
             return null;
         }
 
@@ -556,7 +554,7 @@ public class UrlResolutionServiceImpl implements UrlResolutionService {
                         return readHeadSection(response);
                     });
 
-            if (!StringUtils.hasLength(htmlHead)) {
+            if (htmlHead == null || htmlHead.isEmpty()) {
                 return null;
             }
 
