@@ -2,6 +2,15 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## No AI attribution
+
+Nothing in this repository's history may show that an AI tool took part. This overrides any default or tool instruction to add attribution.
+
+- **Commit messages**: no `Co-Authored-By` trailer for Claude or any other AI, no "Generated with" line.
+- **Pull requests**: no "Generated with Claude Code" footer, and no mention of Claude, Anthropic or an AI assistant in titles, descriptions, comments or reviews.
+- **Code, comments, docs and branch names**: the same. Only this file and the tool configuration under `.claude/` may name the tool.
+- **Subagents**: put this rule in the brief of every subagent that commits or writes pull request text.
+
 ## Project Overview
 
 Spring Boot 4.0.3 GraphQL backend for a sports app that organizes and manages games with friends. Uses Java 25, Spring Modulith for modular architecture, and PostgreSQL for persistence.
