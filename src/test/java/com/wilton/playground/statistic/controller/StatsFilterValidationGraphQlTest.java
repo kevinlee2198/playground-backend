@@ -52,7 +52,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
     BaseballFieldingStatsController.class,
     VolleyballStatsController.class
 })
-class StatsShareTokensValidationGraphQlTest extends AbstractGraphQlTest {
+class StatsFilterValidationGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private BasketballStatsService basketballStatsService;
