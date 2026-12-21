@@ -268,7 +268,10 @@ CREATE TABLE chat_message
     CONSTRAINT chk_chat_message_user_msg_sender CHECK (message_type NOT IN ('TEXT', 'MEDIA') OR sender_id IS NOT NULL),
     CONSTRAINT chk_chat_message_system_msg_type CHECK (message_type <> 'SYSTEM' OR system_message_type IN ('MEMBER_JOINED', 'MEMBER_LEFT')),
     CONSTRAINT chk_chat_message_system_msg_no_reply CHECK (message_type <> 'SYSTEM' OR reply_to_id IS NULL),
-    CONSTRAINT chk_chat_message_system_msg_no_delete CHECK (message_type <> 'SYSTEM' OR deleted_date IS NULL)
+    CONSTRAINT chk_chat_message_system_msg_no_delete CHECK (message_type <> 'SYSTEM' OR deleted_date IS NULL),
+    CONSTRAINT chk_chat_message_text_has_content CHECK (
+        message_type <> 'TEXT' OR deleted_date IS NOT NULL OR (content IS NOT NULL AND content <> '')),
+    CONSTRAINT chk_chat_message_deleted_is_erased CHECK (deleted_date IS NULL OR (content IS NULL AND caption IS NULL))
 );
 
 CREATE INDEX chat_message_room_created_date_idx ON chat_message (room_id, created_date);

@@ -37,7 +37,7 @@ type TextChatMessage implements UserChatMessage & ChatMessage & Node & HasUser {
     chatRoom: ChatRoom
     user: User!
     """
-    Can be null if the message has been deleted
+    Null when the message has been deleted.
     """
     content: String
     createdDate: DateTime!
@@ -92,11 +92,11 @@ type MediaChatMessage implements UserChatMessage & ChatMessage & Node & HasUser 
     """
     replyTo: UserChatMessage
     """
-    The attached file or image resource.
+    The attached file or image resource. Null when the message has been deleted.
     """
-    resource: Resource!
+    resource: Resource
     """
-    Optional caption for the media.
+    Optional caption for the media. Null when the message has been deleted.
     """
     caption: String
 }
