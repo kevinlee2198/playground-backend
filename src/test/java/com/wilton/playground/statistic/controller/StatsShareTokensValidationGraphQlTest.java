@@ -27,8 +27,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
@@ -186,6 +188,50 @@ class StatsShareTokensValidationGraphQlTest extends AbstractGraphQlTest {
                 .singleElement()
                 .satisfies(
                         invocation -> assertThat(invocation.getArguments()[5]).isEqualTo(Set.of()));
+    }
+
+    static Stream<Arguments> queriesWithoutGameOrUserIds() {
+        return statsQueries().stream()
+                .flatMap(query -> Stream.of("{}", "{ gameIds: [], userIds: [] }", "{ gameIds: null, userIds: [] }")
+                        .map(filter -> Arguments.of(query, filter)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("queriesWithoutGameOrUserIds")
+    void neitherGameIdsNorUserIds_isBadRequestWithMessage_serviceNotCalled(String query, String filter) {
+        requestWithFilter(query, filter)
+                .errors()
+                .satisfy(errors -> assertThat(errors).singleElement().satisfies(error -> {
+                    assertThat(error.getErrorType()).isEqualTo(ErrorType.BAD_REQUEST);
+                    assertThat(error.getMessage()).isEqualTo("At least one of gameIds or userIds must be provided");
+                    assertThat(error.getParsedPath()).containsExactly(query);
+                }));
+
+        verifyNoInteractions(gameService);
+        assertThat(mockingDetails(services().get(query)).getInvocations()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @MethodSource("statsQueries")
+    void userIdsAlone_reachTheService(String query) {
+        requestWithFilter(query, "{ userIds: [1] }")
+                .errors()
+                .verify()
+                .path(query + ".edges")
+                .entityList(Object.class)
+                .hasSize(0);
+
+        assertThat(mockingDetails(services().get(query)).getInvocations()).hasSize(1);
+    }
+
+    private GraphQlTester.Response requestWithFilter(String query, String filter) {
+        return graphQlTester.document("""
+                        query {
+                          %s(input: %s, first: 10) {
+                            edges { node { id } }
+                          }
+                        }
+                        """.formatted(query, filter)).execute();
     }
 
     private GraphQlTester.Response request(String query, List<String> tokens) {

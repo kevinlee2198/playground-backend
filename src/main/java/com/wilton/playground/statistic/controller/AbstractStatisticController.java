@@ -20,9 +20,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
+import org.springframework.util.CollectionUtils;
 
 public abstract class AbstractStatisticController {
     protected final PlaygroundUserRepository playgroundUserRepository;
@@ -39,6 +41,12 @@ public abstract class AbstractStatisticController {
         this.gameService = gameService;
         this.gameGraphQLDtoFactory = gameGraphQLDtoFactory;
         this.conversionService = conversionService;
+    }
+
+    protected void requireGameOrUserIds(@Nullable Set<Long> gameIds, @Nullable Set<Long> userIds) {
+        if (CollectionUtils.isEmpty(gameIds) && CollectionUtils.isEmpty(userIds)) {
+            throw new IllegalArgumentException("At least one of gameIds or userIds must be provided");
+        }
     }
 
     protected Set<Long> linkGrants(Collection<String> tokens) {
