@@ -217,7 +217,7 @@ public class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
     @Override
     @Transactional(readOnly = true)
     public Optional<Group> resolveByIdOrSlug(String idOrSlug, PlaygroundPrincipal principal) {
-        if (idOrSlug == null || idOrSlug.isBlank()) {
+        if (idOrSlug.isBlank()) {
             return Optional.empty();
         }
         Optional<Group> group = tryResolveById(idOrSlug).or(() -> groupRepository.findBySlug(idOrSlug));
@@ -308,7 +308,7 @@ public class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
     }
 
     private static void validateTimezone(String tz) {
-        if (tz == null || tz.isBlank()) {
+        if (tz.isBlank()) {
             throw new InvalidTimezoneException(tz);
         }
         try {
