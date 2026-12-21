@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.yaml.snakeyaml.Yaml;
@@ -65,7 +64,7 @@ class SelfJoinOrganizerPolicyConventionsTest {
         return roles;
     }
 
-    private static boolean pinsTheTargetToTheCaller(@Nullable Object match, String targetAttribute) {
+    private static boolean pinsTheTargetToTheCaller(Object match, String targetAttribute) {
         if (!(match instanceof Map<?, ?> node)) {
             return false;
         }
