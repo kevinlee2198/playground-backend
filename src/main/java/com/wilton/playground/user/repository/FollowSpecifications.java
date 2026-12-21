@@ -8,23 +8,25 @@ import jakarta.persistence.criteria.Path;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
-import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.domain.Specification;
 
 public final class FollowSpecifications {
 
     private FollowSpecifications() {}
 
-    public static Specification<Follow> followersOf(Long userId, @Nullable Long viewerId) {
+    public static Specification<Follow> followersOf(Long userId, Long viewerId) {
         return listOf("following", userId, "follower", viewerId);
     }
 
-    public static Specification<Follow> followingOf(Long userId, @Nullable Long viewerId) {
+    public static Specification<Follow> followingOf(Long userId, Long viewerId) {
         return listOf("follower", userId, "following", viewerId);
     }
 
     public static Specification<Follow> mutualFollowsOf(Long userId) {
         return (root, query, cb) -> {
+            if (query.getResultType() == Follow.class) {
+                root.fetch("following");
+            }
             Subquery<Integer> followBack = query.subquery(Integer.class);
             Root<Follow> back = followBack.from(Follow.class);
             followBack
@@ -38,8 +40,7 @@ public final class FollowSpecifications {
         };
     }
 
-    private static Specification<Follow> listOf(
-            String ownerSide, Long userId, String listedSide, @Nullable Long viewerId) {
+    private static Specification<Follow> listOf(String ownerSide, Long userId, String listedSide, Long viewerId) {
         return (root, query, cb) -> {
             Predicate owner = cb.equal(root.get(ownerSide).get("id"), userId);
             if (viewerId == null) {

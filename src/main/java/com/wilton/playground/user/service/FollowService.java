@@ -11,7 +11,6 @@ import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Window;
 
 public interface FollowService {
@@ -30,9 +29,9 @@ public interface FollowService {
 
     Optional<Follow> removeFollower(Long followerUserId, PlaygroundPrincipal principal);
 
-    Window<Follow> getFollowers(Long userId, Scrollable scrollable, @Nullable PlaygroundPrincipal viewer);
+    Window<Follow> getFollowers(Long userId, Scrollable scrollable, PlaygroundPrincipal viewer);
 
-    Window<Follow> getFollowing(Long userId, Scrollable scrollable, @Nullable PlaygroundPrincipal viewer);
+    Window<Follow> getFollowing(Long userId, Scrollable scrollable, PlaygroundPrincipal viewer);
 
     Window<PlaygroundUser> getMutualFollows(Scrollable scrollable, PlaygroundPrincipal principal);
 

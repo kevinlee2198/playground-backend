@@ -1,10 +1,12 @@
 package com.wilton.playground.user.repository;
 
+import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.user.domain.Follow;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.domain.Window;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
@@ -12,6 +14,14 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface FollowRepository extends JpaRepository<Follow, Long>, JpaSpecificationExecutor<Follow> {
+
+    default Window<Follow> scroll(Specification<Follow> spec, Scrollable scrollable) {
+        return findBy(
+                spec,
+                query -> query.sortBy(scrollable.sort())
+                        .limit(scrollable.limit().max())
+                        .scroll(scrollable.position()));
+    }
 
     Optional<Follow> findByFollower_IdAndFollowing_Id(Long followerId, Long followingId);
 
@@ -30,7 +40,6 @@ public interface FollowRepository extends JpaRepository<Follow, Long>, JpaSpecif
     void deleteByFollower_IdAndFollowing_IdOrFollower_IdAndFollowing_Id(
             Long followerId1, Long followingId1, Long followerId2, Long followingId2);
 
-    @EntityGraph(attributePaths = {"follower", "following"})
     List<Follow> findByFollower_IdAndFollowing_IdIn(Long followerId, Set<Long> followingIds);
 
     List<Follow> findByFollowing_IdAndFollower_IdIn(Long followingId, Set<Long> followerIds);

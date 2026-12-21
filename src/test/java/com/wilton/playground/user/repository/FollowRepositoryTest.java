@@ -6,7 +6,10 @@ import static com.wilton.playground.user.repository.FollowSpecifications.mutualF
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
+import com.wilton.playground.user.controller.converter.FollowToFollowGraphQLDto;
+import com.wilton.playground.user.controller.converter.PlaygroundUserToUserGraphQLDto;
 import com.wilton.playground.user.domain.Follow;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import jakarta.persistence.EntityManager;
@@ -19,15 +22,20 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import org.hibernate.resource.jdbc.spi.StatementInspector;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
@@ -153,6 +161,16 @@ class FollowRepositoryTest extends AbstractDataJpaTest {
         }
 
         @Test
+        void followingOf_followedAccountBlocksTheViewer_leavesItOut() {
+            insertBlock(CAROL_ID, DAVE_ID);
+
+            assertThat(listed(followingOf(ALICE_ID, DAVE_ID), Follow::getFollowing)
+                            .equals(List.of(BOB_ID)))
+                    .as("the followed account that blocked the viewer is left out")
+                    .isTrue();
+        }
+
+        @Test
         void mutualFollowsOf_onlyThoseWhoFollowBack() {
             insertFollow(BOB_ID, ALICE_ID);
 
@@ -168,6 +186,69 @@ class FollowRepositoryTest extends AbstractDataJpaTest {
                     .stream()
                     .map(follow -> side.apply(follow).getId())
                     .toList();
+        }
+    }
+
+    @Nested
+    class StatementsPerPage {
+
+        private static final int LISTED = 25;
+        private static final Long FIRST_LISTED_ID = 101L;
+        private static final FollowToFollowGraphQLDto FOLLOW_TO_DTO = new FollowToFollowGraphQLDto();
+        private static final PlaygroundUserToUserGraphQLDto USER_TO_DTO = new PlaygroundUserToUserGraphQLDto();
+
+        @ParameterizedTest(name = "page of {0}")
+        @ValueSource(ints = {5, 20})
+        void followersPage_oneStatement(int pageSize) {
+            for (long id = FIRST_LISTED_ID; id < FIRST_LISTED_ID + LISTED; id++) {
+                insertUser(id, "listed" + id, "Listed", "Follower");
+                insertFollow(id, BOB_ID);
+            }
+
+            List<String> statements = statementsFor(
+                    followersOf(BOB_ID, CAROL_ID), pageSize, page -> page.forEach(FOLLOW_TO_DTO::convert));
+
+            assertThat(statements).as(String.join("\n", statements)).hasSize(1);
+        }
+
+        @ParameterizedTest(name = "page of {0}")
+        @ValueSource(ints = {5, 20})
+        void followingPage_oneStatement(int pageSize) {
+            for (long id = FIRST_LISTED_ID; id < FIRST_LISTED_ID + LISTED; id++) {
+                insertUser(id, "listed" + id, "Listed", "Followed");
+                insertFollow(ALICE_ID, id);
+            }
+
+            List<String> statements = statementsFor(
+                    followingOf(ALICE_ID, CAROL_ID), pageSize, page -> page.forEach(FOLLOW_TO_DTO::convert));
+
+            assertThat(statements).as(String.join("\n", statements)).hasSize(1);
+        }
+
+        @ParameterizedTest(name = "page of {0}")
+        @ValueSource(ints = {5, 20})
+        void mutualFollowsPage_oneStatement_withTheUsersTheCallerConverts(int pageSize) {
+            for (long id = FIRST_LISTED_ID; id < FIRST_LISTED_ID + LISTED; id++) {
+                insertUser(id, "listed" + id, "Listed", "Mutual");
+                insertFollow(ALICE_ID, id);
+                insertFollow(id, ALICE_ID);
+            }
+
+            List<String> statements = statementsFor(
+                    mutualFollowsOf(ALICE_ID),
+                    pageSize,
+                    page -> page.map(Follow::getFollowing).forEach(USER_TO_DTO::convert));
+
+            assertThat(statements).as(String.join("\n", statements)).hasSize(1);
+        }
+
+        private List<String> statementsFor(Specification<Follow> spec, int pageSize, Consumer<Window<Follow>> caller) {
+            entityManager.flush();
+            entityManager.clear();
+            CapturedSql.STATEMENTS.clear();
+            caller.accept(followRepository.scroll(
+                    spec, new Scrollable(ScrollPosition.keyset(), Limit.of(pageSize), NEWEST_FIRST)));
+            return List.copyOf(CapturedSql.STATEMENTS);
         }
     }
 

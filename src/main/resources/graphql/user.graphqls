@@ -72,14 +72,14 @@ type User implements Node {
     """
     Users who follow this user (paginated).
     Ordered by follow date DESC (most recent followers first).
-    Leaves out anyone you are in a block with, without short or empty pages.
+    Leaves out anyone you are in a block with.
     Null when the profile is private and viewer is not a follower. Always visible to yourself.
     """
     followers(first: Int, after: String, last: Int, before: String): FollowConnection
     """
     Users this user follows (paginated).
     Ordered by follow date DESC (most recently followed first).
-    Leaves out anyone you are in a block with, without short or empty pages.
+    Leaves out anyone you are in a block with.
     Null when the profile is private and viewer is not a follower. Always visible to yourself.
     """
     following(first: Int, after: String, last: Int, before: String): FollowConnection

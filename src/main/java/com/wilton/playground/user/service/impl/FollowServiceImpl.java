@@ -30,13 +30,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Window;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -166,30 +164,23 @@ public class FollowServiceImpl implements FollowService {
     }
 
     @Override
-    public Window<Follow> getFollowers(Long userId, Scrollable scrollable, @Nullable PlaygroundPrincipal viewer) {
-        return scroll(FollowSpecifications.followersOf(userId, signedInId(viewer)), scrollable);
+    public Window<Follow> getFollowers(Long userId, Scrollable scrollable, PlaygroundPrincipal viewer) {
+        return followRepository.scroll(FollowSpecifications.followersOf(userId, signedInId(viewer)), scrollable);
     }
 
     @Override
-    public Window<Follow> getFollowing(Long userId, Scrollable scrollable, @Nullable PlaygroundPrincipal viewer) {
-        return scroll(FollowSpecifications.followingOf(userId, signedInId(viewer)), scrollable);
+    public Window<Follow> getFollowing(Long userId, Scrollable scrollable, PlaygroundPrincipal viewer) {
+        return followRepository.scroll(FollowSpecifications.followingOf(userId, signedInId(viewer)), scrollable);
     }
 
     @Override
     public Window<PlaygroundUser> getMutualFollows(Scrollable scrollable, PlaygroundPrincipal principal) {
-        return scroll(FollowSpecifications.mutualFollowsOf(principal.id()), scrollable)
+        return followRepository
+                .scroll(FollowSpecifications.mutualFollowsOf(principal.id()), scrollable)
                 .map(Follow::getFollowing);
     }
 
-    private Window<Follow> scroll(Specification<Follow> spec, Scrollable scrollable) {
-        return followRepository.findBy(
-                spec,
-                query -> query.sortBy(scrollable.sort())
-                        .limit(scrollable.limit().max())
-                        .scroll(scrollable.position()));
-    }
-
-    private static @Nullable Long signedInId(@Nullable PlaygroundPrincipal viewer) {
+    private static Long signedInId(PlaygroundPrincipal viewer) {
         return viewer == null || SecurityConstants.ANONYMOUS_USER_ID.equals(viewer.id()) ? null : viewer.id();
     }
 
