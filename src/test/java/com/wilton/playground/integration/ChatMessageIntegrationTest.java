@@ -4,12 +4,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.sql.Timestamp;
 import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
 
 class ChatMessageIntegrationTest extends AbstractIntegrationTest {
 
@@ -18,6 +25,9 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     private String createDirectMessageAndGetId(HttpGraphQlTester tester, Long otherUserId) {
         return tester.document("""
@@ -308,7 +318,7 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
     class DeleteMessage {
 
         @Test
-        void deleteChatMessage_softDeletes() {
+        void deleteChatMessage_erasesTheText_fromTheListTheReplyAndTheRow() {
             HttpGraphQlTester user1 = authenticatedTester(USER1_SUB + "-del");
             HttpGraphQlTester user2 = authenticatedTester(USER2_SUB + "-del");
             provisionUser(user2);
@@ -319,22 +329,11 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
 
             String chatRoomId = createDirectMessageAndGetId(user1, user2Id);
             String messageId = sendTextMessageAndGetId(user1, chatRoomId, "To be deleted");
+            String replyId = sendReplyAndGetId(user2, chatRoomId, messageId);
 
-            user1.document("""
-                            mutation {
-                              deleteChatMessage(input: { id: %s }) {
-                                ... on DeleteChatMessageResponse {
-                                  id
-                                }
-                              }
-                            }
-                            """.formatted(messageId))
-                    .execute()
-                    .path("deleteChatMessage.id")
-                    .entity(String.class)
-                    .isEqualTo(messageId);
+            assertThat(deleteTypename(user1, messageId)).isEqualTo("DeleteChatMessageResponse");
 
-            user1.document("""
+            user2.document("""
                             query {
                               chatRoom(id: %s) {
                                 chatMessages(last: 10) {
@@ -344,6 +343,7 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
                                         id
                                         content
                                         deletedDate
+                                        replyTo { id deletedDate ... on TextChatMessage { content } }
                                       }
                                     }
                                   }
@@ -352,11 +352,173 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
                             }
                             """.formatted(chatRoomId))
                     .execute()
+                    .errors()
+                    .verify()
+                    .path("chatRoom.chatMessages.edges[0].node.id")
+                    .entity(String.class)
+                    .isEqualTo(messageId)
                     .path("chatRoom.chatMessages.edges[0].node.content")
                     .valueIsNull()
                     .path("chatRoom.chatMessages.edges[0].node.deletedDate")
-                    .hasValue();
+                    .hasValue()
+                    .path("chatRoom.chatMessages.edges[1].node.id")
+                    .entity(String.class)
+                    .isEqualTo(replyId)
+                    .path("chatRoom.chatMessages.edges[1].node.replyTo.id")
+                    .entity(String.class)
+                    .isEqualTo(messageId)
+                    .path("chatRoom.chatMessages.edges[1].node.replyTo.deletedDate")
+                    .hasValue()
+                    .path("chatRoom.chatMessages.edges[1].node.replyTo.content")
+                    .valueIsNull();
+            assertThat(storedContent(messageId)).isNull();
         }
+
+        @Test
+        void updateChatMessage_afterDelete_returnsMessageNotEditableError_andTheTextStaysErased() {
+            HttpGraphQlTester user1 = authenticatedTester(USER1_SUB + "-del-edit");
+            HttpGraphQlTester user2 = authenticatedTester(USER2_SUB + "-del-edit");
+            String messageId = textMessageInDirectChat(user1, user2);
+            assertThat(deleteTypename(user1, messageId)).isEqualTo("DeleteChatMessageResponse");
+
+            assertThat(updateTypename(user1, messageId, "Back again")).isEqualTo("MessageNotEditableError");
+
+            assertThat(storedContent(messageId)).isNull();
+            assertThat(storedDeletedDate(messageId)).isNotNull();
+        }
+
+        @Test
+        void deleteChatMessage_twice_succeedsAndKeepsTheFirstDeletedDate() {
+            HttpGraphQlTester user1 = authenticatedTester(USER1_SUB + "-del-twice");
+            HttpGraphQlTester user2 = authenticatedTester(USER2_SUB + "-del-twice");
+            String messageId = textMessageInDirectChat(user1, user2);
+            assertThat(deleteTypename(user1, messageId)).isEqualTo("DeleteChatMessageResponse");
+            Timestamp firstDeletedDate = storedDeletedDate(messageId);
+
+            assertThat(deleteTypename(user1, messageId)).isEqualTo("DeleteChatMessageResponse");
+
+            assertThat(storedDeletedDate(messageId)).isEqualTo(firstDeletedDate);
+        }
+    }
+
+    @Nested
+    class EditAgainstDelete {
+
+        private static final String MESSAGE_ROW_LOCK = "id=$1 for no key update";
+
+        @Test
+        void deleteQueuedBeforeEdit_refusesTheEdit_andTheMessageStaysErased() throws Exception {
+            HttpGraphQlTester user1 = authenticatedTester(USER1_SUB + "-race-de");
+            HttpGraphQlTester user2 = authenticatedTester(USER2_SUB + "-race-de");
+            String messageId = textMessageInDirectChat(user1, user2);
+
+            List<String> typenames = raceOnTheMessageRow(
+                    messageId,
+                    () -> deleteTypename(user1, messageId),
+                    () -> updateTypename(user1, messageId, "Too late"));
+
+            assertThat(typenames).containsExactly("DeleteChatMessageResponse", "MessageNotEditableError");
+            assertThat(storedDeletedDate(messageId)).isNotNull();
+            assertThat(storedContent(messageId)).isNull();
+        }
+
+        @Test
+        void editQueuedBeforeDelete_deleteErasesTheEditedText() throws Exception {
+            HttpGraphQlTester user1 = authenticatedTester(USER1_SUB + "-race-ed");
+            HttpGraphQlTester user2 = authenticatedTester(USER2_SUB + "-race-ed");
+            String messageId = textMessageInDirectChat(user1, user2);
+
+            List<String> typenames = raceOnTheMessageRow(
+                    messageId,
+                    () -> updateTypename(user1, messageId, "Edited first"),
+                    () -> deleteTypename(user1, messageId));
+
+            assertThat(typenames).containsExactly("UpdateChatMessageResponse", "DeleteChatMessageResponse");
+            assertThat(storedDeletedDate(messageId)).isNotNull();
+            assertThat(storedContent(messageId)).isNull();
+        }
+
+        private List<String> raceOnTheMessageRow(String messageId, Callable<String> first, Callable<String> second)
+                throws Exception {
+            try (ExecutorService pool = Executors.newFixedThreadPool(2);
+                    GameRowLockGate gate = GameRowLockGate.holding(
+                            transactionManager,
+                            jdbcTemplate,
+                            "ChatMessage",
+                            () -> jdbcTemplate.queryForObject(
+                                    "select id from chat_message where id = ? for update",
+                                    Long.class,
+                                    Long.valueOf(messageId)))) {
+                gate.hold();
+                Future<String> firstResult = pool.submit(first);
+                gate.awaitWaitersOn(MESSAGE_ROW_LOCK, 1);
+                Future<String> secondResult = pool.submit(second);
+                gate.awaitWaitersOn(MESSAGE_ROW_LOCK, 2);
+                gate.release();
+                return List.of(firstResult.get(10, TimeUnit.SECONDS), secondResult.get(10, TimeUnit.SECONDS));
+            }
+        }
+    }
+
+    private String textMessageInDirectChat(HttpGraphQlTester user1, HttpGraphQlTester user2) {
+        provisionUser(user2);
+        Long user1Id = getCurrentUserId(user1);
+        Long user2Id = getCurrentUserId(user2);
+        makeMutualFollows(user1, user1Id, user2, user2Id);
+        String chatRoomId = createDirectMessageAndGetId(user1, user2Id);
+        return sendTextMessageAndGetId(user1, chatRoomId, "Original");
+    }
+
+    private String sendReplyAndGetId(HttpGraphQlTester tester, String chatRoomId, String replyToId) {
+        return tester.document("""
+                        mutation {
+                          sendChatMessage(input: {
+                            textMessage: { chatRoomId: %s, content: "A reply", replyToId: %s }
+                          }) {
+                            ... on SendChatMessageResponse { chatMessage { id } }
+                          }
+                        }
+                        """.formatted(chatRoomId, replyToId))
+                .execute()
+                .path("sendChatMessage.chatMessage.id")
+                .entity(String.class)
+                .get();
+    }
+
+    private String deleteTypename(HttpGraphQlTester tester, String messageId) {
+        return tester.document("""
+                        mutation { deleteChatMessage(input: { id: %s }) { __typename } }
+                        """.formatted(messageId))
+                .execute()
+                .errors()
+                .verify()
+                .path("deleteChatMessage.__typename")
+                .entity(String.class)
+                .get();
+    }
+
+    private String updateTypename(HttpGraphQlTester tester, String messageId, String content) {
+        return tester.document("""
+                        mutation {
+                          updateChatMessage(input: { textMessage: { id: %s, content: "%s" } }) { __typename }
+                        }
+                        """.formatted(messageId, content))
+                .execute()
+                .errors()
+                .verify()
+                .path("updateChatMessage.__typename")
+                .entity(String.class)
+                .get();
+    }
+
+    private String storedContent(String messageId) {
+        return jdbcTemplate.queryForObject(
+                "select content from chat_message where id = ?", String.class, Long.valueOf(messageId));
+    }
+
+    private Timestamp storedDeletedDate(String messageId) {
+        return jdbcTemplate.queryForObject(
+                "select deleted_date from chat_message where id = ?", Timestamp.class, Long.valueOf(messageId));
     }
 
     @Nested
