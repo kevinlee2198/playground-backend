@@ -1,8 +1,12 @@
 package com.wilton.playground.league.shared.service.dto;
 
-public record AcceptInvitationRequest(Long invitationId, String token) {
+import org.jspecify.annotations.Nullable;
+import org.springframework.util.StringUtils;
+
+public record AcceptInvitationRequest(
+        Long invitationId, @Nullable String token) {
 
     public boolean hasToken() {
-        return token != null && !token.isBlank();
+        return StringUtils.hasText(token);
     }
 }

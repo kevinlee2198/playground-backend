@@ -17,7 +17,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
-import org.apache.commons.collections4.CollectionUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -73,7 +72,7 @@ public class PermissionServiceImpl implements PermissionService {
     @Override
     public Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> hasPermission(
             PermissionPrincipal permissionPrincipal, List<PermissionActionsOnResource> actionsOnResources) {
-        if (CollectionUtils.isEmpty(actionsOnResources)) {
+        if (actionsOnResources.isEmpty()) {
             return Collections.emptyMap();
         }
 

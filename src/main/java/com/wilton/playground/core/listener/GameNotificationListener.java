@@ -28,7 +28,6 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Window;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
-import org.springframework.util.CollectionUtils;
 
 @Component
 public class GameNotificationListener {
@@ -72,14 +71,14 @@ public class GameNotificationListener {
     private void sendNotificationsToTeamInstances(Game game) {
         Set<Long> teamInstanceIds =
                 game.getTeamInstances().stream().map(TeamInstance::getId).collect(Collectors.toSet());
-        if (CollectionUtils.isEmpty(teamInstanceIds)) {
+        if (teamInstanceIds.isEmpty()) {
             return;
         }
 
         Map<Long, List<PlaygroundUser>> rosterInTeamInstances =
                 gameParticipantService.getRosterInTeamInstances(teamInstanceIds, SecurityUtil.getSystemUser());
 
-        if (CollectionUtils.isEmpty(rosterInTeamInstances)) {
+        if (rosterInTeamInstances.isEmpty()) {
             return;
         }
 

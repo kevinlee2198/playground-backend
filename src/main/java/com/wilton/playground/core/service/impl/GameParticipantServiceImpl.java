@@ -79,7 +79,6 @@ import org.springframework.data.domain.Window;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.CollectionUtils;
 
 @Service
 public class GameParticipantServiceImpl implements GameParticipantService {
@@ -325,7 +324,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     }
 
     private static GuestParticipant newGuest(String displayName, Long addedByUserId, GuestSource source) {
-        if (displayName == null || displayName.isBlank()) {
+        if (displayName.isBlank()) {
             throw new IllegalArgumentException("Guest displayName must not be blank");
         }
         GuestParticipant guest = new GuestParticipant();
@@ -1071,7 +1070,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     @Transactional
     public TeamInstance removeUsersFromTeamInstance(
             Long teamInstanceId, Set<Long> userIds, PlaygroundPrincipal principal) {
-        if (CollectionUtils.isEmpty(userIds)) {
+        if (userIds.isEmpty()) {
             TeamInstance teamInstance = getTeamInstanceStrict(teamInstanceId, principal);
             if (!gameService.isReadable(teamInstance.getGame(), principal)) {
                 throw new AccessDeniedException(rosterActionDenied(PlaygroundResourceAction.REMOVE_USER));
@@ -1107,7 +1106,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     }
 
     private void validateUsersExist(Set<Long> userIds) {
-        if (CollectionUtils.isEmpty(userIds)) {
+        if (userIds.isEmpty()) {
             throw new IllegalArgumentException("userIds must not be empty");
         }
         Set<Long> existing = playgroundUserRepository.findIdsByIdIn(userIds);

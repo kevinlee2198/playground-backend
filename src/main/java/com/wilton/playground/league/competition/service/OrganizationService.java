@@ -10,6 +10,7 @@ import com.wilton.playground.league.competition.service.dto.UpdateOrganizationRe
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Window;
 
 public interface OrganizationService {
@@ -32,7 +33,7 @@ public interface OrganizationService {
 
     Organization requireById(Long organizationId);
 
-    Window<Organization> searchOrganizations(String nameContains, Scrollable scrollable);
+    Window<Organization> searchOrganizations(@Nullable String nameContains, Scrollable scrollable);
 
     Window<Organization> findMyOrganizations(PlaygroundPrincipal principal, Scrollable scrollable);
 

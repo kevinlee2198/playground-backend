@@ -49,8 +49,8 @@ public abstract class AbstractStatisticController {
         }
     }
 
-    protected Set<Long> linkGrants(Collection<String> tokens) {
-        return tokens == null || tokens.isEmpty() ? Set.of() : gameService.findLinkedGameIds(tokens);
+    protected Set<Long> linkGrants(@Nullable Collection<String> tokens) {
+        return CollectionUtils.isEmpty(tokens) ? Set.of() : gameService.findLinkedGameIds(tokens);
     }
 
     protected <T extends AbstractStatisticGraphQLDto> Window<T> markLinkGranted(
@@ -132,7 +132,7 @@ public abstract class AbstractStatisticController {
         return response;
     }
 
-    protected <T extends SortInputGraphQLDto> Sort buildSort(List<T> sortInputs) {
+    protected <T extends SortInputGraphQLDto> Sort buildSort(@Nullable List<T> sortInputs) {
         Sort primarySort = GraphQLScrollUtil.buildSort(sortInputs);
         return primarySort.and(Sort.by("game.id", "user.id"));
     }

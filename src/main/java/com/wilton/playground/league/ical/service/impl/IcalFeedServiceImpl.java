@@ -49,6 +49,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -56,6 +57,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 @Service
 public class IcalFeedServiceImpl implements IcalFeedService {
@@ -142,7 +144,7 @@ public class IcalFeedServiceImpl implements IcalFeedService {
 
     @Override
     @Transactional(readOnly = true)
-    public IcalCalendar leagueFeed(String token, String orgSlug, String leagueSlug) {
+    public IcalCalendar leagueFeed(@Nullable String token, String orgSlug, String leagueSlug) {
         Optional<League> readable = organizationRepository
                 .findBySlug(orgSlug)
                 .flatMap(org -> leagueRepository.findByOrganizationIdAndSlug(org.getId(), leagueSlug))
@@ -178,7 +180,7 @@ public class IcalFeedServiceImpl implements IcalFeedService {
 
     @Override
     @Transactional(readOnly = true)
-    public IcalCalendar groupFeed(String token, String groupSlug) {
+    public IcalCalendar groupFeed(@Nullable String token, String groupSlug) {
         Optional<Group> readable = groupRepository
                 .findBySlug(groupSlug)
                 .filter(g -> canRead(token, OwnerType.GROUP, g.getId(), groupResource(g)));
@@ -221,7 +223,7 @@ public class IcalFeedServiceImpl implements IcalFeedService {
         return new IcalCalendar(group.getName(), group.getTimezone(), events);
     }
 
-    private boolean canRead(String token, OwnerType kind, Long ownerId, PermissionResource resource) {
+    private boolean canRead(@Nullable String token, OwnerType kind, Long ownerId, PermissionResource resource) {
         Optional<Long> userId = verifiedUserId(token, kind, ownerId);
         PlaygroundPrincipal principal =
                 userId.map(IcalFeedServiceImpl::feedPrincipal).orElseGet(SecurityUtil::getAnonymousUser);
@@ -232,8 +234,8 @@ public class IcalFeedServiceImpl implements IcalFeedService {
         return allowed;
     }
 
-    private Optional<Long> verifiedUserId(String token, OwnerType kind, Long ownerId) {
-        if (token == null || token.isBlank()) {
+    private Optional<Long> verifiedUserId(@Nullable String token, OwnerType kind, Long ownerId) {
+        if (!StringUtils.hasText(token)) {
             return Optional.empty();
         }
         Optional<Long> userId = tokenCodec.userIdOf(token);
@@ -370,8 +372,8 @@ public class IcalFeedServiceImpl implements IcalFeedService {
         return parts.filter(p -> nonBlank(p) != null).collect(Collectors.joining(separator));
     }
 
-    private static String nonBlank(String value) {
-        return value == null || value.isBlank() ? null : value;
+    private static @Nullable String nonBlank(@Nullable String value) {
+        return StringUtils.hasText(value) ? value : null;
     }
 
     private static PermissionResource groupResource(Group group) {
