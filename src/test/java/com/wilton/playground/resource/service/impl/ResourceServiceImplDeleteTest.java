@@ -16,6 +16,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.test.TestConstants;
@@ -61,6 +62,9 @@ class ResourceServiceImplDeleteTest {
     private ResourceMetadataRepository resourceMetadataRepository;
 
     @Mock
+    private AdvisoryLock advisoryLock;
+
+    @Mock
     private UploadTargetGuard guard;
 
     @Mock
@@ -91,6 +95,7 @@ class ResourceServiceImplDeleteTest {
         TransactionSynchronizationManager.initSynchronization();
         service = new ResourceServiceImpl(
                 resourceMetadataRepository,
+                advisoryLock,
                 s3StorageClient,
                 playgroundUserRepository,
                 permissionService,
@@ -169,7 +174,7 @@ class ResourceServiceImplDeleteTest {
                 .hasMessageContaining(RESOURCE_ID.toString());
 
         verifyNoInteractions(guard);
-        verify(resourceMetadataRepository, never()).lockOwnerSlot(any());
+        verifyNoInteractions(advisoryLock);
         assertNothingDeleted();
     }
 
@@ -190,7 +195,7 @@ class ResourceServiceImplDeleteTest {
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessageContaining(RESOURCE_ID.toString());
 
-        verify(resourceMetadataRepository, never()).lockOwnerSlot(any());
+        verifyNoInteractions(advisoryLock);
         assertNothingDeleted();
     }
 
@@ -201,7 +206,7 @@ class ResourceServiceImplDeleteTest {
         assertThatThrownBy(() -> service.deleteResource(RESOURCE_ID, principal))
                 .isInstanceOf(UploadNotPermittedException.class);
 
-        verify(resourceMetadataRepository, never()).lockOwnerSlot(any());
+        verifyNoInteractions(advisoryLock);
         assertNothingDeleted();
     }
 
@@ -215,7 +220,7 @@ class ResourceServiceImplDeleteTest {
         service.deleteResource(RESOURCE_ID, principal);
 
         verify(guard).check(UploadPurpose.LEAGUE_LOGO, leagueId, principal);
-        verify(resourceMetadataRepository).lockOwnerSlot("LEAGUE_LOGO:7");
+        verify(advisoryLock).lock(List.of("LEAGUE_LOGO:7"));
         verify(resourceMetadataRepository).existsById(RESOURCE_ID);
         verify(resourceMetadataRepository).delete(row);
     }
@@ -224,9 +229,9 @@ class ResourceServiceImplDeleteTest {
     void single_inOrder_guard_slot_recheck_delete() {
         service.deleteResource(RESOURCE_ID, principal);
 
-        InOrder inOrder = inOrder(guard, resourceMetadataRepository);
+        InOrder inOrder = inOrder(guard, advisoryLock, resourceMetadataRepository);
         inOrder.verify(guard).check(UploadPurpose.USER_PROFILE_PICTURE, OWNER, principal);
-        inOrder.verify(resourceMetadataRepository).lockOwnerSlot("USER_PROFILE_PICTURE:" + OWNER);
+        inOrder.verify(advisoryLock).lock(List.of("USER_PROFILE_PICTURE:" + OWNER));
         inOrder.verify(resourceMetadataRepository).existsById(RESOURCE_ID);
         inOrder.verify(resourceMetadataRepository).delete(row);
         verify(resourceMetadataRepository, never()).findById(any());
@@ -240,7 +245,7 @@ class ResourceServiceImplDeleteTest {
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessageContaining(RESOURCE_ID.toString());
 
-        verify(resourceMetadataRepository).lockOwnerSlot("USER_PROFILE_PICTURE:" + OWNER);
+        verify(advisoryLock).lock(List.of("USER_PROFILE_PICTURE:" + OWNER));
         assertNothingDeleted();
     }
 

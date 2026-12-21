@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
@@ -39,6 +40,9 @@ class ResourceServiceImplGameMediaTest {
     private ResourceMetadataRepository resourceMetadataRepository;
 
     @Mock
+    private AdvisoryLock advisoryLock;
+
+    @Mock
     private PlanResourcesResult plan;
 
     @Mock
@@ -67,6 +71,7 @@ class ResourceServiceImplGameMediaTest {
         MockitoAnnotations.openMocks(this);
         service = new ResourceServiceImpl(
                 resourceMetadataRepository,
+                advisoryLock,
                 s3StorageClient,
                 playgroundUserRepository,
                 permissionService,

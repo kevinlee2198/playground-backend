@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.ResourceStatus;
@@ -26,6 +27,9 @@ class ResourceServiceImplDownloadTest {
 
     @Mock
     private ResourceMetadataRepository resourceMetadataRepository;
+
+    @Mock
+    private AdvisoryLock advisoryLock;
 
     @Mock
     private S3StorageClient s3StorageClient;
@@ -53,6 +57,7 @@ class ResourceServiceImplDownloadTest {
         MockitoAnnotations.openMocks(this);
         service = new ResourceServiceImpl(
                 resourceMetadataRepository,
+                advisoryLock,
                 s3StorageClient,
                 playgroundUserRepository,
                 permissionService,
