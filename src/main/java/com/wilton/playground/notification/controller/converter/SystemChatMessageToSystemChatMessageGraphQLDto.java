@@ -4,13 +4,12 @@ import com.wilton.playground.notification.controller.dto.ChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.MemberJoinedChatMessageGraphQLDto;
 import com.wilton.playground.notification.controller.dto.MemberLeftChatMessageGraphQLDto;
 import com.wilton.playground.notification.domain.SystemChatMessage;
-import org.jspecify.annotations.Nullable;
 import org.springframework.core.convert.converter.Converter;
 
 public class SystemChatMessageToSystemChatMessageGraphQLDto
         implements Converter<SystemChatMessage, ChatMessageGraphQLDto> {
     @Override
-    public @Nullable ChatMessageGraphQLDto convert(SystemChatMessage source) {
+    public ChatMessageGraphQLDto convert(SystemChatMessage source) {
         return switch (source.getSystemMessageType()) {
             case MEMBER_JOINED -> convertToMemberJoined(source);
             case MEMBER_LEFT -> convertToMemberLeft(source);

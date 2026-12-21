@@ -3,12 +3,11 @@ package com.wilton.playground.core.controller.converter;
 import com.wilton.playground.core.controller.dto.GameMediaGraphQLDto;
 import com.wilton.playground.core.domain.GameMedia;
 import com.wilton.playground.resource.domain.ResourceMetadata;
-import org.jspecify.annotations.Nullable;
 import org.springframework.core.convert.converter.Converter;
 
 public class GameMediaToGameMediaGraphQLDto implements Converter<GameMedia, GameMediaGraphQLDto> {
     @Override
-    public @Nullable GameMediaGraphQLDto convert(GameMedia source) {
+    public GameMediaGraphQLDto convert(GameMedia source) {
         GameMediaGraphQLDto dto = new GameMediaGraphQLDto();
         dto.setId(source.getId());
         dto.setGameId(source.getGame().getId());

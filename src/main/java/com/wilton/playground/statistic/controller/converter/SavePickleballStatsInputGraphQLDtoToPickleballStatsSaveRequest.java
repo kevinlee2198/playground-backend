@@ -2,13 +2,12 @@ package com.wilton.playground.statistic.controller.converter;
 
 import com.wilton.playground.statistic.controller.dto.SavePickleballStatsInputGraphQLDto;
 import com.wilton.playground.statistic.service.dto.PickleballStatsSaveRequest;
-import org.jspecify.annotations.Nullable;
 import org.springframework.core.convert.converter.Converter;
 
 public class SavePickleballStatsInputGraphQLDtoToPickleballStatsSaveRequest
         implements Converter<SavePickleballStatsInputGraphQLDto, PickleballStatsSaveRequest> {
     @Override
-    public @Nullable PickleballStatsSaveRequest convert(SavePickleballStatsInputGraphQLDto source) {
+    public PickleballStatsSaveRequest convert(SavePickleballStatsInputGraphQLDto source) {
         return PickleballStatsSaveRequest.builder()
                 .userId(source.userId())
                 .gameId(source.gameId())

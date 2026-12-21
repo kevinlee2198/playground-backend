@@ -12,13 +12,12 @@ import com.wilton.playground.core.service.dto.sport.FootballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.PickleballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.TennisGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.VolleyballGameMetadataRequest;
-import org.jspecify.annotations.Nullable;
 import org.springframework.core.convert.converter.Converter;
 
 public class CreateGameInputGraphQLDtoToCreateGameRequest
         implements Converter<CreateGameInputGraphQLDto, CreateGameRequest> {
     @Override
-    public @Nullable CreateGameRequest convert(CreateGameInputGraphQLDto source) {
+    public CreateGameRequest convert(CreateGameInputGraphQLDto source) {
         CreateGameRequest destination = new CreateGameRequest();
         LocationInputGraphQlDtoToLocation locationConverter = new LocationInputGraphQlDtoToLocation();
         if (source.baseball() != null) {
@@ -120,7 +119,7 @@ public class CreateGameInputGraphQLDtoToCreateGameRequest
     }
 
     private void applyGameSettings(
-            CreateGameRequest destination, @Nullable GameVisibility visibility, @Nullable StatEntryMode statEntryMode) {
+            CreateGameRequest destination, GameVisibility visibility, StatEntryMode statEntryMode) {
         if (visibility != null) {
             destination.setVisibility(visibility);
         }
