@@ -12,6 +12,7 @@ import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.statistic.controller.dto.AbstractStatisticGraphQLDto;
+import com.wilton.playground.user.controller.dto.HiddenUsers;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
@@ -32,16 +33,19 @@ public abstract class AbstractStatisticController {
     protected final GameService gameService;
     protected final GameGraphQLDtoFactory gameGraphQLDtoFactory;
     protected final ConversionService conversionService;
+    private final HiddenUsers hiddenUsers;
 
     protected AbstractStatisticController(
             PlaygroundUserRepository playgroundUserRepository,
             GameService gameService,
             GameGraphQLDtoFactory gameGraphQLDtoFactory,
-            ConversionService conversionService) {
+            ConversionService conversionService,
+            HiddenUsers hiddenUsers) {
         this.playgroundUserRepository = playgroundUserRepository;
         this.gameService = gameService;
         this.gameGraphQLDtoFactory = gameGraphQLDtoFactory;
         this.conversionService = conversionService;
+        this.hiddenUsers = hiddenUsers;
     }
 
     protected void requireGameOrUserIds(Set<Long> gameIds, Set<Long> userIds) {
@@ -67,13 +71,13 @@ public abstract class AbstractStatisticController {
         return statDtos;
     }
 
-    protected <T extends AbstractStatisticGraphQLDto> Map<T, UserGraphQLDto> batchMapUser(
+    protected <T extends AbstractStatisticGraphQLDto> Map<T, Object> batchMapUser(
             List<T> scoreDtos, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
         Set<Long> userIds = scoreDtos.stream().map(T::getUserId).collect(Collectors.toSet());
 
         Scrollable scrollable = Scrollable.unbounded();
 
-        Map<T, UserGraphQLDto> response = new HashMap<>();
+        Map<T, Object> response = new HashMap<>();
         Map<Long, List<T>> userIdToScoreDto = new HashMap<>();
         for (T dto : scoreDtos) {
             userIdToScoreDto
@@ -89,7 +93,9 @@ public abstract class AbstractStatisticController {
                 UserGraphQLDto userGraphQLDto = conversionService.convert(user, UserGraphQLDto.class);
                 List<T> dtos = userIdToScoreDto.get(user.getId());
                 if (dtos != null) {
-                    dtos.forEach(scoreDto -> response.put(scoreDto, userGraphQLDto));
+                    dtos.forEach(scoreDto -> response.put(
+                            scoreDto,
+                            hiddenUsers.onGame(userGraphQLDto, scoreDto.getGameId(), principal, blockedUserContext)));
                 }
             }
 

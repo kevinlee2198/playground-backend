@@ -24,7 +24,7 @@ import com.wilton.playground.statistic.domain.baseball.BaseballBattingStats;
 import com.wilton.playground.statistic.exception.InvalidSportTypeException;
 import com.wilton.playground.statistic.service.BaseballBattingStatsService;
 import com.wilton.playground.statistic.service.dto.BaseballBattingStatsSaveRequest;
-import com.wilton.playground.user.controller.dto.UserGraphQLDto;
+import com.wilton.playground.user.controller.dto.HiddenUsers;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -56,8 +56,9 @@ public class BaseballBattingStatsController extends AbstractStatisticController 
             PlaygroundUserRepository playgroundUserRepository,
             GameService gameService,
             GameGraphQLDtoFactory gameGraphQLDtoFactory,
-            ConversionService conversionService) {
-        super(playgroundUserRepository, gameService, gameGraphQLDtoFactory, conversionService);
+            ConversionService conversionService,
+            HiddenUsers hiddenUsers) {
+        super(playgroundUserRepository, gameService, gameGraphQLDtoFactory, conversionService, hiddenUsers);
         this.baseballBattingStatsService = baseballBattingStatsService;
     }
 
@@ -87,7 +88,7 @@ public class BaseballBattingStatsController extends AbstractStatisticController 
     }
 
     @BatchMapping(typeName = "BaseballBattingStats", field = "user")
-    public Map<BaseballBattingStatsGraphQLDto, UserGraphQLDto> user(
+    public Map<BaseballBattingStatsGraphQLDto, Object> user(
             List<BaseballBattingStatsGraphQLDto> statDtos,
             @ContextValue(required = false) PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {

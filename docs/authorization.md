@@ -282,6 +282,8 @@ Who may create or update statistics, and when:
 
 A result counts as reported from the moment it is reported, confirmed or not. Disputing it takes the report away: a `SCHEDULED` game closes for entry again, and the statistics already saved stay. The status conditions are defined once, in `cerbos/policies/stat_entry_variables.yaml`, and every `*_stats.yaml` policy imports them. `Game.viewerCan.enterStats` and `enterOwnStats` answer from the same policies. Nobody can enter statistics when the game's league or group is archived.
 
+Nobody can enter statistics for someone they are in a block with, in either direction. The save is refused with the same `PLAYER_NOT_IN_GAME` answer as for a person who is not in the game, so the answer does not tell the two apart. One such row refuses a whole bulk save.
+
 #### Statistics by Sport
 
 | Sport                    | Query                            | Save (single)                   | Save (bulk)                         | Cerbos Resource                |
@@ -657,7 +659,10 @@ This section documents the **exact behavior** for every query and nested field w
 
 **All statistics queries** (`basketballStats`, `footballOffensiveStats`, `footballDefensiveStats`, `footballSpecialTeamsStats`, `baseballBattingStats`, `baseballPitchingStats`, `baseballFieldingStats`, `pickleballStats`, `tennisStats`, `volleyballStats`)
 
-- **Behavior:** All matching statistics are returned. The nested `Player` on each stat record is **anonymized** — blocked players' identifying fields are nulled (same pattern as game participants). Stat data remains fully visible.
+- **Behavior:** **Hidden** — the rows of anyone in a block with the viewer are left out by the database query, whether the filter is by game, by user or both, so neither the person nor the numbers reach the viewer and pages stay full
+- A save for such a person is refused, see [Sport-Specific Statistics](#sport-specific-statistics)
+- The row's `user` is a `GameUser`. No query or save returns a row across a block today; if one did, its player would be a `HiddenUser` with the same handle as on the game's roster
+- Anonymous users see all rows (no blocking context)
 
 #### Chat Queries
 
@@ -742,14 +747,15 @@ This section documents the **exact behavior** for every query and nested field w
 
 ### Structural vs Social Content
 
-Blocking distinguishes between two layers of content:
+Blocking distinguishes between three layers of content:
 
-| Layer          | Examples                                                                           | Blocking Behavior                                      |
-| -------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| **Structural** | Players in game rosters, teams, scores, box scores                                 | **Anonymized** — present but identifying fields nulled |
-| **Social**     | Player profiles, user profiles, game media (including livestreams), search results | **Hidden** — filtered from results entirely            |
+| Layer          | Examples                                                                           | Blocking Behavior                                                   |
+| -------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| **Structural** | Players in game rosters, teams, scores                                             | **Anonymized** — present but identifying fields nulled              |
+| **Statistics** | A player's statistics in a game (box scores)                                       | **Hidden** — rows left out; a save for a blocked person is refused  |
+| **Social**     | Player profiles, user profiles, game media (including livestreams), search results | **Hidden** — filtered from results entirely                         |
 
-Structural data preserves game integrity — a team roster stays intact even if members have blocked each other. Social data is personal content that blocked users should not see at all.
+Structural data preserves game integrity — a team roster stays intact even if members have blocked each other. Statistics belong to a game but describe one person, so the whole row is left out, numbers included. Social data is personal content that blocked users should not see at all.
 
 ### Field-Level Anonymization
 
@@ -784,7 +790,7 @@ The `id` is always preserved so the frontend can still reference the player stru
 | `TeamInstance.players`          | **Anonymized** — blocked players in list with null identifying fields                                                                                                                                              |
 | `IndividualParticipant.player`  | **Anonymized** — blocked player with null identifying fields                                                                                                                                                       |
 | `Game.media`                    | **Hidden** — blocked users' media (including livestreams) excluded                                                                                                                                                 |
-| Statistics queries (all sports) | **Anonymized** — blocked players with null identifying fields; stat data visible                                                                                                                                   |
+| Statistics queries (all sports) | **Hidden** — blocked players' rows left out; the numbers stay hidden too                                                                                                                                           |
 | `chatRoom(id)`                  | **Unaffected** — returned if viewer is a member                                                                                                                                                                    |
 | `chatRooms`                     | **Unaffected** — all member rooms returned                                                                                                                                                                         |
 | `directMessageChatRoom(userId)` | **Unaffected** — returns existing DM if it exists                                                                                                                                                                  |
@@ -1027,7 +1033,7 @@ Common error scenarios:
 | Modify rosters          | Yes             | —                  | —                         | —                          | No                      |
 | Add/remove participants | Yes             | —                  | —                         | —                          | No                      |
 
-Saving statistics also depends on the game's status and on whether a result is reported: see [Sport-Specific Statistics](#sport-specific-statistics).
+Saving statistics also depends on the game's status, on whether a result is reported and on blocks between the two people: see [Sport-Specific Statistics](#sport-specific-statistics).
 
 ### Chat Operations
 

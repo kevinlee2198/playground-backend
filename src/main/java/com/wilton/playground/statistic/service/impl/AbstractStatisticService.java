@@ -118,8 +118,9 @@ abstract class AbstractStatisticService<T extends AbstractStatistic, S extends A
 
         principal = Objects.requireNonNullElse(principal, SecurityUtil.getAnonymousUser());
 
-        PermissionPrincipal permPrincipal = gamePermissionPrincipals.build(
-                principal, BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds());
+        Set<Long> blockedUserIds =
+                BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds();
+        PermissionPrincipal permPrincipal = gamePermissionPrincipals.build(principal, blockedUserIds);
         PlanResourcesResult statPlan = permissionService.planResources(permPrincipal, resourceName, "read");
         QueryPlanResult<T> statResult = JpaQueryPlanAdapter.toSpecification(statPlan, Map.of());
 
@@ -127,7 +128,8 @@ abstract class AbstractStatisticService<T extends AbstractStatistic, S extends A
             case QueryPlanResult.AlwaysDenied<?> _ ->
                 Window.from(Collections.emptyList(), _ -> ScrollPosition.keyset(), false);
             case QueryPlanResult.AlwaysAllowed<?> _ ->
-                executeWithGameVisibility(gameIds, userIds, scrollable, permPrincipal, linkGrantedGameIds);
+                executeWithGameVisibility(
+                        gameIds, userIds, scrollable, permPrincipal, blockedUserIds, linkGrantedGameIds);
             case QueryPlanResult.Conditional<?> _ ->
                 throw new IllegalStateException("Unexpected CONDITIONAL plan result for " + resourceName + " READ. "
                         + "Statistic policies should produce ALWAYS_ALLOWED for read.");
@@ -139,6 +141,7 @@ abstract class AbstractStatisticService<T extends AbstractStatistic, S extends A
             Set<Long> userIds,
             Scrollable scrollable,
             PermissionPrincipal permPrincipal,
+            Set<Long> blockedUserIds,
             Set<Long> linkGrantedGameIds) {
         PlanResourcesResult gamePlan =
                 permissionService.planResources(permPrincipal, GameVisibilityAttributeMaps.GAME_RESOURCE_NAME, "read");
@@ -147,6 +150,9 @@ abstract class AbstractStatisticService<T extends AbstractStatistic, S extends A
         QueryPlanResult<T> gameResult = JpaQueryPlanAdapter.toSpecification(gamePlan, gameAttrMap);
 
         Specification<T> spec = buildBaseSpec(gameIds, userIds);
+        if (!blockedUserIds.isEmpty()) {
+            spec = spec.and((root, _, cb) -> cb.not(root.get("user").get("id").in(blockedUserIds)));
+        }
 
         switch (gameResult) {
             case QueryPlanResult.AlwaysDenied<?> _ -> {
@@ -250,10 +256,11 @@ abstract class AbstractStatisticService<T extends AbstractStatistic, S extends A
         Map<Long, Map<Long, Boolean>> usersInGameByGameId = new HashMap<>();
         gameIdToUserIds.forEach((gameId, userIds) ->
                 usersInGameByGameId.put(gameId, gameParticipantService.areUsersInGame(userIds, gameId, principal)));
+        BlockedUserContext blocked = BlockedUserContext.orEmpty(blockedUserContext);
         for (SaveRow<S> row : rows) {
-            if (!usersInGameByGameId
-                    .get(row.request().getGameId())
-                    .getOrDefault(row.request().getUserId(), false)) {
+            Long userId = row.request().getUserId();
+            boolean inGame = usersInGameByGameId.get(row.request().getGameId()).getOrDefault(userId, false);
+            if (!inGame || blocked.isBlocked(userId)) {
                 throw new InvalidInputException(row.field(), "PLAYER_NOT_IN_GAME");
             }
         }

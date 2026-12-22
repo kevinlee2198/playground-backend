@@ -24,7 +24,7 @@ import com.wilton.playground.statistic.domain.pickleball.PickleballStats;
 import com.wilton.playground.statistic.exception.InvalidSportTypeException;
 import com.wilton.playground.statistic.service.PickleballStatsService;
 import com.wilton.playground.statistic.service.dto.PickleballStatsSaveRequest;
-import com.wilton.playground.user.controller.dto.UserGraphQLDto;
+import com.wilton.playground.user.controller.dto.HiddenUsers;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -56,8 +56,9 @@ public class PickleballStatsController extends AbstractStatisticController {
             PlaygroundUserRepository playgroundUserRepository,
             GameService gameService,
             GameGraphQLDtoFactory gameGraphQLDtoFactory,
-            ConversionService conversionService) {
-        super(playgroundUserRepository, gameService, gameGraphQLDtoFactory, conversionService);
+            ConversionService conversionService,
+            HiddenUsers hiddenUsers) {
+        super(playgroundUserRepository, gameService, gameGraphQLDtoFactory, conversionService, hiddenUsers);
         this.pickleballStatsService = pickleballStatsService;
     }
 
@@ -88,7 +89,7 @@ public class PickleballStatsController extends AbstractStatisticController {
     }
 
     @BatchMapping(typeName = "PickleballStats", field = "user")
-    public Map<PickleballStatsGraphQLDto, UserGraphQLDto> user(
+    public Map<PickleballStatsGraphQLDto, Object> user(
             List<PickleballStatsGraphQLDto> statDtos,
             @ContextValue(required = false) PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {

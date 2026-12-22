@@ -91,23 +91,13 @@ class StatisticGameVisibilityIntegrationTest extends AbstractGameRecordingIntegr
     }
 
     private void saveStats(HttpGraphQlTester tester, String gameId, String userId) {
-        tester.document("""
-                        mutation {
-                          saveBasketballStats(input: {
-                            userId: %s,
-                            gameId: %s,
-                            assists: 10,
-                            twoPointersMade: 5,
-                            twoPointersAttempted: 10
-                          }) {
-                            ... on SaveBasketballStatsResponse {
-                              basketballStats { id }
-                            }
-                          }
-                        }
-                        """.formatted(userId, gameId))
-                .execute()
-                .path("saveBasketballStats.basketballStats.id")
+        StatsTestClient.save(
+                        tester,
+                        StatsMutation.BASKETBALL,
+                        gameId,
+                        "id",
+                        StatsTestClient.row(userId, "assists: 10, twoPointersMade: 5, twoPointersAttempted: 10"))
+                .path("saveBasketballStatsBulk.stats[0].id")
                 .hasValue();
     }
 

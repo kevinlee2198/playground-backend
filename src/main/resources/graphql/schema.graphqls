@@ -205,7 +205,7 @@ type Query {
   """
   directMessageChatRoom(userId: ID!): ChatRoom
   """
-  Query and filter basketball stats
+  Query and filter basketball stats. Leaves out the rows of anyone you are in a block with.
   """
   basketballStats(
     input: BasketballStatsFilterInput!
@@ -216,7 +216,7 @@ type Query {
     before: String
   ): BasketballStatsConnection!
   """
-  Query and filter football offensive stats
+  Query and filter football offensive stats. Leaves out the rows of anyone you are in a block with.
   """
   footballOffensiveStats(
     input: FootballOffensiveStatsFilterInput!
@@ -227,7 +227,7 @@ type Query {
     before: String
   ): FootballOffensiveStatsConnection!
   """
-  Query and filter football defensive stats
+  Query and filter football defensive stats. Leaves out the rows of anyone you are in a block with.
   """
   footballDefensiveStats(
     input: FootballDefensiveStatsFilterInput!
@@ -238,7 +238,7 @@ type Query {
     before: String
   ): FootballDefensiveStatsConnection!
   """
-  Query and filter football special teams stats
+  Query and filter football special teams stats. Leaves out the rows of anyone you are in a block with.
   """
   footballSpecialTeamsStats(
     input: FootballSpecialTeamsStatsFilterInput!
@@ -249,7 +249,7 @@ type Query {
     before: String
   ): FootballSpecialTeamsStatsConnection!
   """
-  Query and filter pickleball stats
+  Query and filter pickleball stats. Leaves out the rows of anyone you are in a block with.
   """
   pickleballStats(
     input: PickleballStatsFilterInput!
@@ -260,7 +260,7 @@ type Query {
     before: String
   ): PickleballStatsConnection!
   """
-  Query and filter tennis match stats
+  Query and filter tennis match stats. Leaves out the rows of anyone you are in a block with.
   """
   tennisStats(
     input: TennisStatsFilterInput!
@@ -271,7 +271,7 @@ type Query {
     before: String
   ): TennisStatsConnection!
   """
-  Query and filter baseball batting stats
+  Query and filter baseball batting stats. Leaves out the rows of anyone you are in a block with.
   """
   baseballBattingStats(
     input: BaseballBattingStatsFilterInput!
@@ -282,7 +282,7 @@ type Query {
     before: String
   ): BaseballBattingStatsConnection!
   """
-  Query and filter baseball pitching stats
+  Query and filter baseball pitching stats. Leaves out the rows of anyone you are in a block with.
   """
   baseballPitchingStats(
     input: BaseballPitchingStatsFilterInput!
@@ -293,7 +293,7 @@ type Query {
     before: String
   ): BaseballPitchingStatsConnection!
   """
-  Query and filter baseball fielding stats
+  Query and filter baseball fielding stats. Leaves out the rows of anyone you are in a block with.
   """
   baseballFieldingStats(
     input: BaseballFieldingStatsFilterInput!
@@ -304,7 +304,7 @@ type Query {
     before: String
   ): BaseballFieldingStatsConnection!
   """
-  Query and filter volleyball stats
+  Query and filter volleyball stats. Leaves out the rows of anyone you are in a block with.
   """
   volleyballStats(
     input: VolleyballStatsFilterInput!

@@ -1,5 +1,7 @@
 package com.wilton.playground.integration;
 
+import org.springframework.util.StringUtils;
+
 enum StatsMutation {
     BASKETBALL("saveBasketballStatsBulk", "stats"),
     PICKLEBALL("savePickleballStatsBulk", "stats"),
@@ -26,6 +28,10 @@ enum StatsMutation {
 
     String singlePlayerField() {
         return field.substring(0, field.length() - "Bulk".length());
+    }
+
+    String queryField() {
+        return StringUtils.uncapitalize(singlePlayerField().substring("save".length()));
     }
 
     String rows() {

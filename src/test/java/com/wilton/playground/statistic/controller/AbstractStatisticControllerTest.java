@@ -1,9 +1,14 @@
 package com.wilton.playground.statistic.controller;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
@@ -15,6 +20,9 @@ import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.statistic.controller.dto.AbstractStatisticGraphQLDto;
+import com.wilton.playground.user.config.HiddenUserProperties;
+import com.wilton.playground.user.controller.dto.HiddenUserGraphQLDto;
+import com.wilton.playground.user.controller.dto.HiddenUsers;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
@@ -53,11 +61,35 @@ class AbstractStatisticControllerTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         controller = new TestStatisticController(
-                playgroundUserRepository, gameService, gameGraphQLDtoFactory, conversionService);
+                playgroundUserRepository,
+                gameService,
+                gameGraphQLDtoFactory,
+                conversionService,
+                new HiddenUsers(new HiddenUserProperties("controller-unit-test-hidden-user-key-0123456789")));
     }
 
     @Nested
     class BatchMapUser {
+
+        @Test
+        void hiddenUserOnTwoGames_mappedToEachGamesOwnHandle_withOneLookup() {
+            PlaygroundPrincipal principal = TestConstants.principal(1L);
+            PlaygroundUser user = createUser(5L);
+            TestStatisticDto onOneGame = new TestStatisticDto(5L, 10L);
+            TestStatisticDto onAnotherGame = new TestStatisticDto(5L, 11L);
+            when(blockedUserContext.isBlocked(5L)).thenReturn(true);
+            when(playgroundUserRepository.findByIdIn(any(), any(), any(), any()))
+                    .thenReturn(Window.from(List.of(user), i -> ScrollPosition.offset(), false));
+            when(conversionService.convert(user, UserGraphQLDto.class)).thenReturn(createUserDto(5L));
+
+            Map<TestStatisticDto, Object> result =
+                    controller.exposedBatchMapUser(List.of(onOneGame, onAnotherGame), principal, blockedUserContext);
+
+            assertInstanceOf(HiddenUserGraphQLDto.class, result.get(onOneGame));
+            assertInstanceOf(HiddenUserGraphQLDto.class, result.get(onAnotherGame));
+            assertFalse(result.get(onOneGame).equals(result.get(onAnotherGame)), "same handle on both games");
+            verify(playgroundUserRepository, times(1)).findByIdIn(any(), any(), any(), any());
+        }
 
         @Test
         void user_isMapped() {
@@ -71,12 +103,10 @@ class AbstractStatisticControllerTest {
                     .thenReturn(Window.from(List.of(user), i -> ScrollPosition.offset(), false));
             when(conversionService.convert(user, UserGraphQLDto.class)).thenReturn(userDto);
 
-            Map<TestStatisticDto, UserGraphQLDto> result =
+            Map<TestStatisticDto, Object> result =
                     controller.exposedBatchMapUser(List.of(scoreDto), principal, blockedUserContext);
 
-            UserGraphQLDto resultDto = result.get(scoreDto);
-            assertNotNull(resultDto);
-            assertEquals(1L, resultDto.getId());
+            assertSame(userDto, result.get(scoreDto));
         }
 
         @Test
@@ -87,8 +117,7 @@ class AbstractStatisticControllerTest {
             when(playgroundUserRepository.findByIdIn(any(), any(), any(), any()))
                     .thenReturn(Window.from(List.of(), i -> ScrollPosition.offset(), false));
 
-            Map<TestStatisticDto, UserGraphQLDto> result =
-                    controller.exposedBatchMapUser(List.of(scoreDto), principal, null);
+            Map<TestStatisticDto, Object> result = controller.exposedBatchMapUser(List.of(scoreDto), principal, null);
 
             assertNull(result.get(scoreDto));
         }
@@ -106,13 +135,11 @@ class AbstractStatisticControllerTest {
                     .thenReturn(Window.from(List.of(user), i -> ScrollPosition.offset(), false));
             when(conversionService.convert(user, UserGraphQLDto.class)).thenReturn(userDto);
 
-            Map<TestStatisticDto, UserGraphQLDto> result =
+            Map<TestStatisticDto, Object> result =
                     controller.exposedBatchMapUser(List.of(scoreDto1, scoreDto2), principal, null);
 
-            assertNotNull(result.get(scoreDto1));
-            assertNotNull(result.get(scoreDto2));
-            assertEquals(5L, result.get(scoreDto1).getId());
-            assertEquals(5L, result.get(scoreDto2).getId());
+            assertSame(userDto, result.get(scoreDto1));
+            assertSame(userDto, result.get(scoreDto2));
         }
     }
 
@@ -199,11 +226,12 @@ class AbstractStatisticControllerTest {
                 PlaygroundUserRepository playgroundUserRepository,
                 GameService gameService,
                 GameGraphQLDtoFactory gameGraphQLDtoFactory,
-                ConversionService conversionService) {
-            super(playgroundUserRepository, gameService, gameGraphQLDtoFactory, conversionService);
+                ConversionService conversionService,
+                HiddenUsers hiddenUsers) {
+            super(playgroundUserRepository, gameService, gameGraphQLDtoFactory, conversionService, hiddenUsers);
         }
 
-        <T extends AbstractStatisticGraphQLDto> Map<T, UserGraphQLDto> exposedBatchMapUser(
+        <T extends AbstractStatisticGraphQLDto> Map<T, Object> exposedBatchMapUser(
                 List<T> scoreDtos, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
             return batchMapUser(scoreDtos, principal, blockedUserContext);
         }

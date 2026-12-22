@@ -46,6 +46,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
@@ -278,16 +279,16 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             interfaceField("HasUser.user"),
             interfaceField("GameMedia.addedBy"),
             shown("AddedToGameNotification.addedBy"),
-            shown("BaseballBattingStats.user"),
-            shown("BaseballFieldingStats.user"),
-            shown("BaseballPitchingStats.user"),
-            shown("BasketballStats.user"),
+            statsUser("BaseballBattingStats.user"),
+            statsUser("BaseballFieldingStats.user"),
+            statsUser("BaseballPitchingStats.user"),
+            statsUser("BasketballStats.user"),
             shown("ChatRoomMember.user"),
             shown("FollowRequestApprovedNotification.approver"),
             shown("FollowRequestReceivedNotification.requester"),
-            shown("FootballDefensiveStats.user"),
-            shown("FootballOffensiveStats.user"),
-            shown("FootballSpecialTeamsStats.user"),
+            statsUser("FootballDefensiveStats.user"),
+            statsUser("FootballOffensiveStats.user"),
+            statsUser("FootballSpecialTeamsStats.user"),
             shown("GameInvitation.invitee"),
             shown("GameInvitation.inviter"),
             shown("GameInvitationReceivedNotification.inviter"),
@@ -332,14 +333,14 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             shown("Organization.createdBy"),
             shown("OrganizationAdmin.invitedBy"),
             shown("OrganizationAdmin.user"),
-            shown("PickleballStats.user"),
+            statsUser("PickleballStats.user"),
             shown("StandingRsvp.user"),
-            shown("TennisStats.user"),
+            statsUser("TennisStats.user"),
             shown("TextChatMessage.user"),
             shown("UnfollowUserResponse.user"),
             shown("UserChatMessage.user"),
             shown("VideoMedia.addedBy"),
-            shown("VolleyballStats.user"),
+            statsUser("VolleyballStats.user"),
             shown("WithdrawFromOccurrenceResponse.promotedUser"));
 
     private static final Set<BlockTreatment> HIDING_TREATMENTS =
@@ -348,6 +349,13 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
     private static Map.Entry<String, UserFieldRule> pinned(
             String field, BlockTreatment treatment, String... pinningTests) {
         return Map.entry(field, new UserFieldRule(treatment, List.of(pinningTests)));
+    }
+
+    private static Map.Entry<String, UserFieldRule> statsUser(String field) {
+        return pinned(
+                field,
+                BlockTreatment.GAME_USER,
+                "StatsHiddenPlayersGraphQlTest#rowOfSomeoneInABlock_showsTheHandleOfItsGame");
     }
 
     private static Map.Entry<String, UserFieldRule> shown(String field) {
@@ -748,7 +756,8 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             return testClass != null
                     && Arrays.stream(testClass.getDeclaredMethods())
                             .anyMatch(method -> method.getName().equals(classAndMethod[1])
-                                    && method.isAnnotationPresent(Test.class));
+                                    && (method.isAnnotationPresent(Test.class)
+                                            || method.isAnnotationPresent(ParameterizedTest.class)));
         }
 
         private Map<String, Class<?>> testClassesNamed(Set<String> simpleNames) {
