@@ -410,6 +410,7 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     @Test
     void saveBasketballStats_archived_admin_returnsGameReadOnlyError_noStatsRow() {
         Competition competition = competition("UNLISTED");
+        inProgress(competition);
         archive(competition.leagueId());
 
         assertReadOnly(
@@ -421,6 +422,7 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     @Test
     void saveBasketballStatsBulk_archived_admin_returnsGameReadOnlyError_noStatsRow() {
         Competition competition = competition("UNLISTED");
+        inProgress(competition);
         archive(competition.leagueId());
 
         assertReadOnly(
@@ -436,8 +438,33 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void saveBasketballStats_archived_admin_isForbiddenWhereEntryIsClosed_andReadOnlyWhereItIsOpen() {
+        Competition withoutResult = competition("UNLISTED");
+        Competition cancelled = competition("UNLISTED");
+        Competition started = competition("UNLISTED");
+        assertThat(typename(admin, cancelGame(cancelled.gameId()), "cancelGame"))
+                .isEqualTo("CancelGameResponse");
+        inProgress(started);
+        List.of(withoutResult, cancelled, started).forEach(competition -> archive(competition.leagueId()));
+
+        assertThat(gameStatus(withoutResult.gameId())).isEqualTo("SCHEDULED");
+        assertThat(topLevelErrors(
+                        admin, saveBasketballStats(withoutResult.gameId(), homeCaptainId), "saveBasketballStats"))
+                .containsExactly("FORBIDDEN");
+        assertThat(topLevelErrors(admin, saveBasketballStats(cancelled.gameId(), homeCaptainId), "saveBasketballStats"))
+                .containsExactly("FORBIDDEN");
+        assertReadOnly(
+                answer(admin, saveBasketballStats(started.gameId(), homeCaptainId), "saveBasketballStats"),
+                started.gameId());
+        assertThat(List.of(withoutResult, cancelled, started))
+                .allSatisfy(competition ->
+                        assertThat(statsRows(competition.gameId())).isZero());
+    }
+
+    @Test
     void saveBasketballStats_activeLeague_admin_stillSaves() {
         Competition competition = competition("UNLISTED");
+        inProgress(competition);
 
         assertThat(typename(admin, saveBasketballStats(competition.gameId(), homeCaptainId), "saveBasketballStats"))
                 .isEqualTo("SaveBasketballStatsResponse");

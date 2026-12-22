@@ -402,6 +402,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     @Test
     void archiveInFlight_saveStats_waitsOnTheLeague_thenGetsGameReadOnly_noStatsRow() throws Exception {
         Competition competition = competition();
+        assertThat(typename(admin, startGame(competition.gameId()))).isEqualTo("StartGameResponse");
 
         String answer = waiterBehind(
                 transactionManager,

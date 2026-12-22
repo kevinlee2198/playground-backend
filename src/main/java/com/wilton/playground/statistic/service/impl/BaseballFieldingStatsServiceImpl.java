@@ -12,6 +12,7 @@ import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
+import com.wilton.playground.core.service.GameResultPresence;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.statistic.domain.baseball.BaseballFieldingStats;
@@ -54,7 +55,8 @@ public class BaseballFieldingStatsServiceImpl
             GameParticipantUserIdResolver gameParticipantUserIdResolver,
             GameOwnershipResolver gameOwnershipResolver,
             GamePermissionPrincipals gamePermissionPrincipals,
-            GameWriteGate gameWriteGate) {
+            GameWriteGate gameWriteGate,
+            GameResultPresence gameResultPresence) {
         super(
                 RESOURCE_NAME,
                 SportType.BASEBALL,
@@ -65,7 +67,8 @@ public class BaseballFieldingStatsServiceImpl
                 gameParticipantUserIdResolver,
                 gameOwnershipResolver,
                 gamePermissionPrincipals,
-                gameWriteGate);
+                gameWriteGate,
+                gameResultPresence);
         this.repository = repository;
     }
 

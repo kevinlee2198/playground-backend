@@ -1,5 +1,7 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.StatsTestClient.assertAssistsSaved;
+import static com.wilton.playground.integration.StatsTestClient.saveAssists;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -186,15 +188,7 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
                 .path("startGame.__typename")
                 .entity(String.class)
                 .isEqualTo("StartGameResponse");
-        leagueAdmin
-                .document("""
-                        mutation { saveBasketballStats(input: { userId: %d, gameId: %s, assists: 7 }) {
-                          ... on SaveBasketballStatsResponse { basketballStats { id } }
-                        } }
-                        """.formatted(memberId, gameId))
-                .execute()
-                .path("saveBasketballStats.basketballStats.id")
-                .hasValue();
+        assertAssistsSaved(saveAssists(leagueAdmin, memberId, gameId, 7), 7);
         LeagueTestFixtures otherFixtures = new LeagueTestFixtures(otherOrgAdmin);
         otherFixtures.createLeague(otherFixtures.createOrganization("Elsewhere Three"), "Their League", "PUBLIC");
 

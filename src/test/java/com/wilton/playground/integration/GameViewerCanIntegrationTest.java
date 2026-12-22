@@ -78,7 +78,6 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
                 "cancel",
                 "manageEditors",
                 "invite",
-                "enterStats",
                 "join",
                 "addParticipants",
                 "moderateMedia");
@@ -131,13 +130,7 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
         GroupGame group = scheduledGroupGame();
 
         assertOnlyTrue(
-                viewerCan(group.groupAdmin(), group.gameId()),
-                "update",
-                "start",
-                "cancel",
-                "enterStats",
-                "join",
-                "addParticipants");
+                viewerCan(group.groupAdmin(), group.gameId()), "update", "start", "cancel", "join", "addParticipants");
     }
 
     @Test
@@ -145,13 +138,7 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
         LeagueGame league = scheduledLeagueGame();
 
         assertOnlyTrue(
-                viewerCan(league.orgAdmin(), league.gameId()),
-                "update",
-                "start",
-                "cancel",
-                "enterStats",
-                "join",
-                "addParticipants");
+                viewerCan(league.orgAdmin(), league.gameId()), "update", "start", "cancel", "join", "addParticipants");
     }
 
     @Test

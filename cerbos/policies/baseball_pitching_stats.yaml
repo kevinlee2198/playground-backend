@@ -4,6 +4,9 @@ resourcePolicy:
   version: "default"
   importDerivedRoles:
     - game_roles
+  variables:
+    import:
+      - stat_entry
   resource: "baseball-pitching-stats"
   rules:
     - actions:
@@ -22,6 +25,9 @@ resourcePolicy:
         - game_editor
         - game_group_admin
         - game_league_admin
+      condition:
+        match:
+          expr: V.staff_may_enter
 
     - actions:
         - create
@@ -33,7 +39,7 @@ resourcePolicy:
         match:
           all:
             of:
-              - expr: request.resource.attr.game_status != "FINALIZED"
+              - expr: V.player_may_enter
               - expr: request.resource.attr.stat_entry_mode == "OPEN"
 
     - actions:
@@ -46,7 +52,7 @@ resourcePolicy:
         match:
           all:
             of:
-              - expr: request.resource.attr.game_status != "FINALIZED"
+              - expr: V.player_may_enter
               - expr: request.resource.attr.stat_entry_mode == "SELF_REPORT"
               - expr: request.resource.attr.target_user_id == request.principal.id
 

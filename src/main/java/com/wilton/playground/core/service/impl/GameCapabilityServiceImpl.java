@@ -24,6 +24,7 @@ import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameOwnershipResolver.GameOwnership;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
+import com.wilton.playground.core.service.GameResultPresence;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.GameWriteKind;
 import com.wilton.playground.core.service.dto.GameCapabilities;
@@ -85,6 +86,7 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
     private final GamePermissionPrincipals gamePermissionPrincipals;
     private final PermissionService permissionService;
     private final GameWriteGate gameWriteGate;
+    private final GameResultPresence gameResultPresence;
 
     @Autowired
     public GameCapabilityServiceImpl(
@@ -96,7 +98,8 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
             GameMetadataService gameMetadataService,
             GamePermissionPrincipals gamePermissionPrincipals,
             PermissionService permissionService,
-            GameWriteGate gameWriteGate) {
+            GameWriteGate gameWriteGate,
+            GameResultPresence gameResultPresence) {
         this.gameRepository = gameRepository;
         this.teamInstanceRepository = teamInstanceRepository;
         this.gameOwnershipResolver = gameOwnershipResolver;
@@ -106,6 +109,7 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
         this.gamePermissionPrincipals = gamePermissionPrincipals;
         this.permissionService = permissionService;
         this.gameWriteGate = gameWriteGate;
+        this.gameResultPresence = gameResultPresence;
     }
 
     record GameChecks(
@@ -136,10 +140,11 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
             return result;
         }
         Set<Long> readOnly = gameWriteGate.readOnlyGameIds(games);
+        List<Long> foundGameIds = games.stream().map(Game::getId).toList();
+        Set<Long> gameIdsWithResult = gameResultPresence.gameIdsWithResult(foundGameIds);
 
         Map<Long, List<TeamInstance>> teamsByGame = new HashMap<>();
-        for (TeamInstance team : teamInstanceRepository.findWithRosterByGame_IdIn(
-                games.stream().map(Game::getId).toList())) {
+        for (TeamInstance team : teamInstanceRepository.findWithRosterByGame_IdIn(foundGameIds)) {
             teamsByGame
                     .computeIfAbsent(team.getGame().getId(), _ -> new ArrayList<>())
                     .add(team);
@@ -148,8 +153,12 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
         List<GameChecks> checks = new ArrayList<>();
         List<PermissionActionsOnResource> requests = new ArrayList<>();
         for (Game game : games) {
-            GameChecks gameChecks =
-                    buildChecks(game, principal, teamsByGame.getOrDefault(game.getId(), List.of()), requests);
+            GameChecks gameChecks = buildChecks(
+                    game,
+                    principal,
+                    teamsByGame.getOrDefault(game.getId(), List.of()),
+                    gameIdsWithResult.contains(game.getId()),
+                    requests);
             checks.add(gameChecks);
         }
 
@@ -170,7 +179,11 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
     }
 
     private GameChecks buildChecks(
-            Game game, PlaygroundPrincipal principal, List<TeamInstance> teams, List<PermissionActionsOnResource> out) {
+            Game game,
+            PlaygroundPrincipal principal,
+            List<TeamInstance> teams,
+            boolean resultReported,
+            List<PermissionActionsOnResource> out) {
         Long gameId = game.getId();
         Long viewerId = principal.id();
         GameOwnership ownership = gameOwnershipResolver.resolve(gameId);
@@ -247,13 +260,13 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
                     out,
                     statResource,
                     "stats-any:" + gameId,
-                    statEnricher(game, ownership, participantUserIds, null),
+                    statEnricher(game, ownership, participantUserIds, resultReported, null),
                     PlaygroundResourceAction.CREATE);
             statOwnResource = add(
                     out,
                     statResource,
                     "stats-own:" + gameId,
-                    statEnricher(game, ownership, participantUserIds, viewerId),
+                    statEnricher(game, ownership, participantUserIds, resultReported, viewerId),
                     PlaygroundResourceAction.CREATE);
         }
 
@@ -284,7 +297,11 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
     }
 
     private static ResourceAttributeEnricher statEnricher(
-            Game game, GameOwnership ownership, List<Long> participantUserIds, Long targetUserId) {
+            Game game,
+            GameOwnership ownership,
+            List<Long> participantUserIds,
+            boolean resultReported,
+            Long targetUserId) {
         return scoped(
                 game,
                 ResourceAttributeEnrichers.statisticContext(
@@ -292,6 +309,7 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
                         ownership.editorIds(),
                         participantUserIds,
                         game.getGameStatus().name(),
+                        resultReported,
                         game.getStatEntryMode().name(),
                         targetUserId));
     }
@@ -356,12 +374,9 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
                         && !terminal
                         && !INVITATION_BLOCKED_STATUSES.contains(status)
                         && open.test("invite"),
-                can(allowed, c.statAnyResource(), PlaygroundResourceAction.CREATE)
-                        && !terminal
-                        && open.test("enterStats"),
+                can(allowed, c.statAnyResource(), PlaygroundResourceAction.CREATE) && open.test("enterStats"),
                 can(allowed, c.statOwnResource(), PlaygroundResourceAction.CREATE)
                         && c.viewerParticipates()
-                        && !terminal
                         && open.test("enterOwnStats"),
                 joinAllowed
                         && !terminal

@@ -1,5 +1,8 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.StatsTestClient.assertAssistsSaved;
+import static com.wilton.playground.integration.StatsTestClient.assertRefused;
+import static com.wilton.playground.integration.StatsTestClient.saveAssists;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -16,7 +19,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -68,19 +70,11 @@ class AdminStatEntryIntegrationTest extends AbstractIntegrationTest {
     @Test
     void leagueAdmin_createsAndUpdatesPlayerStat_onFinalizedLeagueGame() {
         String gameId = startedLeagueGame();
-        saveAssists(owner, playerId, gameId, 3)
-                .path("saveBasketballStats.basketballStats.assists")
-                .hasValue();
+        assertAssistsSaved(saveAssists(owner, playerId, gameId, 3), 3);
         endAndFinalize(owner, gameId);
 
-        saveAssists(orgAdmin, playerId, gameId, 9)
-                .path("saveBasketballStats.basketballStats.assists")
-                .entity(Integer.class)
-                .isEqualTo(9);
-        saveAssists(orgAdmin, otherPlayerId, gameId, 4)
-                .path("saveBasketballStats.basketballStats.assists")
-                .entity(Integer.class)
-                .isEqualTo(4);
+        assertAssistsSaved(saveAssists(orgAdmin, playerId, gameId, 9), 9);
+        assertAssistsSaved(saveAssists(orgAdmin, otherPlayerId, gameId, 4), 4);
     }
 
     @Test
@@ -94,32 +88,21 @@ class AdminStatEntryIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo("UpdateGameResponse");
 
-        saveAssists(player, otherPlayerId, gameId, 5)
-                .errors()
-                .expect(error -> "FORBIDDEN".equals(error.getExtensions().get("classification")))
-                .verify();
-        saveAssists(orgAdmin, otherPlayerId, gameId, 5)
-                .path("saveBasketballStats.basketballStats.assists")
-                .entity(Integer.class)
-                .isEqualTo(5);
+        assertRefused(saveAssists(player, otherPlayerId, gameId, 5));
+        assertAssistsSaved(saveAssists(orgAdmin, otherPlayerId, gameId, 5), 5);
     }
 
     @Test
     void plainLeagueMember_denied() {
         String gameId = startedLeagueGame();
 
-        saveAssists(plainMember, playerId, gameId, 2)
-                .errors()
-                .expect(error -> "FORBIDDEN".equals(error.getExtensions().get("classification")))
-                .verify();
+        assertRefused(saveAssists(plainMember, playerId, gameId, 2));
     }
 
     @Test
     void leagueAdmin_cannotDeleteStats() {
         String gameId = startedLeagueGame();
-        saveAssists(owner, playerId, gameId, 3)
-                .path("saveBasketballStats.basketballStats.id")
-                .hasValue();
+        assertAssistsSaved(saveAssists(owner, playerId, gameId, 3), 3);
 
         assertThatThrownBy(() -> basketballStatsService.deleteStats(
                         Set.of(Long.valueOf(gameId)), Set.of(), principalOf(orgAdmin)))
@@ -135,22 +118,14 @@ class AdminStatEntryIntegrationTest extends AbstractIntegrationTest {
         GroupGame group = startedGroupGame();
         endAndFinalize(group.owner(), group.gameId());
 
-        saveAssists(group.groupAdmin(), group.ownerId(), group.gameId(), 6)
-                .path("saveBasketballStats.basketballStats.assists")
-                .entity(Integer.class)
-                .isEqualTo(6);
-        saveAssists(group.groupAdmin(), group.ownerId(), group.gameId(), 8)
-                .path("saveBasketballStats.basketballStats.assists")
-                .entity(Integer.class)
-                .isEqualTo(8);
+        assertAssistsSaved(saveAssists(group.groupAdmin(), group.ownerId(), group.gameId(), 6), 6);
+        assertAssistsSaved(saveAssists(group.groupAdmin(), group.ownerId(), group.gameId(), 8), 8);
     }
 
     @Test
     void groupAdmin_batchDelete_denied_ownerBatchDelete_allowed() {
         GroupGame group = startedGroupGame();
-        saveAssists(group.owner(), group.ownerId(), group.gameId(), 2)
-                .path("saveBasketballStats.basketballStats.id")
-                .hasValue();
+        assertAssistsSaved(saveAssists(group.owner(), group.ownerId(), group.gameId(), 2), 2);
         Set<Long> gameIds = Set.of(Long.valueOf(group.gameId()));
 
         assertThatThrownBy(() -> basketballStatsService.deleteStats(gameIds, Set.of(), principalOf(group.groupAdmin())))
@@ -263,14 +238,6 @@ class AdminStatEntryIntegrationTest extends AbstractIntegrationTest {
                 .path("finalizeGameResults.game.gameStatus")
                 .entity(String.class)
                 .isEqualTo("FINALIZED");
-    }
-
-    private GraphQlTester.Response saveAssists(HttpGraphQlTester tester, Long userId, String gameId, int assists) {
-        return tester.document("""
-                        mutation { saveBasketballStats(input: { userId: %d, gameId: %s, assists: %d }) {
-                          ... on SaveBasketballStatsResponse { basketballStats { id assists } }
-                        } }
-                        """.formatted(userId, gameId, assists)).execute();
     }
 
     private PlaygroundPrincipal principalOf(HttpGraphQlTester tester) {

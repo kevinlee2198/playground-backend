@@ -1,6 +1,7 @@
 package com.wilton.playground.core.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -34,6 +35,7 @@ import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameOwnershipResolver.GameOwnership;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
+import com.wilton.playground.core.service.GameResultPresence;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.GameWriteKind;
 import com.wilton.playground.core.service.dto.GameCapabilities;
@@ -115,6 +117,9 @@ class GameCapabilityServiceImplTest {
     @Mock
     private GameWriteGate gameWriteGate;
 
+    @Mock
+    private GameResultPresence gameResultPresence;
+
     private GameCapabilityServiceImpl service;
     private PlaygroundPrincipal viewer;
 
@@ -136,7 +141,8 @@ class GameCapabilityServiceImplTest {
                 gameMetadataService,
                 gamePermissionPrincipals,
                 permissionService,
-                gameWriteGate);
+                gameWriteGate,
+                gameResultPresence);
         viewer = TestConstants.principal(VIEWER_ID);
 
         when(gamePermissionPrincipals.build(any(PlaygroundPrincipal.class)))
@@ -307,7 +313,6 @@ class GameCapabilityServiceImplTest {
         assertThat(caps.delete()).isEqualTo(!terminal);
         assertThat(caps.addParticipants()).isEqualTo(!terminal);
         assertThat(caps.invite()).isEqualTo(!terminal && s != GameStatus.COMPLETE && s != GameStatus.FINALIZED);
-        assertThat(caps.enterStats()).isEqualTo(!terminal);
         assertThat(caps.addMedia())
                 .isEqualTo(s == GameStatus.IN_PROGRESS || s == GameStatus.COMPLETE || s == GameStatus.FINALIZED);
         assertThat(caps.manageEditors()).isTrue();
@@ -424,6 +429,67 @@ class GameCapabilityServiceImplTest {
 
         assertThat(caps.enterStats()).isTrue();
         assertThat(caps.enterOwnStats()).isFalse();
+    }
+
+    @ParameterizedTest
+    @EnumSource(GameStatus.class)
+    void statEntryFlags_followTheVerdictInEveryStatus(GameStatus status) {
+        game(GAME_ID, status);
+        when(gameParticipantUserIdResolver.resolveParticipantUserIds(anyLong()))
+                .thenReturn(Set.of(OWNER_ID, VIEWER_ID));
+
+        GameCapabilities allowed =
+                service.capabilitiesFor(List.of(GAME_ID), viewer).get(GAME_ID);
+        denied.add("basketball-stats:CREATE");
+        GameCapabilities refused =
+                service.capabilitiesFor(List.of(GAME_ID), viewer).get(GAME_ID);
+
+        assertThat(allowed.enterStats()).isTrue();
+        assertThat(allowed.enterOwnStats()).isTrue();
+        assertThat(refused.enterStats()).isFalse();
+        assertThat(refused.enterOwnStats()).isFalse();
+    }
+
+    @ParameterizedTest
+    @EnumSource(GameStatus.class)
+    void bothStatRequests_carryTheStatusAndWhetherAResultIsReported(GameStatus status) {
+        game(1L, status);
+        game(2L, status);
+        when(gameResultPresence.gameIdsWithResult(any())).thenReturn(Set.of(2L));
+
+        service.capabilitiesFor(List.of(1L, 2L), viewer);
+
+        List<PermissionResource> statResources = requestsOfKind("basketball-stats").stream()
+                .map(PermissionActionsOnResource::getResource)
+                .toList();
+        assertThat(statResources)
+                .allSatisfy(resource ->
+                        assertThat(stringAttribute(resource, "game_status")).isEqualTo(status.name()));
+        assertThat(statResources)
+                .extracting(PermissionResource::getId, GameCapabilityServiceImplTest::resultReported)
+                .containsExactlyInAnyOrder(
+                        tuple("stats-any:1", false),
+                        tuple("stats-own:1", false),
+                        tuple("stats-any:2", true),
+                        tuple("stats-own:2", true));
+        verify(gameResultPresence, times(1)).gameIdsWithResult(List.of(1L, 2L));
+    }
+
+    @Test
+    void anonymous_noResultLookup() {
+        game(GAME_ID, GameStatus.SCHEDULED);
+
+        service.capabilitiesFor(List.of(GAME_ID), null);
+
+        verifyNoInteractions(gameResultPresence);
+    }
+
+    private static boolean resultReported(PermissionResource resource) {
+        return resource.getAttributes()
+                .get("game_result_reported")
+                .getAttributeValue()
+                .toValue()
+                .getBoolValue();
     }
 
     @Test

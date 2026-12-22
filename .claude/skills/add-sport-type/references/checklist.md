@@ -595,6 +595,7 @@ save{Sport}StatisticsBulk(input: Save{Sport}StatisticsBulkInput!): Save{Sport}St
 Copy an existing sport policy (e.g., `volleyball_statistics.yaml`) and change:
 - `resource: "{sport}-statistics"` — this must match the `RESOURCE_NAME` constant in the service implementation
 - Keep the same permission rules (read for all, create/update for owner/editor/participants, delete for owner)
+- Keep the import of the `stat_entry` variables: `V.staff_may_enter` and `V.player_may_enter` say when stats may be entered, for every sport
 - The read action should produce `ALWAYS_ALLOWED` — game visibility filtering is handled separately by `AbstractStatisticService` via `GameVisibilityAttributeMaps`
 
 ---

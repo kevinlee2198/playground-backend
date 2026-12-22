@@ -42,6 +42,7 @@ public final class ResourceAttributeEnrichers {
     static final String PARTICIPANT_USER_ID = "participant_user_id";
     static final String TEAM_MEMBER_IDS = "team_member_ids";
     static final String GAME_STATUS = "game_status";
+    static final String RESULT_REPORTED = "game_result_reported";
     static final String STAT_ENTRY_MODE = "stat_entry_mode";
     static final String TARGET_USER_ID = "target_user_id";
     static final String GAME_RECORDED = "game_recorded";
@@ -378,12 +379,13 @@ public final class ResourceAttributeEnrichers {
     /**
      * Enricher for statistic resources (box scores, etc.) that sets all attributes needed
      * by Cerbos to evaluate create/update/delete policies: game ownership, participant list,
-     * game status, stat-entry-mode, and target user identity.
+     * game status, whether a result is reported, stat-entry-mode, and target user identity.
      *
      * @param ownerUserId        user ID of the game owner
      * @param editorUserIds      user IDs of game editors
      * @param participantUserIds user IDs of all participants in the game
      * @param gameStatus         the game's status name (e.g. "SCHEDULED", "IN_PROGRESS", "FINALIZED")
+     * @param resultReported     whether the game has a reported result, confirmed or not
      * @param statEntryMode      the game's stat entry mode name (e.g. "OPEN", "SELF_REPORT", "MANAGER_ONLY")
      * @param targetUserId       the user ID of the user whose stats are being acted on, or null if unknown
      */
@@ -392,6 +394,7 @@ public final class ResourceAttributeEnrichers {
             List<Long> editorUserIds,
             List<Long> participantUserIds,
             String gameStatus,
+            boolean resultReported,
             String statEntryMode,
             Long targetUserId) {
         PermissionAttribute editors = toUserIdList(editorUserIds);
@@ -402,6 +405,7 @@ public final class ResourceAttributeEnrichers {
             attrs.put(GAME_EDITOR_IDS, editors);
             attrs.put(GAME_PARTICIPANT_IDS, participants);
             attrs.put(GAME_STATUS, PermissionAttribute.stringValue(gameStatus));
+            attrs.put(RESULT_REPORTED, PermissionAttribute.boolValue(resultReported));
             attrs.put(STAT_ENTRY_MODE, PermissionAttribute.stringValue(statEntryMode));
             if (targetUserId != null) {
                 attrs.put(TARGET_USER_ID, toUserIdAttribute(targetUserId));

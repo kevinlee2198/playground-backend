@@ -44,7 +44,7 @@ class GameCapabilityServiceIntegrationTest extends AbstractIntegrationTest {
             assertThat(caps.start()).isTrue();
             assertThat(caps.cancel()).isTrue();
             assertThat(caps.manageEditors()).isTrue();
-            assertThat(caps.enterStats()).isTrue();
+            assertThat(caps.enterStats()).isFalse();
             assertThat(caps.end()).isFalse();
         });
     }

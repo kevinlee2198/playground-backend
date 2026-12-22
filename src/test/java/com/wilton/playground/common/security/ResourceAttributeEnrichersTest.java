@@ -11,6 +11,8 @@ import com.wilton.playground.common.shared.GameVisibility;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class ResourceAttributeEnrichersTest {
 
@@ -60,6 +62,20 @@ class ResourceAttributeEnrichersTest {
                 attrs.get("game_origin").getAttributeValue().toValue().getStringValue());
         assertNotNull(attrs.get("link_access"));
         assertTrue(!attrs.get("link_access").getAttributeValue().toValue().getBoolValue());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void statisticContext_saysWhetherAResultIsReported(boolean resultReported) {
+        Map<String, PermissionAttribute> attrs = ResourceAttributeEnrichers.statisticContext(
+                        1L, List.of(), List.of(2L), "SCHEDULED", resultReported, "OPEN", 2L)
+                .enrich();
+
+        assertEquals(
+                resultReported,
+                attrs.get("game_result_reported").getAttributeValue().toValue().getBoolValue());
+        assertTrue(
+                attrs.get("game_result_reported").getAttributeValue().toValue().hasBoolValue());
     }
 
     @Test

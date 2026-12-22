@@ -1,5 +1,8 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.StatsTestClient.assertAssistsSaved;
+import static com.wilton.playground.integration.StatsTestClient.assertRefused;
+import static com.wilton.playground.integration.StatsTestClient.saveAssists;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
@@ -129,24 +132,15 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
     void afterConfirm_participantPerPlayerStatCreateDenied_ownerAllowed() {
         Seeded seeded = seed(BASKETBALL, "PUBLIC");
         startGame(owner, seeded.gameId());
-        saveAssists(participant, seeded, 3)
-                .path("saveBasketballStats.basketballStats.assists")
-                .entity(Integer.class)
-                .isEqualTo(3);
+        assertAssistsSaved(saveAssists(participant, seeded.participantUserId(), seeded.gameId(), 3), 3);
         fixtures.reportWithScore(owner, seeded.gameId(), seeded.homeTi(), 3, seeded.awayTi(), 1);
         confirm(owner, seeded.gameId(), "")
                 .path("confirmGameResult.__typename")
                 .entity(String.class)
                 .isEqualTo("ConfirmGameResultResponse");
 
-        saveAssists(participant, seeded, 4)
-                .errors()
-                .expect(error -> "FORBIDDEN".equals(error.getExtensions().get("classification")))
-                .verify();
-        saveAssists(owner, seeded, 5)
-                .path("saveBasketballStats.basketballStats.assists")
-                .entity(Integer.class)
-                .isEqualTo(5);
+        assertRefused(saveAssists(participant, seeded.participantUserId(), seeded.gameId(), 4));
+        assertAssistsSaved(saveAssists(owner, seeded.participantUserId(), seeded.gameId(), 5), 5);
     }
 
     @Test
@@ -384,15 +378,6 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
                           id: %s, metadata: { %s }
                         } }) { __typename } }
                         """.formatted(teamInstanceId, sport.metadata(score)))
-                .execute();
-    }
-
-    private GraphQlTester.Response saveAssists(HttpGraphQlTester tester, Seeded seeded, int assists) {
-        return tester.document("""
-                        mutation { saveBasketballStats(input: { userId: %d, gameId: %s, assists: %d }) {
-                          ... on SaveBasketballStatsResponse { basketballStats { id assists } }
-                        } }
-                        """.formatted(seeded.participantUserId(), seeded.gameId(), assists))
                 .execute();
     }
 

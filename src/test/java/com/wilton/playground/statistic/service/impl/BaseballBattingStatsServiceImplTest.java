@@ -32,6 +32,7 @@ import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParentLocks;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
+import com.wilton.playground.core.service.GameResultPresence;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.statistic.domain.baseball.BaseballBattingStats;
@@ -99,6 +100,9 @@ class BaseballBattingStatsServiceImplTest {
     @Mock
     private GameWriteGate gameWriteGate;
 
+    @Mock
+    private GameResultPresence gameResultPresence;
+
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
@@ -113,7 +117,8 @@ class BaseballBattingStatsServiceImplTest {
                 gameParticipantUserIdResolver,
                 gameOwnershipResolver,
                 new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of()),
-                gameWriteGate);
+                gameWriteGate,
+                gameResultPresence);
         Field emField = BaseballBattingStatsServiceImpl.class.getDeclaredField("entityManager");
         emField.setAccessible(true);
         emField.set(impl, entityManager);

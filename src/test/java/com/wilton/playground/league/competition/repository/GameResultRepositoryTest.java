@@ -133,6 +133,23 @@ class GameResultRepositoryTest extends AbstractDataJpaTest {
     }
 
     @Nested
+    class FindIdsByIdIn {
+
+        @Test
+        void returnsTheAskedIdsThatHaveAResult_confirmedOrNot() {
+            Long confirmedGameId = insertGame();
+            Long withoutResultGameId = insertGame();
+            Long notAskedGameId = insertGame();
+            insertGameResult(gameId, false, null);
+            insertGameResult(confirmedGameId, true, null);
+            insertGameResult(notAskedGameId, true, null);
+
+            assertThat(gameResultRepository.findIdsByIdIn(List.of(gameId, confirmedGameId, withoutResultGameId)))
+                    .containsExactlyInAnyOrder(gameId, confirmedGameId);
+        }
+    }
+
+    @Nested
     class FindStandingsRawRows {
 
         @Test

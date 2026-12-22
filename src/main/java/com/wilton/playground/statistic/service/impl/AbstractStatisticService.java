@@ -23,6 +23,7 @@ import com.wilton.playground.core.security.GameVisibilityAttributeMaps;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
+import com.wilton.playground.core.service.GameResultPresence;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
@@ -64,6 +65,7 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
     protected final GameOwnershipResolver gameOwnershipResolver;
     protected final GamePermissionPrincipals gamePermissionPrincipals;
     private final GameWriteGate gameWriteGate;
+    private final GameResultPresence gameResultPresence;
 
     protected AbstractStatisticService(
             String resourceName,
@@ -75,7 +77,8 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
             GameParticipantUserIdResolver gameParticipantUserIdResolver,
             GameOwnershipResolver gameOwnershipResolver,
             GamePermissionPrincipals gamePermissionPrincipals,
-            GameWriteGate gameWriteGate) {
+            GameWriteGate gameWriteGate,
+            GameResultPresence gameResultPresence) {
         this.resourceName = resourceName;
         this.sportType = sportType;
         this.gameService = gameService;
@@ -86,6 +89,7 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gamePermissionPrincipals = gamePermissionPrincipals;
         this.gameWriteGate = gameWriteGate;
+        this.gameResultPresence = gameResultPresence;
     }
 
     protected Window<T> getStatistics(
@@ -180,6 +184,7 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
         }
         GameParentLock parentLock = gameWriteGate.lockParentsOf(gameIds);
         gameWriteGate.shareLockGames(gameIds);
+        Set<Long> gameIdsWithResult = gameResultPresence.gameIdsWithResult(gameIds);
         Map<Long, Game> gameMap = getGamesAndValidateType(gameIds, sportType, principal, blockedUserContext);
         gameMap.values().forEach(parentLock::requireCovers);
 
@@ -222,7 +227,8 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
             var ownership = gameIdToOwnership.get(req.getGameId());
             Long targetUserId = req.getUserId();
 
-            ResourceAttributeEnricher enricher = statisticEnricher(game, ownership, participantUserIds, targetUserId);
+            ResourceAttributeEnricher enricher = statisticEnricher(
+                    game, ownership, participantUserIds, targetUserId, gameIdsWithResult.contains(req.getGameId()));
 
             canUserPerformActionStrict(
                     permissionService, permPrincipal, resourceName, existingEntity, requiredAction, enricher);
@@ -276,6 +282,7 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
                 ownershipMap.computeIfAbsent(gid, gameOwnershipResolver::resolve);
                 participantMap.computeIfAbsent(gid, gameParticipantUserIdResolver::resolveParticipantUserIds);
             }
+            Set<Long> gameIdsWithResult = gameResultPresence.gameIdsWithResult(ownershipMap.keySet());
 
             assertBatchPermitted(
                     permissionService,
@@ -289,7 +296,12 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
                         Set<Long> participantUserIds = participantMap.get(game.getId());
                         Long targetUserId =
                                 entity.getUser() != null ? entity.getUser().getId() : null;
-                        return statisticEnricher(game, ownership, participantUserIds, targetUserId);
+                        return statisticEnricher(
+                                game,
+                                ownership,
+                                participantUserIds,
+                                targetUserId,
+                                gameIdsWithResult.contains(game.getId()));
                     },
                     "User is not authorized to delete one or more statistics");
 
@@ -302,13 +314,18 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
     }
 
     private ResourceAttributeEnricher statisticEnricher(
-            Game game, GameOwnershipResolver.GameOwnership ownership, Set<Long> participantUserIds, Long targetUserId) {
+            Game game,
+            GameOwnershipResolver.GameOwnership ownership,
+            Set<Long> participantUserIds,
+            Long targetUserId,
+            boolean resultReported) {
         return ResourceAttributeEnrichers.withGameScope(
                 ResourceAttributeEnrichers.statisticContext(
                         ownership.ownerId(),
                         ownership.editorIds(),
                         List.copyOf(participantUserIds),
                         game.getGameStatus().name(),
+                        resultReported,
                         game.getStatEntryMode().name(),
                         targetUserId),
                 game.getGroupId(),

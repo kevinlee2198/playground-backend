@@ -1,5 +1,7 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.StatsTestClient.assertAssistsSaved;
+import static com.wilton.playground.integration.StatsTestClient.saveAssists;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.LocalDate;
@@ -473,15 +475,7 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
                 .path("startGame.__typename")
                 .entity(String.class)
                 .isEqualTo("StartGameResponse");
-        member.document("""
-                        mutation {
-                          saveBasketballStats(input: { userId: %d, gameId: %s, assists: 7 }) { __typename }
-                        }
-                        """.formatted(otherMemberId, gameId))
-                .execute()
-                .path("saveBasketballStats.__typename")
-                .entity(String.class)
-                .isEqualTo("SaveBasketballStatsResponse");
+        assertAssistsSaved(saveAssists(member, otherMemberId, gameId, 7), 7);
 
         String statsQuery = """
                 query { basketballStats(input: { gameIds: [%s] }, first: 10) { edges { node { assists } } } }

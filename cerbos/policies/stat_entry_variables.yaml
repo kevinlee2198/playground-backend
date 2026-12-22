@@ -1,0 +1,12 @@
+---
+apiVersion: api.cerbos.dev/v1
+description: When stats may be entered on a game, for the people who run it and for its players.
+exportVariables:
+  name: stat_entry
+  definitions:
+    staff_may_enter: >-
+      request.resource.attr.game_status in ["IN_PROGRESS", "COMPLETE", "FINALIZED"]
+      || (request.resource.attr.game_status == "SCHEDULED" && request.resource.attr.game_result_reported)
+    player_may_enter: >-
+      request.resource.attr.game_status in ["IN_PROGRESS", "COMPLETE"]
+      || (request.resource.attr.game_status == "SCHEDULED" && request.resource.attr.game_result_reported)

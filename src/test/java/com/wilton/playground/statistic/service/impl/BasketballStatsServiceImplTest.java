@@ -12,10 +12,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -42,6 +44,7 @@ import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParentLocks;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
+import com.wilton.playground.core.service.GameResultPresence;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.statistic.domain.basketball.BasketballStats;
@@ -119,6 +122,9 @@ class BasketballStatsServiceImplTest {
     @Mock
     private GameWriteGate gameWriteGate;
 
+    @Mock
+    private GameResultPresence gameResultPresence;
+
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
@@ -134,7 +140,8 @@ class BasketballStatsServiceImplTest {
                 gameParticipantUserIdResolver,
                 gameOwnershipResolver,
                 new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of()),
-                gameWriteGate);
+                gameWriteGate,
+                gameResultPresence);
         Field emField = BasketballStatsServiceImpl.class.getDeclaredField("entityManager");
         emField.setAccessible(true);
         emField.set(impl, entityManager);
@@ -389,6 +396,49 @@ class BasketballStatsServiceImplTest {
             org.junit.jupiter.api.Assertions.assertTrue(attrs.containsKey("game_participant_ids"));
             org.junit.jupiter.api.Assertions.assertTrue(attrs.containsKey("game_status"));
             org.junit.jupiter.api.Assertions.assertTrue(attrs.containsKey("stat_entry_mode"));
+            assertThat(attrs.containsKey("game_result_reported")).isTrue();
+        }
+
+        @Test
+        void saveBulk_tellsThePermissionCheckWhichGamesHaveAResult() {
+            stubGames(Set.of(), List.of(), leagueGame(1L, 7L), leagueGame(2L, 8L));
+            when(gameResultPresence.gameIdsWithResult(Set.of(1L, 2L))).thenReturn(Set.of(2L));
+            stubPermissionAllowedForCreateAndUpdate();
+            when(basketballStatsRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
+
+            service.saveStatsBulk(
+                    requestsInOrder(buildSaveRequest(10L, 1L), buildSaveRequest(10L, 2L)),
+                    TestConstants.principal(1L),
+                    null);
+
+            ArgumentCaptor<PermissionActionsOnResource> captor =
+                    ArgumentCaptor.forClass(PermissionActionsOnResource.class);
+            verify(permissionService, atLeastOnce()).hasPermission(any(PermissionPrincipal.class), captor.capture());
+            assertThat(captor.getAllValues().stream()
+                            .map(check -> check.getResource()
+                                    .getAttributes()
+                                    .get("game_result_reported")
+                                    .getAttributeValue()
+                                    .toValue()
+                                    .getBoolValue())
+                            .toList())
+                    .containsExactly(false, true);
+            verify(gameResultPresence, times(1)).gameIdsWithResult(any());
+        }
+
+        @Test
+        void saveBulk_readsTheResultsAfterTheGamesAreLocked_andBeforeThePermissionCheck() {
+            stubGames(Set.of(), List.of(), leagueGame(1L, 7L));
+            stubPermissionAllowedForCreateAndUpdate();
+            when(basketballStatsRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
+
+            service.saveStatsBulk(requestsInOrder(buildSaveRequest(10L, 1L)), TestConstants.principal(1L), null);
+
+            InOrder order = inOrder(gameWriteGate, gameResultPresence, permissionService);
+            order.verify(gameWriteGate).shareLockGames(Set.of(1L));
+            order.verify(gameResultPresence).gameIdsWithResult(Set.of(1L));
+            order.verify(permissionService)
+                    .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));
         }
     }
 

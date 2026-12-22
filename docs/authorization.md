@@ -264,17 +264,23 @@ Scores are updated via `updateGameParticipant` / `updateGameParticipants` using 
 
 ### Sport-Specific Statistics
 
-Every sport type has its own statistics queries and save mutations. **All sport-specific statistics follow the identical authorization pattern**, governed by the same Cerbos conditions (`gameStatus`, `statEntryMode`, role checks).
+Every sport type has its own statistics queries and save mutations. **All sport-specific statistics follow the identical authorization pattern**, governed by the same Cerbos conditions (`gameStatus`, whether a result is reported, `statEntryMode`, role checks).
 
-| Operation                   | Who Can Do It         | Condition                                                                               |
-| --------------------------- | --------------------- | --------------------------------------------------------------------------------------- |
-| Read                        | Any user or anonymous |                                                                                         |
-| Create / Update             | Game owner or editor  | Always (even when finalized)                                                            |
-| Create / Update             | Game participant      | `gameStatus != FINALIZED` AND `statEntryMode == OPEN`                                   |
-| Create / Update (own stats) | Game participant      | `gameStatus != FINALIZED` AND `statEntryMode == SELF_REPORT` AND `targetPlayer == self` |
-| Create / Update             | Game participant      | `statEntryMode == MANAGER_ONLY` — **No**                                                |
-| Create / Update             | Game participant      | `gameStatus == FINALIZED` — **No**                                                      |
-| Delete                      | Game owner only       | Always (not yet exposed in GraphQL)                                                     |
+| Operation | Who Can Do It         | Condition                           |
+| --------- | --------------------- | ----------------------------------- |
+| Read      | Any user or anonymous |                                     |
+| Delete    | Game owner only       | Always (not yet exposed in GraphQL) |
+
+Who may create or update statistics, and when:
+
+| Who                                               | `SCHEDULED`, no result | `SCHEDULED`, result reported | `IN_PROGRESS` | `COMPLETE` | `FINALIZED` | `CANCELLED` | `FORFEITED` |
+| ------------------------------------------------- | ---------------------- | ---------------------------- | ------------- | ---------- | ----------- | ----------- | ----------- |
+| Game owner or editor, group admin or league admin | No                     | Yes                          | Yes           | Yes        | Yes         | No          | No          |
+| Game participant, `OPEN`                          | No                     | Yes                          | Yes           | Yes        | No          | No          | No          |
+| Game participant, `SELF_REPORT`, own row only     | No                     | Yes                          | Yes           | Yes        | No          | No          | No          |
+| Anyone else                                       | No                     | No                           | No            | No         | No          | No          | No          |
+
+A result counts as reported from the moment it is reported, confirmed or not. Disputing it takes the report away: a `SCHEDULED` game closes for entry again, and the statistics already saved stay. The status conditions are defined once, in `cerbos/policies/stat_entry_variables.yaml`, and every `*_stats.yaml` policy imports them. `Game.viewerCan.enterStats` and `enterOwnStats` answer from the same policies. Nobody can enter statistics when the game's league or group is archived.
 
 #### Statistics by Sport
 
@@ -1020,6 +1026,8 @@ Common error scenarios:
 | Save statistics         | Yes             | Yes                | Own only                  | No                         | No                      |
 | Modify rosters          | Yes             | —                  | —                         | —                          | No                      |
 | Add/remove participants | Yes             | —                  | —                         | —                          | No                      |
+
+Saving statistics also depends on the game's status and on whether a result is reported: see [Sport-Specific Statistics](#sport-specific-statistics).
 
 ### Chat Operations
 
