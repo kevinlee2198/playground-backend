@@ -7,14 +7,13 @@ import com.wilton.playground.league.competition.service.dto.ReportWithScoreInput
 import com.wilton.playground.league.exception.ScoreErrorCode;
 import com.wilton.playground.league.exception.ScoreValidationException;
 import java.util.List;
-import org.jspecify.annotations.Nullable;
 import org.springframework.core.convert.converter.Converter;
 
 public class SportScoreInputGraphQLDtoToReportWithScoreInput
         implements Converter<SportScoreInputGraphQLDto, ReportWithScoreInput> {
 
     @Override
-    public @Nullable ReportWithScoreInput convert(SportScoreInputGraphQLDto source) {
+    public ReportWithScoreInput convert(SportScoreInputGraphQLDto source) {
         if (source.basketball() != null) {
             return new ReportWithScoreInput.Basketball(toTeamScores(source.basketball()));
         }

@@ -2,13 +2,12 @@ package com.wilton.playground.core.controller.converter;
 
 import com.wilton.playground.core.controller.dto.GameFilterInputGraphQLDto;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
-import org.jspecify.annotations.Nullable;
 import org.springframework.core.convert.converter.Converter;
 
 public class GameFilterInputGraphQLDtoToQueryGameRequest
         implements Converter<GameFilterInputGraphQLDto, QueryGameRequest> {
     @Override
-    public @Nullable QueryGameRequest convert(GameFilterInputGraphQLDto source) {
+    public QueryGameRequest convert(GameFilterInputGraphQLDto source) {
         QueryGameRequest queryGameRequest = new QueryGameRequest();
         queryGameRequest.setGameStatus(source.gameStatus());
         queryGameRequest.setUserId(source.userId());

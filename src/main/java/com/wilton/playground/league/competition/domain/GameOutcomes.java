@@ -1,13 +1,12 @@
 package com.wilton.playground.league.competition.domain;
 
 import com.wilton.playground.common.shared.GameStatus;
-import org.jspecify.annotations.Nullable;
 
 public final class GameOutcomes {
 
     private GameOutcomes() {}
 
-    public static GameOutcome derive(GameStatus status, @Nullable GameResult resultOrNull, boolean winnerDerivable) {
+    public static GameOutcome derive(GameStatus status, GameResult resultOrNull, boolean winnerDerivable) {
         if (status == GameStatus.FORFEITED) {
             return GameOutcome.FORFEITED;
         }

@@ -30,7 +30,7 @@ public final class KeysetConditionBuilder {
         }
 
         public boolean isEmpty() {
-            return sql.isBlank();
+            return sql == null || sql.isBlank();
         }
     }
 

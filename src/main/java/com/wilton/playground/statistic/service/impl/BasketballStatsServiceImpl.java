@@ -29,7 +29,6 @@ import jakarta.persistence.PersistenceContext;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
-import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.domain.Specification;
@@ -78,8 +77,8 @@ public class BasketballStatsServiceImpl extends AbstractStatisticService<Basketb
     @Override
     @Transactional(readOnly = true)
     public Window<BasketballStats> getStats(
-            @Nullable Set<Long> gameIds,
-            @Nullable Set<Long> userIds,
+            Set<Long> gameIds,
+            Set<Long> userIds,
             Scrollable scrollable,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext,

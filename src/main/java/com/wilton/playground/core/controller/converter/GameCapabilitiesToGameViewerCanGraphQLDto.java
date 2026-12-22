@@ -2,12 +2,11 @@ package com.wilton.playground.core.controller.converter;
 
 import com.wilton.playground.core.controller.dto.GameViewerCanGraphQLDto;
 import com.wilton.playground.core.service.dto.GameCapabilities;
-import org.jspecify.annotations.Nullable;
 import org.springframework.core.convert.converter.Converter;
 
 public class GameCapabilitiesToGameViewerCanGraphQLDto implements Converter<GameCapabilities, GameViewerCanGraphQLDto> {
     @Override
-    public @Nullable GameViewerCanGraphQLDto convert(GameCapabilities source) {
+    public GameViewerCanGraphQLDto convert(GameCapabilities source) {
         GameViewerCanGraphQLDto destination = new GameViewerCanGraphQLDto();
         destination.setGameId(source.gameId());
         destination.setLeagueId(source.leagueId());

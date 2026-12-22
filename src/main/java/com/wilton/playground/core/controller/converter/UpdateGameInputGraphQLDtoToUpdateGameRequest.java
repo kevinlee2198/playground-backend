@@ -13,7 +13,6 @@ import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.PickleballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.TennisGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.VolleyballGameMetadataRequest;
-import org.jspecify.annotations.Nullable;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.graphql.data.ArgumentValue;
 
@@ -23,7 +22,7 @@ public class UpdateGameInputGraphQLDtoToUpdateGameRequest
     private final LocationInputGraphQlDtoToLocation locationConverter = new LocationInputGraphQlDtoToLocation();
 
     @Override
-    public @Nullable UpdateGameRequest convert(UpdateGameInputGraphQLDto source) {
+    public UpdateGameRequest convert(UpdateGameInputGraphQLDto source) {
         UpdateGameRequest destination = new UpdateGameRequest();
         destination.setId(source.id());
         destination.setDescription(source.description());

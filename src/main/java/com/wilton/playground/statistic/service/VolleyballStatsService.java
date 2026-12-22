@@ -7,7 +7,6 @@ import com.wilton.playground.statistic.domain.volleyball.VolleyballStats;
 import com.wilton.playground.statistic.service.dto.VolleyballStatsSaveRequest;
 import java.util.List;
 import java.util.Set;
-import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Window;
 
 public interface VolleyballStatsService {
@@ -22,8 +21,8 @@ public interface VolleyballStatsService {
     }
 
     Window<VolleyballStats> getStats(
-            @Nullable Set<Long> gameIds,
-            @Nullable Set<Long> userIds,
+            Set<Long> gameIds,
+            Set<Long> userIds,
             Scrollable scrollable,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext,

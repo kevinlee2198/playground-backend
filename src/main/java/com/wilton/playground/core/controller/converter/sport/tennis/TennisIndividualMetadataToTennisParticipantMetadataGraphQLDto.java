@@ -4,7 +4,6 @@ import com.wilton.playground.core.controller.dto.sport.tennis.TennisParticipantM
 import com.wilton.playground.core.controller.dto.sport.tennis.TennisSetScoreGraphQLDto;
 import com.wilton.playground.core.domain.sport.TennisIndividualMetadata;
 import java.util.List;
-import org.jspecify.annotations.Nullable;
 import org.springframework.core.convert.converter.Converter;
 
 public class TennisIndividualMetadataToTennisParticipantMetadataGraphQLDto
@@ -14,7 +13,7 @@ public class TennisIndividualMetadataToTennisParticipantMetadataGraphQLDto
             new TennisSetScoreToTennisSetScoreGraphQLDto();
 
     @Override
-    public @Nullable TennisParticipantMetadataGraphQLDto convert(TennisIndividualMetadata source) {
+    public TennisParticipantMetadataGraphQLDto convert(TennisIndividualMetadata source) {
         List<TennisSetScoreGraphQLDto> sets =
                 source.getSets().stream().map(setScoreConverter::convert).toList();
         return new TennisParticipantMetadataGraphQLDto(source.getSetsWon(), sets);

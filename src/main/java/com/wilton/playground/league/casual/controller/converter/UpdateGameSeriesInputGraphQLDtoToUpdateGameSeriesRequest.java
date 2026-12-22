@@ -5,7 +5,6 @@ import com.wilton.playground.league.casual.controller.dto.WeeklyRecurrenceInputG
 import com.wilton.playground.league.casual.rrule.WeeklyRecurrence;
 import com.wilton.playground.league.casual.service.dto.UpdateGameSeriesRequest;
 import com.wilton.playground.league.shared.controller.converter.GameDefaultsInputGraphQLDtoToGameDefaults;
-import org.jspecify.annotations.Nullable;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.graphql.data.ArgumentValue;
 
@@ -13,7 +12,7 @@ public class UpdateGameSeriesInputGraphQLDtoToUpdateGameSeriesRequest
         implements Converter<UpdateGameSeriesInputGraphQLDto, UpdateGameSeriesRequest> {
 
     @Override
-    public @Nullable UpdateGameSeriesRequest convert(UpdateGameSeriesInputGraphQLDto source) {
+    public UpdateGameSeriesRequest convert(UpdateGameSeriesInputGraphQLDto source) {
         return new UpdateGameSeriesRequest(
                 source.seriesId(),
                 source.expectedVersion(),

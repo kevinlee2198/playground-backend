@@ -2,14 +2,13 @@ package com.wilton.playground.league.competition.controller.converter;
 
 import com.wilton.playground.league.competition.controller.dto.LeagueMembershipGraphQLDto;
 import com.wilton.playground.league.competition.domain.LeagueMembership;
-import org.jspecify.annotations.Nullable;
 import org.springframework.core.convert.converter.Converter;
 
 public class LeagueMembershipToLeagueMembershipGraphQLDto
         implements Converter<LeagueMembership, LeagueMembershipGraphQLDto> {
 
     @Override
-    public @Nullable LeagueMembershipGraphQLDto convert(LeagueMembership source) {
+    public LeagueMembershipGraphQLDto convert(LeagueMembership source) {
         LeagueMembershipGraphQLDto dto = new LeagueMembershipGraphQLDto();
         dto.setId(source.getId());
         dto.setLeagueId(source.getLeagueId());

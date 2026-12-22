@@ -2,13 +2,12 @@ package com.wilton.playground.notification.controller.converter;
 
 import com.wilton.playground.notification.controller.dto.MediaChatMessageGraphQLDto;
 import com.wilton.playground.notification.domain.MediaChatMessage;
-import org.jspecify.annotations.Nullable;
 import org.springframework.core.convert.converter.Converter;
 
 public class MediaChatMessageToMediaChatMessageGraphQLDto
         implements Converter<MediaChatMessage, MediaChatMessageGraphQLDto> {
     @Override
-    public @Nullable MediaChatMessageGraphQLDto convert(MediaChatMessage source) {
+    public MediaChatMessageGraphQLDto convert(MediaChatMessage source) {
         MediaChatMessageGraphQLDto destination = new MediaChatMessageGraphQLDto();
 
         destination.setId(source.getId());

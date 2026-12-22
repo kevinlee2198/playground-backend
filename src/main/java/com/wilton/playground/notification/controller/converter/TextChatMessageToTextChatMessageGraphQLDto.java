@@ -2,13 +2,12 @@ package com.wilton.playground.notification.controller.converter;
 
 import com.wilton.playground.notification.controller.dto.TextChatMessageGraphQLDto;
 import com.wilton.playground.notification.domain.TextChatMessage;
-import org.jspecify.annotations.Nullable;
 import org.springframework.core.convert.converter.Converter;
 
 public class TextChatMessageToTextChatMessageGraphQLDto
         implements Converter<TextChatMessage, TextChatMessageGraphQLDto> {
     @Override
-    public @Nullable TextChatMessageGraphQLDto convert(TextChatMessage source) {
+    public TextChatMessageGraphQLDto convert(TextChatMessage source) {
         TextChatMessageGraphQLDto destination = new TextChatMessageGraphQLDto();
 
         destination.setId(source.getId());

@@ -19,7 +19,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
-import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -107,7 +106,7 @@ public class LeaguePrincipalAttributeContributor
     }
 
     @Override
-    public Set<Long> adminIds(@Nullable Long leagueId, @Nullable Long groupId) {
+    public Set<Long> adminIds(Long leagueId, Long groupId) {
         Set<Long> adminIds = new HashSet<>();
         if (leagueId != null) {
             leagueMembershipRepository

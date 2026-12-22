@@ -26,16 +26,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import org.jspecify.annotations.NonNull;
-import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.ObjectMapper;
 
 public class JsonScalar implements Coercing<Object, Object> {
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
     @Override
-    public @Nullable Object serialize(
-            @NonNull Object dataFetcherResult, @NonNull GraphQLContext graphQLContext, @NonNull Locale locale)
+    public Object serialize(Object dataFetcherResult, GraphQLContext graphQLContext, Locale locale)
             throws CoercingSerializeException {
         try {
             return OBJECT_MAPPER.convertValue(dataFetcherResult, Map.class);
@@ -45,8 +42,7 @@ public class JsonScalar implements Coercing<Object, Object> {
     }
 
     @Override
-    public @Nullable Object parseValue(
-            @NonNull Object input, @NonNull GraphQLContext graphQLContext, @NonNull Locale locale)
+    public Object parseValue(Object input, GraphQLContext graphQLContext, Locale locale)
             throws CoercingParseValueException {
         if (input instanceof Map || input instanceof Iterable) {
             return input;
@@ -55,11 +51,7 @@ public class JsonScalar implements Coercing<Object, Object> {
     }
 
     @Override
-    public @Nullable Object parseLiteral(
-            @NonNull Value<?> input,
-            @NonNull CoercedVariables variables,
-            @NonNull GraphQLContext graphQLContext,
-            @NonNull Locale locale)
+    public Object parseLiteral(Value<?> input, CoercedVariables variables, GraphQLContext graphQLContext, Locale locale)
             throws CoercingParseLiteralException {
         return switch (input) {
             case StringValue sv -> sv.getValue();
@@ -86,8 +78,7 @@ public class JsonScalar implements Coercing<Object, Object> {
     }
 
     @Override
-    public @NonNull Value<?> valueToLiteral(
-            @NonNull Object input, @NonNull GraphQLContext graphQLContext, @NonNull Locale locale) {
+    public Value<?> valueToLiteral(Object input, GraphQLContext graphQLContext, Locale locale) {
         return switch (input) {
             case String s -> new StringValue(s);
             case Float f -> new FloatValue(BigDecimal.valueOf(f));

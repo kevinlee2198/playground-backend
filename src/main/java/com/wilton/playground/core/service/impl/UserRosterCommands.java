@@ -296,7 +296,8 @@ public class UserRosterCommands {
     public TeamInstance addUsersToTeamInstance(Long teamInstanceId, Set<Long> userIds, PlaygroundPrincipal principal) {
         TeamAccess team = teamAccess(teamInstanceId);
         assertMayAddUsers(teamInstanceId, team, userIds, principal);
-        List<TeamAdd> adds = List.of(lockedTeamAdd(teamInstanceId, team, false, userIds));
+        List<TeamAdd> adds = List.of(lockedTeamAdd(
+                teamInstanceId, team, false, Objects.requireNonNullElse(userIds, Collections.emptySet())));
         admitToTeams(adds, USER_IDS, principal);
         return joining(
                 recordedGameIds(adds),
