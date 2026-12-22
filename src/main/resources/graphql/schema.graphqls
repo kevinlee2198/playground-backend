@@ -112,6 +112,7 @@ type Query {
   """
   Get mutual follows for the current user (paginated).
   Users where both parties follow each other.
+  Ordered by follow date DESC (most recently followed first).
   For the chat "new conversation" selector.
   User must be authenticated.
   """
@@ -522,6 +523,8 @@ type Mutation {
   startLivestream(input: StartLivestreamInput!): StartLivestreamResult!
   """
   End a livestream on a game. Transitions LivestreamMedia to VideoMedia.
+  A VideoMedia, such as a livestream that has already ended, is returned unchanged. An image or a link returns
+  InvalidInputError with code NOT_A_LIVESTREAM.
   """
   endLivestream(input: EndLivestreamInput!): EndLivestreamResult!
   """

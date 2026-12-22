@@ -5,7 +5,6 @@ import com.wilton.playground.common.controller.dto.error.UserBlockedError;
 import com.wilton.playground.common.controller.dto.error.UserNotFoundError;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
-import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.user.controller.dto.BlockUserInputGraphQLDto;
 import com.wilton.playground.user.controller.dto.BlockUserResponseGraphQLDto;
@@ -86,16 +85,13 @@ public class FollowController {
     public CompletableFuture<Window<FollowGraphQLDto>> followers(
             UserGraphQLDto source,
             ScrollSubrange subrange,
-            @ContextValue(required = false) BlockedUserContext blockedUserContext,
+            @ContextValue(required = false) PlaygroundPrincipal principal,
             DataFetchingEnvironment environment) {
         return UserPreferencesController.ifProfileVisible(
                 source,
                 environment,
                 user -> followService
-                        .getFollowers(
-                                user.getId(),
-                                followScrollable(subrange),
-                                BlockedUserContext.orEmpty(blockedUserContext))
+                        .getFollowers(user.getId(), followScrollable(subrange), principal)
                         .map(follow -> conversionService.convert(follow, FollowGraphQLDto.class)));
     }
 
@@ -103,16 +99,13 @@ public class FollowController {
     public CompletableFuture<Window<FollowGraphQLDto>> following(
             UserGraphQLDto source,
             ScrollSubrange subrange,
-            @ContextValue(required = false) BlockedUserContext blockedUserContext,
+            @ContextValue(required = false) PlaygroundPrincipal principal,
             DataFetchingEnvironment environment) {
         return UserPreferencesController.ifProfileVisible(
                 source,
                 environment,
                 user -> followService
-                        .getFollowing(
-                                user.getId(),
-                                followScrollable(subrange),
-                                BlockedUserContext.orEmpty(blockedUserContext))
+                        .getFollowing(user.getId(), followScrollable(subrange), principal)
                         .map(follow -> conversionService.convert(follow, FollowGraphQLDto.class)));
     }
 
@@ -127,12 +120,8 @@ public class FollowController {
     @QueryMapping
     public Window<UserGraphQLDto> mutualFollows(
             ScrollSubrange subrange, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
-        Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
-        Sort sort = Sort.by("id");
-
         return followService
-                .getMutualFollows(new Scrollable(position, limit, sort), principal)
+                .getMutualFollows(followScrollable(subrange), principal)
                 .map(user -> conversionService.convert(user, UserGraphQLDto.class));
     }
 

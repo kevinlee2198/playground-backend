@@ -8,11 +8,13 @@ import com.wilton.playground.user.service.FollowService;
 import com.wilton.playground.user.service.UserPairLock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.graphql.test.tester.GraphQlTester;
 
 class FollowRequestBulkApprovalIntegrationTest extends AbstractFollowIntegrationTest {
 
@@ -213,6 +215,81 @@ class FollowRequestBulkApprovalIntegrationTest extends AbstractFollowIntegration
 
         assertThat(followersOf(owner.id())).isEqualTo(251);
         assertThat(pendingFor(owner.id())).isZero();
+    }
+
+    @Test
+    void followsApprovedInOneChunk_shareOneDate_pagesOfOneWalkEachFollowerOnce_forwardAndBackward() {
+        List<Long> requesters = insertBacklog(owner.id(), 4);
+        setVisibility(owner, "PUBLIC");
+        awaitBulkPublications("COMPLETED", 1);
+        assertThat(jdbcTemplate.queryForObject(
+                        "select count(distinct created_date) from follow where following_id = ?",
+                        Long.class,
+                        owner.id()))
+                .as("one chunk writes one created_date")
+                .isOne();
+        Map<String, String> labels = new HashMap<>();
+        for (int i = 0; i < requesters.size(); i++) {
+            labels.put(String.valueOf(requesters.get(i)), "r" + i);
+        }
+        List<String> newestFirst = jdbcTemplate
+                .queryForList(
+                        "select follower_id from follow where following_id = ? order by id desc",
+                        Long.class,
+                        owner.id())
+                .stream()
+                .map(id -> labels.get(String.valueOf(id)))
+                .toList();
+
+        List<String> forward = new ArrayList<>();
+        FollowersPage page = followersPage("first: 1", labels);
+        forward.add(page.label());
+        for (int pages = 0; page.hasNextPage() && pages < 10; pages++) {
+            page = followersPage("first: 1, after: \"%s\"".formatted(page.cursor()), labels);
+            forward.add(page.label());
+        }
+        List<String> backward = new ArrayList<>();
+        do {
+            page = followersPage("last: 1, before: \"%s\"".formatted(page.cursor()), labels);
+            backward.add(page.label());
+        } while (page.hasPreviousPage() && backward.size() < 10);
+
+        assertThat(forward).as("forward, newest first, ties by id").isEqualTo(newestFirst);
+        assertThat(backward)
+                .as("backward from the oldest")
+                .isEqualTo(newestFirst.subList(0, 3).reversed());
+    }
+
+    private record FollowersPage(String label, String cursor, boolean hasNextPage, boolean hasPreviousPage) {}
+
+    private FollowersPage followersPage(String window, Map<String, String> labels) {
+        GraphQlTester.Response response =
+                owner.tester().document("""
+                        query {
+                          user(input: { id: %d }) {
+                            followers(%s) {
+                              edges { cursor node { follower { id } } }
+                              pageInfo { hasNextPage hasPreviousPage }
+                            }
+                          }
+                        }
+                        """.formatted(owner.id(), window)).execute();
+        response.errors().verify();
+        List<String> ids = response.path("user.followers.edges[*].node.follower.id")
+                .entityList(String.class)
+                .get();
+        assertThat(ids.size()).as("followers on a page of one").isOne();
+        return new FollowersPage(
+                labels.getOrDefault(ids.getFirst(), "someone else"),
+                response.path("user.followers.edges[0].cursor")
+                        .entity(String.class)
+                        .get(),
+                response.path("user.followers.pageInfo.hasNextPage")
+                        .entity(Boolean.class)
+                        .get(),
+                response.path("user.followers.pageInfo.hasPreviousPage")
+                        .entity(Boolean.class)
+                        .get());
     }
 
     private GameRowLockGate secondChunkGate(List<Long> requesters) {

@@ -18,6 +18,7 @@ import graphql.schema.GraphQLEnumType;
 import graphql.schema.GraphQLEnumValueDefinition;
 import graphql.schema.GraphQLFieldDefinition;
 import graphql.schema.GraphQLFieldsContainer;
+import graphql.schema.GraphQLImplementingType;
 import graphql.schema.GraphQLInputObjectType;
 import graphql.schema.GraphQLInterfaceType;
 import graphql.schema.GraphQLNamedType;
@@ -37,7 +38,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -94,10 +94,116 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
         NULL_WHEN_HIDDEN,
         LEFT_OUT_WHEN_HIDDEN,
         NOT_REACHABLE_IN_A_BLOCK,
+        SHOWN_ON_PURPOSE,
+        INTERFACE,
         SHOWN
     }
 
-    record UserFieldRule(BlockTreatment treatment, String pinningTest) {}
+    record UserFieldRule(BlockTreatment treatment, List<String> pinningTests) {}
+
+    enum TextTreatment {
+        ACCOUNT_OWN,
+        NOT_AN_ACCOUNT,
+        NULL_WHEN_HIDDEN,
+        SERVER_VALUE,
+        INTERFACE,
+        SHOWN
+    }
+
+    record TextFieldRule(TextTreatment treatment, List<String> pinningTests) {}
+
+    private static final Set<String> ROOT_TYPE_NAMES = Set.of("Query", "Mutation", "Subscription");
+
+    private static final Set<String> NAME_OR_AUTHORED_TEXT_FIELD_NAMES = Set.of(
+            "displayName", "username", "firstName", "lastName", "biography", "note", "reason", "content", "caption");
+
+    static final Map<String, TextFieldRule> TEXT_FIELDS = Map.ofEntries(
+            text("User.username", TextTreatment.ACCOUNT_OWN),
+            text("User.displayName", TextTreatment.ACCOUNT_OWN),
+            text("User.firstName", TextTreatment.ACCOUNT_OWN),
+            text("User.lastName", TextTreatment.ACCOUNT_OWN),
+            text("User.biography", TextTreatment.ACCOUNT_OWN),
+            text("CurrentUser.username", TextTreatment.ACCOUNT_OWN),
+            text("CurrentUser.displayName", TextTreatment.ACCOUNT_OWN),
+            text("CurrentUser.firstName", TextTreatment.ACCOUNT_OWN),
+            text("CurrentUser.lastName", TextTreatment.ACCOUNT_OWN),
+            text("CurrentUser.biography", TextTreatment.ACCOUNT_OWN),
+            text("CurrentUser.email", TextTreatment.ACCOUNT_OWN),
+            text("GuestParticipant.displayName", TextTreatment.NOT_AN_ACCOUNT),
+            text(
+                    "GameResultDisputedNotification.note",
+                    TextTreatment.NULL_WHEN_HIDDEN,
+                    "LeagueNotificationIntegrationTest#dispute_reporterBlockedDisputer_notificationDelivered_noteNull"),
+            text("GameMedia.title", TextTreatment.INTERFACE),
+            text("GameMedia.url", TextTreatment.INTERFACE),
+            text("GameMedia.thumbnailUrl", TextTreatment.INTERFACE),
+            text("Game.shareToken", TextTreatment.SERVER_VALUE),
+            text("GameSeries.rrule", TextTreatment.SERVER_VALUE),
+            text("InviteLink.tokenPreview", TextTreatment.SERVER_VALUE),
+            text("CreateInviteLinkResponse.token", TextTreatment.SERVER_VALUE),
+            text("SendInvitationsResponse.skippedDuplicates", TextTreatment.SERVER_VALUE),
+            text("League.timezone", TextTreatment.SERVER_VALUE),
+            text("Group.timezone", TextTreatment.SERVER_VALUE),
+            shownText("LeaguePlayer.displayName"),
+            shownText("GroupPlayer.displayName"),
+            shownText("OccurrenceRsvp.guestName"),
+            shownText("GameIssueReportedNotification.note"),
+            shownText("GameResultVoidedNotification.reason"),
+            shownText("TextChatMessage.content"),
+            shownText("MediaChatMessage.caption"),
+            shownText("ImageMedia.title"),
+            shownText("ImageMedia.url"),
+            shownText("ImageMedia.thumbnailUrl"),
+            shownText("VideoMedia.title"),
+            shownText("VideoMedia.description"),
+            shownText("VideoMedia.url"),
+            shownText("VideoMedia.thumbnailUrl"),
+            shownText("VideoMedia.embedUrl"),
+            shownText("LivestreamMedia.title"),
+            shownText("LivestreamMedia.description"),
+            shownText("LivestreamMedia.url"),
+            shownText("LivestreamMedia.thumbnailUrl"),
+            shownText("LivestreamMedia.embedUrl"),
+            shownText("LinkMedia.title"),
+            shownText("LinkMedia.description"),
+            shownText("LinkMedia.url"),
+            shownText("LinkMedia.thumbnailUrl"),
+            shownText("GroupChatRoom.name"),
+            shownText("Game.description"),
+            shownText("GameSeries.name"),
+            shownText("GameSeries.locationName"),
+            shownText("Season.name"),
+            shownText("TeamInstance.name"),
+            shownText("TeamInstance.description"),
+            shownText("Group.name"),
+            shownText("Group.description"),
+            shownText("Group.slug"),
+            shownText("Group.sportSubtype"),
+            shownText("League.name"),
+            shownText("League.description"),
+            shownText("League.slug"),
+            shownText("League.sportSubtype"),
+            shownText("LeagueTeam.name"),
+            shownText("LeagueTeam.color"),
+            shownText("Organization.name"),
+            shownText("Organization.description"),
+            shownText("Organization.slug"),
+            shownText("Invitation.email"),
+            shownText("InvitePreview.ownerName"),
+            shownText("LeagueMemberAddedNotification.leagueName"),
+            shownText("LeagueMemberRemovedNotification.leagueName"),
+            shownText("LeagueArchivedNotification.leagueName"),
+            shownText("GroupMemberAddedNotification.groupName"),
+            shownText("GroupMemberRemovedNotification.groupName"));
+
+    private static Map.Entry<String, TextFieldRule> text(
+            String field, TextTreatment treatment, String... pinningTests) {
+        return Map.entry(field, new TextFieldRule(treatment, List.of(pinningTests)));
+    }
+
+    private static Map.Entry<String, TextFieldRule> shownText(String field) {
+        return text(field, TextTreatment.SHOWN);
+    }
 
     private static final String ON_SHARED_GAMES = "BlockedUsersOnSharedGamesIntegrationTest#";
 
@@ -155,15 +261,28 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     "LinkMedia.addedBy",
                     BlockTreatment.NOT_REACHABLE_IN_A_BLOCK,
                     "GameMediaIntegrationTest.Authorization#blockedUserMedia_isExcludedFromGameMedia"),
+            pinned(
+                    "Follow.follower",
+                    BlockTreatment.SHOWN_ON_PURPOSE,
+                    "FollowIntegrationTest.FollowListsAcrossABlock#viewerReadsUsersFollowers_personInABlockNotListed",
+                    "FollowBlockRaceIntegrationTest#blockHolds_approveWaits_notFound_noFollow"),
+            pinned(
+                    "Follow.following",
+                    BlockTreatment.SHOWN_ON_PURPOSE,
+                    "FollowIntegrationTest.FollowListsAcrossABlock#viewerReadsUsersFollowing_personInABlockNotListed"),
+            pinned(
+                    "UserEdge.node",
+                    BlockTreatment.SHOWN_ON_PURPOSE,
+                    "UserSearchPagingIntegrationTest#theCallerAndBlockedUsers_stayExcludedOnLaterPages"),
+            interfaceField("Edge.node"),
+            interfaceField("HasUser.user"),
+            interfaceField("GameMedia.addedBy"),
             shown("AddedToGameNotification.addedBy"),
             shown("BaseballBattingStats.user"),
             shown("BaseballFieldingStats.user"),
             shown("BaseballPitchingStats.user"),
             shown("BasketballStats.user"),
             shown("ChatRoomMember.user"),
-            shown("Edge.node"),
-            shown("Follow.follower"),
-            shown("Follow.following"),
             shown("FollowRequestApprovedNotification.approver"),
             shown("FollowRequestReceivedNotification.requester"),
             shown("FootballDefensiveStats.user"),
@@ -173,7 +292,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             shown("GameInvitation.inviter"),
             shown("GameInvitationReceivedNotification.inviter"),
             shown("GameIssueReportedNotification.reporter"),
-            shown("GameMedia.addedBy"),
             shown("GameMember.user"),
             shown("GameResult.confirmedBy"),
             shown("GameResult.reportedBy"),
@@ -187,7 +305,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             shown("GroupMembership.invitedBy"),
             shown("GroupMembership.user"),
             shown("GroupPlayer.user"),
-            shown("HasUser.user"),
             shown("Invitation.acceptedBy"),
             shown("Invitation.invitedBy"),
             shown("Invitation.invitee"),
@@ -221,7 +338,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             shown("TextChatMessage.user"),
             shown("UnfollowUserResponse.user"),
             shown("UserChatMessage.user"),
-            shown("UserEdge.node"),
             shown("VideoMedia.addedBy"),
             shown("VolleyballStats.user"),
             shown("WithdrawFromOccurrenceResponse.promotedUser"));
@@ -229,12 +345,17 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
     private static final Set<BlockTreatment> HIDING_TREATMENTS =
             Set.of(BlockTreatment.GAME_USER, BlockTreatment.NULL_WHEN_HIDDEN, BlockTreatment.LEFT_OUT_WHEN_HIDDEN);
 
-    private static Map.Entry<String, UserFieldRule> pinned(String field, BlockTreatment treatment, String pinningTest) {
-        return Map.entry(field, new UserFieldRule(treatment, pinningTest));
+    private static Map.Entry<String, UserFieldRule> pinned(
+            String field, BlockTreatment treatment, String... pinningTests) {
+        return Map.entry(field, new UserFieldRule(treatment, List.of(pinningTests)));
     }
 
     private static Map.Entry<String, UserFieldRule> shown(String field) {
-        return Map.entry(field, new UserFieldRule(BlockTreatment.SHOWN, null));
+        return Map.entry(field, new UserFieldRule(BlockTreatment.SHOWN, List.of()));
+    }
+
+    private static Map.Entry<String, UserFieldRule> interfaceField(String field) {
+        return Map.entry(field, new UserFieldRule(BlockTreatment.INTERFACE, List.of()));
     }
 
     static final Set<String> EXPLICITLY_RESOLVED = Set.of(
@@ -340,16 +461,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
 
         @Test
         void everyFieldThatCanReturnAUserIsClassified() {
-            Set<String> userInterfaces = graphQlSource.schema().getObjectType("User").getInterfaces().stream()
-                    .map(GraphQLNamedType::getName)
-                    .collect(Collectors.toSet());
-            Set<String> found =
-                    fieldsWhoseTypeMatches(fieldType -> fieldType.getName().equals("User")
-                            || fieldType instanceof GraphQLUnionType union && hasMember(union, "User")
-                            || fieldType instanceof GraphQLInterfaceType
-                                    && userInterfaces.contains(fieldType.getName()));
-
-            assertThat(found)
+            assertThat(fieldsThatCanReturnAUser())
                     .as("A field that can return a User was added or removed. Classify it in USER_FIELDS. SHOWN is a"
                             + " backlog entry, not a decision that it is safe: route the resolver through HiddenUsers"
                             + " unless the person cannot be in a block with the viewer there.")
@@ -472,22 +584,133 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void everyHidingRuleNamesAnExistingTest() {
-            Map<String, Class<?>> testClasses = testClassesNamed(USER_FIELDS.values().stream()
-                    .map(UserFieldRule::pinningTest)
-                    .filter(Objects::nonNull)
+        void everyPinnedTreatmentNamesAnExistingTest() {
+            Map<String, List<String>> pins = new HashMap<>();
+            USER_FIELDS.forEach((field, rule) -> {
+                if (rule.treatment() != BlockTreatment.SHOWN && rule.treatment() != BlockTreatment.INTERFACE) {
+                    pins.put(field, rule.pinningTests());
+                }
+            });
+            TEXT_FIELDS.forEach((field, rule) -> {
+                if (rule.treatment() == TextTreatment.NULL_WHEN_HIDDEN) {
+                    pins.put(field, rule.pinningTests());
+                }
+            });
+            Map<String, Class<?>> testClasses = testClassesNamed(pins.values().stream()
+                    .flatMap(List::stream)
                     .map(test -> test.split("[.#]")[0])
                     .collect(Collectors.toSet()));
 
-            List<String> offenders = USER_FIELDS.entrySet().stream()
-                    .filter(entry -> entry.getValue().treatment() != BlockTreatment.SHOWN)
-                    .filter(entry -> !namesAnExistingTest(entry.getValue().pinningTest(), testClasses))
+            List<String> offenders = pins.entrySet().stream()
+                    .filter(entry -> entry.getValue().isEmpty()
+                            || !entry.getValue().stream().allMatch(test -> namesAnExistingTest(test, testClasses)))
                     .map(Map.Entry::getKey)
+                    .sorted()
                     .toList();
 
             assertThat(offenders)
-                    .as("Every rule that is not SHOWN names an existing test as Outer.Inner#method")
+                    .as(
+                            "Every user field rule other than SHOWN or INTERFACE, and every NULL_WHEN_HIDDEN text field, names"
+                                    + " existing tests as Outer.Inner#method")
                     .isEmpty();
+        }
+
+        @Test
+        void interfaceTreatmentIsOnlyOnInterfaceFields() {
+            Stream<String> textInterfaceFields = TEXT_FIELDS.entrySet().stream()
+                    .filter(entry -> entry.getValue().treatment() == TextTreatment.INTERFACE)
+                    .map(Map.Entry::getKey);
+            List<String> offenders = Stream.concat(
+                            fieldsTreatedAs(BlockTreatment.INTERFACE).stream(), textInterfaceFields)
+                    .filter(name ->
+                            !(graphQlSource.schema().getType(name.split("\\.")[0]) instanceof GraphQLInterfaceType))
+                    .toList();
+
+            assertThat(offenders)
+                    .as("INTERFACE labels a field declared on an interface; its implementers are classified one by one")
+                    .isEmpty();
+        }
+
+        @Test
+        void everyTextFieldNearAPersonOrNamedLikeAName_isClassified() {
+            Set<String> typesWithAUserField = nonRootTypesOf(fieldsThatCanReturnAUser());
+            Set<String> typesCarryingAPerson = new HashSet<>(typesWithAUserField);
+            typesCarryingAPerson.addAll(nonRootTypesOf(fieldsWhoseTypeMatches(fieldType ->
+                    typesWithAUserField.contains(nodeTypeIfConnection(fieldType).getName()))));
+            Set<String> found = new HashSet<>();
+            for (GraphQLNamedType type : graphQlSource.schema().getAllTypesAsList()) {
+                if (type instanceof GraphQLFieldsContainer container
+                        && !type.getName().startsWith("__")
+                        && !isAnError(type)) {
+                    boolean carriesAPerson = typesCarryingAPerson.contains(type.getName());
+                    container.getFieldDefinitions().stream()
+                            .filter(field -> NAME_OR_AUTHORED_TEXT_FIELD_NAMES.contains(field.getName())
+                                    || carriesAPerson
+                                            && isString(field)
+                                            && !field.getName().equals("cursor"))
+                            .forEach(field -> found.add(type.getName() + "." + field.getName()));
+                }
+            }
+
+            assertThat(found)
+                    .as("A String field on a type that carries a person (in a field of its own, or one step out through"
+                            + " an object, list or connection), or a field named like a name or authored text, was added"
+                            + " or removed. Classify it in TEXT_FIELDS. SHOWN is a backlog entry, not a decision that"
+                            + " the text is safe to show someone in a block with its author.")
+                    .containsExactlyInAnyOrderElementsOf(TEXT_FIELDS.keySet());
+        }
+
+        @Test
+        void nullWhenHiddenTextFieldsAreNullable() {
+            List<String> offenders = TEXT_FIELDS.entrySet().stream()
+                    .filter(entry -> entry.getValue().treatment() == TextTreatment.NULL_WHEN_HIDDEN)
+                    .map(Map.Entry::getKey)
+                    .filter(name -> fieldNamed(name).getType() instanceof GraphQLNonNull)
+                    .toList();
+
+            assertThat(offenders)
+                    .as("NULL_WHEN_HIDDEN text fields must be nullable")
+                    .isEmpty();
+        }
+
+        private Set<String> fieldsThatCanReturnAUser() {
+            Set<String> userInterfaces = graphQlSource.schema().getObjectType("User").getInterfaces().stream()
+                    .map(GraphQLNamedType::getName)
+                    .collect(Collectors.toSet());
+            return fieldsWhoseTypeMatches(fieldType -> fieldType.getName().equals("User")
+                    || fieldType instanceof GraphQLUnionType union && hasMember(union, "User")
+                    || fieldType instanceof GraphQLInterfaceType && userInterfaces.contains(fieldType.getName()));
+        }
+
+        private static Set<String> nonRootTypesOf(Set<String> qualifiedFields) {
+            return qualifiedFields.stream()
+                    .map(field -> field.split("\\.")[0])
+                    .filter(type -> !ROOT_TYPE_NAMES.contains(type))
+                    .collect(Collectors.toSet());
+        }
+
+        private static GraphQLNamedType nodeTypeIfConnection(GraphQLNamedType type) {
+            if (!(type instanceof GraphQLObjectType object) || !implementsInterface(object, "Connection")) {
+                return type;
+            }
+            GraphQLFieldsContainer edge = (GraphQLFieldsContainer)
+                    GraphQLTypeUtil.unwrapAll(object.getFieldDefinition("edges").getType());
+            return GraphQLTypeUtil.unwrapAll(edge.getFieldDefinition("node").getType());
+        }
+
+        private static boolean isString(GraphQLFieldDefinition field) {
+            return GraphQLTypeUtil.unwrapAll(field.getType()).getName().equals("String");
+        }
+
+        private static boolean isAnError(GraphQLNamedType type) {
+            return type.getName().equals("Error")
+                    || type instanceof GraphQLImplementingType implementing
+                            && implementsInterface(implementing, "Error");
+        }
+
+        private static boolean implementsInterface(GraphQLImplementingType type, String interfaceName) {
+            return type.getInterfaces().stream()
+                    .anyMatch(anInterface -> anInterface.getName().equals(interfaceName));
         }
 
         private static boolean hasMember(GraphQLUnionType union, String memberName) {
@@ -509,7 +732,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
         }
 
         private static boolean namesAnExistingTest(String pinningTest, Map<String, Class<?>> testClasses) {
-            if (pinningTest == null || !pinningTest.contains("#")) {
+            if (!pinningTest.contains("#")) {
                 return false;
             }
             String[] classAndMethod = pinningTest.split("#", 2);

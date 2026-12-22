@@ -433,6 +433,42 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
+        void endingAnImageOrLink_invalidInput_itemUnchanged() {
+            HttpGraphQlTester tester = authenticatedTester(USER_ID + "-not-live");
+            String gameId = createBasketballGameAndGetId(tester);
+            startGame(tester, gameId);
+            String linkId = addGameMediaLinkAndGetId(tester, gameId, "https://example.com/recap");
+            assertThat(mediaTypeOf(linkId)).isEqualTo("LINK");
+
+            assertEndingIsRefused(tester, linkId);
+            assertThat(mediaTypeOf(linkId)).isEqualTo("LINK");
+
+            jdbcTemplate.update("UPDATE game_media SET media_type = 'IMAGE' WHERE id = ?", Long.parseLong(linkId));
+            assertEndingIsRefused(tester, linkId);
+            assertThat(mediaTypeOf(linkId)).isEqualTo("IMAGE");
+        }
+
+        private static void assertEndingIsRefused(HttpGraphQlTester tester, String mediaId) {
+            tester.document("""
+                            mutation {
+                              endLivestream(input: { id: %s }) {
+                                __typename
+                                ... on InvalidInputError { field code }
+                              }
+                            }
+                            """.formatted(mediaId))
+                    .execute()
+                    .path("endLivestream.__typename")
+                    .entity(String.class)
+                    .isEqualTo("InvalidInputError")
+                    .path("endLivestream.field")
+                    .valueIsNull()
+                    .path("endLivestream.code")
+                    .entity(String.class)
+                    .isEqualTo("NOT_A_LIVESTREAM");
+        }
+
+        @Test
         void startLivestream_gameNotInProgress_returnsGameNotInProgressError() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID + "-scheduled");
 

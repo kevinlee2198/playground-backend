@@ -11,9 +11,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
-import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.user.domain.Follow;
@@ -46,8 +44,6 @@ import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.data.domain.ScrollPosition;
-import org.springframework.data.domain.Window;
 import org.springframework.security.access.AccessDeniedException;
 
 class FollowServiceImplTest {
@@ -77,9 +73,6 @@ class FollowServiceImplTest {
 
     @Mock
     private UserPairLock userPairLock;
-
-    @Mock
-    private BlockedUserContext blockedUserContext;
 
     @BeforeEach
     void setUp() {
@@ -542,26 +535,6 @@ class FollowServiceImplTest {
             followService.unblockUser(2L, principal);
 
             verify(userBlockRepository).delete(existingBlock);
-        }
-    }
-
-    @Nested
-    class GetFollowers {
-
-        @Test
-        void filtersBlockedUsers() {
-            Follow followA = createFollow(20L, 30L);
-            Follow followB = createFollow(40L, 30L);
-            Window<Follow> window = Window.from(List.of(followA, followB), i -> ScrollPosition.offset(i), false);
-
-            when(followRepository.findByFollowing_Id(eq(30L), any(), any(), any()))
-                    .thenReturn(window);
-            when(blockedUserContext.getBlockedUserIds()).thenReturn(Set.of(20L));
-
-            Window<Follow> result = followService.getFollowers(30L, Scrollable.ofSize(10), blockedUserContext);
-
-            assertThat(result.getContent()).hasSize(1);
-            assertThat(result.getContent().get(0).getFollower().getId()).isEqualTo(40L);
         }
     }
 

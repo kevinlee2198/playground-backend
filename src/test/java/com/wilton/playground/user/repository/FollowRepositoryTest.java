@@ -1,34 +1,67 @@
 package com.wilton.playground.user.repository;
 
+import static com.wilton.playground.user.repository.FollowSpecifications.followersOf;
+import static com.wilton.playground.user.repository.FollowSpecifications.followingOf;
+import static com.wilton.playground.user.repository.FollowSpecifications.mutualFollowsOf;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
+import com.wilton.playground.user.controller.converter.FollowToFollowGraphQLDto;
+import com.wilton.playground.user.controller.converter.PlaygroundUserToUserGraphQLDto;
 import com.wilton.playground.user.domain.Follow;
+import com.wilton.playground.user.domain.PlaygroundUser;
 import jakarta.persistence.EntityManager;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.regex.Pattern;
+import org.hibernate.resource.jdbc.spi.StatementInspector;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.TestPropertySource;
 
+@TestPropertySource(
+        properties =
+                "spring.jpa.properties.hibernate.session_factory.statement_inspector=com.wilton.playground.user.repository.FollowRepositoryTest$CapturedSql")
 class FollowRepositoryTest extends AbstractDataJpaTest {
 
     private static final Long ALICE_ID = 1L;
     private static final Long BOB_ID = 2L;
     private static final Long CAROL_ID = 3L;
     private static final Long DAVE_ID = 4L;
+    private static final Instant FIRST_FOLLOW = Instant.parse("2026-01-01T00:00:00Z");
+    private static final Sort NEWEST_FIRST = Sort.by(Sort.Order.desc("createdDate"), Sort.Order.desc("id"));
 
     @Autowired
     private FollowRepository followRepository;
 
     @Autowired
     private EntityManager entityManager;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    private int followsInserted;
 
     @BeforeEach
     void setUp() {
@@ -85,87 +118,235 @@ class FollowRepositoryTest extends AbstractDataJpaTest {
     }
 
     @Nested
-    class FindByFollowing_Id {
+    class FollowLists {
 
         @Test
-        void withMultipleFollowers_returnsAllFollowers() {
-            Window<Follow> result = followRepository.findByFollowing_Id(
-                    BOB_ID, ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.DESC, "id"));
-
-            assertThat(result.getContent()).hasSize(2);
-            assertThat(result.getContent())
-                    .extracting(f -> f.getFollower().getId())
-                    .containsExactlyInAnyOrder(ALICE_ID, DAVE_ID);
+        void followersOf_noViewer_newestFirst() {
+            assertThat(listed(followersOf(BOB_ID, null), Follow::getFollower).equals(List.of(DAVE_ID, ALICE_ID)))
+                    .as("bob's followers, newest first")
+                    .isTrue();
         }
 
         @Test
-        void withNoFollowers_returnsEmpty() {
-            Window<Follow> result = followRepository.findByFollowing_Id(
-                    CAROL_ID, ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.DESC, "id"));
+        void followersOf_viewerBlockedByAFollower_leavesThatFollowerOut() {
+            insertBlock(DAVE_ID, CAROL_ID);
 
-            assertThat(result.getContent()).hasSize(1);
-            assertThat(result.getContent().getFirst().getFollower().getId()).isEqualTo(ALICE_ID);
+            assertThat(listed(followersOf(BOB_ID, CAROL_ID), Follow::getFollower)
+                            .equals(List.of(ALICE_ID)))
+                    .as("the follower who blocked the viewer is left out")
+                    .isTrue();
         }
 
         @Test
-        void withLimit_returnsPaginatedResults() {
-            Window<Follow> result = followRepository.findByFollowing_Id(
-                    BOB_ID, ScrollPosition.offset(), Limit.of(1), Sort.by(Sort.Direction.DESC, "id"));
+        void followersOf_viewerBlocksAFollower_leavesThatFollowerOut() {
+            insertBlock(CAROL_ID, ALICE_ID);
 
-            assertThat(result.getContent()).hasSize(1);
-            assertThat(result.hasNext()).isTrue();
+            assertThat(listed(followersOf(BOB_ID, CAROL_ID), Follow::getFollower)
+                            .equals(List.of(DAVE_ID)))
+                    .as("the follower the viewer blocked is left out")
+                    .isTrue();
         }
 
         @Test
-        void withDescOrdering_returnsNewestFirst() {
-            Window<Follow> firstPage = followRepository.findByFollowing_Id(
-                    BOB_ID, ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.DESC, "id"));
+        void followingOf_viewerInABlockWithAFollowedAccount_leavesItOut() {
+            insertBlock(DAVE_ID, CAROL_ID);
 
-            List<Follow> follows = firstPage.getContent();
-            assertThat(follows).hasSize(2);
-            assertThat(follows.get(0).getId()).isGreaterThan(follows.get(1).getId());
+            assertThat(listed(followingOf(ALICE_ID, null), Follow::getFollowing).equals(List.of(CAROL_ID, BOB_ID)))
+                    .as("everyone alice follows, newest first")
+                    .isTrue();
+            assertThat(listed(followingOf(ALICE_ID, DAVE_ID), Follow::getFollowing)
+                            .equals(List.of(BOB_ID)))
+                    .as("the followed account in a block with the viewer is left out")
+                    .isTrue();
+        }
+
+        @Test
+        void followingOf_followedAccountBlocksTheViewer_leavesItOut() {
+            insertBlock(CAROL_ID, DAVE_ID);
+
+            assertThat(listed(followingOf(ALICE_ID, DAVE_ID), Follow::getFollowing)
+                            .equals(List.of(BOB_ID)))
+                    .as("the followed account that blocked the viewer is left out")
+                    .isTrue();
+        }
+
+        @Test
+        void mutualFollowsOf_onlyThoseWhoFollowBack() {
+            insertFollow(BOB_ID, ALICE_ID);
+
+            assertThat(listed(mutualFollowsOf(ALICE_ID), Follow::getFollowing).equals(List.of(BOB_ID)))
+                    .as("alice follows bob and carol; only bob follows back")
+                    .isTrue();
+        }
+
+        private List<Long> listed(Specification<Follow> spec, Function<Follow, PlaygroundUser> side) {
+            entityManager.flush();
+            return followRepository
+                    .findBy(spec, query -> query.sortBy(NEWEST_FIRST).limit(10).scroll(ScrollPosition.keyset()))
+                    .stream()
+                    .map(follow -> side.apply(follow).getId())
+                    .toList();
         }
     }
 
     @Nested
-    class FindByFollower_Id {
+    class StatementsPerPage {
+
+        private static final int LISTED = 25;
+        private static final Long FIRST_LISTED_ID = 101L;
+        private static final FollowToFollowGraphQLDto FOLLOW_TO_DTO = new FollowToFollowGraphQLDto();
+        private static final PlaygroundUserToUserGraphQLDto USER_TO_DTO = new PlaygroundUserToUserGraphQLDto();
+
+        @ParameterizedTest(name = "page of {0}")
+        @ValueSource(ints = {5, 20})
+        void followersPage_oneStatement(int pageSize) {
+            insertListedUsers("Follower", id -> insertFollow(id, BOB_ID));
+
+            List<String> statements = statementsFor(
+                    followersOf(BOB_ID, CAROL_ID), pageSize, page -> page.forEach(FOLLOW_TO_DTO::convert));
+
+            assertThat(statements).as(String.join("\n", statements)).hasSize(1);
+        }
+
+        @ParameterizedTest(name = "page of {0}")
+        @ValueSource(ints = {5, 20})
+        void followingPage_oneStatement(int pageSize) {
+            insertListedUsers("Followed", id -> insertFollow(ALICE_ID, id));
+
+            List<String> statements = statementsFor(
+                    followingOf(ALICE_ID, CAROL_ID), pageSize, page -> page.forEach(FOLLOW_TO_DTO::convert));
+
+            assertThat(statements).as(String.join("\n", statements)).hasSize(1);
+        }
+
+        @ParameterizedTest(name = "page of {0}")
+        @ValueSource(ints = {5, 20})
+        void mutualFollowsPage_oneStatement_withTheUsersTheCallerConverts(int pageSize) {
+            insertListedUsers("Mutual", id -> {
+                insertFollow(ALICE_ID, id);
+                insertFollow(id, ALICE_ID);
+            });
+
+            List<String> statements = statementsFor(
+                    mutualFollowsOf(ALICE_ID),
+                    pageSize,
+                    page -> page.map(Follow::getFollowing).forEach(USER_TO_DTO::convert));
+
+            assertThat(statements).as(String.join("\n", statements)).hasSize(1);
+        }
+
+        private void insertListedUsers(String lastName, Consumer<Long> follows) {
+            for (long id = FIRST_LISTED_ID; id < FIRST_LISTED_ID + LISTED; id++) {
+                insertUser(id, "listed" + id, "Listed", lastName);
+                follows.accept(id);
+            }
+        }
+
+        private List<String> statementsFor(Specification<Follow> spec, int pageSize, Consumer<Window<Follow>> caller) {
+            entityManager.flush();
+            entityManager.clear();
+            CapturedSql.STATEMENTS.clear();
+            caller.accept(followRepository.scroll(
+                    spec, new Scrollable(ScrollPosition.keyset(), Limit.of(pageSize), NEWEST_FIRST)));
+            return List.copyOf(CapturedSql.STATEMENTS);
+        }
+    }
+
+    @Nested
+    class QueryPlans {
+
+        private static final ScrollPosition INSIDE_THE_LIST =
+                ScrollPosition.forward(Map.of("createdDate", FIRST_FOLLOW, "id", 1L));
 
         @Test
-        void withMultipleFollowing_returnsAll() {
-            Window<Follow> result = followRepository.findByFollower_Id(
-                    ALICE_ID, ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.DESC, "id"));
+        void followersSpec_planIsAntiJoinOnTheKeysetIndex_noSort() {
+            List<String> plan = planOf(followersOf(BOB_ID, CAROL_ID), INSIDE_THE_LIST);
 
-            assertThat(result.getContent()).hasSize(2);
-            assertThat(result.getContent())
-                    .extracting(f -> f.getFollowing().getId())
-                    .containsExactlyInAnyOrder(BOB_ID, CAROL_ID);
+            assertThat(plan)
+                    .as(String.join("\n", plan))
+                    .anyMatch(line -> line.contains("Index Scan using follow_following_id_created_idx"))
+                    .anyMatch(line -> line.contains("Anti Join"))
+                    .anyMatch(line -> line.contains("Index Only Scan using user_block_"))
+                    .noneMatch(line -> line.contains("Seq Scan"))
+                    .noneMatch(line -> line.contains("Sort"));
         }
 
         @Test
-        void withNoFollowing_returnsEmpty() {
-            Window<Follow> result = followRepository.findByFollower_Id(
-                    CAROL_ID, ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.DESC, "id"));
+        void followersSpec_backward_indexScanBackward_noSort() {
+            List<String> plan = planOf(
+                    followersOf(BOB_ID, CAROL_ID),
+                    ScrollPosition.backward(Map.of("createdDate", FIRST_FOLLOW, "id", 1L)));
 
-            assertThat(result.getContent()).isEmpty();
+            assertThat(plan)
+                    .as(String.join("\n", plan))
+                    .anyMatch(line -> line.contains("Index Scan Backward using follow_following_id_created_idx"))
+                    .noneMatch(line -> line.contains("Sort"));
         }
 
         @Test
-        void withLimit_returnsPaginatedResults() {
-            Window<Follow> result = followRepository.findByFollower_Id(
-                    ALICE_ID, ScrollPosition.offset(), Limit.of(1), Sort.by(Sort.Direction.DESC, "id"));
+        void followingSpec_planUsesFollowerIndex_noSort() {
+            List<String> plan = planOf(followingOf(ALICE_ID, CAROL_ID), INSIDE_THE_LIST);
 
-            assertThat(result.getContent()).hasSize(1);
-            assertThat(result.hasNext()).isTrue();
+            assertThat(plan)
+                    .as(String.join("\n", plan))
+                    .anyMatch(line -> line.contains("Index Scan using follow_follower_id_created_idx"))
+                    .anyMatch(line -> line.contains("Anti Join"))
+                    .noneMatch(line -> line.contains("Sort"));
         }
 
         @Test
-        void withDescOrdering_returnsNewestFirst() {
-            Window<Follow> firstPage = followRepository.findByFollower_Id(
-                    ALICE_ID, ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.DESC, "id"));
+        void mutualFollowsSpec_planUsesFollowerIndex_probesTheFollowBack_noSort() {
+            List<String> plan = planOf(mutualFollowsOf(ALICE_ID), INSIDE_THE_LIST);
 
-            List<Follow> follows = firstPage.getContent();
-            assertThat(follows).hasSize(2);
-            assertThat(follows.get(0).getId()).isGreaterThan(follows.get(1).getId());
+            assertThat(plan)
+                    .as(String.join("\n", plan))
+                    .anyMatch(line -> line.contains("Index Scan using follow_follower_id_created_idx"))
+                    .anyMatch(line -> line.contains("follow_follower_following_ux"))
+                    .noneMatch(line -> line.contains("Sort"));
+        }
+
+        private List<String> planOf(Specification<Follow> spec, ScrollPosition position) {
+            CapturedSql.STATEMENTS.clear();
+            followRepository.findBy(
+                    spec, query -> query.sortBy(NEWEST_FIRST).limit(20).scroll(position));
+            String sql = CapturedSql.STATEMENTS.stream()
+                    .filter(statement -> statement.contains(" from follow "))
+                    .findFirst()
+                    .orElseThrow();
+            AtomicInteger parameter = new AtomicInteger();
+            String numbered = Pattern.compile("\\?").matcher(sql).replaceAll(_ -> "\\$" + parameter.incrementAndGet());
+            jdbc.execute("SET LOCAL enable_seqscan = off");
+            jdbc.execute("SET LOCAL enable_bitmapscan = off");
+            jdbc.execute("SET LOCAL plan_cache_mode = force_generic_plan");
+            jdbc.execute("PREPARE follow_list_plan AS " + numbered);
+            List<String> plan = jdbc.queryForList(
+                    "EXPLAIN (COSTS OFF) EXECUTE follow_list_plan("
+                            + String.join(", ", Collections.nCopies(parameter.get(), "NULL")) + ")",
+                    String.class);
+            jdbc.execute("DEALLOCATE follow_list_plan");
+            return plan;
+        }
+    }
+
+    @Test
+    void createdDate_notNull() {
+        assertThatThrownBy(() -> entityManager
+                        .createNativeQuery("INSERT INTO follow (follower_id, following_id, created_date) "
+                                + "VALUES (:followerId, :followingId, NULL)")
+                        .setParameter("followerId", CAROL_ID)
+                        .setParameter("followingId", DAVE_ID)
+                        .executeUpdate())
+                .rootCause()
+                .hasMessageContaining("null value in column \"created_date\"");
+    }
+
+    public static class CapturedSql implements StatementInspector {
+        static final List<String> STATEMENTS = new CopyOnWriteArrayList<>();
+
+        @Override
+        public String inspect(String sql) {
+            STATEMENTS.add(sql);
+            return sql;
         }
     }
 
@@ -286,9 +467,19 @@ class FollowRepositoryTest extends AbstractDataJpaTest {
 
     private void insertFollow(Long followerId, Long followingId) {
         entityManager
-                .createNativeQuery("INSERT INTO follow (follower_id, following_id) VALUES (:followerId, :followingId)")
+                .createNativeQuery("INSERT INTO follow (follower_id, following_id, created_date) "
+                        + "VALUES (:followerId, :followingId, :createdDate)")
                 .setParameter("followerId", followerId)
                 .setParameter("followingId", followingId)
+                .setParameter("createdDate", Timestamp.from(FIRST_FOLLOW.plusSeconds(followsInserted++)))
+                .executeUpdate();
+    }
+
+    private void insertBlock(Long blockerId, Long blockedId) {
+        entityManager
+                .createNativeQuery("INSERT INTO user_block (blocker_id, blocked_id) VALUES (:blockerId, :blockedId)")
+                .setParameter("blockerId", blockerId)
+                .setParameter("blockedId", blockedId)
                 .executeUpdate();
     }
 }

@@ -2,8 +2,8 @@ package com.wilton.playground.user.service.impl;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
-import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.user.domain.Follow;
 import com.wilton.playground.user.domain.FollowRequest;
 import com.wilton.playground.user.domain.PlaygroundUser;
@@ -12,6 +12,7 @@ import com.wilton.playground.user.domain.UserBlock;
 import com.wilton.playground.user.exception.SelfActionException;
 import com.wilton.playground.user.repository.FollowRepository;
 import com.wilton.playground.user.repository.FollowRequestRepository;
+import com.wilton.playground.user.repository.FollowSpecifications;
 import com.wilton.playground.user.repository.UserBlockPairRow;
 import com.wilton.playground.user.repository.UserBlockRepository;
 import com.wilton.playground.user.repository.UserPreferencesRepository;
@@ -21,7 +22,6 @@ import com.wilton.playground.user.service.PlaygroundUserService;
 import com.wilton.playground.user.service.UserPairLock;
 import com.wilton.playground.user.service.dto.UnfollowResult;
 import com.wilton.playground.user.service.dto.event.NewFollowerEvent;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -29,13 +29,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -166,60 +164,24 @@ public class FollowServiceImpl implements FollowService {
     }
 
     @Override
-    public Window<Follow> getFollowers(Long userId, Scrollable scrollable, BlockedUserContext blockedUserContext) {
-        Window<Follow> window = followRepository.findByFollowing_Id(
-                userId, scrollable.position(), scrollable.limit(), scrollable.sort());
-        return filterBlockedFromWindow(
-                window, blockedUserContext, f -> f.getFollower().getId());
+    public Window<Follow> getFollowers(Long userId, Scrollable scrollable, PlaygroundPrincipal viewer) {
+        return followRepository.scroll(FollowSpecifications.followersOf(userId, signedInId(viewer)), scrollable);
     }
 
     @Override
-    public Window<Follow> getFollowing(Long userId, Scrollable scrollable, BlockedUserContext blockedUserContext) {
-        Window<Follow> window = followRepository.findByFollower_Id(
-                userId, scrollable.position(), scrollable.limit(), scrollable.sort());
-        return filterBlockedFromWindow(
-                window, blockedUserContext, f -> f.getFollowing().getId());
-    }
-
-    private Window<Follow> filterBlockedFromWindow(
-            Window<Follow> window, BlockedUserContext blockedUserContext, Function<Follow, Long> userIdExtractor) {
-        Set<Long> blockedIds = blockedUserContext.getBlockedUserIds();
-        List<Follow> content = window.getContent();
-        List<Follow> filtered = new ArrayList<>();
-        List<Integer> originalIndices = new ArrayList<>();
-        for (int i = 0; i < content.size(); i++) {
-            Follow f = content.get(i);
-            if (!blockedIds.contains(userIdExtractor.apply(f))) {
-                filtered.add(f);
-                originalIndices.add(i);
-            }
-        }
-        return Window.from(filtered, index -> window.positionAt(originalIndices.get(index)), window.hasNext());
+    public Window<Follow> getFollowing(Long userId, Scrollable scrollable, PlaygroundPrincipal viewer) {
+        return followRepository.scroll(FollowSpecifications.followingOf(userId, signedInId(viewer)), scrollable);
     }
 
     @Override
     public Window<PlaygroundUser> getMutualFollows(Scrollable scrollable, PlaygroundPrincipal principal) {
-        Window<Follow> following = followRepository.findByFollower_Id(
-                principal.id(), scrollable.position(), scrollable.limit(), scrollable.sort());
-        List<Follow> content = following.getContent();
-        Set<Long> followingIds =
-                content.stream().map(f -> f.getFollowing().getId()).collect(Collectors.toSet());
-        if (followingIds.isEmpty()) {
-            return Window.from(List.of(), index -> ScrollPosition.keyset(), false);
-        }
-        Set<Long> mutualIds = followRepository.findByFollowing_IdAndFollower_IdIn(principal.id(), followingIds).stream()
-                .map(f -> f.getFollower().getId())
-                .collect(Collectors.toSet());
-        List<PlaygroundUser> mutualUsers = new ArrayList<>();
-        List<Integer> originalIndices = new ArrayList<>();
-        for (int i = 0; i < content.size(); i++) {
-            Follow f = content.get(i);
-            if (mutualIds.contains(f.getFollowing().getId())) {
-                mutualUsers.add(f.getFollowing());
-                originalIndices.add(i);
-            }
-        }
-        return Window.from(mutualUsers, index -> following.positionAt(originalIndices.get(index)), following.hasNext());
+        return followRepository
+                .scroll(FollowSpecifications.mutualFollowsOf(principal.id()), scrollable)
+                .map(Follow::getFollowing);
+    }
+
+    private static Long signedInId(PlaygroundPrincipal viewer) {
+        return viewer == null || SecurityConstants.ANONYMOUS_USER_ID.equals(viewer.id()) ? null : viewer.id();
     }
 
     @Override

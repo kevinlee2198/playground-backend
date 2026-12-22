@@ -302,7 +302,7 @@ CREATE TABLE follow
     id                 BIGINT PRIMARY KEY DEFAULT nextval('follow_seq'),
     follower_id        BIGINT NOT NULL,
     following_id       BIGINT NOT NULL,
-    created_date       TIMESTAMPTZ,
+    created_date       TIMESTAMPTZ NOT NULL,
     last_modified_date TIMESTAMPTZ,
 
     CONSTRAINT fk_follow_follower FOREIGN KEY (follower_id) REFERENCES playground_user (id) ON DELETE CASCADE,
@@ -311,7 +311,8 @@ CREATE TABLE follow
 );
 
 CREATE UNIQUE INDEX follow_follower_following_ux ON follow (follower_id, following_id);
-CREATE INDEX follow_following_id_idx ON follow (following_id);
+CREATE INDEX follow_following_id_created_idx ON follow (following_id, created_date DESC, id DESC);
+CREATE INDEX follow_follower_id_created_idx ON follow (follower_id, created_date DESC, id DESC);
 
 CREATE TABLE follow_request
 (
