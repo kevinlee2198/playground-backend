@@ -22,6 +22,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.util.Pair;
 import org.springframework.stereotype.Service;
+import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
 @Service
@@ -72,7 +73,7 @@ public class PermissionServiceImpl implements PermissionService {
     @Override
     public Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> hasPermission(
             PermissionPrincipal permissionPrincipal, List<PermissionActionsOnResource> actionsOnResources) {
-        if (actionsOnResources.isEmpty()) {
+        if (CollectionUtils.isEmpty(actionsOnResources)) {
             return Collections.emptyMap();
         }
 

@@ -7,7 +7,6 @@ import com.wilton.playground.statistic.domain.football.FootballDefensiveStats;
 import com.wilton.playground.statistic.service.dto.FootballDefensiveStatsSaveRequest;
 import java.util.List;
 import java.util.Set;
-import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Window;
 
 public interface FootballDefensiveStatsService {
@@ -21,8 +20,8 @@ public interface FootballDefensiveStatsService {
     }
 
     Window<FootballDefensiveStats> getStats(
-            @Nullable Set<Long> gameIds,
-            @Nullable Set<Long> userIds,
+            Set<Long> gameIds,
+            Set<Long> userIds,
             Scrollable scrollable,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext,

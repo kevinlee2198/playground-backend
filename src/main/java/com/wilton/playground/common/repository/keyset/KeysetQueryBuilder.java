@@ -5,10 +5,8 @@ import jakarta.persistence.Query;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.util.StringUtils;
 
 /**
  * Helper for building and executing keyset-paginated native queries.
@@ -100,7 +98,7 @@ public final class KeysetQueryBuilder {
     private final EntityManager entityManager;
     private String baseSql;
     private KeysetConditionBuilder.KeysetCondition keysetCondition;
-    private @Nullable String orderByClause;
+    private String orderByClause;
     private int limit;
     private final Map<String, Object> parameters = new LinkedHashMap<>();
     private Class<?> resultClass;
@@ -213,7 +211,7 @@ public final class KeysetQueryBuilder {
             }
         }
 
-        if (StringUtils.hasText(orderByClause)) {
+        if (orderByClause != null && !orderByClause.isBlank()) {
             sql.append(" ORDER BY ").append(orderByClause);
         }
 

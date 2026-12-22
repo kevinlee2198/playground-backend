@@ -19,12 +19,11 @@ import com.wilton.playground.core.service.dto.sport.PickleballGameMetadataReques
 import com.wilton.playground.core.service.dto.sport.TennisGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.VolleyballGameMetadataRequest;
 import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 import org.springframework.core.convert.converter.Converter;
 
 public class LogGameInputGraphQLDtoToLogGameRequest implements Converter<LogGameInputGraphQLDto, LogGameRequest> {
     @Override
-    public @Nullable LogGameRequest convert(LogGameInputGraphQLDto source) {
+    public LogGameRequest convert(LogGameInputGraphQLDto source) {
         LogGameSportInputGraphQLDto sport = source.sport();
         SportType sportType;
         GameMetadataRequest metadata;

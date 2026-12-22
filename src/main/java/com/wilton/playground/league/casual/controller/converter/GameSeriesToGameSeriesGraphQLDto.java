@@ -3,13 +3,12 @@ package com.wilton.playground.league.casual.controller.converter;
 import com.wilton.playground.league.casual.controller.dto.GameSeriesGraphQLDto;
 import com.wilton.playground.league.casual.domain.GameSeries;
 import java.util.List;
-import org.jspecify.annotations.Nullable;
 import org.springframework.core.convert.converter.Converter;
 
 public class GameSeriesToGameSeriesGraphQLDto implements Converter<GameSeries, GameSeriesGraphQLDto> {
 
     @Override
-    public @Nullable GameSeriesGraphQLDto convert(GameSeries source) {
+    public GameSeriesGraphQLDto convert(GameSeries source) {
         GameSeriesGraphQLDto destination = new GameSeriesGraphQLDto();
         destination.setId(source.getId());
         destination.setGroupId(source.getGroupId());
