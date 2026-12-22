@@ -226,7 +226,6 @@ CREATE TABLE basketball_stats
 );
 
 CREATE INDEX basketball_stats_game_id_idx ON basketball_stats (game_id);
-CREATE INDEX basketball_stats_user_id_idx ON basketball_stats (user_id);
 
 
 CREATE TABLE chat_room
@@ -551,7 +550,6 @@ CREATE TABLE pickleball_stats
 );
 
 CREATE INDEX pickleball_game_id_idx ON pickleball_stats (game_id);
-CREATE INDEX pickleball_user_id_idx ON pickleball_stats (user_id);
 
 
 CREATE TABLE tennis_stats
@@ -590,7 +588,6 @@ CREATE TABLE tennis_stats
 );
 
 CREATE INDEX tennis_stats_game_id_idx ON tennis_stats (game_id);
-CREATE INDEX tennis_stats_user_id_idx ON tennis_stats (user_id);
 
 
 CREATE TABLE football_offensive_stats
@@ -628,7 +625,6 @@ CREATE TABLE football_offensive_stats
 );
 
 CREATE INDEX football_offensive_game_id_idx ON football_offensive_stats (game_id);
-CREATE INDEX football_offensive_user_id_idx ON football_offensive_stats (user_id);
 
 
 CREATE TABLE football_defensive_stats
@@ -663,7 +659,6 @@ CREATE TABLE football_defensive_stats
 );
 
 CREATE INDEX football_defensive_game_id_idx ON football_defensive_stats (game_id);
-CREATE INDEX football_defensive_user_id_idx ON football_defensive_stats (user_id);
 
 
 CREATE TABLE football_special_teams_stats
@@ -699,7 +694,6 @@ CREATE TABLE football_special_teams_stats
 );
 
 CREATE INDEX football_special_teams_game_id_idx ON football_special_teams_stats (game_id);
-CREATE INDEX football_special_teams_user_id_idx ON football_special_teams_stats (user_id);
 
 
 CREATE TABLE baseball_batting_stats
@@ -732,7 +726,6 @@ CREATE TABLE baseball_batting_stats
 );
 
 CREATE INDEX baseball_batting_stats_game_id_idx ON baseball_batting_stats (game_id);
-CREATE INDEX baseball_batting_stats_user_id_idx ON baseball_batting_stats (user_id);
 
 
 CREATE TABLE baseball_pitching_stats
@@ -766,7 +759,6 @@ CREATE TABLE baseball_pitching_stats
 );
 
 CREATE INDEX baseball_pitching_stats_game_id_idx ON baseball_pitching_stats (game_id);
-CREATE INDEX baseball_pitching_stats_user_id_idx ON baseball_pitching_stats (user_id);
 
 
 CREATE TABLE baseball_fielding_stats
@@ -790,7 +782,6 @@ CREATE TABLE baseball_fielding_stats
 );
 
 CREATE INDEX baseball_fielding_stats_game_id_idx ON baseball_fielding_stats (game_id);
-CREATE INDEX baseball_fielding_stats_user_id_idx ON baseball_fielding_stats (user_id);
 
 CREATE TABLE baseball_game_metadata
 (
@@ -1073,7 +1064,6 @@ CREATE TABLE volleyball_stats (
 );
 
 CREATE INDEX volleyball_game_id_idx ON volleyball_stats (game_id);
-CREATE INDEX volleyball_user_id_idx ON volleyball_stats (user_id);
 
 
 CREATE TABLE event_publication
