@@ -7,6 +7,7 @@ import graphql.GraphQLError;
 import graphql.schema.DataFetchingEnvironment;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -116,10 +117,15 @@ public class GraphQLExceptionAdvice {
     @GraphQlExceptionHandler
     public GraphQLError handleInvalidInputException(InvalidInputException ex, DataFetchingEnvironment env) {
         log.debug("Invalid input at path {}: {}", env.getExecutionStepInfo().getPath(), ex.getMessage());
+        Map<String, Object> extensions = new HashMap<>();
+        extensions.put("code", ex.getCode());
+        if (ex.getField() != null) {
+            extensions.put("field", ex.getField());
+        }
         return GraphQLError.newError()
                 .errorType(ErrorType.BAD_REQUEST)
                 .message(InvalidInputError.messageFor(ex.getCode()))
-                .extensions(Map.of("field", ex.getField(), "code", ex.getCode()))
+                .extensions(extensions)
                 .path(env.getExecutionStepInfo().getPath())
                 .location(env.getField().getSourceLocation())
                 .build();
