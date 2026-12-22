@@ -1,22 +1,19 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.StatementCounter.preparedStatements;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.test.TestConstants;
+import com.wilton.playground.integration.StatementCounter.Statements;
 import com.wilton.playground.user.service.UserPreferencesService;
-import jakarta.persistence.EntityManagerFactory;
-import java.time.Duration;
 import java.time.LocalDate;
 import java.time.Period;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.awaitility.Awaitility;
-import org.hibernate.SessionFactory;
-import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -43,9 +40,6 @@ class AthleticProfileVisibilityIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private UserPreferencesService userPreferencesService;
-
-    @Autowired
-    private EntityManagerFactory entityManagerFactory;
 
     @Nested
     class ProfileQuery {
@@ -216,30 +210,33 @@ class AthleticProfileVisibilityIntegrationTest extends AbstractIntegrationTest {
             Set<Long> five = followedMix("apv-sc-a", 1);
             Set<Long> fifteen = followedMix("apv-sc-b", 3);
             PlaygroundPrincipal principal = TestConstants.principal(viewer.id());
-            awaitEventPublicationsCompleted();
 
-            long athleticFive = preparedStatements(
+            Statements athleticFive = preparedStatements(
                     () -> assertThat(userPreferencesService.filterAthleticProfileVisible(five, principal))
                             .isEqualTo(five));
-            long athleticFifteen = preparedStatements(
+            Statements athleticFifteen = preparedStatements(
                     () -> assertThat(userPreferencesService.filterAthleticProfileVisible(fifteen, principal))
                             .isEqualTo(fifteen));
-            long historyFive = preparedStatements(
+            Statements historyFive = preparedStatements(
                     () -> assertThat(userPreferencesService.filterGameHistoryVisible(five, principal))
                             .isEqualTo(five));
-            long historyFifteen = preparedStatements(
+            Statements historyFifteen = preparedStatements(
                     () -> assertThat(userPreferencesService.filterGameHistoryVisible(fifteen, principal))
                             .isEqualTo(fifteen));
 
             assertSoftly(softly -> {
-                softly.assertThat(athleticFifteen)
-                        .as("athletic statements for 15 users (5 users ran %d)", athleticFive)
-                        .isEqualTo(athleticFive);
-                softly.assertThat(athleticFive).as("athletic statements").isEqualTo(3);
-                softly.assertThat(historyFifteen)
-                        .as("game history statements for 15 users (5 users ran %d)", historyFive)
-                        .isEqualTo(historyFive);
-                softly.assertThat(historyFive).as("game history statements").isEqualTo(2);
+                softly.assertThat(athleticFifteen.count())
+                        .as("athletic statements for 15 users (5 users ran %s)%n%s", athleticFive, athleticFifteen)
+                        .isEqualTo(athleticFive.count());
+                softly.assertThat(athleticFive.count())
+                        .as("athletic statements for 5 users, %s", athleticFive)
+                        .isEqualTo(3);
+                softly.assertThat(historyFifteen.count())
+                        .as("game history statements for 15 users (5 users ran %s)%n%s", historyFive, historyFifteen)
+                        .isEqualTo(historyFive.count());
+                softly.assertThat(historyFive.count())
+                        .as("game history statements for 5 users, %s", historyFive)
+                        .isEqualTo(2);
             });
         }
 
@@ -263,28 +260,6 @@ class AthleticProfileVisibilityIntegrationTest extends AbstractIntegrationTest {
                 }
             }
             return ids;
-        }
-
-        private void awaitEventPublicationsCompleted() {
-            Awaitility.await()
-                    .atMost(Duration.ofSeconds(10))
-                    .until(() -> jdbcTemplate.queryForObject(
-                                    "SELECT count(*) FROM event_publication WHERE completion_date IS NULL", Long.class)
-                            == 0L);
-        }
-
-        private long preparedStatements(Runnable call) {
-            Statistics statistics =
-                    entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
-            boolean wasEnabled = statistics.isStatisticsEnabled();
-            statistics.setStatisticsEnabled(true);
-            statistics.clear();
-            try {
-                call.run();
-                return statistics.getPrepareStatementCount();
-            } finally {
-                statistics.setStatisticsEnabled(wasEnabled);
-            }
         }
     }
 
