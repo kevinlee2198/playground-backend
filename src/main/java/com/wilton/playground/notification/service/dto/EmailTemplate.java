@@ -11,6 +11,10 @@ public enum EmailTemplate {
         this.templateName = templateName;
     }
 
+    /**
+     * A Thymeleaf TEXT template for the subject line. Write variables unescaped, as {@code [(${name})]}: the
+     * {@code [[${name}]]} form escapes for HTML, so an apostrophe would reach the subject as {@code &#39;}.
+     */
     public String getSubjectExpression() {
         return subjectExpression;
     }

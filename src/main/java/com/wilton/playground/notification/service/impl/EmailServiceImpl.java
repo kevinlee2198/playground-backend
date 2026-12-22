@@ -8,6 +8,7 @@ import jakarta.mail.internet.MimeMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.mail.MailPreparationException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
@@ -35,7 +36,7 @@ class EmailServiceImpl implements EmailService {
         this.templateEngine = templateEngine;
         this.playgroundEmailProperties = playgroundEmailProperties;
 
-        TemplateEngine subjectEngine = new TemplateEngine();
+        SpringTemplateEngine subjectEngine = new SpringTemplateEngine();
         StringTemplateResolver resolver = new StringTemplateResolver();
         resolver.setTemplateMode(TemplateMode.TEXT);
         subjectEngine.setTemplateResolver(resolver);
@@ -61,8 +62,8 @@ class EmailServiceImpl implements EmailService {
             helper.setText(htmlBody, true);
             mailSender.send(message);
         } catch (MessagingException e) {
-            throw new RuntimeException("Failed to build or send email", e);
+            throw new MailPreparationException("Failed to build email", e);
         }
-        log.info("Sent email to {} with template {}", request.getRecipientEmail(), template.getTemplateName());
+        log.info("Sent email with template {}", template.getTemplateName());
     }
 }

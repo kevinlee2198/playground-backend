@@ -54,6 +54,8 @@ management:
         include: health
 
 logging:
+  level:
+    org.thymeleaf.TemplateEngine: "OFF"
   pattern:
     console: "%d{ISO8601} [%thread] %-5level [rid:%X{requestId}] [uid:%X{userId}] %logger{36} - %msg%n"
 

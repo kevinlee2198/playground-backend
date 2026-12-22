@@ -1,6 +1,7 @@
 package com.wilton.playground.notification.service.dto;
 
 import java.util.Map;
+import java.util.Objects;
 
 public class SendEmailRequest {
     private String recipientEmail;
@@ -50,6 +51,8 @@ public class SendEmailRequest {
         }
 
         public SendEmailRequest build() {
+            Objects.requireNonNull(recipientEmail, "recipientEmail must not be null");
+            Objects.requireNonNull(template, "template must not be null");
             return new SendEmailRequest(this);
         }
     }
