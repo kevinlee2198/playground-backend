@@ -6,6 +6,7 @@ import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.test.TestConstants;
+import com.wilton.playground.integration.StatementCounter.Statements;
 import com.wilton.playground.user.service.UserPreferencesService;
 import java.time.LocalDate;
 import java.time.Period;
@@ -210,28 +211,32 @@ class AthleticProfileVisibilityIntegrationTest extends AbstractIntegrationTest {
             Set<Long> fifteen = followedMix("apv-sc-b", 3);
             PlaygroundPrincipal principal = TestConstants.principal(viewer.id());
 
-            long athleticFive = preparedStatements(
+            Statements athleticFive = preparedStatements(
                     () -> assertThat(userPreferencesService.filterAthleticProfileVisible(five, principal))
                             .isEqualTo(five));
-            long athleticFifteen = preparedStatements(
+            Statements athleticFifteen = preparedStatements(
                     () -> assertThat(userPreferencesService.filterAthleticProfileVisible(fifteen, principal))
                             .isEqualTo(fifteen));
-            long historyFive = preparedStatements(
+            Statements historyFive = preparedStatements(
                     () -> assertThat(userPreferencesService.filterGameHistoryVisible(five, principal))
                             .isEqualTo(five));
-            long historyFifteen = preparedStatements(
+            Statements historyFifteen = preparedStatements(
                     () -> assertThat(userPreferencesService.filterGameHistoryVisible(fifteen, principal))
                             .isEqualTo(fifteen));
 
             assertSoftly(softly -> {
-                softly.assertThat(athleticFifteen)
-                        .as("athletic statements for 15 users (5 users ran %d)", athleticFive)
-                        .isEqualTo(athleticFive);
-                softly.assertThat(athleticFive).as("athletic statements").isEqualTo(3);
-                softly.assertThat(historyFifteen)
-                        .as("game history statements for 15 users (5 users ran %d)", historyFive)
-                        .isEqualTo(historyFive);
-                softly.assertThat(historyFive).as("game history statements").isEqualTo(2);
+                softly.assertThat(athleticFifteen.count())
+                        .as("athletic statements for 15 users (5 users ran %s)%n%s", athleticFive, athleticFifteen)
+                        .isEqualTo(athleticFive.count());
+                softly.assertThat(athleticFive.count())
+                        .as("athletic statements for 5 users, %s", athleticFive)
+                        .isEqualTo(3);
+                softly.assertThat(historyFifteen.count())
+                        .as("game history statements for 15 users (5 users ran %s)%n%s", historyFive, historyFifteen)
+                        .isEqualTo(historyFive.count());
+                softly.assertThat(historyFive.count())
+                        .as("game history statements for 5 users, %s", historyFive)
+                        .isEqualTo(2);
             });
         }
 

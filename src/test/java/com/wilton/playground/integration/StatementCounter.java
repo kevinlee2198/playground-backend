@@ -6,10 +6,13 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.List;
 import java.util.Map;
+import java.util.Queue;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.stream.Collectors;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.resource.jdbc.spi.StatementInspector;
 import org.springframework.boot.hibernate.autoconfigure.HibernatePropertiesCustomizer;
@@ -34,10 +37,31 @@ class StatementCounter {
                         StatementCounter.class.getName(), CURRENT::get, CURRENT::set, CURRENT::remove);
     }
 
-    private record Measurement(String id, AtomicLong statements) {}
+    private record Measurement(String id, Queue<Statement> statements) {}
 
-    static long preparedStatements(Runnable call) {
-        Measurement measurement = new Measurement(UUID.randomUUID().toString(), new AtomicLong());
+    record Statement(String thread, String sql) {
+
+        @Override
+        public String toString() {
+            return "[" + thread + "] " + sql;
+        }
+    }
+
+    record Statements(List<Statement> statements) {
+
+        long count() {
+            return statements.size();
+        }
+
+        @Override
+        public String toString() {
+            return statements.size() + " statements"
+                    + statements.stream().map(statement -> "\n  " + statement).collect(Collectors.joining());
+        }
+    }
+
+    static Statements preparedStatements(Runnable call) {
+        Measurement measurement = new Measurement(UUID.randomUUID().toString(), new ConcurrentLinkedQueue<>());
         OPEN.put(measurement.id(), measurement);
         CURRENT.set(measurement);
         try {
@@ -46,20 +70,20 @@ class StatementCounter {
             CURRENT.remove();
             OPEN.remove(measurement.id());
         }
-        return measurement.statements().get();
+        return new Statements(List.copyOf(measurement.statements()));
     }
 
-    private static String count(String sql) {
+    private static String record(String sql) {
         Measurement measurement = CURRENT.get();
         if (measurement != null) {
-            measurement.statements().incrementAndGet();
+            measurement.statements().add(new Statement(Thread.currentThread().getName(), sql));
         }
         return sql;
     }
 
     @Bean
     HibernatePropertiesCustomizer statementCountingInspector() {
-        StatementInspector inspector = StatementCounter::count;
+        StatementInspector inspector = StatementCounter::record;
         return properties -> properties.put(AvailableSettings.STATEMENT_INSPECTOR, inspector);
     }
 

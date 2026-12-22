@@ -3,6 +3,7 @@ package com.wilton.playground.integration;
 import static com.wilton.playground.integration.StatementCounter.preparedStatements;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.wilton.playground.integration.StatementCounter.Statements;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -23,12 +24,12 @@ class StatementCounterIntegrationTest extends AbstractIntegrationTest {
     @Test
     void countsTheCallersStatements_notThoseOfAnotherThreadMeanwhile() {
         try (ExecutorService otherThread = Executors.newSingleThreadExecutor()) {
-            long statements = preparedStatements(() -> {
+            Statements statements = preparedStatements(() -> {
                 users.count();
                 CompletableFuture.runAsync(users::count, otherThread).join();
             });
 
-            assertThat(statements).isOne();
+            assertThat(statements.count()).as("%s", statements).isOne();
         }
     }
 
@@ -42,8 +43,8 @@ class StatementCounterIntegrationTest extends AbstractIntegrationTest {
                 .path("user.id")
                 .hasValue();
 
-        long quiet = preparedStatements(request);
-        long busy;
+        Statements quiet = preparedStatements(request);
+        Statements busy;
         AtomicBoolean running = new AtomicBoolean(true);
         CountDownLatch backgroundStarted = new CountDownLatch(1);
         try (ExecutorService background = Executors.newSingleThreadExecutor()) {
@@ -62,9 +63,11 @@ class StatementCounterIntegrationTest extends AbstractIntegrationTest {
             backgroundStatements.get(5, TimeUnit.SECONDS);
         }
 
-        assertThat(quiet)
-                .as("the request's statements on the request and executor threads")
+        assertThat(quiet.count())
+                .as("the request's statements on the request and executor threads, %s", quiet)
                 .isEqualTo(3);
-        assertThat(busy).as("with statements running on another thread").isEqualTo(quiet);
+        assertThat(busy.count())
+                .as("with statements running on another thread, %s", busy)
+                .isEqualTo(quiet.count());
     }
 }

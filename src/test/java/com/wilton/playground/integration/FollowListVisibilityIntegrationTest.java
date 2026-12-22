@@ -4,6 +4,7 @@ import static com.wilton.playground.integration.StatementCounter.preparedStateme
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
+import com.wilton.playground.integration.StatementCounter.Statements;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
@@ -117,14 +118,16 @@ class FollowListVisibilityIntegrationTest extends AbstractIntegrationTest {
             Account five = withPrivateFollowers("flv-sc-a", 5);
             Account fifteen = withPrivateFollowers("flv-sc-b", 15);
 
-            long fiveExtra = nestedListStatements(five);
-            long fifteenExtra = nestedListStatements(fifteen);
+            NestedLists fiveLists = nestedListStatements(five);
+            NestedLists fifteenLists = nestedListStatements(fifteen);
 
             assertSoftly(softly -> {
-                softly.assertThat(fifteenExtra)
-                        .as("statements for 15 users (5 users ran %d)", fiveExtra)
-                        .isEqualTo(fiveExtra);
-                softly.assertThat(fiveExtra).as("statements").isEqualTo(2);
+                softly.assertThat(fifteenLists.extra())
+                        .as("statements for 15 users (5 users ran %d)%n%s", fiveLists.extra(), fifteenLists)
+                        .isEqualTo(fiveLists.extra());
+                softly.assertThat(fiveLists.extra())
+                        .as("statements for 5 users%n%s", fiveLists)
+                        .isEqualTo(2);
                 softly.assertThat(followerProfiles(stranger.tester(), fifteen, LISTS))
                         .hasSize(15)
                         .allSatisfy(profile -> {
@@ -144,9 +147,22 @@ class FollowListVisibilityIntegrationTest extends AbstractIntegrationTest {
             return owner;
         }
 
-        private long nestedListStatements(Account owner) {
-            long base = preparedStatements(() -> followerProfiles(stranger.tester(), owner, "id"));
-            return preparedStatements(() -> followerProfiles(stranger.tester(), owner, LISTS)) - base;
+        private NestedLists nestedListStatements(Account owner) {
+            Statements base = preparedStatements(() -> followerProfiles(stranger.tester(), owner, "id"));
+            Statements lists = preparedStatements(() -> followerProfiles(stranger.tester(), owner, LISTS));
+            return new NestedLists(base, lists);
+        }
+
+        private record NestedLists(Statements base, Statements lists) {
+
+            long extra() {
+                return lists.count() - base.count();
+            }
+
+            @Override
+            public String toString() {
+                return "without the nested lists, " + base + "\nwith them, " + lists;
+            }
         }
     }
 
