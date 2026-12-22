@@ -12,6 +12,7 @@ public class FootballDefensiveStatsToFootballDefensiveStatsGraphQLDto
         dto.setId(source.getId());
         dto.setUserId(source.getUser().getId());
         dto.setGameId(source.getGame().getId());
+        dto.setVersion(source.getVersion());
         dto.setSoloTackles(source.getSoloTackles());
         dto.setAssistedTackles(source.getAssistedTackles());
         dto.setSacks(source.getSacks());

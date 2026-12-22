@@ -12,6 +12,7 @@ public class BaseballFieldingStatsToBaseballFieldingStatsGraphQLDto
         dto.setId(source.getId());
         dto.setUserId(source.getUser().getId());
         dto.setGameId(source.getGame().getId());
+        dto.setVersion(source.getVersion());
         dto.setPutouts(source.getPutouts());
         dto.setAssists(source.getAssists());
         dto.setErrors(source.getErrors());

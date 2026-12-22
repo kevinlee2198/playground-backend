@@ -3,6 +3,7 @@ package com.wilton.playground.statistic.service.impl;
 import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitted;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
@@ -24,6 +25,7 @@ import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -54,7 +56,8 @@ public class TennisStatsServiceImpl extends AbstractStatisticService<TennisStats
             GameOwnershipResolver gameOwnershipResolver,
             GamePermissionPrincipals gamePermissionPrincipals,
             GameWriteGate gameWriteGate,
-            GameResultPresence gameResultPresence) {
+            GameResultPresence gameResultPresence,
+            AdvisoryLock advisoryLock) {
         super(
                 TENNIS_STATS_RESOURCE_NAME,
                 SportType.TENNIS,
@@ -66,7 +69,9 @@ public class TennisStatsServiceImpl extends AbstractStatisticService<TennisStats
                 gameOwnershipResolver,
                 gamePermissionPrincipals,
                 gameWriteGate,
-                gameResultPresence);
+                gameResultPresence,
+                advisoryLock,
+                "stats");
         this.tennisStatsRepository = tennisStatsRepository;
     }
 
@@ -86,14 +91,13 @@ public class TennisStatsServiceImpl extends AbstractStatisticService<TennisStats
     @Transactional
     public TennisStats saveStats(
             TennisStatsSaveRequest request, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
-        List<TennisStats> toSave = super.convertSaveRequestsToEntities(Set.of(request), principal, blockedUserContext);
-        return tennisStatsRepository.save(toSave.getFirst());
+        return tennisStatsRepository.save(super.convertSaveRequestToEntity(request, principal, blockedUserContext));
     }
 
     @Override
     @Transactional
     public List<TennisStats> saveStatsBulk(
-            Set<TennisStatsSaveRequest> requests,
+            Collection<TennisStatsSaveRequest> requests,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext) {
         List<TennisStats> toSave = super.convertSaveRequestsToEntities(requests, principal, blockedUserContext);

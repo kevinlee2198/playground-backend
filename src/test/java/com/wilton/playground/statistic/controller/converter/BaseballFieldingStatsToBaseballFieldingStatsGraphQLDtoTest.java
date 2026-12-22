@@ -31,7 +31,7 @@ class BaseballFieldingStatsToBaseballFieldingStatsGraphQLDtoTest {
         entity.setPutouts(8);
         entity.setAssists(3);
         entity.setErrors(1);
-        entity.setFieldingPercentage(0.917f);
+        entity.recalculate();
 
         BaseballFieldingStatsGraphQLDto result = converter.convert(entity);
 
@@ -42,7 +42,7 @@ class BaseballFieldingStatsToBaseballFieldingStatsGraphQLDtoTest {
         assertEquals(8, result.getPutouts());
         assertEquals(3, result.getAssists());
         assertEquals(1, result.getErrors());
-        assertEquals(0.917f, result.getFieldingPercentage());
+        assertEquals(0.917f, result.getFieldingPercentage(), 0.0005f);
     }
 
     @Test

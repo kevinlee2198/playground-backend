@@ -12,6 +12,7 @@ public class BaseballBattingStatsToBaseballBattingStatsGraphQLDto
         dto.setId(source.getId());
         dto.setUserId(source.getUser().getId());
         dto.setGameId(source.getGame().getId());
+        dto.setVersion(source.getVersion());
         dto.setAtBats(source.getAtBats());
         dto.setRuns(source.getRuns());
         dto.setHits(source.getHits());

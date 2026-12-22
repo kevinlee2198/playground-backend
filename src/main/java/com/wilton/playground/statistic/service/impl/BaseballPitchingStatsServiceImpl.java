@@ -3,6 +3,7 @@ package com.wilton.playground.statistic.service.impl;
 import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitted;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
@@ -24,6 +25,7 @@ import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -56,7 +58,8 @@ public class BaseballPitchingStatsServiceImpl
             GameOwnershipResolver gameOwnershipResolver,
             GamePermissionPrincipals gamePermissionPrincipals,
             GameWriteGate gameWriteGate,
-            GameResultPresence gameResultPresence) {
+            GameResultPresence gameResultPresence,
+            AdvisoryLock advisoryLock) {
         super(
                 RESOURCE_NAME,
                 SportType.BASEBALL,
@@ -68,7 +71,9 @@ public class BaseballPitchingStatsServiceImpl
                 gameOwnershipResolver,
                 gamePermissionPrincipals,
                 gameWriteGate,
-                gameResultPresence);
+                gameResultPresence,
+                advisoryLock,
+                "pitchingStats");
         this.repository = repository;
     }
 
@@ -90,15 +95,13 @@ public class BaseballPitchingStatsServiceImpl
             BaseballPitchingStatsSaveRequest request,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext) {
-        List<BaseballPitchingStats> toSave =
-                super.convertSaveRequestsToEntities(Set.of(request), principal, blockedUserContext);
-        return repository.save(toSave.getFirst());
+        return repository.save(super.convertSaveRequestToEntity(request, principal, blockedUserContext));
     }
 
     @Override
     @Transactional
     public List<BaseballPitchingStats> saveStatsBulk(
-            Set<BaseballPitchingStatsSaveRequest> requests,
+            Collection<BaseballPitchingStatsSaveRequest> requests,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext) {
         List<BaseballPitchingStats> toSave =
@@ -138,7 +141,6 @@ public class BaseballPitchingStatsServiceImpl
         entity.setWin(req.getWin().value());
         entity.setLoss(req.getLoss().value());
         entity.setCreditedSave(req.getCreditedSave().value());
-        entity.calculateEra();
         return entity;
     }
 
@@ -158,7 +160,6 @@ public class BaseballPitchingStatsServiceImpl
         callIfNotOmitted(req.getWin(), entity::setWin);
         callIfNotOmitted(req.getLoss(), entity::setLoss);
         callIfNotOmitted(req.getCreditedSave(), entity::setCreditedSave);
-        entity.calculateEra();
         return entity;
     }
 

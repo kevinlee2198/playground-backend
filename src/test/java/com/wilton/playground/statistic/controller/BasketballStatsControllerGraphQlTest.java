@@ -53,9 +53,6 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
 
         BasketballStats stats = new BasketballStats();
         stats.setId(1L);
-        stats.setPoints(25);
-        stats.setAssists(5);
-        stats.setTotalRebounds(10);
 
         BasketballStatsGraphQLDto dto = new BasketballStatsGraphQLDto();
         dto.setId(1L);
@@ -174,7 +171,6 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
 
         BasketballStats stats = new BasketballStats();
         stats.setId(10L);
-        stats.setPoints(25);
 
         BasketballStatsGraphQLDto dto = new BasketballStatsGraphQLDto();
         dto.setId(10L);
@@ -299,11 +295,9 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
 
         BasketballStats stats1 = new BasketballStats();
         stats1.setId(20L);
-        stats1.setPoints(15);
 
         BasketballStats stats2 = new BasketballStats();
         stats2.setId(21L);
-        stats2.setPoints(30);
 
         BasketballStatsGraphQLDto dto1 = new BasketballStatsGraphQLDto();
         dto1.setId(20L);

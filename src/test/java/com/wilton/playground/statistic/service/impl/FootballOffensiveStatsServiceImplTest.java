@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
@@ -103,6 +104,9 @@ class FootballOffensiveStatsServiceImplTest {
     @Mock
     private GameResultPresence gameResultPresence;
 
+    @Mock
+    private AdvisoryLock advisoryLock;
+
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
@@ -118,7 +122,8 @@ class FootballOffensiveStatsServiceImplTest {
                 gameOwnershipResolver,
                 new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of()),
                 gameWriteGate,
-                gameResultPresence);
+                gameResultPresence,
+                advisoryLock);
         Field emField = FootballOffensiveStatsServiceImpl.class.getDeclaredField("entityManager");
         emField.setAccessible(true);
         emField.set(impl, entityManager);

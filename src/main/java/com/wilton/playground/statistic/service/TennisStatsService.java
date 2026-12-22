@@ -5,6 +5,7 @@ import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.statistic.domain.tennis.TennisStats;
 import com.wilton.playground.statistic.service.dto.TennisStatsSaveRequest;
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import org.springframework.data.domain.Window;
@@ -32,7 +33,9 @@ public interface TennisStatsService {
             TennisStatsSaveRequest request, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext);
 
     List<TennisStats> saveStatsBulk(
-            Set<TennisStatsSaveRequest> requests, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext);
+            Collection<TennisStatsSaveRequest> requests,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext);
 
     List<TennisStats> deleteStats(Set<Long> gameIds, Set<Long> userIds, PlaygroundPrincipal principal);
 }

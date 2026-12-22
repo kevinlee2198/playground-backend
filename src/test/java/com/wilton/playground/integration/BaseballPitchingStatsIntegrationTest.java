@@ -1,5 +1,10 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.StatsMutation.BASEBALL_PITCHING;
+import static com.wilton.playground.integration.StatsTestClient.assertInputRefused;
+import static com.wilton.playground.integration.StatsTestClient.row;
+import static com.wilton.playground.integration.StatsTestClient.save;
+
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
@@ -87,7 +92,7 @@ class BaseballPitchingStatsIntegrationTest extends AbstractGameRecordingIntegrat
         Account stranger = account("bb-pitch-link-stranger");
         String gameId =
                 loggedPublic(logger, "{ baseball: { innings: 9 } }", named("Cubs", me()), named("Sox", guest("Ann")));
-        saveOwnStats(logger, "saveBaseballPitchingStats", gameId, "hitsAllowed: 2");
+        saveOwnStats(logger, BASEBALL_PITCHING, gameId, "hitsAllowed: 2");
 
         assertStatsReadableOnlyWithToken(logger, stranger, "baseballPitchingStats", gameId);
     }
@@ -107,61 +112,49 @@ class BaseballPitchingStatsIntegrationTest extends AbstractGameRecordingIntegrat
             addUserToTeamInstance(tester, teamId, userId);
             startGame(tester, gameId);
 
-            tester.document("""
-                            mutation {
-                              saveBaseballPitchingStats(input: {
-                                userId: %s,
-                                gameId: %s,
-                                inningsPitched: 6.1,
-                                hitsAllowed: 5,
-                                runsAllowed: 2,
-                                earnedRuns: 2,
-                                walks: 1,
-                                strikeouts: 8,
-                                homeRunsAllowed: 0,
-                                hitBatsmen: 1,
-                                wildPitches: 0,
-                                pitchCount: 95,
-                                win: true,
-                                loss: false,
-                                creditedSave: false
-                              }) {
-                                __typename
-                                ... on SaveBaseballPitchingStatsResponse {
-                                  baseballPitchingStats {
-                                    id
-                                    inningsPitched
-                                    hitsAllowed
-                                    strikeouts
-                                    win
-                                    loss
-                                    creditedSave
-                                    era
-                                  }
-                                }
-                              }
-                            }
-                            """.formatted(userId, gameId))
-                    .execute()
-                    .path("saveBaseballPitchingStats.__typename")
+            save(tester, BASEBALL_PITCHING, gameId, """
+                            id
+                            inningsPitched
+                            hitsAllowed
+                            strikeouts
+                            win
+                            loss
+                            creditedSave
+                            era
+                            """, row(userId, """
+                                    inningsPitched: 6.1,
+                                    hitsAllowed: 5,
+                                    runsAllowed: 2,
+                                    earnedRuns: 2,
+                                    walks: 1,
+                                    strikeouts: 8,
+                                    homeRunsAllowed: 0,
+                                    hitBatsmen: 1,
+                                    wildPitches: 0,
+                                    pitchCount: 95,
+                                    win: true,
+                                    loss: false,
+                                    creditedSave: false
+                                    """))
+                    .path("saveBaseballPitchingStatsBulk.__typename")
                     .entity(String.class)
-                    .isEqualTo("SaveBaseballPitchingStatsResponse")
-                    .path("saveBaseballPitchingStats.baseballPitchingStats.inningsPitched")
+                    .isEqualTo("SaveBaseballPitchingStatsBulkResponse")
+                    .path("saveBaseballPitchingStatsBulk.pitchingStats[0].inningsPitched")
                     .entity(Float.class)
                     .isEqualTo(6.1f)
-                    .path("saveBaseballPitchingStats.baseballPitchingStats.hitsAllowed")
+                    .path("saveBaseballPitchingStatsBulk.pitchingStats[0].hitsAllowed")
                     .entity(Integer.class)
                     .isEqualTo(5)
-                    .path("saveBaseballPitchingStats.baseballPitchingStats.strikeouts")
+                    .path("saveBaseballPitchingStatsBulk.pitchingStats[0].strikeouts")
                     .entity(Integer.class)
                     .isEqualTo(8)
-                    .path("saveBaseballPitchingStats.baseballPitchingStats.win")
+                    .path("saveBaseballPitchingStatsBulk.pitchingStats[0].win")
                     .entity(Boolean.class)
                     .isEqualTo(true)
-                    .path("saveBaseballPitchingStats.baseballPitchingStats.loss")
+                    .path("saveBaseballPitchingStatsBulk.pitchingStats[0].loss")
                     .entity(Boolean.class)
                     .isEqualTo(false)
-                    .path("saveBaseballPitchingStats.baseballPitchingStats.creditedSave")
+                    .path("saveBaseballPitchingStatsBulk.pitchingStats[0].creditedSave")
                     .entity(Boolean.class)
                     .isEqualTo(false);
         }
@@ -174,23 +167,11 @@ class BaseballPitchingStatsIntegrationTest extends AbstractGameRecordingIntegrat
             String gameId = createBaseballGameAndGetId(tester);
             startGame(tester, gameId);
 
-            tester.document("""
-                            mutation {
-                              saveBaseballPitchingStats(input: {
-                                userId: %s,
-                                gameId: %s,
-                                strikeouts: 5
-                              }) {
-                                ... on SaveBaseballPitchingStatsResponse {
-                                  baseballPitchingStats { id }
-                                }
-                              }
-                            }
-                            """.formatted(userId, gameId))
-                    .execute()
-                    .errors()
-                    .expect(error -> "BAD_REQUEST".equals(error.getExtensions().get("classification")))
-                    .verify();
+            assertInputRefused(
+                    save(tester, BASEBALL_PITCHING, gameId, "id", row(userId, "strikeouts: 5")),
+                    BASEBALL_PITCHING,
+                    "PLAYER_NOT_IN_GAME",
+                    "pitchingStats[0].userId");
         }
 
         @Test
@@ -200,22 +181,8 @@ class BaseballPitchingStatsIntegrationTest extends AbstractGameRecordingIntegrat
             String userId = getCurrentUserId(tester).toString();
             String gameId = createTennisSinglesGameAndGetId(tester);
 
-            tester.document("""
-                            mutation {
-                              saveBaseballPitchingStats(input: {
-                                userId: %s,
-                                gameId: %s,
-                                strikeouts: 5
-                              }) {
-                                __typename
-                                ... on InvalidSportTypeError {
-                                  message
-                                }
-                              }
-                            }
-                            """.formatted(userId, gameId))
-                    .execute()
-                    .path("saveBaseballPitchingStats.__typename")
+            save(tester, BASEBALL_PITCHING, gameId, "id", row(userId, "strikeouts: 5"))
+                    .path("saveBaseballPitchingStatsBulk.__typename")
                     .entity(String.class)
                     .isEqualTo("InvalidSportTypeError");
         }

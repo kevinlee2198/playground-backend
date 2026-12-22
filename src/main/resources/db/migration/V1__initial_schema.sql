@@ -4,7 +4,7 @@ EXTENSION IF NOT EXISTS pg_trgm;
 CREATE SEQUENCE playground_user_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE guest_participant_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE game_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE basketball_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE basketball_stats_seq START WITH 1 INCREMENT BY 50;
 CREATE SEQUENCE chat_room_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE chat_message_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE chat_room_member_seq START WITH 1 INCREMENT BY 50 CACHE 50;
@@ -16,16 +16,16 @@ CREATE SEQUENCE individual_participant_seq START WITH 1 INCREMENT BY 50 CACHE 50
 CREATE SEQUENCE game_media_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE location_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE notification_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE pickleball_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE pickleball_stats_seq START WITH 1 INCREMENT BY 50;
 CREATE SEQUENCE pickleball_game_score_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 CREATE SEQUENCE tennis_set_score_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE tennis_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE football_offensive_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE football_defensive_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE football_special_teams_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE baseball_batting_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE baseball_pitching_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE baseball_fielding_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE tennis_stats_seq START WITH 1 INCREMENT BY 50;
+CREATE SEQUENCE football_offensive_stats_seq START WITH 1 INCREMENT BY 50;
+CREATE SEQUENCE football_defensive_stats_seq START WITH 1 INCREMENT BY 50;
+CREATE SEQUENCE football_special_teams_stats_seq START WITH 1 INCREMENT BY 50;
+CREATE SEQUENCE baseball_batting_stats_seq START WITH 1 INCREMENT BY 50;
+CREATE SEQUENCE baseball_pitching_stats_seq START WITH 1 INCREMENT BY 50;
+CREATE SEQUENCE baseball_fielding_stats_seq START WITH 1 INCREMENT BY 50;
 CREATE SEQUENCE user_preferences_seq START WITH 1 INCREMENT BY 50 CACHE 50;
 
 CREATE TABLE playground_user
@@ -218,6 +218,7 @@ CREATE TABLE basketball_stats
     last_modified_by          BIGINT,
     created_date              TIMESTAMPTZ,
     last_modified_date        TIMESTAMPTZ,
+    version                   BIGINT NOT NULL DEFAULT 0,
 
     CONSTRAINT basketball_stats_user_game_uq UNIQUE (user_id, game_id),
     CONSTRAINT fk_basketball_stats_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
@@ -542,6 +543,7 @@ CREATE TABLE pickleball_stats
     last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
+    version            BIGINT NOT NULL DEFAULT 0,
 
     CONSTRAINT uq_pickleball_user_game UNIQUE (user_id, game_id),
     CONSTRAINT fk_pickleball_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
@@ -578,6 +580,7 @@ CREATE TABLE tennis_stats
     last_modified_by            BIGINT,
     created_date                TIMESTAMPTZ,
     last_modified_date          TIMESTAMPTZ,
+    version                     BIGINT NOT NULL DEFAULT 0,
 
     CONSTRAINT uq_tennis_user_game UNIQUE (user_id, game_id),
     CONSTRAINT fk_tennis_stats_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
@@ -615,6 +618,7 @@ CREATE TABLE football_offensive_stats
     last_modified_by          BIGINT,
     created_date              TIMESTAMPTZ,
     last_modified_date        TIMESTAMPTZ,
+    version                   BIGINT NOT NULL DEFAULT 0,
 
     CONSTRAINT uq_football_offensive_user_game UNIQUE (user_id, game_id),
     CONSTRAINT fk_football_offensive_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
@@ -649,6 +653,7 @@ CREATE TABLE football_defensive_stats
     last_modified_by                  BIGINT,
     created_date                      TIMESTAMPTZ,
     last_modified_date                TIMESTAMPTZ,
+    version                           BIGINT NOT NULL DEFAULT 0,
 
     CONSTRAINT uq_football_defensive_user_game UNIQUE (user_id, game_id),
     CONSTRAINT fk_football_defensive_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
@@ -684,6 +689,7 @@ CREATE TABLE football_special_teams_stats
     last_modified_by          BIGINT,
     created_date              TIMESTAMPTZ,
     last_modified_date        TIMESTAMPTZ,
+    version                   BIGINT NOT NULL DEFAULT 0,
 
     CONSTRAINT uq_football_special_teams_user_game UNIQUE (user_id, game_id),
     CONSTRAINT fk_football_special_teams_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
@@ -717,6 +723,7 @@ CREATE TABLE baseball_batting_stats
     last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
+    version            BIGINT NOT NULL DEFAULT 0,
     CONSTRAINT baseball_batting_stats_user_game_uq UNIQUE (user_id, game_id),
     CONSTRAINT fk_baseball_batting_stats_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
     CONSTRAINT fk_baseball_batting_stats_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE
@@ -749,6 +756,7 @@ CREATE TABLE baseball_pitching_stats
     last_modified_by       BIGINT,
     created_date           TIMESTAMPTZ,
     last_modified_date     TIMESTAMPTZ,
+    version                BIGINT NOT NULL DEFAULT 0,
 
     CONSTRAINT baseball_pitching_stats_user_game_uq UNIQUE (user_id, game_id),
     CONSTRAINT fk_baseball_pitching_stats_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
@@ -772,6 +780,7 @@ CREATE TABLE baseball_fielding_stats
     last_modified_by     BIGINT,
     created_date         TIMESTAMPTZ,
     last_modified_date   TIMESTAMPTZ,
+    version              BIGINT NOT NULL DEFAULT 0,
 
     CONSTRAINT baseball_fielding_stats_user_game_uq UNIQUE (user_id, game_id),
     CONSTRAINT fk_baseball_fielding_stats_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
@@ -993,7 +1002,7 @@ CREATE INDEX idx_pickleball_game_score_individual ON pickleball_game_score (pick
 CREATE INDEX idx_pickleball_game_score_team ON pickleball_game_score (pickleball_team_metadata_id);
 
 CREATE SEQUENCE volleyball_set_score_seq START WITH 1 INCREMENT BY 50 CACHE 50;
-CREATE SEQUENCE volleyball_stats_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+CREATE SEQUENCE volleyball_stats_seq START WITH 1 INCREMENT BY 50;
 
 CREATE TABLE volleyball_game_metadata (
     game_id            BIGINT PRIMARY KEY,
@@ -1055,6 +1064,7 @@ CREATE TABLE volleyball_stats (
     last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
+    version            BIGINT NOT NULL DEFAULT 0,
     CONSTRAINT fk_volleyball_stats_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE,
     CONSTRAINT fk_volleyball_stats_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
     CONSTRAINT uq_volleyball_stats_user_game UNIQUE (user_id, game_id)

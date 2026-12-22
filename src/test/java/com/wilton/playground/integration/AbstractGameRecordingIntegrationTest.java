@@ -125,6 +125,13 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
                 .isEqualTo(expected);
     }
 
+    static void saveOwnStats(Account player, StatsMutation mutation, String gameId, String values) {
+        StatsTestClient.save(player.tester(), mutation, gameId, "id", StatsTestClient.row(player.id(), values))
+                .path(mutation.field() + ".__typename")
+                .entity(String.class)
+                .isEqualTo(mutation.responseType());
+    }
+
     static List<String> statGameIds(
             HttpGraphQlTester reader, String query, List<String> gameIds, List<String> userIds, List<String> tokens) {
         Map<String, Object> response = reader.document("""

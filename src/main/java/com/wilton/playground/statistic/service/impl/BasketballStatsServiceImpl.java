@@ -3,6 +3,7 @@ package com.wilton.playground.statistic.service.impl;
 import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitted;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
@@ -28,6 +29,7 @@ import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -60,7 +62,8 @@ public class BasketballStatsServiceImpl extends AbstractStatisticService<Basketb
             GameOwnershipResolver gameOwnershipResolver,
             GamePermissionPrincipals gamePermissionPrincipals,
             GameWriteGate gameWriteGate,
-            GameResultPresence gameResultPresence) {
+            GameResultPresence gameResultPresence,
+            AdvisoryLock advisoryLock) {
         super(
                 BASKETBALL_STATS_RESOURCE_NAME,
                 SportType.BASKETBALL,
@@ -72,7 +75,9 @@ public class BasketballStatsServiceImpl extends AbstractStatisticService<Basketb
                 gameOwnershipResolver,
                 gamePermissionPrincipals,
                 gameWriteGate,
-                gameResultPresence);
+                gameResultPresence,
+                advisoryLock,
+                "stats");
         this.basketballStatsRepository = basketballStatsRepository;
         this.gameEventPublisher = gameEventPublisher;
     }
@@ -93,9 +98,8 @@ public class BasketballStatsServiceImpl extends AbstractStatisticService<Basketb
     @Transactional
     public BasketballStats saveStats(
             BasketballStatsSaveRequest request, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
-        List<BasketballStats> statsToSave =
-                super.convertSaveRequestsToEntities(Set.of(request), principal, blockedUserContext);
-        BasketballStats stats = basketballStatsRepository.save(statsToSave.getFirst());
+        BasketballStats stats = basketballStatsRepository.save(
+                super.convertSaveRequestToEntity(request, principal, blockedUserContext));
 
         gameEventPublisher.publishAfterCommit(
                 new BasketballStatsSavedEvent(stats.getGame().getId(), Instant.now(), List.of(stats.getId())));
@@ -105,7 +109,7 @@ public class BasketballStatsServiceImpl extends AbstractStatisticService<Basketb
     @Override
     @Transactional
     public List<BasketballStats> saveStatsBulk(
-            Set<BasketballStatsSaveRequest> requests,
+            Collection<BasketballStatsSaveRequest> requests,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext) {
         List<BasketballStats> statsToSave =
@@ -157,10 +161,6 @@ public class BasketballStatsServiceImpl extends AbstractStatisticService<Basketb
         basketballStats.setBlocks(req.getBlocks().value());
         basketballStats.setTurnovers(req.getTurnovers().value());
         basketballStats.setPersonalFouls(req.getPersonalFouls().value());
-
-        basketballStats.calculatePoints();
-        basketballStats.calculateFieldGoals();
-        basketballStats.calculateTotalRebounds();
         return basketballStats;
     }
 
@@ -187,10 +187,6 @@ public class BasketballStatsServiceImpl extends AbstractStatisticService<Basketb
         callIfNotOmitted(req.getBlocks(), entity::setBlocks);
         callIfNotOmitted(req.getTurnovers(), entity::setTurnovers);
         callIfNotOmitted(req.getPersonalFouls(), entity::setPersonalFouls);
-
-        entity.calculatePoints();
-        entity.calculateFieldGoals();
-        entity.calculateTotalRebounds();
         return entity;
     }
 

@@ -12,6 +12,7 @@ public class FootballSpecialTeamsStatsToFootballSpecialTeamsStatsGraphQLDto
         dto.setId(source.getId());
         dto.setUserId(source.getUser().getId());
         dto.setGameId(source.getGame().getId());
+        dto.setVersion(source.getVersion());
         dto.setFieldGoalsMade(source.getFieldGoalsMade());
         dto.setFieldGoalsAttempted(source.getFieldGoalsAttempted());
         dto.setLongestFieldGoal(source.getLongestFieldGoal());

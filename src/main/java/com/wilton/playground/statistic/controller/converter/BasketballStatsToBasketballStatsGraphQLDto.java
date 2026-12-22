@@ -12,6 +12,7 @@ public class BasketballStatsToBasketballStatsGraphQLDto
         destination.setId(source.getId());
         destination.setUserId(source.getUser().getId());
         destination.setGameId(source.getGame().getId());
+        destination.setVersion(source.getVersion());
         destination.setDefensiveRebounds(source.getDefensiveRebounds());
         destination.setOffensiveRebounds(source.getOffensiveRebounds());
         destination.setTotalRebounds(source.getTotalRebounds());

@@ -37,7 +37,7 @@ class VolleyballStatsToVolleyballStatsGraphQLDtoTest {
         entity.setDigs(18);
         entity.setReceptionErrors(3);
         entity.setAssists(25);
-        entity.setPoints(21);
+        entity.recalculate();
 
         VolleyballStatsGraphQLDto result = converter.convert(entity);
 

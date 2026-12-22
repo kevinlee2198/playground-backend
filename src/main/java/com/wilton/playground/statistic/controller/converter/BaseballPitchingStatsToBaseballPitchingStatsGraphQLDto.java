@@ -12,6 +12,7 @@ public class BaseballPitchingStatsToBaseballPitchingStatsGraphQLDto
         dto.setId(source.getId());
         dto.setUserId(source.getUser().getId());
         dto.setGameId(source.getGame().getId());
+        dto.setVersion(source.getVersion());
         if (source.getInningsPitchedThirds() != null) {
             dto.setInningsPitched(BaseballPitchingStats.thirdsToInningsPitched(source.getInningsPitchedThirds()));
         }

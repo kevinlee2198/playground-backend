@@ -1,5 +1,10 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.StatsMutation.FOOTBALL_OFFENSIVE;
+import static com.wilton.playground.integration.StatsTestClient.assertInputRefused;
+import static com.wilton.playground.integration.StatsTestClient.row;
+import static com.wilton.playground.integration.StatsTestClient.save;
+
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
@@ -87,7 +92,7 @@ class FootballOffensiveStatsIntegrationTest extends AbstractGameRecordingIntegra
         Account stranger = account("fb-off-link-stranger");
         String gameId = loggedPublic(
                 logger, "{ football: { format: FLAG_FOOTBALL } }", named("Hawks", me()), named("Owls", guest("Ann")));
-        saveOwnStats(logger, "saveFootballOffensiveStats", gameId, "completions: 3");
+        saveOwnStats(logger, FOOTBALL_OFFENSIVE, gameId, "completions: 3");
 
         assertStatsReadableOnlyWithToken(logger, stranger, "footballOffensiveStats", gameId);
     }
@@ -107,56 +112,44 @@ class FootballOffensiveStatsIntegrationTest extends AbstractGameRecordingIntegra
             addUserToTeamInstance(tester, teamId, userId);
             startGame(tester, gameId);
 
-            tester.document("""
-                            mutation {
-                              saveFootballOffensiveStats(input: {
-                                userId: %s,
-                                gameId: %s,
-                                completions: 22,
-                                passAttempts: 35,
-                                passingYards: 280,
-                                passingTouchdowns: 3,
-                                rushAttempts: 8,
-                                rushingYards: 45,
-                                rushingTouchdowns: 1,
-                                receptions: 6,
-                                receivingYards: 72
-                              }) {
-                                __typename
-                                ... on SaveFootballOffensiveStatsResponse {
-                                  footballOffensiveStats {
-                                    id
-                                    completions
-                                    passAttempts
-                                    passingYards
-                                    passingTouchdowns
-                                    rushingYards
-                                    receivingYards
-                                  }
-                                }
-                              }
-                            }
-                            """.formatted(userId, gameId))
-                    .execute()
-                    .path("saveFootballOffensiveStats.__typename")
+            save(tester, FOOTBALL_OFFENSIVE, gameId, """
+                            id
+                            completions
+                            passAttempts
+                            passingYards
+                            passingTouchdowns
+                            rushingYards
+                            receivingYards
+                            """, row(userId, """
+                                    completions: 22,
+                                    passAttempts: 35,
+                                    passingYards: 280,
+                                    passingTouchdowns: 3,
+                                    rushAttempts: 8,
+                                    rushingYards: 45,
+                                    rushingTouchdowns: 1,
+                                    receptions: 6,
+                                    receivingYards: 72
+                                    """))
+                    .path("saveFootballOffensiveStatsBulk.__typename")
                     .entity(String.class)
-                    .isEqualTo("SaveFootballOffensiveStatsResponse")
-                    .path("saveFootballOffensiveStats.footballOffensiveStats.completions")
+                    .isEqualTo("SaveFootballOffensiveStatsBulkResponse")
+                    .path("saveFootballOffensiveStatsBulk.offensiveStats[0].completions")
                     .entity(Integer.class)
                     .isEqualTo(22)
-                    .path("saveFootballOffensiveStats.footballOffensiveStats.passAttempts")
+                    .path("saveFootballOffensiveStatsBulk.offensiveStats[0].passAttempts")
                     .entity(Integer.class)
                     .isEqualTo(35)
-                    .path("saveFootballOffensiveStats.footballOffensiveStats.passingYards")
+                    .path("saveFootballOffensiveStatsBulk.offensiveStats[0].passingYards")
                     .entity(Integer.class)
                     .isEqualTo(280)
-                    .path("saveFootballOffensiveStats.footballOffensiveStats.passingTouchdowns")
+                    .path("saveFootballOffensiveStatsBulk.offensiveStats[0].passingTouchdowns")
                     .entity(Integer.class)
                     .isEqualTo(3)
-                    .path("saveFootballOffensiveStats.footballOffensiveStats.rushingYards")
+                    .path("saveFootballOffensiveStatsBulk.offensiveStats[0].rushingYards")
                     .entity(Integer.class)
                     .isEqualTo(45)
-                    .path("saveFootballOffensiveStats.footballOffensiveStats.receivingYards")
+                    .path("saveFootballOffensiveStatsBulk.offensiveStats[0].receivingYards")
                     .entity(Integer.class)
                     .isEqualTo(72);
         }
@@ -169,23 +162,11 @@ class FootballOffensiveStatsIntegrationTest extends AbstractGameRecordingIntegra
             String gameId = createFootballFlagGameAndGetId(tester);
             startGame(tester, gameId);
 
-            tester.document("""
-                            mutation {
-                              saveFootballOffensiveStats(input: {
-                                userId: %s,
-                                gameId: %s,
-                                completions: 10
-                              }) {
-                                ... on SaveFootballOffensiveStatsResponse {
-                                  footballOffensiveStats { id }
-                                }
-                              }
-                            }
-                            """.formatted(userId, gameId))
-                    .execute()
-                    .errors()
-                    .expect(error -> "BAD_REQUEST".equals(error.getExtensions().get("classification")))
-                    .verify();
+            assertInputRefused(
+                    save(tester, FOOTBALL_OFFENSIVE, gameId, "id", row(userId, "completions: 10")),
+                    FOOTBALL_OFFENSIVE,
+                    "PLAYER_NOT_IN_GAME",
+                    "offensiveStats[0].userId");
         }
 
         @Test
@@ -195,22 +176,8 @@ class FootballOffensiveStatsIntegrationTest extends AbstractGameRecordingIntegra
             String userId = getCurrentUserId(tester).toString();
             String gameId = createTennisSinglesGameAndGetId(tester);
 
-            tester.document("""
-                            mutation {
-                              saveFootballOffensiveStats(input: {
-                                userId: %s,
-                                gameId: %s,
-                                completions: 5
-                              }) {
-                                __typename
-                                ... on InvalidSportTypeError {
-                                  message
-                                }
-                              }
-                            }
-                            """.formatted(userId, gameId))
-                    .execute()
-                    .path("saveFootballOffensiveStats.__typename")
+            save(tester, FOOTBALL_OFFENSIVE, gameId, "id", row(userId, "completions: 5"))
+                    .path("saveFootballOffensiveStatsBulk.__typename")
                     .entity(String.class)
                     .isEqualTo("InvalidSportTypeError");
         }

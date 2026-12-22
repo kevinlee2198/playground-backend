@@ -428,16 +428,14 @@ class VolleyballIntegrationTest extends AbstractGameRecordingIntegrationTest {
                                 gameId: %s,
                                 kills: 5
                               }) {
-                                ... on SaveVolleyballStatsResponse {
-                                  volleyballStats { id }
-                                }
+                                ... on InvalidInputError { code }
                               }
                             }
                             """.formatted(userId, gameId))
                     .execute()
-                    .errors()
-                    .expect(error -> "BAD_REQUEST".equals(error.getExtensions().get("classification")))
-                    .verify();
+                    .path("saveVolleyballStats.code")
+                    .entity(String.class)
+                    .isEqualTo("PLAYER_NOT_IN_GAME");
         }
 
         @Test

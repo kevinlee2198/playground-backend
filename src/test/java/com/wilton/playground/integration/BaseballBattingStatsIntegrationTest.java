@@ -1,5 +1,10 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.StatsMutation.BASEBALL_BATTING;
+import static com.wilton.playground.integration.StatsTestClient.assertInputRefused;
+import static com.wilton.playground.integration.StatsTestClient.row;
+import static com.wilton.playground.integration.StatsTestClient.save;
+
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
@@ -87,7 +92,7 @@ class BaseballBattingStatsIntegrationTest extends AbstractGameRecordingIntegrati
         Account stranger = account("bb-bat-link-stranger");
         String gameId =
                 loggedPublic(logger, "{ baseball: { innings: 9 } }", named("Cubs", me()), named("Sox", guest("Ann")));
-        saveOwnStats(logger, "saveBaseballBattingStats", gameId, "hits: 2");
+        saveOwnStats(logger, BASEBALL_BATTING, gameId, "hits: 2");
 
         assertStatsReadableOnlyWithToken(logger, stranger, "baseballBattingStats", gameId);
     }
@@ -107,54 +112,34 @@ class BaseballBattingStatsIntegrationTest extends AbstractGameRecordingIntegrati
             addUserToTeamInstance(tester, teamId, userId);
             startGame(tester, gameId);
 
-            tester.document("""
-                            mutation {
-                              saveBaseballBattingStats(input: {
-                                userId: %s,
-                                gameId: %s,
-                                atBats: 4,
-                                runs: 1,
-                                hits: 2,
-                                doubles: 1,
-                                triples: 0,
-                                homeRuns: 1,
-                                rbi: 3,
-                                walks: 1,
-                                strikeouts: 1,
-                                stolenBases: 1,
-                                caughtStealing: 0,
-                                hitByPitch: 0,
-                                sacrifices: 0
-                              }) {
-                                __typename
-                                ... on SaveBaseballBattingStatsResponse {
-                                  baseballBattingStats {
-                                    id
-                                    atBats
-                                    runs
-                                    hits
-                                    homeRuns
-                                    rbi
-                                    battingAverage
-                                  }
-                                }
-                              }
-                            }
-                            """.formatted(userId, gameId))
-                    .execute()
-                    .path("saveBaseballBattingStats.__typename")
+            save(tester, BASEBALL_BATTING, gameId, "id atBats runs hits homeRuns rbi battingAverage", row(userId, """
+                                    atBats: 4,
+                                    runs: 1,
+                                    hits: 2,
+                                    doubles: 1,
+                                    triples: 0,
+                                    homeRuns: 1,
+                                    rbi: 3,
+                                    walks: 1,
+                                    strikeouts: 1,
+                                    stolenBases: 1,
+                                    caughtStealing: 0,
+                                    hitByPitch: 0,
+                                    sacrifices: 0
+                                    """))
+                    .path("saveBaseballBattingStatsBulk.__typename")
                     .entity(String.class)
-                    .isEqualTo("SaveBaseballBattingStatsResponse")
-                    .path("saveBaseballBattingStats.baseballBattingStats.atBats")
+                    .isEqualTo("SaveBaseballBattingStatsBulkResponse")
+                    .path("saveBaseballBattingStatsBulk.battingStats[0].atBats")
                     .entity(Integer.class)
                     .isEqualTo(4)
-                    .path("saveBaseballBattingStats.baseballBattingStats.hits")
+                    .path("saveBaseballBattingStatsBulk.battingStats[0].hits")
                     .entity(Integer.class)
                     .isEqualTo(2)
-                    .path("saveBaseballBattingStats.baseballBattingStats.homeRuns")
+                    .path("saveBaseballBattingStatsBulk.battingStats[0].homeRuns")
                     .entity(Integer.class)
                     .isEqualTo(1)
-                    .path("saveBaseballBattingStats.baseballBattingStats.rbi")
+                    .path("saveBaseballBattingStatsBulk.battingStats[0].rbi")
                     .entity(Integer.class)
                     .isEqualTo(3);
         }
@@ -167,23 +152,11 @@ class BaseballBattingStatsIntegrationTest extends AbstractGameRecordingIntegrati
             String gameId = createBaseballGameAndGetId(tester);
             startGame(tester, gameId);
 
-            tester.document("""
-                            mutation {
-                              saveBaseballBattingStats(input: {
-                                userId: %s,
-                                gameId: %s,
-                                hits: 2
-                              }) {
-                                ... on SaveBaseballBattingStatsResponse {
-                                  baseballBattingStats { id }
-                                }
-                              }
-                            }
-                            """.formatted(userId, gameId))
-                    .execute()
-                    .errors()
-                    .expect(error -> "BAD_REQUEST".equals(error.getExtensions().get("classification")))
-                    .verify();
+            assertInputRefused(
+                    save(tester, BASEBALL_BATTING, gameId, "id", row(userId, "hits: 2")),
+                    BASEBALL_BATTING,
+                    "PLAYER_NOT_IN_GAME",
+                    "battingStats[0].userId");
         }
 
         @Test
@@ -193,22 +166,8 @@ class BaseballBattingStatsIntegrationTest extends AbstractGameRecordingIntegrati
             String userId = getCurrentUserId(tester).toString();
             String gameId = createTennisSinglesGameAndGetId(tester);
 
-            tester.document("""
-                            mutation {
-                              saveBaseballBattingStats(input: {
-                                userId: %s,
-                                gameId: %s,
-                                hits: 2
-                              }) {
-                                __typename
-                                ... on InvalidSportTypeError {
-                                  message
-                                }
-                              }
-                            }
-                            """.formatted(userId, gameId))
-                    .execute()
-                    .path("saveBaseballBattingStats.__typename")
+            save(tester, BASEBALL_BATTING, gameId, "id", row(userId, "hits: 2"))
+                    .path("saveBaseballBattingStatsBulk.__typename")
                     .entity(String.class)
                     .isEqualTo("InvalidSportTypeError");
         }

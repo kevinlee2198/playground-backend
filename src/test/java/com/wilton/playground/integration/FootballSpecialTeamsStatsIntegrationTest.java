@@ -1,5 +1,10 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.StatsMutation.FOOTBALL_SPECIAL_TEAMS;
+import static com.wilton.playground.integration.StatsTestClient.assertInputRefused;
+import static com.wilton.playground.integration.StatsTestClient.row;
+import static com.wilton.playground.integration.StatsTestClient.save;
+
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
@@ -87,7 +92,7 @@ class FootballSpecialTeamsStatsIntegrationTest extends AbstractGameRecordingInte
         Account stranger = account("fb-st-link-stranger");
         String gameId = loggedPublic(
                 logger, "{ football: { format: FLAG_FOOTBALL } }", named("Hawks", me()), named("Owls", guest("Ann")));
-        saveOwnStats(logger, "saveFootballSpecialTeamsStats", gameId, "fieldGoalsMade: 1");
+        saveOwnStats(logger, FOOTBALL_SPECIAL_TEAMS, gameId, "fieldGoalsMade: 1");
 
         assertStatsReadableOnlyWithToken(logger, stranger, "footballSpecialTeamsStats", gameId);
     }
@@ -107,55 +112,43 @@ class FootballSpecialTeamsStatsIntegrationTest extends AbstractGameRecordingInte
             addUserToTeamInstance(tester, teamId, userId);
             startGame(tester, gameId);
 
-            tester.document("""
-                            mutation {
-                              saveFootballSpecialTeamsStats(input: {
-                                userId: %s,
-                                gameId: %s,
-                                fieldGoalsMade: 3,
-                                fieldGoalsAttempted: 4,
-                                longestFieldGoal: 52,
-                                extraPointsMade: 4,
-                                extraPointsAttempted: 4,
-                                punts: 5,
-                                puntYards: 220
-                              }) {
-                                __typename
-                                ... on SaveFootballSpecialTeamsStatsResponse {
-                                  footballSpecialTeamsStats {
-                                    id
-                                    fieldGoalsMade
-                                    fieldGoalsAttempted
-                                    longestFieldGoal
-                                    extraPointsMade
-                                    extraPointsAttempted
-                                    punts
-                                    puntYards
-                                  }
-                                }
-                              }
-                            }
-                            """.formatted(userId, gameId))
-                    .execute()
-                    .path("saveFootballSpecialTeamsStats.__typename")
+            save(tester, FOOTBALL_SPECIAL_TEAMS, gameId, """
+                            id
+                            fieldGoalsMade
+                            fieldGoalsAttempted
+                            longestFieldGoal
+                            extraPointsMade
+                            extraPointsAttempted
+                            punts
+                            puntYards
+                            """, row(userId, """
+                                    fieldGoalsMade: 3,
+                                    fieldGoalsAttempted: 4,
+                                    longestFieldGoal: 52,
+                                    extraPointsMade: 4,
+                                    extraPointsAttempted: 4,
+                                    punts: 5,
+                                    puntYards: 220
+                                    """))
+                    .path("saveFootballSpecialTeamsStatsBulk.__typename")
                     .entity(String.class)
-                    .isEqualTo("SaveFootballSpecialTeamsStatsResponse")
-                    .path("saveFootballSpecialTeamsStats.footballSpecialTeamsStats.fieldGoalsMade")
+                    .isEqualTo("SaveFootballSpecialTeamsStatsBulkResponse")
+                    .path("saveFootballSpecialTeamsStatsBulk.specialTeamsStats[0].fieldGoalsMade")
                     .entity(Integer.class)
                     .isEqualTo(3)
-                    .path("saveFootballSpecialTeamsStats.footballSpecialTeamsStats.fieldGoalsAttempted")
+                    .path("saveFootballSpecialTeamsStatsBulk.specialTeamsStats[0].fieldGoalsAttempted")
                     .entity(Integer.class)
                     .isEqualTo(4)
-                    .path("saveFootballSpecialTeamsStats.footballSpecialTeamsStats.longestFieldGoal")
+                    .path("saveFootballSpecialTeamsStatsBulk.specialTeamsStats[0].longestFieldGoal")
                     .entity(Integer.class)
                     .isEqualTo(52)
-                    .path("saveFootballSpecialTeamsStats.footballSpecialTeamsStats.extraPointsMade")
+                    .path("saveFootballSpecialTeamsStatsBulk.specialTeamsStats[0].extraPointsMade")
                     .entity(Integer.class)
                     .isEqualTo(4)
-                    .path("saveFootballSpecialTeamsStats.footballSpecialTeamsStats.punts")
+                    .path("saveFootballSpecialTeamsStatsBulk.specialTeamsStats[0].punts")
                     .entity(Integer.class)
                     .isEqualTo(5)
-                    .path("saveFootballSpecialTeamsStats.footballSpecialTeamsStats.puntYards")
+                    .path("saveFootballSpecialTeamsStatsBulk.specialTeamsStats[0].puntYards")
                     .entity(Integer.class)
                     .isEqualTo(220);
         }
@@ -168,23 +161,11 @@ class FootballSpecialTeamsStatsIntegrationTest extends AbstractGameRecordingInte
             String gameId = createFootballFlagGameAndGetId(tester);
             startGame(tester, gameId);
 
-            tester.document("""
-                            mutation {
-                              saveFootballSpecialTeamsStats(input: {
-                                userId: %s,
-                                gameId: %s,
-                                fieldGoalsMade: 2
-                              }) {
-                                ... on SaveFootballSpecialTeamsStatsResponse {
-                                  footballSpecialTeamsStats { id }
-                                }
-                              }
-                            }
-                            """.formatted(userId, gameId))
-                    .execute()
-                    .errors()
-                    .expect(error -> "BAD_REQUEST".equals(error.getExtensions().get("classification")))
-                    .verify();
+            assertInputRefused(
+                    save(tester, FOOTBALL_SPECIAL_TEAMS, gameId, "id", row(userId, "fieldGoalsMade: 2")),
+                    FOOTBALL_SPECIAL_TEAMS,
+                    "PLAYER_NOT_IN_GAME",
+                    "specialTeamsStats[0].userId");
         }
 
         @Test
@@ -194,22 +175,8 @@ class FootballSpecialTeamsStatsIntegrationTest extends AbstractGameRecordingInte
             String userId = getCurrentUserId(tester).toString();
             String gameId = createTennisSinglesGameAndGetId(tester);
 
-            tester.document("""
-                            mutation {
-                              saveFootballSpecialTeamsStats(input: {
-                                userId: %s,
-                                gameId: %s,
-                                fieldGoalsMade: 2
-                              }) {
-                                __typename
-                                ... on InvalidSportTypeError {
-                                  message
-                                }
-                              }
-                            }
-                            """.formatted(userId, gameId))
-                    .execute()
-                    .path("saveFootballSpecialTeamsStats.__typename")
+            save(tester, FOOTBALL_SPECIAL_TEAMS, gameId, "id", row(userId, "fieldGoalsMade: 2"))
+                    .path("saveFootballSpecialTeamsStatsBulk.__typename")
                     .entity(String.class)
                     .isEqualTo("InvalidSportTypeError");
         }

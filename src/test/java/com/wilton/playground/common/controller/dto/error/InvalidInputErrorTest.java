@@ -63,6 +63,16 @@ class InvalidInputErrorTest {
             assertThat(InvalidInputError.messageFor(code)).isEqualTo(message);
         }
 
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', quoteCharacter = '"', textBlock = """
+                PLAYER_NOT_IN_GAME | This person isn't in this game.
+                NO_ROWS            | Add at least one player.
+                TOO_MANY_ROWS      | At most 200 players can be saved at once.
+                """)
+        void statsSaveCodes(String code, String message) {
+            assertThat(InvalidInputError.messageFor(code)).isEqualTo(message);
+        }
+
         @Test
         void accountsNotSupported_isGone() {
             assertThat(InvalidInputError.messageFor("ACCOUNTS_NOT_SUPPORTED")).isEqualTo("Invalid value.");

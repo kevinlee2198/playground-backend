@@ -24,6 +24,9 @@ public record InvalidInputError(String message, String field, String code) {
             case "NAME_NOT_ALLOWED" -> "Singles sides don't have names.";
             case "NAME_BLANK" -> "Enter a name.";
             case "DUPLICATE_PLAYER" -> "This person is already in this game.";
+            case "PLAYER_NOT_IN_GAME" -> "This person isn't in this game.";
+            case "NO_ROWS" -> "Add at least one player.";
+            case "TOO_MANY_ROWS" -> "At most 200 players can be saved at once.";
             case "GUEST_NOT_FOUND" -> "This isn't one of your guests.";
             case "SCORE_INCOMPLETE" -> "Enter a score for both sides, or skip the score.";
             case "INVALID_SCORE" -> "This score doesn't match the game's sport.";

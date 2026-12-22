@@ -3,6 +3,7 @@ package com.wilton.playground.statistic.service.impl;
 import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitted;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
@@ -24,6 +25,7 @@ import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -54,7 +56,8 @@ public class VolleyballStatsServiceImpl extends AbstractStatisticService<Volleyb
             GameOwnershipResolver gameOwnershipResolver,
             GamePermissionPrincipals gamePermissionPrincipals,
             GameWriteGate gameWriteGate,
-            GameResultPresence gameResultPresence) {
+            GameResultPresence gameResultPresence,
+            AdvisoryLock advisoryLock) {
         super(
                 VOLLEYBALL_STATS_RESOURCE_NAME,
                 SportType.VOLLEYBALL,
@@ -66,7 +69,9 @@ public class VolleyballStatsServiceImpl extends AbstractStatisticService<Volleyb
                 gameOwnershipResolver,
                 gamePermissionPrincipals,
                 gameWriteGate,
-                gameResultPresence);
+                gameResultPresence,
+                advisoryLock,
+                "stats");
         this.volleyballStatsRepository = volleyballStatsRepository;
     }
 
@@ -86,15 +91,13 @@ public class VolleyballStatsServiceImpl extends AbstractStatisticService<Volleyb
     @Transactional
     public VolleyballStats saveStats(
             VolleyballStatsSaveRequest request, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
-        List<VolleyballStats> toSave =
-                super.convertSaveRequestsToEntities(Set.of(request), principal, blockedUserContext);
-        return volleyballStatsRepository.save(toSave.getFirst());
+        return volleyballStatsRepository.save(super.convertSaveRequestToEntity(request, principal, blockedUserContext));
     }
 
     @Override
     @Transactional
     public List<VolleyballStats> saveStatsBulk(
-            Set<VolleyballStatsSaveRequest> requests,
+            Collection<VolleyballStatsSaveRequest> requests,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext) {
         List<VolleyballStats> toSave = super.convertSaveRequestsToEntities(requests, principal, blockedUserContext);
@@ -128,7 +131,6 @@ public class VolleyballStatsServiceImpl extends AbstractStatisticService<Volleyb
         stats.setDigs(req.getDigs().value());
         stats.setReceptionErrors(req.getReceptionErrors().value());
         stats.setAssists(req.getAssists().value());
-        stats.calculatePoints();
         return stats;
     }
 
@@ -144,7 +146,6 @@ public class VolleyballStatsServiceImpl extends AbstractStatisticService<Volleyb
         callIfNotOmitted(req.getDigs(), entity::setDigs);
         callIfNotOmitted(req.getReceptionErrors(), entity::setReceptionErrors);
         callIfNotOmitted(req.getAssists(), entity::setAssists);
-        entity.calculatePoints();
         return entity;
     }
 

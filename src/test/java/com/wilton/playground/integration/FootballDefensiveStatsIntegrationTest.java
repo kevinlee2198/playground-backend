@@ -1,5 +1,10 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.StatsMutation.FOOTBALL_DEFENSIVE;
+import static com.wilton.playground.integration.StatsTestClient.assertInputRefused;
+import static com.wilton.playground.integration.StatsTestClient.row;
+import static com.wilton.playground.integration.StatsTestClient.save;
+
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
@@ -87,7 +92,7 @@ class FootballDefensiveStatsIntegrationTest extends AbstractGameRecordingIntegra
         Account stranger = account("fb-def-link-stranger");
         String gameId = loggedPublic(
                 logger, "{ football: { format: FLAG_FOOTBALL } }", named("Hawks", me()), named("Owls", guest("Ann")));
-        saveOwnStats(logger, "saveFootballDefensiveStats", gameId, "soloTackles: 2");
+        saveOwnStats(logger, FOOTBALL_DEFENSIVE, gameId, "soloTackles: 2");
 
         assertStatsReadableOnlyWithToken(logger, stranger, "footballDefensiveStats", gameId);
     }
@@ -107,53 +112,41 @@ class FootballDefensiveStatsIntegrationTest extends AbstractGameRecordingIntegra
             addUserToTeamInstance(tester, teamId, userId);
             startGame(tester, gameId);
 
-            tester.document("""
-                            mutation {
-                              saveFootballDefensiveStats(input: {
-                                userId: %s,
-                                gameId: %s,
-                                soloTackles: 6,
-                                assistedTackles: 3,
-                                sacks: 2,
-                                tacklesForLoss: 4,
-                                interceptions: 1,
-                                interceptionReturnYards: 18
-                              }) {
-                                __typename
-                                ... on SaveFootballDefensiveStatsResponse {
-                                  footballDefensiveStats {
-                                    id
-                                    soloTackles
-                                    assistedTackles
-                                    sacks
-                                    tacklesForLoss
-                                    interceptions
-                                    interceptionReturnYards
-                                  }
-                                }
-                              }
-                            }
-                            """.formatted(userId, gameId))
-                    .execute()
-                    .path("saveFootballDefensiveStats.__typename")
+            save(tester, FOOTBALL_DEFENSIVE, gameId, """
+                            id
+                            soloTackles
+                            assistedTackles
+                            sacks
+                            tacklesForLoss
+                            interceptions
+                            interceptionReturnYards
+                            """, row(userId, """
+                                    soloTackles: 6,
+                                    assistedTackles: 3,
+                                    sacks: 2,
+                                    tacklesForLoss: 4,
+                                    interceptions: 1,
+                                    interceptionReturnYards: 18
+                                    """))
+                    .path("saveFootballDefensiveStatsBulk.__typename")
                     .entity(String.class)
-                    .isEqualTo("SaveFootballDefensiveStatsResponse")
-                    .path("saveFootballDefensiveStats.footballDefensiveStats.soloTackles")
+                    .isEqualTo("SaveFootballDefensiveStatsBulkResponse")
+                    .path("saveFootballDefensiveStatsBulk.defensiveStats[0].soloTackles")
                     .entity(Integer.class)
                     .isEqualTo(6)
-                    .path("saveFootballDefensiveStats.footballDefensiveStats.assistedTackles")
+                    .path("saveFootballDefensiveStatsBulk.defensiveStats[0].assistedTackles")
                     .entity(Integer.class)
                     .isEqualTo(3)
-                    .path("saveFootballDefensiveStats.footballDefensiveStats.sacks")
+                    .path("saveFootballDefensiveStatsBulk.defensiveStats[0].sacks")
                     .entity(Integer.class)
                     .isEqualTo(2)
-                    .path("saveFootballDefensiveStats.footballDefensiveStats.tacklesForLoss")
+                    .path("saveFootballDefensiveStatsBulk.defensiveStats[0].tacklesForLoss")
                     .entity(Integer.class)
                     .isEqualTo(4)
-                    .path("saveFootballDefensiveStats.footballDefensiveStats.interceptions")
+                    .path("saveFootballDefensiveStatsBulk.defensiveStats[0].interceptions")
                     .entity(Integer.class)
                     .isEqualTo(1)
-                    .path("saveFootballDefensiveStats.footballDefensiveStats.interceptionReturnYards")
+                    .path("saveFootballDefensiveStatsBulk.defensiveStats[0].interceptionReturnYards")
                     .entity(Integer.class)
                     .isEqualTo(18);
         }
@@ -166,23 +159,11 @@ class FootballDefensiveStatsIntegrationTest extends AbstractGameRecordingIntegra
             String gameId = createFootballFlagGameAndGetId(tester);
             startGame(tester, gameId);
 
-            tester.document("""
-                            mutation {
-                              saveFootballDefensiveStats(input: {
-                                userId: %s,
-                                gameId: %s,
-                                soloTackles: 3
-                              }) {
-                                ... on SaveFootballDefensiveStatsResponse {
-                                  footballDefensiveStats { id }
-                                }
-                              }
-                            }
-                            """.formatted(userId, gameId))
-                    .execute()
-                    .errors()
-                    .expect(error -> "BAD_REQUEST".equals(error.getExtensions().get("classification")))
-                    .verify();
+            assertInputRefused(
+                    save(tester, FOOTBALL_DEFENSIVE, gameId, "id", row(userId, "soloTackles: 3")),
+                    FOOTBALL_DEFENSIVE,
+                    "PLAYER_NOT_IN_GAME",
+                    "defensiveStats[0].userId");
         }
 
         @Test
@@ -192,22 +173,8 @@ class FootballDefensiveStatsIntegrationTest extends AbstractGameRecordingIntegra
             String userId = getCurrentUserId(tester).toString();
             String gameId = createTennisSinglesGameAndGetId(tester);
 
-            tester.document("""
-                            mutation {
-                              saveFootballDefensiveStats(input: {
-                                userId: %s,
-                                gameId: %s,
-                                soloTackles: 3
-                              }) {
-                                __typename
-                                ... on InvalidSportTypeError {
-                                  message
-                                }
-                              }
-                            }
-                            """.formatted(userId, gameId))
-                    .execute()
-                    .path("saveFootballDefensiveStats.__typename")
+            save(tester, FOOTBALL_DEFENSIVE, gameId, "id", row(userId, "soloTackles: 3"))
+                    .path("saveFootballDefensiveStatsBulk.__typename")
                     .entity(String.class)
                     .isEqualTo("InvalidSportTypeError");
         }

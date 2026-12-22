@@ -156,16 +156,14 @@ class BasketballStatsIntegrationTest extends AbstractIntegrationTest {
                                 gameId: %s,
                                 assists: 5
                               }) {
-                                ... on SaveBasketballStatsResponse {
-                                  basketballStats { id }
-                                }
+                                ... on InvalidInputError { code }
                               }
                             }
                             """.formatted(userId, gameId))
                     .execute()
-                    .errors()
-                    .expect(error -> "BAD_REQUEST".equals(error.getExtensions().get("classification")))
-                    .verify();
+                    .path("saveBasketballStats.code")
+                    .entity(String.class)
+                    .isEqualTo("PLAYER_NOT_IN_GAME");
         }
 
         @Test

@@ -162,11 +162,8 @@ public class BaseballPitchingStats extends AbstractStatistic {
         return era;
     }
 
-    public void setEra(Float era) {
-        this.era = era;
-    }
-
-    public void calculateEra() {
+    @Override
+    public void recalculate() {
         if (inningsPitchedThirds != null && inningsPitchedThirds > 0 && earnedRuns != null) {
             this.era = (float) (earnedRuns * 27.0 / inningsPitchedThirds);
         } else {

@@ -129,12 +129,10 @@ public class VolleyballStats extends AbstractStatistic {
         return points;
     }
 
-    public void setPoints(Integer points) {
-        this.points = points;
-    }
-
-    public void calculatePoints() {
+    @Override
+    public void recalculate() {
         if (kills == null && aces == null && blocks == null) {
+            this.points = null;
             return;
         }
 

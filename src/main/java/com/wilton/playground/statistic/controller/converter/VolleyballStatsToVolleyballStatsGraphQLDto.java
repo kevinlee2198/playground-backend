@@ -12,6 +12,7 @@ public class VolleyballStatsToVolleyballStatsGraphQLDto
         destination.setId(source.getId());
         destination.setUserId(source.getUser().getId());
         destination.setGameId(source.getGame().getId());
+        destination.setVersion(source.getVersion());
         destination.setKills(source.getKills());
         destination.setAttackErrors(source.getAttackErrors());
         destination.setAttackAttempts(source.getAttackAttempts());

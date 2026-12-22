@@ -16,6 +16,8 @@ type BasketballStats implements Node {
     id: ID!
     user: User!
     game: Game!
+    """Goes up by one on every save of this row."""
+    version: Long!
     defensiveRebounds: Int
     offensiveRebounds: Int
     totalRebounds: Int
@@ -64,6 +66,7 @@ input BasketballStatsSortInput {
 
 input SaveBasketballStatsBulkInput {
     gameId: ID!
+    """One entry per player, 1 to 200. InvalidInputError codes: NO_ROWS, TOO_MANY_ROWS, DUPLICATE_PLAYER, PLAYER_NOT_IN_GAME."""
     stats: [SaveBasketballStatsData!]!
 }
 
@@ -113,8 +116,8 @@ type SaveBasketballStatsResponse {
     basketballStats: BasketballStats!
 }
 
-union SaveBasketballStatsResult = SaveBasketballStatsResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
-union SaveBasketballStatsBulkResult = SaveBasketballStatsBulkResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
+union SaveBasketballStatsResult = SaveBasketballStatsResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError | InvalidInputError
+union SaveBasketballStatsBulkResult = SaveBasketballStatsBulkResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError | InvalidInputError
 
 """
 Filter for football offensive stats by game and/or user.
@@ -135,6 +138,8 @@ type FootballOffensiveStats implements Node {
     id: ID!
     user: User!
     game: Game!
+    """Goes up by one on every save of this row."""
+    version: Long!
     completions: Int
     passAttempts: Int
     passingYards: Int
@@ -224,6 +229,7 @@ input SaveFootballOffensiveStatsData {
 
 input SaveFootballOffensiveStatsBulkInput {
     gameId: ID!
+    """One entry per player, 1 to 200. InvalidInputError codes: NO_ROWS, TOO_MANY_ROWS, DUPLICATE_PLAYER, PLAYER_NOT_IN_GAME."""
     offensiveStats: [SaveFootballOffensiveStatsData!]!
 }
 
@@ -235,8 +241,8 @@ type SaveFootballOffensiveStatsBulkResponse {
     offensiveStats: [FootballOffensiveStats!]!
 }
 
-union SaveFootballOffensiveStatsResult = SaveFootballOffensiveStatsResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
-union SaveFootballOffensiveStatsBulkResult = SaveFootballOffensiveStatsBulkResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
+union SaveFootballOffensiveStatsResult = SaveFootballOffensiveStatsResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError | InvalidInputError
+union SaveFootballOffensiveStatsBulkResult = SaveFootballOffensiveStatsBulkResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError | InvalidInputError
 
 """
 Filter for football defensive stats by game and/or user.
@@ -256,6 +262,8 @@ type FootballDefensiveStats implements Node {
     id: ID!
     user: User!
     game: Game!
+    """Goes up by one on every save of this row."""
+    version: Long!
     soloTackles: Int
     assistedTackles: Int
     sacks: Int
@@ -335,6 +343,7 @@ input SaveFootballDefensiveStatsData {
 
 input SaveFootballDefensiveStatsBulkInput {
     gameId: ID!
+    """One entry per player, 1 to 200. InvalidInputError codes: NO_ROWS, TOO_MANY_ROWS, DUPLICATE_PLAYER, PLAYER_NOT_IN_GAME."""
     defensiveStats: [SaveFootballDefensiveStatsData!]!
 }
 
@@ -346,8 +355,8 @@ type SaveFootballDefensiveStatsBulkResponse {
     defensiveStats: [FootballDefensiveStats!]!
 }
 
-union SaveFootballDefensiveStatsResult = SaveFootballDefensiveStatsResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
-union SaveFootballDefensiveStatsBulkResult = SaveFootballDefensiveStatsBulkResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
+union SaveFootballDefensiveStatsResult = SaveFootballDefensiveStatsResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError | InvalidInputError
+union SaveFootballDefensiveStatsBulkResult = SaveFootballDefensiveStatsBulkResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError | InvalidInputError
 
 """
 Filter for football special teams stats by game and/or user.
@@ -368,6 +377,8 @@ type FootballSpecialTeamsStats implements Node {
     id: ID!
     user: User!
     game: Game!
+    """Goes up by one on every save of this row."""
+    version: Long!
     fieldGoalsMade: Int
     fieldGoalsAttempted: Int
     longestFieldGoal: Int
@@ -450,6 +461,7 @@ input SaveFootballSpecialTeamsStatsData {
 
 input SaveFootballSpecialTeamsStatsBulkInput {
     gameId: ID!
+    """One entry per player, 1 to 200. InvalidInputError codes: NO_ROWS, TOO_MANY_ROWS, DUPLICATE_PLAYER, PLAYER_NOT_IN_GAME."""
     specialTeamsStats: [SaveFootballSpecialTeamsStatsData!]!
 }
 
@@ -461,8 +473,8 @@ type SaveFootballSpecialTeamsStatsBulkResponse {
     specialTeamsStats: [FootballSpecialTeamsStats!]!
 }
 
-union SaveFootballSpecialTeamsStatsResult = SaveFootballSpecialTeamsStatsResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
-union SaveFootballSpecialTeamsStatsBulkResult = SaveFootballSpecialTeamsStatsBulkResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
+union SaveFootballSpecialTeamsStatsResult = SaveFootballSpecialTeamsStatsResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError | InvalidInputError
+union SaveFootballSpecialTeamsStatsBulkResult = SaveFootballSpecialTeamsStatsBulkResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError | InvalidInputError
 
 """
 Filter for pickleball stats by game and/or user.
@@ -482,6 +494,8 @@ type PickleballStats implements Node {
     id: ID!
     user: User!
     game: Game!
+    """Goes up by one on every save of this row."""
+    version: Long!
     aces: Int
     faults: Int
     doubleFaults: Int
@@ -560,6 +574,7 @@ input SavePickleballStatsData {
 
 input SavePickleballStatsBulkInput {
     gameId: ID!
+    """One entry per player, 1 to 200. InvalidInputError codes: NO_ROWS, TOO_MANY_ROWS, DUPLICATE_PLAYER, PLAYER_NOT_IN_GAME."""
     stats: [SavePickleballStatsData!]!
 }
 
@@ -571,8 +586,8 @@ type SavePickleballStatsBulkResponse {
     stats: [PickleballStats!]!
 }
 
-union SavePickleballStatsResult = SavePickleballStatsResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
-union SavePickleballStatsBulkResult = SavePickleballStatsBulkResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
+union SavePickleballStatsResult = SavePickleballStatsResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError | InvalidInputError
+union SavePickleballStatsBulkResult = SavePickleballStatsBulkResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError | InvalidInputError
 
 """
 Filter for tennis stats by game and/or user.
@@ -593,6 +608,8 @@ type TennisStats implements Node {
     id: ID!
     user: User!
     game: Game!
+    """Goes up by one on every save of this row."""
+    version: Long!
     """Number of aces served"""
     aces: Int
     """Number of double faults"""
@@ -692,6 +709,7 @@ input SaveTennisStatsData {
 
 input SaveTennisStatsBulkInput {
     gameId: ID!
+    """One entry per player, 1 to 200. InvalidInputError codes: NO_ROWS, TOO_MANY_ROWS, DUPLICATE_PLAYER, PLAYER_NOT_IN_GAME."""
     stats: [SaveTennisStatsData!]!
 }
 
@@ -703,8 +721,8 @@ type SaveTennisStatsBulkResponse {
     stats: [TennisStats!]!
 }
 
-union SaveTennisStatsResult = SaveTennisStatsResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
-union SaveTennisStatsBulkResult = SaveTennisStatsBulkResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
+union SaveTennisStatsResult = SaveTennisStatsResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError | InvalidInputError
+union SaveTennisStatsBulkResult = SaveTennisStatsBulkResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError | InvalidInputError
 
 """
 Filter for baseball batting stats by game and/or user.
@@ -724,6 +742,8 @@ type BaseballBattingStats implements Node {
     id: ID!
     user: User!
     game: Game!
+    """Goes up by one on every save of this row."""
+    version: Long!
     atBats: Int
     runs: Int
     hits: Int
@@ -803,6 +823,7 @@ input SaveBaseballBattingStatsData {
 
 input SaveBaseballBattingStatsBulkInput {
     gameId: ID!
+    """One entry per player, 1 to 200. InvalidInputError codes: NO_ROWS, TOO_MANY_ROWS, DUPLICATE_PLAYER, PLAYER_NOT_IN_GAME."""
     battingStats: [SaveBaseballBattingStatsData!]!
 }
 
@@ -814,8 +835,8 @@ type SaveBaseballBattingStatsBulkResponse {
     battingStats: [BaseballBattingStats!]!
 }
 
-union SaveBaseballBattingStatsResult = SaveBaseballBattingStatsResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
-union SaveBaseballBattingStatsBulkResult = SaveBaseballBattingStatsBulkResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
+union SaveBaseballBattingStatsResult = SaveBaseballBattingStatsResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError | InvalidInputError
+union SaveBaseballBattingStatsBulkResult = SaveBaseballBattingStatsBulkResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError | InvalidInputError
 
 """
 Filter for baseball pitching stats by game and/or user.
@@ -836,6 +857,8 @@ type BaseballPitchingStats implements Node {
     id: ID!
     user: User!
     game: Game!
+    """Goes up by one on every save of this row."""
+    version: Long!
     inningsPitched: Float
     hitsAllowed: Int
     runsAllowed: Int
@@ -914,6 +937,7 @@ input SaveBaseballPitchingStatsData {
 
 input SaveBaseballPitchingStatsBulkInput {
     gameId: ID!
+    """One entry per player, 1 to 200. InvalidInputError codes: NO_ROWS, TOO_MANY_ROWS, DUPLICATE_PLAYER, PLAYER_NOT_IN_GAME."""
     pitchingStats: [SaveBaseballPitchingStatsData!]!
 }
 
@@ -925,8 +949,8 @@ type SaveBaseballPitchingStatsBulkResponse {
     pitchingStats: [BaseballPitchingStats!]!
 }
 
-union SaveBaseballPitchingStatsResult = SaveBaseballPitchingStatsResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
-union SaveBaseballPitchingStatsBulkResult = SaveBaseballPitchingStatsBulkResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
+union SaveBaseballPitchingStatsResult = SaveBaseballPitchingStatsResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError | InvalidInputError
+union SaveBaseballPitchingStatsBulkResult = SaveBaseballPitchingStatsBulkResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError | InvalidInputError
 
 """
 Filter for baseball fielding stats by game and/or user.
@@ -946,6 +970,8 @@ type BaseballFieldingStats implements Node {
     id: ID!
     user: User!
     game: Game!
+    """Goes up by one on every save of this row."""
+    version: Long!
     putouts: Int
     assists: Int
     errors: Int
@@ -994,6 +1020,7 @@ input SaveBaseballFieldingStatsData {
 
 input SaveBaseballFieldingStatsBulkInput {
     gameId: ID!
+    """One entry per player, 1 to 200. InvalidInputError codes: NO_ROWS, TOO_MANY_ROWS, DUPLICATE_PLAYER, PLAYER_NOT_IN_GAME."""
     fieldingStats: [SaveBaseballFieldingStatsData!]!
 }
 
@@ -1005,8 +1032,8 @@ type SaveBaseballFieldingStatsBulkResponse {
     fieldingStats: [BaseballFieldingStats!]!
 }
 
-union SaveBaseballFieldingStatsResult = SaveBaseballFieldingStatsResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
-union SaveBaseballFieldingStatsBulkResult = SaveBaseballFieldingStatsBulkResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
+union SaveBaseballFieldingStatsResult = SaveBaseballFieldingStatsResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError | InvalidInputError
+union SaveBaseballFieldingStatsBulkResult = SaveBaseballFieldingStatsBulkResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError | InvalidInputError
 
 """
 Filter for volleyball stats by game and/or user.
@@ -1026,6 +1053,8 @@ type VolleyballStats implements Node {
     id: ID!
     user: User!
     game: Game!
+    """Goes up by one on every save of this row."""
+    version: Long!
     kills: Int
     attackErrors: Int
     attackAttempts: Int
@@ -1098,6 +1127,7 @@ input SaveVolleyballStatsData {
 
 input SaveVolleyballStatsBulkInput {
     gameId: ID!
+    """One entry per player, 1 to 200. InvalidInputError codes: NO_ROWS, TOO_MANY_ROWS, DUPLICATE_PLAYER, PLAYER_NOT_IN_GAME."""
     stats: [SaveVolleyballStatsData!]!
 }
 
@@ -1109,5 +1139,5 @@ type SaveVolleyballStatsBulkResponse {
     stats: [VolleyballStats!]!
 }
 
-union SaveVolleyballStatsResult = SaveVolleyballStatsResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
-union SaveVolleyballStatsBulkResult = SaveVolleyballStatsBulkResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError
+union SaveVolleyballStatsResult = SaveVolleyballStatsResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError | InvalidInputError
+union SaveVolleyballStatsBulkResult = SaveVolleyballStatsBulkResponse | GameNotFoundError | InvalidSportTypeError | GameReadOnlyError | InvalidInputError

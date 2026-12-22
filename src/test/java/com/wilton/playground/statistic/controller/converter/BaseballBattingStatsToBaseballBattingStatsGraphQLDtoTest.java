@@ -41,7 +41,7 @@ class BaseballBattingStatsToBaseballBattingStatsGraphQLDtoTest {
         entity.setCaughtStealing(0);
         entity.setHitByPitch(0);
         entity.setSacrifices(0);
-        entity.setBattingAverage(0.5f);
+        entity.recalculate();
 
         BaseballBattingStatsGraphQLDto result = converter.convert(entity);
 

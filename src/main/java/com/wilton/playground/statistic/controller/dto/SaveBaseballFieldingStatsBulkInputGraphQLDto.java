@@ -1,8 +1,7 @@
 package com.wilton.playground.statistic.controller.dto;
 
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Size;
 import java.util.List;
 
 public record SaveBaseballFieldingStatsBulkInputGraphQLDto(
-        @NotNull Long gameId, @Size(min = 1, max = 50) List<SaveBaseballFieldingStatsDataGraphQLDto> fieldingStats) {}
+        @NotNull Long gameId, List<SaveBaseballFieldingStatsDataGraphQLDto> fieldingStats) {}

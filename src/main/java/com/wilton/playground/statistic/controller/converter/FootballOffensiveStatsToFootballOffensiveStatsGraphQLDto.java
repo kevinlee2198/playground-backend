@@ -12,6 +12,7 @@ public class FootballOffensiveStatsToFootballOffensiveStatsGraphQLDto
         dto.setId(source.getId());
         dto.setUserId(source.getUser().getId());
         dto.setGameId(source.getGame().getId());
+        dto.setVersion(source.getVersion());
         dto.setCompletions(source.getCompletions());
         dto.setPassAttempts(source.getPassAttempts());
         dto.setPassingYards(source.getPassingYards());

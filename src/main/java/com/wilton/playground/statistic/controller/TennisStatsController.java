@@ -6,6 +6,7 @@ import com.wilton.playground.common.controller.dto.error.GameReadOnlyError;
 import com.wilton.playground.common.controller.dto.error.InvalidSportTypeError;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.GameReadOnlyException;
+import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -29,7 +30,6 @@ import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Limit;
@@ -118,6 +118,8 @@ public class TennisStatsController extends AbstractStatisticController {
             return new InvalidSportTypeError(e.getMessage(), e.getExpectedSportType(), e.getActualSportType());
         } catch (GameReadOnlyException e) {
             return new GameReadOnlyError(e.getMessage(), e.getGameId());
+        } catch (InvalidInputException e) {
+            return invalidStatsInput(e);
         }
     }
 
@@ -129,10 +131,10 @@ public class TennisStatsController extends AbstractStatisticController {
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         try {
             Long gameId = input.gameId();
-            Set<TennisStatsSaveRequest> saveRequests = input.stats().stream()
+            List<TennisStatsSaveRequest> saveRequests = input.stats().stream()
                     .map(dto -> conversionService.convert(dto, TennisStatsSaveRequest.class))
                     .peek(req -> req.setGameId(gameId))
-                    .collect(Collectors.toSet());
+                    .toList();
             List<TennisStats> stats = tennisStatsService.saveStatsBulk(saveRequests, principal, blockedUserContext);
             return new SaveTennisStatsBulkResponseGraphQLDto(stats.stream()
                     .map(stat -> conversionService.convert(stat, TennisStatsGraphQLDto.class))
@@ -143,6 +145,8 @@ public class TennisStatsController extends AbstractStatisticController {
             return new InvalidSportTypeError(e.getMessage(), e.getExpectedSportType(), e.getActualSportType());
         } catch (GameReadOnlyException e) {
             return new GameReadOnlyError(e.getMessage(), e.getGameId());
+        } catch (InvalidInputException e) {
+            return invalidStatsInput(e);
         }
     }
 }

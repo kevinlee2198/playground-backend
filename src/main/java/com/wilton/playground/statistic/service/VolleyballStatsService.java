@@ -5,6 +5,7 @@ import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.statistic.domain.volleyball.VolleyballStats;
 import com.wilton.playground.statistic.service.dto.VolleyballStatsSaveRequest;
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import org.springframework.data.domain.Window;
@@ -32,7 +33,7 @@ public interface VolleyballStatsService {
             VolleyballStatsSaveRequest request, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext);
 
     List<VolleyballStats> saveStatsBulk(
-            Set<VolleyballStatsSaveRequest> requests,
+            Collection<VolleyballStatsSaveRequest> requests,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext);
 

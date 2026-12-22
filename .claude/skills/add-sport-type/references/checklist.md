@@ -528,6 +528,7 @@ Every sport needs a statistics model. Before implementing, research the sport's 
 
 **Domain:**
 - `statistic/domain/{sport}/{Sport}Statistics.java` - extends `AbstractStatistic`
+  - If any value follows from others (a percentage, a total), override `recalculate()` and set every derived value there, to null when its inputs are missing. The save path calls it on every save; the service never does
 
 **Repository:**
 - `statistic/repository/{Sport}StatisticsRepository.java`
@@ -536,8 +537,9 @@ Every sport needs a statistics model. Before implementing, research the sport's 
 **Service:**
 - `statistic/service/{Sport}StatisticsService.java` - interface with methods: `getStatistics`, `saveStatistics`, `saveStatisticsBulk`, `deleteStatistics`
 - `statistic/service/impl/{Sport}StatisticsServiceImpl.java` - extends `AbstractStatisticService<{Sport}Statistics, {Sport}StatisticsSaveRequest>`, implements `{Sport}StatisticsService`
-  - Constructor takes: `{Sport}StatisticsRepository`, `GameService`, `GameParticipantService`, `PlaygroundUserRepository`, `PermissionService`, `GameParticipantUserIdResolver`, `GameOwnershipResolver`
-  - Calls `super(RESOURCE_NAME, SportType.{SPORT}, ...)` with the Cerbos resource name (e.g., `"{sport}-statistics"`)
+  - Constructor takes: `{Sport}StatisticsRepository`, `GameService`, `GameParticipantService`, `PlaygroundUserRepository`, `PermissionService`, `GameParticipantUserIdResolver`, `GameOwnershipResolver`, `GamePermissionPrincipals`, `GameWriteGate`, `GameResultPresence`, `AdvisoryLock`
+  - Calls `super(RESOURCE_NAME, SportType.{SPORT}, ..., advisoryLock, "{rows}")` with the Cerbos resource name (e.g., `"{sport}-statistics"`) and the name of the list field in the bulk save input, which row errors use as their field path
+  - The bulk save takes a `Collection` and passes it on in request order; `AbstractStatisticService` locks the rows, orders them, and refuses an empty list, more than 200 rows, a player twice, and a player not in the game
   - Needs `@PersistenceContext EntityManager entityManager` for the `deleteEntities` method (flush + clear)
   - Implements abstract methods: `createNewStatisticEntity`, `updateStatisticEntity`, `findAllByGameAndUserIdPairs`, `deleteEntities`, `getSpecificationExecutor`
   - Game visibility filtering is handled automatically by `AbstractStatisticService.getStatistics()` using `GameVisibilityAttributeMaps`
@@ -548,7 +550,7 @@ Every sport needs a statistics model. Before implementing, research the sport's 
   - Constructor takes: `{Sport}StatisticsService`, `PlaygroundUserService`, `GameService`, `GameGraphQLDtoFactory`, `ConversionService`
   - `@QueryMapping` for `{sport}Statistics()` with filter, sort, `ScrollSubrange`, `@AuthenticationPrincipal`, `@ContextValue BlockedUserContext`
   - `@BatchMapping` for `user` and `game` fields (delegates to `super.batchMapUser`/`super.batchMapGame`)
-  - `@MutationMapping` for `save{Sport}Statistics()` and `save{Sport}StatisticsBulk()` with try/catch returning `GameNotFoundError` or `InvalidSportTypeError`
+  - `@MutationMapping` for `save{Sport}Statistics()` and `save{Sport}StatisticsBulk()` with try/catch returning `GameNotFoundError`, `InvalidSportTypeError`, `GameReadOnlyError` or `InvalidInputError` (the last through `invalidStatsInput(e)`)
 
 **GraphQL DTOs** (flat in `statistic/controller/dto/`, NOT nested by sport):
 - `{Sport}StatisticsGraphQLDto.java` - extends `AbstractStatisticGraphQLDto`
@@ -570,9 +572,11 @@ Every sport needs a statistics model. Before implementing, research the sport's 
 
 **GraphQL Schema:**
 - Add types, inputs, queries, and mutations to `statistics.graphqls`
+  - The type has `version: Long!`; both save unions include `GameNotFoundError`, `InvalidSportTypeError`, `GameReadOnlyError` and `InvalidInputError`
 
 **Database:**
-- Add statistics table + sequence to `V1__initial_schema.sql`
+- Add statistics table + sequence to `V1__initial_schema.sql`, with `version BIGINT NOT NULL DEFAULT 0`
+  - Declare the sequence `INCREMENT BY 50` without `CACHE`: a cache is per connection, so ids would not rise in insert order
 
 ### GraphQL operations to add:
 
@@ -611,7 +615,8 @@ Follow `VolleyballStatsServiceImplTest` pattern (preferred — uses the current 
 - Get with filters (by game, by user, by both)
 - Delete
 - Sport type validation (rejects wrong sport type)
-- Mocks needed: `{Sport}StatisticsRepository`, `GameService`, `GameParticipantService`, `PlaygroundUserRepository`, `PermissionService`, `GameParticipantUserIdResolver`, `GameOwnershipResolver`, `EntityManager`
+- Mocks needed: `{Sport}StatisticsRepository`, `GameService`, `GameParticipantService`, `PlaygroundUserRepository`, `PermissionService`, `GameParticipantUserIdResolver`, `GameOwnershipResolver`, `GameWriteGate`, `GameResultPresence`, `AdvisoryLock`, `EntityManager`
+- Add the entity to `StatisticRecalculateTest`, and the bulk mutation to `StatsMutation` and `StatsSaveIntegrationTest`
 
 **Files to create:**
 - `src/test/java/com/wilton/playground/statistic/service/impl/{Sport}StatisticsServiceImplTest.java`

@@ -78,12 +78,11 @@ public class BasketballStats extends AbstractStatistic {
         return fieldGoals;
     }
 
-    public void setFieldGoals(GenericShotGroup fieldGoals) {
-        this.fieldGoals = fieldGoals;
-    }
-
     public GenericShotGroup getThreePointers() {
-        return threePointers == null ? new GenericShotGroup() : threePointers;
+        if (threePointers == null) {
+            threePointers = new GenericShotGroup();
+        }
+        return threePointers;
     }
 
     public void setThreePointers(GenericShotGroup threePointers) {
@@ -91,7 +90,10 @@ public class BasketballStats extends AbstractStatistic {
     }
 
     public GenericShotGroup getTwoPointers() {
-        return twoPointers == null ? new GenericShotGroup() : twoPointers;
+        if (twoPointers == null) {
+            twoPointers = new GenericShotGroup();
+        }
+        return twoPointers;
     }
 
     public void setTwoPointers(GenericShotGroup twoPointers) {
@@ -99,7 +101,10 @@ public class BasketballStats extends AbstractStatistic {
     }
 
     public GenericShotGroup getFreeThrows() {
-        return freeThrows == null ? new GenericShotGroup() : freeThrows;
+        if (freeThrows == null) {
+            freeThrows = new GenericShotGroup();
+        }
+        return freeThrows;
     }
 
     public void setFreeThrows(GenericShotGroup freeThrows) {
@@ -124,10 +129,6 @@ public class BasketballStats extends AbstractStatistic {
 
     public Integer getTotalRebounds() {
         return totalRebounds;
-    }
-
-    public void setTotalRebounds(Integer totalRebounds) {
-        this.totalRebounds = totalRebounds;
     }
 
     public Integer getAssists() {
@@ -174,11 +175,17 @@ public class BasketballStats extends AbstractStatistic {
         return points;
     }
 
-    public void setPoints(Integer points) {
-        this.points = points;
+    @Override
+    public void recalculate() {
+        getTwoPointers().calculatePercentage();
+        getThreePointers().calculatePercentage();
+        getFreeThrows().calculatePercentage();
+        calculateFieldGoals();
+        calculatePoints();
+        calculateTotalRebounds();
     }
 
-    public void calculateTotalRebounds() {
+    private void calculateTotalRebounds() {
         Integer totalRebounds;
         if (offensiveRebounds == null && defensiveRebounds == null) {
             totalRebounds = null;
@@ -192,10 +199,11 @@ public class BasketballStats extends AbstractStatistic {
         this.totalRebounds = totalRebounds;
     }
 
-    public void calculatePoints() {
+    private void calculatePoints() {
         if (getFreeThrows().getMade() == null
                 && getTwoPointers().getMade() == null
                 && getThreePointers().getMade() == null) {
+            this.points = null;
             return;
         }
 
@@ -205,11 +213,12 @@ public class BasketballStats extends AbstractStatistic {
         this.points = freeThrowsValue + twoPointerValue + threePointerValue;
     }
 
-    public void calculateFieldGoals() {
+    private void calculateFieldGoals() {
         if (getTwoPointers().getMade() == null
                 && getThreePointers().getMade() == null
                 && getTwoPointers().getAttempted() == null
                 && getThreePointers().getAttempted() == null) {
+            this.fieldGoals = new GenericShotGroup();
             return;
         }
 

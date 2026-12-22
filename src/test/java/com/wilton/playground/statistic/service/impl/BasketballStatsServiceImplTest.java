@@ -3,7 +3,6 @@ package com.wilton.playground.statistic.service.impl;
 import static com.wilton.playground.core.service.GameParentLocks.parentLock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -19,10 +18,13 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.GameReadOnlyException;
+import com.wilton.playground.common.exception.InvalidInputException;
+import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
@@ -63,7 +65,9 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.LongStream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -125,6 +129,9 @@ class BasketballStatsServiceImplTest {
     @Mock
     private GameResultPresence gameResultPresence;
 
+    @Mock
+    private AdvisoryLock advisoryLock;
+
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
@@ -141,7 +148,8 @@ class BasketballStatsServiceImplTest {
                 gameOwnershipResolver,
                 new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of()),
                 gameWriteGate,
-                gameResultPresence);
+                gameResultPresence,
+                advisoryLock);
         Field emField = BasketballStatsServiceImpl.class.getDeclaredField("entityManager");
         emField.setAccessible(true);
         emField.set(impl, entityManager);
@@ -443,6 +451,105 @@ class BasketballStatsServiceImplTest {
     }
 
     @Nested
+    class BulkRows {
+
+        @BeforeEach
+        void aGameWithEveryoneInIt() {
+            stubGames(Set.of(), List.of(), leagueGame(1L, 7L));
+            when(gameParticipantService.areUsersInGame(any(), eq(1L), any(PlaygroundPrincipal.class)))
+                    .thenAnswer(inv -> {
+                        Set<Long> userIds = inv.getArgument(0);
+                        return userIds.stream().collect(Collectors.toMap(Function.identity(), _ -> true));
+                    });
+            when(playgroundUserRepository.getReferenceById(any())).thenAnswer(inv -> createUser(inv.getArgument(0)));
+            stubPermissionAllowedForCreateAndUpdate();
+            when(basketballStatsRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
+        }
+
+        @Test
+        void locksEveryRowAtOnce_afterTheGamesAndResults_beforeReadingTheRows() {
+            save(List.of(buildSaveRequest(11L, 1L), buildSaveRequest(10L, 1L)));
+
+            InOrder order = inOrder(gameWriteGate, gameResultPresence, advisoryLock, basketballStatsRepository);
+            order.verify(gameWriteGate).lockParentsOf(Set.of(1L));
+            order.verify(gameWriteGate).shareLockGames(Set.of(1L));
+            order.verify(gameResultPresence).gameIdsWithResult(Set.of(1L));
+            order.verify(advisoryLock).lock(List.of("stats:basketball-stats:1:10", "stats:basketball-stats:1:11"));
+            order.verify(basketballStatsRepository).findAll(any(Specification.class));
+        }
+
+        @Test
+        void savesInTheSameOrder_whateverTheRequestOrder() {
+            List<BasketballStats> forward =
+                    save(List.of(buildSaveRequest(10L, 1L), buildSaveRequest(11L, 1L), buildSaveRequest(12L, 1L)));
+            List<BasketballStats> reverse =
+                    save(List.of(buildSaveRequest(12L, 1L), buildSaveRequest(11L, 1L), buildSaveRequest(10L, 1L)));
+
+            assertThat(forward).extracting(stats -> stats.getUser().getId()).containsExactly(10L, 11L, 12L);
+            assertThat(reverse).extracting(stats -> stats.getUser().getId()).containsExactly(10L, 11L, 12L);
+        }
+
+        @Test
+        void twoHundredRows_areSaved() {
+            assertThat(save(requestsForPlayers(200))).hasSize(200);
+        }
+
+        @Test
+        void moreThanTwoHundredRows_areRefusedBeforeAnythingIsLockedOrRead() {
+            assertThatThrownBy(() -> save(requestsForPlayers(201)))
+                    .isInstanceOf(InvalidInputException.class)
+                    .hasMessage("stats: TOO_MANY_ROWS");
+            verifyNothingLockedOrRead();
+        }
+
+        @Test
+        void noRows_areRefusedBeforeAnythingIsLockedOrRead() {
+            assertThatThrownBy(() -> save(List.of()))
+                    .isInstanceOf(InvalidInputException.class)
+                    .hasMessage("stats: NO_ROWS");
+            verifyNothingLockedOrRead();
+        }
+
+        @Test
+        void aPlayerTwice_isRefusedBeforeAnythingIsLockedOrRead() {
+            assertThatThrownBy(() -> save(List.of(assists(11L, 1L, 1), assists(10L, 1L, 2), assists(11L, 1L, 3))))
+                    .isInstanceOf(InvalidInputException.class)
+                    .hasMessage("stats[2].userId: DUPLICATE_PLAYER");
+            verifyNothingLockedOrRead();
+        }
+
+        @Test
+        void playersNotInTheGame_namesTheFirstOneInTheRequest() {
+            when(gameParticipantService.areUsersInGame(any(), eq(1L), any(PlaygroundPrincipal.class)))
+                    .thenReturn(Map.of(12L, true, 11L, false, 10L, false));
+
+            assertThatThrownBy(() -> save(
+                            List.of(buildSaveRequest(12L, 1L), buildSaveRequest(11L, 1L), buildSaveRequest(10L, 1L))))
+                    .isInstanceOf(InvalidInputException.class)
+                    .hasMessage("stats[1].userId: PLAYER_NOT_IN_GAME");
+            verify(basketballStatsRepository, never()).saveAll(any());
+        }
+
+        private List<BasketballStats> save(List<BasketballStatsSaveRequest> requests) {
+            return service.saveStatsBulk(requests, TestConstants.principal(1L), null);
+        }
+
+        private List<BasketballStatsSaveRequest> requestsForPlayers(int count) {
+            return LongStream.rangeClosed(1, count)
+                    .mapToObj(userId -> buildSaveRequest(userId, 1L))
+                    .toList();
+        }
+
+        private void verifyNothingLockedOrRead() {
+            verify(gameWriteGate, never()).lockParentsOf(anyCollection());
+            verify(gameWriteGate, never()).shareLockGames(any());
+            verifyNoInteractions(advisoryLock, gameResultPresence);
+            verify(gameService, never()).getGames(any(), any(), any(), any());
+            verify(basketballStatsRepository, never()).findAll(any(Specification.class));
+        }
+    }
+
+    @Nested
     class ArchivedLeague {
 
         @Test
@@ -529,8 +636,8 @@ class BasketballStatsServiceImplTest {
                     .thenReturn(Map.of(10L, false));
 
             assertThatThrownBy(() -> service.saveStats(buildSaveRequest(10L, 1L), TestConstants.principal(1L), null))
-                    .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessage("User 10 is not in Game 1");
+                    .isInstanceOf(InvalidInputException.class)
+                    .hasMessage("userId: PLAYER_NOT_IN_GAME");
             verify(permissionService, never())
                     .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));
             verify(basketballStatsRepository, never()).save(any());
@@ -593,18 +700,6 @@ class BasketballStatsServiceImplTest {
             verify(permissionService, never())
                     .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));
             verify(basketballStatsRepository, never()).saveAll(any());
-        }
-
-        @Test
-        void saveBulk_emptyInput_asksTheGateToLockTheEmptySet() {
-            when(gameService.getGames(eq(Set.of()), any(Scrollable.class), any(PlaygroundPrincipal.class), any()))
-                    .thenReturn(Window.from(List.of(), i -> ScrollPosition.offset(), false));
-            when(basketballStatsRepository.findAll(any(Specification.class))).thenReturn(List.of());
-            when(basketballStatsRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
-
-            catchThrowable(() -> service.saveStatsBulk(Set.of(), TestConstants.principal(1L), null));
-
-            verify(gameWriteGate).lockParentsOf(Set.of());
         }
     }
 

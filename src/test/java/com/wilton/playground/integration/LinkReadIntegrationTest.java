@@ -348,7 +348,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
         Account logger = account("link-tennis-stats-logger");
         Account stranger = account("link-tennis-stats-stranger");
         String gameId = logged(logger, GameVisibility.PUBLIC);
-        saveOwnStats(logger, "saveTennisStats", gameId, "aces: 3");
+        saveOwnStats(logger, StatsMutation.TENNIS, gameId, "aces: 3");
 
         assertStatsReadableOnlyWithToken(logger, stranger, "tennisStats", gameId);
     }
@@ -358,7 +358,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
         Account logger = account("link-pickleball-stats-logger");
         Account stranger = account("link-pickleball-stats-stranger");
         String gameId = loggedPublic(logger, "{ pickleball: { format: SINGLES } }", me(), guest("Dave"));
-        saveOwnStats(logger, "savePickleballStats", gameId, "aces: 3");
+        saveOwnStats(logger, StatsMutation.PICKLEBALL, gameId, "aces: 3");
 
         assertStatsReadableOnlyWithToken(logger, stranger, "pickleballStats", gameId);
     }

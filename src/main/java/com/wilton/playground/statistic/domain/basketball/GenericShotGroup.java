@@ -36,11 +36,7 @@ public class GenericShotGroup {
         return percentage;
     }
 
-    public void setPercentage(Float percentage) {
-        this.percentage = percentage;
-    }
-
-    public void calculatePercentage() {
+    void calculatePercentage() {
         Float percentage = null;
         if (made != null && attempted != null && attempted > 0) {
             percentage = (float) made / attempted;

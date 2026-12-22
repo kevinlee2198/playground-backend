@@ -1,5 +1,10 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.StatsMutation.BASEBALL_FIELDING;
+import static com.wilton.playground.integration.StatsTestClient.assertInputRefused;
+import static com.wilton.playground.integration.StatsTestClient.row;
+import static com.wilton.playground.integration.StatsTestClient.save;
+
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
@@ -87,7 +92,7 @@ class BaseballFieldingStatsIntegrationTest extends AbstractGameRecordingIntegrat
         Account stranger = account("bb-field-link-stranger");
         String gameId =
                 loggedPublic(logger, "{ baseball: { innings: 9 } }", named("Cubs", me()), named("Sox", guest("Ann")));
-        saveOwnStats(logger, "saveBaseballFieldingStats", gameId, "putouts: 3");
+        saveOwnStats(logger, BASEBALL_FIELDING, gameId, "putouts: 3");
 
         assertStatsReadableOnlyWithToken(logger, stranger, "baseballFieldingStats", gameId);
     }
@@ -107,39 +112,22 @@ class BaseballFieldingStatsIntegrationTest extends AbstractGameRecordingIntegrat
             addUserToTeamInstance(tester, teamId, userId);
             startGame(tester, gameId);
 
-            tester.document("""
-                            mutation {
-                              saveBaseballFieldingStats(input: {
-                                userId: %s,
-                                gameId: %s,
-                                putouts: 8,
-                                assists: 3,
-                                errors: 1
-                              }) {
-                                __typename
-                                ... on SaveBaseballFieldingStatsResponse {
-                                  baseballFieldingStats {
-                                    id
-                                    putouts
-                                    assists
-                                    errors
-                                    fieldingPercentage
-                                  }
-                                }
-                              }
-                            }
-                            """.formatted(userId, gameId))
-                    .execute()
-                    .path("saveBaseballFieldingStats.__typename")
+            save(
+                            tester,
+                            BASEBALL_FIELDING,
+                            gameId,
+                            "id putouts assists errors fieldingPercentage",
+                            row(userId, "putouts: 8, assists: 3, errors: 1"))
+                    .path("saveBaseballFieldingStatsBulk.__typename")
                     .entity(String.class)
-                    .isEqualTo("SaveBaseballFieldingStatsResponse")
-                    .path("saveBaseballFieldingStats.baseballFieldingStats.putouts")
+                    .isEqualTo("SaveBaseballFieldingStatsBulkResponse")
+                    .path("saveBaseballFieldingStatsBulk.fieldingStats[0].putouts")
                     .entity(Integer.class)
                     .isEqualTo(8)
-                    .path("saveBaseballFieldingStats.baseballFieldingStats.assists")
+                    .path("saveBaseballFieldingStatsBulk.fieldingStats[0].assists")
                     .entity(Integer.class)
                     .isEqualTo(3)
-                    .path("saveBaseballFieldingStats.baseballFieldingStats.errors")
+                    .path("saveBaseballFieldingStatsBulk.fieldingStats[0].errors")
                     .entity(Integer.class)
                     .isEqualTo(1);
         }
@@ -152,23 +140,11 @@ class BaseballFieldingStatsIntegrationTest extends AbstractGameRecordingIntegrat
             String gameId = createBaseballGameAndGetId(tester);
             startGame(tester, gameId);
 
-            tester.document("""
-                            mutation {
-                              saveBaseballFieldingStats(input: {
-                                userId: %s,
-                                gameId: %s,
-                                putouts: 5
-                              }) {
-                                ... on SaveBaseballFieldingStatsResponse {
-                                  baseballFieldingStats { id }
-                                }
-                              }
-                            }
-                            """.formatted(userId, gameId))
-                    .execute()
-                    .errors()
-                    .expect(error -> "BAD_REQUEST".equals(error.getExtensions().get("classification")))
-                    .verify();
+            assertInputRefused(
+                    save(tester, BASEBALL_FIELDING, gameId, "id", row(userId, "putouts: 5")),
+                    BASEBALL_FIELDING,
+                    "PLAYER_NOT_IN_GAME",
+                    "fieldingStats[0].userId");
         }
 
         @Test
@@ -178,22 +154,8 @@ class BaseballFieldingStatsIntegrationTest extends AbstractGameRecordingIntegrat
             String userId = getCurrentUserId(tester).toString();
             String gameId = createTennisSinglesGameAndGetId(tester);
 
-            tester.document("""
-                            mutation {
-                              saveBaseballFieldingStats(input: {
-                                userId: %s,
-                                gameId: %s,
-                                putouts: 5
-                              }) {
-                                __typename
-                                ... on InvalidSportTypeError {
-                                  message
-                                }
-                              }
-                            }
-                            """.formatted(userId, gameId))
-                    .execute()
-                    .path("saveBaseballFieldingStats.__typename")
+            save(tester, BASEBALL_FIELDING, gameId, "id", row(userId, "putouts: 5"))
+                    .path("saveBaseballFieldingStatsBulk.__typename")
                     .entity(String.class)
                     .isEqualTo("InvalidSportTypeError");
         }

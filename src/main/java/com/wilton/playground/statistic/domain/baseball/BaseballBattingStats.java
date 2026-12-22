@@ -162,11 +162,8 @@ public class BaseballBattingStats extends AbstractStatistic {
         return battingAverage;
     }
 
-    public void setBattingAverage(Float battingAverage) {
-        this.battingAverage = battingAverage;
-    }
-
-    public void calculateBattingAverage() {
+    @Override
+    public void recalculate() {
         if (atBats != null && atBats > 0 && hits != null) {
             this.battingAverage = (float) hits / atBats;
         } else {

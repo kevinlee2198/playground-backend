@@ -4,7 +4,9 @@ import static com.wilton.playground.common.security.SecurityUtil.assertBatchPerm
 import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.ResourceAttributeEnricher;
@@ -36,8 +38,11 @@ import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import dev.cerbos.sdk.PlanResourcesResult;
 import jakarta.persistence.criteria.Predicate;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -55,6 +60,8 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.util.CollectionUtils;
 
 public abstract class AbstractStatisticService<T extends AbstractStatistic, S extends AbstractStatisticSaveRequest> {
+    private static final int MAX_ROWS = 200;
+
     protected final String resourceName;
     protected final SportType sportType;
     protected final PermissionService permissionService;
@@ -66,6 +73,8 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
     protected final GamePermissionPrincipals gamePermissionPrincipals;
     private final GameWriteGate gameWriteGate;
     private final GameResultPresence gameResultPresence;
+    private final AdvisoryLock advisoryLock;
+    private final String rowsField;
 
     protected AbstractStatisticService(
             String resourceName,
@@ -78,7 +87,9 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
             GameOwnershipResolver gameOwnershipResolver,
             GamePermissionPrincipals gamePermissionPrincipals,
             GameWriteGate gameWriteGate,
-            GameResultPresence gameResultPresence) {
+            GameResultPresence gameResultPresence,
+            AdvisoryLock advisoryLock,
+            String rowsField) {
         this.resourceName = resourceName;
         this.sportType = sportType;
         this.gameService = gameService;
@@ -90,6 +101,8 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
         this.gamePermissionPrincipals = gamePermissionPrincipals;
         this.gameWriteGate = gameWriteGate;
         this.gameResultPresence = gameResultPresence;
+        this.advisoryLock = advisoryLock;
+        this.rowsField = rowsField;
     }
 
     protected Window<T> getStatistics(
@@ -166,25 +179,55 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
         }
     }
 
+    protected T convertSaveRequestToEntity(
+            S saveRequest, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
+        return convertRowsToEntities(List.of(new SaveRow<>(saveRequest, "userId")), principal, blockedUserContext)
+                .getFirst();
+    }
+
     protected List<T> convertSaveRequestsToEntities(
-            Set<S> saveRequests, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
+            Collection<S> saveRequests, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
+        if (saveRequests.isEmpty()) {
+            throw new InvalidInputException(rowsField, "NO_ROWS");
+        }
+        if (saveRequests.size() > MAX_ROWS) {
+            throw new InvalidInputException(rowsField, "TOO_MANY_ROWS");
+        }
+        List<SaveRow<S>> rows = new ArrayList<>();
+        for (S saveRequest : saveRequests) {
+            rows.add(new SaveRow<>(saveRequest, "%s[%d].userId".formatted(rowsField, rows.size())));
+        }
+        return convertRowsToEntities(rows, principal, blockedUserContext);
+    }
+
+    private List<T> convertRowsToEntities(
+            List<SaveRow<S>> rows, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
         Set<Long> gameIds = new HashSet<>();
         Map<Long, PlaygroundUser> userProxyMap = new HashMap<>();
         Set<StatisticEntityId> idsToFind = new HashSet<>();
         Map<Long, Set<Long>> gameIdToUserIds = new HashMap<>();
 
-        for (S saveRequest : saveRequests) {
-            gameIds.add(saveRequest.getGameId());
-            userProxyMap.put(
-                    saveRequest.getUserId(), playgroundUserRepository.getReferenceById(saveRequest.getUserId()));
-            idsToFind.add(new StatisticEntityId(saveRequest.getUserId(), saveRequest.getGameId()));
-            gameIdToUserIds
-                    .computeIfAbsent(saveRequest.getGameId(), _ -> new HashSet<>())
-                    .add(saveRequest.getUserId());
+        for (SaveRow<S> row : rows) {
+            Long gameId = row.request().getGameId();
+            Long userId = row.request().getUserId();
+            if (!idsToFind.add(new StatisticEntityId(userId, gameId))) {
+                throw new InvalidInputException(row.field(), "DUPLICATE_PLAYER");
+            }
+            gameIds.add(gameId);
+            userProxyMap.put(userId, playgroundUserRepository.getReferenceById(userId));
+            gameIdToUserIds.computeIfAbsent(gameId, _ -> new HashSet<>()).add(userId);
         }
+        List<S> saveRequests = rows.stream()
+                .map(SaveRow::request)
+                .sorted(Comparator.comparing(S::getGameId).thenComparing(S::getUserId))
+                .toList();
+
         GameParentLock parentLock = gameWriteGate.lockParentsOf(gameIds);
         gameWriteGate.shareLockGames(gameIds);
         Set<Long> gameIdsWithResult = gameResultPresence.gameIdsWithResult(gameIds);
+        advisoryLock.lock(saveRequests.stream()
+                .map(req -> "stats:%s:%d:%d".formatted(resourceName, req.getGameId(), req.getUserId()))
+                .toList());
         Map<Long, Game> gameMap = getGamesAndValidateType(gameIds, sportType, principal, blockedUserContext);
         gameMap.values().forEach(parentLock::requireCovers);
 
@@ -204,14 +247,14 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
             gameIdToOwnership.put(gameId, gameOwnershipResolver.resolve(gameId));
         }
 
-        for (Map.Entry<Long, Set<Long>> entry : gameIdToUserIds.entrySet()) {
-            Map<Long, Boolean> areUsersInGame =
-                    gameParticipantService.areUsersInGame(entry.getValue(), entry.getKey(), principal);
-            for (Map.Entry<Long, Boolean> isUserPresent : areUsersInGame.entrySet()) {
-                if (!isUserPresent.getValue()) {
-                    throw new IllegalArgumentException(
-                            "User " + isUserPresent.getKey() + " is not in Game " + entry.getKey());
-                }
+        Map<Long, Map<Long, Boolean>> usersInGameByGameId = new HashMap<>();
+        gameIdToUserIds.forEach((gameId, userIds) ->
+                usersInGameByGameId.put(gameId, gameParticipantService.areUsersInGame(userIds, gameId, principal)));
+        for (SaveRow<S> row : rows) {
+            if (!usersInGameByGameId
+                    .get(row.request().getGameId())
+                    .getOrDefault(row.request().getUserId(), false)) {
+                throw new InvalidInputException(row.field(), "PLAYER_NOT_IN_GAME");
             }
         }
 
@@ -244,9 +287,15 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
             T entity = existingEntity != null
                     ? updateStatisticEntity(existingEntity, req)
                     : createNewStatisticEntity(req, gameMap.get(req.getGameId()), userProxyMap.get(req.getUserId()));
+            entity.recalculate();
+            raiseVersionEvenIfNothingChanged(entity);
             toSave.add(entity);
         }
         return toSave;
+    }
+
+    private void raiseVersionEvenIfNothingChanged(T entity) {
+        entity.setLastModifiedDate(Instant.now());
     }
 
     protected List<T> deleteStatistics(Set<Long> gameIds, Set<Long> userIds, PlaygroundPrincipal principal) {
@@ -364,18 +413,22 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
     }
 
     protected Specification<T> gameAndUserPairSpec(Set<StatisticEntityId> pairs) {
-        return (root, _, cb) -> {
+        return (root, query, cb) -> {
+            query.orderBy(
+                    cb.asc(root.get("game").get("id")), cb.asc(root.get("user").get("id")));
             if (CollectionUtils.isEmpty(pairs)) {
-                return cb.conjunction();
+                return cb.disjunction();
             }
 
-            Predicate[] predicates = pairs.stream()
-                    .map(pair -> cb.and(
-                            cb.equal(root.get("game").get("id"), pair.gameId()),
-                            cb.equal(root.get("user").get("id"), pair.userId())))
-                    .toArray(Predicate[]::new);
-
-            return cb.or(predicates);
+            Map<Long, Set<Long>> userIdsByGameId = pairs.stream()
+                    .collect(Collectors.groupingBy(
+                            StatisticEntityId::gameId,
+                            Collectors.mapping(StatisticEntityId::userId, Collectors.toSet())));
+            return cb.or(userIdsByGameId.entrySet().stream()
+                    .map(entry -> cb.and(
+                            cb.equal(root.get("game").get("id"), entry.getKey()),
+                            root.get("user").get("id").in(entry.getValue())))
+                    .toArray(Predicate[]::new));
         };
     }
 
@@ -388,4 +441,6 @@ public abstract class AbstractStatisticService<T extends AbstractStatistic, S ex
     protected abstract void deleteEntities(List<Long> ids);
 
     protected abstract JpaSpecificationExecutor<T> getSpecificationExecutor();
+
+    private record SaveRow<S extends AbstractStatisticSaveRequest>(S request, String field) {}
 }

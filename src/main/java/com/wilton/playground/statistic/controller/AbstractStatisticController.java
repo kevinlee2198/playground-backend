@@ -2,7 +2,9 @@ package com.wilton.playground.statistic.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.api.SortInputGraphQLDto;
+import com.wilton.playground.common.controller.dto.error.InvalidInputError;
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
@@ -46,6 +48,13 @@ public abstract class AbstractStatisticController {
         if (CollectionUtils.isEmpty(gameIds) && CollectionUtils.isEmpty(userIds)) {
             throw new IllegalArgumentException("At least one of gameIds or userIds must be provided");
         }
+    }
+
+    protected static InvalidInputError invalidStatsInput(InvalidInputException e) {
+        if ("DUPLICATE_PLAYER".equals(e.getCode())) {
+            return new InvalidInputError("This person is listed more than once.", e.getField(), e.getCode());
+        }
+        return InvalidInputError.from(e);
     }
 
     protected Set<Long> linkGrants(Collection<String> tokens) {

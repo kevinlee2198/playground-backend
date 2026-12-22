@@ -52,20 +52,14 @@ public class BaseballFieldingStats extends AbstractStatistic {
         return fieldingPercentage;
     }
 
-    public void setFieldingPercentage(Float fieldingPercentage) {
-        this.fieldingPercentage = fieldingPercentage;
-    }
-
-    public void calculateFieldingPercentage() {
-        if (putouts != null && assists != null && errors != null) {
-            int total = putouts + assists + errors;
-            if (total > 0) {
-                this.fieldingPercentage = (float) (putouts + assists) / total;
-            } else {
-                this.fieldingPercentage = null;
-            }
-        } else {
+    @Override
+    public void recalculate() {
+        if (putouts == null || assists == null || errors == null) {
             this.fieldingPercentage = null;
+            return;
         }
+
+        int total = putouts + assists + errors;
+        this.fieldingPercentage = total > 0 ? (float) (putouts + assists) / total : null;
     }
 }

@@ -41,7 +41,7 @@ class BaseballPitchingStatsToBaseballPitchingStatsGraphQLDtoTest {
         entity.setWin(true);
         entity.setLoss(false);
         entity.setCreditedSave(false);
-        entity.setEra(2.84f);
+        entity.recalculate();
 
         BaseballPitchingStatsGraphQLDto result = converter.convert(entity);
 
@@ -62,7 +62,7 @@ class BaseballPitchingStatsToBaseballPitchingStatsGraphQLDtoTest {
         assertEquals(true, result.getWin());
         assertEquals(false, result.getLoss());
         assertEquals(false, result.getCreditedSave());
-        assertEquals(2.84f, result.getEra());
+        assertEquals(2.84f, result.getEra(), 0.005f);
     }
 
     @Test

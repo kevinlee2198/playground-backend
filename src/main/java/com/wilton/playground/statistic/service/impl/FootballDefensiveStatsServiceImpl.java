@@ -3,6 +3,7 @@ package com.wilton.playground.statistic.service.impl;
 import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitted;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
@@ -24,6 +25,7 @@ import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -56,7 +58,8 @@ public class FootballDefensiveStatsServiceImpl
             GameOwnershipResolver gameOwnershipResolver,
             GamePermissionPrincipals gamePermissionPrincipals,
             GameWriteGate gameWriteGate,
-            GameResultPresence gameResultPresence) {
+            GameResultPresence gameResultPresence,
+            AdvisoryLock advisoryLock) {
         super(
                 RESOURCE_NAME,
                 SportType.FOOTBALL,
@@ -68,7 +71,9 @@ public class FootballDefensiveStatsServiceImpl
                 gameOwnershipResolver,
                 gamePermissionPrincipals,
                 gameWriteGate,
-                gameResultPresence);
+                gameResultPresence,
+                advisoryLock,
+                "defensiveStats");
         this.repository = repository;
     }
 
@@ -90,15 +95,13 @@ public class FootballDefensiveStatsServiceImpl
             FootballDefensiveStatsSaveRequest request,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext) {
-        List<FootballDefensiveStats> toSave =
-                super.convertSaveRequestsToEntities(Set.of(request), principal, blockedUserContext);
-        return repository.save(toSave.getFirst());
+        return repository.save(super.convertSaveRequestToEntity(request, principal, blockedUserContext));
     }
 
     @Override
     @Transactional
     public List<FootballDefensiveStats> saveStatsBulk(
-            Set<FootballDefensiveStatsSaveRequest> requests,
+            Collection<FootballDefensiveStatsSaveRequest> requests,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext) {
         List<FootballDefensiveStats> toSave =

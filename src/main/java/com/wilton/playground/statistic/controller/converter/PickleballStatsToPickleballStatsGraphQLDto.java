@@ -12,6 +12,7 @@ public class PickleballStatsToPickleballStatsGraphQLDto
         destination.setId(source.getId());
         destination.setUserId(source.getUser().getId());
         destination.setGameId(source.getGame().getId());
+        destination.setVersion(source.getVersion());
         destination.setAces(source.getAces());
         destination.setFaults(source.getFaults());
         destination.setDoubleFaults(source.getDoubleFaults());

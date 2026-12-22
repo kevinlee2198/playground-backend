@@ -6,6 +6,7 @@ import com.wilton.playground.common.controller.dto.error.GameReadOnlyError;
 import com.wilton.playground.common.controller.dto.error.InvalidSportTypeError;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.GameReadOnlyException;
+import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -29,7 +30,6 @@ import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Limit;
@@ -122,6 +122,8 @@ public class FootballSpecialTeamsStatsController extends AbstractStatisticContro
             return new InvalidSportTypeError(e.getMessage(), e.getExpectedSportType(), e.getActualSportType());
         } catch (GameReadOnlyException e) {
             return new GameReadOnlyError(e.getMessage(), e.getGameId());
+        } catch (InvalidInputException e) {
+            return invalidStatsInput(e);
         }
     }
 
@@ -133,10 +135,10 @@ public class FootballSpecialTeamsStatsController extends AbstractStatisticContro
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         try {
             Long gameId = input.gameId();
-            Set<FootballSpecialTeamsStatsSaveRequest> saveRequests = input.specialTeamsStats().stream()
+            List<FootballSpecialTeamsStatsSaveRequest> saveRequests = input.specialTeamsStats().stream()
                     .map(dto -> conversionService.convert(dto, FootballSpecialTeamsStatsSaveRequest.class))
                     .peek(req -> req.setGameId(gameId))
-                    .collect(Collectors.toSet());
+                    .toList();
             List<FootballSpecialTeamsStats> statsList =
                     footballSpecialTeamsStatsService.saveStatsBulk(saveRequests, principal, blockedUserContext);
             return new SaveFootballSpecialTeamsStatsBulkResponseGraphQLDto(statsList.stream()
@@ -148,6 +150,8 @@ public class FootballSpecialTeamsStatsController extends AbstractStatisticContro
             return new InvalidSportTypeError(e.getMessage(), e.getExpectedSportType(), e.getActualSportType());
         } catch (GameReadOnlyException e) {
             return new GameReadOnlyError(e.getMessage(), e.getGameId());
+        } catch (InvalidInputException e) {
+            return invalidStatsInput(e);
         }
     }
 }

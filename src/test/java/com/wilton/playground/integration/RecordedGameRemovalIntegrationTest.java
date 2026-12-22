@@ -8,8 +8,6 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.graphql.ResponseError;
-import org.springframework.graphql.test.tester.GraphQlTester;
 
 class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
@@ -280,17 +278,11 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
         assertThat(mutationTypename(owner, removeUserCall(teams.get("A"), owner)))
                 .isEqualTo("RemoveUserFromTeamInstanceResponse");
 
-        GraphQlTester.Response response = owner.tester()
-                .document(
-                        "mutation { saveBasketballStats(input: { userId: %s, gameId: %s, assists: 2 }) { __typename } }"
-                                .formatted(owner.id(), gameId))
-                .execute();
-
-        List<ResponseError> errors = new ArrayList<>();
-        response.errors().satisfy(errors::addAll);
-        assertThat(errors)
-                .extracting(error -> String.valueOf(error.getExtensions().get("classification")))
-                .containsExactly("BAD_REQUEST");
+        assertInvalidInput(
+                owner,
+                "saveBasketballStats(input: { userId: %s, gameId: %s, assists: 2 })".formatted(owner.id(), gameId),
+                "userId",
+                "PLAYER_NOT_IN_GAME");
         assertThat(statsCount(BASKETBALL_STATS, owner, gameId)).isZero();
     }
 

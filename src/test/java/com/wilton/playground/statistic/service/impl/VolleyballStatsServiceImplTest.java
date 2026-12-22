@@ -14,6 +14,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
@@ -105,6 +106,9 @@ class VolleyballStatsServiceImplTest {
     @Mock
     private GameResultPresence gameResultPresence;
 
+    @Mock
+    private AdvisoryLock advisoryLock;
+
     @BeforeEach
     void setUp() throws Exception {
         MockitoAnnotations.openMocks(this);
@@ -120,7 +124,8 @@ class VolleyballStatsServiceImplTest {
                 gameOwnershipResolver,
                 new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of()),
                 gameWriteGate,
-                gameResultPresence);
+                gameResultPresence,
+                advisoryLock);
         Field emField = VolleyballStatsServiceImpl.class.getDeclaredField("entityManager");
         emField.setAccessible(true);
         emField.set(impl, entityManager);
@@ -418,49 +423,49 @@ class VolleyballStatsServiceImplTest {
     }
 
     @Nested
-    class CalculatePoints {
+    class Recalculate {
 
         @Test
-        void calculatePoints_withKillsAcesAndBlocks_computesCorrectTotal() {
+        void points_areTheSumOfKillsAcesAndBlocks() {
             VolleyballStats stats = new VolleyballStats();
             stats.setKills(5);
             stats.setAces(3);
             stats.setBlocks(2);
 
-            stats.calculatePoints();
+            stats.recalculate();
 
             assertEquals(10, stats.getPoints());
         }
 
         @Test
-        void calculatePoints_withPartialValues_includesNullAsZero() {
+        void points_countAMissingValueAsZero() {
             VolleyballStats stats = new VolleyballStats();
             stats.setKills(7);
             stats.setAces(null);
             stats.setBlocks(3);
 
-            stats.calculatePoints();
+            stats.recalculate();
 
             assertEquals(10, stats.getPoints());
         }
 
         @Test
-        void calculatePoints_allNull_pointsRemainsNull() {
+        void points_areNullWhenNothingIsEntered() {
             VolleyballStats stats = new VolleyballStats();
 
-            stats.calculatePoints();
+            stats.recalculate();
 
             assertNull(stats.getPoints());
         }
 
         @Test
-        void calculatePoints_zeroValues_pointsIsZero() {
+        void points_areZeroWhenOnlyZerosAreEntered() {
             VolleyballStats stats = new VolleyballStats();
             stats.setKills(0);
             stats.setAces(0);
             stats.setBlocks(0);
 
-            stats.calculatePoints();
+            stats.recalculate();
 
             assertEquals(0, stats.getPoints());
         }

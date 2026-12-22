@@ -11,6 +11,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.MappedSuperclass;
+import jakarta.persistence.Version;
 import jakarta.validation.constraints.NotNull;
 
 @MappedSuperclass
@@ -29,6 +30,12 @@ public abstract class AbstractStatistic extends AbstractAuditingEntity<Long> {
     @NotNull
     @JoinColumn(name = "game_id")
     private Game game;
+
+    @Version
+    @Column(name = "version")
+    private Long version;
+
+    public void recalculate() {}
 
     public Long getId() {
         return id;
@@ -52,5 +59,9 @@ public abstract class AbstractStatistic extends AbstractAuditingEntity<Long> {
 
     public void setGame(Game game) {
         this.game = game;
+    }
+
+    public Long getVersion() {
+        return version;
     }
 }

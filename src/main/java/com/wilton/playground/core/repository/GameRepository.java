@@ -52,8 +52,8 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * <p>Lock order: parent (league or group, share) → game_series (group side) → game (ascending id when several) →
      * game_result → team_instance → team members and guests → individual_participant → stats rows →
      * game_tag / game_self_removal / game_add_notice → game_invitation. Statistic saves: parent (share) → game
-     * ({@code FOR SHARE}, ascending id, {@link #findWithShareLockByIdInOrderByIdAsc}) → stats rows; {@code deleteStats}
-     * takes neither lock.
+     * ({@code FOR SHARE}, ascending id, {@link #findWithShareLockByIdInOrderByIdAsc}) → stats rows (advisory row locks
+     * before the rows); {@code deleteStats} takes none of these locks.
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Game> findWithLockById(Long id);
