@@ -1,19 +1,15 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.StatementCounter.preparedStatements;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.user.service.UserPreferencesService;
-import jakarta.persistence.EntityManagerFactory;
-import java.time.Duration;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.awaitility.Awaitility;
-import org.hibernate.SessionFactory;
-import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -41,9 +37,6 @@ class ProfileNameVisibilityIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private UserPreferencesService userPreferencesService;
-
-    @Autowired
-    private EntityManagerFactory entityManagerFactory;
 
     private Account target;
     private Account stranger;
@@ -259,7 +252,6 @@ class ProfileNameVisibilityIntegrationTest extends AbstractIntegrationTest {
         void filterProfileVisible_runsTheSameStatementCountForFiveAndFifteenUsers() {
             Mix five = mix("pnv-sc-a", 1);
             Mix fifteen = mix("pnv-sc-b", 3);
-            awaitEventPublicationsCompleted();
 
             long fiveStatements = preparedStatements(() -> assertThat(userPreferencesService.filterProfileVisible(
                             five.ids(), TestConstants.principal(five.viewer().id())))
@@ -281,7 +273,6 @@ class ProfileNameVisibilityIntegrationTest extends AbstractIntegrationTest {
         void followingList_addsTwoStatementsForTheNames_andFiveWithTheAthleticFields_atAnySize() {
             Mix five = mix("pnv-sc-c", 1);
             Mix fifteen = mix("pnv-sc-d", 3);
-            awaitEventPublicationsCompleted();
 
             assertSoftly(softly -> {
                 for (Mix mix : List.of(five, fifteen)) {
@@ -344,28 +335,6 @@ class ProfileNameVisibilityIntegrationTest extends AbstractIntegrationTest {
                     .path("updateAthleticProfile.__typename")
                     .entity(String.class)
                     .isEqualTo("UpdateAthleticProfileResponse");
-        }
-
-        private void awaitEventPublicationsCompleted() {
-            Awaitility.await()
-                    .atMost(Duration.ofSeconds(10))
-                    .until(() -> jdbcTemplate.queryForObject(
-                                    "SELECT count(*) FROM event_publication WHERE completion_date IS NULL", Long.class)
-                            == 0L);
-        }
-
-        private long preparedStatements(Runnable call) {
-            Statistics statistics =
-                    entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
-            boolean wasEnabled = statistics.isStatisticsEnabled();
-            statistics.setStatisticsEnabled(true);
-            statistics.clear();
-            try {
-                call.run();
-                return statistics.getPrepareStatementCount();
-            } finally {
-                statistics.setStatisticsEnabled(wasEnabled);
-            }
         }
     }
 

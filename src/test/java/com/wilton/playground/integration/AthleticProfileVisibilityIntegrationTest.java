@@ -1,22 +1,18 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.StatementCounter.preparedStatements;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.user.service.UserPreferencesService;
-import jakarta.persistence.EntityManagerFactory;
-import java.time.Duration;
 import java.time.LocalDate;
 import java.time.Period;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.awaitility.Awaitility;
-import org.hibernate.SessionFactory;
-import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -43,9 +39,6 @@ class AthleticProfileVisibilityIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private UserPreferencesService userPreferencesService;
-
-    @Autowired
-    private EntityManagerFactory entityManagerFactory;
 
     @Nested
     class ProfileQuery {
@@ -216,7 +209,6 @@ class AthleticProfileVisibilityIntegrationTest extends AbstractIntegrationTest {
             Set<Long> five = followedMix("apv-sc-a", 1);
             Set<Long> fifteen = followedMix("apv-sc-b", 3);
             PlaygroundPrincipal principal = TestConstants.principal(viewer.id());
-            awaitEventPublicationsCompleted();
 
             long athleticFive = preparedStatements(
                     () -> assertThat(userPreferencesService.filterAthleticProfileVisible(five, principal))
@@ -263,28 +255,6 @@ class AthleticProfileVisibilityIntegrationTest extends AbstractIntegrationTest {
                 }
             }
             return ids;
-        }
-
-        private void awaitEventPublicationsCompleted() {
-            Awaitility.await()
-                    .atMost(Duration.ofSeconds(10))
-                    .until(() -> jdbcTemplate.queryForObject(
-                                    "SELECT count(*) FROM event_publication WHERE completion_date IS NULL", Long.class)
-                            == 0L);
-        }
-
-        private long preparedStatements(Runnable call) {
-            Statistics statistics =
-                    entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
-            boolean wasEnabled = statistics.isStatisticsEnabled();
-            statistics.setStatisticsEnabled(true);
-            statistics.clear();
-            try {
-                call.run();
-                return statistics.getPrepareStatementCount();
-            } finally {
-                statistics.setStatisticsEnabled(wasEnabled);
-            }
         }
     }
 

@@ -1,20 +1,17 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.StatementCounter.preparedStatements;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
-import jakarta.persistence.EntityManagerFactory;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
-import org.hibernate.SessionFactory;
-import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
@@ -35,9 +32,6 @@ class FollowListVisibilityIntegrationTest extends AbstractIntegrationTest {
     private record Edge(Link node) {}
 
     private record Link(Profile follower, Profile following) {}
-
-    @Autowired
-    private EntityManagerFactory entityManagerFactory;
 
     private Account target;
     private Account stranger;
@@ -122,7 +116,6 @@ class FollowListVisibilityIntegrationTest extends AbstractIntegrationTest {
         void hiddenNestedLists_addTheSameStatementsForFiveAndFifteenUsers() {
             Account five = withPrivateFollowers("flv-sc-a", 5);
             Account fifteen = withPrivateFollowers("flv-sc-b", 15);
-            awaitEventPublicationsDrained();
 
             long fiveExtra = nestedListStatements(five);
             long fifteenExtra = nestedListStatements(fifteen);
@@ -154,20 +147,6 @@ class FollowListVisibilityIntegrationTest extends AbstractIntegrationTest {
         private long nestedListStatements(Account owner) {
             long base = preparedStatements(() -> followerProfiles(stranger.tester(), owner, "id"));
             return preparedStatements(() -> followerProfiles(stranger.tester(), owner, LISTS)) - base;
-        }
-
-        private long preparedStatements(Runnable call) {
-            Statistics statistics =
-                    entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
-            boolean wasEnabled = statistics.isStatisticsEnabled();
-            statistics.setStatisticsEnabled(true);
-            statistics.clear();
-            try {
-                call.run();
-                return statistics.getPrepareStatementCount();
-            } finally {
-                statistics.setStatisticsEnabled(wasEnabled);
-            }
         }
     }
 
