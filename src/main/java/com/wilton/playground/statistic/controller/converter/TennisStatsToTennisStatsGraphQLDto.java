@@ -21,6 +21,8 @@ public class TennisStatsToTennisStatsGraphQLDto implements Converter<TennisStats
         destination.setSecondServePointsWon(source.getSecondServePointsWon());
         destination.setSecondServePointsPlayed(source.getSecondServePointsPlayed());
         destination.setBreakPointsConverted(source.getBreakPointsConverted());
+        destination.setBreakPointOpportunities(source.getBreakPointOpportunities());
+        destination.setBreakPointsSaved(source.getBreakPointsSaved());
         destination.setBreakPointsFaced(source.getBreakPointsFaced());
         destination.setReturnPointsWon(source.getReturnPointsWon());
         destination.setReturnPointsPlayed(source.getReturnPointsPlayed());

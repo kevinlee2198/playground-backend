@@ -20,6 +20,8 @@ public class SaveTennisStatsInputGraphQLDtoToTennisStatsSaveRequest
                 .secondServePointsWon(source.secondServePointsWon())
                 .secondServePointsPlayed(source.secondServePointsPlayed())
                 .breakPointsConverted(source.breakPointsConverted())
+                .breakPointOpportunities(source.breakPointOpportunities())
+                .breakPointsSaved(source.breakPointsSaved())
                 .breakPointsFaced(source.breakPointsFaced())
                 .returnPointsWon(source.returnPointsWon())
                 .returnPointsPlayed(source.returnPointsPlayed())

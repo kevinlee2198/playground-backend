@@ -569,6 +569,8 @@ CREATE TABLE tennis_stats
     second_serve_points_won     INTEGER,
     second_serve_points_played  INTEGER,
     break_points_converted      INTEGER,
+    break_point_opportunities   INTEGER,
+    break_points_saved          INTEGER,
     break_points_faced          INTEGER,
     return_points_won           INTEGER,
     return_points_played        INTEGER,

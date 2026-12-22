@@ -12,6 +12,8 @@ public class TennisStatsSaveRequest extends AbstractStatisticSaveRequest {
     private final ArgumentValue<Integer> secondServePointsWon;
     private final ArgumentValue<Integer> secondServePointsPlayed;
     private final ArgumentValue<Integer> breakPointsConverted;
+    private final ArgumentValue<Integer> breakPointOpportunities;
+    private final ArgumentValue<Integer> breakPointsSaved;
     private final ArgumentValue<Integer> breakPointsFaced;
     private final ArgumentValue<Integer> returnPointsWon;
     private final ArgumentValue<Integer> returnPointsPlayed;
@@ -30,6 +32,8 @@ public class TennisStatsSaveRequest extends AbstractStatisticSaveRequest {
         this.secondServePointsWon = builder.secondServePointsWon;
         this.secondServePointsPlayed = builder.secondServePointsPlayed;
         this.breakPointsConverted = builder.breakPointsConverted;
+        this.breakPointOpportunities = builder.breakPointOpportunities;
+        this.breakPointsSaved = builder.breakPointsSaved;
         this.breakPointsFaced = builder.breakPointsFaced;
         this.returnPointsWon = builder.returnPointsWon;
         this.returnPointsPlayed = builder.returnPointsPlayed;
@@ -74,6 +78,14 @@ public class TennisStatsSaveRequest extends AbstractStatisticSaveRequest {
         return breakPointsConverted;
     }
 
+    public ArgumentValue<Integer> getBreakPointOpportunities() {
+        return breakPointOpportunities;
+    }
+
+    public ArgumentValue<Integer> getBreakPointsSaved() {
+        return breakPointsSaved;
+    }
+
     public ArgumentValue<Integer> getBreakPointsFaced() {
         return breakPointsFaced;
     }
@@ -114,6 +126,8 @@ public class TennisStatsSaveRequest extends AbstractStatisticSaveRequest {
         private ArgumentValue<Integer> secondServePointsWon = ArgumentValue.omitted();
         private ArgumentValue<Integer> secondServePointsPlayed = ArgumentValue.omitted();
         private ArgumentValue<Integer> breakPointsConverted = ArgumentValue.omitted();
+        private ArgumentValue<Integer> breakPointOpportunities = ArgumentValue.omitted();
+        private ArgumentValue<Integer> breakPointsSaved = ArgumentValue.omitted();
         private ArgumentValue<Integer> breakPointsFaced = ArgumentValue.omitted();
         private ArgumentValue<Integer> returnPointsWon = ArgumentValue.omitted();
         private ArgumentValue<Integer> returnPointsPlayed = ArgumentValue.omitted();
@@ -175,6 +189,16 @@ public class TennisStatsSaveRequest extends AbstractStatisticSaveRequest {
 
         public Builder breakPointsConverted(ArgumentValue<Integer> breakPointsConverted) {
             this.breakPointsConverted = breakPointsConverted;
+            return this;
+        }
+
+        public Builder breakPointOpportunities(ArgumentValue<Integer> breakPointOpportunities) {
+            this.breakPointOpportunities = breakPointOpportunities;
+            return this;
+        }
+
+        public Builder breakPointsSaved(ArgumentValue<Integer> breakPointsSaved) {
+            this.breakPointsSaved = breakPointsSaved;
             return this;
         }
 

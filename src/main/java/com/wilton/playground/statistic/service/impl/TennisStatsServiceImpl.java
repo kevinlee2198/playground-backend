@@ -130,6 +130,8 @@ class TennisStatsServiceImpl extends AbstractStatisticService<TennisStats, Tenni
         stats.setSecondServePointsWon(req.getSecondServePointsWon().value());
         stats.setSecondServePointsPlayed(req.getSecondServePointsPlayed().value());
         stats.setBreakPointsConverted(req.getBreakPointsConverted().value());
+        stats.setBreakPointOpportunities(req.getBreakPointOpportunities().value());
+        stats.setBreakPointsSaved(req.getBreakPointsSaved().value());
         stats.setBreakPointsFaced(req.getBreakPointsFaced().value());
         stats.setReturnPointsWon(req.getReturnPointsWon().value());
         stats.setReturnPointsPlayed(req.getReturnPointsPlayed().value());
@@ -150,6 +152,8 @@ class TennisStatsServiceImpl extends AbstractStatisticService<TennisStats, Tenni
         callIfNotOmitted(req.getSecondServePointsWon(), entity::setSecondServePointsWon);
         callIfNotOmitted(req.getSecondServePointsPlayed(), entity::setSecondServePointsPlayed);
         callIfNotOmitted(req.getBreakPointsConverted(), entity::setBreakPointsConverted);
+        callIfNotOmitted(req.getBreakPointOpportunities(), entity::setBreakPointOpportunities);
+        callIfNotOmitted(req.getBreakPointsSaved(), entity::setBreakPointsSaved);
         callIfNotOmitted(req.getBreakPointsFaced(), entity::setBreakPointsFaced);
         callIfNotOmitted(req.getReturnPointsWon(), entity::setReturnPointsWon);
         callIfNotOmitted(req.getReturnPointsPlayed(), entity::setReturnPointsPlayed);

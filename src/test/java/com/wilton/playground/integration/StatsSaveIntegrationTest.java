@@ -6,6 +6,7 @@ import static com.wilton.playground.integration.StatsTestClient.save;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
@@ -188,6 +189,116 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
             saved(owner, StatsMutation.BASEBALL_FIELDING, gameId, "id", "putouts: 2, assists: 1, errors: 0");
             assertThat(saved(owner, StatsMutation.BASEBALL_FIELDING, gameId, "fieldingPercentage", "errors: 1"))
                     .containsEntry("fieldingPercentage", 0.75);
+        }
+    }
+
+    @Nested
+    class TennisBreakPoints {
+
+        private static final String BREAK_POINTS =
+                "breakPointsConverted breakPointOpportunities breakPointsSaved breakPointsFaced";
+        private static final String ALL_FOUR =
+                "breakPointsConverted: 3, breakPointOpportunities: 8, breakPointsSaved: 5, breakPointsFaced: 6";
+
+        @Test
+        void wholeTeamSave_returnsAllFour_andSoDoesALaterRead() {
+            Account owner = account("ssi-break-points-bulk");
+            String gameId = loggedGame(owner, TENNIS_SINGLES);
+
+            assertThat(saved(owner, StatsMutation.TENNIS, gameId, BREAK_POINTS, ALL_FOUR))
+                    .isEqualTo(breakPoints(3, 8, 5, 6));
+            assertThat(read(owner, gameId)).isEqualTo(breakPoints(3, 8, 5, 6));
+        }
+
+        @Test
+        void singlePlayerSave_returnsAllFour_andSoDoesALaterRead() {
+            Account owner = account("ssi-break-points-single");
+            String gameId = loggedGame(owner, TENNIS_SINGLES);
+
+            assertThat(savedAlone(owner, gameId, ALL_FOUR)).isEqualTo(breakPoints(3, 8, 5, 6));
+            assertThat(read(owner, gameId)).isEqualTo(breakPoints(3, 8, 5, 6));
+        }
+
+        @Test
+        void wholeTeamSave_omittedKeepsTheStoredValue_andNullClearsIt() {
+            Account owner = account("ssi-break-points-bulk-patch");
+            String gameId = loggedGame(owner, TENNIS_SINGLES);
+            saved(owner, StatsMutation.TENNIS, gameId, "id", ALL_FOUR);
+
+            saved(owner, StatsMutation.TENNIS, gameId, "id", "breakPointsConverted: 4, breakPointsFaced: 7");
+            assertThat(read(owner, gameId)).isEqualTo(breakPoints(4, 8, 5, 7));
+
+            saved(owner, StatsMutation.TENNIS, gameId, "id", "breakPointOpportunities: null, breakPointsSaved: null");
+            assertThat(read(owner, gameId)).isEqualTo(breakPoints(4, null, null, 7));
+        }
+
+        @Test
+        void singlePlayerSave_omittedKeepsTheStoredValue_andNullClearsIt() {
+            Account owner = account("ssi-break-points-single-patch");
+            String gameId = loggedGame(owner, TENNIS_SINGLES);
+            savedAlone(owner, gameId, ALL_FOUR);
+
+            savedAlone(owner, gameId, "breakPointsConverted: 4, breakPointsFaced: 7");
+            assertThat(read(owner, gameId)).isEqualTo(breakPoints(4, 8, 5, 7));
+
+            savedAlone(owner, gameId, "breakPointOpportunities: null, breakPointsSaved: null");
+            assertThat(read(owner, gameId)).isEqualTo(breakPoints(4, null, null, 7));
+        }
+
+        @Test
+        void moreConvertedThanOpportunities_isSaved() {
+            Account owner = account("ssi-break-points-return");
+            String gameId = loggedGame(owner, TENNIS_SINGLES);
+
+            saved(owner, StatsMutation.TENNIS, gameId, "id", "breakPointsConverted: 5, breakPointOpportunities: 2");
+
+            assertThat(read(owner, gameId)).isEqualTo(breakPoints(5, 2, null, null));
+        }
+
+        @Test
+        void moreSavedThanFaced_isSaved() {
+            Account owner = account("ssi-break-points-serve");
+            String gameId = loggedGame(owner, TENNIS_SINGLES);
+
+            saved(owner, StatsMutation.TENNIS, gameId, "id", "breakPointsSaved: 5, breakPointsFaced: 2");
+
+            assertThat(read(owner, gameId)).isEqualTo(breakPoints(null, null, 5, 2));
+        }
+
+        private static Map<String, Object> breakPoints(
+                Integer converted, Integer opportunities, Integer saved, Integer faced) {
+            Map<String, Object> breakPoints = new HashMap<>();
+            breakPoints.put("breakPointsConverted", converted);
+            breakPoints.put("breakPointOpportunities", opportunities);
+            breakPoints.put("breakPointsSaved", saved);
+            breakPoints.put("breakPointsFaced", faced);
+            return breakPoints;
+        }
+
+        private static Map<String, Object> savedAlone(Account player, String gameId, String values) {
+            return player.tester()
+                    .document("""
+                            mutation {
+                              saveTennisStats(input: { gameId: %s, userId: %s, %s }) {
+                                ... on SaveTennisStatsResponse { tennisStats { %s } }
+                              }
+                            }
+                            """.formatted(gameId, player.id(), values, BREAK_POINTS))
+                    .execute()
+                    .path("saveTennisStats.tennisStats")
+                    .entity(MAP)
+                    .get();
+        }
+
+        private static Map<String, Object> read(Account viewer, String gameId) {
+            return viewer.tester()
+                    .document("""
+                            query { tennisStats(input: { gameIds: [%s] }, first: 10) { edges { node { %s } } } }
+                            """.formatted(gameId, BREAK_POINTS))
+                    .execute()
+                    .path("tennisStats.edges[0].node")
+                    .entity(MAP)
+                    .get();
         }
     }
 

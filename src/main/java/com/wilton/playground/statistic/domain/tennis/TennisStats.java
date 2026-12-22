@@ -38,6 +38,12 @@ public class TennisStats extends AbstractStatistic {
     @Column(name = "break_points_converted")
     private Integer breakPointsConverted;
 
+    @Column(name = "break_point_opportunities")
+    private Integer breakPointOpportunities;
+
+    @Column(name = "break_points_saved")
+    private Integer breakPointsSaved;
+
     @Column(name = "break_points_faced")
     private Integer breakPointsFaced;
 
@@ -126,6 +132,22 @@ public class TennisStats extends AbstractStatistic {
 
     public void setBreakPointsConverted(Integer breakPointsConverted) {
         this.breakPointsConverted = breakPointsConverted;
+    }
+
+    public Integer getBreakPointOpportunities() {
+        return breakPointOpportunities;
+    }
+
+    public void setBreakPointOpportunities(Integer breakPointOpportunities) {
+        this.breakPointOpportunities = breakPointOpportunities;
+    }
+
+    public Integer getBreakPointsSaved() {
+        return breakPointsSaved;
+    }
+
+    public void setBreakPointsSaved(Integer breakPointsSaved) {
+        this.breakPointsSaved = breakPointsSaved;
     }
 
     public Integer getBreakPointsFaced() {

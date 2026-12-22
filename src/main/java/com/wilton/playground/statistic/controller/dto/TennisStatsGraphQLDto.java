@@ -10,6 +10,8 @@ public class TennisStatsGraphQLDto extends AbstractStatisticGraphQLDto {
     private Integer secondServePointsWon;
     private Integer secondServePointsPlayed;
     private Integer breakPointsConverted;
+    private Integer breakPointOpportunities;
+    private Integer breakPointsSaved;
     private Integer breakPointsFaced;
     private Integer returnPointsWon;
     private Integer returnPointsPlayed;
@@ -87,6 +89,22 @@ public class TennisStatsGraphQLDto extends AbstractStatisticGraphQLDto {
 
     public void setBreakPointsConverted(Integer breakPointsConverted) {
         this.breakPointsConverted = breakPointsConverted;
+    }
+
+    public Integer getBreakPointOpportunities() {
+        return breakPointOpportunities;
+    }
+
+    public void setBreakPointOpportunities(Integer breakPointOpportunities) {
+        this.breakPointOpportunities = breakPointOpportunities;
+    }
+
+    public Integer getBreakPointsSaved() {
+        return breakPointsSaved;
+    }
+
+    public void setBreakPointsSaved(Integer breakPointsSaved) {
+        this.breakPointsSaved = breakPointsSaved;
     }
 
     public Integer getBreakPointsFaced() {

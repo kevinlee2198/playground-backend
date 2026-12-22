@@ -14,6 +14,8 @@ public record SaveTennisStatsDataGraphQLDto(
         ArgumentValue<Integer> secondServePointsWon,
         ArgumentValue<Integer> secondServePointsPlayed,
         ArgumentValue<Integer> breakPointsConverted,
+        ArgumentValue<Integer> breakPointOpportunities,
+        ArgumentValue<Integer> breakPointsSaved,
         ArgumentValue<Integer> breakPointsFaced,
         ArgumentValue<Integer> returnPointsWon,
         ArgumentValue<Integer> returnPointsPlayed,

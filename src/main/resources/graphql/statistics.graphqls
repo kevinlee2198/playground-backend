@@ -626,9 +626,13 @@ type TennisStats implements Node {
     secondServePointsWon: Int
     """Total points played on second serve"""
     secondServePointsPlayed: Int
-    """Number of break points converted"""
+    """Break points won on return"""
     breakPointsConverted: Int
-    """Number of break points faced"""
+    """Break point chances on return"""
+    breakPointOpportunities: Int
+    """Break points saved on serve"""
+    breakPointsSaved: Int
+    """Break points faced on serve"""
     breakPointsFaced: Int
     """Points won on return of serve"""
     returnPointsWon: Int
@@ -676,7 +680,13 @@ input SaveTennisStatsInput {
     firstServePointsPlayed: Int
     secondServePointsWon: Int
     secondServePointsPlayed: Int
+    """Break points won on return"""
     breakPointsConverted: Int
+    """Break point chances on return"""
+    breakPointOpportunities: Int
+    """Break points saved on serve"""
+    breakPointsSaved: Int
+    """Break points faced on serve"""
     breakPointsFaced: Int
     returnPointsWon: Int
     returnPointsPlayed: Int
@@ -698,7 +708,13 @@ input SaveTennisStatsData {
     firstServePointsPlayed: Int
     secondServePointsWon: Int
     secondServePointsPlayed: Int
+    """Break points won on return"""
     breakPointsConverted: Int
+    """Break point chances on return"""
+    breakPointOpportunities: Int
+    """Break points saved on serve"""
+    breakPointsSaved: Int
+    """Break points faced on serve"""
     breakPointsFaced: Int
     returnPointsWon: Int
     returnPointsPlayed: Int

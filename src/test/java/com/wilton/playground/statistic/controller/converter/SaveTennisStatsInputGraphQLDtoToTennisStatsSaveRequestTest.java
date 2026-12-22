@@ -28,6 +28,8 @@ class SaveTennisStatsInputGraphQLDtoToTennisStatsSaveRequestTest {
                 ArgumentValue.ofNullable(8),
                 ArgumentValue.ofNullable(15),
                 ArgumentValue.ofNullable(4),
+                ArgumentValue.ofNullable(9),
+                ArgumentValue.ofNullable(5),
                 ArgumentValue.ofNullable(7),
                 ArgumentValue.ofNullable(25),
                 ArgumentValue.ofNullable(55),
@@ -49,6 +51,8 @@ class SaveTennisStatsInputGraphQLDtoToTennisStatsSaveRequestTest {
         assertEquals(8, result.getSecondServePointsWon().value());
         assertEquals(15, result.getSecondServePointsPlayed().value());
         assertEquals(4, result.getBreakPointsConverted().value());
+        assertEquals(9, result.getBreakPointOpportunities().value());
+        assertEquals(5, result.getBreakPointsSaved().value());
         assertEquals(7, result.getBreakPointsFaced().value());
         assertEquals(25, result.getReturnPointsWon().value());
         assertEquals(55, result.getReturnPointsPlayed().value());
@@ -62,6 +66,8 @@ class SaveTennisStatsInputGraphQLDtoToTennisStatsSaveRequestTest {
         SaveTennisStatsInputGraphQLDto input = new SaveTennisStatsInputGraphQLDto(
                 10L,
                 5L,
+                ArgumentValue.omitted(),
+                ArgumentValue.omitted(),
                 ArgumentValue.omitted(),
                 ArgumentValue.omitted(),
                 ArgumentValue.omitted(),
@@ -92,6 +98,8 @@ class SaveTennisStatsInputGraphQLDtoToTennisStatsSaveRequestTest {
         assertTrue(result.getSecondServePointsWon().isOmitted());
         assertTrue(result.getSecondServePointsPlayed().isOmitted());
         assertTrue(result.getBreakPointsConverted().isOmitted());
+        assertTrue(result.getBreakPointOpportunities().isOmitted());
+        assertTrue(result.getBreakPointsSaved().isOmitted());
         assertTrue(result.getBreakPointsFaced().isOmitted());
         assertTrue(result.getReturnPointsWon().isOmitted());
         assertTrue(result.getReturnPointsPlayed().isOmitted());

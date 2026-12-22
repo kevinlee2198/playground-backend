@@ -35,6 +35,8 @@ class TennisStatsToTennisStatsGraphQLDtoTest {
         entity.setSecondServePointsWon(8);
         entity.setSecondServePointsPlayed(15);
         entity.setBreakPointsConverted(4);
+        entity.setBreakPointOpportunities(9);
+        entity.setBreakPointsSaved(5);
         entity.setBreakPointsFaced(7);
         entity.setReturnPointsWon(25);
         entity.setReturnPointsPlayed(55);
@@ -57,6 +59,8 @@ class TennisStatsToTennisStatsGraphQLDtoTest {
         assertEquals(8, result.getSecondServePointsWon());
         assertEquals(15, result.getSecondServePointsPlayed());
         assertEquals(4, result.getBreakPointsConverted());
+        assertEquals(9, result.getBreakPointOpportunities());
+        assertEquals(5, result.getBreakPointsSaved());
         assertEquals(7, result.getBreakPointsFaced());
         assertEquals(25, result.getReturnPointsWon());
         assertEquals(55, result.getReturnPointsPlayed());
@@ -91,6 +95,8 @@ class TennisStatsToTennisStatsGraphQLDtoTest {
         assertEquals(null, result.getSecondServePointsWon());
         assertEquals(null, result.getSecondServePointsPlayed());
         assertEquals(null, result.getBreakPointsConverted());
+        assertEquals(null, result.getBreakPointOpportunities());
+        assertEquals(null, result.getBreakPointsSaved());
         assertEquals(null, result.getBreakPointsFaced());
         assertEquals(null, result.getReturnPointsWon());
         assertEquals(null, result.getReturnPointsPlayed());
