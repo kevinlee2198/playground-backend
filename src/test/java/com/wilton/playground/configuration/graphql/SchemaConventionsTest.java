@@ -128,18 +128,20 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             text("CurrentUser.firstName", TextTreatment.ACCOUNT_OWN),
             text("CurrentUser.lastName", TextTreatment.ACCOUNT_OWN),
             text("CurrentUser.biography", TextTreatment.ACCOUNT_OWN),
+            text("CurrentUser.email", TextTreatment.ACCOUNT_OWN),
             text("GuestParticipant.displayName", TextTreatment.NOT_AN_ACCOUNT),
             text(
                     "GameResultDisputedNotification.note",
                     TextTreatment.NULL_WHEN_HIDDEN,
                     "LeagueNotificationIntegrationTest#dispute_reporterBlockedDisputer_notificationDelivered_noteNull"),
-            text("Edge.cursor", TextTreatment.INTERFACE),
             text("GameMedia.title", TextTreatment.INTERFACE),
             text("GameMedia.url", TextTreatment.INTERFACE),
             text("GameMedia.thumbnailUrl", TextTreatment.INTERFACE),
-            text("UserEdge.cursor", TextTreatment.SERVER_VALUE),
             text("Game.shareToken", TextTreatment.SERVER_VALUE),
+            text("GameSeries.rrule", TextTreatment.SERVER_VALUE),
             text("InviteLink.tokenPreview", TextTreatment.SERVER_VALUE),
+            text("CreateInviteLinkResponse.token", TextTreatment.SERVER_VALUE),
+            text("SendInvitationsResponse.skippedDuplicates", TextTreatment.SERVER_VALUE),
             text("League.timezone", TextTreatment.SERVER_VALUE),
             text("Group.timezone", TextTreatment.SERVER_VALUE),
             shownText("LeaguePlayer.displayName"),
@@ -166,7 +168,11 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             shownText("LinkMedia.description"),
             shownText("LinkMedia.url"),
             shownText("LinkMedia.thumbnailUrl"),
+            shownText("GroupChatRoom.name"),
             shownText("Game.description"),
+            shownText("GameSeries.name"),
+            shownText("GameSeries.locationName"),
+            shownText("Season.name"),
             shownText("TeamInstance.name"),
             shownText("TeamInstance.description"),
             shownText("Group.name"),
@@ -626,11 +632,11 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void everyTextFieldBesideAPersonOrNamedLikeAName_isClassified() {
-            Set<String> typesCarryingAPerson = fieldsThatCanReturnAUser().stream()
-                    .map(field -> field.split("\\.")[0])
-                    .filter(type -> !ROOT_TYPE_NAMES.contains(type))
-                    .collect(Collectors.toSet());
+        void everyTextFieldNearAPersonOrNamedLikeAName_isClassified() {
+            Set<String> typesWithAUserField = nonRootTypesOf(fieldsThatCanReturnAUser());
+            Set<String> typesCarryingAPerson = new HashSet<>(typesWithAUserField);
+            typesCarryingAPerson.addAll(nonRootTypesOf(fieldsWhoseTypeMatches(fieldType ->
+                    typesWithAUserField.contains(nodeTypeIfConnection(fieldType).getName()))));
             Set<String> found = new HashSet<>();
             for (GraphQLNamedType type : graphQlSource.schema().getAllTypesAsList()) {
                 if (type instanceof GraphQLFieldsContainer container
@@ -639,15 +645,18 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     boolean carriesAPerson = typesCarryingAPerson.contains(type.getName());
                     container.getFieldDefinitions().stream()
                             .filter(field -> NAME_OR_AUTHORED_TEXT_FIELD_NAMES.contains(field.getName())
-                                    || carriesAPerson && isString(field))
+                                    || carriesAPerson
+                                            && isString(field)
+                                            && !field.getName().equals("cursor"))
                             .forEach(field -> found.add(type.getName() + "." + field.getName()));
                 }
             }
 
             assertThat(found)
-                    .as("A String field on a type that carries a person, or a field named like a name or authored"
-                            + " text, was added or removed. Classify it in TEXT_FIELDS. SHOWN is a backlog entry, not a"
-                            + " decision that the text is safe to show someone in a block with its author.")
+                    .as("A String field on a type that carries a person (in a field of its own, or one step out through"
+                            + " an object, list or connection), or a field named like a name or authored text, was added"
+                            + " or removed. Classify it in TEXT_FIELDS. SHOWN is a backlog entry, not a decision that"
+                            + " the text is safe to show someone in a block with its author.")
                     .containsExactlyInAnyOrderElementsOf(TEXT_FIELDS.keySet());
         }
 
@@ -673,6 +682,22 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     || fieldType instanceof GraphQLInterfaceType && userInterfaces.contains(fieldType.getName()));
         }
 
+        private static Set<String> nonRootTypesOf(Set<String> qualifiedFields) {
+            return qualifiedFields.stream()
+                    .map(field -> field.split("\\.")[0])
+                    .filter(type -> !ROOT_TYPE_NAMES.contains(type))
+                    .collect(Collectors.toSet());
+        }
+
+        private static GraphQLNamedType nodeTypeIfConnection(GraphQLNamedType type) {
+            if (!(type instanceof GraphQLObjectType object) || !implementsInterface(object, "Connection")) {
+                return type;
+            }
+            GraphQLFieldsContainer edge = (GraphQLFieldsContainer)
+                    GraphQLTypeUtil.unwrapAll(object.getFieldDefinition("edges").getType());
+            return GraphQLTypeUtil.unwrapAll(edge.getFieldDefinition("node").getType());
+        }
+
         private static boolean isString(GraphQLFieldDefinition field) {
             return GraphQLTypeUtil.unwrapAll(field.getType()).getName().equals("String");
         }
@@ -680,9 +705,12 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
         private static boolean isAnError(GraphQLNamedType type) {
             return type.getName().equals("Error")
                     || type instanceof GraphQLImplementingType implementing
-                            && implementing.getInterfaces().stream()
-                                    .anyMatch(
-                                            anInterface -> anInterface.getName().equals("Error"));
+                            && implementsInterface(implementing, "Error");
+        }
+
+        private static boolean implementsInterface(GraphQLImplementingType type, String interfaceName) {
+            return type.getInterfaces().stream()
+                    .anyMatch(anInterface -> anInterface.getName().equals(interfaceName));
         }
 
         private static boolean hasMember(GraphQLUnionType union, String memberName) {
