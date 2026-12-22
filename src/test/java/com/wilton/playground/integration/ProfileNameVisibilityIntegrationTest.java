@@ -1,19 +1,16 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.StatementCounter.preparedStatements;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
 import com.wilton.playground.common.test.TestConstants;
+import com.wilton.playground.integration.StatementCounter.Statements;
 import com.wilton.playground.user.service.UserPreferencesService;
-import jakarta.persistence.EntityManagerFactory;
-import java.time.Duration;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.awaitility.Awaitility;
-import org.hibernate.SessionFactory;
-import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -41,9 +38,6 @@ class ProfileNameVisibilityIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private UserPreferencesService userPreferencesService;
-
-    @Autowired
-    private EntityManagerFactory entityManagerFactory;
 
     private Account target;
     private Account stranger;
@@ -259,21 +253,23 @@ class ProfileNameVisibilityIntegrationTest extends AbstractIntegrationTest {
         void filterProfileVisible_runsTheSameStatementCountForFiveAndFifteenUsers() {
             Mix five = mix("pnv-sc-a", 1);
             Mix fifteen = mix("pnv-sc-b", 3);
-            awaitEventPublicationsCompleted();
 
-            long fiveStatements = preparedStatements(() -> assertThat(userPreferencesService.filterProfileVisible(
+            Statements fiveStatements = preparedStatements(() -> assertThat(userPreferencesService.filterProfileVisible(
                             five.ids(), TestConstants.principal(five.viewer().id())))
                     .isEqualTo(five.visible()));
-            long fifteenStatements = preparedStatements(() -> assertThat(userPreferencesService.filterProfileVisible(
-                            fifteen.ids(),
-                            TestConstants.principal(fifteen.viewer().id())))
-                    .isEqualTo(fifteen.visible()));
+            Statements fifteenStatements =
+                    preparedStatements(() -> assertThat(userPreferencesService.filterProfileVisible(
+                                    fifteen.ids(),
+                                    TestConstants.principal(fifteen.viewer().id())))
+                            .isEqualTo(fifteen.visible()));
 
             assertSoftly(softly -> {
-                softly.assertThat(fifteenStatements)
-                        .as("statements for 15 users (5 users ran %d)", fiveStatements)
-                        .isEqualTo(fiveStatements);
-                softly.assertThat(fiveStatements).as("statements").isEqualTo(2);
+                softly.assertThat(fifteenStatements.count())
+                        .as("statements for 15 users (5 users ran %s)%n%s", fiveStatements, fifteenStatements)
+                        .isEqualTo(fiveStatements.count());
+                softly.assertThat(fiveStatements.count())
+                        .as("statements for 5 users, %s", fiveStatements)
+                        .isEqualTo(2);
             });
         }
 
@@ -281,20 +277,22 @@ class ProfileNameVisibilityIntegrationTest extends AbstractIntegrationTest {
         void followingList_addsTwoStatementsForTheNames_andFiveWithTheAthleticFields_atAnySize() {
             Mix five = mix("pnv-sc-c", 1);
             Mix fifteen = mix("pnv-sc-d", 3);
-            awaitEventPublicationsCompleted();
 
             assertSoftly(softly -> {
                 for (Mix mix : List.of(five, fifteen)) {
-                    long base = preparedStatements(() -> viewerFollowing(mix, "id"));
-                    long names = preparedStatements(() -> viewerFollowing(mix, NAME_FIELDS));
-                    long all = preparedStatements(() -> viewerFollowing(mix, NAME_FIELDS + " " + ATHLETIC_FIELDS));
-                    softly.assertThat(names - base)
-                            .as("name statements for %d users", mix.ids().size())
-                            .isEqualTo(2);
-                    softly.assertThat(all - base)
+                    Statements base = preparedStatements(() -> viewerFollowing(mix, "id"));
+                    Statements names = preparedStatements(() -> viewerFollowing(mix, NAME_FIELDS));
+                    Statements all =
+                            preparedStatements(() -> viewerFollowing(mix, NAME_FIELDS + " " + ATHLETIC_FIELDS));
+                    softly.assertThat(names.count() - base.count())
                             .as(
-                                    "name and athletic statements for %d users",
-                                    mix.ids().size())
+                                    "name statements for %d users%nwithout the names, %s%nwith them, %s",
+                                    mix.ids().size(), base, names)
+                            .isEqualTo(2);
+                    softly.assertThat(all.count() - base.count())
+                            .as(
+                                    "name and athletic statements for %d users%nwithout them, %s%nwith them, %s",
+                                    mix.ids().size(), base, all)
                             .isEqualTo(5);
                 }
             });
@@ -344,28 +342,6 @@ class ProfileNameVisibilityIntegrationTest extends AbstractIntegrationTest {
                     .path("updateAthleticProfile.__typename")
                     .entity(String.class)
                     .isEqualTo("UpdateAthleticProfileResponse");
-        }
-
-        private void awaitEventPublicationsCompleted() {
-            Awaitility.await()
-                    .atMost(Duration.ofSeconds(10))
-                    .until(() -> jdbcTemplate.queryForObject(
-                                    "SELECT count(*) FROM event_publication WHERE completion_date IS NULL", Long.class)
-                            == 0L);
-        }
-
-        private long preparedStatements(Runnable call) {
-            Statistics statistics =
-                    entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
-            boolean wasEnabled = statistics.isStatisticsEnabled();
-            statistics.setStatisticsEnabled(true);
-            statistics.clear();
-            try {
-                call.run();
-                return statistics.getPrepareStatementCount();
-            } finally {
-                statistics.setStatisticsEnabled(wasEnabled);
-            }
         }
     }
 
