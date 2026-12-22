@@ -13,6 +13,7 @@ import com.wilton.playground.common.security.service.dto.PermissionActionsOnReso
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
@@ -20,16 +21,12 @@ import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.security.LeaguePrincipalAttributes;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 class LeaguePermissionContextTest {
 
@@ -108,16 +105,7 @@ class LeaguePermissionContextTest {
     }
 
     private static PlaygroundPrincipal principal() {
-        return new PlaygroundPrincipal(
-                7L,
-                "user7",
-                "u7@example.com",
-                "First",
-                "Last",
-                "User 7",
-                Set.of(new SimpleGrantedAuthority("ROLE_USER")),
-                Locale.US,
-                new ConcurrentHashMap<>());
+        return TestConstants.principal(7L);
     }
 
     private static League league(Long id, Long orgId, LeagueVisibility visibility) {

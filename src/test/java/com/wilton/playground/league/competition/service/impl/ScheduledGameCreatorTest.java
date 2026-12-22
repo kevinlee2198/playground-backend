@@ -17,6 +17,7 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.domain.sport.TennisFormat;
@@ -44,10 +45,7 @@ import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import java.time.Instant;
-import java.util.Locale;
 import java.util.Optional;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -56,7 +54,6 @@ import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 class ScheduledGameCreatorTest {
 
@@ -115,16 +112,7 @@ class ScheduledGameCreatorTest {
     }
 
     private static PlaygroundPrincipal principal() {
-        return new PlaygroundPrincipal(
-                CREATOR_ID,
-                "user7",
-                "u7@example.com",
-                "First",
-                "Last",
-                "User 7",
-                Set.of(new SimpleGrantedAuthority("ROLE_USER")),
-                Locale.US,
-                new ConcurrentHashMap<>());
+        return TestConstants.principal(CREATOR_ID);
     }
 
     private League league(Long leagueId, LeagueStatus status) {
