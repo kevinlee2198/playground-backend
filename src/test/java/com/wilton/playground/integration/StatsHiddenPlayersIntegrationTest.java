@@ -189,6 +189,46 @@ class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegration
         assertThat(backward).containsExactlyElementsOf(beforeTheLast);
     }
 
+    @Test
+    void lastWithoutBefore_chosenSort_startsAtItsEnd_andWalksBackToItsStart() {
+        String sort = "[{ field: ASSISTS, direction: DESC }]";
+        List<Account> players = List.of(owner, viewer, member);
+        String gameId = startedGame("basketball", FIVE_ON_FIVE, owner, viewer, member);
+        assertSaved(
+                save(
+                        owner.tester(),
+                        StatsMutation.BASKETBALL,
+                        gameId,
+                        "id",
+                        row(owner.id(), "assists: 4"),
+                        row(viewer.id(), "assists: 9"),
+                        row(member.id(), "assists: 2")),
+                StatsMutation.BASKETBALL);
+
+        Map<String, Object> end = page(gameId, sort, "last: 2, before: $cursor", null);
+        assertThat(playersOn(end, players)).containsExactly(0, 2);
+        assertThat(map(end.get("pageInfo"))).containsEntry("hasPreviousPage", true);
+        assertThat(map(end.get("pageInfo"))).containsEntry("hasNextPage", false);
+
+        Map<String, Object> start = page(gameId, sort, "last: 2, before: $cursor", startCursor(end));
+        assertThat(playersOn(start, players)).containsExactly(1);
+        assertThat(map(start.get("pageInfo"))).containsEntry("hasPreviousPage", false);
+    }
+
+    @Test
+    void lastWithoutBefore_noRows_isAnEmptyPage() {
+        String gameId = startedGame("basketball", FIVE_ON_FIVE, viewer);
+
+        Map<String, Object> page = page(gameId, "[]", "last: 2, before: $cursor", null);
+
+        assertThat((List<?>) page.get("edges")).isEmpty();
+        assertThat(map(page.get("pageInfo")))
+                .containsEntry("hasPreviousPage", false)
+                .containsEntry("hasNextPage", false)
+                .containsEntry("startCursor", null)
+                .containsEntry("endCursor", null);
+    }
+
     @ParameterizedTest
     @MethodSource("everyStatistic")
     void saveForTheOtherPersonOfABlock_isAnsweredAsForSomeoneNotInTheGame_untilTheUnblock(

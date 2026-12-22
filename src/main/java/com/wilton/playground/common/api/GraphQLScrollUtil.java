@@ -27,7 +27,10 @@ public final class GraphQLScrollUtil {
     }
 
     public static ScrollPosition defaultKeysetPosition(ScrollSubrange subrange) {
-        return subrange.position().orElse(ScrollPosition.keyset());
+        return subrange.position()
+                .orElseGet(() -> subrange.forward()
+                        ? ScrollPosition.keyset()
+                        : ScrollPosition.keyset().backward());
     }
 
     public static Limit defaultLimit() {

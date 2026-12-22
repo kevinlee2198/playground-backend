@@ -637,6 +637,25 @@ class FollowIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
+        void lastWithoutBefore_returnsTheEndOfTheList() {
+            HttpGraphQlTester owner = account("lists-end-owner", "owner");
+            Long ownerId = getCurrentUserId(owner);
+            for (String name : List.of("a", "b", "c")) {
+                followUser(account("lists-end-" + name, name), ownerId);
+            }
+
+            GraphQlTester.Response page = page(owner, ownerId, "followers", "last: 2");
+
+            assertThat(listed(page, "followers")).containsExactly("b", "a");
+            page.path("user.followers.pageInfo.hasPreviousPage")
+                    .entity(Boolean.class)
+                    .isEqualTo(true);
+            page.path("user.followers.pageInfo.hasNextPage")
+                    .entity(Boolean.class)
+                    .isEqualTo(false);
+        }
+
+        @Test
         void cursorIssuedBeforeABlock_laterPageSkipsThePeopleNowInABlock_pageIsFull() {
             HttpGraphQlTester owner = account("lists-old-owner", "owner");
             HttpGraphQlTester viewer = account("lists-old-viewer", "viewer");

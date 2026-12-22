@@ -14,6 +14,7 @@ import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -63,6 +64,89 @@ class ChatMessageIntegrationTest extends AbstractIntegrationTest {
                 .path("sendChatMessage.chatMessage.id")
                 .entity(String.class)
                 .get();
+    }
+
+    @Nested
+    class MessagePaging {
+
+        @Test
+        void lastWithoutBefore_returnsTheNewest_andBeforeWalksBackToTheOldest() {
+            HttpGraphQlTester user1 = authenticatedTester(USER1_SUB + "-page");
+            HttpGraphQlTester user2 = authenticatedTester(USER2_SUB + "-page");
+            provisionUser(user2);
+            Long user2Id = getCurrentUserId(user2);
+            makeMutualFollows(user1, getCurrentUserId(user1), user2, user2Id);
+            String chatRoomId = createDirectMessageAndGetId(user1, user2Id);
+            for (String content : List.of("m1", "m2", "m3", "m4", "m5")) {
+                sendTextMessageAndGetId(user1, chatRoomId, content);
+            }
+
+            GraphQlTester.Response newest = page(user1, chatRoomId, "last: 2");
+            assertPage(newest, List.of("m4", "m5"), true, false);
+
+            GraphQlTester.Response middle = page(user1, chatRoomId, beforeStartOf(newest));
+            assertThat(contents(middle)).containsExactly("m2", "m3");
+
+            GraphQlTester.Response oldest = page(user1, chatRoomId, beforeStartOf(middle));
+            assertThat(contents(oldest)).containsExactly("m1");
+            oldest.path("chatRoom.chatMessages.pageInfo.hasPreviousPage")
+                    .entity(Boolean.class)
+                    .isEqualTo(false);
+        }
+
+        @Test
+        void lastLargerThanTheList_returnsEverything_withNoPreviousPage() {
+            HttpGraphQlTester user1 = authenticatedTester(USER1_SUB + "-page-all");
+            HttpGraphQlTester user2 = authenticatedTester(USER2_SUB + "-page-all");
+            provisionUser(user2);
+            Long user2Id = getCurrentUserId(user2);
+            makeMutualFollows(user1, getCurrentUserId(user1), user2, user2Id);
+            String chatRoomId = createDirectMessageAndGetId(user1, user2Id);
+            sendTextMessageAndGetId(user1, chatRoomId, "m1");
+            sendTextMessageAndGetId(user1, chatRoomId, "m2");
+
+            assertPage(page(user1, chatRoomId, "last: 10"), List.of("m1", "m2"), false, false);
+        }
+
+        private static void assertPage(
+                GraphQlTester.Response page, List<String> expected, boolean hasPreviousPage, boolean hasNextPage) {
+            assertThat(contents(page)).isEqualTo(expected);
+            page.path("chatRoom.chatMessages.pageInfo.hasPreviousPage")
+                    .entity(Boolean.class)
+                    .isEqualTo(hasPreviousPage);
+            page.path("chatRoom.chatMessages.pageInfo.hasNextPage")
+                    .entity(Boolean.class)
+                    .isEqualTo(hasNextPage);
+        }
+
+        private static String beforeStartOf(GraphQlTester.Response page) {
+            return "last: 2, before: \"%s\""
+                    .formatted(page.path("chatRoom.chatMessages.pageInfo.startCursor")
+                            .entity(String.class)
+                            .get());
+        }
+
+        private static List<String> contents(GraphQlTester.Response page) {
+            return page.path("chatRoom.chatMessages.edges[*].node.content")
+                    .entityList(String.class)
+                    .get();
+        }
+
+        private static GraphQlTester.Response page(HttpGraphQlTester tester, String chatRoomId, String window) {
+            GraphQlTester.Response response =
+                    tester.document("""
+                            query {
+                              chatRoom(id: %s) {
+                                chatMessages(%s) {
+                                  edges { node { ... on TextChatMessage { content } } }
+                                  pageInfo { hasNextPage hasPreviousPage startCursor }
+                                }
+                              }
+                            }
+                            """.formatted(chatRoomId, window)).execute();
+            response.errors().verify();
+            return response;
+        }
     }
 
     @Nested
