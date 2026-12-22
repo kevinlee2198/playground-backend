@@ -78,6 +78,27 @@ Each module follows: `controller → service → repository → domain`
 - **Nullable fields**: Never declare `Optional<T>` as a JPA entity field (breaks Hibernate mapping). Store nullable values as the raw type and return the raw type from entity, DTO, and record getters. Reserve `Optional<T>` for repository query methods (Spring Data `findByX` results) and service-layer finder methods that mirror that pattern. Don't use `Optional<T>` as a field, method parameter, or collection element.
 - **Repository queries**: Prefer Spring Data JPA auto-generated queries from method names over `@Query` annotations. Only use `@Query` when the derived query cannot express the logic (e.g., native SQL, complex joins, aggregations). In a derived query name, write `_` at every step into a nested object (a relation of any kind, an embedded value or an embedded id) and nowhere else: cut a property expression at its `_`s and each piece is exactly one property of the type it is read on, so camelCase never steps into another object. `findByGame_IdAndUser_Id` reads `game.id` and `user.id` through the `game` and `user` relations, and `findByMembers_User_Id` takes one `_` per step. `findByLeagueIdAndUserId` is right only where `leagueId` and `userId` are plain fields, as the league module maps its foreign keys. Rejected: `findByGameIdAndUserId` where `game` and `user` are relations, and mixed names such as `findByMembers_UserId` and `findByMembersId_UserId`. `OrderBy` properties follow the same rule (`findByGame_IdOrderByUser_UsernameAsc`). On an entity with both a `game` relation and a plain `gameId` field, `findByGameId` is the field and `findByGame_Id` the relation. This keeps every step into another table visible in the name, and a name written this way cannot be re-read by a field added later. `RepositoryQueryNamingConventionsTest` fails the build on any derived query that breaks the rule or that Spring Data reads as a different path; each failure says what is wrong and, where a name breaks the rule but Spring Data can read it, the one spelling to write instead. It has no exemptions.
 
+## Visibility
+
+`public` means "another package uses this". Leave it off otherwise. Packages stay organised by layer (`controller`, `service`, `service.impl`, `repository`, `domain`), not by feature.
+
+- **Never public:** classes in `service.impl`, controllers, exception advice, listeners, jobs, converters, `@Configuration` classes. Spring finds them. If another package needs something from one, move that thing up into `service`. A converter shared by several packages is the one exception.
+- **Public when another package names them:** service interfaces, repositories, entities, DTOs, events, enums, exceptions.
+- **Used by one class:** a `private` nested type.
+- **Constructors** have the visibility of their class. JPA entities have a `protected` no-argument constructor.
+- **Methods Spring calls or intercepts** (`@PreAuthorize`, `@Transactional`, GraphQL mappings, listeners) are `public`, never `private` or `final`: on a `private` or `final` method Spring skips the security check and the transaction without an error.
+- **Other methods** are `private` unless another class calls them. Never widen a method for a test: test through the public method, or extract a package-private class with its own test.
+- **Instance fields** are `private`; `protected final` is allowed in an abstract base class.
+- **`final`** goes on utility classes (with a private constructor), never on Spring beans or entities.
+- **DTOs, events and requests** are records unless they need inheritance or an "absent or null" field.
+- **Test classes** are package-private. A test in another package uses the interface, not the implementation.
+
+Layers: controllers, listeners and jobs call services; services call repositories. A service never uses a type from `controller`. The domain uses neither.
+
+Modules: a public class is not module API. A module may offer service interfaces, DTOs, events, enums and exceptions, never a repository; the repositories other modules use today are a fixed list that may only shrink. A new `@NamedInterface` or `allowedDependencies` entry is explained in the commit that adds it.
+
+New and changed code follows this section now. Existing code is being brought in line kind by kind, and each kind's rule is added to `VisibilityConventionsTest` as it is; `ModularityTests` checks the module rules. An exception goes in the test with its reason.
+
 ## GraphQL
 
 - Endpoint: `POST /graphql`
