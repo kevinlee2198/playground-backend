@@ -86,7 +86,12 @@ class LeagueScheduleBatchRollbackIntegrationTest extends AbstractIntegrationTest
                 .execute(_ -> leagueScheduleService.createScheduledGames(rows, principal));
 
         assertThat(result.results()).hasSize(3);
-        assertThat(result.results().get(1)).isInstanceOf(Failure.class);
+        assertThat(result.results().get(1))
+                .isInstanceOfSatisfying(
+                        Failure.class,
+                        failure -> assertThat(failure.error())
+                                .isInstanceOf(IllegalStateException.class)
+                                .hasMessage("team instance insert failed"));
         Success first = (Success) result.results().get(0);
         Success third = (Success) result.results().get(2);
         assertOnlySucceededRowsSaved(
