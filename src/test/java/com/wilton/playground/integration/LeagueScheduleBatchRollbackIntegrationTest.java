@@ -5,7 +5,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doThrow;
 
+import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.service.GameParticipantService;
+import com.wilton.playground.league.competition.service.LeagueScheduleService;
+import com.wilton.playground.league.competition.service.dto.CreateScheduledGameRequest;
+import com.wilton.playground.league.competition.service.dto.CreateScheduledGamesServiceResult;
+import com.wilton.playground.league.competition.service.dto.CreateScheduledGamesServiceResult.Item.Failure;
+import com.wilton.playground.league.competition.service.dto.CreateScheduledGamesServiceResult.Item.Success;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -17,33 +23,29 @@ import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class LeagueScheduleBatchRollbackIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private LeagueScheduleService leagueScheduleService;
+
     @MockitoSpyBean
     private GameParticipantService gameParticipantService;
 
     @Test
     void createScheduledGames_rowFailsAfterItsGameIsInserted_rollsBackThatRowOnly() {
-        HttpGraphQlTester admin = provisionedTester("lsbr-admin");
-        LeagueTestFixtures fixtures = new LeagueTestFixtures(admin);
-        String leagueId =
-                fixtures.createLeague(fixtures.createOrganization("Rollback Org"), "Rollback League", "PUBLIC");
-        String seasonId = fixtures.createSeason(leagueId);
-        String homeTeamId = fixtures.createTeam(seasonId, "Home");
-        String awayTeamId = fixtures.createTeam(seasonId, "Away");
-        String brokenTeamId = fixtures.createTeam(seasonId, "Broken");
-        HttpGraphQlTester homePlayer = rosteredMember(fixtures, leagueId, homeTeamId, "lsbr-home-player");
-        HttpGraphQlTester brokenPlayer = rosteredMember(fixtures, leagueId, brokenTeamId, "lsbr-broken-player");
-        doThrow(new IllegalStateException("team instance insert failed"))
-                .when(gameParticipantService)
-                .createTeamInstance(
-                        argThat(request -> Long.valueOf(brokenTeamId).equals(request.getSourceTeamId())), any());
+        ScheduleSetup setup = leagueWithFailingAwayTeam("lsbr");
 
-        GraphQlTester.Response response = admin.document("""
+        GraphQlTester.Response response = setup.admin()
+                .document("""
                         mutation { createScheduledGames(input: { games: [%s, %s, %s] }) {
                           ... on CreateScheduledGamesBatchResponse {
                             results { rowIndex result {
@@ -52,9 +54,9 @@ class LeagueScheduleBatchRollbackIntegrationTest extends AbstractIntegrationTest
                             } }
                           }
                         } }""".formatted(
-                                row(leagueId, seasonId, homeTeamId, awayTeamId, 3),
-                                row(leagueId, seasonId, homeTeamId, brokenTeamId, 4),
-                                row(leagueId, seasonId, awayTeamId, homeTeamId, 5)))
+                                row(setup, setup.homeTeamId(), setup.awayTeamId(), 3),
+                                row(setup, setup.homeTeamId(), setup.brokenTeamId(), 4),
+                                row(setup, setup.awayTeamId(), setup.homeTeamId(), 5)))
                 .execute();
 
         response.path("createScheduledGames.results[1].result.__typename")
@@ -67,15 +69,56 @@ class LeagueScheduleBatchRollbackIntegrationTest extends AbstractIntegrationTest
                 .entity(String.class)
                 .get();
 
-        assertThat(gameIdsInLeague(leagueId)).containsExactlyInAnyOrder(firstGameId, thirdGameId);
-        assertThat(sourceTeamIds(firstGameId)).containsExactlyInAnyOrder(homeTeamId, awayTeamId);
-        assertThat(sourceTeamIds(thirdGameId)).containsExactlyInAnyOrder(awayTeamId, homeTeamId);
+        assertOnlySucceededRowsSaved(setup, firstGameId, thirdGameId);
+    }
+
+    @Test
+    void createScheduledGames_insideCallersTransaction_eachRowStillCommitsOrRollsBackOnItsOwn() {
+        ScheduleSetup setup = leagueWithFailingAwayTeam("lsbr-tx");
+        PlaygroundPrincipal principal = ArchiveRaceSupport.principal(
+                new ArchiveRaceSupport.Caller(setup.admin(), getCurrentUserId(setup.admin()), "lsbr-tx-admin"));
+        List<CreateScheduledGameRequest> rows = List.of(
+                request(setup, setup.homeTeamId(), setup.awayTeamId(), 3),
+                request(setup, setup.homeTeamId(), setup.brokenTeamId(), 4),
+                request(setup, setup.awayTeamId(), setup.homeTeamId(), 5));
+
+        CreateScheduledGamesServiceResult result = new TransactionTemplate(transactionManager)
+                .execute(_ -> leagueScheduleService.createScheduledGames(rows, principal));
+
+        assertThat(result.results()).hasSize(3);
+        assertThat(result.results().get(1)).isInstanceOf(Failure.class);
+        Success first = (Success) result.results().get(0);
+        Success third = (Success) result.results().get(2);
+        assertOnlySucceededRowsSaved(
+                setup, first.game().getId().toString(), third.game().getId().toString());
+    }
+
+    private void assertOnlySucceededRowsSaved(ScheduleSetup setup, String firstGameId, String thirdGameId) {
+        assertThat(gameIdsInLeague(setup.leagueId())).containsExactlyInAnyOrder(firstGameId, thirdGameId);
+        assertThat(sourceTeamIds(firstGameId)).containsExactlyInAnyOrder(setup.homeTeamId(), setup.awayTeamId());
+        assertThat(sourceTeamIds(thirdGameId)).containsExactlyInAnyOrder(setup.awayTeamId(), setup.homeTeamId());
         assertThat(jdbcTemplate.queryForObject("select count(*) from team_instance", Integer.class))
                 .isEqualTo(4);
 
         awaitEventPublicationsDrained();
-        assertThat(scheduledGameNotifications(homePlayer)).containsExactlyInAnyOrder(firstGameId, thirdGameId);
-        assertThat(scheduledGameNotifications(brokenPlayer)).isEmpty();
+        assertThat(scheduledGameNotifications(setup.homePlayer())).containsExactlyInAnyOrder(firstGameId, thirdGameId);
+    }
+
+    private ScheduleSetup leagueWithFailingAwayTeam(String prefix) {
+        HttpGraphQlTester admin = provisionedTester(prefix + "-admin");
+        LeagueTestFixtures fixtures = new LeagueTestFixtures(admin);
+        String leagueId =
+                fixtures.createLeague(fixtures.createOrganization("Rollback Org"), "Rollback League", "PUBLIC");
+        String seasonId = fixtures.createSeason(leagueId);
+        String homeTeamId = fixtures.createTeam(seasonId, "Home");
+        String awayTeamId = fixtures.createTeam(seasonId, "Away");
+        String brokenTeamId = fixtures.createTeam(seasonId, "Broken");
+        HttpGraphQlTester homePlayer = rosteredMember(fixtures, leagueId, homeTeamId, prefix + "-home-player");
+        doThrow(new IllegalStateException("team instance insert failed"))
+                .when(gameParticipantService)
+                .createTeamInstance(
+                        argThat(request -> Long.valueOf(brokenTeamId).equals(request.getSourceTeamId())), any());
+        return new ScheduleSetup(admin, leagueId, seasonId, homeTeamId, awayTeamId, brokenTeamId, homePlayer);
     }
 
     private HttpGraphQlTester provisionedTester(String keycloakSub) {
@@ -93,14 +136,26 @@ class LeagueScheduleBatchRollbackIntegrationTest extends AbstractIntegrationTest
         return member;
     }
 
-    private static String row(String leagueId, String seasonId, String homeTeamId, String awayTeamId, int daysAhead) {
+    private static Instant startDate(int daysAhead) {
+        return Instant.now().plus(daysAhead, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
+    }
+
+    private static String row(ScheduleSetup setup, String homeTeamId, String awayTeamId, int daysAhead) {
         return """
-                { leagueId: "%s", seasonId: "%s", homeTeamId: "%s", awayTeamId: "%s", startDate: "%s" }""".formatted(
-                        leagueId,
-                        seasonId,
-                        homeTeamId,
-                        awayTeamId,
-                        Instant.now().plus(daysAhead, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS));
+                { leagueId: "%s", seasonId: "%s", homeTeamId: "%s", awayTeamId: "%s", startDate: "%s" }""".formatted(setup.leagueId(), setup.seasonId(), homeTeamId, awayTeamId, startDate(daysAhead));
+    }
+
+    private static CreateScheduledGameRequest request(
+            ScheduleSetup setup, String homeTeamId, String awayTeamId, int daysAhead) {
+        return new CreateScheduledGameRequest(
+                Long.valueOf(setup.leagueId()),
+                Long.valueOf(setup.seasonId()),
+                Long.valueOf(homeTeamId),
+                Long.valueOf(awayTeamId),
+                startDate(daysAhead),
+                null,
+                null,
+                null);
     }
 
     private List<String> gameIdsInLeague(String leagueId) {
@@ -130,4 +185,13 @@ class LeagueScheduleBatchRollbackIntegrationTest extends AbstractIntegrationTest
                 .map(node -> (String) ((Map<?, ?>) node.get("game")).get("id"))
                 .toList();
     }
+
+    private record ScheduleSetup(
+            HttpGraphQlTester admin,
+            String leagueId,
+            String seasonId,
+            String homeTeamId,
+            String awayTeamId,
+            String brokenTeamId,
+            HttpGraphQlTester homePlayer) {}
 }

@@ -295,7 +295,7 @@ class ScheduledGameCreatorTest {
         }
 
         @Test
-        void createScheduledGame_archived_nonAdmin_throwsInsufficientRole_notArchived() {
+        void archived_nonAdmin_throwsInsufficientRole_notArchived() {
             when(leagueRepository.findById(LEAGUE_ID))
                     .thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ARCHIVED)));
             stubArchivedLeague();
