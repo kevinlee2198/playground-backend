@@ -123,6 +123,10 @@ public class LeaguePermissionContext {
         }
     }
 
+    public void assertLeagueAdmin(PlaygroundPrincipal principal, League league, PlaygroundResourceAction action) {
+        assertOwnerAdmin(principal, leagueResource(league), OwnerType.LEAGUE, league.getId(), action);
+    }
+
     public boolean isAllowed(
             PlaygroundPrincipal principal, PermissionResource resource, PlaygroundResourceAction action) {
         PermissionPrincipal permPrincipal = buildPrincipal(principal);
