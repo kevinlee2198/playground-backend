@@ -2,13 +2,12 @@ package com.wilton.playground.statistic.controller.converter;
 
 import com.wilton.playground.statistic.controller.dto.SaveTennisStatsDataGraphQLDto;
 import com.wilton.playground.statistic.service.dto.TennisStatsSaveRequest;
-import org.jspecify.annotations.Nullable;
 import org.springframework.core.convert.converter.Converter;
 
 public class SaveTennisStatsDataGraphQLDtoToTennisStatsSaveRequest
         implements Converter<SaveTennisStatsDataGraphQLDto, TennisStatsSaveRequest> {
     @Override
-    public @Nullable TennisStatsSaveRequest convert(SaveTennisStatsDataGraphQLDto source) {
+    public TennisStatsSaveRequest convert(SaveTennisStatsDataGraphQLDto source) {
         return TennisStatsSaveRequest.builder()
                 .userId(source.userId())
                 .aces(source.aces())

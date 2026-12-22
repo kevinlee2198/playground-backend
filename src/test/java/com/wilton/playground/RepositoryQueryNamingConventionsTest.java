@@ -15,7 +15,6 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.AnnotatedBeanDefinition;
@@ -390,7 +389,7 @@ class RepositoryQueryNamingConventionsTest {
         return violations;
     }
 
-    record Parse(@Nullable String path, @Nullable String rejection) {}
+    record Parse(String path, String rejection) {}
 
     /**
      * The checks on every property expression of one method name. {@link PartTree} does not say which part it
@@ -489,10 +488,10 @@ class RepositoryQueryNamingConventionsTest {
         return new Pieces(String.join(".", properties), null);
     }
 
-    record Pieces(String path, @Nullable String problem) {}
+    record Pieces(String path, String problem) {}
 
     /** The property {@code piece} names on {@code owner}, looked up as {@code SimplePropertyPath} does. */
-    private static @Nullable String propertyName(TypeInformation<?> owner, String piece) {
+    private static String propertyName(TypeInformation<?> owner, String piece) {
         for (String name : List.of(Introspector.decapitalize(piece), StringUtils.uncapitalize(piece))) {
             if (owner.getProperty(name) != null) {
                 return name;

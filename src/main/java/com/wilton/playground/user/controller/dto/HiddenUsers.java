@@ -18,7 +18,6 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
-import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -41,29 +40,22 @@ public class HiddenUsers {
         this.key = new SecretKeySpec(keyBytes, HMAC_ALGORITHM);
     }
 
-    public static boolean hides(Long userId, @Nullable BlockedUserContext context) {
+    public static boolean hides(Long userId, BlockedUserContext context) {
         return BlockedUserContext.orEmpty(context).isBlocked(userId);
     }
 
-    public static Set<Long> shown(Collection<Long> userIds, @Nullable BlockedUserContext context) {
+    public static Set<Long> shown(Collection<Long> userIds, BlockedUserContext context) {
         return userIds.stream()
                 .filter(userId -> !hides(userId, context))
                 .collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
-    public Object onGame(
-            UserGraphQLDto user,
-            Long gameId,
-            @Nullable PlaygroundPrincipal viewer,
-            @Nullable BlockedUserContext context) {
+    public Object onGame(UserGraphQLDto user, Long gameId, PlaygroundPrincipal viewer, BlockedUserContext context) {
         return hides(user.getId(), context) ? hidden(user, gameId, viewer) : user;
     }
 
     public List<Object> playersOnGame(
-            List<UserGraphQLDto> users,
-            Long gameId,
-            @Nullable PlaygroundPrincipal viewer,
-            @Nullable BlockedUserContext context) {
+            List<UserGraphQLDto> users, Long gameId, PlaygroundPrincipal viewer, BlockedUserContext context) {
         List<Object> players = new ArrayList<>(users.size());
         List<HiddenUserGraphQLDto> hiddenPlayers = new ArrayList<>();
         for (UserGraphQLDto user : users) {
@@ -90,7 +82,7 @@ public class HiddenUsers {
         return Optional.empty();
     }
 
-    private HiddenUserGraphQLDto hidden(UserGraphQLDto user, Long gameId, @Nullable PlaygroundPrincipal viewer) {
+    private HiddenUserGraphQLDto hidden(UserGraphQLDto user, Long gameId, PlaygroundPrincipal viewer) {
         Objects.requireNonNull(gameId, "gameId");
         Objects.requireNonNull(viewer, "viewer");
         return new HiddenUserGraphQLDto(handle(viewer.id(), gameId, user.getId()));

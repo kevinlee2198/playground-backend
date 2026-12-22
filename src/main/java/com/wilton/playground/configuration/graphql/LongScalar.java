@@ -10,16 +10,13 @@ import graphql.schema.CoercingParseLiteralException;
 import graphql.schema.CoercingParseValueException;
 import graphql.schema.CoercingSerializeException;
 import java.util.Locale;
-import org.jspecify.annotations.NonNull;
-import org.jspecify.annotations.Nullable;
 
 public class LongScalar implements Coercing<Long, Object> {
     private static final long JS_MAX_SAFE_INTEGER = 9007199254740991L;
     private static final long JS_MIN_SAFE_INTEGER = -9007199254740991L;
 
     @Override
-    public @Nullable Object serialize(
-            @NonNull Object dataFetcherResult, @NonNull GraphQLContext graphQLContext, @NonNull Locale locale)
+    public Object serialize(Object dataFetcherResult, GraphQLContext graphQLContext, Locale locale)
             throws CoercingSerializeException {
         return switch (dataFetcherResult) {
             case Long longValue ->
@@ -33,8 +30,7 @@ public class LongScalar implements Coercing<Long, Object> {
     }
 
     @Override
-    public @Nullable Long parseValue(
-            @NonNull Object input, @NonNull GraphQLContext graphQLContext, @NonNull Locale locale)
+    public Long parseValue(Object input, GraphQLContext graphQLContext, Locale locale)
             throws CoercingParseValueException {
         return switch (input) {
             case Number n -> n.longValue();
@@ -50,11 +46,7 @@ public class LongScalar implements Coercing<Long, Object> {
     }
 
     @Override
-    public @Nullable Long parseLiteral(
-            @NonNull Value<?> input,
-            @NonNull CoercedVariables variables,
-            @NonNull GraphQLContext graphQLContext,
-            @NonNull Locale locale)
+    public Long parseLiteral(Value<?> input, CoercedVariables variables, GraphQLContext graphQLContext, Locale locale)
             throws CoercingParseLiteralException {
         return switch (input) {
             case IntValue iv -> iv.getValue().longValue();

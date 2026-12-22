@@ -1,7 +1,6 @@
 package com.wilton.playground.configuration.graphql;
 
 import java.time.Duration;
-import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.server.WebGraphQlHandler;
 import org.springframework.graphql.server.webmvc.GraphQlWebSocketHandler;
 import org.springframework.http.converter.HttpMessageConverter;
@@ -16,7 +15,7 @@ public class SessionTrackingGraphQlWebSocketHandler extends GraphQlWebSocketHand
             WebGraphQlHandler graphQlHandler,
             HttpMessageConverter<Object> converter,
             Duration connectionInitTimeout,
-            @Nullable Duration keepAliveDuration,
+            Duration keepAliveDuration,
             WebSocketSessionRegistry registry) {
         super(graphQlHandler, converter, connectionInitTimeout, keepAliveDuration);
         this.registry = registry;

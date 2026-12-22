@@ -2,13 +2,12 @@ package com.wilton.playground.league.shared.controller.converter;
 
 import com.wilton.playground.league.shared.controller.dto.GameDefaultsInputGraphQLDto;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
-import org.jspecify.annotations.Nullable;
 
 public final class GameDefaultsInputGraphQLDtoToGameDefaults {
 
     private GameDefaultsInputGraphQLDtoToGameDefaults() {}
 
-    public static @Nullable GameDefaults toGameDefaults(@Nullable GameDefaultsInputGraphQLDto source) {
+    public static GameDefaults toGameDefaults(GameDefaultsInputGraphQLDto source) {
         if (source == null) {
             return null;
         }

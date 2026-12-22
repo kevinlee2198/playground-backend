@@ -98,6 +98,13 @@ return game
     .orElseThrow(() -> new EntityNotFoundException("Game not found"));
 ```
 
+## Null Handling
+
+- **No null annotations.** Never add `@Nullable`, `@NonNull`, `@NullMarked` or any other nullness annotation from `org.jspecify`, `org.springframework.lang`, `jakarta.annotation` or `javax.annotation`. The code base has none, on purpose. Bean Validation constraints such as `jakarta.validation.constraints.NotNull` are input validation, not nullness annotations, and stay.
+- When Spring has to know that a value may be missing, use the framework's own switch, for example `@ContextValue(required = false)`.
+- Use Spring's helpers for the checks: `CollectionUtils.isEmpty(collection)` for null-or-empty collections, `StringUtils.hasText(string)` for null-or-blank strings, `StringUtils.hasLength(string)` for null-or-empty strings. Default a possibly-null value with `Objects.requireNonNullElse(value, fallback)`. Do not add Apache Commons for this.
+- Keep an existing null-or-empty guard. Do not remove one on the argument that the value can never be null.
+
 ## Streams
 
 ```java

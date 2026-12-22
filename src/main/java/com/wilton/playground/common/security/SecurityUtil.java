@@ -31,6 +31,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtException;
+import org.springframework.util.StringUtils;
 
 public final class SecurityUtil {
     private static final Logger log = LoggerFactory.getLogger(SecurityUtil.class);
@@ -61,7 +62,7 @@ public final class SecurityUtil {
 
     public static Optional<AuthenticationResult> extractAuthenticationResult(
             String token, JwtDecoder jwtDecoder, Converter<Jwt, AbstractAuthenticationToken> converter) {
-        if (token.isBlank()) {
+        if (!StringUtils.hasText(token)) {
             return Optional.empty();
         }
 

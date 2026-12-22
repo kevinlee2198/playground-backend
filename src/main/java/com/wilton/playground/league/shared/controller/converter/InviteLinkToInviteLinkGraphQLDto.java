@@ -2,13 +2,12 @@ package com.wilton.playground.league.shared.controller.converter;
 
 import com.wilton.playground.league.shared.controller.dto.InviteLinkGraphQLDto;
 import com.wilton.playground.league.shared.domain.InviteLink;
-import org.jspecify.annotations.Nullable;
 import org.springframework.core.convert.converter.Converter;
 
 public class InviteLinkToInviteLinkGraphQLDto implements Converter<InviteLink, InviteLinkGraphQLDto> {
 
     @Override
-    public @Nullable InviteLinkGraphQLDto convert(InviteLink source) {
+    public InviteLinkGraphQLDto convert(InviteLink source) {
         return new InviteLinkGraphQLDto(
                 source.getId(),
                 source.getOwnerType(),

@@ -44,7 +44,6 @@ import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -98,7 +97,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
         SHOWN
     }
 
-    record UserFieldRule(BlockTreatment treatment, @Nullable String pinningTest) {}
+    record UserFieldRule(BlockTreatment treatment, String pinningTest) {}
 
     private static final String ON_SHARED_GAMES = "BlockedUsersOnSharedGamesIntegrationTest#";
 
@@ -509,7 +508,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             return container.getFieldDefinition(typeAndField[1]);
         }
 
-        private static boolean namesAnExistingTest(@Nullable String pinningTest, Map<String, Class<?>> testClasses) {
+        private static boolean namesAnExistingTest(String pinningTest, Map<String, Class<?>> testClasses) {
             if (pinningTest == null || !pinningTest.contains("#")) {
                 return false;
             }

@@ -20,7 +20,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
-import org.jspecify.annotations.Nullable;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
@@ -43,14 +42,14 @@ public abstract class AbstractStatisticController {
         this.conversionService = conversionService;
     }
 
-    protected void requireGameOrUserIds(@Nullable Set<Long> gameIds, @Nullable Set<Long> userIds) {
+    protected void requireGameOrUserIds(Set<Long> gameIds, Set<Long> userIds) {
         if (CollectionUtils.isEmpty(gameIds) && CollectionUtils.isEmpty(userIds)) {
             throw new IllegalArgumentException("At least one of gameIds or userIds must be provided");
         }
     }
 
-    protected Set<Long> linkGrants(@Nullable Collection<String> tokens) {
-        return CollectionUtils.isEmpty(tokens) ? Set.of() : gameService.findLinkedGameIds(tokens);
+    protected Set<Long> linkGrants(Collection<String> tokens) {
+        return tokens == null || tokens.isEmpty() ? Set.of() : gameService.findLinkedGameIds(tokens);
     }
 
     protected <T extends AbstractStatisticGraphQLDto> Window<T> markLinkGranted(
@@ -132,7 +131,7 @@ public abstract class AbstractStatisticController {
         return response;
     }
 
-    protected <T extends SortInputGraphQLDto> Sort buildSort(@Nullable List<T> sortInputs) {
+    protected <T extends SortInputGraphQLDto> Sort buildSort(List<T> sortInputs) {
         Sort primarySort = GraphQLScrollUtil.buildSort(sortInputs);
         return primarySort.and(Sort.by("game.id", "user.id"));
     }
