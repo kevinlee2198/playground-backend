@@ -58,7 +58,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class IcalFeedServiceImpl implements IcalFeedService {
+class IcalFeedServiceImpl implements IcalFeedService {
 
     static final Duration WINDOW = Duration.ofDays(90);
     static final Duration DEFAULT_DURATION = Duration.ofHours(2);
@@ -82,7 +82,7 @@ public class IcalFeedServiceImpl implements IcalFeedService {
     private final Clock clock;
 
     @Autowired
-    public IcalFeedServiceImpl(
+    IcalFeedServiceImpl(
             UserIcalTokenService userIcalTokenService,
             IcalFeedTokenCodec tokenCodec,
             OrganizationRepository organizationRepository,

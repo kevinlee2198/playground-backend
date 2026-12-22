@@ -16,13 +16,13 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Sinks;
 
 @Service
-public class ChatEventPublisherImpl implements ChatEventPublisher {
+class ChatEventPublisherImpl implements ChatEventPublisher {
     private final Map<Long, Sinks.Many<ChatEvent>> SINKS = new ConcurrentHashMap<>();
 
     private final ChatRoomMemberRepository chatRoomMemberRepository;
 
     @Autowired
-    public ChatEventPublisherImpl(ChatRoomMemberRepository chatRoomMemberRepository) {
+    ChatEventPublisherImpl(ChatRoomMemberRepository chatRoomMemberRepository) {
         this.chatRoomMemberRepository = chatRoomMemberRepository;
     }
 

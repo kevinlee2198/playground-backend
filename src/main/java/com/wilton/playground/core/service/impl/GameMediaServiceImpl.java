@@ -59,7 +59,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class GameMediaServiceImpl implements GameMediaService {
+class GameMediaServiceImpl implements GameMediaService {
     private static final Logger log = LoggerFactory.getLogger(GameMediaServiceImpl.class);
 
     private static final String GAME_MEDIA_ENTITY_NAME = "game_media";
@@ -83,7 +83,7 @@ public class GameMediaServiceImpl implements GameMediaService {
     private final GameMediaCreateCheck gameMediaCreateCheck;
 
     @Autowired
-    public GameMediaServiceImpl(
+    GameMediaServiceImpl(
             GameMediaRepository gameMediaRepository,
             GameRepository gameRepository,
             PlaygroundUserRepository playgroundUserRepository,

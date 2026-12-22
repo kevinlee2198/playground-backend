@@ -10,7 +10,7 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Sinks;
 
 @Service
-public class NotificationEventPublisherImpl implements NotificationEventPublisher {
+class NotificationEventPublisherImpl implements NotificationEventPublisher {
     private final Map<Long, Sinks.Many<NotificationEvent>> SINKS = new ConcurrentHashMap<>();
 
     @Override

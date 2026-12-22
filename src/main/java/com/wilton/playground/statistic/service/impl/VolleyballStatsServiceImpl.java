@@ -36,7 +36,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class VolleyballStatsServiceImpl extends AbstractStatisticService<VolleyballStats, VolleyballStatsSaveRequest>
+class VolleyballStatsServiceImpl extends AbstractStatisticService<VolleyballStats, VolleyballStatsSaveRequest>
         implements VolleyballStatsService {
     private static final String VOLLEYBALL_STATS_RESOURCE_NAME = "volleyball-stats";
 
@@ -46,7 +46,7 @@ public class VolleyballStatsServiceImpl extends AbstractStatisticService<Volleyb
     private EntityManager entityManager;
 
     @Autowired
-    public VolleyballStatsServiceImpl(
+    VolleyballStatsServiceImpl(
             VolleyballStatsRepository volleyballStatsRepository,
             GameService gameService,
             GameParticipantService gameParticipantService,

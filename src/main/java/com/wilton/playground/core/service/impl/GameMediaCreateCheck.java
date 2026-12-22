@@ -14,7 +14,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
-public class GameMediaCreateCheck {
+class GameMediaCreateCheck {
     private static final String GAME_MEDIA_ENTITY_NAME = "game_media";
 
     private final PermissionService permissionService;
@@ -22,7 +22,7 @@ public class GameMediaCreateCheck {
     private final GameOwnershipResolver gameOwnershipResolver;
 
     @Autowired
-    public GameMediaCreateCheck(
+    GameMediaCreateCheck(
             PermissionService permissionService,
             GameParticipantUserIdResolver gameParticipantUserIdResolver,
             GameOwnershipResolver gameOwnershipResolver) {

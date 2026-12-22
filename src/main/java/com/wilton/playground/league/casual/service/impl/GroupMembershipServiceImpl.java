@@ -38,7 +38,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class GroupMembershipServiceImpl implements GroupMembershipService, GroupMembershipFacade {
+class GroupMembershipServiceImpl implements GroupMembershipService, GroupMembershipFacade {
 
     private static final Logger log = LoggerFactory.getLogger(GroupMembershipServiceImpl.class);
 
@@ -52,7 +52,7 @@ public class GroupMembershipServiceImpl implements GroupMembershipService, Group
     private final ApplicationEventPublisher eventPublisher;
 
     @Autowired
-    public GroupMembershipServiceImpl(
+    GroupMembershipServiceImpl(
             GroupMembershipRepository membershipRepository,
             GroupRepository groupRepository,
             LeaguePermissionContext permissionContext,

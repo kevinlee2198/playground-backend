@@ -42,7 +42,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class GameCapabilityServiceImpl implements GameCapabilityService {
+class GameCapabilityServiceImpl implements GameCapabilityService {
 
     private static final String GAME = "game";
     private static final String TEAM_INSTANCE = "team-instance";
@@ -89,7 +89,7 @@ public class GameCapabilityServiceImpl implements GameCapabilityService {
     private final GameResultPresence gameResultPresence;
 
     @Autowired
-    public GameCapabilityServiceImpl(
+    GameCapabilityServiceImpl(
             GameRepository gameRepository,
             TeamInstanceRepository teamInstanceRepository,
             GameOwnershipResolver gameOwnershipResolver,

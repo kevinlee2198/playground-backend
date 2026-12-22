@@ -56,6 +56,7 @@ import com.wilton.playground.core.service.GameOwnershipResolver.GameOwnership;
 import com.wilton.playground.core.service.GameParentAdmins;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameWriteGate;
+import com.wilton.playground.core.service.UserRosterCommands;
 import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
@@ -85,7 +86,7 @@ import org.mockito.MockitoAnnotations;
 import org.springframework.graphql.data.ArgumentValue;
 import org.springframework.security.access.AccessDeniedException;
 
-class UserRosterCommandsTest {
+class UserRosterCommandsImplTest {
 
     private static final Long CALLER_ID = 7L;
     private static final Long EDITOR_ID = 8L;
@@ -161,7 +162,7 @@ class UserRosterCommandsTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        commands = new UserRosterCommands(
+        commands = new UserRosterCommandsImpl(
                 gameParticipantService,
                 gameRepository,
                 gameWriteGate,
@@ -199,14 +200,14 @@ class UserRosterCommandsTest {
         });
         when(gameRepository.findWithLockById(anyLong()))
                 .thenAnswer(invocation -> Optional.ofNullable(games.get(invocation.<Long>getArgument(0)))
-                        .map(UserRosterCommandsTest::lockedGame));
+                        .map(UserRosterCommandsImplTest::lockedGame));
         when(gameRepository.findWithLockByIdInOrderByIdAsc(anyCollection())).thenAnswer(invocation -> {
             Collection<Long> ids = invocation.getArgument(0);
             return ids.stream()
                     .sorted()
                     .map(games::get)
                     .filter(Objects::nonNull)
-                    .map(UserRosterCommandsTest::lockedGame)
+                    .map(UserRosterCommandsImplTest::lockedGame)
                     .toList();
         });
         when(teamInstanceRepository.findRosterRowsByIdIn(anyCollection())).thenAnswer(invocation -> {

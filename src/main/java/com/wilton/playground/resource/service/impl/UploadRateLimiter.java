@@ -13,7 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
-public class UploadRateLimiter {
+class UploadRateLimiter {
 
     private static final Logger log = LoggerFactory.getLogger(UploadRateLimiter.class);
 
@@ -25,7 +25,7 @@ public class UploadRateLimiter {
     private final Map<Long, Bucket> buckets = new ConcurrentHashMap<>();
 
     @Autowired
-    public UploadRateLimiter() {
+    UploadRateLimiter() {
         this(PER_MINUTE_LIMIT, PER_HOUR_LIMIT);
     }
 

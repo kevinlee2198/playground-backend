@@ -34,7 +34,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class GameOutcomeServiceImpl implements GameOutcomeService {
+class GameOutcomeServiceImpl implements GameOutcomeService {
 
     private final GameRepository gameRepository;
     private final TeamInstanceRepository teamInstanceRepository;
@@ -46,7 +46,7 @@ public class GameOutcomeServiceImpl implements GameOutcomeService {
     private final PickleballTeamMetadataRepository pickleballRepo;
 
     @Autowired
-    public GameOutcomeServiceImpl(
+    GameOutcomeServiceImpl(
             GameRepository gameRepository,
             TeamInstanceRepository teamInstanceRepository,
             BasketballTeamMetadataRepository basketballRepo,

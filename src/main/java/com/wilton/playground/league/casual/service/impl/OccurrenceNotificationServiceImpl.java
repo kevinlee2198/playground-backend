@@ -39,7 +39,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class OccurrenceNotificationServiceImpl implements OccurrenceNotificationService {
+class OccurrenceNotificationServiceImpl implements OccurrenceNotificationService {
 
     private static final Logger log = LoggerFactory.getLogger(OccurrenceNotificationServiceImpl.class);
 
@@ -53,7 +53,7 @@ public class OccurrenceNotificationServiceImpl implements OccurrenceNotification
     private final NotificationPublisher notificationPublisher;
 
     @Autowired
-    public OccurrenceNotificationServiceImpl(
+    OccurrenceNotificationServiceImpl(
             GameSeriesRepository gameSeriesRepository,
             GroupRepository groupRepository,
             GameRepository gameRepository,

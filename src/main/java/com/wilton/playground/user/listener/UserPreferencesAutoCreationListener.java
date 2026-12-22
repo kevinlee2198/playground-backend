@@ -11,14 +11,14 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 @Component
-public class UserPreferencesAutoCreationListener {
+class UserPreferencesAutoCreationListener {
     private static final Logger log = LoggerFactory.getLogger(UserPreferencesAutoCreationListener.class);
 
     private final UserPreferencesRepository userPreferencesRepository;
     private final PlaygroundUserRepository playgroundUserRepository;
 
     @Autowired
-    public UserPreferencesAutoCreationListener(
+    UserPreferencesAutoCreationListener(
             UserPreferencesRepository userPreferencesRepository, PlaygroundUserRepository playgroundUserRepository) {
         this.userPreferencesRepository = userPreferencesRepository;
         this.playgroundUserRepository = playgroundUserRepository;

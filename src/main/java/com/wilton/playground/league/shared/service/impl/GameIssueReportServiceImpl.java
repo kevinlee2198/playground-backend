@@ -15,7 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class GameIssueReportServiceImpl implements GameIssueReportService {
+class GameIssueReportServiceImpl implements GameIssueReportService {
 
     private static final Logger log = LoggerFactory.getLogger(GameIssueReportServiceImpl.class);
 
@@ -24,7 +24,7 @@ public class GameIssueReportServiceImpl implements GameIssueReportService {
     private final ApplicationEventPublisher eventPublisher;
 
     @Autowired
-    public GameIssueReportServiceImpl(
+    GameIssueReportServiceImpl(
             GameService gameService, LeagueRateLimiter rateLimiter, ApplicationEventPublisher eventPublisher) {
         this.gameService = gameService;
         this.rateLimiter = rateLimiter;

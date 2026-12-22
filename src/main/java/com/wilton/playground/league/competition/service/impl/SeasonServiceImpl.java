@@ -54,7 +54,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class SeasonServiceImpl implements SeasonService {
+class SeasonServiceImpl implements SeasonService {
 
     private static final Logger log = LoggerFactory.getLogger(SeasonServiceImpl.class);
 
@@ -69,7 +69,7 @@ public class SeasonServiceImpl implements SeasonService {
     private final Clock clock;
 
     @Autowired
-    public SeasonServiceImpl(
+    SeasonServiceImpl(
             SeasonRepository seasonRepository,
             LeagueRepository leagueRepository,
             GameRepository gameRepository,

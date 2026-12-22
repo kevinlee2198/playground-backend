@@ -36,7 +36,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class TennisStatsServiceImpl extends AbstractStatisticService<TennisStats, TennisStatsSaveRequest>
+class TennisStatsServiceImpl extends AbstractStatisticService<TennisStats, TennisStatsSaveRequest>
         implements TennisStatsService {
     private static final String TENNIS_STATS_RESOURCE_NAME = "tennis-stats";
 
@@ -46,7 +46,7 @@ public class TennisStatsServiceImpl extends AbstractStatisticService<TennisStats
     private EntityManager entityManager;
 
     @Autowired
-    public TennisStatsServiceImpl(
+    TennisStatsServiceImpl(
             TennisStatsRepository tennisStatsRepository,
             GameService gameService,
             GameParticipantService gameParticipantService,

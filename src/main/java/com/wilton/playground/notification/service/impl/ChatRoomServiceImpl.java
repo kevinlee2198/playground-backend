@@ -73,7 +73,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class ChatRoomServiceImpl implements ChatRoomService {
+class ChatRoomServiceImpl implements ChatRoomService {
     private static final Logger log = LoggerFactory.getLogger(ChatRoomServiceImpl.class);
 
     private final ChatRoomRepository chatRoomRepository;
@@ -103,7 +103,7 @@ public class ChatRoomServiceImpl implements ChatRoomService {
             }));
 
     @Autowired
-    public ChatRoomServiceImpl(
+    ChatRoomServiceImpl(
             ChatRoomRepository chatRoomRepository,
             DirectMessageChatRoomRepository directMessageChatRoomRepository,
             ChatRoomMemberRepository chatRoomMemberRepository,

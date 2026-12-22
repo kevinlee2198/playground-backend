@@ -9,7 +9,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-public final class GameQueryBuilder {
+final class GameQueryBuilder {
 
     public record Result(String sql, Map<String, Object> parameters) {}
 

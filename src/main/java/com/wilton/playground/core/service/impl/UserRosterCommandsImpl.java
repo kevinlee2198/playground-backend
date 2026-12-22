@@ -24,6 +24,7 @@ import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameOwnershipResolver.GameOwnership;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameWriteGate;
+import com.wilton.playground.core.service.UserRosterCommands;
 import com.wilton.playground.core.service.dto.CreateIndividualParticipantRequest;
 import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
@@ -49,7 +50,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class UserRosterCommands {
+class UserRosterCommandsImpl implements UserRosterCommands {
 
     private static final String TEAM_INSTANCE = "team-instance";
     private static final String INDIVIDUAL_PARTICIPANT = "individual-participant";
@@ -77,7 +78,7 @@ public class UserRosterCommands {
     private final SelfJoinAcrossABlock selfJoinAcrossABlock;
 
     @Autowired
-    public UserRosterCommands(
+    UserRosterCommandsImpl(
             GameParticipantService gameParticipantService,
             GameRepository gameRepository,
             GameWriteGate gameWriteGate,
@@ -123,6 +124,7 @@ public class UserRosterCommands {
 
     private record WrittenTeam(Long teamInstanceId, Set<Long> after) {}
 
+    @Override
     @Transactional
     public IndividualParticipant addIndividualParticipant(
             CreateIndividualParticipantRequest request, PlaygroundPrincipal principal) {
@@ -139,6 +141,7 @@ public class UserRosterCommands {
                 principal);
     }
 
+    @Override
     @Transactional
     public List<IndividualParticipant> addIndividualParticipants(
             Long gameId, Set<Long> userIds, PlaygroundPrincipal principal) {
@@ -165,6 +168,7 @@ public class UserRosterCommands {
                 principal);
     }
 
+    @Override
     @Transactional
     public TeamInstance createTeamInstance(CreateTeamInstanceRequest request, PlaygroundPrincipal principal) {
         Long gameId = request.getGameId();
@@ -176,6 +180,7 @@ public class UserRosterCommands {
                 recordedGameIds(adds), () -> gameParticipantService.createTeamInstance(request, principal), principal);
     }
 
+    @Override
     @Transactional
     public List<TeamInstance> createTeamInstances(
             List<CreateTeamInstanceRequest> requests, PlaygroundPrincipal principal) {
@@ -197,6 +202,7 @@ public class UserRosterCommands {
                 principal);
     }
 
+    @Override
     @Transactional
     public TeamInstance updateTeamInstance(UpdateTeamInstanceRequest request, PlaygroundPrincipal principal) {
         if (request.getUserIds().isOmitted()) {
@@ -218,6 +224,7 @@ public class UserRosterCommands {
                 recordedGameIds(adds), () -> gameParticipantService.updateTeamInstance(request, principal), principal);
     }
 
+    @Override
     @Transactional
     public List<TeamInstance> updateTeamInstances(
             List<UpdateTeamInstanceRequest> requests, PlaygroundPrincipal principal) {
@@ -280,6 +287,7 @@ public class UserRosterCommands {
         return adds;
     }
 
+    @Override
     @Transactional
     public TeamInstance addUserToTeamInstance(Long teamInstanceId, Long userId, PlaygroundPrincipal principal) {
         TeamAccess team = teamAccess(teamInstanceId);
@@ -292,6 +300,7 @@ public class UserRosterCommands {
                 principal);
     }
 
+    @Override
     @Transactional
     public TeamInstance addUsersToTeamInstance(Long teamInstanceId, Set<Long> userIds, PlaygroundPrincipal principal) {
         TeamAccess team = teamAccess(teamInstanceId);

@@ -43,7 +43,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class OrganizationServiceImpl implements OrganizationService {
+class OrganizationServiceImpl implements OrganizationService {
 
     private static final Logger log = LoggerFactory.getLogger(OrganizationServiceImpl.class);
 
@@ -57,7 +57,7 @@ public class OrganizationServiceImpl implements OrganizationService {
     private final ApplicationEventPublisher eventPublisher;
 
     @Autowired
-    public OrganizationServiceImpl(
+    OrganizationServiceImpl(
             OrganizationRepository organizationRepository,
             OrganizationAdminRepository organizationAdminRepository,
             SlugGenerationService slugGenerationService,

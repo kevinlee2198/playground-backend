@@ -13,7 +13,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 @Service
-public class ResolveUrlRateLimiterImpl implements ResolveUrlRateLimiter {
+class ResolveUrlRateLimiterImpl implements ResolveUrlRateLimiter {
     private static final Logger log = LoggerFactory.getLogger(ResolveUrlRateLimiterImpl.class);
 
     private static final int PER_MINUTE_LIMIT = 20;

@@ -67,7 +67,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class GameSeriesServiceImpl implements GameSeriesService {
+class GameSeriesServiceImpl implements GameSeriesService {
 
     private static final Logger log = LoggerFactory.getLogger(GameSeriesServiceImpl.class);
 
@@ -83,7 +83,7 @@ public class GameSeriesServiceImpl implements GameSeriesService {
     private final OwnerArchiveGate ownerArchiveGate;
 
     @Autowired
-    public GameSeriesServiceImpl(
+    GameSeriesServiceImpl(
             GameSeriesRepository gameSeriesRepository,
             GroupRepository groupRepository,
             LeaguePermissionContext permissionContext,

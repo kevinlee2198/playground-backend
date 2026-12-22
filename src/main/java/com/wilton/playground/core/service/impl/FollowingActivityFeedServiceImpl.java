@@ -30,7 +30,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class FollowingActivityFeedServiceImpl implements FollowingActivityFeedService {
+class FollowingActivityFeedServiceImpl implements FollowingActivityFeedService {
 
     private final EntityManager entityManager;
     private final GameRepository gameRepository;
@@ -114,7 +114,7 @@ public class FollowingActivityFeedServiceImpl implements FollowingActivityFeedSe
             """.formatted(FOLLOWED_WITH_HISTORY_SHOWN);
 
     @Autowired
-    public FollowingActivityFeedServiceImpl(
+    FollowingActivityFeedServiceImpl(
             EntityManager entityManager,
             GameRepository gameRepository,
             PlaygroundUserRepository playgroundUserRepository) {

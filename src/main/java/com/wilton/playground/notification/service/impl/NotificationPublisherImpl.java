@@ -9,11 +9,11 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 @Service
-public class NotificationPublisherImpl implements NotificationPublisher {
+class NotificationPublisherImpl implements NotificationPublisher {
     private final ApplicationEventPublisher applicationEventPublisher;
 
     @Autowired
-    public NotificationPublisherImpl(ApplicationEventPublisher applicationEventPublisher) {
+    NotificationPublisherImpl(ApplicationEventPublisher applicationEventPublisher) {
         this.applicationEventPublisher = applicationEventPublisher;
     }
 

@@ -8,12 +8,12 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 
 @Component
-public class BulkFollowEventListener {
+class BulkFollowEventListener {
 
     private final PendingFollowRequestApprover pendingFollowRequestApprover;
 
     @Autowired
-    public BulkFollowEventListener(PendingFollowRequestApprover pendingFollowRequestApprover) {
+    BulkFollowEventListener(PendingFollowRequestApprover pendingFollowRequestApprover) {
         this.pendingFollowRequestApprover = pendingFollowRequestApprover;
     }
 

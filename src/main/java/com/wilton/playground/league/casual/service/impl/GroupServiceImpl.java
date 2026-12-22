@@ -59,7 +59,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
+class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
 
     private static final Logger log = LoggerFactory.getLogger(GroupServiceImpl.class);
 
@@ -78,7 +78,7 @@ public class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
     private final GameLifecycleService gameLifecycleService;
 
     @Autowired
-    public GroupServiceImpl(
+    GroupServiceImpl(
             GroupRepository groupRepository,
             GroupMembershipRepository membershipRepository,
             GameSeriesRepository gameSeriesRepository,

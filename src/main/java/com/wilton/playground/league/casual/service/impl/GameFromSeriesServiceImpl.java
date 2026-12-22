@@ -37,7 +37,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class GameFromSeriesServiceImpl implements GameFromSeriesService {
+class GameFromSeriesServiceImpl implements GameFromSeriesService {
 
     private static final Logger log = LoggerFactory.getLogger(GameFromSeriesServiceImpl.class);
 
@@ -53,7 +53,7 @@ public class GameFromSeriesServiceImpl implements GameFromSeriesService {
     private final Clock clock;
 
     @Autowired
-    public GameFromSeriesServiceImpl(
+    GameFromSeriesServiceImpl(
             SeriesAccess seriesAccess,
             GroupRepository groupRepository,
             SeriesOccurrenceCalculator occurrenceCalculator,

@@ -36,15 +36,14 @@ import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 
 @Component
-public class LeagueNotificationFanoutListener {
+class LeagueNotificationFanoutListener {
     private static final Logger log = LoggerFactory.getLogger(LeagueNotificationFanoutListener.class);
 
     private final NotificationRecipients recipients;
     private final NotificationPublisher notificationPublisher;
 
     @Autowired
-    public LeagueNotificationFanoutListener(
-            NotificationRecipients recipients, NotificationPublisher notificationPublisher) {
+    LeagueNotificationFanoutListener(NotificationRecipients recipients, NotificationPublisher notificationPublisher) {
         this.recipients = recipients;
         this.notificationPublisher = notificationPublisher;
     }

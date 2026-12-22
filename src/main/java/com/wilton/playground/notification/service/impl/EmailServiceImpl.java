@@ -18,7 +18,7 @@ import org.thymeleaf.templatemode.TemplateMode;
 import org.thymeleaf.templateresolver.StringTemplateResolver;
 
 @Service
-public class EmailServiceImpl implements EmailService {
+class EmailServiceImpl implements EmailService {
     private static final Logger log = LoggerFactory.getLogger(EmailServiceImpl.class);
 
     private final JavaMailSender mailSender;
@@ -27,7 +27,7 @@ public class EmailServiceImpl implements EmailService {
     private final TemplateEngine subjectTemplateEngine;
 
     @Autowired
-    public EmailServiceImpl(
+    EmailServiceImpl(
             JavaMailSender mailSender,
             SpringTemplateEngine templateEngine,
             PlaygroundEmailProperties playgroundEmailProperties) {

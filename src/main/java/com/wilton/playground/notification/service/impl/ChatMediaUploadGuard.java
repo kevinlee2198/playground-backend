@@ -22,7 +22,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
-public class ChatMediaUploadGuard implements UploadTargetGuard {
+class ChatMediaUploadGuard implements UploadTargetGuard {
     private static final Logger log = LoggerFactory.getLogger(ChatMediaUploadGuard.class);
 
     private static final String CHAT_ROOM_RESOURCE_NAME = "chat-room";
@@ -34,7 +34,7 @@ public class ChatMediaUploadGuard implements UploadTargetGuard {
     private final PermissionService permissionService;
 
     @Autowired
-    public ChatMediaUploadGuard(
+    ChatMediaUploadGuard(
             ChatRoomRepository chatRoomRepository,
             ChatRoomMemberRepository chatRoomMemberRepository,
             PermissionService permissionService) {

@@ -11,8 +11,8 @@ import static org.mockito.Mockito.verify;
 
 import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.resource.domain.UploadPurpose;
+import com.wilton.playground.resource.service.UploadTargetGuard;
 import com.wilton.playground.resource.service.impl.SniffFixtures;
-import com.wilton.playground.resource.service.impl.UploadTargetGuards;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -55,7 +55,7 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
     private JdbcTemplate jdbcTemplate;
 
     @Autowired
-    private UploadTargetGuards uploadTargetGuards;
+    private List<UploadTargetGuard> uploadTargetGuards;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -75,7 +75,9 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
     @ParameterizedTest
     @EnumSource(UploadPurpose.class)
     void everyPurposeHasAGuardInTheRealContext(UploadPurpose purpose) {
-        assertThat(uploadTargetGuards.forPurpose(purpose).purposes()).contains(purpose);
+        assertThat(uploadTargetGuards)
+                .filteredOn(guard -> guard.purposes().contains(purpose))
+                .hasSize(1);
     }
 
     @Test

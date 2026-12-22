@@ -2,7 +2,7 @@ package com.wilton.playground.core.service.impl;
 
 import static com.wilton.playground.common.security.SecurityUtil.canUserPerformAction;
 import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
-import static com.wilton.playground.core.service.impl.GameServiceImpl.GAME_RESOURCE_NAME;
+import static com.wilton.playground.core.security.GameVisibilityAttributeMaps.GAME_RESOURCE_NAME;
 
 import com.wilton.playground.common.exception.GameNotFoundException;
 import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
@@ -43,7 +43,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class GameLifecycleServiceImpl implements GameLifecycleService {
+class GameLifecycleServiceImpl implements GameLifecycleService {
 
     private static final Logger log = LoggerFactory.getLogger(GameLifecycleServiceImpl.class);
 
@@ -57,7 +57,7 @@ public class GameLifecycleServiceImpl implements GameLifecycleService {
     private final GameWriteGate gameWriteGate;
 
     @Autowired
-    public GameLifecycleServiceImpl(
+    GameLifecycleServiceImpl(
             GameRepository gameRepository,
             PermissionService permissionService,
             GameOwnershipResolver gameOwnershipResolver,

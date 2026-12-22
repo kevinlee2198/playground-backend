@@ -52,7 +52,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class LeagueMembershipServiceImpl implements LeagueMembershipService, LeagueMembershipFacade {
+class LeagueMembershipServiceImpl implements LeagueMembershipService, LeagueMembershipFacade {
 
     private static final Logger log = LoggerFactory.getLogger(LeagueMembershipServiceImpl.class);
 
@@ -67,7 +67,7 @@ public class LeagueMembershipServiceImpl implements LeagueMembershipService, Lea
     private final ApplicationEventPublisher eventPublisher;
 
     @Autowired
-    public LeagueMembershipServiceImpl(
+    LeagueMembershipServiceImpl(
             LeagueMembershipRepository membershipRepository,
             LeagueRepository leagueRepository,
             SeasonRepository seasonRepository,

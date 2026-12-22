@@ -29,7 +29,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
-public class LogoUploadGuard implements UploadTargetGuard {
+class LogoUploadGuard implements UploadTargetGuard {
     private static final Logger log = LoggerFactory.getLogger(LogoUploadGuard.class);
 
     public static final String TARGET_ARCHIVED = "TARGET_ARCHIVED";
@@ -40,7 +40,7 @@ public class LogoUploadGuard implements UploadTargetGuard {
     private final LeaguePermissionContext permissionContext;
 
     @Autowired
-    public LogoUploadGuard(
+    LogoUploadGuard(
             LeagueRepository leagueRepository,
             GroupRepository groupRepository,
             OrganizationRepository organizationRepository,

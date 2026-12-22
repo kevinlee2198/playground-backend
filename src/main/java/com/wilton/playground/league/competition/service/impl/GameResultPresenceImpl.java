@@ -8,12 +8,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
-public class GameResultPresenceImpl implements GameResultPresence {
+class GameResultPresenceImpl implements GameResultPresence {
 
     private final GameResultRepository gameResultRepository;
 
     @Autowired
-    public GameResultPresenceImpl(GameResultRepository gameResultRepository) {
+    GameResultPresenceImpl(GameResultRepository gameResultRepository) {
         this.gameResultRepository = gameResultRepository;
     }
 

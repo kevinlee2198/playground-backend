@@ -20,7 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
-public class StatisticParticipantRemovalHook implements GameParticipantRemovalHook {
+class StatisticParticipantRemovalHook implements GameParticipantRemovalHook {
 
     private final BasketballStatsRepository basketballStatsRepository;
     private final PickleballStatsRepository pickleballStatsRepository;
@@ -34,7 +34,7 @@ public class StatisticParticipantRemovalHook implements GameParticipantRemovalHo
     private final BaseballFieldingStatsRepository baseballFieldingStatsRepository;
 
     @Autowired
-    public StatisticParticipantRemovalHook(
+    StatisticParticipantRemovalHook(
             BasketballStatsRepository basketballStatsRepository,
             PickleballStatsRepository pickleballStatsRepository,
             TennisStatsRepository tennisStatsRepository,

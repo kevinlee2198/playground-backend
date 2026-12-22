@@ -59,7 +59,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
-public class ResourceServiceImpl implements ResourceService {
+class ResourceServiceImpl implements ResourceService {
     private static final Logger log = LoggerFactory.getLogger(ResourceServiceImpl.class);
 
     private static final Map<String, AttributeMapping<ResourceMetadata>> RESOURCE_ATTR_MAP =
@@ -75,7 +75,7 @@ public class ResourceServiceImpl implements ResourceService {
     private final UploadVerifier uploadVerifier;
 
     @Autowired
-    public ResourceServiceImpl(
+    ResourceServiceImpl(
             ResourceMetadataRepository resourceMetadataRepository,
             AdvisoryLock advisoryLock,
             S3StorageClient s3StorageClient,

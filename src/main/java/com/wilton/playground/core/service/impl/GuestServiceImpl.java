@@ -15,7 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class GuestServiceImpl implements GuestService {
+class GuestServiceImpl implements GuestService {
     private static final String NAME_KEY = "name";
     private static final String ID_KEY = "id";
     private static final String INVALID_CURSOR = "Invalid cursor.";
@@ -23,7 +23,7 @@ public class GuestServiceImpl implements GuestService {
     private final GuestParticipantRepository guestParticipantRepository;
 
     @Autowired
-    public GuestServiceImpl(GuestParticipantRepository guestParticipantRepository) {
+    GuestServiceImpl(GuestParticipantRepository guestParticipantRepository) {
         this.guestParticipantRepository = guestParticipantRepository;
     }
 

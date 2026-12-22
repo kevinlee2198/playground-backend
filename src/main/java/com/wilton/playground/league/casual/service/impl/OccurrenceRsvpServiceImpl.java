@@ -63,7 +63,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
+class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
 
     private static final Logger log = LoggerFactory.getLogger(OccurrenceRsvpServiceImpl.class);
 
@@ -89,7 +89,7 @@ public class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
     private final Clock clock;
 
     @Autowired
-    public OccurrenceRsvpServiceImpl(
+    OccurrenceRsvpServiceImpl(
             OccurrenceRsvpRepository rsvpRepository,
             StandingRsvpRepository standingRsvpRepository,
             GameSeriesRepository gameSeriesRepository,

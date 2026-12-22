@@ -77,7 +77,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
+class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
 
     private static final Logger log = LoggerFactory.getLogger(LeagueServiceImpl.class);
 
@@ -97,7 +97,7 @@ public class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
     private final SeasonRepository seasonRepository;
 
     @Autowired
-    public LeagueServiceImpl(
+    LeagueServiceImpl(
             LeagueRepository leagueRepository,
             OrganizationRepository organizationRepository,
             LeagueMembershipRepository membershipRepository,

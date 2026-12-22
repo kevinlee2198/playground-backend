@@ -7,7 +7,7 @@ import java.util.Set;
 import org.springframework.stereotype.Component;
 
 @Component
-public class FormatSniffer {
+class FormatSniffer {
 
     public static final int WINDOW_BYTES = 8 * 1024;
 

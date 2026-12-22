@@ -31,7 +31,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
 
 @Component
-public class GameNotificationListener {
+class GameNotificationListener {
     private static final Logger log = LoggerFactory.getLogger(GameNotificationListener.class);
 
     private final GameService gameService;
@@ -42,7 +42,7 @@ public class GameNotificationListener {
     private final GameMediaService gameMediaService;
 
     @Autowired
-    public GameNotificationListener(
+    GameNotificationListener(
             GameService gameService,
             GameMetadataService gameMetadataService,
             GameParticipantService gameParticipantService,

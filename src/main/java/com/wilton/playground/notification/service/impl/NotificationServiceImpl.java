@@ -13,11 +13,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class NotificationServiceImpl implements NotificationService {
+class NotificationServiceImpl implements NotificationService {
     private final NotificationRepository notificationRepository;
 
     @Autowired
-    public NotificationServiceImpl(NotificationRepository notificationRepository) {
+    NotificationServiceImpl(NotificationRepository notificationRepository) {
         this.notificationRepository = notificationRepository;
     }
 

@@ -73,7 +73,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class InvitationServiceImpl implements InvitationService {
+class InvitationServiceImpl implements InvitationService {
 
     private static final Logger log = LoggerFactory.getLogger(InvitationServiceImpl.class);
 
@@ -104,7 +104,7 @@ public class InvitationServiceImpl implements InvitationService {
     private final SecureRandom secureRandom;
 
     @Autowired
-    public InvitationServiceImpl(
+    InvitationServiceImpl(
             EntityManager entityManager,
             InvitationRepository invitationRepository,
             InviteLinkRepository inviteLinkRepository,

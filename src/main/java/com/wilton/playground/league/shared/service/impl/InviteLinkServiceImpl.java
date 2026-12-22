@@ -51,7 +51,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class InviteLinkServiceImpl implements InviteLinkService {
+class InviteLinkServiceImpl implements InviteLinkService {
 
     private static final Logger log = LoggerFactory.getLogger(InviteLinkServiceImpl.class);
 
@@ -76,7 +76,7 @@ public class InviteLinkServiceImpl implements InviteLinkService {
     private final SecureRandom secureRandom;
 
     @Autowired
-    public InviteLinkServiceImpl(
+    InviteLinkServiceImpl(
             EntityManager entityManager,
             InviteLinkRepository inviteLinkRepository,
             InviteLinkRedemptionRepository inviteLinkRedemptionRepository,

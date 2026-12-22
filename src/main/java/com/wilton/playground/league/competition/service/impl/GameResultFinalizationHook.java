@@ -13,7 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
-public class GameResultFinalizationHook implements GameFinalizationHook {
+class GameResultFinalizationHook implements GameFinalizationHook {
 
     private static final Logger log = LoggerFactory.getLogger(GameResultFinalizationHook.class);
 
@@ -22,7 +22,7 @@ public class GameResultFinalizationHook implements GameFinalizationHook {
     private final GameOutcomeService gameOutcomeService;
 
     @Autowired
-    public GameResultFinalizationHook(
+    GameResultFinalizationHook(
             GameResultRepository gameResultRepository,
             GameResultAuditRepository gameResultAuditRepository,
             GameOutcomeService gameOutcomeService) {

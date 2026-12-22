@@ -46,7 +46,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 
 @Service
-public class UrlResolutionServiceImpl implements UrlResolutionService {
+class UrlResolutionServiceImpl implements UrlResolutionService {
     private static final Logger log = LoggerFactory.getLogger(UrlResolutionServiceImpl.class);
 
     private static final int MAX_URL_LENGTH = 2048;
@@ -113,7 +113,7 @@ public class UrlResolutionServiceImpl implements UrlResolutionService {
     private final ConcurrentHashMap<String, CachedOEmbedResult> oEmbedCache = new ConcurrentHashMap<>();
 
     @Autowired
-    public UrlResolutionServiceImpl(
+    UrlResolutionServiceImpl(
             RestClient.Builder restClientBuilder,
             @Value("${playground.media.instagram.app-token:}") String instagramAppToken) {
         DnsResolver dnsResolver = new DnsResolver() {

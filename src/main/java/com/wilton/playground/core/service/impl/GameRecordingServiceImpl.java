@@ -1,7 +1,7 @@
 package com.wilton.playground.core.service.impl;
 
 import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
-import static com.wilton.playground.core.service.impl.GameServiceImpl.GAME_RESOURCE_NAME;
+import static com.wilton.playground.core.security.GameVisibilityAttributeMaps.GAME_RESOURCE_NAME;
 
 import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
@@ -64,7 +64,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class GameRecordingServiceImpl implements GameRecordingService {
+class GameRecordingServiceImpl implements GameRecordingService {
 
     private static final Logger log = LoggerFactory.getLogger(GameRecordingServiceImpl.class);
 
@@ -86,7 +86,7 @@ public class GameRecordingServiceImpl implements GameRecordingService {
     private final Clock clock;
 
     @Autowired
-    public GameRecordingServiceImpl(
+    GameRecordingServiceImpl(
             PermissionService permissionService,
             GameRepository gameRepository,
             GameService gameService,

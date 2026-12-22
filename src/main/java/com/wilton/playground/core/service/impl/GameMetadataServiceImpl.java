@@ -32,7 +32,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class GameMetadataServiceImpl implements GameMetadataService {
+class GameMetadataServiceImpl implements GameMetadataService {
 
     private final BaseballGameMetadataRepository baseballGameMetadataRepository;
     private final BasketballGameMetadataRepository basketballGameMetadataRepository;
@@ -42,7 +42,7 @@ public class GameMetadataServiceImpl implements GameMetadataService {
     private final VolleyballGameMetadataRepository volleyballGameMetadataRepository;
 
     @Autowired
-    public GameMetadataServiceImpl(
+    GameMetadataServiceImpl(
             BaseballGameMetadataRepository baseballGameMetadataRepository,
             BasketballGameMetadataRepository basketballGameMetadataRepository,
             TennisGameMetadataRepository tennisGameMetadataRepository,

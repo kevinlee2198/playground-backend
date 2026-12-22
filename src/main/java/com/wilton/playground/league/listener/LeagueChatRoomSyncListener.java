@@ -27,7 +27,7 @@ import org.springframework.stereotype.Component;
  * state.
  */
 @Component
-public class LeagueChatRoomSyncListener {
+class LeagueChatRoomSyncListener {
     private static final Logger log = LoggerFactory.getLogger(LeagueChatRoomSyncListener.class);
 
     private final LeagueChatRoomLookup leagueChatRoomLookup;
@@ -37,7 +37,7 @@ public class LeagueChatRoomSyncListener {
     private final ChatRoomService chatRoomService;
 
     @Autowired
-    public LeagueChatRoomSyncListener(
+    LeagueChatRoomSyncListener(
             LeagueChatRoomLookup leagueChatRoomLookup,
             GroupChatRoomLookup groupChatRoomLookup,
             LeagueMembershipRepository leagueMembershipRepository,

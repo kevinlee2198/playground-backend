@@ -13,7 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class UserIcalTokenServiceImpl implements UserIcalTokenService {
+class UserIcalTokenServiceImpl implements UserIcalTokenService {
 
     private static final int TOKEN_BYTES = 32;
 
@@ -22,7 +22,7 @@ public class UserIcalTokenServiceImpl implements UserIcalTokenService {
     private final SecureRandom secureRandom = new SecureRandom();
 
     @Autowired
-    public UserIcalTokenServiceImpl(UserIcalTokenRepository userIcalTokenRepository) {
+    UserIcalTokenServiceImpl(UserIcalTokenRepository userIcalTokenRepository) {
         this(userIcalTokenRepository, Clock.systemUTC());
     }
 

@@ -21,7 +21,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class LeagueGameReminderServiceImpl implements LeagueGameReminderService {
+class LeagueGameReminderServiceImpl implements LeagueGameReminderService {
 
     private static final Logger log = LoggerFactory.getLogger(LeagueGameReminderServiceImpl.class);
 
@@ -31,7 +31,7 @@ public class LeagueGameReminderServiceImpl implements LeagueGameReminderService 
     private final NotificationPublisher notificationPublisher;
 
     @Autowired
-    public LeagueGameReminderServiceImpl(
+    LeagueGameReminderServiceImpl(
             GameRepository gameRepository,
             GameReminderSentRepository sentRepository,
             NotificationRecipients recipients,

@@ -15,7 +15,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
-public class GameResultScoreEditAuditHook implements GameScoreEditHook {
+class GameResultScoreEditAuditHook implements GameScoreEditHook {
 
     private static final Logger log = LoggerFactory.getLogger(GameResultScoreEditAuditHook.class);
 
@@ -23,7 +23,7 @@ public class GameResultScoreEditAuditHook implements GameScoreEditHook {
     private final GameResultAuditRepository gameResultAuditRepository;
 
     @Autowired
-    public GameResultScoreEditAuditHook(
+    GameResultScoreEditAuditHook(
             GameResultRepository gameResultRepository, GameResultAuditRepository gameResultAuditRepository) {
         this.gameResultRepository = gameResultRepository;
         this.gameResultAuditRepository = gameResultAuditRepository;

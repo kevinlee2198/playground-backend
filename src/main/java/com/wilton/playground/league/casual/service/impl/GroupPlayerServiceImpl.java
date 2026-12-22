@@ -30,7 +30,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class GroupPlayerServiceImpl implements GroupPlayerService {
+class GroupPlayerServiceImpl implements GroupPlayerService {
 
     private static final Logger log = LoggerFactory.getLogger(GroupPlayerServiceImpl.class);
 
@@ -42,7 +42,7 @@ public class GroupPlayerServiceImpl implements GroupPlayerService {
     private final OwnerArchiveGate ownerArchiveGate;
 
     @Autowired
-    public GroupPlayerServiceImpl(
+    GroupPlayerServiceImpl(
             GroupPlayerRepository playerRepository,
             GroupRepository groupRepository,
             LeaguePermissionContext permissionContext,

@@ -72,7 +72,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class GameResultServiceImpl implements GameResultService {
+class GameResultServiceImpl implements GameResultService {
 
     private static final Logger log = LoggerFactory.getLogger(GameResultServiceImpl.class);
     private static final String CAPTAIN_OR_ADMIN = "LEAGUE_CAPTAIN_OR_ADMIN";
@@ -96,7 +96,7 @@ public class GameResultServiceImpl implements GameResultService {
     private final OwnerArchiveGate ownerArchiveGate;
 
     @Autowired
-    public GameResultServiceImpl(
+    GameResultServiceImpl(
             GameRepository gameRepository,
             GameResultRepository gameResultRepository,
             TeamInstanceRepository teamInstanceRepository,

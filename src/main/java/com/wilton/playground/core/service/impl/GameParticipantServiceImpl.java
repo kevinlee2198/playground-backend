@@ -82,7 +82,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 
 @Service
-public class GameParticipantServiceImpl implements GameParticipantService {
+class GameParticipantServiceImpl implements GameParticipantService {
 
     private static final Logger log = LoggerFactory.getLogger(GameParticipantServiceImpl.class);
 
@@ -115,7 +115,7 @@ public class GameParticipantServiceImpl implements GameParticipantService {
     private final SelfJoinAcrossABlock selfJoinAcrossABlock;
 
     @Autowired
-    public GameParticipantServiceImpl(
+    GameParticipantServiceImpl(
             TeamInstanceRepository teamInstanceRepository,
             IndividualParticipantRepository individualParticipantRepository,
             GameRepository gameRepository,

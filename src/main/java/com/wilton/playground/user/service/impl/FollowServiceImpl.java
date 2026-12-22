@@ -40,7 +40,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class FollowServiceImpl implements FollowService {
+class FollowServiceImpl implements FollowService {
 
     private static final Logger log = LoggerFactory.getLogger(FollowServiceImpl.class);
 
@@ -54,7 +54,7 @@ public class FollowServiceImpl implements FollowService {
     private final UserPairLock userPairLock;
 
     @Autowired
-    public FollowServiceImpl(
+    FollowServiceImpl(
             FollowRepository followRepository,
             FollowRequestRepository followRequestRepository,
             UserBlockRepository userBlockRepository,

@@ -79,7 +79,7 @@ import org.springframework.graphql.execution.RuntimeWiringConfigurer;
 @Configuration
 public class GraphQLConfig {
     @Bean
-    static BeanPostProcessor strictIdArgumentBinding() {
+    public static BeanPostProcessor strictIdArgumentBinding() {
         return new BeanPostProcessor() {
             @Override
             public Object postProcessBeforeInitialization(Object bean, String beanName) {

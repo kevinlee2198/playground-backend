@@ -17,7 +17,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
-public class GameMediaUploadGuard implements UploadTargetGuard {
+class GameMediaUploadGuard implements UploadTargetGuard {
     private static final Logger log = LoggerFactory.getLogger(GameMediaUploadGuard.class);
 
     private static final String GAME_ENTITY_NAME = "game";
@@ -28,7 +28,7 @@ public class GameMediaUploadGuard implements UploadTargetGuard {
     private final GameMediaCreateCheck gameMediaCreateCheck;
 
     @Autowired
-    public GameMediaUploadGuard(
+    GameMediaUploadGuard(
             GameRepository gameRepository, GameService gameService, GameMediaCreateCheck gameMediaCreateCheck) {
         this.gameRepository = gameRepository;
         this.gameService = gameService;

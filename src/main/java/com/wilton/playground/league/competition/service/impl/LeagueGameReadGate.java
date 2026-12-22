@@ -19,7 +19,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
 
 @Component
-public class LeagueGameReadGate {
+class LeagueGameReadGate {
 
     private static final Logger log = LoggerFactory.getLogger(LeagueGameReadGate.class);
 
@@ -31,7 +31,7 @@ public class LeagueGameReadGate {
     private final LeaguePermissionContext permissionContext;
 
     @Autowired
-    public LeagueGameReadGate(
+    LeagueGameReadGate(
             GameService gameService,
             LeagueRepository leagueRepository,
             TeamInstanceRepository teamInstanceRepository,

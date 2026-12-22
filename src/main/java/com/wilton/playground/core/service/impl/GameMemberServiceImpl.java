@@ -1,7 +1,7 @@
 package com.wilton.playground.core.service.impl;
 
 import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
-import static com.wilton.playground.core.service.impl.GameServiceImpl.GAME_RESOURCE_NAME;
+import static com.wilton.playground.core.security.GameVisibilityAttributeMaps.GAME_RESOURCE_NAME;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
@@ -23,7 +23,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class GameMemberServiceImpl implements GameMemberService {
+class GameMemberServiceImpl implements GameMemberService {
     private final GameMemberRepository gameMemberRepository;
     private final GameRepository gameRepository;
     private final PlaygroundUserRepository playgroundUserRepository;
@@ -31,7 +31,7 @@ public class GameMemberServiceImpl implements GameMemberService {
     private final GameOwnershipResolver gameOwnershipResolver;
 
     @Autowired
-    public GameMemberServiceImpl(
+    GameMemberServiceImpl(
             GameMemberRepository gameMemberRepository,
             GameRepository gameRepository,
             PlaygroundUserRepository playgroundUserRepository,

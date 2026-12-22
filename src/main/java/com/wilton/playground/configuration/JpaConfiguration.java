@@ -11,7 +11,7 @@ import tools.jackson.databind.ObjectMapper;
 @EnableJpaAuditing
 public class JpaConfiguration {
     @Bean
-    HibernatePropertiesCustomizer jsonFormatMapperCustomizer(ObjectMapper objectMapper) {
+    public HibernatePropertiesCustomizer jsonFormatMapperCustomizer(ObjectMapper objectMapper) {
         return properties ->
                 properties.put(MappingSettings.JSON_FORMAT_MAPPER, new Jackson3JsonFormatMapper(objectMapper));
     }

@@ -9,12 +9,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
-public class UploadTargetGuards {
+class UploadTargetGuards {
 
     private final Map<UploadPurpose, UploadTargetGuard> guardsByPurpose = new EnumMap<>(UploadPurpose.class);
 
     @Autowired
-    public UploadTargetGuards(List<UploadTargetGuard> guards) {
+    UploadTargetGuards(List<UploadTargetGuard> guards) {
         for (UploadTargetGuard guard : guards) {
             for (UploadPurpose purpose : guard.purposes()) {
                 if (guardsByPurpose.putIfAbsent(purpose, guard) != null) {

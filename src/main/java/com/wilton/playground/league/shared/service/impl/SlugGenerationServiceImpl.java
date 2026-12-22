@@ -12,7 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 @Service
-public class SlugGenerationServiceImpl implements SlugGenerationService {
+class SlugGenerationServiceImpl implements SlugGenerationService {
 
     private static final Logger log = LoggerFactory.getLogger(SlugGenerationServiceImpl.class);
 
@@ -26,7 +26,7 @@ public class SlugGenerationServiceImpl implements SlugGenerationService {
             "admin", "api", "new", "org", "league", "group", "settings", "health", "graphql", ".well-known", "ical");
 
     @Autowired
-    public SlugGenerationServiceImpl() {}
+    SlugGenerationServiceImpl() {}
 
     @Override
     public String generateSlug(String requestedName, OwnerType ownerType, SlugAvailabilityChecker checker) {

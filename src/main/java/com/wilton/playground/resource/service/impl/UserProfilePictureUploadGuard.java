@@ -11,7 +11,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 @Component
-public class UserProfilePictureUploadGuard implements UploadTargetGuard {
+class UserProfilePictureUploadGuard implements UploadTargetGuard {
     private static final Logger log = LoggerFactory.getLogger(UserProfilePictureUploadGuard.class);
 
     @Override

@@ -11,7 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 @Service
-public class LinkSubmissionRateLimiterImpl implements LinkSubmissionRateLimiter {
+class LinkSubmissionRateLimiterImpl implements LinkSubmissionRateLimiter {
     private static final Logger log = LoggerFactory.getLogger(LinkSubmissionRateLimiterImpl.class);
 
     private static final int MAX_LINKS_PER_GAME_PER_USER_PER_HOUR = 10;
@@ -20,7 +20,7 @@ public class LinkSubmissionRateLimiterImpl implements LinkSubmissionRateLimiter 
     private final GameMediaRepository gameMediaRepository;
 
     @Autowired
-    public LinkSubmissionRateLimiterImpl(GameMediaRepository gameMediaRepository) {
+    LinkSubmissionRateLimiterImpl(GameMediaRepository gameMediaRepository) {
         this.gameMediaRepository = gameMediaRepository;
     }
 

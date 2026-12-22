@@ -7,11 +7,11 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 @Service
-public class BulkFollowPublisherImpl implements BulkFollowPublisher {
+class BulkFollowPublisherImpl implements BulkFollowPublisher {
     private final ApplicationEventPublisher applicationEventPublisher;
 
     @Autowired
-    public BulkFollowPublisherImpl(ApplicationEventPublisher applicationEventPublisher) {
+    BulkFollowPublisherImpl(ApplicationEventPublisher applicationEventPublisher) {
         this.applicationEventPublisher = applicationEventPublisher;
     }
 

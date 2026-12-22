@@ -1,6 +1,6 @@
 package com.wilton.playground.core.controller;
 
-import static com.wilton.playground.core.service.impl.GameServiceImpl.GAME_RESOURCE_NAME;
+import static com.wilton.playground.core.security.GameVisibilityAttributeMaps.GAME_RESOURCE_NAME;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.controller.dto.error.GameNotFoundError;

@@ -3,6 +3,7 @@ package com.wilton.playground.core.service.impl;
 import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
 import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitted;
 import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmittedRejectNull;
+import static com.wilton.playground.core.security.GameVisibilityAttributeMaps.GAME_RESOURCE_NAME;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.InvalidInputException;
@@ -77,11 +78,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class GameServiceImpl implements GameService {
+class GameServiceImpl implements GameService {
 
     private static final Logger log = LoggerFactory.getLogger(GameServiceImpl.class);
-
-    public static final String GAME_RESOURCE_NAME = GameVisibilityAttributeMaps.GAME_RESOURCE_NAME;
 
     private static final Map<String, AttributeMapping<Game>> GAME_ATTR_MAP =
             GameVisibilityAttributeMaps.forJpa(root -> root, Set.of());
@@ -175,7 +174,7 @@ public class GameServiceImpl implements GameService {
     private final UserPreferencesService userPreferencesService;
 
     @Autowired
-    public GameServiceImpl(
+    GameServiceImpl(
             EntityManager entityManager,
             GameRepository gameRepository,
             PermissionService permissionService,

@@ -43,7 +43,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class ParticipantMetadataServiceImpl implements ParticipantMetadataService {
+class ParticipantMetadataServiceImpl implements ParticipantMetadataService {
 
     private final BaseballTeamMetadataRepository baseballTeamMetadataRepository;
     private final BasketballTeamMetadataRepository basketballTeamMetadataRepository;
@@ -56,7 +56,7 @@ public class ParticipantMetadataServiceImpl implements ParticipantMetadataServic
     private final VolleyballTeamMetadataRepository volleyballTeamMetadataRepository;
 
     @Autowired
-    public ParticipantMetadataServiceImpl(
+    ParticipantMetadataServiceImpl(
             BaseballTeamMetadataRepository baseballTeamMetadataRepository,
             BasketballTeamMetadataRepository basketballTeamMetadataRepository,
             BasketballIndividualMetadataRepository basketballIndividualMetadataRepository,

@@ -26,7 +26,7 @@ import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
 @Service
-public class PermissionServiceImpl implements PermissionService {
+class PermissionServiceImpl implements PermissionService {
     private static final Logger log = LoggerFactory.getLogger(PermissionServiceImpl.class);
 
     // Cerbos rejects a CheckResources request above server.requestLimits.maxResourcesPerRequest (default 50).
@@ -35,7 +35,7 @@ public class PermissionServiceImpl implements PermissionService {
     private final CerbosBlockingClient cerbosBlockingClient;
 
     @Autowired
-    public PermissionServiceImpl(CerbosBlockingClient cerbosBlockingClient) {
+    PermissionServiceImpl(CerbosBlockingClient cerbosBlockingClient) {
         this.cerbosBlockingClient = cerbosBlockingClient;
     }
 

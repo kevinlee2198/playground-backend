@@ -13,13 +13,13 @@ import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 
 @Component
-public class NotificationEventListener {
+class NotificationEventListener {
     private final NotificationRepository notificationRepository;
     private final NotificationEventPublisher notificationEventPublisher;
     private final PlaygroundUserRepository playgroundUserRepository;
 
     @Autowired
-    public NotificationEventListener(
+    NotificationEventListener(
             NotificationRepository notificationRepository,
             NotificationEventPublisher notificationEventPublisher,
             PlaygroundUserRepository playgroundUserRepository) {
@@ -29,7 +29,7 @@ public class NotificationEventListener {
     }
 
     @ApplicationModuleListener
-    void onCreateNotification(CreateNotificationApplicationEvent event) {
+    public void onCreateNotification(CreateNotificationApplicationEvent event) {
         List<Notification> notifications =
                 event.requests().stream().map(this::convert).toList();
         notifications = notificationRepository.saveAll(notifications);

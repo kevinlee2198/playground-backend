@@ -10,18 +10,18 @@ import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 
 @Component
-public class EmailEventListener {
+class EmailEventListener {
     private static final Logger log = LoggerFactory.getLogger(EmailEventListener.class);
 
     private final EmailService emailService;
 
     @Autowired
-    public EmailEventListener(EmailService emailService) {
+    EmailEventListener(EmailService emailService) {
         this.emailService = emailService;
     }
 
     @ApplicationModuleListener
-    void onSendEmail(SendEmailApplicationEvent event) {
+    public void onSendEmail(SendEmailApplicationEvent event) {
         for (SendEmailRequest request : event.requests()) {
             try {
                 emailService.send(request);

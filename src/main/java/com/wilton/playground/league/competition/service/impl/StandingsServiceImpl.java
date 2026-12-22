@@ -23,7 +23,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class StandingsServiceImpl implements StandingsService {
+class StandingsServiceImpl implements StandingsService {
 
     private static final Logger log = LoggerFactory.getLogger(StandingsServiceImpl.class);
 
@@ -43,7 +43,7 @@ public class StandingsServiceImpl implements StandingsService {
     private final LeagueTeamRepository leagueTeamRepository;
 
     @Autowired
-    public StandingsServiceImpl(
+    StandingsServiceImpl(
             GameResultRepository gameResultRepository,
             GameOutcomeService gameOutcomeService,
             LeagueTeamRepository leagueTeamRepository) {

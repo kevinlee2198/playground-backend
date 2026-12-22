@@ -36,7 +36,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class BaseballFieldingStatsServiceImpl
+class BaseballFieldingStatsServiceImpl
         extends AbstractStatisticService<BaseballFieldingStats, BaseballFieldingStatsSaveRequest>
         implements BaseballFieldingStatsService {
 
@@ -48,7 +48,7 @@ public class BaseballFieldingStatsServiceImpl
     private EntityManager entityManager;
 
     @Autowired
-    public BaseballFieldingStatsServiceImpl(
+    BaseballFieldingStatsServiceImpl(
             BaseballFieldingStatsRepository repository,
             GameService gameService,
             GameParticipantService gameParticipantService,

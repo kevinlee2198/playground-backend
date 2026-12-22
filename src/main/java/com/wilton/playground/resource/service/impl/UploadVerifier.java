@@ -13,7 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
-public class UploadVerifier {
+class UploadVerifier {
     private static final Logger log = LoggerFactory.getLogger(UploadVerifier.class);
 
     public record VerifiedUpload(FileFormat format, long size) {}
@@ -22,7 +22,7 @@ public class UploadVerifier {
     private final FormatSniffer formatSniffer;
 
     @Autowired
-    public UploadVerifier(S3StorageClient s3StorageClient, FormatSniffer formatSniffer) {
+    UploadVerifier(S3StorageClient s3StorageClient, FormatSniffer formatSniffer) {
         this.s3StorageClient = s3StorageClient;
         this.formatSniffer = formatSniffer;
     }

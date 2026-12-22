@@ -36,7 +36,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class PlaygroundUserServiceImpl implements PlaygroundUserService {
+class PlaygroundUserServiceImpl implements PlaygroundUserService {
     private final PlaygroundUserRepository playgroundUserRepository;
     private final EntityManager entityManager;
     private final ApplicationEventPublisher eventPublisher;
@@ -92,7 +92,7 @@ public class PlaygroundUserServiceImpl implements PlaygroundUserService {
             .build();
 
     @Autowired
-    public PlaygroundUserServiceImpl(
+    PlaygroundUserServiceImpl(
             PlaygroundUserRepository playgroundUserRepository,
             EntityManager entityManager,
             ApplicationEventPublisher eventPublisher) {

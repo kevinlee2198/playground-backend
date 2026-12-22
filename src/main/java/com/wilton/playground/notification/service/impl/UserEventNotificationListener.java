@@ -19,7 +19,7 @@ import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 
 @Component
-public class UserEventNotificationListener {
+class UserEventNotificationListener {
 
     private static final Logger log = LoggerFactory.getLogger(UserEventNotificationListener.class);
 
@@ -27,7 +27,7 @@ public class UserEventNotificationListener {
     private final NotificationRepository notificationRepository;
 
     @Autowired
-    public UserEventNotificationListener(
+    UserEventNotificationListener(
             NotificationPublisher notificationPublisher, NotificationRepository notificationRepository) {
         this.notificationPublisher = notificationPublisher;
         this.notificationRepository = notificationRepository;
