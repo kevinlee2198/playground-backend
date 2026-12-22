@@ -17,7 +17,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-public class GuestController {
+class GuestController {
     private static final int DEFAULT_FIRST = 10;
     private static final int MAX_FIRST = 50;
     private static final int MAX_SEARCH_LENGTH = 100;
@@ -27,7 +27,7 @@ public class GuestController {
     private final CursorStrategy<ScrollPosition> cursorStrategy;
 
     @Autowired
-    public GuestController(
+    GuestController(
             GuestService guestService,
             ConversionService conversionService,
             CursorStrategy<ScrollPosition> cursorStrategy) {

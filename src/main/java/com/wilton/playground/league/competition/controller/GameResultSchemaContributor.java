@@ -38,7 +38,7 @@ import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-public class GameResultSchemaContributor {
+class GameResultSchemaContributor {
 
     private final GameResultRepository gameResultRepository;
     private final LeagueRepository leagueRepository;
@@ -51,7 +51,7 @@ public class GameResultSchemaContributor {
     private final ConversionService conversionService;
 
     @Autowired
-    public GameResultSchemaContributor(
+    GameResultSchemaContributor(
             GameResultRepository gameResultRepository,
             LeagueRepository leagueRepository,
             LeagueService leagueService,

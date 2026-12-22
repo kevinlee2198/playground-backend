@@ -100,7 +100,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-public class GameController {
+class GameController {
     private final GameService gameService;
     private final GameLifecycleService gameLifecycleService;
     private final GameMetadataService gameMetadataService;
@@ -111,7 +111,7 @@ public class GameController {
     private final GameRepository gameRepository;
 
     @Autowired
-    public GameController(
+    GameController(
             GameService gameService,
             GameLifecycleService gameLifecycleService,
             GameMetadataService gameMetadataService,

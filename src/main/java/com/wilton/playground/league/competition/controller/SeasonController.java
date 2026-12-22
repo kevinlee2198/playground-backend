@@ -64,7 +64,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-public class SeasonController {
+class SeasonController {
 
     private final SeasonService seasonService;
     private final LeagueService leagueService;
@@ -73,7 +73,7 @@ public class SeasonController {
     private final ConversionService conversionService;
 
     @Autowired
-    public SeasonController(
+    SeasonController(
             SeasonService seasonService,
             LeagueService leagueService,
             StandingsService standingsService,

@@ -39,7 +39,7 @@ import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Flux;
 
 @RestController
-public class GameSubscriptionController {
+class GameSubscriptionController {
     private final GameEventPublisher gameEventPublisher;
     private final GameService gameService;
     private final GameParticipantService gameParticipantService;
@@ -47,7 +47,7 @@ public class GameSubscriptionController {
     private final GameGraphQLDtoFactory gameGraphQLDtoFactory;
 
     @Autowired
-    public GameSubscriptionController(
+    GameSubscriptionController(
             GameEventPublisher gameEventPublisher,
             GameService gameService,
             GameParticipantService gameParticipantService,

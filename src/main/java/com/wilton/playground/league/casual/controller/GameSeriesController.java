@@ -76,7 +76,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-public class GameSeriesController {
+class GameSeriesController {
 
     private final GameSeriesService gameSeriesService;
     private final GroupService groupService;
@@ -86,7 +86,7 @@ public class GameSeriesController {
     private final RruleValidator rruleValidator;
 
     @Autowired
-    public GameSeriesController(
+    GameSeriesController(
             GameSeriesService gameSeriesService,
             GroupService groupService,
             ConversionService conversionService,

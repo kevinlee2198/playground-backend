@@ -26,14 +26,13 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-public class GameFromSeriesController {
+class GameFromSeriesController {
 
     private final GameFromSeriesService gameFromSeriesService;
     private final GameGraphQLDtoFactory gameGraphQLDtoFactory;
 
     @Autowired
-    public GameFromSeriesController(
-            GameFromSeriesService gameFromSeriesService, GameGraphQLDtoFactory gameGraphQLDtoFactory) {
+    GameFromSeriesController(GameFromSeriesService gameFromSeriesService, GameGraphQLDtoFactory gameGraphQLDtoFactory) {
         this.gameFromSeriesService = gameFromSeriesService;
         this.gameGraphQLDtoFactory = gameGraphQLDtoFactory;
     }

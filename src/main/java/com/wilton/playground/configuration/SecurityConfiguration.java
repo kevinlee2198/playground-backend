@@ -18,13 +18,13 @@ import org.springframework.web.filter.CorsFilter;
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity(securedEnabled = true)
-public class SecurityConfiguration {
+class SecurityConfiguration {
     private final CorsFilter corsFilter;
     private final PlaygroundDelegatingHandlerExceptionResolver playgroundDelegatingHandlerExceptionResolver;
     private final PlaygroundPrincipalJwtAuthenticationConverter playgroundPrincipalJwtAuthenticationConverter;
 
     @Autowired
-    public SecurityConfiguration(
+    SecurityConfiguration(
             CorsFilter corsFilter,
             PlaygroundDelegatingHandlerExceptionResolver playgroundDelegatingHandlerExceptionResolver,
             PlaygroundPrincipalJwtAuthenticationConverter playgroundPrincipalJwtAuthenticationConverter) {

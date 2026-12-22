@@ -28,7 +28,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.util.CollectionUtils;
 
-public abstract class AbstractStatisticController {
+abstract class AbstractStatisticController {
     protected final PlaygroundUserRepository playgroundUserRepository;
     protected final GameService gameService;
     protected final GameGraphQLDtoFactory gameGraphQLDtoFactory;

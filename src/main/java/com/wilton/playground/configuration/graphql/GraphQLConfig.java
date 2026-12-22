@@ -77,7 +77,7 @@ import org.springframework.graphql.data.method.annotation.support.AnnotatedContr
 import org.springframework.graphql.execution.RuntimeWiringConfigurer;
 
 @Configuration
-public class GraphQLConfig {
+class GraphQLConfig {
     @Bean
     public static BeanPostProcessor strictIdArgumentBinding() {
         return new BeanPostProcessor() {

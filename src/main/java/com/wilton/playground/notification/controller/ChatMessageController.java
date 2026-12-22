@@ -61,13 +61,13 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-public class ChatMessageController {
+class ChatMessageController {
     private final ChatMessageService chatMessageService;
     private final ConversionService conversionService;
     private final ResourceService resourceService;
 
     @Autowired
-    public ChatMessageController(
+    ChatMessageController(
             ChatMessageService chatMessageService,
             ConversionService conversionService,
             ResourceService resourceService) {

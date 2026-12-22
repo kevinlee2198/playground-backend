@@ -70,7 +70,7 @@ import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-public class LeagueNotificationController {
+class LeagueNotificationController {
 
     private final PlaygroundUserService playgroundUserService;
     private final GameService gameService;
@@ -84,7 +84,7 @@ public class LeagueNotificationController {
     private final ConversionService conversionService;
 
     @Autowired
-    public LeagueNotificationController(
+    LeagueNotificationController(
             PlaygroundUserService playgroundUserService,
             GameService gameService,
             GameGraphQLDtoFactory gameGraphQLDtoFactory,

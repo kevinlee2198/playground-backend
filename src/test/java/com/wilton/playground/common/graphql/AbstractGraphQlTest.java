@@ -5,11 +5,10 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.configuration.api.exception.GraphQLExceptionAdvice;
-import com.wilton.playground.configuration.graphql.GraphQLConfig;
-import com.wilton.playground.configuration.graphql.ResultUnionTypeResolverConfiguration;
+import com.wilton.playground.configuration.api.exception.TestGraphQlExceptionAdviceConfiguration;
+import com.wilton.playground.configuration.graphql.TestGraphQlWiringConfiguration;
 import com.wilton.playground.configuration.security.PlaygroundPrincipalJwtAuthenticationConverter;
-import com.wilton.playground.user.config.HiddenUserConfiguration;
+import com.wilton.playground.user.config.TestHiddenUserConfiguration;
 import com.wilton.playground.user.controller.dto.HiddenUsers;
 import com.wilton.playground.user.repository.UserBlockRepository;
 import com.wilton.playground.user.service.BlockedUserContextImpl;
@@ -25,12 +24,11 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @Import({
-    GraphQLConfig.class,
-    ResultUnionTypeResolverConfiguration.class,
+    TestGraphQlWiringConfiguration.class,
     TestGraphQlConfiguration.class,
-    GraphQLExceptionAdvice.class,
+    TestGraphQlExceptionAdviceConfiguration.class,
     HiddenUsers.class,
-    HiddenUserConfiguration.class
+    TestHiddenUserConfiguration.class
 })
 @TestPropertySource(properties = "playground.hidden-user.handle-hmac-key=graphql-slice-test-hidden-user-key-0123456789")
 public abstract class AbstractGraphQlTest {

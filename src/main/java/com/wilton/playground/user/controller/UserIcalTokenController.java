@@ -13,15 +13,14 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-public class UserIcalTokenController {
+class UserIcalTokenController {
 
     private final UserIcalTokenService userIcalTokenService;
 
     private final IcalTokenRateLimiter icalTokenRateLimiter;
 
     @Autowired
-    public UserIcalTokenController(
-            UserIcalTokenService userIcalTokenService, IcalTokenRateLimiter icalTokenRateLimiter) {
+    UserIcalTokenController(UserIcalTokenService userIcalTokenService, IcalTokenRateLimiter icalTokenRateLimiter) {
         this.userIcalTokenService = userIcalTokenService;
         this.icalTokenRateLimiter = icalTokenRateLimiter;
     }

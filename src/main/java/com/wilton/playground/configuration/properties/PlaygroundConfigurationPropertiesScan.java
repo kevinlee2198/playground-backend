@@ -5,4 +5,4 @@ import org.springframework.context.annotation.Configuration;
 
 @Configuration
 @ConfigurationPropertiesScan
-public class PlaygroundConfigurationPropertiesScan {}
+class PlaygroundConfigurationPropertiesScan {}

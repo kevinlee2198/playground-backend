@@ -20,13 +20,13 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-public class FeedController {
+class FeedController {
 
     private final FollowingActivityFeedService feedService;
     private final GameGraphQLDtoFactory gameGraphQLDtoFactory;
 
     @Autowired
-    public FeedController(FollowingActivityFeedService feedService, GameGraphQLDtoFactory gameGraphQLDtoFactory) {
+    FeedController(FollowingActivityFeedService feedService, GameGraphQLDtoFactory gameGraphQLDtoFactory) {
         this.feedService = feedService;
         this.gameGraphQLDtoFactory = gameGraphQLDtoFactory;
     }

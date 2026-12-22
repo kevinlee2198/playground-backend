@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
  * same empty calendar (see {@link IcalCalendar#empty()}). Never log the token.
  */
 @RestController
-public class IcalFeedController {
+class IcalFeedController {
 
     private static final MediaType TEXT_CALENDAR = new MediaType("text", "calendar", StandardCharsets.UTF_8);
 
@@ -30,7 +30,7 @@ public class IcalFeedController {
     private final IcalSerializer icalSerializer;
 
     @Autowired
-    public IcalFeedController(IcalFeedService icalFeedService, IcalSerializer icalSerializer) {
+    IcalFeedController(IcalFeedService icalFeedService, IcalSerializer icalSerializer) {
         this.icalFeedService = icalFeedService;
         this.icalSerializer = icalSerializer;
     }

@@ -17,12 +17,12 @@ import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-public class LocationController {
+class LocationController {
     private final LocationService locationService;
     private final ConversionService conversionService;
 
     @Autowired
-    public LocationController(LocationService locationService, ConversionService conversionService) {
+    LocationController(LocationService locationService, ConversionService conversionService) {
         this.locationService = locationService;
         this.conversionService = conversionService;
     }

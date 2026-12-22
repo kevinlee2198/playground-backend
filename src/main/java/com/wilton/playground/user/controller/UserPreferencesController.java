@@ -41,7 +41,7 @@ import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Mono;
 
 @RestController
-public class UserPreferencesController {
+class UserPreferencesController {
 
     private static final String PROFILE_VISIBLE_LOADER = "profileVisible";
     private static final String ATHLETIC_PROFILE_VISIBLE_LOADER = "athleticProfileVisible";
@@ -52,7 +52,7 @@ public class UserPreferencesController {
     private final ConversionService conversionService;
 
     @Autowired
-    public UserPreferencesController(
+    UserPreferencesController(
             UserPreferencesService userPreferencesService,
             UserPreferencesRepository userPreferencesRepository,
             ConversionService conversionService,

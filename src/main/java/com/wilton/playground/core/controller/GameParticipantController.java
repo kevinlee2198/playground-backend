@@ -114,7 +114,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-public class GameParticipantController {
+class GameParticipantController {
     private static final Logger log = LoggerFactory.getLogger(GameParticipantController.class);
 
     private final GameParticipantService gameParticipantService;
@@ -126,7 +126,7 @@ public class GameParticipantController {
     private final HiddenUsers hiddenUsers;
 
     @Autowired
-    public GameParticipantController(
+    GameParticipantController(
             GameParticipantService gameParticipantService,
             UserRosterCommands userRosterCommands,
             GameService gameService,

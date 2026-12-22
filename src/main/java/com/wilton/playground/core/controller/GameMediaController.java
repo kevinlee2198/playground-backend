@@ -71,7 +71,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-public class GameMediaController {
+class GameMediaController {
 
     private final GameMediaService gameMediaService;
     private final ConversionService conversionService;
@@ -79,7 +79,7 @@ public class GameMediaController {
     private final ResourceService resourceService;
 
     @Autowired
-    public GameMediaController(
+    GameMediaController(
             GameMediaService gameMediaService,
             ConversionService conversionService,
             PlaygroundUserService playgroundUserService,

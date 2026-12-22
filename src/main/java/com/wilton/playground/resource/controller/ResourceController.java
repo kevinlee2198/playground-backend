@@ -50,14 +50,14 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-public class ResourceController {
+class ResourceController {
     private static final Logger log = LoggerFactory.getLogger(ResourceController.class);
 
     private final ResourceService resourceService;
     private final ConversionService conversionService;
 
     @Autowired
-    public ResourceController(ResourceService resourceService, ConversionService conversionService) {
+    ResourceController(ResourceService resourceService, ConversionService conversionService) {
         this.resourceService = resourceService;
         this.conversionService = conversionService;
     }

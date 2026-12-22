@@ -53,7 +53,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-public class NotificationController {
+class NotificationController {
     private final NotificationService notificationService;
     private final PlaygroundUserService playgroundUserService;
     private final GameService gameService;
@@ -63,7 +63,7 @@ public class NotificationController {
     private final FollowRequestRepository followRequestRepository;
 
     @Autowired
-    public NotificationController(
+    NotificationController(
             NotificationService notificationService,
             PlaygroundUserService playgroundUserService,
             GameService gameService,

@@ -9,7 +9,7 @@ import tools.jackson.databind.ObjectMapper;
 
 @Configuration
 @EnableJpaAuditing
-public class JpaConfiguration {
+class JpaConfiguration {
     @Bean
     public HibernatePropertiesCustomizer jsonFormatMapperCustomizer(ObjectMapper objectMapper) {
         return properties ->

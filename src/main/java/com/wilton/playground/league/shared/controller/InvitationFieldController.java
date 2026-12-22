@@ -30,7 +30,7 @@ import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.stereotype.Controller;
 
 @Controller
-public class InvitationFieldController {
+class InvitationFieldController {
 
     private final InvitationOwnerReadGate ownerReadGate;
     private final OwnerArchiveGate ownerArchiveGate;
@@ -38,7 +38,7 @@ public class InvitationFieldController {
     private final ConversionService conversionService;
 
     @Autowired
-    public InvitationFieldController(
+    InvitationFieldController(
             InvitationOwnerReadGate ownerReadGate,
             OwnerArchiveGate ownerArchiveGate,
             PlaygroundUserService playgroundUserService,

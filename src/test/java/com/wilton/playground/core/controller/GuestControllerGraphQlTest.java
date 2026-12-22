@@ -18,7 +18,7 @@ import com.wilton.playground.core.controller.converter.OwnedGuestToGuestParticip
 import com.wilton.playground.core.controller.dto.GuestParticipantGraphQLDto;
 import com.wilton.playground.core.service.GuestService;
 import com.wilton.playground.core.service.dto.OwnedGuest;
-import com.wilton.playground.user.controller.UserController;
+import com.wilton.playground.user.controller.TestUserControllerConfiguration;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.nio.charset.StandardCharsets;
@@ -29,6 +29,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.KeysetScrollPosition;
 import org.springframework.data.domain.OffsetScrollPosition;
@@ -38,7 +39,8 @@ import org.springframework.graphql.execution.ErrorType;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-@GraphQlTest({UserController.class, GuestController.class})
+@GraphQlTest(GuestController.class)
+@Import(TestUserControllerConfiguration.class)
 class GuestControllerGraphQlTest extends AbstractGraphQlTest {
 
     private static final Long OWNER_ID = 1L;

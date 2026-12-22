@@ -63,7 +63,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-public class FollowController {
+class FollowController {
     private static final Sort FOLLOW_DEFAULT_SORT =
             Sort.by("createdDate").descending().and(Sort.by("id").descending());
 
@@ -72,7 +72,7 @@ public class FollowController {
     private final ConversionService conversionService;
 
     @Autowired
-    public FollowController(
+    FollowController(
             FollowService followService,
             PlaygroundUserService playgroundUserService,
             ConversionService conversionService) {

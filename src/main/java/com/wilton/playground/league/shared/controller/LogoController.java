@@ -19,13 +19,13 @@ import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.stereotype.Controller;
 
 @Controller
-public class LogoController {
+class LogoController {
 
     private final ResourceService resourceService;
     private final ConversionService conversionService;
 
     @Autowired
-    public LogoController(ResourceService resourceService, ConversionService conversionService) {
+    LogoController(ResourceService resourceService, ConversionService conversionService) {
         this.resourceService = resourceService;
         this.conversionService = conversionService;
     }

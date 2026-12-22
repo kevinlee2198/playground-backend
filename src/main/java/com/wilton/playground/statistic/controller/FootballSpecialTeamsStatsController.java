@@ -47,11 +47,11 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-public class FootballSpecialTeamsStatsController extends AbstractStatisticController {
+class FootballSpecialTeamsStatsController extends AbstractStatisticController {
     private final FootballSpecialTeamsStatsService footballSpecialTeamsStatsService;
 
     @Autowired
-    public FootballSpecialTeamsStatsController(
+    FootballSpecialTeamsStatsController(
             FootballSpecialTeamsStatsService footballSpecialTeamsStatsService,
             PlaygroundUserRepository playgroundUserRepository,
             GameService gameService,

@@ -59,7 +59,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-public class OrganizationController {
+class OrganizationController {
 
     private final OrganizationService organizationService;
     private final OrganizationAdminRepository organizationAdminRepository;
@@ -67,7 +67,7 @@ public class OrganizationController {
     private final ConversionService conversionService;
 
     @Autowired
-    public OrganizationController(
+    OrganizationController(
             OrganizationService organizationService,
             OrganizationAdminRepository organizationAdminRepository,
             PlaygroundUserService playgroundUserService,

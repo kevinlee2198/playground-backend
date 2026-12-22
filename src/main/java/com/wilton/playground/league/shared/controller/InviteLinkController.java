@@ -54,13 +54,13 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 
 @Controller
-public class InviteLinkController {
+class InviteLinkController {
 
     private final InviteLinkService inviteLinkService;
     private final ConversionService conversionService;
 
     @Autowired
-    public InviteLinkController(InviteLinkService inviteLinkService, ConversionService conversionService) {
+    InviteLinkController(InviteLinkService inviteLinkService, ConversionService conversionService) {
         this.inviteLinkService = inviteLinkService;
         this.conversionService = conversionService;
     }

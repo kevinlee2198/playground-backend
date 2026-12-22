@@ -35,7 +35,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-public class StandingRsvpController {
+class StandingRsvpController {
 
     private final StandingRsvpService standingRsvpService;
     private final GameSeriesService gameSeriesService;
@@ -43,7 +43,7 @@ public class StandingRsvpController {
     private final ConversionService conversionService;
 
     @Autowired
-    public StandingRsvpController(
+    StandingRsvpController(
             StandingRsvpService standingRsvpService,
             GameSeriesService gameSeriesService,
             PlaygroundUserService playgroundUserService,

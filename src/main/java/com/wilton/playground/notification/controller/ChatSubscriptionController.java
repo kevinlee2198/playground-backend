@@ -31,14 +31,14 @@ import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Flux;
 
 @RestController
-public class ChatSubscriptionController {
+class ChatSubscriptionController {
     private final ChatEventPublisher eventPublisher;
     private final ChatMessageService chatMessageService;
     private final ChatRoomService chatRoomService;
     private final ConversionService conversionService;
 
     @Autowired
-    public ChatSubscriptionController(
+    ChatSubscriptionController(
             ChatEventPublisher eventPublisher,
             ChatMessageService chatMessageService,
             ChatRoomService chatRoomService,

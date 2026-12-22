@@ -16,7 +16,7 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
-import com.wilton.playground.core.controller.GameController;
+import com.wilton.playground.core.controller.TestGameControllerConfiguration;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
@@ -32,12 +32,14 @@ import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-@GraphQlTest({LocationController.class, GameController.class})
+@GraphQlTest(LocationController.class)
+@Import(TestGameControllerConfiguration.class)
 class LocationControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean

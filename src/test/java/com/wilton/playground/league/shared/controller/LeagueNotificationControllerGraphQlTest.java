@@ -34,7 +34,7 @@ import com.wilton.playground.league.shared.domain.Invitation;
 import com.wilton.playground.league.shared.domain.InviteLink;
 import com.wilton.playground.league.shared.repository.InvitationRepository;
 import com.wilton.playground.league.shared.repository.InviteLinkRepository;
-import com.wilton.playground.notification.controller.NotificationController;
+import com.wilton.playground.notification.controller.TestNotificationControllerConfiguration;
 import com.wilton.playground.notification.controller.dto.GameCancelledNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameForfeitedNotificationGraphQLDto;
 import com.wilton.playground.notification.controller.dto.GameIssueReportedNotificationGraphQLDto;
@@ -75,12 +75,14 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-@GraphQlTest({NotificationController.class, LeagueNotificationController.class})
+@GraphQlTest(LeagueNotificationController.class)
+@Import(TestNotificationControllerConfiguration.class)
 class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean

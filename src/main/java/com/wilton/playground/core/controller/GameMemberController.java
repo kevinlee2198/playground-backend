@@ -42,12 +42,12 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-public class GameMemberController {
+class GameMemberController {
     private final GameMemberService gameMemberService;
     private final GameMemberRepository gameMemberRepository;
 
     @Autowired
-    public GameMemberController(GameMemberService gameMemberService, GameMemberRepository gameMemberRepository) {
+    GameMemberController(GameMemberService gameMemberService, GameMemberRepository gameMemberRepository) {
         this.gameMemberService = gameMemberService;
         this.gameMemberRepository = gameMemberRepository;
     }

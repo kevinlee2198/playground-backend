@@ -44,7 +44,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-public class GroupMembershipController {
+class GroupMembershipController {
 
     private final GroupMembershipService groupMembershipService;
     private final GroupService groupService;
@@ -52,7 +52,7 @@ public class GroupMembershipController {
     private final ConversionService conversionService;
 
     @Autowired
-    public GroupMembershipController(
+    GroupMembershipController(
             GroupMembershipService groupMembershipService,
             GroupService groupService,
             PlaygroundUserService playgroundUserService,

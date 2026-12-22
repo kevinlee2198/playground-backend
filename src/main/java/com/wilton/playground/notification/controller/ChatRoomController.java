@@ -72,12 +72,12 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-public class ChatRoomController {
+class ChatRoomController {
     private final ChatRoomService chatRoomService;
     private final ConversionService conversionService;
 
     @Autowired
-    public ChatRoomController(ChatRoomService chatRoomService, ConversionService conversionService) {
+    ChatRoomController(ChatRoomService chatRoomService, ConversionService conversionService) {
         this.chatRoomService = chatRoomService;
         this.conversionService = conversionService;
     }

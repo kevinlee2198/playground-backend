@@ -5,4 +5,4 @@ import org.springframework.context.annotation.Configuration;
 
 @Configuration
 @EnableConfigurationProperties({IcalProperties.class, ApiBaseUrlProperties.class})
-public class IcalFeedConfiguration {}
+class IcalFeedConfiguration {}

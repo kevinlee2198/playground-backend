@@ -20,7 +20,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 
 @RestControllerAdvice
 @Order(2)
-public class SpringSecurityExceptionHandlerAdvice extends ResponseEntityExceptionHandler {
+class SpringSecurityExceptionHandlerAdvice extends ResponseEntityExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(SpringSecurityExceptionHandlerAdvice.class);
 
     @ExceptionHandler(AuthenticationException.class)

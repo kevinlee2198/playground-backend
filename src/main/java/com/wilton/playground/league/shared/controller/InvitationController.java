@@ -72,7 +72,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 
 @Controller
-public class InvitationController {
+class InvitationController {
 
     private static final String EMAIL_INVITATIONS_UNAVAILABLE_MESSAGE =
             "Email invitations are not available yet. Invite existing users by id or share an invite link.";
@@ -82,7 +82,7 @@ public class InvitationController {
     private final PlaygroundUserService playgroundUserService;
 
     @Autowired
-    public InvitationController(
+    InvitationController(
             InvitationService invitationService,
             ConversionService conversionService,
             PlaygroundUserService playgroundUserService) {

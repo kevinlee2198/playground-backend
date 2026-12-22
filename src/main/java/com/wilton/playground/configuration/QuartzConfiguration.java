@@ -20,7 +20,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 @Configuration
-public class QuartzConfiguration {
+class QuartzConfiguration {
     @Bean
     public JobDetail staleCleanupJobDetail() {
         return JobBuilder.newJob(StaleResourceCleanupJob.class)

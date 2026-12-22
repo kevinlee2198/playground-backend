@@ -57,7 +57,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-public class OccurrenceRsvpController {
+class OccurrenceRsvpController {
 
     private final OccurrenceRsvpService occurrenceRsvpService;
     private final GameSeriesService gameSeriesService;
@@ -65,7 +65,7 @@ public class OccurrenceRsvpController {
     private final ConversionService conversionService;
 
     @Autowired
-    public OccurrenceRsvpController(
+    OccurrenceRsvpController(
             OccurrenceRsvpService occurrenceRsvpService,
             GameSeriesService gameSeriesService,
             PlaygroundUserService playgroundUserService,

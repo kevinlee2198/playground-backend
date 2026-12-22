@@ -20,13 +20,13 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-public class GameIssueController {
+class GameIssueController {
 
     private final GameIssueReportService gameIssueReportService;
     private final ConversionService conversionService;
 
     @Autowired
-    public GameIssueController(GameIssueReportService gameIssueReportService, ConversionService conversionService) {
+    GameIssueController(GameIssueReportService gameIssueReportService, ConversionService conversionService) {
         this.gameIssueReportService = gameIssueReportService;
         this.conversionService = conversionService;
     }

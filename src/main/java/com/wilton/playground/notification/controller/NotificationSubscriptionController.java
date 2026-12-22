@@ -27,13 +27,13 @@ import org.springframework.web.bind.annotation.RestController;
 import reactor.core.publisher.Flux;
 
 @RestController
-public class NotificationSubscriptionController {
+class NotificationSubscriptionController {
     private final NotificationEventPublisher eventPublisher;
     private final NotificationService notificationService;
     private final ConversionService conversionService;
 
     @Autowired
-    public NotificationSubscriptionController(
+    NotificationSubscriptionController(
             NotificationEventPublisher eventPublisher,
             NotificationService notificationService,
             ConversionService conversionService) {

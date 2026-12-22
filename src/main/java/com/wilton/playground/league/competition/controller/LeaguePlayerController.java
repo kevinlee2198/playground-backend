@@ -65,7 +65,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-public class LeaguePlayerController {
+class LeaguePlayerController {
 
     private final LeaguePlayerService leaguePlayerService;
     private final LeagueService leagueService;
@@ -73,7 +73,7 @@ public class LeaguePlayerController {
     private final ConversionService conversionService;
 
     @Autowired
-    public LeaguePlayerController(
+    LeaguePlayerController(
             LeaguePlayerService leaguePlayerService,
             LeagueService leagueService,
             PlaygroundUserService playgroundUserService,

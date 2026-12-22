@@ -13,7 +13,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 
 @RestControllerAdvice
 @Order(3)
-public class DefaultExceptionHandlerAdvice extends ResponseEntityExceptionHandler {
+class DefaultExceptionHandlerAdvice extends ResponseEntityExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(DefaultExceptionHandlerAdvice.class);
 
     @ExceptionHandler(Exception.class)

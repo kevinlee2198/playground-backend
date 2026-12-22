@@ -11,7 +11,7 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
-import com.wilton.playground.core.controller.GameController;
+import com.wilton.playground.core.controller.TestGameControllerConfiguration;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
@@ -39,10 +39,12 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-@GraphQlTest({GameContextGroupContributor.class, GameController.class})
+@GraphQlTest(GameContextGroupContributor.class)
+@Import(TestGameControllerConfiguration.class)
 class GameContextGroupContributorGraphQlTest extends AbstractGraphQlTest {
 
     private static final Long GAME_ID = 900L;

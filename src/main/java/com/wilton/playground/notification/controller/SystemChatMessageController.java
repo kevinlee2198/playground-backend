@@ -22,13 +22,12 @@ import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-public class SystemChatMessageController {
+class SystemChatMessageController {
     private final PlaygroundUserService playgroundUserService;
     private final ConversionService conversionService;
 
     @Autowired
-    public SystemChatMessageController(
-            PlaygroundUserService playgroundUserService, ConversionService conversionService) {
+    SystemChatMessageController(PlaygroundUserService playgroundUserService, ConversionService conversionService) {
         this.playgroundUserService = playgroundUserService;
         this.conversionService = conversionService;
     }

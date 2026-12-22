@@ -25,6 +25,7 @@ import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.CachePut;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.context.event.EventListener;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.GraphQlExceptionHandler;
@@ -37,7 +38,9 @@ import org.springframework.security.access.prepost.PostFilter;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.access.prepost.PreFilter;
 import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Controller;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RequestMapping;
 
@@ -84,6 +87,18 @@ class VisibilityConventionsTest {
     private static final DescribedPredicate<JavaClass> LISTENERS =
             containAnyMethodsThat(metaAnnotatedWith(EventListener.class)).and(TOP_LEVEL_CLASSES);
 
+    private static final DescribedPredicate<JavaClass> CONTROLLERS =
+            TOP_LEVEL_CLASSES.and(metaAnnotatedWith(Controller.class));
+
+    private static final DescribedPredicate<JavaClass> EXCEPTION_ADVICE =
+            TOP_LEVEL_CLASSES.and(metaAnnotatedWith(ControllerAdvice.class));
+
+    private static final DescribedPredicate<JavaClass> CONFIGURATION =
+            TOP_LEVEL_CLASSES.and(metaAnnotatedWith(Configuration.class));
+
+    private static final DescribedPredicate<JavaClass> HIDDEN_KINDS =
+            IMPLEMENTATIONS.or(LISTENERS).or(CONTROLLERS).or(EXCEPTION_ADVICE).or(CONFIGURATION);
+
     private static final DescribedPredicate<JavaClass> ARE_NOT_LISTED_EXCEPTIONS = describe(
             "are not listed in PUBLIC_WITH_A_REASON",
             type -> PUBLIC_WITH_A_REASON.keySet().stream().noneMatch(type::isEquivalentTo));
@@ -119,39 +134,63 @@ class VisibilityConventionsTest {
 
     @Test
     void implementationsAreHidden() {
-        classes()
-                .that(IMPLEMENTATIONS)
-                .and(ARE_NOT_LISTED_EXCEPTIONS)
-                .should()
-                .notBePublic()
-                .because("callers use the interface in the service package: delete \"public\", or move what others"
-                        + " need up into the service package (CLAUDE.md, \"Visibility\")")
-                .check(MAIN);
+        checkHidden(
+                IMPLEMENTATIONS,
+                "callers use the interface in the service package: delete \"public\", or move what others need up into"
+                        + " the service package (CLAUDE.md, \"Visibility\")");
     }
 
     @Test
     void listenersAreHidden() {
-        classes()
-                .that(LISTENERS)
-                .and(ARE_NOT_LISTED_EXCEPTIONS)
-                .should()
-                .notBePublic()
-                .because("Spring finds a listener and nothing may name it: delete \"public\" (CLAUDE.md,"
-                        + " \"Visibility\")")
-                .check(MAIN);
+        checkHidden(
+                LISTENERS,
+                "Spring finds a listener and nothing may name it: delete \"public\" (CLAUDE.md, \"Visibility\")");
+    }
+
+    @Test
+    void controllersAreHidden() {
+        checkHidden(
+                CONTROLLERS,
+                "Spring finds a controller and nothing may name it: delete \"public\" from the class and its"
+                        + " constructor, or move what others need into the service package (CLAUDE.md,"
+                        + " \"Visibility\")");
+    }
+
+    @Test
+    void exceptionAdviceIsHidden() {
+        checkHidden(
+                EXCEPTION_ADVICE,
+                "Spring finds exception advice and nothing may name it: delete \"public\" (CLAUDE.md, \"Visibility\")");
+    }
+
+    @Test
+    void configurationIsHidden() {
+        checkHidden(
+                CONFIGURATION,
+                "Spring finds a configuration class and nothing may name it: delete \"public\", and move a constant"
+                        + " that others need to the type that owns the idea (CLAUDE.md, \"Visibility\")");
     }
 
     @Test
     void everyListedExceptionIsStillNeeded() {
         List<String> stale = PUBLIC_WITH_A_REASON.keySet().stream()
                 .map(MAIN::get)
-                .filter(type -> !type.getModifiers().contains(JavaModifier.PUBLIC)
-                        || !IMPLEMENTATIONS.or(LISTENERS).test(type))
+                .filter(type -> !type.getModifiers().contains(JavaModifier.PUBLIC) || !HIDDEN_KINDS.test(type))
                 .map(JavaClass::getName)
                 .toList();
 
         assertThat(stale)
                 .as("These classes no longer break a rule: delete their entries from PUBLIC_WITH_A_REASON")
                 .isEmpty();
+    }
+
+    private static void checkHidden(DescribedPredicate<JavaClass> kind, String reason) {
+        classes()
+                .that(kind)
+                .and(ARE_NOT_LISTED_EXCEPTIONS)
+                .should()
+                .notBePublic()
+                .because(reason)
+                .check(MAIN);
     }
 }

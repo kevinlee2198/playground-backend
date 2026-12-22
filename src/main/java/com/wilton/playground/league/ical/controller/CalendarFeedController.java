@@ -26,7 +26,7 @@ import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.stereotype.Controller;
 
 @Controller
-public class CalendarFeedController {
+class CalendarFeedController {
 
     private final LeagueService leagueService;
     private final OrganizationService organizationService;
@@ -36,7 +36,7 @@ public class CalendarFeedController {
     private final IcalUrlBuilder urlBuilder;
 
     @Autowired
-    public CalendarFeedController(
+    CalendarFeedController(
             LeagueService leagueService,
             OrganizationService organizationService,
             GroupMembershipService groupMembershipService,

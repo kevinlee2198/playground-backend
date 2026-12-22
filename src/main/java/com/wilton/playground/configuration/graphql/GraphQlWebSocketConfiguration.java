@@ -16,7 +16,7 @@ import org.springframework.scheduling.TaskScheduler;
 import org.springframework.scheduling.concurrent.SimpleAsyncTaskScheduler;
 
 @Configuration
-public class GraphQlWebSocketConfiguration {
+class GraphQlWebSocketConfiguration {
 
     @Bean
     public GraphQlWebSocketHandler graphQlWebSocketHandler(

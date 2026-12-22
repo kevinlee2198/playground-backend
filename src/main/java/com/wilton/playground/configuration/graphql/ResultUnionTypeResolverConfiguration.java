@@ -6,7 +6,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.graphql.execution.ClassNameTypeResolver;
 
 @Configuration
-public class ResultUnionTypeResolverConfiguration {
+class ResultUnionTypeResolverConfiguration {
 
     private static final String DTO_SUFFIX = "GraphQLDto";
 

@@ -5,4 +5,4 @@ import org.springframework.context.annotation.Configuration;
 
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(HiddenUserProperties.class)
-public class HiddenUserConfiguration {}
+class HiddenUserConfiguration {}

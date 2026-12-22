@@ -6,7 +6,7 @@ import org.springframework.modulith.Modulithic;
 
 @SpringBootApplication
 @Modulithic(sharedModules = "common")
-public class PlaygroundApplication {
+class PlaygroundApplication {
 
     public static void main(String[] args) {
         SpringApplication.run(PlaygroundApplication.class, args);

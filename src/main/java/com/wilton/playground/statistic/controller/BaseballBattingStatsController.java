@@ -47,11 +47,11 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-public class BaseballBattingStatsController extends AbstractStatisticController {
+class BaseballBattingStatsController extends AbstractStatisticController {
     private final BaseballBattingStatsService baseballBattingStatsService;
 
     @Autowired
-    public BaseballBattingStatsController(
+    BaseballBattingStatsController(
             BaseballBattingStatsService baseballBattingStatsService,
             PlaygroundUserRepository playgroundUserRepository,
             GameService gameService,

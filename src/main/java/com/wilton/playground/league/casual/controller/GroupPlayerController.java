@@ -51,7 +51,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-public class GroupPlayerController {
+class GroupPlayerController {
 
     private final GroupPlayerService groupPlayerService;
     private final GroupService groupService;
@@ -59,7 +59,7 @@ public class GroupPlayerController {
     private final ConversionService conversionService;
 
     @Autowired
-    public GroupPlayerController(
+    GroupPlayerController(
             GroupPlayerService groupPlayerService,
             GroupService groupService,
             PlaygroundUserService playgroundUserService,

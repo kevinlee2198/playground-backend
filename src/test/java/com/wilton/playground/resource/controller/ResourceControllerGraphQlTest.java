@@ -11,14 +11,6 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.test.TestConstants;
-import com.wilton.playground.core.controller.GameController;
-import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
-import com.wilton.playground.core.repository.GameRepository;
-import com.wilton.playground.core.service.FollowingActivityFeedService;
-import com.wilton.playground.core.service.GameCapabilityService;
-import com.wilton.playground.core.service.GameLifecycleService;
-import com.wilton.playground.core.service.GameMetadataService;
-import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.resource.controller.dto.ImageResourceGraphQLDto;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.UploadPurpose;
@@ -40,7 +32,7 @@ import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-@GraphQlTest({ResourceController.class, GameController.class})
+@GraphQlTest(ResourceController.class)
 class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
@@ -48,27 +40,6 @@ class ResourceControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private ConversionService conversionService;
-
-    @MockitoBean
-    private GameService gameService;
-
-    @MockitoBean
-    private GameLifecycleService gameLifecycleService;
-
-    @MockitoBean
-    private GameCapabilityService gameCapabilityService;
-
-    @MockitoBean
-    private GameMetadataService gameMetadataService;
-
-    @MockitoBean
-    private GameGraphQLDtoFactory gameGraphQLDtoFactory;
-
-    @MockitoBean
-    private GameRepository gameRepository;
-
-    @MockitoBean
-    private FollowingActivityFeedService followingActivityFeedService;
 
     @Test
     void requestUpload_returnsResponse() {

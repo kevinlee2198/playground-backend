@@ -54,7 +54,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-public class LeagueScheduleController {
+class LeagueScheduleController {
 
     private static final Logger log = LoggerFactory.getLogger(LeagueScheduleController.class);
 
@@ -64,7 +64,7 @@ public class LeagueScheduleController {
     private final ConversionService conversionService;
 
     @Autowired
-    public LeagueScheduleController(LeagueScheduleService scheduleService, ConversionService conversionService) {
+    LeagueScheduleController(LeagueScheduleService scheduleService, ConversionService conversionService) {
         this.scheduleService = scheduleService;
         this.conversionService = conversionService;
     }

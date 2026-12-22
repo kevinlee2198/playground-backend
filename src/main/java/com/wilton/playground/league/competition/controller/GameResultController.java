@@ -51,13 +51,13 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-public class GameResultController {
+class GameResultController {
 
     private final GameResultService gameResultService;
     private final ConversionService conversionService;
 
     @Autowired
-    public GameResultController(GameResultService gameResultService, ConversionService conversionService) {
+    GameResultController(GameResultService gameResultService, ConversionService conversionService) {
         this.gameResultService = gameResultService;
         this.conversionService = conversionService;
     }

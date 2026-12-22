@@ -43,7 +43,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-public class GameRecordingController {
+class GameRecordingController {
 
     private static final String RECORD_REQUEST_INDEX = "game_record_request_uidx";
 
@@ -53,7 +53,7 @@ public class GameRecordingController {
     private final PlaygroundUserService playgroundUserService;
 
     @Autowired
-    public GameRecordingController(
+    GameRecordingController(
             GameRecordingService gameRecordingService,
             ConversionService conversionService,
             GameGraphQLDtoFactory gameGraphQLDtoFactory,

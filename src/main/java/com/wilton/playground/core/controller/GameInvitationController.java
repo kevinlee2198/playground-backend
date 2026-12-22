@@ -69,7 +69,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-public class GameInvitationController {
+class GameInvitationController {
 
     private static final Logger log = LoggerFactory.getLogger(GameInvitationController.class);
 
@@ -81,7 +81,7 @@ public class GameInvitationController {
     private final GameGraphQLDtoFactory gameGraphQLDtoFactory;
 
     @Autowired
-    public GameInvitationController(
+    GameInvitationController(
             GameInvitationService gameInvitationService,
             GameMemberService gameMemberService,
             GameService gameService,

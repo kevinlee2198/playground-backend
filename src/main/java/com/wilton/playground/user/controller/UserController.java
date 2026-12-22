@@ -42,12 +42,12 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-public class UserController {
+class UserController {
     private final PlaygroundUserService playgroundUserService;
     private final ConversionService conversionService;
 
     @Autowired
-    public UserController(PlaygroundUserService playgroundUserService, ConversionService conversionService) {
+    UserController(PlaygroundUserService playgroundUserService, ConversionService conversionService) {
         this.playgroundUserService = playgroundUserService;
         this.conversionService = conversionService;
     }

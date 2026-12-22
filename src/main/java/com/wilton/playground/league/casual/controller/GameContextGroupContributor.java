@@ -24,14 +24,14 @@ import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-public class GameContextGroupContributor {
+class GameContextGroupContributor {
 
     private final GroupService groupService;
     private final GameSeriesService gameSeriesService;
     private final ConversionService conversionService;
 
     @Autowired
-    public GameContextGroupContributor(
+    GameContextGroupContributor(
             GroupService groupService, GameSeriesService gameSeriesService, ConversionService conversionService) {
         this.groupService = groupService;
         this.gameSeriesService = gameSeriesService;

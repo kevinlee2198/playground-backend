@@ -68,7 +68,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-public class GroupController {
+class GroupController {
 
     private final GroupService groupService;
     private final GroupMembershipService groupMembershipService;
@@ -78,7 +78,7 @@ public class GroupController {
     private final GameGraphQLDtoFactory gameGraphQLDtoFactory;
 
     @Autowired
-    public GroupController(
+    GroupController(
             GroupService groupService,
             GroupMembershipService groupMembershipService,
             ChatRoomService chatRoomService,
