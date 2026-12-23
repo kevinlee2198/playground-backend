@@ -139,10 +139,11 @@ class TeamInstanceDeletionRaceIntegrationTest extends AbstractIntegrationTest {
     @ValueSource(
             strings = {
                 "updateGameParticipant(input: { teamInstance: { id: %d, userIds: [%d] } })",
-                "updateGameParticipants(input: { teamInstances: { teamInstances: [{ id: %d, userIds: [%d] }] } })"
+                "updateGameParticipants(input: { teamInstances: { teamInstances: [{ id: %d, userIds: [%d] }] } })",
+                "addUserToTeamInstance(input: { teamInstanceId: %d, userId: %d })",
+                "addUsersToTeamInstance(input: { teamInstanceId: %d, userIds: [%d] })"
             })
-    void replacingARosterWhileAMemberWhoBlockedTheCallerIsRemoved_doesNotAddThemAgain(String replacement)
-            throws Exception {
+    void changingARosterWhileAMemberWhoBlockedTheCallerIsRemoved_doesNotAddThemAgain(String change) throws Exception {
         assertThat(typename(streamer, "blockUser(input: { userId: %d })".formatted(admin.id())))
                 .isEqualTo("BlockUserResponse");
 
@@ -155,7 +156,7 @@ class TeamInstanceDeletionRaceIntegrationTest extends AbstractIntegrationTest {
                     jdbc.update("DELETE FROM team_instance_members WHERE team_instance_id = ?", homeId);
                 },
                 "team_instance",
-                () -> typename(adminCaller, replacement.formatted(homeId, streamer.id())));
+                () -> typename(adminCaller, change.formatted(homeId, streamer.id())));
 
         assertThat(answer).isEqualTo("PlayerNotAddableError");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM team_instance_members", Integer.class))

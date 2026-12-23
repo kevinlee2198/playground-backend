@@ -10,12 +10,18 @@ import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface LeagueMembershipRepository extends JpaRepository<LeagueMembership, Long> {
 
     Optional<LeagueMembership> findByLeagueIdAndUserIdAndDepartedAtIsNull(Long leagueId, Long userId);
 
     List<LeagueMembership> findByUserIdAndDepartedAtIsNull(Long userId);
+
+    @Query("select m.leagueId as leagueId, m.role as role from LeagueMembership m"
+            + " where m.userId = :userId and m.departedAt is null")
+    List<LeagueRoleRow> findRoleRowsByUserId(@Param("userId") Long userId);
 
     List<LeagueMembership> findByLeagueIdInAndUserIdAndDepartedAtIsNull(Collection<Long> leagueIds, Long userId);
 

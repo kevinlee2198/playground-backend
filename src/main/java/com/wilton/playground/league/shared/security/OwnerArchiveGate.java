@@ -82,8 +82,9 @@ public class OwnerArchiveGate implements GameParentArchiveLookup {
     }
 
     /**
-     * The league lock of a write that targets a game. Call it first in the transaction, before the game is loaded,
-     * so the lock order is league → game → game_result → team_instance:
+     * The league lock of a write that targets a game. Call it before the game is loaded and before any other lock, so
+     * the lock order is league → game → game_result → team_instance. Only a role check on scalar rows may come before
+     * it, to refuse a caller without rights before the wait; it does not replace the one in step 3:
      *
      * <ol>
      *   <li>this method: an unlocked scalar read of the game's league id, then the league share lock;

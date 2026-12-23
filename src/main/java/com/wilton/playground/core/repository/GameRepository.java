@@ -31,25 +31,31 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * {@code PESSIMISTIC_WRITE}) until the transaction ends. It excludes other writers of the row but not the
      * {@code FOR KEY SHARE} that child-row FK checks take, so inserts referencing the game are not blocked.
      *
-     * <p>Transactions that write a {@code game} row, or decide on {@code game_status}, load it here first;
-     * several games go through {@link #findWithLockByIdInOrderByIdAsc}. That includes {@code deleteGame},
+     * <p>Transactions that write a {@code game} row load it here first, and so do those that decide on
+     * {@code game_status} before they write rosters, scores, results or invitations; several games go through
+     * {@link #findWithLockByIdInOrderByIdAsc}. Statistic saves take the share lock instead (below). Adding a media link,
+     * asking for and confirming an upload, starting a livestream and sending reminders take no game lock: they decide on
+     * the {@code game_status} of a plain read. Transactions that load the game here include {@code deleteGame},
      * which locks before its cascade deletes the child rows, and changes of the owner or the editors, which write no
      * {@code game} row but decide on the members the lock protects. Sending game invitations takes it too, so that two
-     * senders never insert invitations to one game at the same time. On a game with no league or group, roster writers
-     * (adds through {@code UserRosterCommands}, member removal, roster replacement, team and individual deletes) and
-     * singles score writers take this lock before loading any team instance or participant; member removal, deletes and
-     * roster replacement (including {@code userIds: null}, which empties the team) authorize on scalar rows before
-     * taking it.
-     * A roster replacement listing user ids, single or batch, takes the parent locks of all its games, then all its
-     * games and then all its teams, each in ascending id order, before any admission read; the service repeats the
-     * three in the same transaction. Known exceptions: on league and group games, roster writes other than roster
-     * replacement (adds, member removal, team and individual deletes, single and batch) and singles score writes read
-     * {@code game_status} without this lock, and so do {@code addGuestToTeamInstance} and
-     * {@code createGuestParticipant}. {@code deleteSeason} locks league →
+     * senders never insert invitations to one game at the same time. Roster writers (adds through
+     * {@code UserRosterCommands}, guests added to a team, member removal, roster replacement, team and individual
+     * deletes) and score writers take this lock before loading any team instance or participant. The mutations
+     * on game participants, a league's result report and its roster refresh authorize on scalar rows before taking it, so
+     * that a caller without rights does not wait for a game, and again after it, with the caller's roles read again
+     * ({@code PlaygroundPrincipal.getAttribute} keeps none in a transaction that can write). The other league writes of
+     * a game (confirming, disputing and voiding a result, rescheduling, forfeiting) and the changes of the game itself
+     * authorize only after it. The methods of
+     * {@code GameParticipantService} that create a team or an individual participant do not take it: their callers
+     * hold it or inserted the game in the same transaction.
+     * An add to a team and a roster replacement listing user ids, single or batch, take the parent locks of all their
+     * games, then all their games and then all their teams, each in ascending id order, before any admission read; the
+     * service repeats the three in the same transaction. {@code deleteSeason} locks league →
      * season → games (id order), and then the season's {@code league_team} rows and their rosters, which its delete
      * cascades to. A league archive locks league → games (id order) → seasons, the inverse of
      * {@code deleteSeason}'s season → games; that is safe because {@code deleteSeason} takes the league share lock
-     * first. A group archive locks group → series (id order) → games (id order). Waits are
+     * first. A group archive locks group → active series (id order) → games (id order), and leaving a group locks
+     * group (share) → every series of the group (id order) → games (id order). Waits are
      * bounded by {@code lock_timeout} (10 s, Hikari {@code connection-init-sql}) and fail with
      * {@code PessimisticLockingFailureException}. Never add a {@code jakarta.persistence.lock.timeout} hint of 0: that
      * renders {@code NOWAIT}, so a contended lock fails at once instead of waiting.
@@ -71,7 +77,9 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * from an occurrence and leaving a group lock the game and then its {@code individual_participant} rows (ascending
      * id) before they load that game's {@code occurrence_rsvp} rows, which a delete of the game or of an individual
      * participant updates through their foreign keys. On a game with teams, both lock the person's team only after
-     * these rows.
+     * these rows; that is safe because everything that locks a team locks its game first. Leaving a group deletes the
+     * {@code occurrence_rsvp} rows that have no game last, so that it also finds those whose game was deleted while it
+     * waited.
      *
      * <p>Statistic saves: parent (share) → game ({@code FOR SHARE}, ascending id,
      * {@link #findWithShareLockByIdInOrderByIdAsc}) → stats rows (advisory row locks before the rows) → game_revision

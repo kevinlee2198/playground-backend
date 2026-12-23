@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
@@ -43,6 +44,7 @@ import com.wilton.playground.league.competition.event.GameResultDisputedEvent;
 import com.wilton.playground.league.competition.event.GameResultReportedEvent;
 import com.wilton.playground.league.competition.repository.GameResultAuditRepository;
 import com.wilton.playground.league.competition.repository.GameResultRepository;
+import com.wilton.playground.league.competition.repository.LeagueAuthRow;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.dto.ConfirmedGameResult;
@@ -171,6 +173,10 @@ class GameResultServiceImplTest {
                 leagueService,
                 ownerArchiveGate);
         when(ownerArchiveGate.lockLeagueOfGame(any())).thenReturn(new GameLeagueLock(LEAGUE_ID, false));
+        LeagueAuthRow leagueRow = mock(LeagueAuthRow.class);
+        when(leagueRow.getId()).thenReturn(LEAGUE_ID);
+        when(gameRepository.findLeagueIdById(any())).thenReturn(Optional.of(LEAGUE_ID));
+        when(leagueRepository.findAuthRowById(LEAGUE_ID)).thenReturn(Optional.of(leagueRow));
         when(leagueGameReadGate.requireReadableLeagueGame(any(), any())).thenAnswer(inv -> {
             Long gameId = inv.getArgument(0);
             return gameRepository.findById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
@@ -341,8 +347,30 @@ class GameResultServiceImplTest {
 
             assertThatThrownBy(() -> service.report(GAME_ID, principal())).isInstanceOf(GameNotFoundException.class);
 
-            verify(permissionContext, never()).assertAllowed(any(), any(), any());
             verify(gameResultRepository, never()).save(any());
+        }
+
+        @Test
+        void roleDenied_takesNoLock() {
+            stubLeagueGame();
+            doThrow(new AccessDeniedException("denied")).when(permissionContext).assertAllowed(any(), any(), any());
+
+            assertThatThrownBy(() -> service.report(GAME_ID, principal()))
+                    .isInstanceOf(InsufficientLeagueRoleException.class);
+
+            verifyNoInteractions(ownerArchiveGate);
+            verify(gameRepository, never()).findWithLockById(any());
+        }
+
+        @Test
+        void roleDenied_onAnUnreadableGame_throwsGameNotFound() {
+            stubLeagueGame();
+            doThrow(new AccessDeniedException("denied")).when(permissionContext).assertAllowed(any(), any(), any());
+            doThrow(new GameNotFoundException(GAME_ID))
+                    .when(leagueGameReadGate)
+                    .requireReadableLeagueGame(any(), any());
+
+            assertThatThrownBy(() -> service.report(GAME_ID, principal())).isInstanceOf(GameNotFoundException.class);
         }
 
         @Test

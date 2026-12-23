@@ -26,6 +26,7 @@ import com.wilton.playground.league.competition.event.GameResultReportedEvent;
 import com.wilton.playground.league.competition.event.GameResultVoidedEvent;
 import com.wilton.playground.league.competition.repository.GameResultAuditRepository;
 import com.wilton.playground.league.competition.repository.GameResultRepository;
+import com.wilton.playground.league.competition.repository.LeagueAuthRow;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.service.GameResultService;
 import com.wilton.playground.league.competition.service.GameResultStateRules;
@@ -134,6 +135,7 @@ class GameResultServiceImpl implements GameResultService {
     @Override
     @Transactional
     public GameResult report(Long gameId, PlaygroundPrincipal principal) {
+        requireReporterBeforeTheLock(gameId, principal);
         GameLeagueLock leagueLock = ownerArchiveGate.lockLeagueOfGame(gameId);
         Game locked = gameRepository.findWithLockById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
         leagueLock.requireLockedFor(locked);
@@ -156,6 +158,7 @@ class GameResultServiceImpl implements GameResultService {
     @Override
     @Transactional
     public GameResult reportWithScore(Long gameId, ReportWithScoreInput scores, PlaygroundPrincipal principal) {
+        requireReporterBeforeTheLock(gameId, principal);
         GameLeagueLock leagueLock = ownerArchiveGate.lockLeagueOfGame(gameId);
         Game locked = gameRepository.findWithLockById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
         leagueLock.requireLockedFor(locked);
@@ -214,6 +217,29 @@ class GameResultServiceImpl implements GameResultService {
         }
 
         return doReport(game, league, principal, existing);
+    }
+
+    private void requireReporterBeforeTheLock(Long gameId, PlaygroundPrincipal principal) {
+        LeagueAuthRow league = gameRepository
+                .findLeagueIdById(gameId)
+                .flatMap(leagueRepository::findAuthRowById)
+                .orElseThrow(() -> new GameNotFoundException(gameId));
+        try {
+            assertGameResultAllowed(
+                    principal,
+                    permissionContext.gameResultResource(
+                            gameId,
+                            league.getId(),
+                            league.getOrganizationId(),
+                            league.getVisibility(),
+                            teamInstanceRepository.findSourceTeamIdsByGameId(gameId)),
+                    league.getId(),
+                    PlaygroundResourceAction.REPORT,
+                    CAPTAIN_OR_ADMIN);
+        } catch (InsufficientLeagueRoleException e) {
+            leagueGameReadGate.requireReadableLeagueGame(gameId, principal);
+            throw e;
+        }
     }
 
     private GameResult doReport(Game game, League league, PlaygroundPrincipal principal, GameResult existing) {

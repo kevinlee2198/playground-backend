@@ -802,9 +802,8 @@ class OccurrenceRsvpServiceImplTest {
     class Departure {
 
         @Test
-        void noActiveSeries_doesNothing() {
-            when(gameSeriesRepository.findByGroupIdAndStatusOrderByIdAsc(GROUP_ID, GameSeriesStatus.ACTIVE))
-                    .thenReturn(List.of());
+        void noSeries_doesNothing() {
+            when(gameSeriesRepository.findByGroupIdOrderByIdAsc(GROUP_ID)).thenReturn(List.of());
 
             service.dropRsvpsForDepartedMember(GROUP_ID, CALLER_ID);
 
@@ -814,33 +813,30 @@ class OccurrenceRsvpServiceImplTest {
 
         @Test
         void dropRsvpsForDepartedMember_locksTheGroupBeforeTheSeries() {
-            when(gameSeriesRepository.findByGroupIdAndStatusOrderByIdAsc(GROUP_ID, GameSeriesStatus.ACTIVE))
-                    .thenReturn(List.of());
+            when(gameSeriesRepository.findByGroupIdOrderByIdAsc(GROUP_ID)).thenReturn(List.of());
 
             service.dropRsvpsForDepartedMember(GROUP_ID, CALLER_ID);
 
             InOrder order = inOrder(ownerArchiveGate, gameSeriesRepository);
             order.verify(ownerArchiveGate).lockArchived(OwnerType.GROUP, GROUP_ID);
-            order.verify(gameSeriesRepository).findByGroupIdAndStatusOrderByIdAsc(GROUP_ID, GameSeriesStatus.ACTIVE);
+            order.verify(gameSeriesRepository).findByGroupIdOrderByIdAsc(GROUP_ID);
         }
 
         @Test
         void dropRsvpsForDepartedMember_archivedGroup_doesNotRefuse() {
             when(ownerArchiveGate.lockArchived(OwnerType.GROUP, GROUP_ID)).thenReturn(true);
-            when(gameSeriesRepository.findByGroupIdAndStatusOrderByIdAsc(GROUP_ID, GameSeriesStatus.ACTIVE))
-                    .thenReturn(List.of());
+            when(gameSeriesRepository.findByGroupIdOrderByIdAsc(GROUP_ID)).thenReturn(List.of());
 
             assertThatCode(() -> service.dropRsvpsForDepartedMember(GROUP_ID, CALLER_ID))
                     .doesNotThrowAnyException();
             verify(ownerArchiveGate).lockArchived(OwnerType.GROUP, GROUP_ID);
             verify(ownerArchiveGate, never()).requireNotArchived(any(), any());
-            verify(gameSeriesRepository).findByGroupIdAndStatusOrderByIdAsc(GROUP_ID, GameSeriesStatus.ACTIVE);
+            verify(gameSeriesRepository).findByGroupIdOrderByIdAsc(GROUP_ID);
         }
 
         @Test
         void dropsStandingAndUnresolvedRows_promotingFromLiveYes_andWithdrawsFromFutureScheduledGames() {
-            when(gameSeriesRepository.findByGroupIdAndStatusOrderByIdAsc(GROUP_ID, GameSeriesStatus.ACTIVE))
-                    .thenReturn(List.of(series));
+            when(gameSeriesRepository.findByGroupIdOrderByIdAsc(GROUP_ID)).thenReturn(List.of(series));
             StandingRsvp standing = new StandingRsvp();
             when(standingRsvpRepository.findBySeriesIdInAndUserId(Set.of(SERIES_ID), CALLER_ID))
                     .thenReturn(List.of(standing));
@@ -887,7 +883,7 @@ class OccurrenceRsvpServiceImplTest {
             played.setId(901L);
             played.setGameStatus(GameStatus.SCHEDULED);
             played.setStartDate(Instant.parse("2026-05-11T22:00:00Z"));
-            when(rsvpRepository.findGameIdsOfYesOrWaitlist(Set.of(SERIES_ID), CALLER_ID))
+            when(rsvpRepository.findOpenGameIdsOfYesOrWaitlist(eq(Set.of(SERIES_ID)), eq(CALLER_ID), any()))
                     .thenReturn(Set.of(GAME_ID, 901L));
             when(gameRepository.findWithLockByIdInOrderByIdAsc(Set.of(GAME_ID, 901L)))
                     .thenReturn(List.of(future, played));
@@ -915,6 +911,44 @@ class OccurrenceRsvpServiceImplTest {
             order.verify(individualParticipantRepository).findWithLockByGame_IdInOrderByIdAsc(Set.of(GAME_ID));
             order.verify(rsvpRepository)
                     .findBySeriesIdInAndUserIdAndResolvedToGameIdIsNotNull(Set.of(SERIES_ID), CALLER_ID);
+            order.verify(rsvpRepository)
+                    .findBySeriesIdInAndUserIdAndResolvedToGameIdIsNull(Set.of(SERIES_ID), CALLER_ID);
+        }
+
+        @Test
+        void gameStartedSinceTheRead_isLeftAlone_andAnswersWithoutAGameAreStillDropped() {
+            when(gameSeriesRepository.findByGroupIdOrderByIdAsc(GROUP_ID)).thenReturn(List.of(series));
+            Game started = new Game();
+            started.setId(GAME_ID);
+            started.setGameStatus(GameStatus.SCHEDULED);
+            started.setStartDate(Instant.parse("2026-05-11T22:00:00Z"));
+            when(rsvpRepository.findOpenGameIdsOfYesOrWaitlist(eq(Set.of(SERIES_ID)), eq(CALLER_ID), any()))
+                    .thenReturn(Set.of(GAME_ID));
+            when(gameRepository.findWithLockByIdInOrderByIdAsc(Set.of(GAME_ID))).thenReturn(List.of(started));
+            OccurrenceRsvp withoutGame = yes(CALLER_ID);
+            when(rsvpRepository.findBySeriesIdInAndUserIdAndResolvedToGameIdIsNull(Set.of(SERIES_ID), CALLER_ID))
+                    .thenReturn(List.of(withoutGame));
+
+            service.dropRsvpsForDepartedMember(GROUP_ID, CALLER_ID);
+
+            verifyNoInteractions(gameParticipantService);
+            verify(rsvpRepository).delete(withoutGame);
+        }
+
+        @Test
+        void endedSeries_dropsTheAnswerWithoutAGame_andPromotesNobodyForADateThatHasNoGame() {
+            series.setStatus(GameSeriesStatus.ENDED);
+            when(gameSeriesRepository.findByGroupIdOrderByIdAsc(GROUP_ID)).thenReturn(List.of(series));
+            OccurrenceRsvp withoutGame = yes(CALLER_ID);
+            OccurrenceRsvp queued = waitlisted(THIRD_ID, null);
+            when(rsvpRepository.findBySeriesIdInAndUserIdAndResolvedToGameIdIsNull(Set.of(SERIES_ID), CALLER_ID))
+                    .thenReturn(List.of(withoutGame));
+
+            service.dropRsvpsForDepartedMember(GROUP_ID, CALLER_ID);
+
+            verify(rsvpRepository).delete(withoutGame);
+            verify(rsvpRepository, never()).findBySeriesIdAndLocalOccurrenceDateForUpdate(any(), any());
+            assertThat(queued.getStatus()).isEqualTo(RsvpStatus.WAITLIST);
         }
     }
 

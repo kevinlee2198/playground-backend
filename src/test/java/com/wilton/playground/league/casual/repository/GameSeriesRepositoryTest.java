@@ -110,6 +110,28 @@ class GameSeriesRepositoryTest extends AbstractDataJpaTest {
     }
 
     @Nested
+    class FindByGroupIdOrderByIdAsc {
+
+        @Test
+        void returnsTheGroupsSeriesOfEveryStatus_inAscendingIdOrder() {
+            GameSeries ended = buildSeries();
+            ended.setStatus(GameSeriesStatus.ENDED);
+            gameSeriesRepository.save(ended);
+            GameSeries active = gameSeriesRepository.save(buildSeries());
+            GameSeries ofAnotherGroup = buildSeries();
+            ofAnotherGroup.setGroupId(
+                    insertCasualGroup(insertChatRoom("other-series-room"), CREATOR_ID, "other-series-group"));
+            gameSeriesRepository.save(ofAnotherGroup);
+            entityManager.flush();
+            entityManager.clear();
+
+            assertThat(gameSeriesRepository.findByGroupIdOrderByIdAsc(groupId))
+                    .extracting(GameSeries::getId)
+                    .containsExactly(ended.getId(), active.getId());
+        }
+    }
+
+    @Nested
     class FindByIdForUpdate {
 
         @Test

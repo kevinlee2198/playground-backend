@@ -25,29 +25,25 @@ final class GroupTestFixtures {
     }
 
     String createGameSeries(String groupId) {
-        return creator.document("""
-                        mutation { createGameSeries(input: {
-                          groupId: %s, name: "Weekly Run", recurrence: {}, dtstart: "%s",
-                          durationMinutes: 90, sportType: BASKETBALL,
-                          gameDefaults: { basketball: { format: FIVE_ON_FIVE, periods: 4 } }
-                        }) { ... on CreateGameSeriesResponse { series { id } } } }
-                        """.formatted(
-                                groupId, Instant.now().plus(1, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS)))
-                .execute()
-                .path("createGameSeries.series.id")
-                .entity(String.class)
-                .get();
+        return createSeries(groupId, "Weekly Run", "BASKETBALL", "basketball: { format: FIVE_ON_FIVE, periods: 4 }");
     }
 
     String createSinglesSeries(String groupId) {
+        return createSeries(groupId, "Weekly Singles", "TENNIS", "tennis: { format: SINGLES, bestOf: 3 }");
+    }
+
+    String createSeries(String groupId, String name, String sportType, String gameDefaults) {
         return creator.document("""
                         mutation { createGameSeries(input: {
-                          groupId: %s, name: "Weekly Singles", recurrence: {}, dtstart: "%s",
-                          durationMinutes: 90, sportType: TENNIS,
-                          gameDefaults: { tennis: { format: SINGLES, bestOf: 3 } }
+                          groupId: %s, name: "%s", recurrence: {}, dtstart: "%s",
+                          durationMinutes: 90, sportType: %s, gameDefaults: { %s }
                         }) { ... on CreateGameSeriesResponse { series { id } } } }
                         """.formatted(
-                                groupId, Instant.now().plus(1, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS)))
+                                groupId,
+                                name,
+                                Instant.now().plus(1, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS),
+                                sportType,
+                                gameDefaults))
                 .execute()
                 .path("createGameSeries.series.id")
                 .entity(String.class)

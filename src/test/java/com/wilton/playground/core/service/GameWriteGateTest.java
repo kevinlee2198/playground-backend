@@ -158,19 +158,6 @@ class GameWriteGateTest {
                     .extracting(e -> ((GameReadOnlyException) e).getGameId())
                     .isEqualTo(3L);
         }
-
-        @Test
-        void standaloneGameIds_excludesLeagueAndGroupGames() {
-            GameParentLock lock = new GameParentLock(
-                    Map.of(
-                            1L, new GameParent(10L, null),
-                            2L, new GameParent(null, null),
-                            3L, new GameParent(null, 5L),
-                            4L, new GameParent(null, null)),
-                    Set.of(1L));
-
-            assertThat(lock.standaloneGameIds()).containsExactlyInAnyOrder(2L, 4L);
-        }
     }
 
     @Nested

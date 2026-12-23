@@ -242,6 +242,19 @@ class GameFromSeriesServiceImplTest {
         }
 
         @Test
+        void answersOfDepartedMembers_areDeletedBeforeTheYesAnswersAreRead() {
+            service.createGameFromSeriesOccurrence(SERIES_ID, TODAY_NY, principal());
+
+            InOrder order = inOrder(occurrenceRsvpRepository);
+            order.verify(occurrenceRsvpRepository)
+                    .deleteAnswersOfDepartedMembers(SERIES_ID, TODAY_NY, series.getGroupId());
+            order.verify(occurrenceRsvpRepository)
+                    .findBySeriesIdAndLocalOccurrenceDateAndStatusAndTombstonedAtIsNull(
+                            SERIES_ID, TODAY_NY, RsvpStatus.YES);
+            order.verify(occurrenceRsvpRepository).markResolvedToGame(SERIES_ID, TODAY_NY, GAME_ID);
+        }
+
+        @Test
         void teamSeries_writesNoParticipantsButStillFreezesRsvps() {
             series.setSportType(SportType.BASKETBALL);
             series.setGameDefaults(new GameDefaults.Basketball(BasketballFormat.FIVE_ON_FIVE, 4));
@@ -254,6 +267,7 @@ class GameFromSeriesServiceImplTest {
             verify(gameParticipantService, never()).createIndividualParticipant(any(), any());
             verify(gameParticipantService, never())
                     .createGuestParticipant(anyLong(), anyString(), anyLong(), any(), any());
+            verify(occurrenceRsvpRepository).deleteAnswersOfDepartedMembers(SERIES_ID, TODAY_NY, series.getGroupId());
             verify(occurrenceRsvpRepository).markResolvedToGame(SERIES_ID, TODAY_NY, GAME_ID);
         }
     }

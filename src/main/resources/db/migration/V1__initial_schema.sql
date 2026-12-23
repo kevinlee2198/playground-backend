@@ -1594,6 +1594,12 @@ CREATE INDEX occurrence_rsvp_user_upcoming_idx
 CREATE INDEX occurrence_rsvp_standing_derived_sweep_idx
     ON occurrence_rsvp(series_id, user_id, local_occurrence_date)
     WHERE source = 'STANDING_DERIVED' AND tombstoned_at IS NULL AND resolved_to_game_id IS NULL;
+CREATE INDEX occurrence_rsvp_resolved_game_idx
+    ON occurrence_rsvp(resolved_to_game_id)
+    WHERE resolved_to_game_id IS NOT NULL;
+CREATE INDEX occurrence_rsvp_promoted_guest_idx
+    ON occurrence_rsvp(promoted_guest_participant_id)
+    WHERE promoted_guest_participant_id IS NOT NULL;
 
 CREATE TABLE standing_rsvp (
     id                 BIGINT PRIMARY KEY DEFAULT nextval('standing_rsvp_seq'),

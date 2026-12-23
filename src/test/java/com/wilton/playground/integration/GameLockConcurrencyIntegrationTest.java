@@ -1,5 +1,6 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.ArchiveRaceSupport.withoutWaiting;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.core.repository.GameRepository;
@@ -13,6 +14,8 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -36,6 +39,7 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
     private HttpGraphQlTester awayCaptain;
     private LeagueTestFixtures fixtures;
 
+    private String orgId;
     private String leagueId;
     private String seasonId;
     private String redsId;
@@ -53,7 +57,7 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
         Long awayId = getCurrentUserId(awayCaptain);
         fixtures = new LeagueTestFixtures(owner);
 
-        String orgId = fixtures.createOrganization("Lock Org");
+        orgId = fixtures.createOrganization("Lock Org");
         leagueId = fixtures.createLeague(orgId, "Lock League", "PUBLIC");
         fixtures.addMember(leagueId, coAdmin, coAdminId);
         fixtures.promoteToAdmin(leagueId, coAdminId);
@@ -228,6 +232,121 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
                 () -> typename(owner, "updateGameParticipants", batchScores(homeTi2, homeTi)));
 
         assertThat(outcome).containsExactly("UpdateGameParticipantsResponse", "UpdateGameParticipantsResponse");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "REPORT,PUBLIC,InsufficientLeagueRoleError",
+        "REPORT_WITH_SCORE,PUBLIC,InsufficientLeagueRoleError",
+        "ROSTER_REFRESH,PUBLIC,InsufficientLeagueRoleError",
+        "REPORT,PRIVATE,GameNotFoundError",
+        "REPORT_WITH_SCORE,PRIVATE,GameNotFoundError"
+    })
+    void aCallerWithoutRights_isRefused_withoutWaitingForTheGame(LeagueWrite write, String visibility, String refusal)
+            throws Exception {
+        HttpGraphQlTester stranger = provisionedTester("glc-stranger");
+        jdbcTemplate.update("update game set visibility = ? where id = ?", visibility, Long.valueOf(gameId));
+
+        try (ExecutorService pool = Executors.newSingleThreadExecutor();
+                GameRowLockGate gate =
+                        new GameRowLockGate(transactionManager, gameRepository, jdbcTemplate, Long.valueOf(gameId))) {
+            gate.hold();
+
+            assertThat(withoutWaiting(pool.submit(() -> send(stranger, write)), "the write"))
+                    .isEqualTo(refusal);
+        }
+        assertThat(resultRows()).isZero();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "REPORT,ORGANIZATION_ADMIN",
+        "REPORT,MEMBER",
+        "REPORT_WITH_SCORE,ORGANIZATION_ADMIN",
+        "REPORT_WITH_SCORE,MEMBER",
+        "ROSTER_REFRESH,ORGANIZATION_ADMIN",
+        "ROSTER_REFRESH,LEAGUE_ADMIN"
+    })
+    void aCallerWhoLosesTheRoleWhileWaiting_isRefused(LeagueWrite write, LeagueStanding standing) throws Exception {
+        assertThat(setScore(owner, homeTi, 3)).isEqualTo("UpdateGameParticipantResponse");
+        jdbcTemplate.update("update league_team set name = 'Crimson' where id = ?", Long.valueOf(redsId));
+        HttpGraphQlTester caller = provisionedTester("glc-caller");
+        Long callerId = getCurrentUserId(caller);
+        switch (standing) {
+            case ORGANIZATION_ADMIN -> fixtures.addOrgAdmin(orgId, callerId);
+            case MEMBER -> fixtures.addMember(leagueId, caller, callerId);
+            case LEAGUE_ADMIN -> {
+                fixtures.addMember(leagueId, caller, callerId);
+                fixtures.promoteToAdmin(leagueId, callerId);
+            }
+        }
+        long before = gameRevision(owner, gameId);
+
+        try (ExecutorService pool = Executors.newSingleThreadExecutor();
+                GameRowLockGate gate =
+                        new GameRowLockGate(transactionManager, gameRepository, jdbcTemplate, Long.valueOf(gameId))) {
+            gate.hold();
+            Future<String> refused = pool.submit(() -> send(caller, write));
+            gate.awaitWaiters(1);
+            String lost =
+                    switch (standing) {
+                        case ORGANIZATION_ADMIN ->
+                            typename(
+                                    owner,
+                                    "removeOrganizationAdmin",
+                                    "organizationId: %s, userId: %d".formatted(orgId, callerId));
+                        case MEMBER ->
+                            typename(
+                                    owner,
+                                    "removeLeagueMember",
+                                    "leagueId: %s, userId: %d".formatted(leagueId, callerId));
+                        case LEAGUE_ADMIN ->
+                            typename(
+                                    owner,
+                                    "demoteFromLeagueAdmin",
+                                    "leagueId: %s, userId: %d".formatted(leagueId, callerId));
+                    };
+            assertThat(lost).endsWith("Response");
+            gate.release();
+
+            assertThat(refused.get(10, TimeUnit.SECONDS)).isEqualTo("InsufficientLeagueRoleError");
+        }
+        assertThat(resultRows()).isZero();
+        assertThat(gameRevision(owner, gameId)).isEqualTo(before);
+        assertThat(jdbcTemplate.queryForMap(
+                        "select ti.name, m.score from team_instance ti"
+                                + " join basketball_team_metadata m on m.team_instance_id = ti.id where ti.id = ?",
+                        Long.valueOf(homeTi)))
+                .containsEntry("name", "Reds")
+                .containsEntry("score", 3);
+    }
+
+    private String send(HttpGraphQlTester caller, LeagueWrite write) {
+        return switch (write) {
+            case REPORT -> typename(caller, "reportGameResult", "gameId: \"%s\"".formatted(gameId));
+            case REPORT_WITH_SCORE ->
+                typename(
+                        caller,
+                        "reportGameResultWithScore",
+                        ("gameId: \"%s\", scores: { basketball: { teamScores: ["
+                                        + " { teamInstanceId: \"%s\", value: 5 },"
+                                        + " { teamInstanceId: \"%s\", value: 1 } ] } }")
+                                .formatted(gameId, homeTi, awayTi));
+            case ROSTER_REFRESH ->
+                typename(caller, "refreshTeamInstanceFromTeam", "teamInstanceId: %s".formatted(homeTi));
+        };
+    }
+
+    private enum LeagueWrite {
+        REPORT,
+        REPORT_WITH_SCORE,
+        ROSTER_REFRESH
+    }
+
+    private enum LeagueStanding {
+        ORGANIZATION_ADMIN,
+        LEAGUE_ADMIN,
+        MEMBER
     }
 
     private List<String> race(TypenameCall first, TypenameCall second) throws Exception {

@@ -51,7 +51,12 @@ public interface LeagueRepository extends JpaRepository<League, Long>, JpaSpecif
     @Query("select l.id from League l where l.id in :ids and l.status = :status")
     Set<Long> findIdsByIdInAndStatus(@Param("ids") Collection<Long> ids, @Param("status") LeagueStatus status);
 
-    List<League> findByOrganizationIdIn(Collection<Long> organizationIds);
+    @Query("select l.id from League l where l.organizationId in :organizationIds")
+    Set<Long> findIdsByOrganizationIdIn(@Param("organizationIds") Collection<Long> organizationIds);
+
+    @Query("select l.id as id, l.organizationId as organizationId, l.visibility as visibility from League l"
+            + " where l.id = :id")
+    Optional<LeagueAuthRow> findAuthRowById(@Param("id") Long id);
 
     /**
      * Share-locks the league row until the caller's transaction ends and returns whether it is

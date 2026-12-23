@@ -255,8 +255,7 @@ class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
     @Transactional
     public void dropRsvpsForDepartedMember(Long groupId, Long userId) {
         ownerArchiveGate.lockArchived(OwnerType.GROUP, groupId);
-        List<GameSeries> seriesList =
-                gameSeriesRepository.findByGroupIdAndStatusOrderByIdAsc(groupId, GameSeriesStatus.ACTIVE);
+        List<GameSeries> seriesList = gameSeriesRepository.findByGroupIdOrderByIdAsc(groupId);
         if (seriesList.isEmpty()) {
             return;
         }
@@ -268,21 +267,26 @@ class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
         standingRsvpRepository.deleteAll(standingRsvpRepository.findBySeriesIdInAndUserId(seriesIds, userId));
 
         Instant now = clock.instant();
+        withdrawFromOpenGames(seriesById, userId, now);
         for (OccurrenceRsvp row :
                 rsvpRepository.findBySeriesIdInAndUserIdAndResolvedToGameIdIsNull(seriesIds, userId)) {
             GameSeries series = seriesById.get(row.getSeriesId());
             boolean liveYes = row.getTombstonedAt() == null && row.getStatus() == RsvpStatus.YES;
             rsvpRepository.delete(row);
-            if (liveYes) {
+            if (liveYes && series.getStatus() == GameSeriesStatus.ACTIVE) {
                 promoteIfOpen(series, row.getLocalOccurrenceDate(), now);
             }
         }
-        Set<Long> frozenGameIds = rsvpRepository.findGameIdsOfYesOrWaitlist(seriesIds, userId);
-        if (frozenGameIds.isEmpty()) {
+    }
+
+    private void withdrawFromOpenGames(Map<Long, GameSeries> seriesById, Long userId, Instant now) {
+        Set<Long> seriesIds = seriesById.keySet();
+        Set<Long> gameIds = rsvpRepository.findOpenGameIdsOfYesOrWaitlist(seriesIds, userId, now);
+        if (gameIds.isEmpty()) {
             return;
         }
         Map<Long, Game> openGamesById = new HashMap<>();
-        for (Game game : gameRepository.findWithLockByIdInOrderByIdAsc(frozenGameIds)) {
+        for (Game game : gameRepository.findWithLockByIdInOrderByIdAsc(gameIds)) {
             if (game.getGameStatus() == GameStatus.SCHEDULED && now.isBefore(game.getStartDate())) {
                 openGamesById.put(game.getId(), game);
             }

@@ -30,6 +30,7 @@ import com.wilton.playground.league.exception.InvalidScheduleInputException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.LeagueTeamNotFoundException;
+import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate.GameLeagueLock;
@@ -212,6 +213,16 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
         Long gameId = teamInstanceRepository
                 .findGameIdById(teamInstanceId)
                 .orElseThrow(() -> new TeamInstanceNotFoundException(teamInstanceId));
+        gameRepository
+                .findLeagueIdById(gameId)
+                .flatMap(leagueRepository::findAuthRowById)
+                .ifPresent(league -> permissionContext.assertOwnerAdmin(
+                        principal,
+                        permissionContext.leagueResource(
+                                league.getId(), league.getOrganizationId(), league.getVisibility()),
+                        OwnerType.LEAGUE,
+                        league.getId(),
+                        PlaygroundResourceAction.UPDATE));
         GameLeagueLock leagueLock = ownerArchiveGate.lockLeagueOfGame(gameId);
         Game game = gameRepository
                 .findWithLockById(gameId)

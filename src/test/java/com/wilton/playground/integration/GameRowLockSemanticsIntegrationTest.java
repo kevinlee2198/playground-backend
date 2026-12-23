@@ -22,6 +22,8 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.graphql.ResponseError;
@@ -131,18 +133,18 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
     }
 
     @Test
-    void singlesScoreUpdate_onAGroupGame_doesNotWaitOnTheGameLock() throws Exception {
+    void singlesScoreUpdate_onAGroupGame_waitsOnTheGameLock() throws Exception {
         Long groupGameId = groupSinglesGameWithTheOwnerPlaying();
         Long participantId = participantId(groupGameId, getCurrentUserId(owner));
 
         try (ExecutorService pool = Executors.newSingleThreadExecutor();
                 GameRowLockGate gate = new GameRowLockGate(transactionManager, gameRepository, jdbc, groupGameId)) {
             gate.hold();
+            Future<String> update = pool.submit(() -> updateSinglesScore(participantId));
+            gate.awaitWaiterOn(SINGLE_GAME_LOCK);
+            gate.release();
 
-            String answer =
-                    withoutWaiting(pool.submit(() -> updateSinglesScore(participantId)), "the group game's update");
-
-            assertThat(answer).isEqualTo("UpdateGameParticipantResponse");
+            assertThat(update.get(WAITER_SECONDS, TimeUnit.SECONDS)).isEqualTo("UpdateGameParticipantResponse");
         }
     }
 
@@ -186,17 +188,25 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
         assertThat(participantId(gameId, getCurrentUserId(owner))).isEqualTo(participantId);
     }
 
-    @Test
-    void removeGameParticipant_missingId_answersAsToday() {
+    @ParameterizedTest
+    @ValueSource(strings = {"individual", "teamInstance"})
+    void removeGameParticipant_missingId_answersNotFound(String kind) {
         owner.document("""
                         mutation {
-                          removeGameParticipant(input: { individual: { id: 999999 } }) { __typename }
+                          removeGameParticipant(input: { %s: { id: 999999 } }) {
+                            __typename
+                            ... on RemoveGameParticipantResponse { id }
+                            ... on ParticipantNotFoundError { participantId }
+                          }
                         }
-                        """)
+                        """.formatted(kind))
                 .execute()
                 .path("removeGameParticipant.__typename")
                 .entity(String.class)
-                .isEqualTo("RemoveGameParticipantResponse");
+                .isEqualTo("ParticipantNotFoundError")
+                .path("removeGameParticipant.participantId")
+                .entity(Long.class)
+                .isEqualTo(999_999L);
     }
 
     @Test
@@ -300,21 +310,19 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
     }
 
     @Test
-    void removeGameParticipant_onAGroupGame_doesNotWaitOnTheGameLock() throws Exception {
+    void removeGameParticipant_onAGroupGame_waitsOnTheGameLock() throws Exception {
         Long groupGameId = groupSinglesGameWithTheOwnerPlaying();
         Long participantId = participantId(groupGameId, getCurrentUserId(owner));
 
         try (ExecutorService pool = Executors.newSingleThreadExecutor();
                 GameRowLockGate gate = new GameRowLockGate(transactionManager, gameRepository, jdbc, groupGameId)) {
             gate.hold();
+            Future<String> removal = pool.submit(() -> typename(
+                    owner, "removeGameParticipant(input: { individual: { id: %s } })".formatted(participantId)));
+            gate.awaitWaiterOn(SINGLE_GAME_LOCK);
+            gate.release();
 
-            String answer = withoutWaiting(
-                    pool.submit(() -> typename(
-                            owner,
-                            "removeGameParticipant(input: { individual: { id: %s } })".formatted(participantId))),
-                    "the group game's removal");
-
-            assertThat(answer).isEqualTo("RemoveGameParticipantResponse");
+            assertThat(removal.get(WAITER_SECONDS, TimeUnit.SECONDS)).isEqualTo("RemoveGameParticipantResponse");
         }
     }
 

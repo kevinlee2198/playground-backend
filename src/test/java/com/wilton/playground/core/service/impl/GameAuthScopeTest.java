@@ -62,18 +62,6 @@ class GameAuthScopeTest {
                 .isTrue();
     }
 
-    @Test
-    void standalone_trueOnlyWithoutLeagueAndGroup() {
-        assertThat(scope(null, null).standalone()).isTrue();
-        assertThat(scope(40L, null).standalone()).isFalse();
-        assertThat(scope(null, 50L).standalone()).isFalse();
-        assertThat(scope(40L, 50L).standalone()).isFalse();
-    }
-
-    private static GameAuthScope scope(Long leagueId, Long groupId) {
-        return GameAuthScope.of(new AuthRow(10L, GameStatus.SCHEDULED, GameVisibility.PUBLIC, leagueId, groupId, null));
-    }
-
     private record AuthRow(
             Long getId,
             GameStatus getGameStatus,

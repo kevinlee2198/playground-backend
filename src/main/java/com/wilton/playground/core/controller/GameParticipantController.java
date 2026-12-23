@@ -493,18 +493,17 @@ class GameParticipantController {
             @Argument RemoveGameParticipantInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
-            Long id;
             if (input.individual() != null) {
-                id = gameParticipantService
-                        .deleteIndividualParticipant(input.individual().id(), principal)
-                        .map(IndividualParticipant::getId)
-                        .orElse(null);
-            } else {
-                id = gameParticipantService
-                        .deleteTeamInstance(input.teamInstance().id(), principal)
-                        .map(TeamInstance::getId)
-                        .orElse(null);
+                Long id = input.individual().id();
+                gameParticipantService
+                        .deleteIndividualParticipant(id, principal)
+                        .orElseThrow(() -> new ResourceNotFoundException("individual-participant", "id", id));
+                return new RemoveGameParticipantResponseGraphQLDto(id);
             }
+            Long id = input.teamInstance().id();
+            gameParticipantService
+                    .deleteTeamInstance(id, principal)
+                    .orElseThrow(() -> new ResourceNotFoundException("team-instance", "id", id));
             return new RemoveGameParticipantResponseGraphQLDto(id);
         } catch (ResourceNotFoundException e) {
             return mapRemoveParticipantResourceNotFound(e);

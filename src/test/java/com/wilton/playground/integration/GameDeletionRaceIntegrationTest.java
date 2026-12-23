@@ -171,28 +171,28 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
 
     @ParameterizedTest
     @CsvSource({"WITHDRAW,SINGLE", "WITHDRAW,BATCH", "LEAVE_GROUP,SINGLE", "LEAVE_GROUP,BATCH"})
-    void deletingAGuestWhileTheirHostGoes_doesNotDeadlock(Departure departure, PlayerDelete playerDelete)
+    void deletingAGuestWhileTheirHostGoes_findsThemGone(Departure departure, PlayerDelete playerDelete)
             throws Exception {
         HostedGame game = hostedGame();
 
         try (GameRowLockGate gate = holding("individual_participant", game.hostId())) {
-            assertThat(gate.runSecondWhileFirstWaits(
+            assertThat(gate.runInQueueOrder(
                             () -> departed(departure, game), () -> deletedPlayers(playerDelete, game.guest())))
-                    .containsExactly(DONE, "1");
+                    .containsExactly(DONE, "0");
         }
         assertHostAndGuestAreGone(game);
     }
 
     @ParameterizedTest
     @CsvSource({"WITHDRAW,SINGLE", "WITHDRAW,BATCH", "LEAVE_GROUP,SINGLE", "LEAVE_GROUP,BATCH"})
-    void deletingAGuestWhileTheirHostWaitsForTheGame_leavesNoTraceOfTheGuest(
-            Departure departure, PlayerDelete playerDelete) throws Exception {
+    void goingWhileTheirGuestIsDeleted_leavesNoTraceOfTheGuest(Departure departure, PlayerDelete playerDelete)
+            throws Exception {
         HostedGame game = hostedGame();
 
-        try (GameRowLockGate gate = holding("game", game.id())) {
-            assertThat(gate.runSecondWhileFirstWaits(
-                            () -> departed(departure, game), () -> deletedPlayers(playerDelete, game.guest())))
-                    .containsExactly(DONE, "1");
+        try (GameRowLockGate gate = holding("individual_participant", game.guestId())) {
+            assertThat(gate.runInQueueOrder(
+                            () -> deletedPlayers(playerDelete, game.guest()), () -> departed(departure, game)))
+                    .containsExactly("1", DONE);
         }
         assertHostAndGuestAreGone(game);
     }

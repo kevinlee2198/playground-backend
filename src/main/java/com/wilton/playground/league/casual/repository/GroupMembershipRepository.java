@@ -10,6 +10,8 @@ import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface GroupMembershipRepository extends JpaRepository<GroupMembership, Long> {
 
@@ -20,6 +22,10 @@ public interface GroupMembershipRepository extends JpaRepository<GroupMembership
     List<GroupMembership> findByGroupIdAndDepartedAtIsNull(Long groupId);
 
     List<GroupMembership> findByUserIdAndDepartedAtIsNull(Long userId);
+
+    @Query("select m.groupId as groupId, m.role as role from GroupMembership m"
+            + " where m.userId = :userId and m.departedAt is null")
+    List<GroupRoleRow> findRoleRowsByUserId(@Param("userId") Long userId);
 
     long countByGroupIdAndRoleAndDepartedAtIsNull(Long groupId, GroupRole role);
 

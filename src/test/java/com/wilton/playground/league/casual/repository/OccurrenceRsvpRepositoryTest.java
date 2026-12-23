@@ -4,17 +4,23 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
+import com.wilton.playground.league.casual.domain.GroupMembership;
+import com.wilton.playground.league.casual.domain.GroupRole;
 import com.wilton.playground.league.casual.domain.OccurrenceRsvp;
 import com.wilton.playground.league.casual.domain.RsvpSource;
 import com.wilton.playground.league.casual.domain.RsvpStatus;
+import com.wilton.playground.league.shared.domain.DepartureReason;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
 class OccurrenceRsvpRepositoryTest extends AbstractDataJpaTest {
@@ -33,6 +39,7 @@ class OccurrenceRsvpRepositoryTest extends AbstractDataJpaTest {
     @Autowired
     private EntityManager entityManager;
 
+    private Long groupId;
     private Long seriesId;
     private Long otherSeriesId;
     private Long existingGameId;
@@ -45,7 +52,7 @@ class OccurrenceRsvpRepositoryTest extends AbstractDataJpaTest {
         insertUser(USER_B_ID, "bob");
         insertUser(USER_C_ID, "carol");
         Long chatRoomId = insertChatRoom("rsvp-test-room");
-        Long groupId = insertCasualGroup(chatRoomId, CREATOR_ID, "rsvp-test-group");
+        groupId = insertCasualGroup(chatRoomId, CREATOR_ID, "rsvp-test-group");
         seriesId = insertGameSeries(groupId);
         otherSeriesId = insertGameSeries(groupId);
         existingGameId = insertGame();
@@ -237,20 +244,35 @@ class OccurrenceRsvpRepositoryTest extends AbstractDataJpaTest {
         }
 
         @Test
-        void departure_gameIds_onlyOfResolvedYesOrWaitlist() {
+        void departure_openGameIds_onlyOfYesOrWaitlist() {
+            Long openGameId = insertGame("SCHEDULED", NOW.plusSeconds(1));
             insertRsvp(USER_A_ID, OCCURRENCE_DATE, "YES", "EXPLICIT", null, null, null);
-            insertRsvp(USER_A_ID, OTHER_DATE, "YES", "EXPLICIT", existingGameId, null, null);
-            insertRsvp(USER_B_ID, OTHER_DATE, "WAITLIST", "EXPLICIT", existingGameId, null, NOW);
-            insertRsvp(USER_C_ID, OTHER_DATE, "NO", "EXPLICIT", existingGameId, null, null);
+            insertRsvp(USER_A_ID, OTHER_DATE, "YES", "EXPLICIT", openGameId, null, null);
+            insertRsvp(USER_B_ID, OTHER_DATE, "WAITLIST", "EXPLICIT", openGameId, null, NOW);
+            insertRsvp(USER_C_ID, OTHER_DATE, "NO", "EXPLICIT", openGameId, null, null);
             entityManager.clear();
 
-            List<Long> series = List.of(seriesId, otherSeriesId);
-            assertThat(occurrenceRsvpRepository.findGameIdsOfYesOrWaitlist(series, USER_A_ID))
-                    .containsExactly(existingGameId);
-            assertThat(occurrenceRsvpRepository.findGameIdsOfYesOrWaitlist(series, USER_B_ID))
-                    .containsExactly(existingGameId);
-            assertThat(occurrenceRsvpRepository.findGameIdsOfYesOrWaitlist(series, USER_C_ID))
-                    .isEmpty();
+            assertThat(openGameIdsOf(USER_A_ID)).containsExactly(openGameId);
+            assertThat(openGameIdsOf(USER_B_ID)).containsExactly(openGameId);
+            assertThat(openGameIdsOf(USER_C_ID)).isEmpty();
+        }
+
+        @Test
+        void departure_openGameIds_leaveOutStartedAndUnscheduledGames() {
+            Long started = insertGame("SCHEDULED", NOW);
+            Long cancelled = insertGame("CANCELLED", NOW.plusSeconds(1));
+            Long live = insertGame("IN_PROGRESS", NOW.plusSeconds(1));
+            insertRsvp(USER_A_ID, OCCURRENCE_DATE, "YES", "EXPLICIT", started, null, null);
+            insertRsvp(USER_A_ID, OTHER_DATE, "YES", "EXPLICIT", cancelled, null, null);
+            insertRsvp(USER_A_ID, LocalDate.of(2026, 5, 18), "YES", "EXPLICIT", live, null, null);
+            entityManager.clear();
+
+            assertThat(openGameIdsOf(USER_A_ID)).isEmpty();
+        }
+
+        private Set<Long> openGameIdsOf(Long userId) {
+            return occurrenceRsvpRepository.findOpenGameIdsOfYesOrWaitlist(
+                    List.of(seriesId, otherSeriesId), userId, NOW);
         }
 
         @Test
@@ -311,6 +333,46 @@ class OccurrenceRsvpRepositoryTest extends AbstractDataJpaTest {
     }
 
     @Nested
+    class DeleteAnswersOfDepartedMembers {
+
+        @Test
+        void deletesOnlyTheAnswersOfThatDate_ofPeopleWhoAreNoMembersNow() {
+            insertGroupMembership(USER_A_ID, NOW);
+            insertGroupMembership(USER_B_ID, null);
+            insertGroupMembership(USER_C_ID, NOW);
+            insertGroupMembership(USER_C_ID, null);
+            Long departed = insertRsvp(USER_A_ID, OCCURRENCE_DATE, "YES", "EXPLICIT", null, null, null);
+            Long departedOtherDate = insertRsvp(USER_A_ID, OTHER_DATE, "YES", "EXPLICIT", null, null, null);
+            Long member = insertRsvp(USER_B_ID, OCCURRENCE_DATE, "YES", "EXPLICIT", null, null, null);
+            Long cameBack = insertRsvp(USER_C_ID, OCCURRENCE_DATE, "YES", "EXPLICIT", null, null, null);
+            OccurrenceRsvp ofAnotherSeries = buildRsvp(USER_A_ID, RsvpStatus.YES, RsvpSource.EXPLICIT);
+            ofAnotherSeries.setSeriesId(otherSeriesId);
+            occurrenceRsvpRepository.save(ofAnotherSeries);
+            entityManager.flush();
+            entityManager.clear();
+
+            int deleted = occurrenceRsvpRepository.deleteAnswersOfDepartedMembers(seriesId, OCCURRENCE_DATE, groupId);
+
+            assertThat(deleted).isEqualTo(1);
+            assertThat(occurrenceRsvpRepository.findById(departed)).isEmpty();
+            assertThat(occurrenceRsvpRepository.findAll())
+                    .extracting(OccurrenceRsvp::getId)
+                    .containsExactlyInAnyOrder(departedOtherDate, member, cameBack, ofAnotherSeries.getId());
+        }
+
+        @Test
+        void keepsATombstonedAnswer() {
+            insertGroupMembership(USER_A_ID, NOW);
+            Long tombstoned = insertRsvp(USER_A_ID, OCCURRENCE_DATE, "YES", "EXPLICIT", null, NOW, null);
+
+            int deleted = occurrenceRsvpRepository.deleteAnswersOfDepartedMembers(seriesId, OCCURRENCE_DATE, groupId);
+
+            assertThat(deleted).isZero();
+            assertThat(occurrenceRsvpRepository.findById(tombstoned)).isPresent();
+        }
+    }
+
+    @Nested
     class MarkResolvedToGame {
 
         @Test
@@ -351,6 +413,26 @@ class OccurrenceRsvpRepositoryTest extends AbstractDataJpaTest {
                             .orElseThrow()
                             .getPromotedGuestParticipantId())
                     .isNull();
+        }
+    }
+
+    @Nested
+    class ForeignKeyIndexes {
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource({
+            "resolved_to_game_id, occurrence_rsvp_resolved_game_idx",
+            "promoted_guest_participant_id, occurrence_rsvp_promoted_guest_idx"
+        })
+        void deletingTheReferencedRow_findsTheRsvpsThroughTheIndex(String column, String index) {
+            entityManager.createNativeQuery("SET LOCAL enable_seqscan = off").executeUpdate();
+
+            List<?> plan = entityManager
+                    .createNativeQuery(
+                            "EXPLAIN (COSTS OFF) SELECT 1 FROM occurrence_rsvp WHERE " + column + " = 1", String.class)
+                    .getResultList();
+
+            assertThat(plan).anyMatch(line -> line.toString().contains(index));
         }
     }
 
@@ -433,6 +515,17 @@ class OccurrenceRsvpRepositoryTest extends AbstractDataJpaTest {
                 .longValue();
     }
 
+    private void insertGroupMembership(Long userId, Instant departedAt) {
+        GroupMembership membership = new GroupMembership();
+        membership.setGroupId(groupId);
+        membership.setUserId(userId);
+        membership.setRole(GroupRole.MEMBER);
+        membership.setDepartedAt(departedAt);
+        membership.setDepartureReason(departedAt == null ? null : DepartureReason.LEFT);
+        entityManager.persist(membership);
+        entityManager.flush();
+    }
+
     private Long insertGameSeries(Long groupId) {
         return ((Number) entityManager
                         .createNativeQuery(
@@ -448,6 +541,16 @@ class OccurrenceRsvpRepositoryTest extends AbstractDataJpaTest {
         return ((Number) entityManager
                         .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date) "
                                 + "VALUES ('BASKETBALL', 'SCHEDULED', NOW()) RETURNING id")
+                        .getSingleResult())
+                .longValue();
+    }
+
+    private Long insertGame(String status, Instant startDate) {
+        return ((Number) entityManager
+                        .createNativeQuery("INSERT INTO game (sport_type, game_status, start_date) "
+                                + "VALUES ('BASKETBALL', :status, :startDate) RETURNING id")
+                        .setParameter("status", status)
+                        .setParameter("startDate", startDate)
                         .getSingleResult())
                 .longValue();
     }

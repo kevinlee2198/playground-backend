@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -16,6 +17,7 @@ import com.wilton.playground.common.exception.GameNotFoundException;
 import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
 import com.wilton.playground.common.exception.TeamInstanceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
@@ -34,6 +36,7 @@ import com.wilton.playground.league.competition.event.GameForfeitedEvent;
 import com.wilton.playground.league.competition.event.GameRescheduledEvent;
 import com.wilton.playground.league.competition.event.TeamInstanceRefreshedFromTemplateEvent;
 import com.wilton.playground.league.competition.repository.GameResultRepository;
+import com.wilton.playground.league.competition.repository.LeagueAuthRow;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.competition.service.dto.CreateScheduledGameRequest;
@@ -44,6 +47,7 @@ import com.wilton.playground.league.exception.InvalidScheduleInputException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.LeagueTeamNotFoundException;
+import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate.GameLeagueLock;
@@ -770,14 +774,21 @@ class LeagueScheduleServiceImplTest {
         }
 
         @Test
-        void locksTheLeagueThenTheGameThenTheTeam_beforeTheRoleCheck() {
+        void checksTheRole_thenLocksTheLeagueTheGameAndTheTeam_thenChecksItAgain() {
             stubLocked(tiWithSource(HOME_TI_ID, GAME_ID, HOME_TEAM_ID));
             stubSource(Set.of());
+            LeagueAuthRow leagueRow = mock(LeagueAuthRow.class);
+            when(leagueRow.getId()).thenReturn(LEAGUE_ID);
+            when(gameRepository.findLeagueIdById(GAME_ID)).thenReturn(Optional.of(LEAGUE_ID));
+            when(leagueRepository.findAuthRowById(LEAGUE_ID)).thenReturn(Optional.of(leagueRow));
 
             service.refreshTeamInstanceFromTeam(HOME_TI_ID, principal());
 
             InOrder order = inOrder(ownerArchiveGate, gameRepository, teamInstanceRepository, permissionContext);
             order.verify(teamInstanceRepository).findGameIdById(HOME_TI_ID);
+            order.verify(permissionContext)
+                    .assertOwnerAdmin(
+                            any(), any(), eq(OwnerType.LEAGUE), eq(LEAGUE_ID), eq(PlaygroundResourceAction.UPDATE));
             order.verify(ownerArchiveGate).lockLeagueOfGame(GAME_ID);
             order.verify(gameRepository).findWithLockById(GAME_ID);
             order.verify(teamInstanceRepository).findWithLockById(HOME_TI_ID);

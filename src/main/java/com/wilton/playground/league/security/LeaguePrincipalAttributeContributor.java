@@ -3,22 +3,19 @@ package com.wilton.playground.league.security;
 import com.wilton.playground.core.service.GameGroupAccessLookup;
 import com.wilton.playground.core.service.GameLeagueAccessLookup;
 import com.wilton.playground.core.service.GameParentAdmins;
-import com.wilton.playground.league.casual.domain.GroupMembership;
 import com.wilton.playground.league.casual.domain.GroupRole;
 import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
-import com.wilton.playground.league.competition.domain.LeagueMembership;
+import com.wilton.playground.league.casual.repository.GroupRoleRow;
 import com.wilton.playground.league.competition.domain.LeagueRole;
-import com.wilton.playground.league.competition.domain.OrganizationAdmin;
 import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
+import com.wilton.playground.league.competition.repository.LeagueRoleRow;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.competition.repository.OrganizationAdminRepository;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -48,27 +45,23 @@ public class LeaguePrincipalAttributeContributor
 
     @Override
     public Set<Long> loadOrgAdminIds(Long userId) {
-        return organizationAdminRepository.findByUserIdAndDepartedAtIsNull(userId).stream()
-                .map(OrganizationAdmin::getOrganizationId)
-                .collect(Collectors.toCollection(HashSet::new));
+        return organizationAdminRepository.findOrganizationIdsByUserId(userId);
     }
 
     @Override
     public Map<Long, LeagueRole> loadLeagueRoles(Long userId) {
-        List<LeagueMembership> memberships = leagueMembershipRepository.findByUserIdAndDepartedAtIsNull(userId);
         Map<Long, LeagueRole> roles = new HashMap<>();
-        for (LeagueMembership membership : memberships) {
-            roles.put(membership.getLeagueId(), membership.getRole());
+        for (LeagueRoleRow row : leagueMembershipRepository.findRoleRowsByUserId(userId)) {
+            roles.put(row.getLeagueId(), row.getRole());
         }
         return roles;
     }
 
     @Override
     public Map<Long, GroupRole> loadGroupRoles(Long userId) {
-        List<GroupMembership> memberships = groupMembershipRepository.findByUserIdAndDepartedAtIsNull(userId);
         Map<Long, GroupRole> roles = new HashMap<>();
-        for (GroupMembership membership : memberships) {
-            roles.put(membership.getGroupId(), membership.getRole());
+        for (GroupRoleRow row : groupMembershipRepository.findRoleRowsByUserId(userId)) {
+            roles.put(row.getGroupId(), row.getRole());
         }
         return roles;
     }
@@ -100,7 +93,7 @@ public class LeaguePrincipalAttributeContributor
         });
         Set<Long> orgAdminIds = loadOrgAdminIds(userId);
         if (!orgAdminIds.isEmpty()) {
-            leagueRepository.findByOrganizationIdIn(orgAdminIds).forEach(league -> adminLeagueIds.add(league.getId()));
+            adminLeagueIds.addAll(leagueRepository.findIdsByOrganizationIdIn(orgAdminIds));
         }
         return adminLeagueIds;
     }

@@ -69,10 +69,9 @@ public class GameWriteGate {
 
     /**
      * Takes a share lock on these games in id order. Call right after {@link #lockParentsOf} and before loading any
-     * of them; statistic saves use it so that a save and a member removal or delete on the same game wait for each
-     * other, but only on a game with no league or group: on league and group games those removals take no game lock.
-     * Roster replacement locks the game on every game. A transaction holding this lock must not write the game row or
-     * take findWithLockById on it; two concurrent savers would deadlock on the upgrade.
+     * of them; statistic saves use it so that a save and a roster write on the same game wait for each other. A
+     * transaction holding this lock must not write the game row or take findWithLockById on it; two concurrent savers
+     * would deadlock on the upgrade.
      */
     public void shareLockGames(Collection<Long> gameIds) {
         if (!gameIds.isEmpty()) {
@@ -118,10 +117,6 @@ public class GameWriteGate {
             return leagueId != null && archived.leagueIds().contains(leagueId)
                     || groupId != null && archived.groupIds().contains(groupId);
         }
-
-        private boolean isStandalone() {
-            return leagueId == null && groupId == null;
-        }
     }
 
     public record GameParentLock(Map<Long, GameParent> parentsByGameId, Set<Long> readOnlyGameIds) {
@@ -160,13 +155,6 @@ public class GameWriteGate {
                     .ifPresent(gameId -> {
                         throw new GameReadOnlyException(gameId);
                     });
-        }
-
-        public Set<Long> standaloneGameIds() {
-            return parentsByGameId.entrySet().stream()
-                    .filter(entry -> entry.getValue().isStandalone())
-                    .map(Map.Entry::getKey)
-                    .collect(Collectors.toSet());
         }
 
         private boolean isRefused(Long gameId, Collection<GameWriteKind> kinds) {

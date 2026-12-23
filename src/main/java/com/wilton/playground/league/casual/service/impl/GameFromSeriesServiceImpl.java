@@ -111,6 +111,7 @@ class GameFromSeriesServiceImpl implements GameFromSeriesService {
         }
 
         Game game = gameService.createGame(toCreateGameRequest(series, group, occurrenceDate), principal);
+        occurrenceRsvpRepository.deleteAnswersOfDepartedMembers(seriesId, occurrenceDate, group.getId());
         if (series.getGameDefaults().participationType() == ParticipationType.INDIVIDUAL) {
             promoteYesRsvps(seriesId, occurrenceDate, game, principal);
         }

@@ -51,15 +51,18 @@ public interface OccurrenceRsvpRepository extends JpaRepository<OccurrenceRsvp, 
     List<OccurrenceRsvp> findBySeriesIdInAndUserIdAndResolvedToGameIdIsNotNull(Collection<Long> seriesIds, Long userId);
 
     /**
-     * The games the member said yes to or waits for, read without loading the RSVPs, so that a caller can lock the
-     * games and their players before it loads them.
+     * The scheduled games starting after {@code now} that the member said yes to or waits for, read without loading the
+     * RSVPs, so that a caller can lock the games and their players before it loads them. Takes no lock: check the status
+     * and the start again on the locked games.
      */
-    @Query("select distinct r.resolvedToGameId from OccurrenceRsvp r "
+    @Query("select distinct g.id from OccurrenceRsvp r join Game g on g.id = r.resolvedToGameId "
             + "where r.seriesId in :seriesIds "
             + "  and r.userId = :userId "
-            + "  and r.resolvedToGameId is not null "
-            + "  and r.status in (YES, WAITLIST)")
-    Set<Long> findGameIdsOfYesOrWaitlist(@Param("seriesIds") Collection<Long> seriesIds, @Param("userId") Long userId);
+            + "  and r.status in (YES, WAITLIST) "
+            + "  and g.gameStatus = SCHEDULED "
+            + "  and g.startDate > :now")
+    Set<Long> findOpenGameIdsOfYesOrWaitlist(
+            @Param("seriesIds") Collection<Long> seriesIds, @Param("userId") Long userId, @Param("now") Instant now);
 
     List<OccurrenceRsvp>
             findBySeriesIdAndStatusAndResolvedToGameIdIsNullAndTombstonedAtIsNullAndLocalOccurrenceDateGreaterThanEqual(
@@ -85,6 +88,22 @@ public interface OccurrenceRsvpRepository extends JpaRepository<OccurrenceRsvp, 
             + "where r.seriesId = :seriesId and r.localOccurrenceDate = :localOccurrenceDate "
             + "  and r.tombstonedAt is not null")
     int untombstone(@Param("seriesId") Long seriesId, @Param("localOccurrenceDate") LocalDate localOccurrenceDate);
+
+    /**
+     * Deletes the live answers for the date of people who are no longer members of the group. Leaving a group keeps the
+     * answers on games that are cancelled or have started, and those have no game any more once that game is deleted.
+     * The caller holds the lock of the series, which leaving the group takes too.
+     */
+    @Modifying
+    @Query("delete from OccurrenceRsvp r "
+            + "where r.seriesId = :seriesId and r.localOccurrenceDate = :localOccurrenceDate "
+            + "  and r.tombstonedAt is null "
+            + "  and r.userId not in (select m.userId from GroupMembership m "
+            + "    where m.groupId = :groupId and m.departedAt is null)")
+    int deleteAnswersOfDepartedMembers(
+            @Param("seriesId") Long seriesId,
+            @Param("localOccurrenceDate") LocalDate localOccurrenceDate,
+            @Param("groupId") Long groupId);
 
     @Modifying
     @Query(
