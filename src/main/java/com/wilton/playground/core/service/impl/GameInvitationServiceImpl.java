@@ -19,6 +19,7 @@ import com.wilton.playground.core.exception.GameCompleteException;
 import com.wilton.playground.core.exception.InvalidInvitationStatusException;
 import com.wilton.playground.core.repository.GameInvitationRepository;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameInvitationService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
@@ -64,6 +65,7 @@ class GameInvitationServiceImpl implements GameInvitationService {
     private final FollowService followService;
     private final ApplicationEventPublisher applicationEventPublisher;
     private final GameWriteGate gameWriteGate;
+    private final GameEventPublisher gameEventPublisher;
 
     @Autowired
     GameInvitationServiceImpl(
@@ -75,7 +77,8 @@ class GameInvitationServiceImpl implements GameInvitationService {
             GameParticipantUserIdResolver gameParticipantUserIdResolver,
             FollowService followService,
             ApplicationEventPublisher applicationEventPublisher,
-            GameWriteGate gameWriteGate) {
+            GameWriteGate gameWriteGate,
+            GameEventPublisher gameEventPublisher) {
         this.gameInvitationRepository = gameInvitationRepository;
         this.gameRepository = gameRepository;
         this.playgroundUserRepository = playgroundUserRepository;
@@ -85,6 +88,7 @@ class GameInvitationServiceImpl implements GameInvitationService {
         this.followService = followService;
         this.applicationEventPublisher = applicationEventPublisher;
         this.gameWriteGate = gameWriteGate;
+        this.gameEventPublisher = gameEventPublisher;
     }
 
     @Override
@@ -111,7 +115,12 @@ class GameInvitationServiceImpl implements GameInvitationService {
         }
 
         Set<Long> participantUserIds = gameParticipantUserIdResolver.resolveParticipantUserIds(gameId);
-        return sendInvitationInternal(game, inviteeUserId, principal, ownership, participantUserIds);
+        GameInvitation invitation =
+                sendInvitationInternal(game, inviteeUserId, principal, ownership, participantUserIds);
+        if (invitation != null) {
+            gameEventPublisher.pushGameUpdated(gameId);
+        }
+        return invitation;
     }
 
     @Override
@@ -149,6 +158,9 @@ class GameInvitationServiceImpl implements GameInvitationService {
             } catch (Exception e) {
                 results.add(new SendGameInvitationItemServiceResult(inviteeUserId, null, e));
             }
+        }
+        if (results.stream().anyMatch(result -> result.invitation() != null)) {
+            gameEventPublisher.pushGameUpdated(gameId);
         }
         return new SendGameInvitationsServiceResult(results);
     }
@@ -218,6 +230,7 @@ class GameInvitationServiceImpl implements GameInvitationService {
         invitation.setStatus(GameInvitationStatus.ACCEPTED);
         invitation.setAcceptedDate(Instant.now());
         GameInvitation saved = gameInvitationRepository.save(invitation);
+        gameEventPublisher.pushGameUpdated(saved.getGame().getId());
         log.debug("Game invitation {} accepted", invitationId);
         return saved;
     }
@@ -227,6 +240,7 @@ class GameInvitationServiceImpl implements GameInvitationService {
     public void declineInvitation(Long invitationId, PlaygroundPrincipal principal) {
         GameInvitation invitation = findPendingInvitationForInvitee(invitationId, principal);
         gameInvitationRepository.delete(invitation);
+        gameEventPublisher.pushGameUpdated(invitation.getGame().getId());
         log.debug("Game invitation {} declined", invitationId);
     }
 
@@ -270,6 +284,7 @@ class GameInvitationServiceImpl implements GameInvitationService {
 
         invitation.setStatus(GameInvitationStatus.CANCELLED);
         GameInvitation saved = gameInvitationRepository.save(invitation);
+        gameEventPublisher.pushGameUpdated(gameId);
         log.debug("Game invitation {} cancelled", invitationId);
         return saved;
     }

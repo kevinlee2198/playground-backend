@@ -265,11 +265,11 @@ class GameMediaRepositoryTest extends AbstractDataJpaTest {
             entityManager.clear();
 
             Instant threshold = Instant.now().minus(1, ChronoUnit.HOURS);
-            int updated = gameMediaRepository.transitionStaleLivestreams(threshold);
+            List<Long> games = gameMediaRepository.transitionStaleLivestreams(threshold);
             entityManager.flush();
             entityManager.clear();
 
-            assertThat(updated).isEqualTo(1);
+            assertThat(games).containsExactly(gameId);
 
             Window<GameMedia> livestreams = gameMediaRepository.findByGame_IdAndType(
                     gameId,
@@ -294,9 +294,8 @@ class GameMediaRepositoryTest extends AbstractDataJpaTest {
             entityManager.clear();
 
             Instant threshold = Instant.now().minus(1, ChronoUnit.HOURS);
-            int updated = gameMediaRepository.transitionStaleLivestreams(threshold);
-
-            assertThat(updated).isEqualTo(0);
+            assertThat(gameMediaRepository.transitionStaleLivestreams(threshold))
+                    .isEmpty();
         }
 
         @Test
@@ -306,11 +305,11 @@ class GameMediaRepositoryTest extends AbstractDataJpaTest {
             entityManager.clear();
 
             Instant futureThreshold = Instant.now().plus(1, ChronoUnit.HOURS);
-            int updated = gameMediaRepository.transitionOldLivestreams(futureThreshold);
+            List<Long> games = gameMediaRepository.transitionOldLivestreams(futureThreshold);
             entityManager.flush();
             entityManager.clear();
 
-            assertThat(updated).isEqualTo(1);
+            assertThat(games).containsExactly(gameId);
 
             Window<GameMedia> livestreams = gameMediaRepository.findByGame_IdAndType(
                     gameId,
@@ -333,9 +332,8 @@ class GameMediaRepositoryTest extends AbstractDataJpaTest {
             entityManager.clear();
 
             Instant pastThreshold = Instant.now().minus(2, ChronoUnit.HOURS);
-            int updated = gameMediaRepository.transitionOldLivestreams(pastThreshold);
-
-            assertThat(updated).isEqualTo(0);
+            assertThat(gameMediaRepository.transitionOldLivestreams(pastThreshold))
+                    .isEmpty();
         }
 
         @Test

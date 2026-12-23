@@ -33,28 +33,31 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      *
      * <p>Transactions that write a {@code game} row, or decide on {@code game_status}, load it here first;
      * several games go through {@link #findWithLockByIdInOrderByIdAsc}. That includes {@code deleteGame},
-     * which locks before its cascade deletes the child rows. On a game with no league or group, roster writers (adds
-     * through {@code UserRosterCommands}, member removal, roster replacement, team and individual deletes) and singles
-     * score writers take this lock before loading any team instance or participant; member removal, deletes and roster
-     * replacement (including {@code userIds: null}, which empties the team) authorize on scalar rows before taking it.
+     * which locks before its cascade deletes the child rows, and changes of the owner or the editors, which write no
+     * {@code game} row but decide on the members the lock protects. On a game with no league or group, roster writers
+     * (adds through {@code UserRosterCommands}, member removal, roster replacement, team and individual deletes) and
+     * singles score writers take this lock before loading any team instance or participant; member removal, deletes and
+     * roster replacement (including {@code userIds: null}, which empties the team) authorize on scalar rows before
+     * taking it.
      * A roster batch listing user ids takes the parent locks of all its games and then all its games in ascending id
      * order before any admission read; the service repeats both in the same transaction. Known exceptions: on league
      * and group games, roster writes other than roster replacement (adds, member removal, team and individual
      * deletes, single and batch) and singles score writes read {@code game_status} without this lock, and so do
-     * {@code addGuestToTeamInstance} and {@code createGuestParticipant}; and season, league and group deletes update
-     * {@code game} rows through their {@code ON DELETE SET NULL} foreign keys without it; two league paths take the
-     * league lock but not this one: {@code deleteSeason} (league → season → games, by the FK action) and
-     * {@code refreshTeamInstanceFromTeam} (league → team_instance). A league archive locks league → games (id order) →
-     * seasons, the inverse of {@code deleteSeason}'s season → games; that is safe because {@code deleteSeason} takes
-     * the league share lock first. A group archive locks group → series (id order) → games (id order). Waits are
+     * {@code addGuestToTeamInstance} and {@code createGuestParticipant}. {@code deleteSeason} locks league →
+     * season → games (id order), and then the season's {@code league_team} rows and their rosters, which its delete
+     * cascades to. A league archive locks league → games (id order) → seasons, the inverse of
+     * {@code deleteSeason}'s season → games; that is safe because {@code deleteSeason} takes the league share lock
+     * first. A group archive locks group → series (id order) → games (id order). Waits are
      * bounded by {@code lock_timeout} (10 s, Hikari {@code connection-init-sql}) and fail with
      * {@code PessimisticLockingFailureException}. Never add a {@code jakarta.persistence.lock.timeout} hint of 0: that
      * renders {@code NOWAIT}, so a contended lock fails at once instead of waiting.
      *
-     * <p>Lock order: parent (league or group, share) → game_series (group side) → game (ascending id when several) →
-     * game_result → team_instance → team members and guests → individual_participant → stats rows →
-     * game_tag / game_self_removal / game_add_notice → game_invitation → game_revision (last, at commit, ascending id,
-     * {@link #raiseRevisions}). Statistic saves: parent (share) → game ({@code FOR SHARE}, ascending id,
+     * <p>Lock order: parent (league or group, share) → game_series (group side) → season ({@code deleteSeason} only) →
+     * game (ascending id when several) → game_member → game_result → team_instance → team members and guests →
+     * individual_participant → stats rows → game_tag / game_self_removal / game_add_notice → game_invitation →
+     * game_media → game_revision (last, at commit, ascending id, {@link #raiseRevisions}). A delete of teams or
+     * individual participants can lock the {@code game_media} rows of the livestreams it ends before the rows it
+     * deletes. Statistic saves: parent (share) → game ({@code FOR SHARE}, ascending id,
      * {@link #findWithShareLockByIdInOrderByIdAsc}) → stats rows (advisory row locks before the rows) → game_revision
      * (last, as above; a save that only changes statistics does not raise it); {@code deleteStats} takes none of these
      * locks. {@code game_revision} is last except for one lock: a game's first raise inserts its row, and the foreign
@@ -71,6 +74,13 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
     List<Game> findWithLockByIdInOrderByIdAsc(Collection<Long> ids);
 
     /**
+     * Locks the season's games like {@link #findWithLockByIdInOrderByIdAsc}. A game can still be put into the season
+     * after the read unless the caller holds a lock on the season row that stops it.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    List<Game> findWithLockBySeasonIdOrderByIdAsc(Long seasonId);
+
+    /**
      * Locks several games {@code FOR SHARE} in ascending id order, for writers that must not run while a roster write
      * holds the game lock but may run together. Pass a non-empty collection.
      */
@@ -82,15 +92,18 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * the transaction ends, so two transactions that raise one game's revision commit in the order of their revisions.
      * A game's first raise also takes {@code FOR KEY SHARE} on its {@code game} row (the foreign key check). Pending
      * entity changes are flushed first, so that this can be the transaction's last statement. Pass distinct ids.
+     *
+     * @return each game's new revision; a {@code Game} loaded earlier in the transaction still has the one it was read
+     *     with
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    @Modifying(flushAutomatically = true)
     @Query(
             value = "INSERT INTO game_revision (game_id, revision)"
                     + " SELECT id, 1 FROM unnest(cast(:ids AS bigint[])) AS id ORDER BY id"
-                    + " ON CONFLICT (game_id) DO UPDATE SET revision = game_revision.revision + 1",
+                    + " ON CONFLICT (game_id) DO UPDATE SET revision = game_revision.revision + 1"
+                    + " RETURNING game_id AS \"gameId\", revision",
             nativeQuery = true)
-    void raiseRevisions(@Param("ids") Long[] ids);
+    List<GameRevisionRow> raiseRevisions(@Param("ids") Long[] ids);
 
     /**
      * The game's league id, read without a lock and without loading the entity, so a caller can take the league

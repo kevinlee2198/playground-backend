@@ -21,8 +21,9 @@ public interface GameEventPublisher {
     /**
      * Sends the event to subscribers after the current transaction commits. When the event is about the game itself, not
      * its statistics, the transaction raises the game's revision as its last statement, once however many events it
-     * publishes, so a game read for the event already has the new revision. A change to a game that sends no event does
-     * not raise it. Fails without a transaction.
+     * publishes. A game read for the event already has the new revision, and so does a {@code Game} that the
+     * transaction had loaded, once it has committed. Every change to what a read of the game returns, other than its
+     * statistics, must send such an event. Fails without a transaction.
      */
     void pushAfterCommit(GameSubscriptionEvent event);
 
@@ -32,4 +33,11 @@ public interface GameEventPublisher {
      * {@link #publishAfterCommit}.
      */
     void publishResultChanged(Long gameId);
+
+    /**
+     * Tells open game pages to read {@code gameId} again, for a change that no more specific event describes. Call it
+     * only when the change is real. Sends a {@code GameUpdatedEvent} through {@link #pushAfterCommit}, one per game and
+     * transaction however often it is called; no application event.
+     */
+    void pushGameUpdated(Long gameId);
 }

@@ -30,19 +30,27 @@ public interface GameMediaRepository extends JpaRepository<GameMedia, Long>, Jpa
 
     Optional<GameMedia> findByResource_Id(Long resourceId);
 
-    @Modifying
-    @Query("UPDATE GameMedia gm SET gm.type = com.wilton.playground.core.domain.MediaType.VIDEO, "
-            + "gm.lastHeartbeatAt = null "
-            + "WHERE gm.type = com.wilton.playground.core.domain.MediaType.LIVESTREAM "
-            + "AND gm.lastHeartbeatAt < :threshold")
-    int transitionStaleLivestreams(@Param("threshold") Instant threshold);
+    /**
+     * Turns livestreams whose last heartbeat is before {@code threshold} into videos.
+     *
+     * @return the game id of each livestream turned
+     */
+    @Query(
+            value = "UPDATE game_media SET media_type = 'VIDEO', last_heartbeat_at = NULL"
+                    + " WHERE media_type = 'LIVESTREAM' AND last_heartbeat_at < :threshold RETURNING game_id",
+            nativeQuery = true)
+    List<Long> transitionStaleLivestreams(@Param("threshold") Instant threshold);
 
-    @Modifying
-    @Query("UPDATE GameMedia gm SET gm.type = com.wilton.playground.core.domain.MediaType.VIDEO, "
-            + "gm.lastHeartbeatAt = null "
-            + "WHERE gm.type = com.wilton.playground.core.domain.MediaType.LIVESTREAM "
-            + "AND gm.createdDate < :threshold")
-    int transitionOldLivestreams(@Param("threshold") Instant threshold);
+    /**
+     * Turns livestreams created before {@code threshold} into videos.
+     *
+     * @return the game id of each livestream turned
+     */
+    @Query(
+            value = "UPDATE game_media SET media_type = 'VIDEO', last_heartbeat_at = NULL"
+                    + " WHERE media_type = 'LIVESTREAM' AND created_date < :threshold RETURNING game_id",
+            nativeQuery = true)
+    List<Long> transitionOldLivestreams(@Param("threshold") Instant threshold);
 
     @Modifying
     @Query("UPDATE GameMedia gm SET gm.lastHeartbeatAt = :now "

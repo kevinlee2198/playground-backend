@@ -3,6 +3,7 @@ package com.wilton.playground.core.service.impl;
 import static com.wilton.playground.common.test.TestConstants.GAME_1_ID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -27,6 +28,7 @@ import com.wilton.playground.core.service.dto.event.GameResultsUnfinalizedEvent;
 import com.wilton.playground.core.service.dto.event.GameScoreUpdatedEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
+import com.wilton.playground.core.service.dto.event.GameUpdatedEvent;
 import com.wilton.playground.core.service.dto.event.TeamRosterUpdatedEvent;
 import java.time.Duration;
 import java.time.Instant;
@@ -95,7 +97,8 @@ class GameEventPublisherImplTest {
                 new GameScoreUpdatedEvent(1L, now, 5L, ParticipationType.TEAM),
                 new GameParticipantAddedEvent(1L, now, 5L, ParticipationType.TEAM),
                 new GameParticipantRemovedEvent(1L, now, 5L),
-                new TeamRosterUpdatedEvent(1L, now, 5L));
+                new TeamRosterUpdatedEvent(1L, now, 5L),
+                new GameUpdatedEvent(1L, now));
     }
 
     @Nested
@@ -368,6 +371,29 @@ class GameEventPublisherImplTest {
         @AfterEach
         void tearDown() {
             TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        @Test
+        void pushGameUpdated_sendsOneEventPerGame_howeverOftenItIsCalled_andNoApplicationEvent() {
+            List<GameSubscriptionEvent> received = new ArrayList<>();
+            publisher.subscribe(1L).subscribe(received::add);
+            publisher.subscribe(2L).subscribe(received::add);
+            var roster = new TeamRosterUpdatedEvent(1L, Instant.now(), 5L);
+
+            publisher.pushGameUpdated(1L);
+            publisher.pushAfterCommit(roster);
+            publisher.pushGameUpdated(1L);
+            publisher.pushGameUpdated(2L);
+            assertThat(received).isEmpty();
+            TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+
+            assertThat(received)
+                    .extracting(GameSubscriptionEvent::gameId, Object::getClass)
+                    .containsExactly(
+                            tuple(1L, GameUpdatedEvent.class),
+                            tuple(1L, TeamRosterUpdatedEvent.class),
+                            tuple(2L, GameUpdatedEvent.class));
+            verifyNoInteractions(applicationEventPublisher);
         }
 
         @Test

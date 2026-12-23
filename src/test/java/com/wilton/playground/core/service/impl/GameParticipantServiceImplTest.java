@@ -79,6 +79,7 @@ import com.wilton.playground.core.service.dto.CreateTeamInstanceRequest;
 import com.wilton.playground.core.service.dto.UpdateIndividualParticipantRequest;
 import com.wilton.playground.core.service.dto.UpdateTeamInstanceRequest;
 import com.wilton.playground.core.service.dto.event.GameParticipantRemovedEvent;
+import com.wilton.playground.core.service.dto.event.GameScoreUpdatedEvent;
 import com.wilton.playground.core.service.dto.event.TeamRosterUpdatedEvent;
 import com.wilton.playground.user.controller.dto.HiddenUsers;
 import com.wilton.playground.user.domain.PlaygroundUser;
@@ -1210,6 +1211,47 @@ class GameParticipantServiceImplTest {
         }
 
         @Test
+        void updateTeamInstance_onlyNameOrDescription_pushesAGameUpdateWhenOneChanges() {
+            Game game = createGame(1L, 1L);
+            stubTeamInstance(game, parentLock(Set.of(), game));
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+            when(teamInstanceRepository.save(any(TeamInstance.class))).thenAnswer(inv -> inv.getArgument(0));
+            UpdateTeamInstanceRequest description = omittedTeamInstanceRequest(10L);
+            description.setDescription(ArgumentValue.ofNullable("In blue"));
+
+            service.updateTeamInstance(omittedTeamInstanceRequest(10L), TestConstants.principal(1L));
+            verifyNoInteractions(gameEventPublisher);
+
+            service.updateTeamInstance(teamRenameRequest(10L), TestConstants.principal(1L));
+            service.updateTeamInstance(teamRenameRequest(10L), TestConstants.principal(1L));
+            verify(gameEventPublisher, times(1)).pushGameUpdated(1L);
+
+            service.updateTeamInstance(description, TestConstants.principal(1L));
+            service.updateTeamInstance(description, TestConstants.principal(1L));
+            verify(gameEventPublisher, times(2)).pushGameUpdated(1L);
+            verify(gameEventPublisher, never()).publishAfterCommit(any());
+        }
+
+        @Test
+        void updateTeamInstance_nameWithRosterOrScore_publishesOnlyTheSpecificEvent() {
+            Game game = createGame(1L, 1L);
+            stubTeamInstance(game, parentLock(Set.of(), game));
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+            when(teamInstanceRepository.save(any(TeamInstance.class))).thenAnswer(inv -> inv.getArgument(0));
+            UpdateTeamInstanceRequest withRoster = teamRenameRequest(10L);
+            withRoster.setUserIds(ArgumentValue.ofNullable(Set.of()));
+            UpdateTeamInstanceRequest withScore = teamScoreRequest(10L);
+            withScore.setDescription(ArgumentValue.ofNullable("In blue"));
+
+            service.updateTeamInstance(withRoster, TestConstants.principal(1L));
+            service.updateTeamInstance(withScore, TestConstants.principal(1L));
+
+            verify(gameEventPublisher).publishAfterCommit(any(TeamRosterUpdatedEvent.class));
+            verify(gameEventPublisher).publishAfterCommit(any(GameScoreUpdatedEvent.class));
+            verify(gameEventPublisher, never()).pushGameUpdated(any());
+        }
+
+        @Test
         void updateTeamInstance_readOnly_scoreEdit_throwsGameReadOnly_noMetadataWritten_noHook() {
             Game game = leagueGame(1L, 7L);
             game.setGameStatus(GameStatus.FINALIZED);
@@ -1305,6 +1347,20 @@ class GameParticipantServiceImplTest {
             order.verify(teamInstanceRepository).findGameIdsByIdIn(Set.of(10L, 20L));
             order.verify(gameWriteGate).lockParentsOf(Set.of(1L, 2L));
             order.verify(gameRepository).findWithLockByIdInOrderByIdAsc(Set.of(1L, 2L));
+        }
+
+        @Test
+        void updateTeamInstances_pushesAGameUpdateForAGameWhereOnlyANameChanged() {
+            stubTwoGames(leagueGame(1L, 7L), leagueGame(2L, 8L), Set.of());
+
+            service.updateTeamInstances(
+                    List.of(teamScoreRequest(10L), teamRenameRequest(20L)), TestConstants.principal(1L));
+            service.updateTeamInstances(
+                    List.of(omittedTeamInstanceRequest(10L), teamRenameRequest(20L)), TestConstants.principal(1L));
+
+            verify(gameEventPublisher).publishAfterCommit(any(GameScoreUpdatedEvent.class));
+            verify(gameEventPublisher).pushGameUpdated(2L);
+            verify(gameEventPublisher, never()).pushGameUpdated(1L);
         }
 
         @Test

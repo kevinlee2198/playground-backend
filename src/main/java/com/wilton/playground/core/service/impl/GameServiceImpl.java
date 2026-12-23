@@ -40,6 +40,7 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.security.GameVisibilityAttributeMaps;
 import com.wilton.playground.core.security.ShareTokens;
+import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
@@ -172,6 +173,7 @@ class GameServiceImpl implements GameService {
     private final GamePermissionPrincipals gamePermissionPrincipals;
     private final GameWriteGate gameWriteGate;
     private final UserPreferencesService userPreferencesService;
+    private final GameEventPublisher gameEventPublisher;
 
     @Autowired
     GameServiceImpl(
@@ -187,7 +189,8 @@ class GameServiceImpl implements GameService {
             GameInviteeResolver gameInviteeResolver,
             GamePermissionPrincipals gamePermissionPrincipals,
             GameWriteGate gameWriteGate,
-            UserPreferencesService userPreferencesService) {
+            UserPreferencesService userPreferencesService,
+            GameEventPublisher gameEventPublisher) {
         this.entityManager = entityManager;
         this.gameRepository = gameRepository;
         this.permissionService = permissionService;
@@ -201,6 +204,7 @@ class GameServiceImpl implements GameService {
         this.gamePermissionPrincipals = gamePermissionPrincipals;
         this.gameWriteGate = gameWriteGate;
         this.userPreferencesService = userPreferencesService;
+        this.gameEventPublisher = gameEventPublisher;
     }
 
     @Override
@@ -494,6 +498,7 @@ class GameServiceImpl implements GameService {
             requireRecordedGameEditable(game, request);
         }
 
+        GameDetails before = GameDetails.of(game);
         callIfNotOmittedRejectNull(
                 request.getStartDate(),
                 startDate -> {
@@ -513,9 +518,9 @@ class GameServiceImpl implements GameService {
 
         callIfNotOmitted(request.getLocation(), location -> game.setLocation(locationService.saveLocation(location)));
 
-        callIfNotOmitted(request.getMetadata(), metadata -> {
-            gameMetadataService.updateGameMetadata(game, metadata);
-        });
+        boolean metadataChanged = !request.getMetadata().isOmitted()
+                && gameMetadataService.updateGameMetadata(
+                        game, request.getMetadata().value());
 
         callIfNotOmitted(request.getVisibility(), visibility -> {
             if (game.getOrigin() == GameOrigin.LOGGED
@@ -528,7 +533,30 @@ class GameServiceImpl implements GameService {
         callIfNotOmitted(request.getStatEntryMode(), game::setStatEntryMode);
         callIfNotOmitted(request.getDescription(), game::setDescription);
 
-        return gameRepository.save(game);
+        Game saved = gameRepository.save(game);
+        if (metadataChanged || !GameDetails.of(game).equals(before)) {
+            gameEventPublisher.pushGameUpdated(game.getId());
+        }
+        return saved;
+    }
+
+    private record GameDetails(
+            Instant startDate,
+            Instant endDate,
+            Long locationId,
+            GameVisibility visibility,
+            StatEntryMode statEntryMode,
+            String description) {
+
+        static GameDetails of(Game game) {
+            return new GameDetails(
+                    game.getStartDate(),
+                    game.getEndDate(),
+                    game.getLocation() == null ? null : game.getLocation().getId(),
+                    game.getVisibility(),
+                    game.getStatEntryMode(),
+                    game.getDescription());
+        }
     }
 
     private static void requireRecordedGameEditable(Game game, UpdateGameRequest request) {

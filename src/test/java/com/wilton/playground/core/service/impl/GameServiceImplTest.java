@@ -12,6 +12,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.description;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -19,6 +21,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.google.protobuf.Value;
@@ -53,6 +56,7 @@ import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.security.ShareTokens;
+import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameGroupAccessLookup.GroupAccess;
 import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameMetadataService;
@@ -84,6 +88,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -143,6 +148,9 @@ class GameServiceImplTest {
     @Mock
     private UserPreferencesService userPreferencesService;
 
+    @Mock
+    private GameEventPublisher gameEventPublisher;
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
@@ -161,7 +169,8 @@ class GameServiceImplTest {
                 gameInviteeResolver,
                 new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of()),
                 gameWriteGate,
-                userPreferencesService);
+                userPreferencesService,
+                gameEventPublisher);
 
         when(gameParticipantUserIdResolver.resolveParticipantUserIds(any())).thenReturn(Set.of());
         when(gameInviteeResolver.resolve(any())).thenReturn(new GameInviteeResolver.GameInvitees(List.of(), List.of()));
@@ -1115,6 +1124,75 @@ class GameServiceImplTest {
                     .isInstanceOf(AccessDeniedException.class);
             assertThat(game.getStatEntryMode()).isEqualTo(StatEntryMode.SELF_REPORT);
             verify(gameRepository, never()).save(any());
+        }
+
+        @Test
+        void updateGame_eachChangedField_pushesOneGameUpdate() {
+            stubSavedLocation(9L);
+            var metadata = new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 2);
+            Map<String, Consumer<UpdateGameRequest>> changes = Map.of(
+                    "startDate", r -> r.setStartDate(ArgumentValue.ofNullable(Instant.parse("2025-06-01T13:00:00Z"))),
+                    "endDate", r -> r.setEndDate(ArgumentValue.ofNullable(Instant.parse("2025-06-01T18:00:00Z"))),
+                    "location", r -> r.setLocation(ArgumentValue.ofNullable(new Location())),
+                    "metadata", r -> r.setMetadata(ArgumentValue.ofNullable(metadata)),
+                    "visibility", r -> r.setVisibility(ArgumentValue.ofNullable(GameVisibility.PRIVATE)),
+                    "statEntryMode", r -> r.setStatEntryMode(ArgumentValue.ofNullable(StatEntryMode.MANAGER_ONLY)),
+                    "description", r -> r.setDescription(ArgumentValue.ofNullable("Bring water")));
+
+            changes.forEach((field, change) -> {
+                clearInvocations(gameEventPublisher);
+                Game game = updatableGame();
+                when(gameMetadataService.updateGameMetadata(game, metadata)).thenReturn(true);
+                UpdateGameRequest request = createOmittedUpdateRequest(1L);
+                change.accept(request);
+
+                gameService.updateGame(request, TestConstants.principal(1L));
+
+                verify(gameEventPublisher, description(field)).pushGameUpdated(1L);
+                verifyNoMoreInteractions(gameEventPublisher);
+            });
+        }
+
+        @Test
+        void updateGame_sameValuesOrNoFields_pushesNothing() {
+            Game game = updatableGame();
+            game.setLocation(location(9L));
+            game.setDescription("Bring water");
+            stubSavedLocation(9L);
+            UpdateGameRequest request = createOmittedUpdateRequest(1L);
+            request.setStartDate(ArgumentValue.ofNullable(game.getStartDate()));
+            request.setEndDate(ArgumentValue.ofNullable(null));
+            request.setLocation(ArgumentValue.ofNullable(new Location()));
+            request.setMetadata(
+                    ArgumentValue.ofNullable(new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4)));
+            request.setVisibility(ArgumentValue.ofNullable(game.getVisibility()));
+            request.setStatEntryMode(ArgumentValue.ofNullable(game.getStatEntryMode()));
+            request.setDescription(ArgumentValue.ofNullable("Bring water"));
+
+            gameService.updateGame(request, TestConstants.principal(1L));
+            gameService.updateGame(createOmittedUpdateRequest(1L), TestConstants.principal(1L));
+
+            verifyNoInteractions(gameEventPublisher);
+        }
+
+        private Game updatableGame() {
+            Game game = createGame(1L, 1L);
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+            stubOwnershipResolve(1L, 1L);
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
+            return game;
+        }
+
+        private void stubSavedLocation(Long id) {
+            Location saved = location(id);
+            when(locationService.saveLocation(any())).thenReturn(saved);
+        }
+
+        private Location location(Long id) {
+            Location location = new Location();
+            location.setId(id);
+            return location;
         }
 
         private Game recordedGame(Long id) {

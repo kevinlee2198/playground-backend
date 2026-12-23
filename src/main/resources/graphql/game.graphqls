@@ -335,14 +335,14 @@ A game for a sport.
 type Game implements Node & HasLocation {
   id: ID!
   """
-  Counts the changes to this game that were published on gameEvents. Goes up by one when changes are saved that send any
-  event except GameSubscriptionStartedEvent and BasketballStatsSavedEvent; changes saved together raise it once, and 0
-  means none yet. A read includes every change its revision counts, so do not replace a read with one of a lower
-  revision. Changes that send no event do not raise it, among them edits of the game's details, a new start date, a
-  team's name or description, a team refreshed from its league team, and editors or owner: reads with the same revision
-  can differ in these, and the revision does not say which is newer. A game read for an event, or after it, carries at
-  least that event's revision; the answer of the mutation that made the change can still carry the revision from before
-  it. Statistics rows have their own version.
+  Counts the changes to this game. Goes up by one with every change to what a read of the game returns, and each is
+  published on gameEvents; changes saved together raise it once, and 0 means none yet. A read includes every change its
+  revision counts, so do not replace a read with one of a lower revision. A game read for an event, or after it, carries
+  at least that event's revision, and the answer of a mutation carries the revision of its own change.
+  Not counted: statistics rows, which have their own version; changes to what the game only refers to, such as the name
+  of a user, league or season; what depends on the viewer, that is their follows, their blocks and their league and
+  group roles; and the RSVPs of sourceOccurrence, unless they change who plays in the game. Archiving the game's league
+  or group does not raise it either, unless that cancels the game, although it can change what the viewer may do.
   """
   revision: Long!
   """
@@ -1420,6 +1420,16 @@ type TeamRosterUpdatedEvent implements GameEvent {
   occurredAt: DateTime!
   """The team instance whose roster changed."""
   teamInstance: TeamInstance!
+}
+
+"""
+A change that no other event describes: the game's details, a team's name or description, a team refreshed from its
+league team, its editors or owner, its media, its invitations, or its season being deleted. Read `game` for the new
+state.
+"""
+type GameUpdatedEvent implements GameEvent {
+  game: Game!
+  occurredAt: DateTime!
 }
 
 type BasketballStatsSavedEvent implements GameEvent {

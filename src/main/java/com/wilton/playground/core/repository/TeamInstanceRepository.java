@@ -68,6 +68,13 @@ public interface TeamInstanceRepository extends JpaRepository<TeamInstance, Long
     @EntityGraph(attributePaths = "roster")
     Optional<TeamInstance> findWithLockAndRosterById(Long id);
 
+    /**
+     * Locks the team without fetching its roster, so that the roster's first read comes after the lock. A roster
+     * fetched by the locking statement itself can be older than a change the lock waited for.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<TeamInstance> findWithLockById(Long id);
+
     boolean existsByIdAndRoster_Id(Long id, Long userId);
 
     @Modifying

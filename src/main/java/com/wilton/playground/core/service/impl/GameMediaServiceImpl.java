@@ -23,6 +23,7 @@ import com.wilton.playground.core.domain.MediaSource;
 import com.wilton.playground.core.domain.MediaType;
 import com.wilton.playground.core.repository.GameMediaRepository;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameMediaService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
@@ -45,6 +46,7 @@ import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.slf4j.Logger;
@@ -81,6 +83,7 @@ class GameMediaServiceImpl implements GameMediaService {
     private final GameOwnershipResolver gameOwnershipResolver;
     private final GameService gameService;
     private final GameMediaCreateCheck gameMediaCreateCheck;
+    private final GameEventPublisher gameEventPublisher;
 
     @Autowired
     GameMediaServiceImpl(
@@ -95,7 +98,8 @@ class GameMediaServiceImpl implements GameMediaService {
             GameParticipantUserIdResolver gameParticipantUserIdResolver,
             GameOwnershipResolver gameOwnershipResolver,
             GameService gameService,
-            GameMediaCreateCheck gameMediaCreateCheck) {
+            GameMediaCreateCheck gameMediaCreateCheck,
+            GameEventPublisher gameEventPublisher) {
         this.gameMediaRepository = gameMediaRepository;
         this.gameRepository = gameRepository;
         this.playgroundUserRepository = playgroundUserRepository;
@@ -108,6 +112,7 @@ class GameMediaServiceImpl implements GameMediaService {
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gameService = gameService;
         this.gameMediaCreateCheck = gameMediaCreateCheck;
+        this.gameEventPublisher = gameEventPublisher;
     }
 
     @Override
@@ -148,7 +153,7 @@ class GameMediaServiceImpl implements GameMediaService {
         gameMedia.setEmbedHeight(resolution.embedHeight());
 
         try {
-            return gameMediaRepository.save(gameMedia);
+            return saveAndPush(gameMedia);
         } catch (DataIntegrityViolationException e) {
             Optional<GameMedia> existing = gameMediaRepository.findByUrlAndGame_Id(resolution.resolvedUrl(), gameId);
             Long existingId = existing.map(GameMedia::getId).orElse(null);
@@ -176,7 +181,7 @@ class GameMediaServiceImpl implements GameMediaService {
         gameMedia.setUrl(resource.getKey());
         gameMedia.setResource(resource);
 
-        return gameMediaRepository.save(gameMedia);
+        return saveAndPush(gameMedia);
     }
 
     @Override
@@ -193,6 +198,7 @@ class GameMediaServiceImpl implements GameMediaService {
         if (shouldDeleteResource) {
             resourceService.deleteForOwningModule(resource.getId());
         }
+        gameEventPublisher.pushGameUpdated(gameMedia.getGame().getId());
     }
 
     @Override
@@ -225,7 +231,7 @@ class GameMediaServiceImpl implements GameMediaService {
         gameMedia.setLastHeartbeatAt(Instant.now());
 
         try {
-            return gameMediaRepository.save(gameMedia);
+            return saveAndPush(gameMedia);
         } catch (DataIntegrityViolationException e) {
             throw new DataIntegrityViolationException(
                     "A livestream is already active for this game. Only one livestream per game is allowed.", e);
@@ -248,7 +254,7 @@ class GameMediaServiceImpl implements GameMediaService {
         gameMedia.setType(MediaType.VIDEO);
         gameMedia.setLastHeartbeatAt(null);
 
-        return gameMediaRepository.save(gameMedia);
+        return saveAndPush(gameMedia);
     }
 
     @Override
@@ -257,10 +263,16 @@ class GameMediaServiceImpl implements GameMediaService {
         GameMedia gameMedia = findGameMediaOrThrow(request.getId());
         authorizeGameMediaAction(gameMedia, principal, PlaygroundResourceAction.UPDATE);
 
+        String titleBefore = gameMedia.getTitle();
+        String descriptionBefore = gameMedia.getDescription();
         callIfNotOmitted(request.getTitle(), gameMedia::setTitle);
         callIfNotOmitted(request.getDescription(), gameMedia::setDescription);
 
-        return gameMediaRepository.save(gameMedia);
+        if (Objects.equals(gameMedia.getTitle(), titleBefore)
+                && Objects.equals(gameMedia.getDescription(), descriptionBefore)) {
+            return gameMedia;
+        }
+        return saveAndPush(gameMedia);
     }
 
     @Override
@@ -284,6 +296,7 @@ class GameMediaServiceImpl implements GameMediaService {
         int transitioned = gameMediaRepository.endLivestreamsByGameId(gameId);
         if (transitioned > 0) {
             log.info("Ended {} livestream(s) for game {}", transitioned, gameId);
+            gameEventPublisher.pushGameUpdated(gameId);
         }
     }
 
@@ -330,6 +343,12 @@ class GameMediaServiceImpl implements GameMediaService {
                 query -> query.sortBy(scrollable.sort())
                         .limit(scrollable.limit().max())
                         .scroll(scrollable.position()));
+    }
+
+    private GameMedia saveAndPush(GameMedia gameMedia) {
+        GameMedia saved = gameMediaRepository.save(gameMedia);
+        gameEventPublisher.pushGameUpdated(gameMedia.getGame().getId());
+        return saved;
     }
 
     private GameMedia findGameMediaOrThrow(Long id) {

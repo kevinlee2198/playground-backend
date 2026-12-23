@@ -13,6 +13,7 @@ import com.wilton.playground.core.controller.dto.event.GameResultsUnfinalizedEve
 import com.wilton.playground.core.controller.dto.event.GameScoreUpdatedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameStartedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameSubscriptionStartedEventGraphQLDto;
+import com.wilton.playground.core.controller.dto.event.GameUpdatedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.TeamRosterUpdatedEventGraphQLDto;
 import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.service.dto.event.BasketballStatsSavedEvent;
@@ -26,6 +27,7 @@ import com.wilton.playground.core.service.dto.event.GameResultsUnfinalizedEvent;
 import com.wilton.playground.core.service.dto.event.GameScoreUpdatedEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionStartedEvent;
+import com.wilton.playground.core.service.dto.event.GameUpdatedEvent;
 import com.wilton.playground.core.service.dto.event.TeamRosterUpdatedEvent;
 import java.time.Instant;
 import java.util.List;
@@ -40,6 +42,13 @@ class GameSubscriptionEventToGameSubscriptionEventGraphQLDtoTest {
         var occurredAt = Instant.now();
         assertThat(converter.convert(new GameSubscriptionStartedEvent(1L, occurredAt)))
                 .isEqualTo(new GameSubscriptionStartedEventGraphQLDto(1L, occurredAt));
+    }
+
+    @Test
+    void convertsGameUpdatedEvent() {
+        var occurredAt = Instant.now();
+        assertThat(converter.convert(new GameUpdatedEvent(1L, occurredAt)))
+                .isEqualTo(new GameUpdatedEventGraphQLDto(1L, occurredAt));
     }
 
     @Test

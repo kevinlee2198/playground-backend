@@ -14,6 +14,7 @@ public sealed interface GameSubscriptionEvent
                 GameParticipantAddedEvent,
                 GameParticipantRemovedEvent,
                 TeamRosterUpdatedEvent,
+                GameUpdatedEvent,
                 BasketballStatsSavedEvent {
     Long gameId();
 

@@ -12,6 +12,7 @@ import com.wilton.playground.core.controller.dto.event.GameScoreUpdatedEventGrap
 import com.wilton.playground.core.controller.dto.event.GameStartedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameSubscriptionEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameSubscriptionStartedEventGraphQLDto;
+import com.wilton.playground.core.controller.dto.event.GameUpdatedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.TeamRosterUpdatedEventGraphQLDto;
 import com.wilton.playground.core.service.dto.event.BasketballStatsSavedEvent;
 import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
@@ -25,6 +26,7 @@ import com.wilton.playground.core.service.dto.event.GameScoreUpdatedEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionStartedEvent;
+import com.wilton.playground.core.service.dto.event.GameUpdatedEvent;
 import com.wilton.playground.core.service.dto.event.TeamRosterUpdatedEvent;
 import org.springframework.core.convert.converter.Converter;
 
@@ -51,6 +53,7 @@ public class GameSubscriptionEventToGameSubscriptionEventGraphQLDto
                 new GameParticipantRemovedEventGraphQLDto(e.gameId(), e.occurredAt(), e.participantId());
             case TeamRosterUpdatedEvent e ->
                 new TeamRosterUpdatedEventGraphQLDto(e.gameId(), e.occurredAt(), e.teamInstanceId());
+            case GameUpdatedEvent e -> new GameUpdatedEventGraphQLDto(e.gameId(), e.occurredAt());
             case BasketballStatsSavedEvent e ->
                 new BasketballStatsSavedEventGraphQLDto(e.gameId(), e.occurredAt(), e.statisticIds());
         };

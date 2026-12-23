@@ -14,6 +14,7 @@ public sealed interface GameSubscriptionEventGraphQLDto
                 GameParticipantAddedEventGraphQLDto,
                 GameParticipantRemovedEventGraphQLDto,
                 TeamRosterUpdatedEventGraphQLDto,
+                GameUpdatedEventGraphQLDto,
                 BasketballStatsSavedEventGraphQLDto {
     Long gameId();
 

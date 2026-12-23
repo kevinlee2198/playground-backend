@@ -919,7 +919,7 @@ The `gameEvents` subscription performs a Cerbos READ check on the game at subscr
 
 Someone who may subscribe gets a `GameSubscriptionStartedEvent` first; someone who may not gets the refusal and no event.
 
-Events include: `GameStartedEvent`, `GameEndedEvent`, `GameResultsFinalizedEvent`, `GameResultsUnfinalizedEvent`, `GameScoreUpdatedEvent`, `GameParticipantAddedEvent`, `GameParticipantRemovedEvent`, `TeamRosterUpdatedEvent`, `BasketballStatsSavedEvent`.
+Events include: `GameStartedEvent`, `GameEndedEvent`, `GameResultsFinalizedEvent`, `GameResultsUnfinalizedEvent`, `GameScoreUpdatedEvent`, `GameParticipantAddedEvent`, `GameParticipantRemovedEvent`, `TeamRosterUpdatedEvent`, `GameUpdatedEvent`, `BasketballStatsSavedEvent`. The `game` of an event is resolved for each subscriber under the normal rules, so an event shows a subscriber nothing that a read of the game would not.
 
 ### Chat Events
 

@@ -146,9 +146,7 @@ type SeasonEndDatePassedError implements Error {
 }
 
 """
-The Season has Games referencing it via `Game.seasonId`. `deleteSeason`
-refuses to soft-delete a Season with live references; admins must move or
-delete the Games first.
+Never returned: `deleteSeason` also deletes a Season that has Games.
 """
 type SeasonHasReferencedGamesError implements Error {
   message: String!
@@ -203,10 +201,8 @@ extend type Mutation {
   """
   setSeasonStatus(input: SetSeasonStatusInput!): SetSeasonStatusResult!
   """
-  Hard delete a Season. Fails with `SeasonHasReferencedGamesError` when any
-  Game references this Season via `Game.seasonId`. (That check becomes
-  active once PR 7 wires `Game.seasonId` from the schedule service; until
-  then `deleteSeason` succeeds unconditionally on authorized calls.)
+  Deletes a Season and its LeagueTeams for good. League admins only.
+  Its Games are kept: they stay in the League, and their `season` becomes null.
   Returns LeagueArchivedError once the League is archived.
   """
   deleteSeason(seasonId: ID!): DeleteSeasonResult!

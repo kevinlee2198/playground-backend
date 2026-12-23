@@ -14,9 +14,13 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameMemberService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
+import com.wilton.playground.core.service.GameWriteGate;
+import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
+import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Window;
 import org.springframework.stereotype.Service;
@@ -29,6 +33,8 @@ class GameMemberServiceImpl implements GameMemberService {
     private final PlaygroundUserRepository playgroundUserRepository;
     private final PermissionService permissionService;
     private final GameOwnershipResolver gameOwnershipResolver;
+    private final GameWriteGate gameWriteGate;
+    private final GameEventPublisher gameEventPublisher;
 
     @Autowired
     GameMemberServiceImpl(
@@ -36,20 +42,22 @@ class GameMemberServiceImpl implements GameMemberService {
             GameRepository gameRepository,
             PlaygroundUserRepository playgroundUserRepository,
             PermissionService permissionService,
-            GameOwnershipResolver gameOwnershipResolver) {
+            GameOwnershipResolver gameOwnershipResolver,
+            GameWriteGate gameWriteGate,
+            GameEventPublisher gameEventPublisher) {
         this.gameMemberRepository = gameMemberRepository;
         this.gameRepository = gameRepository;
         this.playgroundUserRepository = playgroundUserRepository;
         this.permissionService = permissionService;
         this.gameOwnershipResolver = gameOwnershipResolver;
+        this.gameWriteGate = gameWriteGate;
+        this.gameEventPublisher = gameEventPublisher;
     }
 
     @Override
     @Transactional
     public GameMember addEditor(Long gameId, Long userId, PlaygroundPrincipal principal) {
-        Game game = gameRepository
-                .findById(gameId)
-                .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
+        Game game = lockGame(gameId);
         var ownership = gameOwnershipResolver.resolve(gameId);
         canUserPerformActionStrict(
                 permissionService,
@@ -69,15 +77,15 @@ class GameMemberServiceImpl implements GameMemberService {
                 .findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("user", "id", userId)));
         member.setRole(GameRole.EDITOR);
-        return gameMemberRepository.save(member);
+        GameMember saved = gameMemberRepository.save(member);
+        gameEventPublisher.pushGameUpdated(gameId);
+        return saved;
     }
 
     @Override
     @Transactional
     public GameMember removeEditor(Long gameId, Long userId, PlaygroundPrincipal principal) {
-        Game game = gameRepository
-                .findById(gameId)
-                .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
+        Game game = lockGame(gameId);
         var ownership = gameOwnershipResolver.resolve(gameId);
         canUserPerformActionStrict(
                 permissionService,
@@ -96,15 +104,14 @@ class GameMemberServiceImpl implements GameMemberService {
         }
 
         gameMemberRepository.delete(member);
+        gameEventPublisher.pushGameUpdated(gameId);
         return member;
     }
 
     @Override
     @Transactional
     public GameMember transferOwnership(Long gameId, Long userId, PlaygroundPrincipal principal) {
-        Game game = gameRepository
-                .findById(gameId)
-                .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
+        Game game = lockGame(gameId);
         var ownership = gameOwnershipResolver.resolve(gameId);
         canUserPerformActionStrict(
                 permissionService,
@@ -131,7 +138,20 @@ class GameMemberServiceImpl implements GameMemberService {
                     return m;
                 });
         newOwner.setRole(GameRole.OWNER);
-        return gameMemberRepository.save(newOwner);
+        GameMember saved = gameMemberRepository.save(newOwner);
+        if (!userId.equals(principal.id())) {
+            gameEventPublisher.pushGameUpdated(gameId);
+        }
+        return saved;
+    }
+
+    private Game lockGame(Long gameId) {
+        GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(gameId));
+        Game game = gameRepository
+                .findWithLockById(gameId)
+                .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
+        parentLock.requireCovers(game);
+        return game;
     }
 
     @Override

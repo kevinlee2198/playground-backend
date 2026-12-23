@@ -14,7 +14,12 @@ public interface GameMetadataService {
 
     GameMetadataEntity createGameMetadata(Game game, GameMetadataRequest request);
 
-    GameMetadataEntity updateGameMetadata(Game game, GameMetadataRequest request);
+    /**
+     * Sets the settings that the request gives; a null one keeps its value, and so does the format.
+     *
+     * @return whether a setting got a new value
+     */
+    boolean updateGameMetadata(Game game, GameMetadataRequest request);
 
     Window<GameMetadataEntity> getGameMetadata(Collection<Long> gameIds, SportType sportType, Scrollable scrollable);
 }

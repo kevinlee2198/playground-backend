@@ -5,6 +5,7 @@ import static com.wilton.playground.integration.StatsTestClient.saveAssists;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
@@ -71,12 +72,7 @@ class GameRevisionIntegrationTest extends AbstractIntegrationTest {
     void eachSnapshotEvent_raisesTheRevisionByOne_andTheEventsGameCarriesIt() throws InterruptedException {
         String gameId = createPublicBasketballGameAndGetId(owner);
         BlockingQueue<GraphQlTester.Response> pushes = new LinkedBlockingQueue<>();
-        Disposable subscription = authenticatedWsTester(OWNER_SUB)
-                .document("subscription { gameEvents(gameId: %s) { __typename game { gameStatus revision } } }"
-                        .formatted(gameId))
-                .executeSubscription()
-                .toFlux()
-                .subscribe(pushes::add);
+        Disposable subscription = subscribe(gameId, pushes);
         try {
             assertPush(pushes, "GameSubscriptionStartedEvent", "SCHEDULED", 0);
 
@@ -102,6 +98,83 @@ class GameRevisionIntegrationTest extends AbstractIntegrationTest {
         });
 
         assertThat(revisionOf(gameId)).isEqualTo(1);
+    }
+
+    @Test
+    void anUpdateAndASpecificEventAboutOneGameInOneTransaction_raiseTheRevisionOnce() {
+        String gameId = createPublicBasketballGameAndGetId(owner);
+
+        tx.executeWithoutResult(_ -> {
+            push(gameId);
+            gameEventPublisher.pushGameUpdated(Long.valueOf(gameId));
+        });
+
+        assertThat(revisionOf(gameId)).isEqualTo(1);
+    }
+
+    @Test
+    void aMutationsAnswer_carriesTheRevisionOfItsEvent_andOfTheNextRead() throws InterruptedException {
+        String gameId = createPublicBasketballGameAndGetId(owner);
+        BlockingQueue<GraphQlTester.Response> pushes = new LinkedBlockingQueue<>();
+        Disposable subscription = subscribe(gameId, pushes);
+        try {
+            assertPush(pushes, "GameSubscriptionStartedEvent", "SCHEDULED", 0);
+
+            assertThat(revisionAnsweredToDescription(gameId, "Bring water")).isEqualTo(1);
+            assertPush(pushes, "GameUpdatedEvent", "SCHEDULED", 1);
+            assertThat(revisionOf(gameId)).isEqualTo(1);
+
+            assertThat(revisionAnsweredToDescription(gameId, "Bring two balls")).isEqualTo(2);
+            assertPush(pushes, "GameUpdatedEvent", "SCHEDULED", 2);
+            assertThat(revisionOf(gameId)).isEqualTo(2);
+        } finally {
+            subscription.dispose();
+        }
+    }
+
+    @Test
+    void aMutationThatChangesNothing_answersTheRevisionItRead() {
+        String gameId = createPublicBasketballGameAndGetId(owner);
+        assertThat(revisionAnsweredToDescription(gameId, "Bring water")).isEqualTo(1);
+
+        assertThat(revisionAnsweredToDescription(gameId, "Bring water")).isEqualTo(1);
+        assertThat(revisionOf(gameId)).isEqualTo(1);
+    }
+
+    @Test
+    void aMutationThatWaitedForTheGamesLock_answersTheRevisionOfItsOwnCommit() throws Exception {
+        String gameId = createPublicBasketballGameAndGetId(owner);
+
+        try (ExecutorService pool = Executors.newSingleThreadExecutor();
+                GameRowLockGate gate = GameRowLockGate.holding(transactionManager, jdbc, "game", () -> {
+                    gameRepository.findWithLockById(Long.valueOf(gameId)).orElseThrow();
+                    push(gameId);
+                })) {
+            gate.hold();
+            Future<Long> answer = pool.submit(() -> revisionAnsweredToDescription(gameId, "Bring water"));
+            gate.awaitWaiters(1);
+            gate.release();
+
+            assertThat(answer.get(WAITER_SECONDS, TimeUnit.SECONDS)).isEqualTo(2);
+        }
+        assertThat(revisionOf(gameId)).isEqualTo(2);
+    }
+
+    @Test
+    void aTransactionThatChangesTwoGames_leavesEachLoadedGameWithItsNewRevision() {
+        Long first = Long.valueOf(createPublicBasketballGameAndGetId(owner));
+        Long second = Long.valueOf(createPublicBasketballGameAndGetId(owner));
+        tx.executeWithoutResult(_ -> gameEventPublisher.pushGameUpdated(second));
+
+        List<Game> games = tx.execute(_ -> {
+            List<Game> loaded = gameRepository.findWithLockByIdInOrderByIdAsc(List.of(first, second));
+            loaded.forEach(game -> gameEventPublisher.pushGameUpdated(game.getId()));
+            return loaded;
+        });
+
+        assertThat(games).extracting(Game::getRevision).containsExactly(1L, 2L);
+        assertThat(revisionOf(first.toString())).isEqualTo(1);
+        assertThat(revisionOf(second.toString())).isEqualTo(2);
     }
 
     @Test
@@ -246,6 +319,15 @@ class GameRevisionIntegrationTest extends AbstractIntegrationTest {
         assertThat(rowsOf(gameId)).isZero();
     }
 
+    private Disposable subscribe(String gameId, BlockingQueue<GraphQlTester.Response> pushes) {
+        return authenticatedWsTester(OWNER_SUB)
+                .document("subscription { gameEvents(gameId: %s) { __typename game { gameStatus revision } } }"
+                        .formatted(gameId))
+                .executeSubscription()
+                .toFlux()
+                .subscribe(pushes::add);
+    }
+
     private void push(String gameId) {
         gameEventPublisher.pushAfterCommit(new GameStartedEvent(Long.valueOf(gameId), Instant.now()));
     }
@@ -267,6 +349,20 @@ class GameRevisionIntegrationTest extends AbstractIntegrationTest {
     private int rowsOf(String gameId) {
         return jdbc.queryForObject(
                 "SELECT count(*) FROM game_revision WHERE game_id = ?", Integer.class, Long.valueOf(gameId));
+    }
+
+    private long revisionAnsweredToDescription(String gameId, String description) {
+        return owner.document("""
+                        mutation {
+                          updateGame(input: { id: %s, description: "%s" }) {
+                            ... on UpdateGameResponse { game { revision } }
+                          }
+                        }
+                        """.formatted(gameId, description))
+                .execute()
+                .path("updateGame.game.revision")
+                .entity(Long.class)
+                .get();
     }
 
     private long revisionOf(String gameId) {

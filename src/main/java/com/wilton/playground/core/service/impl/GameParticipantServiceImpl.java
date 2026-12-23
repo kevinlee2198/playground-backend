@@ -428,7 +428,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
         parentLock.requireWritable(gameId, kindsOf(request).toArray(GameWriteKind[]::new));
         List<AccountsBefore> before = request.getUserIds().isOmitted() ? List.of() : accountsBefore(List.of(game));
 
-        updateTeamInstanceFields(request, teamInstance);
+        boolean relabelled = updateTeamInstanceFields(request, teamInstance);
         if (!request.getMetadata().isOmitted()) {
             validateStatEntryModeForScoreUpdate(game, ownership, principal);
         }
@@ -444,16 +444,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
         }
         TeamInstance saved = teamInstanceRepository.save(teamInstance);
         recordLeaves(before, principal);
-        Long savedGameId = saved.getGame().getId();
-        Long savedTeamInstanceId = saved.getId();
-        if (!request.getMetadata().isOmitted()) {
-            gameEventPublisher.publishAfterCommit(
-                    new GameScoreUpdatedEvent(savedGameId, Instant.now(), savedTeamInstanceId, ParticipationType.TEAM));
-        }
-        if (!request.getUserIds().isOmitted()) {
-            gameEventPublisher.publishAfterCommit(
-                    new TeamRosterUpdatedEvent(savedGameId, Instant.now(), savedTeamInstanceId));
-        }
+        publishTeamInstanceUpdate(request, gameId, relabelled);
         return saved;
     }
 
@@ -514,7 +505,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
         for (UpdateTeamInstanceRequest request : requests) {
             TeamInstance teamInstance = teamInstanceMap.get(request.getId());
             if (teamInstance != null) {
-                updateTeamInstanceFields(request, teamInstance);
+                boolean relabelled = updateTeamInstanceFields(request, teamInstance);
                 if (!request.getMetadata().isOmitted()) {
                     var ownership = authCtx.ownershipByGameId()
                             .get(teamInstance.getGame().getId());
@@ -529,15 +520,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
                             teamInstance.getId(), teamInstance.getGame().getSportType(), metadataInput);
                     markScoreRecorded(teamInstance.getGame());
                 });
-                Long tiGameId = teamInstance.getGame().getId();
-                Long tiId = teamInstance.getId();
-                if (!request.getMetadata().isOmitted()) {
-                    gameEventPublisher.publishAfterCommit(
-                            new GameScoreUpdatedEvent(tiGameId, Instant.now(), tiId, ParticipationType.TEAM));
-                }
-                if (!request.getUserIds().isOmitted()) {
-                    gameEventPublisher.publishAfterCommit(new TeamRosterUpdatedEvent(tiGameId, Instant.now(), tiId));
-                }
+                publishTeamInstanceUpdate(request, teamInstance.getGame().getId(), relabelled);
             }
         }
 
@@ -604,7 +587,9 @@ class GameParticipantServiceImpl implements GameParticipantService {
         return kinds;
     }
 
-    private void updateTeamInstanceFields(UpdateTeamInstanceRequest request, TeamInstance teamInstance) {
+    private boolean updateTeamInstanceFields(UpdateTeamInstanceRequest request, TeamInstance teamInstance) {
+        String nameBefore = teamInstance.getName();
+        String descriptionBefore = teamInstance.getDescription();
         callIfNotOmittedRejectNull(request.getName(), teamInstance::setName, "name");
         callIfNotOmitted(request.getDescription(), teamInstance::setDescription);
         callIfNotOmitted(
@@ -613,6 +598,23 @@ class GameParticipantServiceImpl implements GameParticipantService {
                         .map(playgroundUserRepository::getReferenceById)
                         .collect(Collectors.toSet())),
                 Set.of());
+        return !Objects.equals(teamInstance.getName(), nameBefore)
+                || !Objects.equals(teamInstance.getDescription(), descriptionBefore);
+    }
+
+    private void publishTeamInstanceUpdate(UpdateTeamInstanceRequest request, Long gameId, boolean relabelled) {
+        boolean scoreGiven = !request.getMetadata().isOmitted();
+        boolean rosterGiven = !request.getUserIds().isOmitted();
+        if (scoreGiven) {
+            gameEventPublisher.publishAfterCommit(
+                    new GameScoreUpdatedEvent(gameId, Instant.now(), request.getId(), ParticipationType.TEAM));
+        }
+        if (rosterGiven) {
+            gameEventPublisher.publishAfterCommit(new TeamRosterUpdatedEvent(gameId, Instant.now(), request.getId()));
+        }
+        if (relabelled && !scoreGiven && !rosterGiven) {
+            gameEventPublisher.pushGameUpdated(gameId);
+        }
     }
 
     @Override

@@ -11,8 +11,25 @@ import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface SeasonRepository extends JpaRepository<Season, Long> {
+
+    /**
+     * Locks the season {@code FOR UPDATE} until the transaction ends, so no game can be put into it meanwhile: a game's
+     * foreign key check takes {@code FOR KEY SHARE} on this row, which Hibernate's {@code PESSIMISTIC_WRITE} would let
+     * through. Empty when there is no such season.
+     */
+    @Query(value = "SELECT id FROM season WHERE id = :id FOR UPDATE", nativeQuery = true)
+    Optional<Long> lockAgainstNewGames(@Param("id") Long id);
+
+    /**
+     * The season's league id, read without a lock and without loading the entity, so a caller can take the league lock
+     * and then {@link #lockAgainstNewGames} before it loads the season. Empty when there is no such season.
+     */
+    @Query("select s.leagueId from Season s where s.id = :id")
+    Optional<Long> findLeagueIdById(@Param("id") Long id);
 
     List<Season> findByLeagueIdAndStatus(Long leagueId, SeasonStatus status);
 

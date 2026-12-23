@@ -26,6 +26,7 @@ import com.wilton.playground.core.service.dto.sport.PickleballGameMetadataReques
 import com.wilton.playground.core.service.dto.sport.TennisGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.VolleyballGameMetadataRequest;
 import java.util.Collection;
+import java.util.function.Consumer;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Window;
 import org.springframework.stereotype.Service;
@@ -187,89 +188,79 @@ class GameMetadataServiceImpl implements GameMetadataService {
 
     @Override
     @Transactional
-    public GameMetadataEntity updateGameMetadata(Game game, GameMetadataRequest request) {
+    public boolean updateGameMetadata(Game game, GameMetadataRequest request) {
         return switch (request) {
             case BaseballGameMetadataRequest r -> {
                 BaseballGameMetadata metadata = baseballGameMetadataRepository
                         .findById(game.getId())
                         .orElseThrow(
                                 () -> new ResourceNotFoundException("baseball_game_metadata", "game_id", game.getId()));
-                if (r.innings() != null) {
-                    metadata.setInnings(r.innings());
-                }
-                yield baseballGameMetadataRepository.save(metadata);
+                boolean changed = setIfChanged(r.innings(), metadata.getInnings(), metadata::setInnings);
+                baseballGameMetadataRepository.save(metadata);
+                yield changed;
             }
             case BasketballGameMetadataRequest r -> {
                 BasketballGameMetadata metadata = basketballGameMetadataRepository
                         .findById(game.getId())
                         .orElseThrow(() ->
                                 new ResourceNotFoundException("basketball_game_metadata", "game_id", game.getId()));
-                if (r.periods() != null) {
-                    metadata.setPeriods(r.periods());
-                }
-                yield basketballGameMetadataRepository.save(metadata);
+                boolean changed = setIfChanged(r.periods(), metadata.getPeriods(), metadata::setPeriods);
+                basketballGameMetadataRepository.save(metadata);
+                yield changed;
             }
             case TennisGameMetadataRequest r -> {
                 TennisGameMetadata metadata = tennisGameMetadataRepository
                         .findById(game.getId())
                         .orElseThrow(
                                 () -> new ResourceNotFoundException("tennis_game_metadata", "game_id", game.getId()));
-                if (r.bestOf() != null) {
-                    metadata.setBestOf(r.bestOf());
-                }
-                if (r.tiebreakFinalSet() != null) {
-                    metadata.setTiebreakFinalSet(r.tiebreakFinalSet());
-                }
-                yield tennisGameMetadataRepository.save(metadata);
+                boolean changed = setIfChanged(r.bestOf(), metadata.getBestOf(), metadata::setBestOf)
+                        | setIfChanged(
+                                r.tiebreakFinalSet(), metadata.getTiebreakFinalSet(), metadata::setTiebreakFinalSet);
+                tennisGameMetadataRepository.save(metadata);
+                yield changed;
             }
             case FootballGameMetadataRequest r -> {
                 FootballGameMetadata metadata = footballGameMetadataRepository
                         .findById(game.getId())
                         .orElseThrow(
                                 () -> new ResourceNotFoundException("football_game_metadata", "game_id", game.getId()));
-                if (r.periods() != null) {
-                    metadata.setPeriods(r.periods());
-                }
-                yield footballGameMetadataRepository.save(metadata);
+                boolean changed = setIfChanged(r.periods(), metadata.getPeriods(), metadata::setPeriods);
+                footballGameMetadataRepository.save(metadata);
+                yield changed;
             }
             case PickleballGameMetadataRequest r -> {
                 PickleballGameMetadata metadata = pickleballGameMetadataRepository
                         .findById(game.getId())
                         .orElseThrow(() ->
                                 new ResourceNotFoundException("pickleball_game_metadata", "game_id", game.getId()));
-                if (r.bestOf() != null) {
-                    metadata.setBestOf(r.bestOf());
-                }
-                if (r.pointsPerGame() != null) {
-                    metadata.setPointsPerGame(r.pointsPerGame());
-                }
-                if (r.winByTwo() != null) {
-                    metadata.setWinByTwo(r.winByTwo());
-                }
-                if (r.scoringType() != null) {
-                    metadata.setScoringType(r.scoringType());
-                }
-                yield pickleballGameMetadataRepository.save(metadata);
+                boolean changed = setIfChanged(r.bestOf(), metadata.getBestOf(), metadata::setBestOf)
+                        | setIfChanged(r.pointsPerGame(), metadata.getPointsPerGame(), metadata::setPointsPerGame)
+                        | setIfChanged(r.winByTwo(), metadata.getWinByTwo(), metadata::setWinByTwo)
+                        | setIfChanged(r.scoringType(), metadata.getScoringType(), metadata::setScoringType);
+                pickleballGameMetadataRepository.save(metadata);
+                yield changed;
             }
             case VolleyballGameMetadataRequest r -> {
                 VolleyballGameMetadata metadata = volleyballGameMetadataRepository
                         .findById(game.getId())
                         .orElseThrow(() ->
                                 new ResourceNotFoundException("volleyball_game_metadata", "game_id", game.getId()));
-                if (r.bestOf() != null) {
-                    metadata.setBestOf(r.bestOf());
-                }
-                if (r.pointsPerSet() != null) {
-                    metadata.setPointsPerSet(r.pointsPerSet());
-                }
-                if (r.pointsPerFinalSet() != null) {
-                    metadata.setPointsPerFinalSet(r.pointsPerFinalSet());
-                }
-                if (r.winByTwo() != null) {
-                    metadata.setWinByTwo(r.winByTwo());
-                }
-                yield volleyballGameMetadataRepository.save(metadata);
+                boolean changed = setIfChanged(r.bestOf(), metadata.getBestOf(), metadata::setBestOf)
+                        | setIfChanged(r.pointsPerSet(), metadata.getPointsPerSet(), metadata::setPointsPerSet)
+                        | setIfChanged(
+                                r.pointsPerFinalSet(), metadata.getPointsPerFinalSet(), metadata::setPointsPerFinalSet)
+                        | setIfChanged(r.winByTwo(), metadata.getWinByTwo(), metadata::setWinByTwo);
+                volleyballGameMetadataRepository.save(metadata);
+                yield changed;
             }
         };
+    }
+
+    private static <T> boolean setIfChanged(T requested, T current, Consumer<T> setter) {
+        if (requested == null || requested.equals(current)) {
+            return false;
+        }
+        setter.accept(requested);
+        return true;
     }
 }

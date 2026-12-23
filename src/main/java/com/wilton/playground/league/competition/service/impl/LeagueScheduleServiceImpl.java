@@ -30,7 +30,6 @@ import com.wilton.playground.league.exception.InvalidScheduleInputException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.LeagueTeamNotFoundException;
-import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate.GameLeagueLock;
@@ -39,6 +38,7 @@ import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -145,6 +145,9 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
         Instant oldStartDate = game.getStartDate();
         game.setStartDate(newStartDate);
         Game saved = gameRepository.save(game);
+        if (!newStartDate.equals(oldStartDate)) {
+            gameEventPublisher.pushGameUpdated(gameId);
+        }
         eventPublisher.publishEvent(
                 new GameRescheduledEvent(saved.getId(), league.getId(), oldStartDate, newStartDate, principal.id()));
         log.debug("Rescheduled game {} from {} to {}", saved.getId(), oldStartDate, newStartDate);
@@ -206,43 +209,64 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
     @Override
     @Transactional
     public TeamInstance refreshTeamInstanceFromTeam(Long teamInstanceId, PlaygroundPrincipal principal) {
+        Long gameId = teamInstanceRepository
+                .findGameIdById(teamInstanceId)
+                .orElseThrow(() -> new TeamInstanceNotFoundException(teamInstanceId));
+        GameLeagueLock leagueLock = ownerArchiveGate.lockLeagueOfGame(gameId);
+        Game game = gameRepository
+                .findWithLockById(gameId)
+                .orElseThrow(() -> new TeamInstanceNotFoundException(teamInstanceId));
+        leagueLock.requireLockedFor(game);
         TeamInstance teamInstance = teamInstanceRepository
-                .findById(teamInstanceId)
+                .findWithLockById(teamInstanceId)
                 .orElseThrow(() -> new TeamInstanceNotFoundException(teamInstanceId));
         if (teamInstance.getSourceTeamId() == null) {
             throw new InvalidScheduleInputException(
                     "TeamInstance " + teamInstanceId + " has no sourceTeamId — not refreshable from a LeagueTeam");
         }
-        if (teamInstance.getGame() == null || teamInstance.getGame().getLeagueId() == null) {
+        Long leagueId = game.getLeagueId();
+        if (leagueId == null) {
             throw new InvalidScheduleInputException(
                     "TeamInstance " + teamInstanceId + " does not belong to a league-scoped game");
         }
 
-        Long leagueId = teamInstance.getGame().getLeagueId();
         League league = leagueRepository.findById(leagueId).orElseThrow(() -> new LeagueNotFoundException(leagueId));
         permissionContext.assertLeagueAdmin(principal, league, PlaygroundResourceAction.UPDATE);
-        ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, leagueId);
+        if (leagueLock.archived()) {
+            throw new LeagueArchivedException(leagueId);
+        }
 
         LeagueTeam sourceTeam = teamRepository
                 .findById(teamInstance.getSourceTeamId())
                 .orElseThrow(() -> new LeagueTeamNotFoundException(teamInstance.getSourceTeamId()));
 
+        Set<Long> sourceRosterUserIds = rosterUsers.realUserIdsForTeam(sourceTeam.getId());
+        Set<Long> rosterUserIds =
+                teamInstance.getRoster().stream().map(PlaygroundUser::getId).collect(Collectors.toSet());
+        boolean rosterDiffers = !sourceRosterUserIds.equals(rosterUserIds);
+        boolean differs = rosterDiffers
+                || !Objects.equals(teamInstance.getName(), sourceTeam.getName())
+                || !Objects.equals(teamInstance.getColor(), sourceTeam.getColor());
+
         teamInstance.setName(sourceTeam.getName());
         teamInstance.setColor(sourceTeam.getColor());
-        Set<Long> currentRosterUserIds = rosterUsers.realUserIdsForTeam(sourceTeam.getId());
-        Set<PlaygroundUser> newRoster = currentRosterUserIds.stream()
-                .map(playgroundUserRepository::getReferenceById)
-                .collect(Collectors.toSet());
-        teamInstance.setRoster(newRoster);
+        if (rosterDiffers) {
+            teamInstance.setRoster(sourceRosterUserIds.stream()
+                    .map(playgroundUserRepository::getReferenceById)
+                    .collect(Collectors.toSet()));
+        }
         TeamInstance saved = teamInstanceRepository.save(teamInstance);
 
-        eventPublisher.publishEvent(new TeamInstanceRefreshedFromTemplateEvent(
-                saved.getId(), sourceTeam.getId(), saved.getGame().getId(), principal.id()));
+        if (differs) {
+            gameEventPublisher.pushGameUpdated(gameId);
+        }
+        eventPublisher.publishEvent(
+                new TeamInstanceRefreshedFromTemplateEvent(saved.getId(), sourceTeam.getId(), gameId, principal.id()));
         log.debug(
                 "Refreshed team_instance {} from league_team {} ({} roster members)",
                 saved.getId(),
                 sourceTeam.getId(),
-                newRoster.size());
+                sourceRosterUserIds.size());
         return saved;
     }
 }

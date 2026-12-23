@@ -363,6 +363,13 @@ public class Game extends AbstractAuditingEntity<Long> {
         return revision;
     }
 
+    /**
+     * Sets the revision of this instance only; the stored one does not change, because a formula has no column.
+     */
+    public void setRevision(long revision) {
+        this.revision = revision;
+    }
+
     public Set<GameMember> getGameMembers() {
         return gameMembers;
     }

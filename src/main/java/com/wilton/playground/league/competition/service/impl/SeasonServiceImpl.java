@@ -8,6 +8,7 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.domain.Season;
@@ -21,6 +22,7 @@ import com.wilton.playground.league.competition.service.dto.CreateSeasonRequest;
 import com.wilton.playground.league.competition.service.dto.UpdateSeasonRequest;
 import com.wilton.playground.league.exception.InsufficientLeagueRoleException;
 import com.wilton.playground.league.exception.InvalidDateRangeException;
+import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.SeasonEndDatePassedException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
@@ -66,6 +68,7 @@ class SeasonServiceImpl implements SeasonService {
     private final LeaguePermissionContext permissionContext;
     private final ApplicationEventPublisher eventPublisher;
     private final OwnerArchiveGate ownerArchiveGate;
+    private final GameEventPublisher gameEventPublisher;
     private final Clock clock;
 
     @Autowired
@@ -75,7 +78,8 @@ class SeasonServiceImpl implements SeasonService {
             GameRepository gameRepository,
             LeaguePermissionContext permissionContext,
             ApplicationEventPublisher eventPublisher,
-            OwnerArchiveGate ownerArchiveGate) {
+            OwnerArchiveGate ownerArchiveGate,
+            GameEventPublisher gameEventPublisher) {
         this(
                 seasonRepository,
                 leagueRepository,
@@ -83,6 +87,7 @@ class SeasonServiceImpl implements SeasonService {
                 permissionContext,
                 eventPublisher,
                 ownerArchiveGate,
+                gameEventPublisher,
                 Clock.systemUTC());
     }
 
@@ -93,6 +98,7 @@ class SeasonServiceImpl implements SeasonService {
             LeaguePermissionContext permissionContext,
             ApplicationEventPublisher eventPublisher,
             OwnerArchiveGate ownerArchiveGate,
+            GameEventPublisher gameEventPublisher,
             Clock clock) {
         this.seasonRepository = seasonRepository;
         this.leagueRepository = leagueRepository;
@@ -100,6 +106,7 @@ class SeasonServiceImpl implements SeasonService {
         this.permissionContext = permissionContext;
         this.eventPublisher = eventPublisher;
         this.ownerArchiveGate = ownerArchiveGate;
+        this.gameEventPublisher = gameEventPublisher;
         this.clock = clock;
     }
 
@@ -241,10 +248,20 @@ class SeasonServiceImpl implements SeasonService {
     @Override
     @Transactional
     public void deleteSeason(Long seasonId, PlaygroundPrincipal principal) {
+        Long leagueId =
+                seasonRepository.findLeagueIdById(seasonId).orElseThrow(() -> new SeasonNotFoundException(seasonId));
+        boolean leagueArchived = ownerArchiveGate.lockArchived(OwnerType.LEAGUE, leagueId);
+        seasonRepository.lockAgainstNewGames(seasonId).orElseThrow(() -> new SeasonNotFoundException(seasonId));
+
         Season season = requireById(seasonId);
-        League league = requireLeague(season.getLeagueId());
-        assertLeagueAllowed(principal, season.getId(), league, PlaygroundResourceAction.DELETE);
-        ownerArchiveGate.requireNotArchived(OwnerType.LEAGUE, league.getId());
+        assertLeagueAllowed(principal, seasonId, requireLeague(leagueId), PlaygroundResourceAction.DELETE);
+        if (leagueArchived) {
+            throw new LeagueArchivedException(leagueId);
+        }
+
+        gameRepository
+                .findWithLockBySeasonIdOrderByIdAsc(seasonId)
+                .forEach(game -> gameEventPublisher.pushGameUpdated(game.getId()));
         seasonRepository.delete(season);
     }
 

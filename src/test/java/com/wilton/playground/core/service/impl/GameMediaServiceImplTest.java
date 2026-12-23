@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -32,6 +33,7 @@ import com.wilton.playground.core.domain.MediaType;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.repository.GameMediaRepository;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameMediaService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
@@ -56,6 +58,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -114,6 +118,9 @@ class GameMediaServiceImplTest {
     private BlockedUserContext blockedUserContext;
 
     @Mock
+    private GameEventPublisher gameEventPublisher;
+
+    @Mock
     private PlanResourcesResult plan;
 
     @BeforeEach
@@ -133,7 +140,8 @@ class GameMediaServiceImplTest {
                 gameParticipantUserIdResolver,
                 gameOwnershipResolver,
                 gameService,
-                new GameMediaCreateCheck(permissionService, gameParticipantUserIdResolver, gameOwnershipResolver));
+                new GameMediaCreateCheck(permissionService, gameParticipantUserIdResolver, gameOwnershipResolver),
+                gameEventPublisher);
     }
 
     @Nested
@@ -296,19 +304,6 @@ class GameMediaServiceImplTest {
 
     @Nested
     class AddGameMediaLink {
-
-        private UrlResolutionResult createResolution() {
-            return new UrlResolutionResult(
-                    MediaType.LINK,
-                    MediaSource.CUSTOM_URL,
-                    "https://example.com",
-                    "Example Title",
-                    "Example Description",
-                    "https://example.com/thumb.jpg",
-                    null,
-                    null,
-                    null);
-        }
 
         private UrlResolutionResult createVideoResolution() {
             return new UrlResolutionResult(
@@ -947,6 +942,122 @@ class GameMediaServiceImplTest {
     }
 
     @Nested
+    class GameUpdates {
+
+        private final PlaygroundPrincipal principal = TestConstants.principal(1L);
+
+        @BeforeEach
+        void allowEverything() {
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(createGame(1L, GameStatus.IN_PROGRESS)));
+            stubParticipantsAndOwnership(1L);
+            when(permissionService.hasPermission(
+                            any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
+                    .thenAnswer(inv -> inv.<PermissionActionsOnResource>getArgument(1).getResourceActions().stream()
+                            .collect(Collectors.toMap(Function.identity(), _ -> true)));
+            when(gameMediaRepository.save(any(GameMedia.class))).thenAnswer(inv -> inv.getArgument(0));
+        }
+
+        @Test
+        void addGameMediaLink_pushesOneGameUpdate() {
+            service.addGameMediaLink(createResolution(), 1L, principal);
+
+            verify(gameEventPublisher).pushGameUpdated(1L);
+        }
+
+        @Test
+        void confirmUploadedMedia_pushesOneGameUpdate() {
+            ResourceMetadata pending = new ResourceMetadata();
+            pending.setId(10L);
+            pending.setOwnerEntityId(1L);
+            pending.setMimeType("image/jpeg");
+            when(resourceService.lockPendingUpload(10L, UploadPurpose.GAME_MEDIA, null, principal))
+                    .thenReturn(pending);
+            when(resourceService.verifyAndPromote(pending, null)).thenReturn(pending);
+
+            service.confirmUploadedMedia(10L, principal);
+
+            verify(gameEventPublisher).pushGameUpdated(1L);
+        }
+
+        @Test
+        void deleteGameMedia_pushesOneGameUpdate() {
+            stubMedia(MediaType.LINK);
+
+            service.deleteGameMedia(10L, principal);
+
+            verify(gameEventPublisher).pushGameUpdated(1L);
+        }
+
+        @Test
+        void startLivestream_pushesOneGameUpdate() {
+            service.startLivestream(
+                    new StartLivestreamRequest(1L, MediaSource.TWITCH, "Final", null, "https://twitch.tv/final", null),
+                    principal);
+
+            verify(gameEventPublisher).pushGameUpdated(1L);
+        }
+
+        @Test
+        void endLivestream_pushesOneGameUpdate_andNoneWhenItHadEnded() {
+            stubMedia(MediaType.LIVESTREAM);
+
+            service.endLivestream(10L, principal);
+            service.endLivestream(10L, principal);
+
+            verify(gameEventPublisher).pushGameUpdated(1L);
+        }
+
+        @Test
+        void updateLivestream_pushesAGameUpdateOnlyForANewTitleOrDescription() {
+            GameMedia media = stubMedia(MediaType.LIVESTREAM);
+            media.setTitle("Final");
+            UpdateLivestreamRequest request = new UpdateLivestreamRequest();
+            request.setId(10L);
+
+            service.updateLivestream(request, principal);
+            request.setTitle(ArgumentValue.ofNullable("Final"));
+            request.setDescription(ArgumentValue.ofNullable(null));
+            service.updateLivestream(request, principal);
+            verifyNoInteractions(gameEventPublisher);
+
+            request.setTitle(ArgumentValue.ofNullable("Semi-final"));
+            service.updateLivestream(request, principal);
+            verify(gameEventPublisher, times(1)).pushGameUpdated(1L);
+
+            request.setDescription(ArgumentValue.ofNullable("From court two"));
+            service.updateLivestream(request, principal);
+            verify(gameEventPublisher, times(2)).pushGameUpdated(1L);
+        }
+
+        @Test
+        void livestreamHeartbeat_pushesNothing() {
+            stubMedia(MediaType.LIVESTREAM);
+            when(gameMediaRepository.updateHeartbeat(eq(10L), any(Instant.class)))
+                    .thenReturn(1);
+
+            service.livestreamHeartbeat(10L, principal);
+
+            verifyNoInteractions(gameEventPublisher);
+        }
+
+        @Test
+        void endLivestreamsByGame_pushesAGameUpdateOnlyWhenALivestreamEnded() {
+            when(gameMediaRepository.endLivestreamsByGameId(1L)).thenReturn(1, 0);
+
+            service.endLivestreamsByGame(1L);
+            service.endLivestreamsByGame(1L);
+
+            verify(gameEventPublisher).pushGameUpdated(1L);
+        }
+
+        private GameMedia stubMedia(MediaType type) {
+            GameMedia media = createGameMedia(10L, type, MediaSource.TWITCH, 1L);
+            when(gameMediaRepository.findById(10L)).thenReturn(Optional.of(media));
+            return media;
+        }
+    }
+
+    @Nested
     class GetGameMedia {
 
         @Test
@@ -1013,6 +1124,19 @@ class GameMediaServiceImplTest {
         game.setStartDate(Instant.parse("2025-06-01T12:00:00Z"));
         game.setCreatedBy(1L);
         return game;
+    }
+
+    private UrlResolutionResult createResolution() {
+        return new UrlResolutionResult(
+                MediaType.LINK,
+                MediaSource.CUSTOM_URL,
+                "https://example.com",
+                "Example Title",
+                "Example Description",
+                "https://example.com/thumb.jpg",
+                null,
+                null,
+                null);
     }
 
     private GameMedia createGameMedia(Long id, MediaType type, MediaSource source, Long createdBy) {

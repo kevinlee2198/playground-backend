@@ -1,6 +1,8 @@
 package com.wilton.playground.core.service.impl;
 
+import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.repository.GameRevisionRow;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.dto.event.BasketballStatsSavedEvent;
 import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
@@ -14,12 +16,14 @@ import com.wilton.playground.core.service.dto.event.GameScoreUpdatedEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionStartedEvent;
+import com.wilton.playground.core.service.dto.event.GameUpdatedEvent;
 import com.wilton.playground.core.service.dto.event.TeamRosterUpdatedEvent;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import org.hibernate.Hibernate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -76,6 +80,14 @@ class GameEventPublisherImpl implements GameEventPublisher {
         publishAfterCommit(new GameResultChangedEvent(gameId, Instant.now()));
     }
 
+    @Override
+    public void pushGameUpdated(Long gameId) {
+        TransactionEvents transactionEvents = currentTransactionEvents();
+        if (!transactionEvents.hasUpdateOf(gameId)) {
+            transactionEvents.add(new GameUpdatedEvent(gameId, Instant.now()));
+        }
+    }
+
     private void emit(GameSubscriptionEvent event) {
         SinkEntry entry = sinks.get(event.gameId());
         if (entry == null) {
@@ -121,6 +133,13 @@ class GameEventPublisherImpl implements GameEventPublisher {
         return transactionEvents;
     }
 
+    private void setRevisionOfLoadedGame(GameRevisionRow raised) {
+        Game game = gameRepository.getReferenceById(raised.getGameId());
+        if (Hibernate.isInitialized(game)) {
+            game.setRevision(raised.getRevision());
+        }
+    }
+
     private static boolean changesTheGame(GameSubscriptionEvent event) {
         return switch (event) {
             case GameStartedEvent _,
@@ -132,7 +151,8 @@ class GameEventPublisherImpl implements GameEventPublisher {
                     GameScoreUpdatedEvent _,
                     GameParticipantAddedEvent _,
                     GameParticipantRemovedEvent _,
-                    TeamRosterUpdatedEvent _ -> true;
+                    TeamRosterUpdatedEvent _,
+                    GameUpdatedEvent _ -> true;
             case GameSubscriptionStartedEvent _, BasketballStatsSavedEvent _ -> false;
         };
     }
@@ -146,6 +166,12 @@ class GameEventPublisherImpl implements GameEventPublisher {
             events.add(event);
         }
 
+        boolean hasUpdateOf(Long gameId) {
+            return events.stream()
+                    .filter(GameUpdatedEvent.class::isInstance)
+                    .anyMatch(update -> update.gameId().equals(gameId));
+        }
+
         @Override
         public void beforeCommit(boolean readOnly) {
             Long[] changedGameIds = events.stream()
@@ -155,7 +181,9 @@ class GameEventPublisherImpl implements GameEventPublisher {
                     .sorted()
                     .toArray(Long[]::new);
             if (changedGameIds.length > 0) {
-                gameRepository.raiseRevisions(changedGameIds);
+                gameRepository
+                        .raiseRevisions(changedGameIds)
+                        .forEach(GameEventPublisherImpl.this::setRevisionOfLoadedGame);
             }
         }
 

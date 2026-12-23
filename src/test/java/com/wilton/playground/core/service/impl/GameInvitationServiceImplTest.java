@@ -35,6 +35,7 @@ import com.wilton.playground.core.exception.GameParentLockMismatchException;
 import com.wilton.playground.core.exception.InvalidInvitationStatusException;
 import com.wilton.playground.core.repository.GameInvitationRepository;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameInvitationService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParentLocks;
@@ -95,6 +96,9 @@ class GameInvitationServiceImplTest {
     @Mock
     private GameWriteGate gameWriteGate;
 
+    @Mock
+    private GameEventPublisher gameEventPublisher;
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
@@ -109,7 +113,8 @@ class GameInvitationServiceImplTest {
                 gameParticipantUserIdResolver,
                 followService,
                 applicationEventPublisher,
-                gameWriteGate);
+                gameWriteGate,
+                gameEventPublisher);
     }
 
     @Nested
@@ -611,6 +616,86 @@ class GameInvitationServiceImplTest {
                     .isInstanceOf(GameParentLockMismatchException.class);
             verifyNoInteractions(permissionService);
             verify(gameInvitationRepository, never()).save(any());
+        }
+    }
+
+    @Nested
+    class GameUpdates {
+
+        private final PlaygroundPrincipal owner = TestConstants.principal(1L);
+
+        @BeforeEach
+        void allowEverything() {
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(createGame(1L)));
+            stubOwnershipResolve(1L, 1L);
+            when(permissionService.hasPermission(
+                            any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
+                    .thenReturn(Map.of(
+                            PlaygroundResourceAction.SEND_INVITATION,
+                            true,
+                            PlaygroundResourceAction.CANCEL_INVITATION,
+                            true));
+            when(gameParticipantUserIdResolver.resolveParticipantUserIds(1L)).thenReturn(Set.of());
+            stubInvitable(1L, 1L, 2L);
+            stubInvitable(1L, 1L, 3L);
+        }
+
+        @Test
+        void sendInvitation_pushesOneGameUpdate_andNoneWhenNobodyIsInvited() {
+            when(playgroundUserRepository.findById(1L)).thenReturn(Optional.of(createUser(1L)));
+
+            gameInvitationService.sendInvitation(1L, 1L, owner);
+            verifyNoInteractions(gameEventPublisher);
+
+            gameInvitationService.sendInvitation(1L, 2L, owner);
+            verify(gameEventPublisher).pushGameUpdated(1L);
+        }
+
+        @Test
+        void sendInvitations_pushesOneGameUpdateForAllOfThem_andNoneWhenNobodyIsInvited() {
+            when(playgroundUserRepository.findById(1L)).thenReturn(Optional.of(createUser(1L)));
+
+            gameInvitationService.sendInvitations(1L, List.of(1L, 99L), owner);
+            verifyNoInteractions(gameEventPublisher);
+
+            gameInvitationService.sendInvitations(1L, List.of(1L, 2L, 3L, 99L), owner);
+            verify(gameEventPublisher).pushGameUpdated(1L);
+        }
+
+        @Test
+        void acceptInvitation_pushesOneGameUpdate_andNoneWhenItIsNoLongerPending() {
+            stubPendingInvitation();
+
+            gameInvitationService.acceptInvitation(10L, TestConstants.principal(2L));
+            assertThatThrownBy(() -> gameInvitationService.acceptInvitation(10L, TestConstants.principal(2L)))
+                    .isInstanceOf(InvalidInvitationStatusException.class);
+
+            verify(gameEventPublisher).pushGameUpdated(1L);
+        }
+
+        @Test
+        void declineInvitation_pushesOneGameUpdate() {
+            stubPendingInvitation();
+
+            gameInvitationService.declineInvitation(10L, TestConstants.principal(2L));
+
+            verify(gameEventPublisher).pushGameUpdated(1L);
+        }
+
+        @Test
+        void cancelInvitation_pushesOneGameUpdate_andNoneWhenItIsNoLongerPending() {
+            stubPendingInvitation();
+
+            gameInvitationService.cancelInvitation(10L, owner);
+            assertThatThrownBy(() -> gameInvitationService.cancelInvitation(10L, owner))
+                    .isInstanceOf(InvalidInvitationStatusException.class);
+
+            verify(gameEventPublisher).pushGameUpdated(1L);
+        }
+
+        private void stubPendingInvitation() {
+            when(gameInvitationRepository.findById(10L))
+                    .thenReturn(Optional.of(createInvitation(10L, createGame(1L), 2L, GameInvitationStatus.PENDING)));
         }
     }
 
