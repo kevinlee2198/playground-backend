@@ -326,6 +326,7 @@ class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegration
                         """.formatted(gameId, GAME_USER))
                 .executeSubscription()
                 .toFlux()
+                .skip(1)
                 .subscribe(pushes::add);
         try {
             Thread.sleep(SUBSCRIPTION_SETUP_MILLIS);

@@ -281,6 +281,7 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
                         """.formatted(seeded.gameId()))
                 .executeSubscription()
                 .toFlux()
+                .skip(1)
                 .subscribe(pushes::add);
         try {
             Thread.sleep(SUBSCRIPTION_SETUP_MILLIS);

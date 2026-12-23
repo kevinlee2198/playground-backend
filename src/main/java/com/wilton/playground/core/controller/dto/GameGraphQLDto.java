@@ -32,6 +32,7 @@ public class GameGraphQLDto implements HasLocationGraphQLDto {
     private boolean scoreRecorded;
     private GameRecordingGraphQLDto recording;
     private boolean linkAuthorized;
+    private long revision;
 
     public Long getId() {
         return id;
@@ -199,5 +200,13 @@ public class GameGraphQLDto implements HasLocationGraphQLDto {
 
     public void setLinkAuthorized(boolean linkAuthorized) {
         this.linkAuthorized = linkAuthorized;
+    }
+
+    public long getRevision() {
+        return revision;
+    }
+
+    public void setRevision(long revision) {
+        this.revision = revision;
     }
 }

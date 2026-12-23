@@ -474,6 +474,7 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
                         """.formatted(gameId))
                 .executeSubscription()
                 .toFlux()
+                .skip(1)
                 .subscribe(pushes::add);
         try {
             Thread.sleep(500);

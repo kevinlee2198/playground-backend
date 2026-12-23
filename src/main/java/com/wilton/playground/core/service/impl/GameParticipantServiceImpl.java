@@ -908,11 +908,8 @@ class GameParticipantServiceImpl implements GameParticipantService {
         authorizeDeleteUnlocked(TEAM_INSTANCE_RESOURCE_NAME, checked.checks(), BATCH_DELETE_TEAMS_DENIED, principal);
         GameParentLock parentLock = gameWriteGate.lockParentsOf(checked.gameIds());
         lockStandaloneGames(parentLock);
-        Set<Long> checkedIds = checked.ids();
-        var s = Scrollable.ofSize(checkedIds.size());
-        List<TeamInstance> teamInstances = teamInstanceRepository
-                .findWithGameAndRosterByIdIn(checkedIds, s.position(), s.limit(), s.sort())
-                .getContent();
+        List<TeamInstance> teamInstances =
+                teamInstanceRepository.findWithGameAndRosterByIdInOrderByIdAsc(checked.ids());
         teamInstances.forEach(ti -> parentLock.requireCovers(ti.getGame()));
 
         var authCtx = buildBatchAuthContext(teamInstances, ti -> ti.getGame().getId());

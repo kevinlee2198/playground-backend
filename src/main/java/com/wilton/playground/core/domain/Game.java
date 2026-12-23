@@ -27,6 +27,7 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
 import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.Formula;
 
 /**
  * Table Containing Information about a game
@@ -116,6 +117,9 @@ public class Game extends AbstractAuditingEntity<Long> {
 
     @Column(name = "share_token", updatable = false)
     private String shareToken;
+
+    @Formula("coalesce((select r.revision from game_revision r where r.game_id = id), 0)")
+    private long revision;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "location_id")
@@ -349,6 +353,14 @@ public class Game extends AbstractAuditingEntity<Long> {
 
     public void setShareToken(String shareToken) {
         this.shareToken = shareToken;
+    }
+
+    /**
+     * Read by a formula in the game's own select; a query that limits its rows, fetches a collection and also fetches a
+     * game fails in Hibernate 7.4 because of it (invalid SQL), so drop the limit or fetch the collection separately.
+     */
+    public long getRevision() {
+        return revision;
     }
 
     public Set<GameMember> getGameMembers() {

@@ -209,7 +209,8 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
                                 }
                                 """.formatted(gameId))
                         .executeSubscription()
-                        .toFlux())
+                        .toFlux()
+                        .skip(1))
                 .assertNext(response -> response.path("gameEvents.__typename")
                         .entity(String.class)
                         .isEqualTo("GameCancelledEvent")

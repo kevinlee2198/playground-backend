@@ -22,6 +22,8 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificationExecutor<Game> {
     /**
@@ -51,9 +53,12 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      *
      * <p>Lock order: parent (league or group, share) → game_series (group side) → game (ascending id when several) →
      * game_result → team_instance → team members and guests → individual_participant → stats rows →
-     * game_tag / game_self_removal / game_add_notice → game_invitation. Statistic saves: parent (share) → game
-     * ({@code FOR SHARE}, ascending id, {@link #findWithShareLockByIdInOrderByIdAsc}) → stats rows (advisory row locks
-     * before the rows); {@code deleteStats} takes none of these locks.
+     * game_tag / game_self_removal / game_add_notice → game_invitation → game_revision (last, at commit, ascending id,
+     * {@link #raiseRevisions}). Statistic saves: parent (share) → game ({@code FOR SHARE}, ascending id,
+     * {@link #findWithShareLockByIdInOrderByIdAsc}) → stats rows (advisory row locks before the rows) → game_revision
+     * (last, as above; a save that only changes statistics does not raise it); {@code deleteStats} takes none of these
+     * locks. {@code game_revision} is last except for one lock: a game's first raise inserts its row, and the foreign
+     * key check then takes {@code FOR KEY SHARE} on the {@code game} row, which only a delete of the game blocks.
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Game> findWithLockById(Long id);
@@ -71,6 +76,21 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      */
     @Lock(LockModeType.PESSIMISTIC_READ)
     List<Game> findWithShareLockByIdInOrderByIdAsc(Collection<Long> ids);
+
+    /**
+     * Raises the revision of each game by one, locking the {@code game_revision} rows in ascending game id order until
+     * the transaction ends, so two transactions that raise one game's revision commit in the order of their revisions.
+     * A game's first raise also takes {@code FOR KEY SHARE} on its {@code game} row (the foreign key check). Pending
+     * entity changes are flushed first, so that this can be the transaction's last statement. Pass distinct ids.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Modifying(flushAutomatically = true)
+    @Query(
+            value = "INSERT INTO game_revision (game_id, revision)"
+                    + " SELECT id, 1 FROM unnest(cast(:ids AS bigint[])) AS id ORDER BY id"
+                    + " ON CONFLICT (game_id) DO UPDATE SET revision = game_revision.revision + 1",
+            nativeQuery = true)
+    void raiseRevisions(@Param("ids") Long[] ids);
 
     /**
      * The game's league id, read without a lock and without loading the entity, so a caller can take the league

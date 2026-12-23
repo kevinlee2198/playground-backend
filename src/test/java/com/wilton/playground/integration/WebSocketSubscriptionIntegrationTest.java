@@ -85,7 +85,8 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
 
             Flux<Object> flux = userWs.document(gameEventsSubscription(gameId))
                     .executeSubscription()
-                    .toFlux("gameEvents", Object.class);
+                    .toFlux("gameEvents", Object.class)
+                    .skip(1);
 
             StepVerifier verifier =
                     StepVerifier.create(flux).expectNextCount(1).thenCancel().verifyLater();
@@ -118,7 +119,8 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
             StepVerifier ownerVerifier = StepVerifier.create(authenticatedWsTester(ownerSub)
                             .document(subscription)
                             .executeSubscription()
-                            .toFlux())
+                            .toFlux()
+                            .skip(1))
                     .assertNext(response -> response.path("gameEvents.game.viewerGameRole")
                             .entity(String.class)
                             .isEqualTo("OWNER"))
@@ -127,7 +129,8 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
             StepVerifier strangerVerifier = StepVerifier.create(authenticatedWsTester(strangerSub)
                             .document(subscription)
                             .executeSubscription()
-                            .toFlux())
+                            .toFlux()
+                            .skip(1))
                     .assertNext(response ->
                             response.path("gameEvents.game.viewerGameRole").valueIsNull())
                     .thenCancel()
@@ -177,7 +180,8 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
             StepVerifier viewerVerifier = StepVerifier.create(authenticatedWsTester(viewerSub)
                             .document(subscription)
                             .executeSubscription()
-                            .toFlux())
+                            .toFlux()
+                            .skip(1))
                     .assertNext(response -> {
                         List<Map<String, Object>> roster = roster(response);
                         assertThat(roster)
@@ -197,7 +201,8 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
             StepVerifier bystanderVerifier = StepVerifier.create(authenticatedWsTester(bystanderSub)
                             .document(subscription)
                             .executeSubscription()
-                            .toFlux())
+                            .toFlux()
+                            .skip(1))
                     .assertNext(response -> {
                         List<Map<String, Object>> roster = roster(response);
                         assertThat(roster)
@@ -682,7 +687,8 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
 
             Flux<Object> flux = wsTester.document(gameEventsSubscription(gameId))
                     .executeSubscription()
-                    .toFlux("gameEvents", Object.class);
+                    .toFlux("gameEvents", Object.class)
+                    .skip(1);
 
             StepVerifier.create(flux).expectError().verify(VERIFY_TIMEOUT);
         }

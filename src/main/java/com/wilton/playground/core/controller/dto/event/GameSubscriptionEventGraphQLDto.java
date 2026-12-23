@@ -3,7 +3,8 @@ package com.wilton.playground.core.controller.dto.event;
 import java.time.Instant;
 
 public sealed interface GameSubscriptionEventGraphQLDto
-        permits GameStartedEventGraphQLDto,
+        permits GameSubscriptionStartedEventGraphQLDto,
+                GameStartedEventGraphQLDto,
                 GameEndedEventGraphQLDto,
                 GameResultsFinalizedEventGraphQLDto,
                 GameResultsUnfinalizedEventGraphQLDto,

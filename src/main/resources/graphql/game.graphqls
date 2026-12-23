@@ -335,6 +335,17 @@ A game for a sport.
 type Game implements Node & HasLocation {
   id: ID!
   """
+  Counts the changes to this game that were published on gameEvents. Goes up by one when changes are saved that send any
+  event except GameSubscriptionStartedEvent and BasketballStatsSavedEvent; changes saved together raise it once, and 0
+  means none yet. A read includes every change its revision counts, so do not replace a read with one of a lower
+  revision. Changes that send no event do not raise it, among them edits of the game's details, a new start date, a
+  team's name or description, a team refreshed from its league team, and editors or owner: reads with the same revision
+  can differ in these, and the revision does not say which is newer. A game read for an event, or after it, carries at
+  least that event's revision; the answer of the mutation that made the change can still carry the revision from before
+  it. Statistics rows have their own version.
+  """
+  revision: Long!
+  """
   Optional free-text description or notes for the game (e.g., "bring your own ball", "meet at court 3").
   """
   description: String
@@ -1336,6 +1347,12 @@ interface GameEvent {
   """The game this event belongs to."""
   game: Game!
   """When the event occurred."""
+  occurredAt: DateTime!
+}
+
+"""Sent first on every new subscription, once it is listening. Fetch anything you need after it."""
+type GameSubscriptionStartedEvent implements GameEvent {
+  game: Game!
   occurredAt: DateTime!
 }
 

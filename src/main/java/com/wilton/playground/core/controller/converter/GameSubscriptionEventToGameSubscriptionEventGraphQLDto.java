@@ -11,6 +11,7 @@ import com.wilton.playground.core.controller.dto.event.GameResultsUnfinalizedEve
 import com.wilton.playground.core.controller.dto.event.GameScoreUpdatedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameStartedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameSubscriptionEventGraphQLDto;
+import com.wilton.playground.core.controller.dto.event.GameSubscriptionStartedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.TeamRosterUpdatedEventGraphQLDto;
 import com.wilton.playground.core.service.dto.event.BasketballStatsSavedEvent;
 import com.wilton.playground.core.service.dto.event.GameCancelledEvent;
@@ -23,6 +24,7 @@ import com.wilton.playground.core.service.dto.event.GameResultsUnfinalizedEvent;
 import com.wilton.playground.core.service.dto.event.GameScoreUpdatedEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
+import com.wilton.playground.core.service.dto.event.GameSubscriptionStartedEvent;
 import com.wilton.playground.core.service.dto.event.TeamRosterUpdatedEvent;
 import org.springframework.core.convert.converter.Converter;
 
@@ -31,6 +33,8 @@ public class GameSubscriptionEventToGameSubscriptionEventGraphQLDto
     @Override
     public GameSubscriptionEventGraphQLDto convert(GameSubscriptionEvent source) {
         return switch (source) {
+            case GameSubscriptionStartedEvent e ->
+                new GameSubscriptionStartedEventGraphQLDto(e.gameId(), e.occurredAt());
             case GameStartedEvent e -> new GameStartedEventGraphQLDto(e.gameId(), e.occurredAt());
             case GameEndedEvent e -> new GameEndedEventGraphQLDto(e.gameId(), e.occurredAt());
             case GameResultsFinalizedEvent e -> new GameResultsFinalizedEventGraphQLDto(e.gameId(), e.occurredAt());

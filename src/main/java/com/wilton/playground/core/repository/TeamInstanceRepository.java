@@ -30,7 +30,7 @@ public interface TeamInstanceRepository extends JpaRepository<TeamInstance, Long
     Optional<TeamInstance> findWithRosterById(Long id);
 
     @EntityGraph(attributePaths = {"game", "roster"})
-    Window<TeamInstance> findWithGameAndRosterByIdIn(Set<Long> ids, ScrollPosition position, Limit limit, Sort sort);
+    List<TeamInstance> findWithGameAndRosterByIdInOrderByIdAsc(Collection<Long> ids);
 
     boolean existsByGame_IdAndRoster_Id(Long gameId, Long userId);
 

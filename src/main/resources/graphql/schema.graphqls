@@ -872,9 +872,13 @@ type Subscription {
   notificationEvents: NotificationEvent!
   """
   Subscribe to real-time events for a specific game.
-  Receives score updates, status changes, participant/roster changes, and basketball stats updates.
+  Receives score updates, status changes, league result changes, participant/roster changes, and basketball stats updates.
+  Other changes send nothing, among them edits of the game's details, a new start date, a team's name or description, a
+  team refreshed from its league team, and editors or owner.
   Does not require the subscriber to be a participant — anyone viewing the game can subscribe.
   Someone not in a LOGGED game cannot subscribe to it, even with its token.
+  The first event is always a GameSubscriptionStartedEvent, and no event published after it is left out. A subscriber
+  that falls too far behind is ended with an error; subscribe again and fetch what you missed.
   """
   gameEvents(gameId: ID!): GameEvent!
 }

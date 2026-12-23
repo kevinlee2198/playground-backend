@@ -18,10 +18,19 @@ import com.wilton.playground.core.domain.StatEntryMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 class GameToGameGraphQLDtoTest {
 
     private final GameToGameGraphQLDto converter = new GameToGameGraphQLDto();
+
+    @Test
+    void convert_mapsRevision() {
+        Game game = createGame();
+        ReflectionTestUtils.setField(game, "revision", 7L);
+
+        assertEquals(7L, converter.convert(game).getRevision());
+    }
 
     @Test
     void convert_mapsVisibility() {

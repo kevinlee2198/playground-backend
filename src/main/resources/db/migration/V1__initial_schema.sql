@@ -1765,3 +1765,11 @@ ALTER TABLE chat_room ADD CONSTRAINT chat_room_read_only_by_type
     CHECK (read_only_at IS NULL OR room_type IN ('LEAGUE', 'CASUAL_GROUP'));
 CREATE UNIQUE INDEX chat_room_league_uidx ON chat_room(league_id) WHERE league_id IS NOT NULL;
 CREATE UNIQUE INDEX chat_room_group_uidx  ON chat_room(group_id)  WHERE group_id  IS NOT NULL;
+
+CREATE TABLE game_revision
+(
+    game_id  BIGINT PRIMARY KEY,
+    revision BIGINT NOT NULL,
+    CONSTRAINT game_revision_positive CHECK (revision >= 1),
+    CONSTRAINT fk_game_revision_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE
+);

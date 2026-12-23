@@ -228,6 +228,7 @@ class GameViewerCanSubscriptionIntegrationTest extends AbstractIntegrationTest {
                         """.formatted(gameId, selection))
                 .executeSubscription()
                 .toFlux()
+                .skip(1)
                 .subscribe(pushes::add);
     }
 

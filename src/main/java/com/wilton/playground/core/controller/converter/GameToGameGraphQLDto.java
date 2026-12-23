@@ -30,6 +30,7 @@ public class GameToGameGraphQLDto implements Converter<Game, GameGraphQLDto> {
         destination.setOrigin(source.getOrigin());
         destination.setStartDay(source.getStartDay());
         destination.setScoreRecorded(source.isScoreRecorded());
+        destination.setRevision(source.getRevision());
         if (source.isRecorded()) {
             destination.setRecording(new GameRecordingGraphQLDto(
                     source.getId(), source.getResultRecordedById(), source.getResultRecordedAt()));

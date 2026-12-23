@@ -193,7 +193,8 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
                                 }
                                 """.formatted(books.upcoming()))
                         .executeSubscription()
-                        .toFlux())
+                        .toFlux()
+                        .skip(1))
                 .assertNext(response -> response.path("gameEvents.__typename")
                         .entity(String.class)
                         .isEqualTo("GameCancelledEvent")

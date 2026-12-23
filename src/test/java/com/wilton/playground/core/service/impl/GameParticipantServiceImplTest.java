@@ -2362,8 +2362,8 @@ class GameParticipantServiceImplTest {
             Game game = createGame(1L, 1L);
             TeamInstance ti1 = createTeamInstance(10L, game);
             TeamInstance ti2 = createTeamInstance(11L, game);
-            when(teamInstanceRepository.findWithGameAndRosterByIdIn(eq(Set.of(10L, 11L)), any(), any(), any()))
-                    .thenReturn(Window.from(List.of(ti1, ti2), p -> ScrollPosition.offset()));
+            when(teamInstanceRepository.findWithGameAndRosterByIdInOrderByIdAsc(Set.of(10L, 11L)))
+                    .thenReturn(List.of(ti1, ti2));
             stubOwnershipResolve(1L, 1L);
             stubBatchPermissionAllowed(PlaygroundResourceAction.DELETE);
 
@@ -2377,8 +2377,8 @@ class GameParticipantServiceImplTest {
         void batchDenied_throwsAccessDeniedException() {
             Game game = createGame(1L, 1L);
             TeamInstance ti = createTeamInstance(10L, game);
-            when(teamInstanceRepository.findWithGameAndRosterByIdIn(eq(Set.of(10L)), any(), any(), any()))
-                    .thenReturn(Window.from(List.of(ti), p -> ScrollPosition.offset()));
+            when(teamInstanceRepository.findWithGameAndRosterByIdInOrderByIdAsc(Set.of(10L)))
+                    .thenReturn(List.of(ti));
             stubOwnershipResolve(1L, 1L);
             stubBatchPermissionDenied(PlaygroundResourceAction.DELETE);
 
@@ -2396,8 +2396,8 @@ class GameParticipantServiceImplTest {
             ti1.setRoster(new HashSet<>(Set.of(user1)));
             TeamInstance ti2 = createTeamInstance(21L, game);
             ti2.setRoster(new HashSet<>(Set.of(user2)));
-            when(teamInstanceRepository.findWithGameAndRosterByIdIn(eq(Set.of(20L, 21L)), any(), any(), any()))
-                    .thenReturn(Window.from(List.of(ti1, ti2), p -> ScrollPosition.offset()));
+            when(teamInstanceRepository.findWithGameAndRosterByIdInOrderByIdAsc(Set.of(20L, 21L)))
+                    .thenReturn(List.of(ti1, ti2));
             stubOwnershipResolve(1L, 1L);
             stubBatchPermissionAllowed(PlaygroundResourceAction.DELETE);
 
@@ -2416,8 +2416,8 @@ class GameParticipantServiceImplTest {
             when(teamInstanceRepository.findRosterRowsByIdIn(Set.of(10L, 20L)))
                     .thenReturn(List.of(new RosterRow(10L, game1.getId(), 1L), new RosterRow(20L, game2.getId(), 2L)));
             when(gameWriteGate.lockParentsOf(gameIds)).thenReturn(parentLock(readOnlyGameIds, game1, game2));
-            when(teamInstanceRepository.findWithGameAndRosterByIdIn(eq(Set.of(10L, 20L)), any(), any(), any()))
-                    .thenReturn(Window.from(List.of(ti10, ti20), p -> ScrollPosition.offset()));
+            when(teamInstanceRepository.findWithGameAndRosterByIdInOrderByIdAsc(Set.of(10L, 20L)))
+                    .thenReturn(List.of(ti10, ti20));
             stubOwnershipResolve(game1.getId(), 1L);
             stubOwnershipResolve(game2.getId(), 1L);
             stubBatchPermissionAllowed(PlaygroundResourceAction.DELETE);
@@ -2432,7 +2432,7 @@ class GameParticipantServiceImplTest {
             InOrder order = inOrder(teamInstanceRepository, gameWriteGate);
             order.verify(teamInstanceRepository).findRosterRowsByIdIn(Set.of(10L, 20L));
             order.verify(gameWriteGate).lockParentsOf(Set.of(1L, 2L));
-            order.verify(teamInstanceRepository).findWithGameAndRosterByIdIn(eq(Set.of(10L, 20L)), any(), any(), any());
+            order.verify(teamInstanceRepository).findWithGameAndRosterByIdInOrderByIdAsc(Set.of(10L, 20L));
         }
 
         @Test
@@ -2469,7 +2469,7 @@ class GameParticipantServiceImplTest {
 
             assertThat(result).isEmpty();
             verifyNoInteractions(gameWriteGate, gameMediaService);
-            verify(teamInstanceRepository, never()).findWithGameAndRosterByIdIn(any(), any(), any(), any());
+            verify(teamInstanceRepository, never()).findWithGameAndRosterByIdInOrderByIdAsc(any());
         }
 
         @Test
@@ -3383,7 +3383,7 @@ class GameParticipantServiceImplTest {
                             check -> stringAttribute(check.getResource(), "game_owner_id"))
                     .containsExactlyInAnyOrder(tuple("10", "1"), tuple("20", "3"));
             verify(gameWriteGate, never()).lockParentsOf(anyCollection());
-            verify(teamInstanceRepository, never()).findWithGameAndRosterByIdIn(any(), any(), any(), any());
+            verify(teamInstanceRepository, never()).findWithGameAndRosterByIdInOrderByIdAsc(any());
             verify(teamInstanceRepository, never()).deleteAllById(any());
         }
 
@@ -3533,13 +3533,11 @@ class GameParticipantServiceImplTest {
                             new RosterRow(10L, 2L, null), new RosterRow(20L, 1L, null), new RosterRow(30L, 3L, null)));
             when(gameWriteGate.lockParentsOf(Set.of(1L, 2L, 3L)))
                     .thenReturn(parentLock(Set.of(), game1, game2, leagueGame));
-            when(teamInstanceRepository.findWithGameAndRosterByIdIn(eq(teamIds), any(), any(), any()))
-                    .thenReturn(Window.from(
-                            List.of(
-                                    createTeamInstance(10L, game2),
-                                    createTeamInstance(20L, game1),
-                                    createTeamInstance(30L, leagueGame)),
-                            p -> ScrollPosition.offset()));
+            when(teamInstanceRepository.findWithGameAndRosterByIdInOrderByIdAsc(teamIds))
+                    .thenReturn(List.of(
+                            createTeamInstance(10L, game2),
+                            createTeamInstance(20L, game1),
+                            createTeamInstance(30L, leagueGame)));
             for (Long gameId : List.of(1L, 2L, 3L)) {
                 stubOwnershipResolve(gameId, 1L);
             }
@@ -3550,7 +3548,7 @@ class GameParticipantServiceImplTest {
             InOrder order = inOrder(gameWriteGate, gameRepository, teamInstanceRepository);
             order.verify(gameWriteGate).lockParentsOf(Set.of(1L, 2L, 3L));
             order.verify(gameRepository).findWithLockByIdInOrderByIdAsc(Set.of(1L, 2L));
-            order.verify(teamInstanceRepository).findWithGameAndRosterByIdIn(eq(teamIds), any(), any(), any());
+            order.verify(teamInstanceRepository).findWithGameAndRosterByIdInOrderByIdAsc(teamIds);
             verify(gameRepository, never()).findWithLockById(any());
             verify(teamInstanceRepository).deleteAllById(teamIds);
         }
@@ -3595,11 +3593,10 @@ class GameParticipantServiceImplTest {
             TeamInstance checked = createTeamInstance(10L, checkedGame);
             when(teamInstanceRepository.findRosterRowsByIdIn(ids)).thenReturn(List.of(new RosterRow(10L, 1L, null)));
             when(teamInstanceRepository.findGameIdsByIdIn(ids)).thenReturn(Set.of(1L, 2L));
-            when(teamInstanceRepository.findWithGameAndRosterByIdIn(eq(ids), any(), any(), any()))
-                    .thenReturn(Window.from(
-                            List.of(checked, createTeamInstance(20L, strangersGame)), p -> ScrollPosition.offset()));
-            when(teamInstanceRepository.findWithGameAndRosterByIdIn(eq(Set.of(10L)), any(), any(), any()))
-                    .thenReturn(Window.from(List.of(checked), p -> ScrollPosition.offset()));
+            when(teamInstanceRepository.findWithGameAndRosterByIdInOrderByIdAsc(ids))
+                    .thenReturn(List.of(checked, createTeamInstance(20L, strangersGame)));
+            when(teamInstanceRepository.findWithGameAndRosterByIdInOrderByIdAsc(Set.of(10L)))
+                    .thenReturn(List.of(checked));
             stubOwnershipResolve(1L, 1L);
             stubOwnershipResolve(2L, 9L);
             stubPermissionAllowed(PlaygroundResourceAction.DELETE);
@@ -3892,10 +3889,8 @@ class GameParticipantServiceImplTest {
         @Test
         void deleteTeamInstances_recorded_bothRostersLeave() {
             Game game = recordedGame(GAME_ID);
-            when(teamInstanceRepository.findWithGameAndRosterByIdIn(eq(Set.of(10L, 20L)), any(), any(), any()))
-                    .thenReturn(Window.from(
-                            List.of(teamOf(10L, game, PLAYER_ID), teamOf(20L, game, OTHER_ID)),
-                            p -> ScrollPosition.offset()));
+            when(teamInstanceRepository.findWithGameAndRosterByIdInOrderByIdAsc(Set.of(10L, 20L)))
+                    .thenReturn(List.of(teamOf(10L, game, PLAYER_ID), teamOf(20L, game, OTHER_ID)));
             stubOwnershipResolve(GAME_ID, OWNER_ID);
             stubBatchPermissionAllowed(PlaygroundResourceAction.DELETE);
             stubAccountsOn(Set.of(PLAYER_ID, OTHER_ID), Set.of());
