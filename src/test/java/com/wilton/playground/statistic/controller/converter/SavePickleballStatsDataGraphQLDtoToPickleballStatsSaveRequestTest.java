@@ -2,23 +2,23 @@ package com.wilton.playground.statistic.controller.converter;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.wilton.playground.statistic.controller.dto.SavePickleballStatsInputGraphQLDto;
+import com.wilton.playground.statistic.controller.dto.SavePickleballStatsDataGraphQLDto;
 import com.wilton.playground.statistic.service.dto.PickleballStatsSaveRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.data.ArgumentValue;
 
-class SavePickleballStatsInputGraphQLDtoToPickleballStatsSaveRequestTest {
+class SavePickleballStatsDataGraphQLDtoToPickleballStatsSaveRequestTest {
 
-    private final SavePickleballStatsInputGraphQLDtoToPickleballStatsSaveRequest converter =
-            new SavePickleballStatsInputGraphQLDtoToPickleballStatsSaveRequest();
+    private final SavePickleballStatsDataGraphQLDtoToPickleballStatsSaveRequest converter =
+            new SavePickleballStatsDataGraphQLDtoToPickleballStatsSaveRequest();
 
     @Test
     void convert_mapsAllFieldsCorrectly() {
-        SavePickleballStatsInputGraphQLDto input = new SavePickleballStatsInputGraphQLDto(
+        SavePickleballStatsDataGraphQLDto input = new SavePickleballStatsDataGraphQLDto(
                 10L,
-                5L,
                 ArgumentValue.ofNullable(8),
                 ArgumentValue.ofNullable(3),
                 ArgumentValue.ofNullable(1),
@@ -37,7 +37,7 @@ class SavePickleballStatsInputGraphQLDtoToPickleballStatsSaveRequestTest {
 
         assertNotNull(result);
         assertEquals(10L, result.getUserId());
-        assertEquals(5L, result.getGameId());
+        assertNull(result.getGameId());
         assertEquals(8, result.getAces().value());
         assertEquals(3, result.getFaults().value());
         assertEquals(1, result.getDoubleFaults().value());
@@ -55,9 +55,8 @@ class SavePickleballStatsInputGraphQLDtoToPickleballStatsSaveRequestTest {
 
     @Test
     void convert_omittedStats_remainOmitted() {
-        SavePickleballStatsInputGraphQLDto input = new SavePickleballStatsInputGraphQLDto(
+        SavePickleballStatsDataGraphQLDto input = new SavePickleballStatsDataGraphQLDto(
                 10L,
-                5L,
                 ArgumentValue.omitted(),
                 ArgumentValue.omitted(),
                 ArgumentValue.omitted(),
@@ -76,7 +75,7 @@ class SavePickleballStatsInputGraphQLDtoToPickleballStatsSaveRequestTest {
 
         assertNotNull(result);
         assertEquals(10L, result.getUserId());
-        assertEquals(5L, result.getGameId());
+        assertNull(result.getGameId());
         assertTrue(result.getAces().isOmitted());
         assertTrue(result.getFaults().isOmitted());
         assertTrue(result.getDoubleFaults().isOmitted());

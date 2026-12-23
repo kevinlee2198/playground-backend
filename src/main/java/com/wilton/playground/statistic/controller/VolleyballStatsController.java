@@ -13,8 +13,6 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.service.GameService;
-import com.wilton.playground.statistic.controller.dto.SaveVolleyballStatsBulkInputGraphQLDto;
-import com.wilton.playground.statistic.controller.dto.SaveVolleyballStatsBulkResponseGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.SaveVolleyballStatsInputGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.SaveVolleyballStatsResponseGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.VolleyballStatsFilterInputGraphQLDto;
@@ -111,36 +109,13 @@ class VolleyballStatsController extends AbstractStatisticController {
             @AuthenticationPrincipal PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         try {
-            VolleyballStatsSaveRequest request = conversionService.convert(input, VolleyballStatsSaveRequest.class);
-            VolleyballStats stats = volleyballStatsService.saveStats(request, principal, blockedUserContext);
-            return new SaveVolleyballStatsResponseGraphQLDto(
-                    conversionService.convert(stats, VolleyballStatsGraphQLDto.class));
-        } catch (ResourceNotFoundException e) {
-            return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
-        } catch (InvalidSportTypeException e) {
-            return new InvalidSportTypeError(e.getMessage(), e.getExpectedSportType(), e.getActualSportType());
-        } catch (GameReadOnlyException e) {
-            return new GameReadOnlyError(e.getMessage(), e.getGameId());
-        } catch (InvalidInputException e) {
-            return invalidStatsInput(e);
-        }
-    }
-
-    @PreAuthorize("isAuthenticated()")
-    @MutationMapping
-    public Object saveVolleyballStatsBulk(
-            @Argument SaveVolleyballStatsBulkInputGraphQLDto input,
-            @AuthenticationPrincipal PlaygroundPrincipal principal,
-            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        try {
             Long gameId = input.gameId();
             List<VolleyballStatsSaveRequest> saveRequests = input.stats().stream()
                     .map(dto -> conversionService.convert(dto, VolleyballStatsSaveRequest.class))
                     .peek(req -> req.setGameId(gameId))
                     .toList();
-            List<VolleyballStats> stats =
-                    volleyballStatsService.saveStatsBulk(saveRequests, principal, blockedUserContext);
-            return new SaveVolleyballStatsBulkResponseGraphQLDto(stats.stream()
+            List<VolleyballStats> stats = volleyballStatsService.saveStats(saveRequests, principal, blockedUserContext);
+            return new SaveVolleyballStatsResponseGraphQLDto(stats.stream()
                     .map(stat -> conversionService.convert(stat, VolleyballStatsGraphQLDto.class))
                     .toList());
         } catch (ResourceNotFoundException e) {

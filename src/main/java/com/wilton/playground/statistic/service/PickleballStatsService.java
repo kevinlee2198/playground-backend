@@ -29,10 +29,7 @@ public interface PickleballStatsService {
             BlockedUserContext blockedUserContext,
             Set<Long> linkGrantedGameIds);
 
-    PickleballStats saveStats(
-            PickleballStatsSaveRequest request, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext);
-
-    List<PickleballStats> saveStatsBulk(
+    List<PickleballStats> saveStats(
             Collection<PickleballStatsSaveRequest> requests,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext);

@@ -117,7 +117,7 @@ class StatsSaveConcurrencyIntegrationTest extends AbstractGameRecordingIntegrati
 
     private Void saveTogether(CyclicBarrier together, List<BasketballStatsSaveRequest> requests) throws Exception {
         together.await(30, TimeUnit.SECONDS);
-        basketballStatsService.saveStatsBulk(requests, ownerPrincipal, null);
+        basketballStatsService.saveStats(requests, ownerPrincipal, null);
         return null;
     }
 
@@ -126,7 +126,7 @@ class StatsSaveConcurrencyIntegrationTest extends AbstractGameRecordingIntegrati
                 transactionManager,
                 jdbcTemplate,
                 "stats save",
-                () -> basketballStatsService.saveStatsBulk(List.of(first), ownerPrincipal, null),
+                () -> basketballStatsService.saveStats(List.of(first), ownerPrincipal, null),
                 STATS_ROW_LOCKS,
                 second);
     }

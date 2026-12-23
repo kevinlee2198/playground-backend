@@ -61,6 +61,7 @@ import org.springframework.util.CollectionUtils;
 
 abstract class AbstractStatisticService<T extends AbstractStatistic, S extends AbstractStatisticSaveRequest> {
     private static final int MAX_ROWS = 200;
+    private static final String ROWS_FIELD = "stats";
 
     protected final String resourceName;
     protected final SportType sportType;
@@ -74,7 +75,6 @@ abstract class AbstractStatisticService<T extends AbstractStatistic, S extends A
     private final GameWriteGate gameWriteGate;
     private final GameResultPresence gameResultPresence;
     private final AdvisoryLock advisoryLock;
-    private final String rowsField;
 
     protected AbstractStatisticService(
             String resourceName,
@@ -88,8 +88,7 @@ abstract class AbstractStatisticService<T extends AbstractStatistic, S extends A
             GamePermissionPrincipals gamePermissionPrincipals,
             GameWriteGate gameWriteGate,
             GameResultPresence gameResultPresence,
-            AdvisoryLock advisoryLock,
-            String rowsField) {
+            AdvisoryLock advisoryLock) {
         this.resourceName = resourceName;
         this.sportType = sportType;
         this.gameService = gameService;
@@ -102,7 +101,6 @@ abstract class AbstractStatisticService<T extends AbstractStatistic, S extends A
         this.gameWriteGate = gameWriteGate;
         this.gameResultPresence = gameResultPresence;
         this.advisoryLock = advisoryLock;
-        this.rowsField = rowsField;
     }
 
     protected Window<T> getStatistics(
@@ -185,46 +183,31 @@ abstract class AbstractStatisticService<T extends AbstractStatistic, S extends A
         }
     }
 
-    protected T convertSaveRequestToEntity(
-            S saveRequest, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
-        return convertRowsToEntities(List.of(new SaveRow<>(saveRequest, "userId")), principal, blockedUserContext)
-                .getFirst();
-    }
-
     protected List<T> convertSaveRequestsToEntities(
-            Collection<S> saveRequests, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
-        if (saveRequests.isEmpty()) {
-            throw new InvalidInputException(rowsField, "NO_ROWS");
+            Collection<S> requests, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
+        if (requests.isEmpty()) {
+            throw new InvalidInputException(ROWS_FIELD, "NO_ROWS");
         }
-        if (saveRequests.size() > MAX_ROWS) {
-            throw new InvalidInputException(rowsField, "TOO_MANY_ROWS");
+        if (requests.size() > MAX_ROWS) {
+            throw new InvalidInputException(ROWS_FIELD, "TOO_MANY_ROWS");
         }
-        List<SaveRow<S>> rows = new ArrayList<>();
-        for (S saveRequest : saveRequests) {
-            rows.add(new SaveRow<>(saveRequest, "%s[%d].userId".formatted(rowsField, rows.size())));
-        }
-        return convertRowsToEntities(rows, principal, blockedUserContext);
-    }
-
-    private List<T> convertRowsToEntities(
-            List<SaveRow<S>> rows, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
+        List<S> rows = List.copyOf(requests);
         Set<Long> gameIds = new HashSet<>();
         Map<Long, PlaygroundUser> userProxyMap = new HashMap<>();
         Set<StatisticEntityId> idsToFind = new HashSet<>();
         Map<Long, Set<Long>> gameIdToUserIds = new HashMap<>();
 
-        for (SaveRow<S> row : rows) {
-            Long gameId = row.request().getGameId();
-            Long userId = row.request().getUserId();
+        for (int index = 0; index < rows.size(); index++) {
+            Long gameId = rows.get(index).getGameId();
+            Long userId = rows.get(index).getUserId();
             if (!idsToFind.add(new StatisticEntityId(userId, gameId))) {
-                throw new InvalidInputException(row.field(), "DUPLICATE_PLAYER");
+                throw new InvalidInputException(userIdField(index), "DUPLICATE_PLAYER");
             }
             gameIds.add(gameId);
             userProxyMap.put(userId, playgroundUserRepository.getReferenceById(userId));
             gameIdToUserIds.computeIfAbsent(gameId, _ -> new HashSet<>()).add(userId);
         }
         List<S> saveRequests = rows.stream()
-                .map(SaveRow::request)
                 .sorted(Comparator.comparing(S::getGameId).thenComparing(S::getUserId))
                 .toList();
 
@@ -257,11 +240,12 @@ abstract class AbstractStatisticService<T extends AbstractStatistic, S extends A
         gameIdToUserIds.forEach((gameId, userIds) ->
                 usersInGameByGameId.put(gameId, gameParticipantService.areUsersInGame(userIds, gameId, principal)));
         BlockedUserContext blocked = BlockedUserContext.orEmpty(blockedUserContext);
-        for (SaveRow<S> row : rows) {
-            Long userId = row.request().getUserId();
-            boolean inGame = usersInGameByGameId.get(row.request().getGameId()).getOrDefault(userId, false);
+        for (int index = 0; index < rows.size(); index++) {
+            Long gameId = rows.get(index).getGameId();
+            Long userId = rows.get(index).getUserId();
+            boolean inGame = usersInGameByGameId.get(gameId).getOrDefault(userId, false);
             if (!inGame || blocked.isBlocked(userId)) {
-                throw new InvalidInputException(row.field(), "PLAYER_NOT_IN_GAME");
+                throw new InvalidInputException(userIdField(index), "PLAYER_NOT_IN_GAME");
             }
         }
 
@@ -299,6 +283,10 @@ abstract class AbstractStatisticService<T extends AbstractStatistic, S extends A
             toSave.add(entity);
         }
         return toSave;
+    }
+
+    private static String userIdField(int index) {
+        return "%s[%d].userId".formatted(ROWS_FIELD, index);
     }
 
     private void raiseVersionEvenIfNothingChanged(T entity) {
@@ -448,6 +436,4 @@ abstract class AbstractStatisticService<T extends AbstractStatistic, S extends A
     protected abstract void deleteEntities(List<Long> ids);
 
     protected abstract JpaSpecificationExecutor<T> getSpecificationExecutor();
-
-    private record SaveRow<S extends AbstractStatisticSaveRequest>(S request, String field) {}
 }

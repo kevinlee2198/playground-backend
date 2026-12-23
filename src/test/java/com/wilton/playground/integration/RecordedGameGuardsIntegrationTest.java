@@ -200,7 +200,8 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
                 .isEqualTo("GameNotFoundError");
         assertThat(mutationTypename(
                         stranger,
-                        "saveTennisStats(input: { userId: %s, gameId: %s, aces: 3 })".formatted(stranger.id(), gameId)))
+                        StatsTestClient.call(
+                                StatsMutation.TENNIS, gameId, StatsTestClient.row(stranger.id(), "aces: 3"))))
                 .isEqualTo("GameNotFoundError");
         assertThat(individualRowCount(gameId)).isEqualTo(2);
         assertThat(countFor("game_media", gameId)).isZero();

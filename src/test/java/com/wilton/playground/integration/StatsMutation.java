@@ -3,39 +3,35 @@ package com.wilton.playground.integration;
 import org.springframework.util.StringUtils;
 
 enum StatsMutation {
-    BASKETBALL("saveBasketballStatsBulk", "stats"),
-    PICKLEBALL("savePickleballStatsBulk", "stats"),
-    TENNIS("saveTennisStatsBulk", "stats"),
-    VOLLEYBALL("saveVolleyballStatsBulk", "stats"),
-    BASEBALL_BATTING("saveBaseballBattingStatsBulk", "battingStats"),
-    BASEBALL_PITCHING("saveBaseballPitchingStatsBulk", "pitchingStats"),
-    BASEBALL_FIELDING("saveBaseballFieldingStatsBulk", "fieldingStats"),
-    FOOTBALL_OFFENSIVE("saveFootballOffensiveStatsBulk", "offensiveStats"),
-    FOOTBALL_DEFENSIVE("saveFootballDefensiveStatsBulk", "defensiveStats"),
-    FOOTBALL_SPECIAL_TEAMS("saveFootballSpecialTeamsStatsBulk", "specialTeamsStats");
+    BASKETBALL("saveBasketballStats", "stats"),
+    PICKLEBALL("savePickleballStats", "stats"),
+    TENNIS("saveTennisStats", "stats"),
+    VOLLEYBALL("saveVolleyballStats", "stats"),
+    BASEBALL_BATTING("saveBaseballBattingStats", "battingStats"),
+    BASEBALL_PITCHING("saveBaseballPitchingStats", "pitchingStats"),
+    BASEBALL_FIELDING("saveBaseballFieldingStats", "fieldingStats"),
+    FOOTBALL_OFFENSIVE("saveFootballOffensiveStats", "offensiveStats"),
+    FOOTBALL_DEFENSIVE("saveFootballDefensiveStats", "defensiveStats"),
+    FOOTBALL_SPECIAL_TEAMS("saveFootballSpecialTeamsStats", "specialTeamsStats");
 
     private final String field;
-    private final String rows;
+    private final String responseField;
 
-    StatsMutation(String field, String rows) {
+    StatsMutation(String field, String responseField) {
         this.field = field;
-        this.rows = rows;
+        this.responseField = responseField;
     }
 
     String field() {
         return field;
     }
 
-    String singlePlayerField() {
-        return field.substring(0, field.length() - "Bulk".length());
-    }
-
     String queryField() {
-        return StringUtils.uncapitalize(singlePlayerField().substring("save".length()));
+        return StringUtils.uncapitalize(field.substring("save".length()));
     }
 
-    String rows() {
-        return rows;
+    String responseField() {
+        return responseField;
     }
 
     String responseType() {

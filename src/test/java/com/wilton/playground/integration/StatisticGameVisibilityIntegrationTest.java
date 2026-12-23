@@ -97,7 +97,7 @@ class StatisticGameVisibilityIntegrationTest extends AbstractGameRecordingIntegr
                         gameId,
                         "id",
                         StatsTestClient.row(userId, "assists: 10, twoPointersMade: 5, twoPointersAttempted: 10"))
-                .path("saveBasketballStatsBulk.stats[0].id")
+                .path("saveBasketballStats.stats[0].id")
                 .hasValue();
     }
 

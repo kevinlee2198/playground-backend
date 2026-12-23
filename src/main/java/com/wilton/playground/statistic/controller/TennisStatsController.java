@@ -13,8 +13,6 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.service.GameService;
-import com.wilton.playground.statistic.controller.dto.SaveTennisStatsBulkInputGraphQLDto;
-import com.wilton.playground.statistic.controller.dto.SaveTennisStatsBulkResponseGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.SaveTennisStatsInputGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.SaveTennisStatsResponseGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.TennisStatsFilterInputGraphQLDto;
@@ -110,34 +108,13 @@ class TennisStatsController extends AbstractStatisticController {
             @AuthenticationPrincipal PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         try {
-            TennisStatsSaveRequest request = conversionService.convert(input, TennisStatsSaveRequest.class);
-            TennisStats stats = tennisStatsService.saveStats(request, principal, blockedUserContext);
-            return new SaveTennisStatsResponseGraphQLDto(conversionService.convert(stats, TennisStatsGraphQLDto.class));
-        } catch (ResourceNotFoundException e) {
-            return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
-        } catch (InvalidSportTypeException e) {
-            return new InvalidSportTypeError(e.getMessage(), e.getExpectedSportType(), e.getActualSportType());
-        } catch (GameReadOnlyException e) {
-            return new GameReadOnlyError(e.getMessage(), e.getGameId());
-        } catch (InvalidInputException e) {
-            return invalidStatsInput(e);
-        }
-    }
-
-    @PreAuthorize("isAuthenticated()")
-    @MutationMapping
-    public Object saveTennisStatsBulk(
-            @Argument SaveTennisStatsBulkInputGraphQLDto input,
-            @AuthenticationPrincipal PlaygroundPrincipal principal,
-            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        try {
             Long gameId = input.gameId();
             List<TennisStatsSaveRequest> saveRequests = input.stats().stream()
                     .map(dto -> conversionService.convert(dto, TennisStatsSaveRequest.class))
                     .peek(req -> req.setGameId(gameId))
                     .toList();
-            List<TennisStats> stats = tennisStatsService.saveStatsBulk(saveRequests, principal, blockedUserContext);
-            return new SaveTennisStatsBulkResponseGraphQLDto(stats.stream()
+            List<TennisStats> stats = tennisStatsService.saveStats(saveRequests, principal, blockedUserContext);
+            return new SaveTennisStatsResponseGraphQLDto(stats.stream()
                     .map(stat -> conversionService.convert(stat, TennisStatsGraphQLDto.class))
                     .toList());
         } catch (ResourceNotFoundException e) {

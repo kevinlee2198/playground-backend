@@ -60,7 +60,7 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
         String ownRow = row(owner.id(), values);
 
         GraphQlTester.Response twice = save(owner.tester(), mutation, gameId, "id", ownRow, ownRow);
-        assertInputRefused(twice, mutation, "DUPLICATE_PLAYER", mutation.rows() + "[1].userId");
+        assertInputRefused(twice, mutation, "DUPLICATE_PLAYER", "stats[1].userId");
         twice.path(mutation.field() + ".message")
                 .entity(String.class)
                 .isEqualTo("This person is listed more than once.");
@@ -68,7 +68,7 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 save(owner.tester(), mutation, gameId, "id", ownRow, row(stranger.id(), values)),
                 mutation,
                 "PLAYER_NOT_IN_GAME",
-                mutation.rows() + "[1].userId");
+                "stats[1].userId");
 
         assertThat(saved(owner, mutation, gameId, "version", values)).containsEntry("version", 0);
     }
@@ -93,30 +93,7 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
     void noRows_areRefused_evenForAGameThatDoesNotExist(StatsMutation mutation) {
         Account caller = account("ssi-empty-caller");
 
-        assertInputRefused(save(caller.tester(), mutation, "999999999", "id"), mutation, "NO_ROWS", mutation.rows());
-    }
-
-    @ParameterizedTest
-    @MethodSource("everyMutation")
-    void singlePlayerSave_absentPlayer_isInvalidInputOnUserId(StatsMutation mutation, String sport, String values) {
-        Account owner = account("ssi-single-owner");
-        Account stranger = account("ssi-single-stranger");
-        String gameId = loggedGame(owner, sport);
-
-        Map<String, Object> answer = owner.tester()
-                .document("""
-                        mutation {
-                          %s(input: { gameId: %s, userId: %s, %s }) {
-                            ... on InvalidInputError { code field }
-                          }
-                        }
-                        """.formatted(mutation.singlePlayerField(), gameId, stranger.id(), values))
-                .execute()
-                .path(mutation.singlePlayerField())
-                .entity(MAP)
-                .get();
-
-        assertThat(answer).isEqualTo(Map.of("code", "PLAYER_NOT_IN_GAME", "field", "userId"));
+        assertInputRefused(save(caller.tester(), mutation, "999999999", "id"), mutation, "NO_ROWS", "stats");
     }
 
     @Nested
@@ -201,8 +178,8 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 "breakPointsConverted: 3, breakPointOpportunities: 8, breakPointsSaved: 5, breakPointsFaced: 6";
 
         @Test
-        void wholeTeamSave_returnsAllFour_andSoDoesALaterRead() {
-            Account owner = account("ssi-break-points-bulk");
+        void save_returnsAllFour_andSoDoesALaterRead() {
+            Account owner = account("ssi-break-points");
             String gameId = loggedGame(owner, TENNIS_SINGLES);
 
             assertThat(saved(owner, StatsMutation.TENNIS, gameId, BREAK_POINTS, ALL_FOUR))
@@ -211,17 +188,8 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
         }
 
         @Test
-        void singlePlayerSave_returnsAllFour_andSoDoesALaterRead() {
-            Account owner = account("ssi-break-points-single");
-            String gameId = loggedGame(owner, TENNIS_SINGLES);
-
-            assertThat(savedAlone(owner, gameId, ALL_FOUR)).isEqualTo(breakPoints(3, 8, 5, 6));
-            assertThat(read(owner, gameId)).isEqualTo(breakPoints(3, 8, 5, 6));
-        }
-
-        @Test
-        void wholeTeamSave_omittedKeepsTheStoredValue_andNullClearsIt() {
-            Account owner = account("ssi-break-points-bulk-patch");
+        void omittedKeepsTheStoredValue_andNullClearsIt() {
+            Account owner = account("ssi-break-points-patch");
             String gameId = loggedGame(owner, TENNIS_SINGLES);
             saved(owner, StatsMutation.TENNIS, gameId, "id", ALL_FOUR);
 
@@ -229,19 +197,6 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
             assertThat(read(owner, gameId)).isEqualTo(breakPoints(4, 8, 5, 7));
 
             saved(owner, StatsMutation.TENNIS, gameId, "id", "breakPointOpportunities: null, breakPointsSaved: null");
-            assertThat(read(owner, gameId)).isEqualTo(breakPoints(4, null, null, 7));
-        }
-
-        @Test
-        void singlePlayerSave_omittedKeepsTheStoredValue_andNullClearsIt() {
-            Account owner = account("ssi-break-points-single-patch");
-            String gameId = loggedGame(owner, TENNIS_SINGLES);
-            savedAlone(owner, gameId, ALL_FOUR);
-
-            savedAlone(owner, gameId, "breakPointsConverted: 4, breakPointsFaced: 7");
-            assertThat(read(owner, gameId)).isEqualTo(breakPoints(4, 8, 5, 7));
-
-            savedAlone(owner, gameId, "breakPointOpportunities: null, breakPointsSaved: null");
             assertThat(read(owner, gameId)).isEqualTo(breakPoints(4, null, null, 7));
         }
 
@@ -275,21 +230,6 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
             return breakPoints;
         }
 
-        private static Map<String, Object> savedAlone(Account player, String gameId, String values) {
-            return player.tester()
-                    .document("""
-                            mutation {
-                              saveTennisStats(input: { gameId: %s, userId: %s, %s }) {
-                                ... on SaveTennisStatsResponse { tennisStats { %s } }
-                              }
-                            }
-                            """.formatted(gameId, player.id(), values, BREAK_POINTS))
-                    .execute()
-                    .path("saveTennisStats.tennisStats")
-                    .entity(MAP)
-                    .get();
-        }
-
         private static Map<String, Object> read(Account viewer, String gameId) {
             return viewer.tester()
                     .document("""
@@ -314,7 +254,7 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
     private static Map<String, Object> saved(
             Account player, StatsMutation mutation, String gameId, String selection, String values) {
         return save(player.tester(), mutation, gameId, selection, row(player.id(), values))
-                .path(mutation.field() + "." + mutation.rows() + "[0]")
+                .path(mutation.field() + "." + mutation.responseField() + "[0]")
                 .entity(MAP)
                 .get();
     }

@@ -412,8 +412,10 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 LEAGUE_SHARE_LOCK,
                 () -> typename(
                         admin,
-                        "saveBasketballStats(input: { gameId: \"%d\", userId: \"%d\", assists: 5 })"
-                                .formatted(competition.gameId(), homeCaptain.id())));
+                        StatsTestClient.call(
+                                StatsMutation.BASKETBALL,
+                                competition.gameId(),
+                                StatsTestClient.row(homeCaptain.id(), "assists: 5"))));
 
         assertThat(answer).isEqualTo("GameReadOnlyError");
         assertThat(jdbcTemplate.queryForObject(

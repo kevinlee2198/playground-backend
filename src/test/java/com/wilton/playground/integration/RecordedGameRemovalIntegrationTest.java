@@ -1,5 +1,7 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.StatsTestClient.assertInputRefused;
+import static com.wilton.playground.integration.StatsTestClient.saveAssists;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.ArrayList;
@@ -26,7 +28,7 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
     void loggerLeavesTheirTeam_statsGone_recordWritten_sideAndGuestsStay() {
         String gameId = scoredBasketball();
         Map<String, String> teams = teams(gameId);
-        saveOwnStats(owner, "saveBasketballStats", gameId, "assists: 2");
+        saveOwnStats(owner, StatsMutation.BASKETBALL, gameId, "assists: 2");
         assertThat(mutationTypename(
                         owner, "addGameMediaLink(input: { gameId: %s, url: \"%s\" })".formatted(gameId, YOUTUBE_URL)))
                 .isEqualTo("AddGameMediaLinkResponse");
@@ -47,7 +49,7 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
     @Test
     void singlesLogger_removesThemselves_sideAndScoreStay_participantIsNull_statsGone() {
         String gameId = logTennisSingles(owner, me(), guest("Cy"), true);
-        saveOwnStats(owner, "saveTennisStats", gameId, "aces: 3");
+        saveOwnStats(owner, StatsMutation.TENNIS, gameId, "aces: 3");
         Long rowId = singlesRowOf(gameId, owner);
         List<Map<String, Object>> setsBefore = setScores(rowId);
 
@@ -70,7 +72,7 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
     @Test
     void singlesLogger_removesThemselvesInABatch_sideAndScoreStay_statsGone_recorded() {
         String gameId = logTennisSingles(owner, me(), guest("Cy"), true);
-        saveOwnStats(owner, "saveTennisStats", gameId, "aces: 3");
+        saveOwnStats(owner, StatsMutation.TENNIS, gameId, "aces: 3");
         Long rowId = singlesRowOf(gameId, owner);
         List<Map<String, Object>> setsBefore = setScores(rowId);
 
@@ -116,7 +118,7 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
     void editorRemovesTheOwnerFromTheTeam_ownersStatsGone_noRecord() {
         String gameId = scoredBasketball();
         Map<String, String> teams = teams(gameId);
-        saveOwnStats(owner, "saveBasketballStats", gameId, "assists: 2");
+        saveOwnStats(owner, StatsMutation.BASKETBALL, gameId, "assists: 2");
         Account editor = editor(gameId);
 
         assertThat(mutationTypename(editor, removeUserCall(teams.get("A"), owner)))
@@ -131,8 +133,8 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
         String gameId = scoredBasketball();
         Map<String, String> teams = teams(gameId);
         Account editor = editorOn(gameId, teams.get("A"));
-        saveOwnStats(owner, "saveBasketballStats", gameId, "assists: 2");
-        saveOwnStats(editor, "saveBasketballStats", gameId, "assists: 4");
+        saveOwnStats(owner, StatsMutation.BASKETBALL, gameId, "assists: 2");
+        saveOwnStats(editor, StatsMutation.BASKETBALL, gameId, "assists: 4");
 
         assertThat(mutationTypename(
                         owner,
@@ -150,8 +152,8 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
         String gameId = scoredBasketball();
         Map<String, String> teams = teams(gameId);
         Account editor = editorOn(gameId, teams.get("B"));
-        saveOwnStats(owner, "saveBasketballStats", gameId, "assists: 2");
-        saveOwnStats(editor, "saveBasketballStats", gameId, "assists: 4");
+        saveOwnStats(owner, StatsMutation.BASKETBALL, gameId, "assists: 2");
+        saveOwnStats(editor, StatsMutation.BASKETBALL, gameId, "assists: 4");
 
         assertThat(mutationTypename(
                         owner,
@@ -169,7 +171,7 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
     void owner_leavesThemselvesOutOfARosterReplacement_recorded() {
         String gameId = scoredBasketball();
         Map<String, String> teams = teams(gameId);
-        saveOwnStats(owner, "saveBasketballStats", gameId, "assists: 2");
+        saveOwnStats(owner, StatsMutation.BASKETBALL, gameId, "assists: 2");
 
         assertThat(mutationTypename(owner, rosterCall(teams.get("A"), "[]")))
                 .isEqualTo("UpdateGameParticipantResponse");
@@ -183,7 +185,7 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
     void owner_deletesTheirOwnTeam_recorded() {
         String gameId = scoredBasketball();
         Map<String, String> teams = teams(gameId);
-        saveOwnStats(owner, "saveBasketballStats", gameId, "assists: 2");
+        saveOwnStats(owner, StatsMutation.BASKETBALL, gameId, "assists: 2");
 
         assertThat(mutationTypename(
                         owner, "removeGameParticipant(input: { teamInstance: { id: %s } })".formatted(teams.get("A"))))
@@ -199,8 +201,8 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
         String gameId = scoredBasketball();
         Map<String, String> teams = teams(gameId);
         Account editor = editorOn(gameId, teams.get("A"));
-        saveOwnStats(owner, "saveBasketballStats", gameId, "assists: 2");
-        saveOwnStats(editor, "saveBasketballStats", gameId, "assists: 4");
+        saveOwnStats(owner, StatsMutation.BASKETBALL, gameId, "assists: 2");
+        saveOwnStats(editor, StatsMutation.BASKETBALL, gameId, "assists: 4");
         jdbcTemplate.update(
                 "INSERT INTO game_tag (game_id, user_id, tagged_by_id) VALUES (?, ?, ?)",
                 Long.parseLong(gameId),
@@ -236,7 +238,7 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
     void ownerMovesThemselvesInTwoCalls_statsGone_recordClearedOnReturn() {
         String gameId = scoredBasketball();
         Map<String, String> teams = teams(gameId);
-        saveOwnStats(owner, "saveBasketballStats", gameId, "assists: 2");
+        saveOwnStats(owner, StatsMutation.BASKETBALL, gameId, "assists: 2");
 
         assertThat(mutationTypename(owner, rosterCall(teams.get("A"), "[]")))
                 .isEqualTo("UpdateGameParticipantResponse");
@@ -261,7 +263,7 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
         assertThat(mutationTypename(owner, addUserCall(teamId, owner))).isEqualTo("AddUserToTeamInstanceResponse");
         assertThat(mutationTypename(owner, "startGame(input: { id: %s })".formatted(gameId)))
                 .isEqualTo("StartGameResponse");
-        saveOwnStats(owner, "saveBasketballStats", gameId, "assists: 2");
+        saveOwnStats(owner, StatsMutation.BASKETBALL, gameId, "assists: 2");
 
         assertThat(mutationTypename(owner, removeUserCall(teamId, owner)))
                 .isEqualTo("RemoveUserFromTeamInstanceResponse");
@@ -278,11 +280,11 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
         assertThat(mutationTypename(owner, removeUserCall(teams.get("A"), owner)))
                 .isEqualTo("RemoveUserFromTeamInstanceResponse");
 
-        assertInvalidInput(
-                owner,
-                "saveBasketballStats(input: { userId: %s, gameId: %s, assists: 2 })".formatted(owner.id(), gameId),
-                "userId",
-                "PLAYER_NOT_IN_GAME");
+        assertInputRefused(
+                saveAssists(owner.tester(), owner.id(), gameId, 2),
+                StatsMutation.BASKETBALL,
+                "PLAYER_NOT_IN_GAME",
+                "stats[0].userId");
         assertThat(statsCount(BASKETBALL_STATS, owner, gameId)).isZero();
     }
 

@@ -166,130 +166,6 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
 
     @Test
     void saveBasketballStats_returnsResponse() {
-        var principal = TestConstants.principal(2L);
-        setAuthentication(principal);
-
-        BasketballStats stats = new BasketballStats();
-        stats.setId(10L);
-
-        BasketballStatsGraphQLDto dto = new BasketballStatsGraphQLDto();
-        dto.setId(10L);
-        dto.setPoints(25);
-
-        when(conversionService.convert(any(), eq(BasketballStatsSaveRequest.class)))
-                .thenReturn(null);
-        when(basketballStatsService.saveStats(any(), eq(principal), any())).thenReturn(stats);
-        when(conversionService.convert(stats, BasketballStatsGraphQLDto.class)).thenReturn(dto);
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          saveBasketballStats(input: {
-                            gameId: 1
-                            userId: 1
-                            twoPointersMade: 5
-                            twoPointersAttempted: 10
-                            threePointersMade: 3
-                            threePointersAttempted: 8
-                            freeThrowsMade: 4
-                            freeThrowsAttempted: 5
-                            offensiveRebounds: 3
-                            defensiveRebounds: 7
-                            assists: 5
-                            steals: 2
-                            blocks: 1
-                            turnovers: 3
-                            personalFouls: 2
-                          }) {
-                            ... on SaveBasketballStatsResponse {
-                              basketballStats {
-                                id
-                                points
-                              }
-                            }
-                            ... on GameNotFoundError {
-                              message
-                            }
-                            ... on InvalidSportTypeError {
-                              message
-                            }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("saveBasketballStats.basketballStats.id")
-                .entity(String.class)
-                .isEqualTo("10")
-                .path("saveBasketballStats.basketballStats.points")
-                .entity(Integer.class)
-                .isEqualTo(25);
-    }
-
-    @Test
-    void saveBasketballStats_returnsGameNotFoundError() {
-        var principal = TestConstants.principal(3L);
-        setAuthentication(principal);
-
-        when(conversionService.convert(any(), eq(BasketballStatsSaveRequest.class)))
-                .thenReturn(null);
-        when(basketballStatsService.saveStats(any(), eq(principal), any()))
-                .thenThrow(new ResourceNotFoundException("game", "id", 99L));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          saveBasketballStats(input: {
-                            gameId: 99
-                            userId: 1
-                          }) {
-                            ... on GameNotFoundError {
-                              message
-                              gameId
-                            }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("saveBasketballStats.message")
-                .entity(String.class)
-                .matches(msg -> msg.contains("game"))
-                .path("saveBasketballStats.gameId")
-                .entity(String.class)
-                .isEqualTo("99");
-    }
-
-    @Test
-    void saveBasketballStats_readOnly_returnsGameReadOnlyError() {
-        var principal = TestConstants.principal(3L);
-        setAuthentication(principal);
-
-        when(conversionService.convert(any(), eq(BasketballStatsSaveRequest.class)))
-                .thenReturn(null);
-        when(basketballStatsService.saveStats(any(), eq(principal), any())).thenThrow(new GameReadOnlyException(1L));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          saveBasketballStats(input: { gameId: 1, userId: 1, assists: 5 }) {
-                            __typename
-                            ... on GameReadOnlyError { message gameId }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("saveBasketballStats.__typename")
-                .entity(String.class)
-                .isEqualTo("GameReadOnlyError")
-                .path("saveBasketballStats.message")
-                .entity(String.class)
-                .isEqualTo("Game 1 is read-only: its league or group is archived")
-                .path("saveBasketballStats.gameId")
-                .entity(String.class)
-                .isEqualTo("1");
-    }
-
-    @Test
-    void saveBasketballStatsBulk_returnsResponse() {
         var principal = TestConstants.principal(4L);
         setAuthentication(principal);
 
@@ -311,21 +187,21 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
                 BasketballStatsSaveRequest.builder().userId(1L).build();
         when(conversionService.convert(any(), eq(BasketballStatsSaveRequest.class)))
                 .thenReturn(saveRequest);
-        when(basketballStatsService.saveStatsBulk(any(), eq(principal), any())).thenReturn(List.of(stats1, stats2));
+        when(basketballStatsService.saveStats(any(), eq(principal), any())).thenReturn(List.of(stats1, stats2));
         when(conversionService.convert(stats1, BasketballStatsGraphQLDto.class)).thenReturn(dto1);
         when(conversionService.convert(stats2, BasketballStatsGraphQLDto.class)).thenReturn(dto2);
 
         graphQlTester
                 .document("""
                         mutation {
-                          saveBasketballStatsBulk(input: {
+                          saveBasketballStats(input: {
                             gameId: 1
                             stats: [
                               { userId: 1, twoPointersMade: 5, assists: 5 }
                               { userId: 2, twoPointersMade: 10, assists: 3 }
                             ]
                           }) {
-                            ... on SaveBasketballStatsBulkResponse {
+                            ... on SaveBasketballStatsResponse {
                               stats {
                                 id
                                 points
@@ -341,22 +217,22 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
                         }
                         """)
                 .execute()
-                .path("saveBasketballStatsBulk.stats[0].id")
+                .path("saveBasketballStats.stats[0].id")
                 .entity(String.class)
                 .isEqualTo("20")
-                .path("saveBasketballStatsBulk.stats[0].points")
+                .path("saveBasketballStats.stats[0].points")
                 .entity(Integer.class)
                 .isEqualTo(15)
-                .path("saveBasketballStatsBulk.stats[1].id")
+                .path("saveBasketballStats.stats[1].id")
                 .entity(String.class)
                 .isEqualTo("21")
-                .path("saveBasketballStatsBulk.stats[1].points")
+                .path("saveBasketballStats.stats[1].points")
                 .entity(Integer.class)
                 .isEqualTo(30);
     }
 
     @Test
-    void saveBasketballStatsBulk_returnsGameNotFoundError() {
+    void saveBasketballStats_returnsGameNotFoundError() {
         var principal = TestConstants.principal(5L);
         setAuthentication(principal);
 
@@ -364,13 +240,13 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
                 BasketballStatsSaveRequest.builder().userId(1L).build();
         when(conversionService.convert(any(), eq(BasketballStatsSaveRequest.class)))
                 .thenReturn(saveRequest);
-        when(basketballStatsService.saveStatsBulk(any(), eq(principal), any()))
+        when(basketballStatsService.saveStats(any(), eq(principal), any()))
                 .thenThrow(new ResourceNotFoundException("game", "id", 99L));
 
         graphQlTester
                 .document("""
                         mutation {
-                          saveBasketballStatsBulk(input: {
+                          saveBasketballStats(input: {
                             gameId: 99
                             stats: [
                               { userId: 1 }
@@ -384,16 +260,16 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
                         }
                         """)
                 .execute()
-                .path("saveBasketballStatsBulk.message")
+                .path("saveBasketballStats.message")
                 .entity(String.class)
                 .matches(msg -> msg.contains("game"))
-                .path("saveBasketballStatsBulk.gameId")
+                .path("saveBasketballStats.gameId")
                 .entity(String.class)
                 .isEqualTo("99");
     }
 
     @Test
-    void saveBasketballStatsBulk_readOnly_returnsGameReadOnlyError() {
+    void saveBasketballStats_readOnly_returnsGameReadOnlyError() {
         var principal = TestConstants.principal(5L);
         setAuthentication(principal);
 
@@ -401,26 +277,25 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
                 BasketballStatsSaveRequest.builder().userId(1L).build();
         when(conversionService.convert(any(), eq(BasketballStatsSaveRequest.class)))
                 .thenReturn(saveRequest);
-        when(basketballStatsService.saveStatsBulk(any(), eq(principal), any()))
-                .thenThrow(new GameReadOnlyException(1L));
+        when(basketballStatsService.saveStats(any(), eq(principal), any())).thenThrow(new GameReadOnlyException(1L));
 
         graphQlTester
                 .document("""
                         mutation {
-                          saveBasketballStatsBulk(input: { gameId: 1, stats: [{ userId: 1, assists: 5 }] }) {
+                          saveBasketballStats(input: { gameId: 1, stats: [{ userId: 1, assists: 5 }] }) {
                             __typename
                             ... on GameReadOnlyError { message gameId }
                           }
                         }
                         """)
                 .execute()
-                .path("saveBasketballStatsBulk.__typename")
+                .path("saveBasketballStats.__typename")
                 .entity(String.class)
                 .isEqualTo("GameReadOnlyError")
-                .path("saveBasketballStatsBulk.message")
+                .path("saveBasketballStats.message")
                 .entity(String.class)
                 .isEqualTo("Game 1 is read-only: its league or group is archived")
-                .path("saveBasketballStatsBulk.gameId")
+                .path("saveBasketballStats.gameId")
                 .entity(String.class)
                 .isEqualTo("1");
     }

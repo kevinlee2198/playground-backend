@@ -130,25 +130,25 @@ class FootballSpecialTeamsStatsIntegrationTest extends AbstractGameRecordingInte
                                     punts: 5,
                                     puntYards: 220
                                     """))
-                    .path("saveFootballSpecialTeamsStatsBulk.__typename")
+                    .path("saveFootballSpecialTeamsStats.__typename")
                     .entity(String.class)
-                    .isEqualTo("SaveFootballSpecialTeamsStatsBulkResponse")
-                    .path("saveFootballSpecialTeamsStatsBulk.specialTeamsStats[0].fieldGoalsMade")
+                    .isEqualTo("SaveFootballSpecialTeamsStatsResponse")
+                    .path("saveFootballSpecialTeamsStats.specialTeamsStats[0].fieldGoalsMade")
                     .entity(Integer.class)
                     .isEqualTo(3)
-                    .path("saveFootballSpecialTeamsStatsBulk.specialTeamsStats[0].fieldGoalsAttempted")
+                    .path("saveFootballSpecialTeamsStats.specialTeamsStats[0].fieldGoalsAttempted")
                     .entity(Integer.class)
                     .isEqualTo(4)
-                    .path("saveFootballSpecialTeamsStatsBulk.specialTeamsStats[0].longestFieldGoal")
+                    .path("saveFootballSpecialTeamsStats.specialTeamsStats[0].longestFieldGoal")
                     .entity(Integer.class)
                     .isEqualTo(52)
-                    .path("saveFootballSpecialTeamsStatsBulk.specialTeamsStats[0].extraPointsMade")
+                    .path("saveFootballSpecialTeamsStats.specialTeamsStats[0].extraPointsMade")
                     .entity(Integer.class)
                     .isEqualTo(4)
-                    .path("saveFootballSpecialTeamsStatsBulk.specialTeamsStats[0].punts")
+                    .path("saveFootballSpecialTeamsStats.specialTeamsStats[0].punts")
                     .entity(Integer.class)
                     .isEqualTo(5)
-                    .path("saveFootballSpecialTeamsStatsBulk.specialTeamsStats[0].puntYards")
+                    .path("saveFootballSpecialTeamsStats.specialTeamsStats[0].puntYards")
                     .entity(Integer.class)
                     .isEqualTo(220);
         }
@@ -165,7 +165,7 @@ class FootballSpecialTeamsStatsIntegrationTest extends AbstractGameRecordingInte
                     save(tester, FOOTBALL_SPECIAL_TEAMS, gameId, "id", row(userId, "fieldGoalsMade: 2")),
                     FOOTBALL_SPECIAL_TEAMS,
                     "PLAYER_NOT_IN_GAME",
-                    "specialTeamsStats[0].userId");
+                    "stats[0].userId");
         }
 
         @Test
@@ -176,7 +176,7 @@ class FootballSpecialTeamsStatsIntegrationTest extends AbstractGameRecordingInte
             String gameId = createTennisSinglesGameAndGetId(tester);
 
             save(tester, FOOTBALL_SPECIAL_TEAMS, gameId, "id", row(userId, "fieldGoalsMade: 2"))
-                    .path("saveFootballSpecialTeamsStatsBulk.__typename")
+                    .path("saveFootballSpecialTeamsStats.__typename")
                     .entity(String.class)
                     .isEqualTo("InvalidSportTypeError");
         }

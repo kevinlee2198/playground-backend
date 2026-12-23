@@ -628,7 +628,7 @@ type Mutation {
   """
   deleteChatMessage(input: DeleteChatMessageInput!): DeleteChatMessageResult!
   """
-  Save stats for a basketball game.
+  Save stats for one or more players in a basketball game.
   StatEntryMode says who may save and when; a save it does not allow fails with a top-level FORBIDDEN error.
   Returns GameReadOnlyError when the caller could save, but the Game's League or Group is archived.
   """
@@ -636,15 +636,7 @@ type Mutation {
     input: SaveBasketballStatsInput!
   ): SaveBasketballStatsResult!
   """
-  Save stats for multiple users in a basketball game.
-  StatEntryMode says who may save and when; a save it does not allow fails with a top-level FORBIDDEN error.
-  Returns GameReadOnlyError when the caller could save, but the Game's League or Group is archived.
-  """
-  saveBasketballStatsBulk(
-    input: SaveBasketballStatsBulkInput!
-  ): SaveBasketballStatsBulkResult!
-  """
-  Save offensive stats for a football game.
+  Save offensive stats for one or more players in a football game.
   StatEntryMode says who may save and when; a save it does not allow fails with a top-level FORBIDDEN error.
   Returns GameReadOnlyError when the caller could save, but the Game's League or Group is archived.
   """
@@ -652,15 +644,7 @@ type Mutation {
     input: SaveFootballOffensiveStatsInput!
   ): SaveFootballOffensiveStatsResult!
   """
-  Save offensive stats for multiple users in a football game.
-  StatEntryMode says who may save and when; a save it does not allow fails with a top-level FORBIDDEN error.
-  Returns GameReadOnlyError when the caller could save, but the Game's League or Group is archived.
-  """
-  saveFootballOffensiveStatsBulk(
-    input: SaveFootballOffensiveStatsBulkInput!
-  ): SaveFootballOffensiveStatsBulkResult!
-  """
-  Save defensive stats for a football game.
+  Save defensive stats for one or more players in a football game.
   StatEntryMode says who may save and when; a save it does not allow fails with a top-level FORBIDDEN error.
   Returns GameReadOnlyError when the caller could save, but the Game's League or Group is archived.
   """
@@ -668,15 +652,7 @@ type Mutation {
     input: SaveFootballDefensiveStatsInput!
   ): SaveFootballDefensiveStatsResult!
   """
-  Save defensive stats for multiple users in a football game.
-  StatEntryMode says who may save and when; a save it does not allow fails with a top-level FORBIDDEN error.
-  Returns GameReadOnlyError when the caller could save, but the Game's League or Group is archived.
-  """
-  saveFootballDefensiveStatsBulk(
-    input: SaveFootballDefensiveStatsBulkInput!
-  ): SaveFootballDefensiveStatsBulkResult!
-  """
-  Save special teams stats for a football game.
+  Save special teams stats for one or more players in a football game.
   StatEntryMode says who may save and when; a save it does not allow fails with a top-level FORBIDDEN error.
   Returns GameReadOnlyError when the caller could save, but the Game's League or Group is archived.
   """
@@ -684,15 +660,7 @@ type Mutation {
     input: SaveFootballSpecialTeamsStatsInput!
   ): SaveFootballSpecialTeamsStatsResult!
   """
-  Save special teams stats for multiple users in a football game.
-  StatEntryMode says who may save and when; a save it does not allow fails with a top-level FORBIDDEN error.
-  Returns GameReadOnlyError when the caller could save, but the Game's League or Group is archived.
-  """
-  saveFootballSpecialTeamsStatsBulk(
-    input: SaveFootballSpecialTeamsStatsBulkInput!
-  ): SaveFootballSpecialTeamsStatsBulkResult!
-  """
-  Save stats for a pickleball game.
+  Save stats for one or more players in a pickleball game.
   StatEntryMode says who may save and when; a save it does not allow fails with a top-level FORBIDDEN error.
   Returns GameReadOnlyError when the caller could save, but the Game's League or Group is archived.
   """
@@ -700,15 +668,7 @@ type Mutation {
     input: SavePickleballStatsInput!
   ): SavePickleballStatsResult!
   """
-  Save stats for multiple users in a pickleball game.
-  StatEntryMode says who may save and when; a save it does not allow fails with a top-level FORBIDDEN error.
-  Returns GameReadOnlyError when the caller could save, but the Game's League or Group is archived.
-  """
-  savePickleballStatsBulk(
-    input: SavePickleballStatsBulkInput!
-  ): SavePickleballStatsBulkResult!
-  """
-  Save stats for a tennis match.
+  Save stats for one or more players in a tennis match.
   StatEntryMode says who may save and when; a save it does not allow fails with a top-level FORBIDDEN error.
   Returns GameReadOnlyError when the caller could save, but the Game's League or Group is archived.
   """
@@ -716,15 +676,7 @@ type Mutation {
     input: SaveTennisStatsInput!
   ): SaveTennisStatsResult!
   """
-  Save stats for multiple users in a tennis match.
-  StatEntryMode says who may save and when; a save it does not allow fails with a top-level FORBIDDEN error.
-  Returns GameReadOnlyError when the caller could save, but the Game's League or Group is archived.
-  """
-  saveTennisStatsBulk(
-    input: SaveTennisStatsBulkInput!
-  ): SaveTennisStatsBulkResult!
-  """
-  Save batting stats for a baseball game.
+  Save batting stats for one or more players in a baseball game.
   StatEntryMode says who may save and when; a save it does not allow fails with a top-level FORBIDDEN error.
   Returns GameReadOnlyError when the caller could save, but the Game's League or Group is archived.
   """
@@ -732,15 +684,7 @@ type Mutation {
     input: SaveBaseballBattingStatsInput!
   ): SaveBaseballBattingStatsResult!
   """
-  Save batting stats for multiple users in a baseball game.
-  StatEntryMode says who may save and when; a save it does not allow fails with a top-level FORBIDDEN error.
-  Returns GameReadOnlyError when the caller could save, but the Game's League or Group is archived.
-  """
-  saveBaseballBattingStatsBulk(
-    input: SaveBaseballBattingStatsBulkInput!
-  ): SaveBaseballBattingStatsBulkResult!
-  """
-  Save pitching stats for a baseball game.
+  Save pitching stats for one or more players in a baseball game.
   StatEntryMode says who may save and when; a save it does not allow fails with a top-level FORBIDDEN error.
   Returns GameReadOnlyError when the caller could save, but the Game's League or Group is archived.
   """
@@ -748,15 +692,7 @@ type Mutation {
     input: SaveBaseballPitchingStatsInput!
   ): SaveBaseballPitchingStatsResult!
   """
-  Save pitching stats for multiple users in a baseball game.
-  StatEntryMode says who may save and when; a save it does not allow fails with a top-level FORBIDDEN error.
-  Returns GameReadOnlyError when the caller could save, but the Game's League or Group is archived.
-  """
-  saveBaseballPitchingStatsBulk(
-    input: SaveBaseballPitchingStatsBulkInput!
-  ): SaveBaseballPitchingStatsBulkResult!
-  """
-  Save fielding stats for a baseball game.
+  Save fielding stats for one or more players in a baseball game.
   StatEntryMode says who may save and when; a save it does not allow fails with a top-level FORBIDDEN error.
   Returns GameReadOnlyError when the caller could save, but the Game's League or Group is archived.
   """
@@ -764,29 +700,13 @@ type Mutation {
     input: SaveBaseballFieldingStatsInput!
   ): SaveBaseballFieldingStatsResult!
   """
-  Save fielding stats for multiple users in a baseball game.
-  StatEntryMode says who may save and when; a save it does not allow fails with a top-level FORBIDDEN error.
-  Returns GameReadOnlyError when the caller could save, but the Game's League or Group is archived.
-  """
-  saveBaseballFieldingStatsBulk(
-    input: SaveBaseballFieldingStatsBulkInput!
-  ): SaveBaseballFieldingStatsBulkResult!
-  """
-  Save stats for a volleyball game.
+  Save stats for one or more players in a volleyball game.
   StatEntryMode says who may save and when; a save it does not allow fails with a top-level FORBIDDEN error.
   Returns GameReadOnlyError when the caller could save, but the Game's League or Group is archived.
   """
   saveVolleyballStats(
     input: SaveVolleyballStatsInput!
   ): SaveVolleyballStatsResult!
-  """
-  Save stats for multiple users in a volleyball game.
-  StatEntryMode says who may save and when; a save it does not allow fails with a top-level FORBIDDEN error.
-  Returns GameReadOnlyError when the caller could save, but the Game's League or Group is archived.
-  """
-  saveVolleyballStatsBulk(
-    input: SaveVolleyballStatsBulkInput!
-  ): SaveVolleyballStatsBulkResult!
   """
   Send a game invitation to a user. Only managers (owner/editor) can send.
   Returns GameReadOnlyError once the Game's League or Group is archived.

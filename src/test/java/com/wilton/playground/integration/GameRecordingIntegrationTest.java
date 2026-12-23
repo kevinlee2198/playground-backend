@@ -1,5 +1,7 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.StatsTestClient.assertAssistsSaved;
+import static com.wilton.playground.integration.StatsTestClient.saveAssists;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
@@ -378,22 +380,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
         Account logger = account("rec-own-stats");
         String gameId = logBasketball(logger, named("Hoopers", me()), named("Rivals", guest("Ann")), true);
 
-        logger.tester()
-                .document("""
-                        mutation {
-                          saveBasketballStats(input: { userId: %s, gameId: %s, assists: 4 }) {
-                            __typename
-                            ... on SaveBasketballStatsResponse { basketballStats { assists } }
-                          }
-                        }
-                        """.formatted(logger.id(), gameId))
-                .execute()
-                .path("saveBasketballStats.__typename")
-                .entity(String.class)
-                .isEqualTo("SaveBasketballStatsResponse")
-                .path("saveBasketballStats.basketballStats.assists")
-                .entity(Integer.class)
-                .isEqualTo(4);
+        assertAssistsSaved(saveAssists(logger.tester(), logger.id(), gameId, 4), 4);
     }
 
     @Test

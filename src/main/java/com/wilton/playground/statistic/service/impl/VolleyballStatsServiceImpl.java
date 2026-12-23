@@ -70,8 +70,7 @@ class VolleyballStatsServiceImpl extends AbstractStatisticService<VolleyballStat
                 gamePermissionPrincipals,
                 gameWriteGate,
                 gameResultPresence,
-                advisoryLock,
-                "stats");
+                advisoryLock);
         this.volleyballStatsRepository = volleyballStatsRepository;
     }
 
@@ -89,14 +88,7 @@ class VolleyballStatsServiceImpl extends AbstractStatisticService<VolleyballStat
 
     @Override
     @Transactional
-    public VolleyballStats saveStats(
-            VolleyballStatsSaveRequest request, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
-        return volleyballStatsRepository.save(super.convertSaveRequestToEntity(request, principal, blockedUserContext));
-    }
-
-    @Override
-    @Transactional
-    public List<VolleyballStats> saveStatsBulk(
+    public List<VolleyballStats> saveStats(
             Collection<VolleyballStatsSaveRequest> requests,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext) {

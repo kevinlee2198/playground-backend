@@ -28,12 +28,7 @@ public interface BaseballPitchingStatsService {
             BlockedUserContext blockedUserContext,
             Set<Long> linkGrantedGameIds);
 
-    BaseballPitchingStats saveStats(
-            BaseballPitchingStatsSaveRequest request,
-            PlaygroundPrincipal principal,
-            BlockedUserContext blockedUserContext);
-
-    List<BaseballPitchingStats> saveStatsBulk(
+    List<BaseballPitchingStats> saveStats(
             Collection<BaseballPitchingStatsSaveRequest> requests,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext);

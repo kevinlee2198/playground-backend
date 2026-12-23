@@ -28,12 +28,7 @@ public interface FootballOffensiveStatsService {
             BlockedUserContext blockedUserContext,
             Set<Long> linkGrantedGameIds);
 
-    FootballOffensiveStats saveStats(
-            FootballOffensiveStatsSaveRequest request,
-            PlaygroundPrincipal principal,
-            BlockedUserContext blockedUserContext);
-
-    List<FootballOffensiveStats> saveStatsBulk(
+    List<FootballOffensiveStats> saveStats(
             Collection<FootballOffensiveStatsSaveRequest> requests,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext);

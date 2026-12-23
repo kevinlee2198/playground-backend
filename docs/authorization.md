@@ -282,23 +282,23 @@ Who may create or update statistics, and when:
 
 A result counts as reported from the moment it is reported, confirmed or not. Disputing it takes the report away: a `SCHEDULED` game closes for entry again, and the statistics already saved stay. The status conditions are defined once, in `cerbos/policies/stat_entry_variables.yaml`, and every `*_stats.yaml` policy imports them. `Game.viewerCan.enterStats` and `enterOwnStats` answer from the same policies. Nobody can enter statistics when the game's league or group is archived.
 
-Nobody can enter statistics for someone they are in a block with, in either direction. The save is refused with the same `PLAYER_NOT_IN_GAME` answer as for a person who is not in the game, so the answer does not tell the two apart. One such row refuses a whole bulk save.
+Nobody can enter statistics for someone they are in a block with, in either direction. The save is refused with the same `PLAYER_NOT_IN_GAME` answer as for a person who is not in the game, so the answer does not tell the two apart. One such row refuses the whole save.
 
 #### Statistics by Sport
 
-| Sport                    | Query                            | Save (single)                   | Save (bulk)                         | Cerbos Resource                |
-| ------------------------ | -------------------------------- | ------------------------------- | ----------------------------------- | ------------------------------ |
-| Basketball               | `basketballStats(...)`           | `saveBasketballStats`           | `saveBasketballStatsBulk`           | `basketball-stats`             |
-| Football (Offense)       | `footballOffensiveStats(...)`    | `saveFootballOffensiveStats`    | `saveFootballOffensiveStatsBulk`    | `football-offensive-stats`     |
-| Football (Defense)       | `footballDefensiveStats(...)`    | `saveFootballDefensiveStats`    | `saveFootballDefensiveStatsBulk`    | `football-defensive-stats`     |
-| Football (Special Teams) | `footballSpecialTeamsStats(...)` | `saveFootballSpecialTeamsStats` | `saveFootballSpecialTeamsStatsBulk` | `football-special-teams-stats` |
-| Baseball (Batting)       | `baseballBattingStats(...)`      | `saveBaseballBattingStats`      | `saveBaseballBattingStatsBulk`      | `baseball-batting-stats`       |
-| Baseball (Pitching)      | `baseballPitchingStats(...)`     | `saveBaseballPitchingStats`     | `saveBaseballPitchingStatsBulk`     | `baseball-pitching-stats`      |
-| Baseball (Fielding)      | `baseballFieldingStats(...)`     | `saveBaseballFieldingStats`     | `saveBaseballFieldingStatsBulk`     | `baseball-fielding-stats`      |
-| Baseball (Game Metadata) | via `Game.metadata`              | via `createGame` / `updateGame` | —                                   | `baseball-game-metadata`       |
-| Pickleball               | `pickleballStats(...)`           | `savePickleballStats`           | `savePickleballStatsBulk`           | `pickleball-stats`             |
-| Tennis                   | `tennisStats(...)`               | `saveTennisStats`               | `saveTennisStatsBulk`               | `tennis-stats`                 |
-| Volleyball               | `volleyballStats(...)`           | `saveVolleyballStats`           | `saveVolleyballStatsBulk`           | `volleyball-stats`             |
+| Sport                    | Query                            | Save                            | Cerbos Resource                |
+| ------------------------ | -------------------------------- | ------------------------------- | ------------------------------ |
+| Basketball               | `basketballStats(...)`           | `saveBasketballStats`           | `basketball-stats`             |
+| Football (Offense)       | `footballOffensiveStats(...)`    | `saveFootballOffensiveStats`    | `football-offensive-stats`     |
+| Football (Defense)       | `footballDefensiveStats(...)`    | `saveFootballDefensiveStats`    | `football-defensive-stats`     |
+| Football (Special Teams) | `footballSpecialTeamsStats(...)` | `saveFootballSpecialTeamsStats` | `football-special-teams-stats` |
+| Baseball (Batting)       | `baseballBattingStats(...)`      | `saveBaseballBattingStats`      | `baseball-batting-stats`       |
+| Baseball (Pitching)      | `baseballPitchingStats(...)`     | `saveBaseballPitchingStats`     | `baseball-pitching-stats`      |
+| Baseball (Fielding)      | `baseballFieldingStats(...)`     | `saveBaseballFieldingStats`     | `baseball-fielding-stats`      |
+| Baseball (Game Metadata) | via `Game.metadata`              | via `createGame` / `updateGame` | `baseball-game-metadata`       |
+| Pickleball               | `pickleballStats(...)`           | `savePickleballStats`           | `pickleball-stats`             |
+| Tennis                   | `tennisStats(...)`               | `saveTennisStats`               | `tennis-stats`                 |
+| Volleyball               | `volleyballStats(...)`           | `saveVolleyballStats`           | `volleyball-stats`             |
 
 All statistics queries support filtering by `gameIds` and/or `playerIds`, with cursor-based pagination. Statistics queries also enforce **game visibility** — statistics for PRIVATE games are excluded for uninvolved viewers, using the same Cerbos-based filtering as game queries.
 

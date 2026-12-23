@@ -1,5 +1,9 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.StatsTestClient.assertAssistsSaved;
+import static com.wilton.playground.integration.StatsTestClient.assertRefused;
+import static com.wilton.playground.integration.StatsTestClient.row;
+import static com.wilton.playground.integration.StatsTestClient.save;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Nested;
@@ -797,23 +801,12 @@ class GameIntegrationTest extends AbstractIntegrationTest {
             ManagerOnlyGameSetup setup = setupManagerOnlyGameWithParticipant("blocks");
             HttpGraphQlTester participantTester = authenticatedTester(PARTICIPANT_ID + "-blocks");
 
-            expectForbidden(participantTester
-                    .document("""
-                            mutation {
-                              saveBasketballStats(input: {
-                                userId: %s,
-                                gameId: %s,
-                                assists: 5,
-                                twoPointersMade: 3,
-                                twoPointersAttempted: 6
-                              }) {
-                                ... on SaveBasketballStatsResponse {
-                                  basketballStats { id }
-                                }
-                              }
-                            }
-                            """.formatted(setup.participantUserId(), setup.gameId()))
-                    .execute());
+            assertRefused(save(
+                    participantTester,
+                    StatsMutation.BASKETBALL,
+                    setup.gameId(),
+                    "id",
+                    row(setup.participantUserId(), "assists: 5, twoPointersMade: 3, twoPointersAttempted: 6")));
         }
 
         @Test
@@ -821,33 +814,14 @@ class GameIntegrationTest extends AbstractIntegrationTest {
             ManagerOnlyGameSetup setup = setupManagerOnlyGameWithParticipant("allows");
             HttpGraphQlTester ownerTester = authenticatedTester(OWNER_ID + "-allows");
 
-            ownerTester
-                    .document("""
-                            mutation {
-                              saveBasketballStats(input: {
-                                userId: %s,
-                                gameId: %s,
-                                assists: 7,
-                                twoPointersMade: 4,
-                                twoPointersAttempted: 8
-                              }) {
-                                __typename
-                                ... on SaveBasketballStatsResponse {
-                                  basketballStats {
-                                    id
-                                    assists
-                                  }
-                                }
-                              }
-                            }
-                            """.formatted(setup.participantUserId(), setup.gameId()))
-                    .execute()
-                    .path("saveBasketballStats.__typename")
-                    .entity(String.class)
-                    .isEqualTo("SaveBasketballStatsResponse")
-                    .path("saveBasketballStats.basketballStats.assists")
-                    .entity(Integer.class)
-                    .isEqualTo(7);
+            assertAssistsSaved(
+                    save(
+                            ownerTester,
+                            StatsMutation.BASKETBALL,
+                            setup.gameId(),
+                            "id assists",
+                            row(setup.participantUserId(), "assists: 7, twoPointersMade: 4, twoPointersAttempted: 8")),
+                    7);
         }
     }
 }

@@ -72,8 +72,7 @@ class BaseballBattingStatsServiceImpl
                 gamePermissionPrincipals,
                 gameWriteGate,
                 gameResultPresence,
-                advisoryLock,
-                "battingStats");
+                advisoryLock);
         this.repository = repository;
     }
 
@@ -91,16 +90,7 @@ class BaseballBattingStatsServiceImpl
 
     @Override
     @Transactional
-    public BaseballBattingStats saveStats(
-            BaseballBattingStatsSaveRequest request,
-            PlaygroundPrincipal principal,
-            BlockedUserContext blockedUserContext) {
-        return repository.save(super.convertSaveRequestToEntity(request, principal, blockedUserContext));
-    }
-
-    @Override
-    @Transactional
-    public List<BaseballBattingStats> saveStatsBulk(
+    public List<BaseballBattingStats> saveStats(
             Collection<BaseballBattingStatsSaveRequest> requests,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext) {

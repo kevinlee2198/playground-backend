@@ -2,23 +2,23 @@ package com.wilton.playground.statistic.controller.converter;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.wilton.playground.statistic.controller.dto.SaveTennisStatsInputGraphQLDto;
+import com.wilton.playground.statistic.controller.dto.SaveTennisStatsDataGraphQLDto;
 import com.wilton.playground.statistic.service.dto.TennisStatsSaveRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.data.ArgumentValue;
 
-class SaveTennisStatsInputGraphQLDtoToTennisStatsSaveRequestTest {
+class SaveTennisStatsDataGraphQLDtoToTennisStatsSaveRequestTest {
 
-    private final SaveTennisStatsInputGraphQLDtoToTennisStatsSaveRequest converter =
-            new SaveTennisStatsInputGraphQLDtoToTennisStatsSaveRequest();
+    private final SaveTennisStatsDataGraphQLDtoToTennisStatsSaveRequest converter =
+            new SaveTennisStatsDataGraphQLDtoToTennisStatsSaveRequest();
 
     @Test
     void convert_mapsAllFieldsCorrectly() {
-        SaveTennisStatsInputGraphQLDto input = new SaveTennisStatsInputGraphQLDto(
+        SaveTennisStatsDataGraphQLDto input = new SaveTennisStatsDataGraphQLDto(
                 10L,
-                5L,
                 ArgumentValue.ofNullable(12),
                 ArgumentValue.ofNullable(3),
                 ArgumentValue.ofNullable(45),
@@ -41,7 +41,7 @@ class SaveTennisStatsInputGraphQLDtoToTennisStatsSaveRequestTest {
 
         assertNotNull(result);
         assertEquals(10L, result.getUserId());
-        assertEquals(5L, result.getGameId());
+        assertNull(result.getGameId());
         assertEquals(12, result.getAces().value());
         assertEquals(3, result.getDoubleFaults().value());
         assertEquals(45, result.getFirstServesIn().value());
@@ -63,9 +63,8 @@ class SaveTennisStatsInputGraphQLDtoToTennisStatsSaveRequestTest {
 
     @Test
     void convert_omittedStats_remainOmitted() {
-        SaveTennisStatsInputGraphQLDto input = new SaveTennisStatsInputGraphQLDto(
+        SaveTennisStatsDataGraphQLDto input = new SaveTennisStatsDataGraphQLDto(
                 10L,
-                5L,
                 ArgumentValue.omitted(),
                 ArgumentValue.omitted(),
                 ArgumentValue.omitted(),
@@ -88,7 +87,7 @@ class SaveTennisStatsInputGraphQLDtoToTennisStatsSaveRequestTest {
 
         assertNotNull(result);
         assertEquals(10L, result.getUserId());
-        assertEquals(5L, result.getGameId());
+        assertNull(result.getGameId());
         assertTrue(result.getAces().isOmitted());
         assertTrue(result.getDoubleFaults().isOmitted());
         assertTrue(result.getFirstServesIn().isOmitted());

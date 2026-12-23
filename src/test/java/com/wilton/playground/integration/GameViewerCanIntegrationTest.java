@@ -442,7 +442,7 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
     void parity_enterStats() {
         String gameId = startedGameWithPlayers("OPEN");
         assertThat(viewerCan(player, gameId).get("enterStats")).isTrue();
-        assertTypename(player, saveAssists(otherPlayerId, gameId), "SaveBasketballStatsResponse");
+        assertTypename(player, saveAssists(otherPlayerId, gameId), StatsTestClient.SAVED);
 
         LeagueGame league = scheduledLeagueGame();
         league.leagueOwner()
@@ -453,7 +453,7 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("StartGameResponse");
         assertThat(viewerCan(league.orgAdmin(), league.gameId()).get("enterStats"))
                 .isTrue();
-        assertTypename(league.orgAdmin(), saveAssists(playerId, league.gameId()), "SaveBasketballStatsResponse");
+        assertTypename(league.orgAdmin(), saveAssists(playerId, league.gameId()), StatsTestClient.SAVED);
     }
 
     @Test
@@ -463,7 +463,7 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
         assertThat(flags.get("enterOwnStats")).isTrue();
         assertThat(flags.get("enterStats")).isFalse();
 
-        assertTypename(player, saveAssists(playerId, gameId), "SaveBasketballStatsResponse");
+        assertTypename(player, saveAssists(playerId, gameId), StatsTestClient.SAVED);
         player.document("mutation { %s }".formatted(saveAssists(otherPlayerId, gameId) + " { __typename }"))
                 .execute()
                 .errors()
@@ -608,7 +608,7 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String saveAssists(Long userId, String gameId) {
-        return "saveBasketballStats(input: { userId: %d, gameId: %s, assists: 2 })".formatted(userId, gameId);
+        return StatsTestClient.call(StatsMutation.BASKETBALL, gameId, StatsTestClient.row(userId, "assists: 2"));
     }
 
     private String createBasketballGame(HttpGraphQlTester tester, String visibility, String statEntryMode) {

@@ -136,25 +136,25 @@ class BaseballPitchingStatsIntegrationTest extends AbstractGameRecordingIntegrat
                                     loss: false,
                                     creditedSave: false
                                     """))
-                    .path("saveBaseballPitchingStatsBulk.__typename")
+                    .path("saveBaseballPitchingStats.__typename")
                     .entity(String.class)
-                    .isEqualTo("SaveBaseballPitchingStatsBulkResponse")
-                    .path("saveBaseballPitchingStatsBulk.pitchingStats[0].inningsPitched")
+                    .isEqualTo("SaveBaseballPitchingStatsResponse")
+                    .path("saveBaseballPitchingStats.pitchingStats[0].inningsPitched")
                     .entity(Float.class)
                     .isEqualTo(6.1f)
-                    .path("saveBaseballPitchingStatsBulk.pitchingStats[0].hitsAllowed")
+                    .path("saveBaseballPitchingStats.pitchingStats[0].hitsAllowed")
                     .entity(Integer.class)
                     .isEqualTo(5)
-                    .path("saveBaseballPitchingStatsBulk.pitchingStats[0].strikeouts")
+                    .path("saveBaseballPitchingStats.pitchingStats[0].strikeouts")
                     .entity(Integer.class)
                     .isEqualTo(8)
-                    .path("saveBaseballPitchingStatsBulk.pitchingStats[0].win")
+                    .path("saveBaseballPitchingStats.pitchingStats[0].win")
                     .entity(Boolean.class)
                     .isEqualTo(true)
-                    .path("saveBaseballPitchingStatsBulk.pitchingStats[0].loss")
+                    .path("saveBaseballPitchingStats.pitchingStats[0].loss")
                     .entity(Boolean.class)
                     .isEqualTo(false)
-                    .path("saveBaseballPitchingStatsBulk.pitchingStats[0].creditedSave")
+                    .path("saveBaseballPitchingStats.pitchingStats[0].creditedSave")
                     .entity(Boolean.class)
                     .isEqualTo(false);
         }
@@ -171,7 +171,7 @@ class BaseballPitchingStatsIntegrationTest extends AbstractGameRecordingIntegrat
                     save(tester, BASEBALL_PITCHING, gameId, "id", row(userId, "strikeouts: 5")),
                     BASEBALL_PITCHING,
                     "PLAYER_NOT_IN_GAME",
-                    "pitchingStats[0].userId");
+                    "stats[0].userId");
         }
 
         @Test
@@ -182,7 +182,7 @@ class BaseballPitchingStatsIntegrationTest extends AbstractGameRecordingIntegrat
             String gameId = createTennisSinglesGameAndGetId(tester);
 
             save(tester, BASEBALL_PITCHING, gameId, "id", row(userId, "strikeouts: 5"))
-                    .path("saveBaseballPitchingStatsBulk.__typename")
+                    .path("saveBaseballPitchingStats.__typename")
                     .entity(String.class)
                     .isEqualTo("InvalidSportTypeError");
         }

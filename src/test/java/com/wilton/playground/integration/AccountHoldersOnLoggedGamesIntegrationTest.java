@@ -81,7 +81,7 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
                 .path("game.viewerCan.leave")
                 .entity(Boolean.class)
                 .isEqualTo(true);
-        saveOwnStats(friend, "saveBasketballStats", gameId, "assists: 2");
+        saveOwnStats(friend, StatsMutation.BASKETBALL, gameId, "assists: 2");
         assertForbidden(friend, addUserCall(teams.get("Rivals"), friend));
         assertThat(mutationTypename(friend, removeUserCall(teams.get("Hoopers"), friend)))
                 .isEqualTo("RemoveUserFromTeamInstanceResponse");
@@ -98,7 +98,7 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
         String hoopers = teams(gameId).get("Hoopers");
         assertThat(mutationTypename(owner, addUserCall(hoopers, friend))).isEqualTo(ADDED);
         awaitNotificationCount(friend.tester(), 1);
-        saveOwnStats(friend, "saveBasketballStats", gameId, "assists: 2");
+        saveOwnStats(friend, StatsMutation.BASKETBALL, gameId, "assists: 2");
 
         assertThat(mutationTypename(friend, removeUserCall(hoopers, friend)))
                 .isEqualTo("RemoveUserFromTeamInstanceResponse");
@@ -176,7 +176,7 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
         assertThat(mutationTypename(owner, addUserCall(teams.get("Hoopers"), friend)))
                 .isEqualTo(ADDED);
         awaitNotificationCount(friend.tester(), 1);
-        saveOwnStats(friend, "saveBasketballStats", gameId, "assists: 2");
+        saveOwnStats(friend, StatsMutation.BASKETBALL, gameId, "assists: 2");
 
         assertThat(mutationTypename(
                         owner,

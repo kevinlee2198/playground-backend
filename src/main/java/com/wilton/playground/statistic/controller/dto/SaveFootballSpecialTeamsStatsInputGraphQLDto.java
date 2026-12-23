@@ -1,22 +1,7 @@
 package com.wilton.playground.statistic.controller.dto;
 
 import jakarta.validation.constraints.NotNull;
-import org.springframework.graphql.data.ArgumentValue;
+import java.util.List;
 
 public record SaveFootballSpecialTeamsStatsInputGraphQLDto(
-        @NotNull Long userId,
-        @NotNull Long gameId,
-        ArgumentValue<Integer> fieldGoalsMade,
-        ArgumentValue<Integer> fieldGoalsAttempted,
-        ArgumentValue<Integer> longestFieldGoal,
-        ArgumentValue<Integer> extraPointsMade,
-        ArgumentValue<Integer> extraPointsAttempted,
-        ArgumentValue<Integer> punts,
-        ArgumentValue<Integer> puntYards,
-        ArgumentValue<Integer> longestPunt,
-        ArgumentValue<Integer> puntReturns,
-        ArgumentValue<Integer> puntReturnYards,
-        ArgumentValue<Integer> puntReturnTouchdowns,
-        ArgumentValue<Integer> kickReturns,
-        ArgumentValue<Integer> kickReturnYards,
-        ArgumentValue<Integer> kickReturnTouchdowns) {}
+        @NotNull Long gameId, List<SaveFootballSpecialTeamsStatsDataGraphQLDto> stats) {}

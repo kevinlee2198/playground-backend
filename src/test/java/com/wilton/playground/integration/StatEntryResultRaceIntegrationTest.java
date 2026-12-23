@@ -75,7 +75,7 @@ class StatEntryResultRaceIntegrationTest extends AbstractIntegrationTest {
                 transactionManager,
                 jdbcTemplate,
                 "stats save",
-                () -> basketballStatsService.saveStatsBulk(Set.of(request), principal(player), null),
+                () -> basketballStatsService.saveStats(Set.of(request), principal(player), null),
                 GameLockSql.SINGLE_GAME,
                 () -> typename(owner, "disputeGameResult(input: { gameId: %d })".formatted(gameId)));
 

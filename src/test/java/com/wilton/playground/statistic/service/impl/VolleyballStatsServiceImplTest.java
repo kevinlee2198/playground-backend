@@ -1,7 +1,6 @@
 package com.wilton.playground.statistic.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -260,14 +259,14 @@ class VolleyballStatsServiceImplTest {
             PlaygroundUser user = createUser(10L);
             setupGameAndUserMocks(game, user, Set.of(2L, 98L));
             stubPermissionAllowed(PlaygroundResourceAction.CREATE);
-            mockSave(game, user);
+            mockSave();
 
             VolleyballStatsSaveRequest request = buildSaveRequest(10L, 1L);
 
-            VolleyballStats result = service.saveStats(request, TestConstants.principal(2L), null);
+            List<VolleyballStats> result = service.saveStats(List.of(request), TestConstants.principal(2L), null);
 
-            assertNotNull(result);
-            verify(repository).save(any(VolleyballStats.class));
+            assertEquals(1, result.size());
+            verify(repository).saveAll(anyList());
         }
 
         @Test
@@ -276,14 +275,14 @@ class VolleyballStatsServiceImplTest {
             PlaygroundUser user = createUser(10L);
             setupGameAndUserMocks(game, user, Set.of(2L));
             stubPermissionAllowed(PlaygroundResourceAction.CREATE);
-            mockSave(game, user);
+            mockSave();
 
             VolleyballStatsSaveRequest request = buildSaveRequest(10L, 1L);
 
-            VolleyballStats result = service.saveStats(request, TestConstants.principal(1L), null);
+            List<VolleyballStats> result = service.saveStats(List.of(request), TestConstants.principal(1L), null);
 
-            assertNotNull(result);
-            verify(repository).save(any(VolleyballStats.class));
+            assertEquals(1, result.size());
+            verify(repository).saveAll(anyList());
         }
 
         @Test
@@ -296,9 +295,10 @@ class VolleyballStatsServiceImplTest {
             VolleyballStatsSaveRequest request = buildSaveRequest(10L, 1L);
 
             assertThrows(
-                    AccessDeniedException.class, () -> service.saveStats(request, TestConstants.principal(99L), null));
+                    AccessDeniedException.class,
+                    () -> service.saveStats(List.of(request), TestConstants.principal(99L), null));
 
-            verify(repository, never()).save(any());
+            verify(repository, never()).saveAll(any());
         }
 
         @Test
@@ -311,9 +311,10 @@ class VolleyballStatsServiceImplTest {
             VolleyballStatsSaveRequest request = buildSaveRequest(10L, 1L);
 
             assertThrows(
-                    AccessDeniedException.class, () -> service.saveStats(request, TestConstants.principal(2L), null));
+                    AccessDeniedException.class,
+                    () -> service.saveStats(List.of(request), TestConstants.principal(2L), null));
 
-            verify(repository, never()).save(any());
+            verify(repository, never()).saveAll(any());
         }
 
         @Test
@@ -322,34 +323,13 @@ class VolleyballStatsServiceImplTest {
             PlaygroundUser user = createUser(10L);
             setupGameAndUserMocks(game, user, Set.of(2L));
             stubPermissionAllowed(PlaygroundResourceAction.CREATE);
-            mockSave(game, user);
+            mockSave();
 
             VolleyballStatsSaveRequest request = buildSaveRequest(10L, 1L);
 
-            VolleyballStats result = service.saveStats(request, TestConstants.principal(1L), null);
+            List<VolleyballStats> result = service.saveStats(List.of(request), TestConstants.principal(1L), null);
 
-            assertNotNull(result);
-        }
-    }
-
-    @Nested
-    class SaveStatsBulk {
-
-        @Test
-        void participant_canSaveBulkStats() {
-            Game game = createGame(1L, StatEntryMode.OPEN, false);
-            PlaygroundUser user = createUser(10L);
-            setupGameAndUserMocks(game, user, Set.of(2L));
-            stubPermissionAllowed(PlaygroundResourceAction.CREATE);
-            mockSaveAll(game, user);
-
-            Set<VolleyballStatsSaveRequest> requests = Set.of(buildSaveRequest(10L, 1L));
-
-            List<VolleyballStats> result = service.saveStatsBulk(requests, TestConstants.principal(2L), null);
-
-            assertNotNull(result);
             assertEquals(1, result.size());
-            verify(repository).saveAll(anyList());
         }
     }
 
@@ -418,7 +398,7 @@ class VolleyballStatsServiceImplTest {
 
             VolleyballStatsSaveRequest request = buildSaveRequest(10L, 1L);
 
-            assertThrows(Exception.class, () -> service.saveStats(request, TestConstants.principal(2L), null));
+            assertThrows(Exception.class, () -> service.saveStats(List.of(request), TestConstants.principal(2L), null));
         }
     }
 
@@ -487,30 +467,8 @@ class VolleyballStatsServiceImplTest {
                 .thenReturn(List.of());
     }
 
-    private void mockSave(Game game, PlaygroundUser user) {
-        when(repository.save(any(VolleyballStats.class))).thenAnswer(inv -> {
-            VolleyballStats s = inv.getArgument(0);
-            if (s.getId() == null) {
-                s.setId(999L);
-                s.setGame(game);
-                s.setUser(user);
-            }
-            return s;
-        });
-    }
-
-    private void mockSaveAll(Game game, PlaygroundUser user) {
-        when(repository.saveAll(anyList())).thenAnswer(inv -> {
-            List<VolleyballStats> list = inv.getArgument(0);
-            list.forEach(s -> {
-                if (s.getId() == null) {
-                    s.setId(999L);
-                    s.setGame(game);
-                    s.setUser(user);
-                }
-            });
-            return list;
-        });
+    private void mockSave() {
+        when(repository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
     }
 
     private VolleyballStatsSaveRequest buildSaveRequest(Long userId, Long gameId) {

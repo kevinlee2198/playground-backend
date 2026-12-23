@@ -29,10 +29,7 @@ public interface TennisStatsService {
             BlockedUserContext blockedUserContext,
             Set<Long> linkGrantedGameIds);
 
-    TennisStats saveStats(
-            TennisStatsSaveRequest request, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext);
-
-    List<TennisStats> saveStatsBulk(
+    List<TennisStats> saveStats(
             Collection<TennisStatsSaveRequest> requests,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext);

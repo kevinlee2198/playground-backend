@@ -70,8 +70,7 @@ class TennisStatsServiceImpl extends AbstractStatisticService<TennisStats, Tenni
                 gamePermissionPrincipals,
                 gameWriteGate,
                 gameResultPresence,
-                advisoryLock,
-                "stats");
+                advisoryLock);
         this.tennisStatsRepository = tennisStatsRepository;
     }
 
@@ -89,14 +88,7 @@ class TennisStatsServiceImpl extends AbstractStatisticService<TennisStats, Tenni
 
     @Override
     @Transactional
-    public TennisStats saveStats(
-            TennisStatsSaveRequest request, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
-        return tennisStatsRepository.save(super.convertSaveRequestToEntity(request, principal, blockedUserContext));
-    }
-
-    @Override
-    @Transactional
-    public List<TennisStats> saveStatsBulk(
+    public List<TennisStats> saveStats(
             Collection<TennisStatsSaveRequest> requests,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext) {

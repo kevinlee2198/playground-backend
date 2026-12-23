@@ -117,14 +117,6 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
         return token;
     }
 
-    static void saveOwnStats(Account player, String mutation, String gameId, String values) {
-        String expected = Character.toUpperCase(mutation.charAt(0)) + mutation.substring(1) + "Response";
-        assertThat(mutationTypename(
-                        player,
-                        "%s(input: { userId: %s, gameId: %s, %s })".formatted(mutation, player.id(), gameId, values)))
-                .isEqualTo(expected);
-    }
-
     static void saveOwnStats(Account player, StatsMutation mutation, String gameId, String values) {
         StatsTestClient.save(player.tester(), mutation, gameId, "id", StatsTestClient.row(player.id(), values))
                 .path(mutation.field() + ".__typename")

@@ -8,6 +8,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -414,25 +415,10 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         archive(competition.leagueId());
 
         assertReadOnly(
-                answer(admin, saveBasketballStats(competition.gameId(), homeCaptainId), "saveBasketballStats"),
-                competition.gameId());
-        assertThat(statsRows(competition.gameId())).isZero();
-    }
-
-    @Test
-    void saveBasketballStatsBulk_archived_admin_returnsGameReadOnlyError_noStatsRow() {
-        Competition competition = competition("UNLISTED");
-        inProgress(competition);
-        archive(competition.leagueId());
-
-        assertReadOnly(
                 answer(
                         admin,
-                        """
-                        saveBasketballStatsBulk(input: { gameId: "%d", stats: [
-                          { userId: "%d", assists: 5 }, { userId: "%d", assists: 3 }
-                        ] })""".formatted(competition.gameId(), homeCaptainId, awayCaptainId),
-                        "saveBasketballStatsBulk"),
+                        saveBasketballStats(competition.gameId(), homeCaptainId, awayCaptainId),
+                        "saveBasketballStats"),
                 competition.gameId());
         assertThat(statsRows(competition.gameId())).isZero();
     }
@@ -467,7 +453,7 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         inProgress(competition);
 
         assertThat(typename(admin, saveBasketballStats(competition.gameId(), homeCaptainId), "saveBasketballStats"))
-                .isEqualTo("SaveBasketballStatsResponse");
+                .isEqualTo(StatsTestClient.SAVED);
         assertThat(statsRows(competition.gameId())).isEqualTo(1);
     }
 
@@ -831,8 +817,13 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                 .formatted(teamInstanceId, userId);
     }
 
-    private static String saveBasketballStats(Long gameId, Long userId) {
-        return "saveBasketballStats(input: { gameId: \"%d\", userId: \"%d\", assists: 5 })".formatted(gameId, userId);
+    private static String saveBasketballStats(Long gameId, Long... userIds) {
+        return StatsTestClient.call(
+                StatsMutation.BASKETBALL,
+                gameId,
+                Arrays.stream(userIds)
+                        .map(userId -> StatsTestClient.row(userId, "assists: 5"))
+                        .toArray(String[]::new));
     }
 
     private static Map<String, Object> gameSeenBy(HttpGraphQlTester caller, Long gameId) {

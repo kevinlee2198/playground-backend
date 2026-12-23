@@ -76,8 +76,7 @@ class BasketballStatsServiceImpl extends AbstractStatisticService<BasketballStat
                 gamePermissionPrincipals,
                 gameWriteGate,
                 gameResultPresence,
-                advisoryLock,
-                "stats");
+                advisoryLock);
         this.basketballStatsRepository = basketballStatsRepository;
         this.gameEventPublisher = gameEventPublisher;
     }
@@ -96,19 +95,7 @@ class BasketballStatsServiceImpl extends AbstractStatisticService<BasketballStat
 
     @Override
     @Transactional
-    public BasketballStats saveStats(
-            BasketballStatsSaveRequest request, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
-        BasketballStats stats = basketballStatsRepository.save(
-                super.convertSaveRequestToEntity(request, principal, blockedUserContext));
-
-        gameEventPublisher.publishAfterCommit(
-                new BasketballStatsSavedEvent(stats.getGame().getId(), Instant.now(), List.of(stats.getId())));
-        return stats;
-    }
-
-    @Override
-    @Transactional
-    public List<BasketballStats> saveStatsBulk(
+    public List<BasketballStats> saveStats(
             Collection<BasketballStatsSaveRequest> requests,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext) {

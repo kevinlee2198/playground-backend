@@ -1,3 +1,5 @@
 package com.wilton.playground.statistic.controller.dto;
 
-public record SaveFootballDefensiveStatsResponseGraphQLDto(FootballDefensiveStatsGraphQLDto footballDefensiveStats) {}
+import java.util.List;
+
+public record SaveFootballDefensiveStatsResponseGraphQLDto(List<FootballDefensiveStatsGraphQLDto> defensiveStats) {}

@@ -118,16 +118,16 @@ class BaseballFieldingStatsIntegrationTest extends AbstractGameRecordingIntegrat
                             gameId,
                             "id putouts assists errors fieldingPercentage",
                             row(userId, "putouts: 8, assists: 3, errors: 1"))
-                    .path("saveBaseballFieldingStatsBulk.__typename")
+                    .path("saveBaseballFieldingStats.__typename")
                     .entity(String.class)
-                    .isEqualTo("SaveBaseballFieldingStatsBulkResponse")
-                    .path("saveBaseballFieldingStatsBulk.fieldingStats[0].putouts")
+                    .isEqualTo("SaveBaseballFieldingStatsResponse")
+                    .path("saveBaseballFieldingStats.fieldingStats[0].putouts")
                     .entity(Integer.class)
                     .isEqualTo(8)
-                    .path("saveBaseballFieldingStatsBulk.fieldingStats[0].assists")
+                    .path("saveBaseballFieldingStats.fieldingStats[0].assists")
                     .entity(Integer.class)
                     .isEqualTo(3)
-                    .path("saveBaseballFieldingStatsBulk.fieldingStats[0].errors")
+                    .path("saveBaseballFieldingStats.fieldingStats[0].errors")
                     .entity(Integer.class)
                     .isEqualTo(1);
         }
@@ -144,7 +144,7 @@ class BaseballFieldingStatsIntegrationTest extends AbstractGameRecordingIntegrat
                     save(tester, BASEBALL_FIELDING, gameId, "id", row(userId, "putouts: 5")),
                     BASEBALL_FIELDING,
                     "PLAYER_NOT_IN_GAME",
-                    "fieldingStats[0].userId");
+                    "stats[0].userId");
         }
 
         @Test
@@ -155,7 +155,7 @@ class BaseballFieldingStatsIntegrationTest extends AbstractGameRecordingIntegrat
             String gameId = createTennisSinglesGameAndGetId(tester);
 
             save(tester, BASEBALL_FIELDING, gameId, "id", row(userId, "putouts: 5"))
-                    .path("saveBaseballFieldingStatsBulk.__typename")
+                    .path("saveBaseballFieldingStats.__typename")
                     .entity(String.class)
                     .isEqualTo("InvalidSportTypeError");
         }

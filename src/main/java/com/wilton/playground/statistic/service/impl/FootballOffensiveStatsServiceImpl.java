@@ -72,8 +72,7 @@ class FootballOffensiveStatsServiceImpl
                 gamePermissionPrincipals,
                 gameWriteGate,
                 gameResultPresence,
-                advisoryLock,
-                "offensiveStats");
+                advisoryLock);
         this.repository = repository;
     }
 
@@ -91,16 +90,7 @@ class FootballOffensiveStatsServiceImpl
 
     @Override
     @Transactional
-    public FootballOffensiveStats saveStats(
-            FootballOffensiveStatsSaveRequest request,
-            PlaygroundPrincipal principal,
-            BlockedUserContext blockedUserContext) {
-        return repository.save(super.convertSaveRequestToEntity(request, principal, blockedUserContext));
-    }
-
-    @Override
-    @Transactional
-    public List<FootballOffensiveStats> saveStatsBulk(
+    public List<FootballOffensiveStats> saveStats(
             Collection<FootballOffensiveStatsSaveRequest> requests,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext) {

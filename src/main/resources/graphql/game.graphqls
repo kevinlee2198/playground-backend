@@ -55,12 +55,12 @@ a result, CANCELLED or FORFEITED.
 A save this does not allow fails with a top-level FORBIDDEN error, also when the Game's League or Group is archived.
 A save it allows returns GameReadOnlyError when the League or Group is archived.
 Other checks come before this one, in this order:
-1. A bulk save with no rows, with more than 200 or with a player twice returns InvalidInputError with code NO_ROWS,
+1. A save with no rows, with more than 200 or with a player twice returns InvalidInputError with code NO_ROWS,
    TOO_MANY_ROWS or DUPLICATE_PLAYER.
 2. A Game that does not exist or that the caller cannot see returns GameNotFoundError.
 3. A Game of another sport returns InvalidSportTypeError.
 4. A player who is not in the Game, or not available to the caller, returns InvalidInputError with code
-   PLAYER_NOT_IN_GAME, which does not say which. In a bulk save, one such player refuses the whole save.
+   PLAYER_NOT_IN_GAME, which does not say which. One such player refuses the whole save.
 
 Game.viewerCan.enterStats and Game.viewerCan.enterOwnStats give the outcome for the viewer.
 """

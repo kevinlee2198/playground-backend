@@ -1,7 +1,6 @@
 package com.wilton.playground.statistic.service.impl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -217,14 +216,14 @@ class BaseballPitchingStatsServiceImplTest {
             PlaygroundUser user = createUser(10L);
             setupGameAndUserMocks(game, user, Set.of(2L, 98L));
             stubPermissionAllowed(PlaygroundResourceAction.CREATE);
-            mockSave(game, user);
+            mockSave();
 
             BaseballPitchingStatsSaveRequest request = buildSaveRequest(10L, 1L);
 
-            BaseballPitchingStats result = service.saveStats(request, TestConstants.principal(2L), null);
+            List<BaseballPitchingStats> result = service.saveStats(List.of(request), TestConstants.principal(2L), null);
 
-            assertNotNull(result);
-            verify(repository).save(any(BaseballPitchingStats.class));
+            assertEquals(1, result.size());
+            verify(repository).saveAll(anyList());
         }
 
         @Test
@@ -233,14 +232,14 @@ class BaseballPitchingStatsServiceImplTest {
             PlaygroundUser user = createUser(10L);
             setupGameAndUserMocks(game, user, Set.of(2L));
             stubPermissionAllowed(PlaygroundResourceAction.CREATE);
-            mockSave(game, user);
+            mockSave();
 
             BaseballPitchingStatsSaveRequest request = buildSaveRequest(10L, 1L);
 
-            BaseballPitchingStats result = service.saveStats(request, TestConstants.principal(1L), null);
+            List<BaseballPitchingStats> result = service.saveStats(List.of(request), TestConstants.principal(1L), null);
 
-            assertNotNull(result);
-            verify(repository).save(any(BaseballPitchingStats.class));
+            assertEquals(1, result.size());
+            verify(repository).saveAll(anyList());
         }
 
         @Test
@@ -253,9 +252,10 @@ class BaseballPitchingStatsServiceImplTest {
             BaseballPitchingStatsSaveRequest request = buildSaveRequest(10L, 1L);
 
             assertThrows(
-                    AccessDeniedException.class, () -> service.saveStats(request, TestConstants.principal(99L), null));
+                    AccessDeniedException.class,
+                    () -> service.saveStats(List.of(request), TestConstants.principal(99L), null));
 
-            verify(repository, never()).save(any());
+            verify(repository, never()).saveAll(any());
         }
 
         @Test
@@ -268,9 +268,10 @@ class BaseballPitchingStatsServiceImplTest {
             BaseballPitchingStatsSaveRequest request = buildSaveRequest(10L, 1L);
 
             assertThrows(
-                    AccessDeniedException.class, () -> service.saveStats(request, TestConstants.principal(2L), null));
+                    AccessDeniedException.class,
+                    () -> service.saveStats(List.of(request), TestConstants.principal(2L), null));
 
-            verify(repository, never()).save(any());
+            verify(repository, never()).saveAll(any());
         }
 
         @Test
@@ -279,13 +280,13 @@ class BaseballPitchingStatsServiceImplTest {
             PlaygroundUser user = createUser(10L);
             setupGameAndUserMocks(game, user, Set.of(2L));
             stubPermissionAllowed(PlaygroundResourceAction.CREATE);
-            mockSave(game, user);
+            mockSave();
 
             BaseballPitchingStatsSaveRequest request = buildSaveRequest(10L, 1L);
 
-            BaseballPitchingStats result = service.saveStats(request, TestConstants.principal(1L), null);
+            List<BaseballPitchingStats> result = service.saveStats(List.of(request), TestConstants.principal(1L), null);
 
-            assertNotNull(result);
+            assertEquals(1, result.size());
         }
     }
 
@@ -356,16 +357,8 @@ class BaseballPitchingStatsServiceImplTest {
                 .thenReturn(List.of());
     }
 
-    private void mockSave(Game game, PlaygroundUser user) {
-        when(repository.save(any(BaseballPitchingStats.class))).thenAnswer(inv -> {
-            BaseballPitchingStats s = inv.getArgument(0);
-            if (s.getId() == null) {
-                s.setId(999L);
-                s.setGame(game);
-                s.setUser(user);
-            }
-            return s;
-        });
+    private void mockSave() {
+        when(repository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
     }
 
     private BaseballPitchingStatsSaveRequest buildSaveRequest(Long userId, Long gameId) {

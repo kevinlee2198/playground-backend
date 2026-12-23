@@ -9,7 +9,7 @@ public enum GameWriteKind {
     FINALIZE,
     UNFINALIZE,
     SCORES,
-    /** The statistic saves: {@code save<Sport>Stats} and {@code save<Sport>StatsBulk}. */
+    /** The statistic saves: {@code save<Sport>Stats}. */
     STATS,
     ROSTER,
     INVITE

@@ -12,7 +12,7 @@ import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
 final class StatsTestClient {
 
-    static final String SAVED = "SaveBasketballStatsBulkResponse";
+    static final String SAVED = "SaveBasketballStatsResponse";
     static final String REFUSED = "FORBIDDEN";
 
     private StatsTestClient() {}
@@ -21,21 +21,19 @@ final class StatsTestClient {
             HttpGraphQlTester tester, StatsMutation mutation, String gameId, String selection, String... rows) {
         return tester.document("""
                         mutation {
-                          %s(input: { gameId: %s, %s: [%s] }) {
+                          %s {
                             __typename
                             ... on %s { %s { %s } }
                             ... on InvalidInputError { code field message }
                           }
                         }
                         """.formatted(
-                                mutation.field(),
-                                gameId,
-                                mutation.rows(),
-                                String.join(", ", rows),
-                                mutation.responseType(),
-                                mutation.rows(),
-                                selection))
+                        call(mutation, gameId, rows), mutation.responseType(), mutation.responseField(), selection))
                 .execute();
+    }
+
+    static String call(StatsMutation mutation, Object gameId, String... rows) {
+        return "%s(input: { gameId: %s, stats: [%s] })".formatted(mutation.field(), gameId, String.join(", ", rows));
     }
 
     static String row(Object userId, String values) {
@@ -47,7 +45,7 @@ final class StatsTestClient {
     }
 
     static void assertAssistsSaved(GraphQlTester.Response response, int assists) {
-        response.path("saveBasketballStatsBulk.stats[*].assists")
+        response.path("saveBasketballStats.stats[*].assists")
                 .entityList(Integer.class)
                 .containsExactly(assists);
     }
@@ -71,7 +69,7 @@ final class StatsTestClient {
         if (!errors.isEmpty()) {
             return String.valueOf(errors.getFirst().getExtensions().get("classification"));
         }
-        return response.path("saveBasketballStatsBulk.__typename")
+        return response.path("saveBasketballStats.__typename")
                 .entity(String.class)
                 .get();
     }

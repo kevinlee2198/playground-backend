@@ -1,3 +1,5 @@
 package com.wilton.playground.statistic.controller.dto;
 
-public record SavePickleballStatsResponseGraphQLDto(PickleballStatsGraphQLDto pickleballStats) {}
+import java.util.List;
+
+public record SavePickleballStatsResponseGraphQLDto(List<PickleballStatsGraphQLDto> stats) {}

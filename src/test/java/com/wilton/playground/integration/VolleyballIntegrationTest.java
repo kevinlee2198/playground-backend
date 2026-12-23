@@ -1,5 +1,9 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.StatsTestClient.assertInputRefused;
+import static com.wilton.playground.integration.StatsTestClient.row;
+import static com.wilton.playground.integration.StatsTestClient.save;
+
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
@@ -336,7 +340,7 @@ class VolleyballIntegrationTest extends AbstractGameRecordingIntegrationTest {
         Account stranger = account("vb-link-stranger");
         String gameId = loggedPublic(
                 logger, "{ volleyball: { format: INDOOR } }", named("Spikers", me()), named("Diggers", guest("Ann")));
-        saveOwnStats(logger, "saveVolleyballStats", gameId, "kills: 4");
+        saveOwnStats(logger, StatsMutation.VOLLEYBALL, gameId, "kills: 4");
 
         assertStatsReadableOnlyWithToken(logger, stranger, "volleyballStats", gameId);
     }
@@ -356,59 +360,47 @@ class VolleyballIntegrationTest extends AbstractGameRecordingIntegrationTest {
             addUserToTeamInstance(tester, teamId, userId);
             startGame(tester, gameId);
 
-            tester.document("""
-                            mutation {
-                              saveVolleyballStats(input: {
-                                userId: %s,
-                                gameId: %s,
-                                kills: 12,
-                                attackErrors: 3,
-                                attackAttempts: 20,
-                                aces: 5,
-                                serviceErrors: 2,
-                                blocks: 4,
-                                blockErrors: 1,
-                                digs: 18,
-                                receptionErrors: 2,
-                                assists: 25
-                              }) {
-                                __typename
-                                ... on SaveVolleyballStatsResponse {
-                                  volleyballStats {
-                                    id
-                                    kills
-                                    attackErrors
-                                    attackAttempts
-                                    aces
-                                    blocks
-                                    digs
-                                    assists
-                                    points
-                                  }
-                                }
-                              }
-                            }
-                            """.formatted(userId, gameId))
-                    .execute()
+            save(tester, StatsMutation.VOLLEYBALL, gameId, """
+                            id
+                            kills
+                            attackErrors
+                            attackAttempts
+                            aces
+                            blocks
+                            digs
+                            assists
+                            points
+                            """, row(userId, """
+                                    kills: 12,
+                                    attackErrors: 3,
+                                    attackAttempts: 20,
+                                    aces: 5,
+                                    serviceErrors: 2,
+                                    blocks: 4,
+                                    blockErrors: 1,
+                                    digs: 18,
+                                    receptionErrors: 2,
+                                    assists: 25
+                                    """))
                     .path("saveVolleyballStats.__typename")
                     .entity(String.class)
                     .isEqualTo("SaveVolleyballStatsResponse")
-                    .path("saveVolleyballStats.volleyballStats.kills")
+                    .path("saveVolleyballStats.stats[0].kills")
                     .entity(Integer.class)
                     .isEqualTo(12)
-                    .path("saveVolleyballStats.volleyballStats.aces")
+                    .path("saveVolleyballStats.stats[0].aces")
                     .entity(Integer.class)
                     .isEqualTo(5)
-                    .path("saveVolleyballStats.volleyballStats.blocks")
+                    .path("saveVolleyballStats.stats[0].blocks")
                     .entity(Integer.class)
                     .isEqualTo(4)
-                    .path("saveVolleyballStats.volleyballStats.digs")
+                    .path("saveVolleyballStats.stats[0].digs")
                     .entity(Integer.class)
                     .isEqualTo(18)
-                    .path("saveVolleyballStats.volleyballStats.assists")
+                    .path("saveVolleyballStats.stats[0].assists")
                     .entity(Integer.class)
                     .isEqualTo(25)
-                    .path("saveVolleyballStats.volleyballStats.points")
+                    .path("saveVolleyballStats.stats[0].points")
                     .entity(Integer.class)
                     .isEqualTo(21);
         }
@@ -421,21 +413,11 @@ class VolleyballIntegrationTest extends AbstractGameRecordingIntegrationTest {
             String gameId = createVolleyballIndoorGameAndGetId(tester);
             startGame(tester, gameId);
 
-            tester.document("""
-                            mutation {
-                              saveVolleyballStats(input: {
-                                userId: %s,
-                                gameId: %s,
-                                kills: 5
-                              }) {
-                                ... on InvalidInputError { code }
-                              }
-                            }
-                            """.formatted(userId, gameId))
-                    .execute()
-                    .path("saveVolleyballStats.code")
-                    .entity(String.class)
-                    .isEqualTo("PLAYER_NOT_IN_GAME");
+            assertInputRefused(
+                    save(tester, StatsMutation.VOLLEYBALL, gameId, "id", row(userId, "kills: 5")),
+                    StatsMutation.VOLLEYBALL,
+                    "PLAYER_NOT_IN_GAME",
+                    "stats[0].userId");
         }
 
         @Test
@@ -445,35 +427,15 @@ class VolleyballIntegrationTest extends AbstractGameRecordingIntegrationTest {
             String userId = getCurrentUserId(tester).toString();
             String gameId = createTennisSinglesGameAndGetId(tester);
 
-            tester.document("""
-                            mutation {
-                              saveVolleyballStats(input: {
-                                userId: %s,
-                                gameId: %s,
-                                kills: 5
-                              }) {
-                                __typename
-                                ... on InvalidSportTypeError {
-                                  message
-                                }
-                              }
-                            }
-                            """.formatted(userId, gameId))
-                    .execute()
+            save(tester, StatsMutation.VOLLEYBALL, gameId, "id", row(userId, "kills: 5"))
                     .path("saveVolleyballStats.__typename")
                     .entity(String.class)
                     .isEqualTo("InvalidSportTypeError");
         }
-    }
-
-    @Nested
-    class SaveVolleyballStatsBulk {
-
-        private static final String USER_ID = "integ-vb-stats-bulk";
 
         @Test
-        void owner_canSaveBulkStats_forMultipleUsers() {
-            HttpGraphQlTester tester = authenticatedTester(USER_ID);
+        void owner_canSaveStats_forMultipleUsers() {
+            HttpGraphQlTester tester = authenticatedTester(USER_ID + "-two-players");
             HttpGraphQlTester tester2 = authenticatedTester(USER_ID + "-user2");
             provisionUser(tester2);
 
@@ -486,43 +448,17 @@ class VolleyballIntegrationTest extends AbstractGameRecordingIntegrationTest {
             addUserToTeamInstance(tester, teamId, user2Id);
             startGame(tester, gameId);
 
-            tester.document("""
-                            mutation {
-                              saveVolleyballStatsBulk(input: {
-                                gameId: %s,
-                                stats: [
-                                  {
-                                    userId: %s,
-                                    kills: 10,
-                                    aces: 2,
-                                    blocks: 3
-                                  },
-                                  {
-                                    userId: %s,
-                                    kills: 8,
-                                    aces: 4,
-                                    blocks: 1
-                                  }
-                                ]
-                              }) {
-                                __typename
-                                ... on SaveVolleyballStatsBulkResponse {
-                                  stats {
-                                    id
-                                    kills
-                                    aces
-                                    blocks
-                                    points
-                                  }
-                                }
-                              }
-                            }
-                            """.formatted(gameId, user1Id, user2Id))
-                    .execute()
-                    .path("saveVolleyballStatsBulk.__typename")
+            save(
+                            tester,
+                            StatsMutation.VOLLEYBALL,
+                            gameId,
+                            "id kills aces blocks points",
+                            row(user1Id, "kills: 10, aces: 2, blocks: 3"),
+                            row(user2Id, "kills: 8, aces: 4, blocks: 1"))
+                    .path("saveVolleyballStats.__typename")
                     .entity(String.class)
-                    .isEqualTo("SaveVolleyballStatsBulkResponse")
-                    .path("saveVolleyballStatsBulk.stats")
+                    .isEqualTo("SaveVolleyballStatsResponse")
+                    .path("saveVolleyballStats.stats")
                     .entityList(Object.class)
                     .hasSize(2);
         }
@@ -543,23 +479,8 @@ class VolleyballIntegrationTest extends AbstractGameRecordingIntegrationTest {
             addUserToTeamInstance(tester, teamId, userId);
             startGame(tester, gameId);
 
-            tester.document("""
-                            mutation {
-                              saveVolleyballStats(input: {
-                                userId: %s,
-                                gameId: %s,
-                                kills: 7,
-                                aces: 2,
-                                blocks: 1
-                              }) {
-                                ... on SaveVolleyballStatsResponse {
-                                  volleyballStats { id }
-                                }
-                              }
-                            }
-                            """.formatted(userId, gameId))
-                    .execute()
-                    .path("saveVolleyballStats.volleyballStats.id")
+            save(tester, StatsMutation.VOLLEYBALL, gameId, "id", row(userId, "kills: 7, aces: 2, blocks: 1"))
+                    .path("saveVolleyballStats.stats[0].id")
                     .hasValue();
 
             tester.document("""

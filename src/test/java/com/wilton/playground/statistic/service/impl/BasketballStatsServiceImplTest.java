@@ -4,7 +4,6 @@ import static com.wilton.playground.core.service.GameParentLocks.parentLock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -266,14 +265,14 @@ class BasketballStatsServiceImplTest {
             PlaygroundUser user = createUser(10L);
             setupGameAndUserMocks(game, user, Set.of(2L, 98L));
             stubPermissionAllowed(PlaygroundResourceAction.CREATE);
-            mockSave(game, user);
+            mockSave();
 
             BasketballStatsSaveRequest request = buildSaveRequest(10L, 1L);
 
-            BasketballStats result = service.saveStats(request, TestConstants.principal(2L), null);
+            List<BasketballStats> result = service.saveStats(List.of(request), TestConstants.principal(2L), null);
 
-            assertNotNull(result);
-            verify(basketballStatsRepository).save(any(BasketballStats.class));
+            assertEquals(1, result.size());
+            verify(basketballStatsRepository).saveAll(anyList());
         }
 
         @Test
@@ -282,14 +281,14 @@ class BasketballStatsServiceImplTest {
             PlaygroundUser user = createUser(10L);
             setupGameAndUserMocks(game, user, Set.of(2L));
             stubPermissionAllowed(PlaygroundResourceAction.CREATE);
-            mockSave(game, user);
+            mockSave();
 
             BasketballStatsSaveRequest request = buildSaveRequest(10L, 1L);
 
-            BasketballStats result = service.saveStats(request, TestConstants.principal(1L), null);
+            List<BasketballStats> result = service.saveStats(List.of(request), TestConstants.principal(1L), null);
 
-            assertNotNull(result);
-            verify(basketballStatsRepository).save(any(BasketballStats.class));
+            assertEquals(1, result.size());
+            verify(basketballStatsRepository).saveAll(anyList());
         }
 
         @Test
@@ -302,9 +301,10 @@ class BasketballStatsServiceImplTest {
             BasketballStatsSaveRequest request = buildSaveRequest(10L, 1L);
 
             assertThrows(
-                    AccessDeniedException.class, () -> service.saveStats(request, TestConstants.principal(99L), null));
+                    AccessDeniedException.class,
+                    () -> service.saveStats(List.of(request), TestConstants.principal(99L), null));
 
-            verify(basketballStatsRepository, never()).save(any());
+            verify(basketballStatsRepository, never()).saveAll(any());
         }
 
         @Test
@@ -313,13 +313,13 @@ class BasketballStatsServiceImplTest {
             PlaygroundUser user = createUser(10L);
             setupGameAndUserMocks(game, user, Set.of(2L));
             stubPermissionAllowed(PlaygroundResourceAction.CREATE);
-            mockSave(game, user);
+            mockSave();
 
             BasketballStatsSaveRequest request = buildSaveRequest(10L, 1L);
 
-            BasketballStats result = service.saveStats(request, TestConstants.principal(2L), null);
+            List<BasketballStats> result = service.saveStats(List.of(request), TestConstants.principal(2L), null);
 
-            assertNotNull(result);
+            assertEquals(1, result.size());
         }
 
         @Test
@@ -332,9 +332,10 @@ class BasketballStatsServiceImplTest {
             BasketballStatsSaveRequest request = buildSaveRequest(10L, 1L);
 
             assertThrows(
-                    AccessDeniedException.class, () -> service.saveStats(request, TestConstants.principal(3L), null));
+                    AccessDeniedException.class,
+                    () -> service.saveStats(List.of(request), TestConstants.principal(3L), null));
 
-            verify(basketballStatsRepository, never()).save(any());
+            verify(basketballStatsRepository, never()).saveAll(any());
         }
 
         @Test
@@ -343,13 +344,13 @@ class BasketballStatsServiceImplTest {
             PlaygroundUser user = createUser(10L);
             setupGameAndUserMocks(game, user, Set.of(2L));
             stubPermissionAllowed(PlaygroundResourceAction.CREATE);
-            mockSave(game, user);
+            mockSave();
 
             BasketballStatsSaveRequest request = buildSaveRequest(10L, 1L);
 
-            BasketballStats result = service.saveStats(request, TestConstants.principal(1L), null);
+            List<BasketballStats> result = service.saveStats(List.of(request), TestConstants.principal(1L), null);
 
-            assertNotNull(result);
+            assertEquals(1, result.size());
         }
 
         @Test
@@ -362,9 +363,10 @@ class BasketballStatsServiceImplTest {
             BasketballStatsSaveRequest request = buildSaveRequest(10L, 1L);
 
             assertThrows(
-                    AccessDeniedException.class, () -> service.saveStats(request, TestConstants.principal(2L), null));
+                    AccessDeniedException.class,
+                    () -> service.saveStats(List.of(request), TestConstants.principal(2L), null));
 
-            verify(basketballStatsRepository, never()).save(any());
+            verify(basketballStatsRepository, never()).saveAll(any());
         }
 
         @Test
@@ -373,13 +375,13 @@ class BasketballStatsServiceImplTest {
             PlaygroundUser user = createUser(10L);
             setupGameAndUserMocks(game, user, Set.of(2L));
             stubPermissionAllowed(PlaygroundResourceAction.CREATE);
-            mockSave(game, user);
+            mockSave();
 
             BasketballStatsSaveRequest request = buildSaveRequest(10L, 1L);
 
-            BasketballStats result = service.saveStats(request, TestConstants.principal(1L), null);
+            List<BasketballStats> result = service.saveStats(List.of(request), TestConstants.principal(1L), null);
 
-            assertNotNull(result);
+            assertEquals(1, result.size());
         }
 
         @Test
@@ -392,11 +394,11 @@ class BasketballStatsServiceImplTest {
                     ArgumentCaptor.forClass(PermissionActionsOnResource.class);
             when(permissionService.hasPermission(any(PermissionPrincipal.class), captor.capture()))
                     .thenReturn(Map.of(PlaygroundResourceAction.CREATE, true));
-            mockSave(game, user);
+            mockSave();
 
             BasketballStatsSaveRequest request = buildSaveRequest(10L, 1L);
 
-            service.saveStats(request, TestConstants.principal(2L), null);
+            service.saveStats(List.of(request), TestConstants.principal(2L), null);
 
             Map<String, ?> attrs = captor.getValue().getResource().getAttributes();
             org.junit.jupiter.api.Assertions.assertTrue(attrs.containsKey("game_owner_id"));
@@ -408,13 +410,13 @@ class BasketballStatsServiceImplTest {
         }
 
         @Test
-        void saveBulk_tellsThePermissionCheckWhichGamesHaveAResult() {
+        void save_tellsThePermissionCheckWhichGamesHaveAResult() {
             stubGames(Set.of(), List.of(), leagueGame(1L, 7L), leagueGame(2L, 8L));
             when(gameResultPresence.gameIdsWithResult(Set.of(1L, 2L))).thenReturn(Set.of(2L));
             stubPermissionAllowedForCreateAndUpdate();
-            when(basketballStatsRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
+            mockSave();
 
-            service.saveStatsBulk(
+            service.saveStats(
                     requestsInOrder(buildSaveRequest(10L, 1L), buildSaveRequest(10L, 2L)),
                     TestConstants.principal(1L),
                     null);
@@ -435,12 +437,12 @@ class BasketballStatsServiceImplTest {
         }
 
         @Test
-        void saveBulk_readsTheResultsAfterTheGamesAreLocked_andBeforeThePermissionCheck() {
+        void save_readsTheResultsAfterTheGamesAreLocked_andBeforeThePermissionCheck() {
             stubGames(Set.of(), List.of(), leagueGame(1L, 7L));
             stubPermissionAllowedForCreateAndUpdate();
-            when(basketballStatsRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
+            mockSave();
 
-            service.saveStatsBulk(requestsInOrder(buildSaveRequest(10L, 1L)), TestConstants.principal(1L), null);
+            service.saveStats(requestsInOrder(buildSaveRequest(10L, 1L)), TestConstants.principal(1L), null);
 
             InOrder order = inOrder(gameWriteGate, gameResultPresence, permissionService);
             order.verify(gameWriteGate).shareLockGames(Set.of(1L));
@@ -451,7 +453,7 @@ class BasketballStatsServiceImplTest {
     }
 
     @Nested
-    class BulkRows {
+    class Rows {
 
         @BeforeEach
         void aGameWithEveryoneInIt() {
@@ -463,7 +465,7 @@ class BasketballStatsServiceImplTest {
                     });
             when(playgroundUserRepository.getReferenceById(any())).thenAnswer(inv -> createUser(inv.getArgument(0)));
             stubPermissionAllowedForCreateAndUpdate();
-            when(basketballStatsRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
+            mockSave();
         }
 
         @Test
@@ -531,7 +533,7 @@ class BasketballStatsServiceImplTest {
         }
 
         private List<BasketballStats> save(List<BasketballStatsSaveRequest> requests) {
-            return service.saveStatsBulk(requests, TestConstants.principal(1L), null);
+            return service.saveStats(requests, TestConstants.principal(1L), null);
         }
 
         private List<BasketballStatsSaveRequest> requestsForPlayers(int count) {
@@ -554,28 +556,11 @@ class BasketballStatsServiceImplTest {
 
         @Test
         void save_locksTheParentsBeforeTheGamesAreRead() {
-            Game game = createGame(1L, StatEntryMode.OPEN, false);
-            PlaygroundUser user = createUser(10L);
-            setupGameAndUserMocks(game, user, Set.of(10L));
-            stubPermissionAllowed(PlaygroundResourceAction.CREATE);
-            mockSave(game, user);
-
-            service.saveStats(buildSaveRequest(10L, 1L), TestConstants.principal(1L), null);
-
-            InOrder order = inOrder(gameWriteGate, gameService, basketballStatsRepository);
-            order.verify(gameWriteGate).lockParentsOf(Set.of(1L));
-            order.verify(gameWriteGate).shareLockGames(Set.of(1L));
-            order.verify(gameService).getGames(eq(Set.of(1L)), any(), any(), any());
-            order.verify(basketballStatsRepository).save(any(BasketballStats.class));
-        }
-
-        @Test
-        void saveBulk_locksTheParentsBeforeTheGamesAreRead() {
             stubGames(Set.of(), List.of(), leagueGame(1L, 7L), leagueGame(2L, 8L));
             stubPermissionAllowedForCreateAndUpdate();
-            when(basketballStatsRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
+            mockSave();
 
-            service.saveStatsBulk(
+            service.saveStats(
                     requestsInOrder(buildSaveRequest(10L, 1L), buildSaveRequest(10L, 2L)),
                     TestConstants.principal(1L),
                     null);
@@ -588,7 +573,7 @@ class BasketballStatsServiceImplTest {
         }
 
         @Test
-        void saveBulk_readOnly_permitted_throwsGameReadOnly_noEntityCreatedOrChanged() {
+        void save_readOnly_permitted_throwsGameReadOnly_noEntityCreatedOrChanged() {
             Game writable = leagueGame(1L, 8L);
             Game readOnly = leagueGame(2L, 7L);
             BasketballStats existing = createStats(100L, writable, createUser(10L));
@@ -597,7 +582,7 @@ class BasketballStatsServiceImplTest {
             stubPermissionAllowedForCreateAndUpdate();
 
             assertReadOnly(
-                    () -> service.saveStatsBulk(
+                    () -> service.saveStats(
                             requestsInOrder(assists(10L, 1L, 5), assists(10L, 2L, 5)),
                             TestConstants.principal(1L),
                             null),
@@ -609,24 +594,14 @@ class BasketballStatsServiceImplTest {
         }
 
         @Test
-        void save_readOnly_permitted_throwsGameReadOnly_nothingSaved() {
-            stubGames(Set.of(1L), List.of(), leagueGame(1L, 7L));
-            stubPermissionAllowedForCreateAndUpdate();
-
-            assertReadOnly(() -> service.saveStats(buildSaveRequest(10L, 1L), TestConstants.principal(1L), null), 1L);
-            verify(spiedService, never()).createNewStatisticEntity(any(), any(), any());
-            verify(basketballStatsRepository, never()).save(any());
-        }
-
-        @Test
         void save_readOnly_permissionDenied_throwsAccessDenied_notReadOnly() {
             stubGames(Set.of(1L), List.of(), leagueGame(1L, 7L));
             stubPermissionDenied(PlaygroundResourceAction.CREATE);
 
             assertThrows(
                     AccessDeniedException.class,
-                    () -> service.saveStats(buildSaveRequest(10L, 1L), TestConstants.principal(3L), null));
-            verify(basketballStatsRepository, never()).save(any());
+                    () -> service.saveStats(List.of(buildSaveRequest(10L, 1L)), TestConstants.principal(3L), null));
+            verify(basketballStatsRepository, never()).saveAll(any());
         }
 
         @Test
@@ -635,21 +610,22 @@ class BasketballStatsServiceImplTest {
             when(gameParticipantService.areUsersInGame(any(), eq(1L), any(PlaygroundPrincipal.class)))
                     .thenReturn(Map.of(10L, false));
 
-            assertThatThrownBy(() -> service.saveStats(buildSaveRequest(10L, 1L), TestConstants.principal(1L), null))
+            assertThatThrownBy(() ->
+                            service.saveStats(List.of(buildSaveRequest(10L, 1L)), TestConstants.principal(1L), null))
                     .isInstanceOf(InvalidInputException.class)
-                    .hasMessage("userId: PLAYER_NOT_IN_GAME");
+                    .hasMessage("stats[0].userId: PLAYER_NOT_IN_GAME");
             verify(permissionService, never())
                     .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));
-            verify(basketballStatsRepository, never()).save(any());
+            verify(basketballStatsRepository, never()).saveAll(any());
         }
 
         @Test
-        void saveBulk_twoGames_namesTheLowestReadOnlyGame() {
+        void save_twoGames_namesTheLowestReadOnlyGame() {
             stubGames(Set.of(9L, 3L), List.of(), leagueGame(9L, 7L), leagueGame(3L, 7L));
             stubPermissionAllowedForCreateAndUpdate();
 
             assertReadOnly(
-                    () -> service.saveStatsBulk(
+                    () -> service.saveStats(
                             requestsInOrder(buildSaveRequest(10L, 9L), buildSaveRequest(10L, 3L)),
                             TestConstants.principal(1L),
                             null),
@@ -659,12 +635,12 @@ class BasketballStatsServiceImplTest {
         }
 
         @Test
-        void saveBulk_twoGames_namesTheLowestReadOnlyGame_lowestFirst() {
+        void save_twoGames_namesTheLowestReadOnlyGame_lowestFirst() {
             stubGames(Set.of(9L, 3L), List.of(), leagueGame(9L, 7L), leagueGame(3L, 7L));
             stubPermissionAllowedForCreateAndUpdate();
 
             assertReadOnly(
-                    () -> service.saveStatsBulk(
+                    () -> service.saveStats(
                             requestsInOrder(buildSaveRequest(10L, 3L), buildSaveRequest(10L, 9L)),
                             TestConstants.principal(1L),
                             null),
@@ -674,25 +650,12 @@ class BasketballStatsServiceImplTest {
 
         @Test
         void save_lockedGameNotCoveredByThePreRead_throwsMismatch() {
-            Game game = leagueGame(1L, 7L);
-            stubGames(Set.of(), List.of(), game);
-            when(gameWriteGate.lockParentsOf(Set.of(1L))).thenReturn(parentLock(Set.of()));
-
-            assertThatThrownBy(() -> service.saveStats(buildSaveRequest(10L, 1L), TestConstants.principal(1L), null))
-                    .isInstanceOf(GameParentLockMismatchException.class);
-            verify(permissionService, never())
-                    .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));
-            verify(basketballStatsRepository, never()).save(any());
-        }
-
-        @Test
-        void saveBulk_lockedGameNotCoveredByThePreRead_throwsMismatch() {
             Game game1 = leagueGame(1L, 7L);
             Game game2 = leagueGame(2L, 7L);
             stubGames(Set.of(), List.of(), game1, game2);
             when(gameWriteGate.lockParentsOf(Set.of(1L, 2L))).thenReturn(parentLock(Set.of(), game1));
 
-            assertThatThrownBy(() -> service.saveStatsBulk(
+            assertThatThrownBy(() -> service.saveStats(
                             requestsInOrder(buildSaveRequest(10L, 1L), buildSaveRequest(10L, 2L)),
                             TestConstants.principal(1L),
                             null))
@@ -816,16 +779,8 @@ class BasketballStatsServiceImplTest {
                 .thenReturn(Map.of(PlaygroundResourceAction.CREATE, true, PlaygroundResourceAction.UPDATE, true));
     }
 
-    private void mockSave(Game game, PlaygroundUser user) {
-        when(basketballStatsRepository.save(any(BasketballStats.class))).thenAnswer(inv -> {
-            BasketballStats bs = inv.getArgument(0);
-            if (bs.getId() == null) {
-                bs.setId(999L);
-                bs.setGame(game);
-                bs.setUser(user);
-            }
-            return bs;
-        });
+    private void mockSave() {
+        when(basketballStatsRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
     }
 
     private BasketballStatsSaveRequest buildSaveRequest(Long userId, Long gameId) {

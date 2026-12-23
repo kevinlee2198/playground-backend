@@ -128,25 +128,25 @@ class FootballDefensiveStatsIntegrationTest extends AbstractGameRecordingIntegra
                                     interceptions: 1,
                                     interceptionReturnYards: 18
                                     """))
-                    .path("saveFootballDefensiveStatsBulk.__typename")
+                    .path("saveFootballDefensiveStats.__typename")
                     .entity(String.class)
-                    .isEqualTo("SaveFootballDefensiveStatsBulkResponse")
-                    .path("saveFootballDefensiveStatsBulk.defensiveStats[0].soloTackles")
+                    .isEqualTo("SaveFootballDefensiveStatsResponse")
+                    .path("saveFootballDefensiveStats.defensiveStats[0].soloTackles")
                     .entity(Integer.class)
                     .isEqualTo(6)
-                    .path("saveFootballDefensiveStatsBulk.defensiveStats[0].assistedTackles")
+                    .path("saveFootballDefensiveStats.defensiveStats[0].assistedTackles")
                     .entity(Integer.class)
                     .isEqualTo(3)
-                    .path("saveFootballDefensiveStatsBulk.defensiveStats[0].sacks")
+                    .path("saveFootballDefensiveStats.defensiveStats[0].sacks")
                     .entity(Integer.class)
                     .isEqualTo(2)
-                    .path("saveFootballDefensiveStatsBulk.defensiveStats[0].tacklesForLoss")
+                    .path("saveFootballDefensiveStats.defensiveStats[0].tacklesForLoss")
                     .entity(Integer.class)
                     .isEqualTo(4)
-                    .path("saveFootballDefensiveStatsBulk.defensiveStats[0].interceptions")
+                    .path("saveFootballDefensiveStats.defensiveStats[0].interceptions")
                     .entity(Integer.class)
                     .isEqualTo(1)
-                    .path("saveFootballDefensiveStatsBulk.defensiveStats[0].interceptionReturnYards")
+                    .path("saveFootballDefensiveStats.defensiveStats[0].interceptionReturnYards")
                     .entity(Integer.class)
                     .isEqualTo(18);
         }
@@ -163,7 +163,7 @@ class FootballDefensiveStatsIntegrationTest extends AbstractGameRecordingIntegra
                     save(tester, FOOTBALL_DEFENSIVE, gameId, "id", row(userId, "soloTackles: 3")),
                     FOOTBALL_DEFENSIVE,
                     "PLAYER_NOT_IN_GAME",
-                    "defensiveStats[0].userId");
+                    "stats[0].userId");
         }
 
         @Test
@@ -174,7 +174,7 @@ class FootballDefensiveStatsIntegrationTest extends AbstractGameRecordingIntegra
             String gameId = createTennisSinglesGameAndGetId(tester);
 
             save(tester, FOOTBALL_DEFENSIVE, gameId, "id", row(userId, "soloTackles: 3"))
-                    .path("saveFootballDefensiveStatsBulk.__typename")
+                    .path("saveFootballDefensiveStats.__typename")
                     .entity(String.class)
                     .isEqualTo("InvalidSportTypeError");
         }

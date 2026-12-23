@@ -1,5 +1,9 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.StatsTestClient.assertInputRefused;
+import static com.wilton.playground.integration.StatsTestClient.row;
+import static com.wilton.playground.integration.StatsTestClient.save;
+
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
@@ -99,44 +103,27 @@ class BasketballStatsIntegrationTest extends AbstractIntegrationTest {
 
             startGame(tester, gameId);
 
-            tester.document("""
-                            mutation {
-                              saveBasketballStats(input: {
-                                userId: %s,
-                                gameId: %s,
-                                assists: 10,
-                                steals: 3,
-                                blocks: 2,
-                                threePointersMade: 4,
-                                threePointersAttempted: 8,
-                                twoPointersMade: 6,
-                                twoPointersAttempted: 12,
-                                freeThrowsMade: 3,
-                                freeThrowsAttempted: 4
-                              }) {
-                                __typename
-                                ... on SaveBasketballStatsResponse {
-                                  basketballStats {
-                                    id
-                                    assists
-                                    steals
-                                    blocks
-                                  }
-                                }
-                              }
-                            }
-                            """.formatted(userId, gameId))
-                    .execute()
+            save(tester, StatsMutation.BASKETBALL, gameId, "id assists steals blocks", row(userId, """
+                                    assists: 10,
+                                    steals: 3,
+                                    blocks: 2,
+                                    threePointersMade: 4,
+                                    threePointersAttempted: 8,
+                                    twoPointersMade: 6,
+                                    twoPointersAttempted: 12,
+                                    freeThrowsMade: 3,
+                                    freeThrowsAttempted: 4
+                                    """))
                     .path("saveBasketballStats.__typename")
                     .entity(String.class)
                     .isEqualTo("SaveBasketballStatsResponse")
-                    .path("saveBasketballStats.basketballStats.assists")
+                    .path("saveBasketballStats.stats[0].assists")
                     .entity(Integer.class)
                     .isEqualTo(10)
-                    .path("saveBasketballStats.basketballStats.steals")
+                    .path("saveBasketballStats.stats[0].steals")
                     .entity(Integer.class)
                     .isEqualTo(3)
-                    .path("saveBasketballStats.basketballStats.blocks")
+                    .path("saveBasketballStats.stats[0].blocks")
                     .entity(Integer.class)
                     .isEqualTo(2);
         }
@@ -149,21 +136,11 @@ class BasketballStatsIntegrationTest extends AbstractIntegrationTest {
             String gameId = createBasketball5v5GameAndGetId(tester);
             startGame(tester, gameId);
 
-            tester.document("""
-                            mutation {
-                              saveBasketballStats(input: {
-                                userId: %s,
-                                gameId: %s,
-                                assists: 5
-                              }) {
-                                ... on InvalidInputError { code }
-                              }
-                            }
-                            """.formatted(userId, gameId))
-                    .execute()
-                    .path("saveBasketballStats.code")
-                    .entity(String.class)
-                    .isEqualTo("PLAYER_NOT_IN_GAME");
+            assertInputRefused(
+                    save(tester, StatsMutation.BASKETBALL, gameId, "id", row(userId, "assists: 5")),
+                    StatsMutation.BASKETBALL,
+                    "PLAYER_NOT_IN_GAME",
+                    "stats[0].userId");
         }
 
         @Test
@@ -173,21 +150,7 @@ class BasketballStatsIntegrationTest extends AbstractIntegrationTest {
             String userId = getCurrentUserId(tester).toString();
             String gameId = createTennisSinglesGameAndGetId(tester);
 
-            tester.document("""
-                            mutation {
-                              saveBasketballStats(input: {
-                                userId: %s,
-                                gameId: %s,
-                                assists: 5
-                              }) {
-                                __typename
-                                ... on InvalidSportTypeError {
-                                  message
-                                }
-                              }
-                            }
-                            """.formatted(userId, gameId))
-                    .execute()
+            save(tester, StatsMutation.BASKETBALL, gameId, "id", row(userId, "assists: 5"))
                     .path("saveBasketballStats.__typename")
                     .entity(String.class)
                     .isEqualTo("InvalidSportTypeError");

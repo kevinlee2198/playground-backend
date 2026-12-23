@@ -16,8 +16,6 @@ import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.statistic.controller.dto.FootballDefensiveStatsFilterInputGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.FootballDefensiveStatsGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.FootballDefensiveStatsSortInputGraphQLDto;
-import com.wilton.playground.statistic.controller.dto.SaveFootballDefensiveStatsBulkInputGraphQLDto;
-import com.wilton.playground.statistic.controller.dto.SaveFootballDefensiveStatsBulkResponseGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.SaveFootballDefensiveStatsInputGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.SaveFootballDefensiveStatsResponseGraphQLDto;
 import com.wilton.playground.statistic.domain.football.FootballDefensiveStats;
@@ -111,38 +109,14 @@ class FootballDefensiveStatsController extends AbstractStatisticController {
             @AuthenticationPrincipal PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
         try {
-            FootballDefensiveStatsSaveRequest request =
-                    conversionService.convert(input, FootballDefensiveStatsSaveRequest.class);
-            FootballDefensiveStats stats =
-                    footballDefensiveStatsService.saveStats(request, principal, blockedUserContext);
-            return new SaveFootballDefensiveStatsResponseGraphQLDto(
-                    conversionService.convert(stats, FootballDefensiveStatsGraphQLDto.class));
-        } catch (ResourceNotFoundException e) {
-            return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
-        } catch (InvalidSportTypeException e) {
-            return new InvalidSportTypeError(e.getMessage(), e.getExpectedSportType(), e.getActualSportType());
-        } catch (GameReadOnlyException e) {
-            return new GameReadOnlyError(e.getMessage(), e.getGameId());
-        } catch (InvalidInputException e) {
-            return invalidStatsInput(e);
-        }
-    }
-
-    @PreAuthorize("isAuthenticated()")
-    @MutationMapping
-    public Object saveFootballDefensiveStatsBulk(
-            @Argument SaveFootballDefensiveStatsBulkInputGraphQLDto input,
-            @AuthenticationPrincipal PlaygroundPrincipal principal,
-            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        try {
             Long gameId = input.gameId();
-            List<FootballDefensiveStatsSaveRequest> saveRequests = input.defensiveStats().stream()
+            List<FootballDefensiveStatsSaveRequest> saveRequests = input.stats().stream()
                     .map(dto -> conversionService.convert(dto, FootballDefensiveStatsSaveRequest.class))
                     .peek(req -> req.setGameId(gameId))
                     .toList();
             List<FootballDefensiveStats> statsList =
-                    footballDefensiveStatsService.saveStatsBulk(saveRequests, principal, blockedUserContext);
-            return new SaveFootballDefensiveStatsBulkResponseGraphQLDto(statsList.stream()
+                    footballDefensiveStatsService.saveStats(saveRequests, principal, blockedUserContext);
+            return new SaveFootballDefensiveStatsResponseGraphQLDto(statsList.stream()
                     .map(s -> conversionService.convert(s, FootballDefensiveStatsGraphQLDto.class))
                     .toList());
         } catch (ResourceNotFoundException e) {

@@ -244,8 +244,7 @@ class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegration
         assertSavesRefused(owner, statistic, gameId, values, member, stranger);
         unblock(member, owner);
 
-        assertThat(singleSave(owner, statistic, gameId, member, values).get("__typename"))
-                .isEqualTo(statistic.responseType().replace("Bulk", ""));
+        saveRows(statistic, gameId, values, member);
         saveRows(statistic, gameId, values, viewer, member);
         assertThat(playersOf(owner.tester(), statistic, ofGame(gameId))).containsExactlyInAnyOrder("viewer", "member");
     }
@@ -269,7 +268,7 @@ class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegration
         String gameId = basketballGameWithBothRows();
         block(member, owner);
 
-        assertThat(singleSave(owner, StatsMutation.BASKETBALL, gameId, member, "assists: 9"))
+        assertThat(saveAnswer(owner, StatsMutation.BASKETBALL, gameId, "assists: 9", member))
                 .containsEntry("code", "PLAYER_NOT_IN_GAME");
         assertInputRefused(
                 save(
@@ -294,7 +293,7 @@ class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegration
     }
 
     @Test
-    void bulkSave_namesTheFirstRefusedRow_whicheverTheReason() {
+    void save_namesTheFirstRefusedRow_whicheverTheReason() {
         Account stranger = account("shp-stranger");
         String gameId = startedGame("basketball", FIVE_ON_FIVE, viewer, member);
         block(owner, member);
@@ -379,19 +378,21 @@ class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegration
     }
 
     private void saveRows(StatsMutation statistic, String gameId, String values, Account... players) {
-        String[] rows =
-                Arrays.stream(players).map(player -> row(player.id(), values)).toArray(String[]::new);
-        assertSaved(save(owner.tester(), statistic, gameId, "id", rows), statistic);
+        assertSaved(save(owner.tester(), statistic, gameId, "id", rows(values, players)), statistic);
+    }
+
+    private static String[] rows(String values, Account... players) {
+        return Arrays.stream(players).map(player -> row(player.id(), values)).toArray(String[]::new);
     }
 
     private void assertSavesRefused(
             Account saver, StatsMutation statistic, String gameId, String values, Account blocked, Account stranger) {
-        assertThat(singleSave(saver, statistic, gameId, blocked, values))
-                .isEqualTo(singleSave(saver, statistic, gameId, stranger, values))
-                .isEqualTo(notInGame("userId"));
-        assertThat(bulkSaveWithTheViewer(saver, statistic, gameId, blocked, values))
-                .isEqualTo(bulkSaveWithTheViewer(saver, statistic, gameId, stranger, values))
-                .isEqualTo(notInGame(statistic.rows() + "[1].userId"));
+        assertThat(saveAnswer(saver, statistic, gameId, values, blocked))
+                .isEqualTo(saveAnswer(saver, statistic, gameId, values, stranger))
+                .isEqualTo(notInGame("stats[0].userId"));
+        assertThat(saveAnswer(saver, statistic, gameId, values, viewer, blocked))
+                .isEqualTo(saveAnswer(saver, statistic, gameId, values, viewer, stranger))
+                .isEqualTo(notInGame("stats[1].userId"));
         assertThat(playersOf(viewer.tester(), statistic, ofGame(gameId))).isEmpty();
     }
 
@@ -411,18 +412,9 @@ class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegration
         return "gameIds: [%s]".formatted(gameId);
     }
 
-    private static Map<String, Object> singleSave(
-            Account saver, StatsMutation statistic, String gameId, Account player, String values) {
-        return mutation(
-                saver,
-                "%s(input: { gameId: %s, userId: %s, %s })"
-                        .formatted(statistic.singlePlayerField(), gameId, player.id(), values),
-                "... on InvalidInputError { code field message }");
-    }
-
-    private Map<String, Object> bulkSaveWithTheViewer(
-            Account saver, StatsMutation statistic, String gameId, Account player, String values) {
-        return save(saver.tester(), statistic, gameId, "id", row(viewer.id(), values), row(player.id(), values))
+    private static Map<String, Object> saveAnswer(
+            Account saver, StatsMutation statistic, String gameId, String values, Account... players) {
+        return save(saver.tester(), statistic, gameId, "id", rows(values, players))
                 .path(statistic.field())
                 .entity(MAP)
                 .get();

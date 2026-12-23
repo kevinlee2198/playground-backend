@@ -29,10 +29,7 @@ public interface VolleyballStatsService {
             BlockedUserContext blockedUserContext,
             Set<Long> linkGrantedGameIds);
 
-    VolleyballStats saveStats(
-            VolleyballStatsSaveRequest request, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext);
-
-    List<VolleyballStats> saveStatsBulk(
+    List<VolleyballStats> saveStats(
             Collection<VolleyballStatsSaveRequest> requests,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext);

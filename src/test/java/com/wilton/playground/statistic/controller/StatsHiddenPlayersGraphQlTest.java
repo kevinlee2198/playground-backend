@@ -38,13 +38,16 @@ import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.BlockedUserContextImpl;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
@@ -93,6 +96,9 @@ class StatsHiddenPlayersGraphQlTest extends AbstractGraphQlTest {
     @Autowired
     private HiddenUsers hiddenUsers;
 
+    @Autowired
+    private BeanFactory beanFactory;
+
     @MockitoBean
     private PlaygroundUserRepository playgroundUserRepository;
 
@@ -101,16 +107,63 @@ class StatsHiddenPlayersGraphQlTest extends AbstractGraphQlTest {
 
     static Stream<Arguments> everyRowType() {
         return Stream.of(
-                arguments("BasketballStats", BasketballStatsGraphQLDto.class),
-                arguments("FootballOffensiveStats", FootballOffensiveStatsGraphQLDto.class),
-                arguments("FootballDefensiveStats", FootballDefensiveStatsGraphQLDto.class),
-                arguments("FootballSpecialTeamsStats", FootballSpecialTeamsStatsGraphQLDto.class),
-                arguments("PickleballStats", PickleballStatsGraphQLDto.class),
-                arguments("TennisStats", TennisStatsGraphQLDto.class),
-                arguments("BaseballBattingStats", BaseballBattingStatsGraphQLDto.class),
-                arguments("BaseballPitchingStats", BaseballPitchingStatsGraphQLDto.class),
-                arguments("BaseballFieldingStats", BaseballFieldingStatsGraphQLDto.class),
-                arguments("VolleyballStats", VolleyballStatsGraphQLDto.class));
+                row(
+                        "BasketballStats",
+                        BasketballStatsGraphQLDto.class,
+                        beans -> beans.getBean(BasketballStatsService.class)
+                                .getStats(any(), any(), any(), any(), any(), any())),
+                row(
+                        "FootballOffensiveStats",
+                        FootballOffensiveStatsGraphQLDto.class,
+                        beans -> beans.getBean(FootballOffensiveStatsService.class)
+                                .getStats(any(), any(), any(), any(), any(), any())),
+                row(
+                        "FootballDefensiveStats",
+                        FootballDefensiveStatsGraphQLDto.class,
+                        beans -> beans.getBean(FootballDefensiveStatsService.class)
+                                .getStats(any(), any(), any(), any(), any(), any())),
+                row(
+                        "FootballSpecialTeamsStats",
+                        FootballSpecialTeamsStatsGraphQLDto.class,
+                        beans -> beans.getBean(FootballSpecialTeamsStatsService.class)
+                                .getStats(any(), any(), any(), any(), any(), any())),
+                row(
+                        "PickleballStats",
+                        PickleballStatsGraphQLDto.class,
+                        beans -> beans.getBean(PickleballStatsService.class)
+                                .getStats(any(), any(), any(), any(), any(), any())),
+                row(
+                        "TennisStats",
+                        TennisStatsGraphQLDto.class,
+                        beans -> beans.getBean(TennisStatsService.class)
+                                .getStats(any(), any(), any(), any(), any(), any())),
+                row(
+                        "BaseballBattingStats",
+                        BaseballBattingStatsGraphQLDto.class,
+                        beans -> beans.getBean(BaseballBattingStatsService.class)
+                                .getStats(any(), any(), any(), any(), any(), any())),
+                row(
+                        "BaseballPitchingStats",
+                        BaseballPitchingStatsGraphQLDto.class,
+                        beans -> beans.getBean(BaseballPitchingStatsService.class)
+                                .getStats(any(), any(), any(), any(), any(), any())),
+                row(
+                        "BaseballFieldingStats",
+                        BaseballFieldingStatsGraphQLDto.class,
+                        beans -> beans.getBean(BaseballFieldingStatsService.class)
+                                .getStats(any(), any(), any(), any(), any(), any())),
+                row(
+                        "VolleyballStats",
+                        VolleyballStatsGraphQLDto.class,
+                        beans -> beans.getBean(VolleyballStatsService.class)
+                                .getStats(any(), any(), any(), any(), any(), any())));
+    }
+
+    private static Arguments row(
+            String type,
+            Class<? extends AbstractStatisticGraphQLDto> rowType,
+            Function<BeanFactory, Window<?>> storedRows) {
+        return arguments(type, rowType, storedRows);
     }
 
     @Test
@@ -125,31 +178,33 @@ class StatsHiddenPlayersGraphQlTest extends AbstractGraphQlTest {
                 .containsExactlyInAnyOrderElementsOf(dtos);
     }
 
-    @ParameterizedTest
+    @ParameterizedTest(name = "{0}")
     @MethodSource("everyRowType")
     <T extends AbstractStatisticGraphQLDto> void rowOfSomeoneInABlock_showsTheHandleOfItsGame(
-            String type, Class<T> rowType) throws ReflectiveOperationException {
+            String type, Class<T> rowType, Function<BeanFactory, Window<?>> storedRows)
+            throws ReflectiveOperationException {
         PlaygroundPrincipal viewer = TestConstants.principal(VIEWER_ID);
         setAuthentication(viewer);
         stubBlockedUser(VIEWER_ID, PLAYER_ID);
         T row = rowType.getConstructor().newInstance();
         row.setUserId(PLAYER_ID);
         row.setGameId(GAME_ID);
+        when((Object) storedRows.apply(beanFactory))
+                .thenReturn(Window.from(Collections.singletonList(null), ScrollPosition::offset, false));
         when(conversionService.convert(any(), eq(rowType))).thenReturn(row);
         UserGraphQLDto player = stubPlayer();
+        String queryField = StringUtils.uncapitalize(type);
 
         Map<String, Object> user = graphQlTester
                 .document("""
-                        mutation {
-                          save%1$s(input: { gameId: %3$d, userId: %4$d }) {
-                            ... on Save%1$sResponse {
-                              %2$s { user { __typename ... on User { id } ... on HiddenUser { id } } }
-                            }
+                        query {
+                          %s(input: { gameIds: [%d] }, first: 1) {
+                            edges { node { user { __typename ... on User { id } ... on HiddenUser { id } } } }
                           }
                         }
-                        """.formatted(type, StringUtils.uncapitalize(type), GAME_ID, PLAYER_ID))
+                        """.formatted(queryField, GAME_ID))
                 .execute()
-                .path("save%s.%s.user".formatted(type, StringUtils.uncapitalize(type)))
+                .path(queryField + ".edges[0].node.user")
                 .entity(new ParameterizedTypeReference<Map<String, Object>>() {})
                 .get();
 

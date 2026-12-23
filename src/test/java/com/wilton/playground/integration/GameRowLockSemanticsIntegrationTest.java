@@ -2,6 +2,9 @@ package com.wilton.playground.integration;
 
 import static com.wilton.playground.integration.ArchiveRaceSupport.WAITER_SECONDS;
 import static com.wilton.playground.integration.ArchiveRaceSupport.withoutWaiting;
+import static com.wilton.playground.integration.StatsTestClient.SAVED;
+import static com.wilton.playground.integration.StatsTestClient.outcome;
+import static com.wilton.playground.integration.StatsTestClient.saveAssists;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -353,7 +356,7 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
             gate.awaitWaiterOn(GameLockSql.GAMES_SHARE_IN_ID_ORDER);
             gate.release();
 
-            assertThat(save.get(WAITER_SECONDS, TimeUnit.SECONDS)).isEqualTo("SaveBasketballStatsResponse");
+            assertThat(save.get(WAITER_SECONDS, TimeUnit.SECONDS)).isEqualTo(SAVED);
         }
     }
 
@@ -408,7 +411,7 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
 
             String answer = withoutWaiting(pool.submit(() -> saveBasketballStats(logger, loggedId)), "the stats save");
 
-            assertThat(answer).isEqualTo("SaveBasketballStatsResponse");
+            assertThat(answer).isEqualTo(SAVED);
         }
     }
 
@@ -456,18 +459,7 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
     }
 
     private static String saveBasketballStats(Account player, Long savedGameId) {
-        GraphQlTester.Response response = player.tester()
-                .document(
-                        "mutation { saveBasketballStats(input: { userId: %s, gameId: %s, assists: 2 }) { __typename } }"
-                                .formatted(player.id(), savedGameId))
-                .execute();
-        String classification = firstErrorClassification(response);
-        if (classification != null) {
-            return classification;
-        }
-        return response.path("saveBasketballStats.__typename")
-                .entity(String.class)
-                .get();
+        return outcome(saveAssists(player.tester(), player.id(), savedGameId.toString(), 2));
     }
 
     private static String removalErrorClassification(HttpGraphQlTester tester, Long teamId, Long userId) {

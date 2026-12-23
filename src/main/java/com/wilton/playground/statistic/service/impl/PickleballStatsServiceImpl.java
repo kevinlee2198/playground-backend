@@ -70,8 +70,7 @@ class PickleballStatsServiceImpl extends AbstractStatisticService<PickleballStat
                 gamePermissionPrincipals,
                 gameWriteGate,
                 gameResultPresence,
-                advisoryLock,
-                "stats");
+                advisoryLock);
         this.pickleballStatsRepository = pickleballStatsRepository;
     }
 
@@ -89,14 +88,7 @@ class PickleballStatsServiceImpl extends AbstractStatisticService<PickleballStat
 
     @Override
     @Transactional
-    public PickleballStats saveStats(
-            PickleballStatsSaveRequest request, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
-        return pickleballStatsRepository.save(super.convertSaveRequestToEntity(request, principal, blockedUserContext));
-    }
-
-    @Override
-    @Transactional
-    public List<PickleballStats> saveStatsBulk(
+    public List<PickleballStats> saveStats(
             Collection<PickleballStatsSaveRequest> requests,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext) {

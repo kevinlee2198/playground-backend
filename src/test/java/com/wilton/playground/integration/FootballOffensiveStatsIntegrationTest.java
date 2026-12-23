@@ -131,25 +131,25 @@ class FootballOffensiveStatsIntegrationTest extends AbstractGameRecordingIntegra
                                     receptions: 6,
                                     receivingYards: 72
                                     """))
-                    .path("saveFootballOffensiveStatsBulk.__typename")
+                    .path("saveFootballOffensiveStats.__typename")
                     .entity(String.class)
-                    .isEqualTo("SaveFootballOffensiveStatsBulkResponse")
-                    .path("saveFootballOffensiveStatsBulk.offensiveStats[0].completions")
+                    .isEqualTo("SaveFootballOffensiveStatsResponse")
+                    .path("saveFootballOffensiveStats.offensiveStats[0].completions")
                     .entity(Integer.class)
                     .isEqualTo(22)
-                    .path("saveFootballOffensiveStatsBulk.offensiveStats[0].passAttempts")
+                    .path("saveFootballOffensiveStats.offensiveStats[0].passAttempts")
                     .entity(Integer.class)
                     .isEqualTo(35)
-                    .path("saveFootballOffensiveStatsBulk.offensiveStats[0].passingYards")
+                    .path("saveFootballOffensiveStats.offensiveStats[0].passingYards")
                     .entity(Integer.class)
                     .isEqualTo(280)
-                    .path("saveFootballOffensiveStatsBulk.offensiveStats[0].passingTouchdowns")
+                    .path("saveFootballOffensiveStats.offensiveStats[0].passingTouchdowns")
                     .entity(Integer.class)
                     .isEqualTo(3)
-                    .path("saveFootballOffensiveStatsBulk.offensiveStats[0].rushingYards")
+                    .path("saveFootballOffensiveStats.offensiveStats[0].rushingYards")
                     .entity(Integer.class)
                     .isEqualTo(45)
-                    .path("saveFootballOffensiveStatsBulk.offensiveStats[0].receivingYards")
+                    .path("saveFootballOffensiveStats.offensiveStats[0].receivingYards")
                     .entity(Integer.class)
                     .isEqualTo(72);
         }
@@ -166,7 +166,7 @@ class FootballOffensiveStatsIntegrationTest extends AbstractGameRecordingIntegra
                     save(tester, FOOTBALL_OFFENSIVE, gameId, "id", row(userId, "completions: 10")),
                     FOOTBALL_OFFENSIVE,
                     "PLAYER_NOT_IN_GAME",
-                    "offensiveStats[0].userId");
+                    "stats[0].userId");
         }
 
         @Test
@@ -177,7 +177,7 @@ class FootballOffensiveStatsIntegrationTest extends AbstractGameRecordingIntegra
             String gameId = createTennisSinglesGameAndGetId(tester);
 
             save(tester, FOOTBALL_OFFENSIVE, gameId, "id", row(userId, "completions: 5"))
-                    .path("saveFootballOffensiveStatsBulk.__typename")
+                    .path("saveFootballOffensiveStats.__typename")
                     .entity(String.class)
                     .isEqualTo("InvalidSportTypeError");
         }
