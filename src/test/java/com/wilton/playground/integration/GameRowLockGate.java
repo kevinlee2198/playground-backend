@@ -15,6 +15,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 import org.awaitility.Awaitility;
 import org.awaitility.core.ConditionTimeoutException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -151,10 +152,15 @@ final class GameRowLockGate implements AutoCloseable {
     }
 
     void awaitWaiters(int n) {
+        awaitWaitersOr(n, () -> false);
+    }
+
+    private void awaitWaitersOr(int n, BooleanSupplier enough) {
         Awaitility.await()
                 .atMost(TIMEOUT)
                 .pollInterval(Duration.ofMillis(20))
-                .until(() -> jdbcTemplate.queryForObject(BLOCKED_BEHIND_HOLDER_SQL, Long.class, holderPid) >= n);
+                .until(() -> enough.getAsBoolean()
+                        || jdbcTemplate.queryForObject(BLOCKED_BEHIND_HOLDER_SQL, Long.class, holderPid) >= n);
     }
 
     void awaitWaiterOn(String sqlFragment) {
@@ -193,6 +199,16 @@ final class GameRowLockGate implements AutoCloseable {
     }
 
     List<String> runInQueueOrder(Callable<String> first, Callable<String> second) throws Exception {
+        return runBehindTheHolder(first, second, false);
+    }
+
+    /** Like {@link #runInQueueOrder}, but the second call may also finish while the first one waits. */
+    List<String> runSecondWhileFirstWaits(Callable<String> first, Callable<String> second) throws Exception {
+        return runBehindTheHolder(first, second, true);
+    }
+
+    private List<String> runBehindTheHolder(
+            Callable<String> first, Callable<String> second, boolean secondMayFinishBeforeRelease) throws Exception {
         try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
             Future<String> firstResult;
             Future<String> secondResult;
@@ -202,7 +218,8 @@ final class GameRowLockGate implements AutoCloseable {
                 firstResult = pool.submit(first);
                 awaitWaiters(1);
                 secondResult = pool.submit(second);
-                awaitWaiters(2);
+                Future<String> queued = secondResult;
+                awaitWaitersOr(2, () -> secondMayFinishBeforeRelease && queued.isDone());
             } finally {
                 release();
             }

@@ -26,9 +26,6 @@ public interface TeamInstanceRepository extends JpaRepository<TeamInstance, Long
     @EntityGraph(attributePaths = "guests")
     List<TeamInstance> findWithGuestsByIdIn(Set<Long> ids);
 
-    @EntityGraph(attributePaths = "roster")
-    Optional<TeamInstance> findWithRosterById(Long id);
-
     @EntityGraph(attributePaths = {"game", "roster"})
     List<TeamInstance> findWithGameAndRosterByIdInOrderByIdAsc(Collection<Long> ids);
 
@@ -64,16 +61,23 @@ public interface TeamInstanceRepository extends JpaRepository<TeamInstance, Long
     @EntityGraph(attributePaths = "game")
     Window<TeamInstance> findWithGameByIdIn(Set<Long> ids, ScrollPosition position, Limit limit, Sort sort);
 
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @EntityGraph(attributePaths = "roster")
-    Optional<TeamInstance> findWithLockAndRosterById(Long id);
-
     /**
      * Locks the team without fetching its roster, so that the roster's first read comes after the lock. A roster
      * fetched by the locking statement itself can be older than a change the lock waited for.
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<TeamInstance> findWithLockById(Long id);
+
+    /**
+     * Locks several teams like {@link #findWithLockById}, in ascending id order. Read their rosters afterwards. Pass a
+     * non-empty collection.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    List<TeamInstance> findWithLockByIdInOrderByIdAsc(Collection<Long> ids);
+
+    /** Locks all teams of a game like {@link #findWithLockByIdInOrderByIdAsc}. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    List<TeamInstance> findWithLockByGame_IdOrderByIdAsc(Long gameId);
 
     boolean existsByIdAndRoster_Id(Long id, Long userId);
 

@@ -237,6 +237,23 @@ class OccurrenceRsvpRepositoryTest extends AbstractDataJpaTest {
         }
 
         @Test
+        void departure_gameIds_onlyOfResolvedYesOrWaitlist() {
+            insertRsvp(USER_A_ID, OCCURRENCE_DATE, "YES", "EXPLICIT", null, null, null);
+            insertRsvp(USER_A_ID, OTHER_DATE, "YES", "EXPLICIT", existingGameId, null, null);
+            insertRsvp(USER_B_ID, OTHER_DATE, "WAITLIST", "EXPLICIT", existingGameId, null, NOW);
+            insertRsvp(USER_C_ID, OTHER_DATE, "NO", "EXPLICIT", existingGameId, null, null);
+            entityManager.clear();
+
+            List<Long> series = List.of(seriesId, otherSeriesId);
+            assertThat(occurrenceRsvpRepository.findGameIdsOfYesOrWaitlist(series, USER_A_ID))
+                    .containsExactly(existingGameId);
+            assertThat(occurrenceRsvpRepository.findGameIdsOfYesOrWaitlist(series, USER_B_ID))
+                    .containsExactly(existingGameId);
+            assertThat(occurrenceRsvpRepository.findGameIdsOfYesOrWaitlist(series, USER_C_ID))
+                    .isEmpty();
+        }
+
+        @Test
         void futureUnresolvedLiveRowsOfStatus_forCapRaise() {
             Long future = insertRsvp(USER_A_ID, OTHER_DATE, "WAITLIST", "EXPLICIT", null, null, NOW);
             insertRsvp(USER_B_ID, LocalDate.of(2026, 4, 27), "WAITLIST", "EXPLICIT", null, null, NOW);

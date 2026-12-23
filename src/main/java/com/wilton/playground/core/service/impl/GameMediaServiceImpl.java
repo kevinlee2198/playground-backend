@@ -187,7 +187,7 @@ class GameMediaServiceImpl implements GameMediaService {
     @Override
     @Transactional
     public void deleteGameMedia(Long id, PlaygroundPrincipal principal) {
-        GameMedia gameMedia = findGameMediaOrThrow(id);
+        GameMedia gameMedia = lockGameMediaOrThrow(id);
         authorizeGameMediaAction(gameMedia, principal, PlaygroundResourceAction.DELETE);
 
         ResourceMetadata resource = gameMedia.getResource();
@@ -241,7 +241,7 @@ class GameMediaServiceImpl implements GameMediaService {
     @Override
     @Transactional
     public GameMedia endLivestream(Long id, PlaygroundPrincipal principal) {
-        GameMedia gameMedia = findGameMediaOrThrow(id);
+        GameMedia gameMedia = lockGameMediaOrThrow(id);
         authorizeGameMediaAction(gameMedia, principal, PlaygroundResourceAction.END);
 
         if (gameMedia.getType() == MediaType.VIDEO) {
@@ -260,7 +260,7 @@ class GameMediaServiceImpl implements GameMediaService {
     @Override
     @Transactional
     public GameMedia updateLivestream(UpdateLivestreamRequest request, PlaygroundPrincipal principal) {
-        GameMedia gameMedia = findGameMediaOrThrow(request.getId());
+        GameMedia gameMedia = lockGameMediaOrThrow(request.getId());
         authorizeGameMediaAction(gameMedia, principal, PlaygroundResourceAction.UPDATE);
 
         String titleBefore = gameMedia.getTitle();
@@ -304,7 +304,7 @@ class GameMediaServiceImpl implements GameMediaService {
     @Transactional
     public void endLivestreamByUserAndGame(Long userId, Long gameId) {
         gameMediaRepository
-                .findByAddedBy_IdAndGame_IdAndType(userId, gameId, MediaType.LIVESTREAM)
+                .findWithLockByAddedBy_IdAndGame_IdAndType(userId, gameId, MediaType.LIVESTREAM)
                 .ifPresent(gameMedia -> {
                     gameMedia.setType(MediaType.VIDEO);
                     gameMedia.setLastHeartbeatAt(null);
@@ -354,6 +354,12 @@ class GameMediaServiceImpl implements GameMediaService {
     private GameMedia findGameMediaOrThrow(Long id) {
         return gameMediaRepository
                 .findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException(GAME_MEDIA_ENTITY_NAME, "id", id));
+    }
+
+    private GameMedia lockGameMediaOrThrow(Long id) {
+        return gameMediaRepository
+                .findWithLockById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_MEDIA_ENTITY_NAME, "id", id));
     }
 

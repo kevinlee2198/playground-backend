@@ -34,16 +34,18 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * <p>Transactions that write a {@code game} row, or decide on {@code game_status}, load it here first;
      * several games go through {@link #findWithLockByIdInOrderByIdAsc}. That includes {@code deleteGame},
      * which locks before its cascade deletes the child rows, and changes of the owner or the editors, which write no
-     * {@code game} row but decide on the members the lock protects. On a game with no league or group, roster writers
+     * {@code game} row but decide on the members the lock protects. Sending game invitations takes it too, so that two
+     * senders never insert invitations to one game at the same time. On a game with no league or group, roster writers
      * (adds through {@code UserRosterCommands}, member removal, roster replacement, team and individual deletes) and
      * singles score writers take this lock before loading any team instance or participant; member removal, deletes and
      * roster replacement (including {@code userIds: null}, which empties the team) authorize on scalar rows before
      * taking it.
-     * A roster batch listing user ids takes the parent locks of all its games and then all its games in ascending id
-     * order before any admission read; the service repeats both in the same transaction. Known exceptions: on league
-     * and group games, roster writes other than roster replacement (adds, member removal, team and individual
-     * deletes, single and batch) and singles score writes read {@code game_status} without this lock, and so do
-     * {@code addGuestToTeamInstance} and {@code createGuestParticipant}. {@code deleteSeason} locks league →
+     * A roster replacement listing user ids, single or batch, takes the parent locks of all its games, then all its
+     * games and then all its teams, each in ascending id order, before any admission read; the service repeats the
+     * three in the same transaction. Known exceptions: on league and group games, roster writes other than roster
+     * replacement (adds, member removal, team and individual deletes, single and batch) and singles score writes read
+     * {@code game_status} without this lock, and so do {@code addGuestToTeamInstance} and
+     * {@code createGuestParticipant}. {@code deleteSeason} locks league →
      * season → games (id order), and then the season's {@code league_team} rows and their rosters, which its delete
      * cascades to. A league archive locks league → games (id order) → seasons, the inverse of
      * {@code deleteSeason}'s season → games; that is safe because {@code deleteSeason} takes the league share lock
@@ -54,10 +56,24 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      *
      * <p>Lock order: parent (league or group, share) → game_series (group side) → season ({@code deleteSeason} only) →
      * game (ascending id when several) → game_member → game_result → team_instance → team members and guests →
-     * individual_participant → stats rows → game_tag / game_self_removal / game_add_notice → game_invitation →
-     * game_media → game_revision (last, at commit, ascending id, {@link #raiseRevisions}). A delete of teams or
-     * individual participants can lock the {@code game_media} rows of the livestreams it ends before the rows it
-     * deletes. Statistic saves: parent (share) → game ({@code FOR SHARE}, ascending id,
+     * individual_participant → occurrence_rsvp rows of the game → stats rows → game_tag / game_self_removal /
+     * game_add_notice → game_invitation → game_media → game_revision (last, at commit, ascending id,
+     * {@link #raiseRevisions}). An update of teams locks their {@code team_instance} rows (ascending id) before
+     * loading them. A delete of teams locks these rows the same way and then the {@code game_media} rows of the
+     * livestreams it ends, as member removal does; the rows of the teams' members and guests go after them, with the
+     * teams. A delete of individual participants locks their rows (ascending id) before the {@code game_media} rows of
+     * the livestreams it ends. {@code deleteGame} locks these rows right after the game, before its cascade loads
+     * them: team_instance → individual_participant → game_invitation → game_media, each in ascending id order. The rows
+     * of team members and guests and of {@code game_member} go after them, with the cascade. Accepting, declining and
+     * cancelling a game invitation lock only its {@code game_invitation} row before {@code game_revision}. Editing a
+     * livestream, ending it by hand and deleting a media item lock its {@code game_media} row before
+     * {@code game_revision}; the delete of an upload takes its {@code resource_metadata} row in between. Withdrawing
+     * from an occurrence and leaving a group lock the game and then its {@code individual_participant} rows (ascending
+     * id) before they load that game's {@code occurrence_rsvp} rows, which a delete of the game or of an individual
+     * participant updates through their foreign keys. On a game with teams, both lock the person's team only after
+     * these rows.
+     *
+     * <p>Statistic saves: parent (share) → game ({@code FOR SHARE}, ascending id,
      * {@link #findWithShareLockByIdInOrderByIdAsc}) → stats rows (advisory row locks before the rows) → game_revision
      * (last, as above; a save that only changes statistics does not raise it); {@code deleteStats} takes none of these
      * locks. {@code game_revision} is last except for one lock: a game's first raise inserts its row, and the foreign
@@ -160,6 +176,11 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
             Long groupId, GameStatus gameStatus, ScrollPosition position, Limit limit, Sort sort);
 
     Optional<Game> findBySourceSeriesIdAndSourceOccurrenceDate(Long sourceSeriesId, LocalDate sourceOccurrenceDate);
+
+    /** Locks the occurrence's game like {@link #findWithLockById}. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Game> findWithLockBySourceSeriesIdAndSourceOccurrenceDate(
+            Long sourceSeriesId, LocalDate sourceOccurrenceDate);
 
     List<Game> findBySourceSeriesIdAndSourceOccurrenceDateIn(
             Long sourceSeriesId, Collection<LocalDate> sourceOccurrenceDates);

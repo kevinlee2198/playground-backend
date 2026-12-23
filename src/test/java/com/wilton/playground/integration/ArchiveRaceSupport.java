@@ -6,6 +6,7 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.configuration.security.PlaygroundPrincipalJwtAuthenticationConverter;
 import com.wilton.playground.core.repository.GameRepository;
+import java.sql.SQLException;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.Callable;
@@ -15,6 +16,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -39,6 +41,8 @@ final class ArchiveRaceSupport {
     static final String GAME_INSERT = "insert into game (";
 
     static final String GROUP_ROW_LOCK = "select id from casual_group where id = ? for no key update";
+
+    static final String DONE = "done";
 
     static final long WAITER_SECONDS = 10;
 
@@ -156,6 +160,18 @@ final class ArchiveRaceSupport {
                         SecurityConstants.ROLE_PREFIX + PlaygroundPrincipalJwtAuthenticationConverter.USER_AUTHORITY)),
                 Locale.US,
                 new ConcurrentHashMap<>());
+    }
+
+    static String outcome(Runnable call) {
+        try {
+            call.run();
+            return DONE;
+        } catch (RuntimeException e) {
+            Throwable cause = NestedExceptionUtils.getMostSpecificCause(e);
+            return cause instanceof SQLException sql
+                    ? "SQLSTATE " + sql.getSQLState()
+                    : cause.getClass().getSimpleName();
+        }
     }
 
     record Caller(HttpGraphQlTester tester, Long id, String sub) {}

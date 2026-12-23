@@ -230,6 +230,14 @@ public abstract class AbstractIntegrationTest {
                 .get();
     }
 
+    protected long gameRevision(HttpGraphQlTester tester, String gameId) {
+        return tester.document("query { game(id: %s) { revision } }".formatted(gameId))
+                .execute()
+                .path("game.revision")
+                .entity(Long.class)
+                .get();
+    }
+
     protected void followUser(HttpGraphQlTester tester, Long targetUserId) {
         tester.document("""
                         mutation {

@@ -2,6 +2,7 @@ package com.wilton.playground.core.repository;
 
 import com.wilton.playground.core.domain.GameMedia;
 import com.wilton.playground.core.domain.MediaType;
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -11,11 +12,30 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface GameMediaRepository extends JpaRepository<GameMedia, Long>, JpaSpecificationExecutor<GameMedia> {
+
+    /**
+     * Locks the media row until the transaction ends. The transaction must not have loaded the media before: a lock
+     * does not refresh an instance it already holds.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<GameMedia> findWithLockById(Long id);
+
+    /**
+     * Locks the media row like {@link #findWithLockById}. Empty when the row was deleted or changed type while the lock
+     * waited.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<GameMedia> findWithLockByAddedBy_IdAndGame_IdAndType(Long userId, Long gameId, MediaType type);
+
+    /** Locks all media rows of a game in ascending id order. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    List<GameMedia> findWithLockByGame_IdOrderByIdAsc(Long gameId);
 
     Window<GameMedia> findByGame_Id(Long gameId, ScrollPosition position, Limit limit, Sort sort);
 
@@ -25,8 +45,6 @@ public interface GameMediaRepository extends JpaRepository<GameMedia, Long>, Jpa
     Optional<GameMedia> findByUrlAndGame_Id(String url, Long gameId);
 
     List<GameMedia> findByTypeAndCreatedDateBefore(MediaType type, Instant threshold);
-
-    Optional<GameMedia> findByAddedBy_IdAndGame_IdAndType(Long userId, Long gameId, MediaType type);
 
     Optional<GameMedia> findByResource_Id(Long resourceId);
 

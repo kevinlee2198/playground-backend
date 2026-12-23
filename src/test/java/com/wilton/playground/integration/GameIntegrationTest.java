@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
 class GameIntegrationTest extends AbstractIntegrationTest {
@@ -358,6 +359,41 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                     .path("updateGame.game.gameStatus")
                     .entity(String.class)
                     .isEqualTo("SCHEDULED");
+        }
+
+        @Test
+        void updateGame_explicitNullLocation_clearsIt_andChangesTheGameOnce() {
+            HttpGraphQlTester tester = authenticatedTester(USER_ID);
+            String gameId = createBasketballGameAndGetId(tester);
+            updateLocation(tester, gameId, """
+                            { name: "Rec Center",
+                              address: { street: "1 Clear St", city: "Test City", postalCode: "12345", country: "US" } }
+                            """)
+                    .path("updateGame.game.location.name")
+                    .entity(String.class)
+                    .isEqualTo("Rec Center")
+                    .path("updateGame.game.revision")
+                    .entity(Long.class)
+                    .isEqualTo(1L);
+
+            for (int call = 0; call < 2; call++) {
+                updateLocation(tester, gameId, "null")
+                        .path("updateGame.game.location")
+                        .valueIsNull()
+                        .path("updateGame.game.revision")
+                        .entity(Long.class)
+                        .isEqualTo(2L);
+            }
+        }
+
+        private GraphQlTester.Response updateLocation(HttpGraphQlTester tester, String gameId, String location) {
+            return tester.document("""
+                            mutation {
+                              updateGame(input: { id: %s, location: %s }) {
+                                ... on UpdateGameResponse { game { revision location { name } } }
+                              }
+                            }
+                            """.formatted(gameId, location)).execute();
         }
 
         @Test

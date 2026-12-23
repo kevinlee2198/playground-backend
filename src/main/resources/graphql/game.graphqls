@@ -1475,6 +1475,7 @@ input SendGameInvitationInput {
 
 input SendGameInvitationsInput {
   gameId: ID!
+  """The people to invite, 1 to 100; any other number is rejected with a BAD_REQUEST error."""
   userIds: [ID!]!
 }
 

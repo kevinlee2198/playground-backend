@@ -43,6 +43,7 @@ import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.exception.UserBlockedException;
 import com.wilton.playground.user.service.PlaygroundUserService;
+import jakarta.validation.Valid;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -125,7 +126,7 @@ class GameInvitationController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object sendGameInvitations(
-            @Argument SendGameInvitationsInputGraphQLDto input,
+            @Argument @Valid SendGameInvitationsInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
         try {
             SendGameInvitationsServiceResult serviceResult =

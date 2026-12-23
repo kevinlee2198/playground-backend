@@ -1,8 +1,12 @@
 package com.wilton.playground.core.controller;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
@@ -37,7 +41,11 @@ import com.wilton.playground.user.service.PlaygroundUserService;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.ScrollPosition;
@@ -254,6 +262,43 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenThrow(new GameReadOnlyException(7L));
 
         assertGameReadOnlyError("sendGameInvitations(input: { gameId: 7, userIds: [2, 3] })", "sendGameInvitations");
+    }
+
+    @Test
+    void sendGameInvitations_100People_isNotRefusedByValidation() {
+        var principal = TestConstants.principal(1L);
+        setAuthentication(principal);
+        stubNoBlockedUsers(principal.id());
+        when(gameInvitationService.sendInvitations(eq(7L), anyList(), eq(principal)))
+                .thenThrow(new GameReadOnlyException(7L));
+
+        assertGameReadOnlyError(sendToPeople(100), "sendGameInvitations");
+        verify(gameInvitationService).sendInvitations(eq(7L), argThat(ids -> ids.size() == 100), eq(principal));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 101})
+    void sendGameInvitations_noneOrMoreThan100People_isTopLevelBadRequest(int people) {
+        var principal = TestConstants.principal(1L);
+        setAuthentication(principal);
+        stubNoBlockedUsers(principal.id());
+
+        graphQlTester
+                .document("mutation { " + sendToPeople(people) + " { __typename } }")
+                .execute()
+                .errors()
+                .expect(error -> error.getErrorType() != null
+                        && "BAD_REQUEST".equals(error.getErrorType().toString()))
+                .verify()
+                .path("sendGameInvitations")
+                .pathDoesNotExist();
+        verifyNoInteractions(gameInvitationService);
+    }
+
+    private static String sendToPeople(int count) {
+        String userIds =
+                IntStream.rangeClosed(1, count).mapToObj(Integer::toString).collect(Collectors.joining(", "));
+        return "sendGameInvitations(input: { gameId: 7, userIds: [%s] })".formatted(userIds);
     }
 
     private void assertGameReadOnlyError(String call, String field) {

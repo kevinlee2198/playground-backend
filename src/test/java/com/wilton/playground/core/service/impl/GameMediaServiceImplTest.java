@@ -128,6 +128,8 @@ class GameMediaServiceImplTest {
         MockitoAnnotations.openMocks(this);
         when(gameService.isReadable(any(Game.class), any(PlaygroundPrincipal.class)))
                 .thenReturn(true);
+        when(gameMediaRepository.findWithLockById(any()))
+                .thenAnswer(inv -> gameMediaRepository.findById(inv.getArgument(0)));
         service = new GameMediaServiceImpl(
                 gameMediaRepository,
                 gameRepository,

@@ -52,8 +52,12 @@ import com.wilton.playground.core.domain.GameOrigin;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.exception.GameParentLockMismatchException;
+import com.wilton.playground.core.repository.GameInvitationRepository;
+import com.wilton.playground.core.repository.GameMediaRepository;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.repository.IndividualParticipantRepository;
+import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.security.ShareTokens;
 import com.wilton.playground.core.service.GameEventPublisher;
@@ -151,6 +155,18 @@ class GameServiceImplTest {
     @Mock
     private GameEventPublisher gameEventPublisher;
 
+    @Mock
+    private TeamInstanceRepository teamInstanceRepository;
+
+    @Mock
+    private IndividualParticipantRepository individualParticipantRepository;
+
+    @Mock
+    private GameInvitationRepository gameInvitationRepository;
+
+    @Mock
+    private GameMediaRepository gameMediaRepository;
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
@@ -170,7 +186,11 @@ class GameServiceImplTest {
                 new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of()),
                 gameWriteGate,
                 userPreferencesService,
-                gameEventPublisher);
+                gameEventPublisher,
+                teamInstanceRepository,
+                individualParticipantRepository,
+                gameInvitationRepository,
+                gameMediaRepository);
 
         when(gameParticipantUserIdResolver.resolveParticipantUserIds(any())).thenReturn(Set.of());
         when(gameInviteeResolver.resolve(any())).thenReturn(new GameInviteeResolver.GameInvitees(List.of(), List.of()));
@@ -1234,8 +1254,18 @@ class GameServiceImplTest {
 
             gameService.deleteGame(1L, TestConstants.principal(1L));
 
-            InOrder order = inOrder(gameRepository, permissionService);
+            InOrder order = inOrder(
+                    gameRepository,
+                    teamInstanceRepository,
+                    individualParticipantRepository,
+                    gameInvitationRepository,
+                    gameMediaRepository,
+                    permissionService);
             order.verify(gameRepository).findWithLockById(1L);
+            order.verify(teamInstanceRepository).findWithLockByGame_IdOrderByIdAsc(1L);
+            order.verify(individualParticipantRepository).findWithLockByGame_IdOrderByIdAsc(1L);
+            order.verify(gameInvitationRepository).findWithLockByGame_IdOrderByIdAsc(1L);
+            order.verify(gameMediaRepository).findWithLockByGame_IdOrderByIdAsc(1L);
             order.verify(gameRepository).findById(1L);
             order.verify(permissionService, times(2)).hasPermission(any(), any(PermissionActionsOnResource.class));
             order.verify(gameRepository).deleteById(1L);

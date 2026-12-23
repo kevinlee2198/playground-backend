@@ -414,37 +414,25 @@ class UserRosterCommandsImplTest {
         }
 
         @Test
-        void updateTeamInstances_withUserIds_noTeamFound_answersEmptyWithoutCheckOrService() {
+        void updateTeamInstances_oneTeamMissing_notFound_withoutCheckLockOrService() {
             List<UpdateTeamInstanceRequest> requests =
-                    List.of(rosterUpdate(98L, Set.of(60L)), rosterUpdate(99L, Set.of(61L)));
+                    List.of(rosterUpdate(TEAM_ID, Set.of(60L)), rosterUpdate(98L, Set.of(61L)), rosterCleared(99L));
 
-            assertThat(commands.updateTeamInstances(requests, principal)).isEmpty();
-
-            verifyNoInteractions(permissionService, gameParticipantService, gameWriteGate);
-            verify(gameRepository, never()).findAuthRowsByIdIn(anyCollection());
-        }
-
-        @Test
-        void updateTeamInstances_onlyTeamWhoseGameVanished_answersEmptyWithoutCheckOrService() {
-            rosterRows.add(new RosterRow(VANISHED_GAME_TEAM_ID, VANISHED_GAME_ID, 52L));
-            List<UpdateTeamInstanceRequest> requests = List.of(rosterUpdate(VANISHED_GAME_TEAM_ID, Set.of(60L)));
-
-            assertThat(commands.updateTeamInstances(requests, principal)).isEmpty();
+            assertNotFound(() -> commands.updateTeamInstances(requests, principal), TEAM_INSTANCE, 98L);
 
             verifyNoInteractions(permissionService, gameParticipantService, gameWriteGate);
         }
 
         @Test
-        void updateTeamInstances_teamWhoseGameVanished_isSkipped_theOthersAreChecked() {
-            stubPermission(PlaygroundResourceAction.UPDATE, true);
+        void updateTeamInstances_teamWhoseGameVanished_notFound_withoutCheckLockOrService() {
             rosterRows.add(new RosterRow(VANISHED_GAME_TEAM_ID, VANISHED_GAME_ID, 52L));
             List<UpdateTeamInstanceRequest> requests =
-                    List.of(rosterUpdate(VANISHED_GAME_TEAM_ID, Set.of(60L)), rosterUpdate(TEAM_ID, Set.of(61L)));
+                    List.of(rosterUpdate(TEAM_ID, Set.of(61L)), rosterUpdate(VANISHED_GAME_TEAM_ID, Set.of(60L)));
 
-            commands.updateTeamInstances(requests, principal);
+            assertNotFound(
+                    () -> commands.updateTeamInstances(requests, principal), TEAM_INSTANCE, VANISHED_GAME_TEAM_ID);
 
-            assertThat(checked).extracting(PermissionResource::getId).containsExactly("10");
-            verify(gameParticipantService).updateTeamInstances(List.of(requests.get(1)), principal);
+            verifyNoInteractions(permissionService, gameParticipantService, gameWriteGate);
         }
 
         @Test
@@ -469,8 +457,8 @@ class UserRosterCommandsImplTest {
         @Test
         void updateTeamInstances_acrossTwoGames_eachResourceCarriesItsGamesOwner_andItsTeamId() {
             stubPermission(PlaygroundResourceAction.UPDATE, true);
-            List<UpdateTeamInstanceRequest> requests = List.of(
-                    rosterUpdate(TEAM_ID, Set.of(60L)), rosterUpdate(98L, Set.of(62L)), emptyUpdate(LEAGUE_TEAM_ID));
+            List<UpdateTeamInstanceRequest> requests =
+                    List.of(rosterUpdate(TEAM_ID, Set.of(60L)), emptyUpdate(LEAGUE_TEAM_ID));
 
             commands.updateTeamInstances(requests, principal);
 
@@ -486,7 +474,7 @@ class UserRosterCommandsImplTest {
                 assertThat(resource.getAttributes()).doesNotContainKeys("team_member_ids", "target_user_id");
             });
             verify(permissionService).hasPermission(any(PermissionPrincipal.class), anyList());
-            verify(gameParticipantService).updateTeamInstances(List.of(requests.get(0), requests.get(2)), principal);
+            verify(gameParticipantService).updateTeamInstances(requests, principal);
         }
 
         @Test
@@ -675,8 +663,7 @@ class UserRosterCommandsImplTest {
             List<UpdateTeamInstanceRequest> requests = List.of(
                     rosterUpdate(TEAM_ID, Set.of(50L, 60L)),
                     rosterUpdate(LEAGUE_TEAM_ID, Set.of(61L, 62L)),
-                    rosterUpdate(PLANNED_TEAM_2, Set.of(51L, 63L)),
-                    rosterUpdate(98L, Set.of(64L)));
+                    rosterUpdate(PLANNED_TEAM_2, Set.of(51L, 63L)));
 
             assertNotAddable(() -> commands.updateTeamInstances(requests, principal), 61L, 63L);
             verify(followService).blockedAmong(Set.of(60L, 61L, 62L, 63L), Set.of(CALLER_ID));
@@ -1210,7 +1197,7 @@ class UserRosterCommandsImplTest {
                     gameParticipantService);
             order.verify(permissionService)
                     .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));
-            order.verify(gameRepository).findWithLockById(RECORDED_GAME_ID);
+            order.verify(gameRepository).findWithLockByIdInOrderByIdAsc(Set.of(RECORDED_GAME_ID));
             order.verify(playgroundUserRepository).findIdsByIdIn(Set.of(60L));
             order.verify(teamInstanceRepository).findRosterRowsByGameId(RECORDED_GAME_ID);
             order.verify(gameParticipantService).updateTeamInstance(request, principal);
@@ -1816,15 +1803,27 @@ class UserRosterCommandsImplTest {
         }
 
         @Test
-        void updateTeamInstance_withUserIds_standalone_locksTheGame() {
+        void updateTeamInstance_withUserIds_locksParentGameAndTeam_thenReadsTheRoster() {
             stubPermission(PlaygroundResourceAction.UPDATE, true);
-            UpdateTeamInstanceRequest request = rosterUpdate(TEAM_ID, Set.of(50L, 60L));
+            UpdateTeamInstanceRequest request = rosterUpdate(LEAGUE_TEAM_ID, Set.of(60L));
 
             commands.updateTeamInstance(request, principal);
 
-            verifyAuthorizedThenLockedThenBlockChecked()
-                    .verify(gameParticipantService)
-                    .updateTeamInstance(request, principal);
+            InOrder order = inOrder(
+                    permissionService,
+                    gameWriteGate,
+                    gameRepository,
+                    teamInstanceRepository,
+                    followService,
+                    gameParticipantService);
+            order.verify(permissionService)
+                    .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));
+            order.verify(gameWriteGate).lockParentsOf(Set.of(LEAGUE_GAME_ID));
+            order.verify(gameRepository).findWithLockByIdInOrderByIdAsc(Set.of(LEAGUE_GAME_ID));
+            order.verify(teamInstanceRepository).findWithLockByIdInOrderByIdAsc(Set.of(LEAGUE_TEAM_ID));
+            order.verify(teamInstanceRepository).findRosterRowsByIdIn(Set.of(LEAGUE_TEAM_ID));
+            order.verify(followService).blockedAmong(Set.of(60L), Set.of(CALLER_ID));
+            order.verify(gameParticipantService).updateTeamInstance(request, principal);
         }
 
         private InOrder verifyAuthorizedThenLockedThenBlockChecked() {
@@ -1853,6 +1852,7 @@ class UserRosterCommandsImplTest {
         void addUserToTeamInstance_gameGoneAtTheLock_teamNotFound_withTheTeamIdOnly() {
             stubEveryPermission(true);
             when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.empty());
+            when(gameRepository.findWithLockByIdInOrderByIdAsc(Set.of(GAME_ID))).thenReturn(List.of());
 
             List<ThrowingCallable> teamPaths = List.of(
                     () -> commands.addUserToTeamInstance(TEAM_ID, 60L, principal),
@@ -1912,17 +1912,21 @@ class UserRosterCommandsImplTest {
         }
 
         @Test
-        void updateTeamInstances_teamMissingAtTheRead_isNotHandedToTheService() {
+        void updateTeamInstances_teamGoneAtTheLockedRosterRead_teamNotFound_withoutTheService() {
             stubPermission(PlaygroundResourceAction.UPDATE, true);
-            UpdateTeamInstanceRequest found = rosterUpdate(TEAM_ID, Set.of(60L));
-            UpdateTeamInstanceRequest missingAtTheRead = rosterUpdate(98L, Set.of(61L));
+            when(teamInstanceRepository.findRosterRowsByIdIn(anyCollection()))
+                    .thenReturn(
+                            List.of(new RosterRow(TEAM_ID, GAME_ID, 50L), new RosterRow(PLANNED_TEAM_2, GAME_ID, 51L)))
+                    .thenReturn(List.of(new RosterRow(TEAM_ID, GAME_ID, 50L)));
 
-            commands.updateTeamInstances(List.of(missingAtTheRead, found), principal);
+            assertNotFound(
+                    () -> commands.updateTeamInstances(
+                            List.of(rosterUpdate(TEAM_ID, Set.of(60L)), rosterUpdate(PLANNED_TEAM_2, Set.of(61L))),
+                            principal),
+                    TEAM_INSTANCE,
+                    PLANNED_TEAM_2);
 
-            verify(gameWriteGate).lockParentsOf(Set.of(GAME_ID));
-            verify(gameRepository).findWithLockByIdInOrderByIdAsc(Set.of(GAME_ID));
-            verify(gameParticipantService).updateTeamInstances(List.of(found), principal);
-            verify(followService).blockedAmong(Set.of(60L), Set.of(CALLER_ID));
+            verifyNoInteractions(followService, gameParticipantService);
         }
 
         @Test
@@ -2019,14 +2023,12 @@ class UserRosterCommandsImplTest {
 
             commands.addUserToTeamInstance(GROUP_TEAM_ID, 60L, principal);
             commands.addIndividualParticipant(individualRequest(GROUP_GAME_ID, 61L), principal);
-            commands.updateTeamInstance(rosterUpdate(LEAGUE_TEAM_ID, Set.of(62L)), principal);
 
             verify(gameRepository, never()).findWithLockById(any());
             verify(gameRepository, never()).findWithLockByIdInOrderByIdAsc(any());
             verifyNoInteractions(gameWriteGate);
             verify(followService).blockedAmong(Set.of(60L), Set.of(CALLER_ID));
             verify(followService).blockedAmong(Set.of(61L), Set.of(CALLER_ID));
-            verify(followService).blockedAmong(Set.of(62L), Set.of(CALLER_ID));
         }
 
         @Test
@@ -2049,10 +2051,9 @@ class UserRosterCommandsImplTest {
         void rosterCleared_authorized_isCheckedThenDelegated_withoutAdmissionOrLock() {
             stubPermission(PlaygroundResourceAction.UPDATE, true);
             UpdateTeamInstanceRequest clearRoster = rosterCleared(TEAM_ID);
-            UpdateTeamInstanceRequest missingAtTheRead = rosterCleared(98L);
 
             commands.updateTeamInstance(clearRoster, principal);
-            commands.updateTeamInstances(List.of(missingAtTheRead, clearRoster), principal);
+            commands.updateTeamInstances(List.of(clearRoster), principal);
 
             InOrder order = inOrder(permissionService, gameParticipantService);
             order.verify(permissionService)
@@ -2083,10 +2084,10 @@ class UserRosterCommandsImplTest {
         }
 
         @Test
-        void rosterCleared_missingTeam_singleIsNotFound_batchIsEmpty_withoutTheService() {
+        void rosterCleared_missingTeam_notFound_withoutTheService() {
             assertNotFound(() -> commands.updateTeamInstance(rosterCleared(98L), principal), TEAM_INSTANCE, 98L);
-            assertThat(commands.updateTeamInstances(List.of(rosterCleared(98L)), principal))
-                    .isEmpty();
+            assertNotFound(
+                    () -> commands.updateTeamInstances(List.of(rosterCleared(98L)), principal), TEAM_INSTANCE, 98L);
             verifyNoInteractions(permissionService, gameParticipantService, gameWriteGate);
         }
 
@@ -2094,7 +2095,8 @@ class UserRosterCommandsImplTest {
         void updateTeamInstances_blockCheck_rosterChangedBeforeTheLock_usesTheLockedRoster() {
             stubPermission(PlaygroundResourceAction.UPDATE, true);
             when(teamInstanceRepository.findRosterRowsByIdIn(List.of(TEAM_ID)))
-                    .thenReturn(List.of(new RosterRow(TEAM_ID, GAME_ID, 50L), new RosterRow(TEAM_ID, GAME_ID, 60L)))
+                    .thenReturn(List.of(new RosterRow(TEAM_ID, GAME_ID, 50L), new RosterRow(TEAM_ID, GAME_ID, 60L)));
+            when(teamInstanceRepository.findRosterRowsByIdIn(Set.of(TEAM_ID)))
                     .thenReturn(List.of(new RosterRow(TEAM_ID, GAME_ID, 50L)));
             when(followService.blockedAmong(Set.of(60L), Set.of(CALLER_ID))).thenReturn(Set.of(60L));
 
@@ -2104,7 +2106,8 @@ class UserRosterCommandsImplTest {
             InOrder order = inOrder(gameRepository, teamInstanceRepository, followService);
             order.verify(teamInstanceRepository).findRosterRowsByIdIn(List.of(TEAM_ID));
             order.verify(gameRepository).findWithLockByIdInOrderByIdAsc(Set.of(GAME_ID));
-            order.verify(teamInstanceRepository).findRosterRowsByIdIn(List.of(TEAM_ID));
+            order.verify(teamInstanceRepository).findWithLockByIdInOrderByIdAsc(Set.of(TEAM_ID));
+            order.verify(teamInstanceRepository).findRosterRowsByIdIn(Set.of(TEAM_ID));
             order.verify(followService).blockedAmong(Set.of(60L), Set.of(CALLER_ID));
         }
 
@@ -2133,8 +2136,8 @@ class UserRosterCommandsImplTest {
                     .thenReturn(List.of())
                     .thenReturn(beforeTheLock)
                     .thenReturn(List.of())
-                    .thenReturn(beforeTheLock)
-                    .thenReturn(List.of());
+                    .thenReturn(beforeTheLock);
+            when(teamInstanceRepository.findRosterRowsByIdIn(Set.of(TEAM_ID))).thenReturn(List.of());
 
             List<ThrowingCallable> teamPaths = List.of(
                     () -> commands.addUserToTeamInstance(TEAM_ID, 60L, principal),
@@ -2145,7 +2148,8 @@ class UserRosterCommandsImplTest {
                         .isInstanceOf(ResourceNotFoundException.class)
                         .hasMessage(new ResourceNotFoundException(TEAM_INSTANCE, "id", TEAM_ID).getMessage());
             }
-            verify(gameRepository, times(3)).findWithLockById(GAME_ID);
+            verify(gameRepository, times(2)).findWithLockById(GAME_ID);
+            verify(gameRepository).findWithLockByIdInOrderByIdAsc(Set.of(GAME_ID));
             verifyNoInteractions(followService, gameParticipantService);
         }
     }
@@ -2208,7 +2212,7 @@ class UserRosterCommandsImplTest {
         verify(gameRepository, never()).findWithLockByIdInOrderByIdAsc(any());
         verify(gameRepository, never()).findById(any());
         verify(gameRepository, never()).findAllById(any());
-        verify(teamInstanceRepository, never()).findWithLockAndRosterById(any());
+        verify(teamInstanceRepository, never()).findWithLockById(any());
     }
 
     private static void assertNotFound(ThrowingCallable call, String resourceName, Long id) {

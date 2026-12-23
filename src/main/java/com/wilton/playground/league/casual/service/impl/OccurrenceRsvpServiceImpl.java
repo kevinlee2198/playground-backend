@@ -206,10 +206,11 @@ class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
         GameSeries series = seriesAccess.lockAsActiveMemberOfActiveGroup(
                 seriesId, PlaygroundResourceAction.WITHDRAW_RSVP, principal);
         Game game = gameRepository
-                .findBySourceSeriesIdAndSourceOccurrenceDate(seriesId, date)
+                .findWithLockBySourceSeriesIdAndSourceOccurrenceDate(seriesId, date)
                 .orElseThrow(() -> new OccurrenceNotMaterializedException(seriesId, date));
         requireWithdrawable(seriesId, date, game);
 
+        individualParticipantRepository.findWithLockByGame_IdOrderByIdAsc(game.getId());
         List<OccurrenceRsvp> rows = lockRows(series, date);
         OccurrenceRsvp mine = find(rows, principal.id());
         if (mine == null || !isYesOrWaitlist(mine)) {
@@ -276,20 +277,24 @@ class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
                 promoteIfOpen(series, row.getLocalOccurrenceDate(), now);
             }
         }
-        List<OccurrenceRsvp> frozen =
-                rsvpRepository.findBySeriesIdInAndUserIdAndResolvedToGameIdIsNotNull(seriesIds, userId).stream()
-                        .filter(OccurrenceRsvpServiceImpl::isYesOrWaitlist)
-                        .toList();
-        Map<Long, Game> gamesById = new HashMap<>();
-        if (!frozen.isEmpty()) {
-            for (Game game : gameRepository.findAllById(
-                    frozen.stream().map(OccurrenceRsvp::getResolvedToGameId).toList())) {
-                gamesById.put(game.getId(), game);
+        Set<Long> frozenGameIds = rsvpRepository.findGameIdsOfYesOrWaitlist(seriesIds, userId);
+        if (frozenGameIds.isEmpty()) {
+            return;
+        }
+        Map<Long, Game> openGamesById = new HashMap<>();
+        for (Game game : gameRepository.findWithLockByIdInOrderByIdAsc(frozenGameIds)) {
+            if (game.getGameStatus() == GameStatus.SCHEDULED && now.isBefore(game.getStartDate())) {
+                openGamesById.put(game.getId(), game);
             }
         }
-        for (OccurrenceRsvp row : frozen) {
-            Game game = gamesById.get(row.getResolvedToGameId());
-            if (game == null || game.getGameStatus() != GameStatus.SCHEDULED || !now.isBefore(game.getStartDate())) {
+        if (openGamesById.isEmpty()) {
+            return;
+        }
+        individualParticipantRepository.findWithLockByGame_IdInOrderByIdAsc(openGamesById.keySet());
+        for (OccurrenceRsvp row :
+                rsvpRepository.findBySeriesIdInAndUserIdAndResolvedToGameIdIsNotNull(seriesIds, userId)) {
+            Game game = openGamesById.get(row.getResolvedToGameId());
+            if (game == null || !isYesOrWaitlist(row)) {
                 continue;
             }
             GameSeries series = seriesById.get(row.getSeriesId());

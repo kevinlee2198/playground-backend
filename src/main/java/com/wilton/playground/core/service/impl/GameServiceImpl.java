@@ -35,8 +35,12 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.domain.GameOrigin;
 import com.wilton.playground.core.domain.StatEntryMode;
+import com.wilton.playground.core.repository.GameInvitationRepository;
+import com.wilton.playground.core.repository.GameMediaRepository;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.repository.IndividualParticipantRepository;
+import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.security.GameVisibilityAttributeMaps;
 import com.wilton.playground.core.security.ShareTokens;
@@ -174,6 +178,10 @@ class GameServiceImpl implements GameService {
     private final GameWriteGate gameWriteGate;
     private final UserPreferencesService userPreferencesService;
     private final GameEventPublisher gameEventPublisher;
+    private final TeamInstanceRepository teamInstanceRepository;
+    private final IndividualParticipantRepository individualParticipantRepository;
+    private final GameInvitationRepository gameInvitationRepository;
+    private final GameMediaRepository gameMediaRepository;
 
     @Autowired
     GameServiceImpl(
@@ -190,7 +198,11 @@ class GameServiceImpl implements GameService {
             GamePermissionPrincipals gamePermissionPrincipals,
             GameWriteGate gameWriteGate,
             UserPreferencesService userPreferencesService,
-            GameEventPublisher gameEventPublisher) {
+            GameEventPublisher gameEventPublisher,
+            TeamInstanceRepository teamInstanceRepository,
+            IndividualParticipantRepository individualParticipantRepository,
+            GameInvitationRepository gameInvitationRepository,
+            GameMediaRepository gameMediaRepository) {
         this.entityManager = entityManager;
         this.gameRepository = gameRepository;
         this.permissionService = permissionService;
@@ -205,6 +217,10 @@ class GameServiceImpl implements GameService {
         this.gameWriteGate = gameWriteGate;
         this.userPreferencesService = userPreferencesService;
         this.gameEventPublisher = gameEventPublisher;
+        this.teamInstanceRepository = teamInstanceRepository;
+        this.individualParticipantRepository = individualParticipantRepository;
+        this.gameInvitationRepository = gameInvitationRepository;
+        this.gameMediaRepository = gameMediaRepository;
     }
 
     @Override
@@ -516,7 +532,9 @@ class GameServiceImpl implements GameService {
             game.setEndDate(endDate);
         });
 
-        callIfNotOmitted(request.getLocation(), location -> game.setLocation(locationService.saveLocation(location)));
+        callIfNotOmitted(
+                request.getLocation(),
+                location -> game.setLocation(location == null ? null : locationService.saveLocation(location)));
 
         boolean metadataChanged = !request.getMetadata().isOmitted()
                 && gameMetadataService.updateGameMetadata(
@@ -587,6 +605,10 @@ class GameServiceImpl implements GameService {
             return Optional.empty();
         }
         parentLock.requireCovers(locked.get());
+        teamInstanceRepository.findWithLockByGame_IdOrderByIdAsc(id);
+        individualParticipantRepository.findWithLockByGame_IdOrderByIdAsc(id);
+        gameInvitationRepository.findWithLockByGame_IdOrderByIdAsc(id);
+        gameMediaRepository.findWithLockByGame_IdOrderByIdAsc(id);
         Optional<Game> game = getGame(id, principal);
         game.ifPresent(foundGame -> {
             var ownership = gameOwnershipResolver.resolve(foundGame.getId());

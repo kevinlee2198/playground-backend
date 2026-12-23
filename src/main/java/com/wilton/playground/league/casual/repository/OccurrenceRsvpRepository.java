@@ -9,6 +9,7 @@ import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -48,6 +49,17 @@ public interface OccurrenceRsvpRepository extends JpaRepository<OccurrenceRsvp, 
     List<OccurrenceRsvp> findBySeriesIdInAndUserIdAndResolvedToGameIdIsNull(Collection<Long> seriesIds, Long userId);
 
     List<OccurrenceRsvp> findBySeriesIdInAndUserIdAndResolvedToGameIdIsNotNull(Collection<Long> seriesIds, Long userId);
+
+    /**
+     * The games the member said yes to or waits for, read without loading the RSVPs, so that a caller can lock the
+     * games and their players before it loads them.
+     */
+    @Query("select distinct r.resolvedToGameId from OccurrenceRsvp r "
+            + "where r.seriesId in :seriesIds "
+            + "  and r.userId = :userId "
+            + "  and r.resolvedToGameId is not null "
+            + "  and r.status in (YES, WAITLIST)")
+    Set<Long> findGameIdsOfYesOrWaitlist(@Param("seriesIds") Collection<Long> seriesIds, @Param("userId") Long userId);
 
     List<OccurrenceRsvp>
             findBySeriesIdAndStatusAndResolvedToGameIdIsNullAndTombstonedAtIsNullAndLocalOccurrenceDateGreaterThanEqual(

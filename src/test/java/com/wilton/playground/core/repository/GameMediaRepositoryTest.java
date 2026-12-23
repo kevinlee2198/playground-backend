@@ -142,7 +142,7 @@ class GameMediaRepositoryTest extends AbstractDataJpaTest {
         }
 
         @Test
-        void findByAddedBy_IdAndGame_IdAndType_returnsEntityForSpecificUserGameType() {
+        void findWithLockByAddedBy_IdAndGame_IdAndType_returnsEntityForSpecificUserGameType() {
             insertGameMedia(
                     gameId, 1L, MediaType.LIVESTREAM, MediaSource.TWITCH, "https://twitch.tv/user1stream", null);
             insertGameMedia(
@@ -151,7 +151,7 @@ class GameMediaRepositoryTest extends AbstractDataJpaTest {
             entityManager.clear();
 
             Optional<GameMedia> result =
-                    gameMediaRepository.findByAddedBy_IdAndGame_IdAndType(1L, gameId, MediaType.LIVESTREAM);
+                    gameMediaRepository.findWithLockByAddedBy_IdAndGame_IdAndType(1L, gameId, MediaType.LIVESTREAM);
 
             assertThat(result).isPresent();
             assertThat(result.get().getAddedBy().getId()).isEqualTo(1L);
@@ -160,9 +160,9 @@ class GameMediaRepositoryTest extends AbstractDataJpaTest {
         }
 
         @Test
-        void findByAddedBy_IdAndGame_IdAndType_whenNotExists_returnsEmpty() {
+        void findWithLockByAddedBy_IdAndGame_IdAndType_whenNotExists_returnsEmpty() {
             Optional<GameMedia> result =
-                    gameMediaRepository.findByAddedBy_IdAndGame_IdAndType(1L, gameId, MediaType.LIVESTREAM);
+                    gameMediaRepository.findWithLockByAddedBy_IdAndGame_IdAndType(1L, gameId, MediaType.LIVESTREAM);
 
             assertThat(result).isEmpty();
         }

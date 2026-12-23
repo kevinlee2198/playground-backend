@@ -278,7 +278,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
                 .orElseThrow(() -> new ResourceNotFoundException(TEAM_INSTANCE_RESOURCE_NAME, "id", teamInstanceId));
         GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(gameId));
         TeamInstance teamInstance = teamInstanceRepository
-                .findWithLockAndRosterById(teamInstanceId)
+                .findWithLockById(teamInstanceId)
                 .orElseThrow(() -> new ResourceNotFoundException(TEAM_INSTANCE_RESOURCE_NAME, "id", teamInstanceId));
         Game game = teamInstance.getGame();
         parentLock.requireCovers(game);
@@ -414,7 +414,9 @@ class GameParticipantServiceImpl implements GameParticipantService {
                 .findWithLockById(gameId)
                 .orElseThrow(() -> new ResourceNotFoundException("game", "id", gameId));
         parentLock.requireCovers(game);
-        TeamInstance teamInstance = getTeamInstanceStrict(request.getId(), principal);
+        TeamInstance teamInstance = teamInstanceRepository
+                .findWithLockById(request.getId())
+                .orElseThrow(() -> new ResourceNotFoundException(TEAM_INSTANCE_RESOURCE_NAME, "id", request.getId()));
 
         var ownership = gameOwnershipResolver.resolve(game.getId());
         var invitees = gameInviteeResolver.resolve(game.getId());
@@ -460,12 +462,20 @@ class GameParticipantServiceImpl implements GameParticipantService {
         GameParentLock parentLock = gameWriteGate.lockParentsOf(gameIds);
         if (!gameIds.isEmpty()) {
             gameRepository.findWithLockByIdInOrderByIdAsc(gameIds);
+            teamInstanceRepository.findWithLockByIdInOrderByIdAsc(ids);
         }
         var s = Scrollable.ofSize(ids.size());
         // Returns the Games locked above (already managed in this persistence context).
         List<TeamInstance> teamInstances = teamInstanceRepository
                 .findWithGameByIdIn(ids, s.position(), s.limit(), s.sort())
                 .getContent();
+        Map<Long, TeamInstance> teamInstanceMap =
+                teamInstances.stream().collect(Collectors.toMap(TeamInstance::getId, Function.identity()));
+        for (UpdateTeamInstanceRequest request : requests) {
+            if (!teamInstanceMap.containsKey(request.getId())) {
+                throw new ResourceNotFoundException(TEAM_INSTANCE_RESOURCE_NAME, "id", request.getId());
+            }
+        }
         teamInstances.forEach(ti -> parentLock.requireCovers(ti.getGame()));
 
         var authCtx = buildBatchAuthContext(teamInstances, ti -> ti.getGame().getId());
@@ -482,20 +492,15 @@ class GameParticipantServiceImpl implements GameParticipantService {
                         authCtx.inviteesByGameId().get(ti.getGame().getId())),
                 "User cannot update all requested team instances. Batch operations require authorization for every item.");
 
-        Map<Long, TeamInstance> teamInstanceMap =
-                teamInstances.stream().collect(Collectors.toMap(TeamInstance::getId, Function.identity()));
-
         Map<Long, Set<GameWriteKind>> kindsByGameId = new HashMap<>();
         List<Game> rosterWrittenGames = new ArrayList<>();
         for (UpdateTeamInstanceRequest request : requests) {
-            TeamInstance teamInstance = teamInstanceMap.get(request.getId());
-            if (teamInstance != null) {
-                kindsByGameId
-                        .computeIfAbsent(teamInstance.getGame().getId(), id -> EnumSet.noneOf(GameWriteKind.class))
-                        .addAll(kindsOf(request));
-                if (!request.getUserIds().isOmitted()) {
-                    rosterWrittenGames.add(teamInstance.getGame());
-                }
+            Game game = teamInstanceMap.get(request.getId()).getGame();
+            kindsByGameId
+                    .computeIfAbsent(game.getId(), id -> EnumSet.noneOf(GameWriteKind.class))
+                    .addAll(kindsOf(request));
+            if (!request.getUserIds().isOmitted()) {
+                rosterWrittenGames.add(game);
             }
         }
         parentLock.requireWritable(kindsByGameId);
@@ -504,24 +509,20 @@ class GameParticipantServiceImpl implements GameParticipantService {
         Map<Long, Map<Long, Integer>> scoresBeforeByAuditedGameId = new LinkedHashMap<>();
         for (UpdateTeamInstanceRequest request : requests) {
             TeamInstance teamInstance = teamInstanceMap.get(request.getId());
-            if (teamInstance != null) {
-                boolean relabelled = updateTeamInstanceFields(request, teamInstance);
-                if (!request.getMetadata().isOmitted()) {
-                    var ownership = authCtx.ownershipByGameId()
-                            .get(teamInstance.getGame().getId());
-                    validateStatEntryModeForScoreUpdate(teamInstance.getGame(), ownership, principal);
-                    if (isFinalizedLeagueGame(teamInstance.getGame())) {
-                        scoresBeforeByAuditedGameId.computeIfAbsent(
-                                teamInstance.getGame().getId(), gameOutcomeService::getTeamScores);
-                    }
+            Game game = teamInstance.getGame();
+            boolean relabelled = updateTeamInstanceFields(request, teamInstance);
+            if (!request.getMetadata().isOmitted()) {
+                validateStatEntryModeForScoreUpdate(
+                        game, authCtx.ownershipByGameId().get(game.getId()), principal);
+                if (isFinalizedLeagueGame(game)) {
+                    scoresBeforeByAuditedGameId.computeIfAbsent(game.getId(), gameOutcomeService::getTeamScores);
                 }
-                callIfNotOmitted(request.getMetadata(), metadataInput -> {
-                    participantMetadataService.updateTeamMetadata(
-                            teamInstance.getId(), teamInstance.getGame().getSportType(), metadataInput);
-                    markScoreRecorded(teamInstance.getGame());
-                });
-                publishTeamInstanceUpdate(request, teamInstance.getGame().getId(), relabelled);
             }
+            callIfNotOmitted(request.getMetadata(), metadataInput -> {
+                participantMetadataService.updateTeamMetadata(teamInstance.getId(), game.getSportType(), metadataInput);
+                markScoreRecorded(game);
+            });
+            publishTeamInstanceUpdate(request, game.getId(), relabelled);
         }
 
         scoresBeforeByAuditedGameId.forEach(
@@ -743,7 +744,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
         GameParentLock parentLock =
                 gameWriteGate.lockParentsOf(individualParticipantRepository.findGameIdsByIdIn(List.of(id)));
         lockStandaloneGames(parentLock);
-        Optional<IndividualParticipant> participantOptional = individualParticipantRepository.findWithGameById(id);
+        Optional<IndividualParticipant> participantOptional = individualParticipantRepository.findWithLockById(id);
         if (participantOptional.isEmpty()) {
             return participantOptional;
         }
@@ -793,6 +794,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
         GameParentLock parentLock = gameWriteGate.lockParentsOf(checked.gameIds());
         lockStandaloneGames(parentLock);
         Set<Long> checkedIds = checked.ids();
+        individualParticipantRepository.findWithLockByIdInOrderByIdAsc(checkedIds);
         var s = Scrollable.ofSize(checkedIds.size());
         List<IndividualParticipant> participants = individualParticipantRepository
                 .findWithGameByIdIn(checkedIds, s.position(), s.limit(), s.sort())
@@ -869,7 +871,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
                 principal);
         GameParentLock parentLock = gameWriteGate.lockParentsOf(teamInstanceRepository.findGameIdsByIdIn(List.of(id)));
         lockStandaloneGames(parentLock);
-        Optional<TeamInstance> teamInstanceOpt = teamInstanceRepository.findWithRosterById(id);
+        Optional<TeamInstance> teamInstanceOpt = teamInstanceRepository.findWithLockById(id);
         if (teamInstanceOpt.isEmpty()) {
             return Optional.empty();
         }
@@ -910,6 +912,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
         authorizeDeleteUnlocked(TEAM_INSTANCE_RESOURCE_NAME, checked.checks(), BATCH_DELETE_TEAMS_DENIED, principal);
         GameParentLock parentLock = gameWriteGate.lockParentsOf(checked.gameIds());
         lockStandaloneGames(parentLock);
+        teamInstanceRepository.findWithLockByIdInOrderByIdAsc(checked.ids());
         List<TeamInstance> teamInstances =
                 teamInstanceRepository.findWithGameAndRosterByIdInOrderByIdAsc(checked.ids());
         teamInstances.forEach(ti -> parentLock.requireCovers(ti.getGame()));
@@ -1132,7 +1135,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
         GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(gameId));
         lockStandaloneGames(parentLock);
         TeamInstance teamInstance = teamInstanceRepository
-                .findWithLockAndRosterById(teamInstanceId)
+                .findWithLockById(teamInstanceId)
                 .orElseThrow(() -> new ResourceNotFoundException(TEAM_INSTANCE_RESOURCE_NAME, "id", teamInstanceId));
         Game game = teamInstance.getGame();
         parentLock.requireCovers(game);

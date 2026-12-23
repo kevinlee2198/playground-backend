@@ -238,6 +238,8 @@ class OccurrenceRsvpServiceImplTest {
         game.setSportType(SportType.TENNIS);
         when(gameRepository.findBySourceSeriesIdAndSourceOccurrenceDate(SERIES_ID, DATE))
                 .thenReturn(Optional.of(game));
+        when(gameRepository.findWithLockBySourceSeriesIdAndSourceOccurrenceDate(SERIES_ID, DATE))
+                .thenReturn(Optional.of(game));
         return game;
     }
 
@@ -885,7 +887,10 @@ class OccurrenceRsvpServiceImplTest {
             played.setId(901L);
             played.setGameStatus(GameStatus.SCHEDULED);
             played.setStartDate(Instant.parse("2026-05-11T22:00:00Z"));
-            when(gameRepository.findAllById(any())).thenReturn(List.of(future, played));
+            when(rsvpRepository.findGameIdsOfYesOrWaitlist(Set.of(SERIES_ID), CALLER_ID))
+                    .thenReturn(Set.of(GAME_ID, 901L));
+            when(gameRepository.findWithLockByIdInOrderByIdAsc(Set.of(GAME_ID, 901L)))
+                    .thenReturn(List.of(future, played));
             when(rsvpRepository.findBySeriesIdAndLocalOccurrenceDateForUpdate(SERIES_ID, DATE.plusWeeks(2)))
                     .thenReturn(new ArrayList<>(List.of(frozenOnFutureGame)));
             IndividualParticipant myParticipant = new IndividualParticipant();
@@ -905,6 +910,11 @@ class OccurrenceRsvpServiceImplTest {
                     .deleteIndividualParticipant(eq(11L), argThat(OccurrenceRsvpServiceImplTest::isSystem));
             assertThat(frozenOnPlayedGame.getStatus()).isEqualTo(RsvpStatus.YES);
             verify(gameMetadataService, never()).getGameMetadata(played);
+            InOrder order = inOrder(gameRepository, individualParticipantRepository, rsvpRepository);
+            order.verify(gameRepository).findWithLockByIdInOrderByIdAsc(Set.of(GAME_ID, 901L));
+            order.verify(individualParticipantRepository).findWithLockByGame_IdInOrderByIdAsc(Set.of(GAME_ID));
+            order.verify(rsvpRepository)
+                    .findBySeriesIdInAndUserIdAndResolvedToGameIdIsNotNull(Set.of(SERIES_ID), CALLER_ID);
         }
     }
 

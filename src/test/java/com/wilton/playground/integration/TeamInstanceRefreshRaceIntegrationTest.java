@@ -86,7 +86,7 @@ class TeamInstanceRefreshRaceIntegrationTest extends AbstractIntegrationTest {
         try (ExecutorService pool = Executors.newSingleThreadExecutor();
                 GameRowLockGate gate = GameRowLockGate.holding(transactionManager, jdbc, "team instance", () -> {
                     teamInstanceRepository
-                            .findWithLockAndRosterById(home.teamInstanceId())
+                            .findWithLockById(home.teamInstanceId())
                             .orElseThrow();
                     rosterWrite.run();
                 })) {

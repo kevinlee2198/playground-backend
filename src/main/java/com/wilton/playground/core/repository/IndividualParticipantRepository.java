@@ -1,6 +1,7 @@
 package com.wilton.playground.core.repository;
 
 import com.wilton.playground.core.domain.IndividualParticipant;
+import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -11,6 +12,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -24,6 +26,22 @@ public interface IndividualParticipantRepository extends JpaRepository<Individua
 
     @EntityGraph(attributePaths = "game")
     Window<IndividualParticipant> findWithGameByIdIn(Set<Long> ids, ScrollPosition position, Limit limit, Sort sort);
+
+    /** Locks the participant until the transaction ends. Empty when the row was deleted while the lock waited. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<IndividualParticipant> findWithLockById(Long id);
+
+    /** Locks several participants in ascending id order. Pass a non-empty collection. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    List<IndividualParticipant> findWithLockByIdInOrderByIdAsc(Collection<Long> ids);
+
+    /** Locks all individual participants of a game in ascending id order. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    List<IndividualParticipant> findWithLockByGame_IdOrderByIdAsc(Long gameId);
+
+    /** Locks all individual participants of several games in ascending id order. Pass a non-empty collection. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    List<IndividualParticipant> findWithLockByGame_IdInOrderByIdAsc(Collection<Long> gameIds);
 
     Window<IndividualParticipant> findByGame_Id(Long gameId, ScrollPosition position, Limit limit, Sort sort);
 

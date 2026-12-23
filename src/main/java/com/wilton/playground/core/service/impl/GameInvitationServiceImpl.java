@@ -96,7 +96,7 @@ class GameInvitationServiceImpl implements GameInvitationService {
     public GameInvitation sendInvitation(Long gameId, Long inviteeUserId, PlaygroundPrincipal principal) {
         GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(gameId));
         Game game = gameRepository
-                .findById(gameId)
+                .findWithLockById(gameId)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
         parentLock.requireCovers(game);
 
@@ -129,7 +129,7 @@ class GameInvitationServiceImpl implements GameInvitationService {
             Long gameId, List<Long> inviteeUserIds, PlaygroundPrincipal principal) {
         GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(gameId));
         Game game = gameRepository
-                .findById(gameId)
+                .findWithLockById(gameId)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
         parentLock.requireCovers(game);
 
@@ -155,7 +155,10 @@ class GameInvitationServiceImpl implements GameInvitationService {
                 GameInvitation invitation =
                         sendInvitationInternal(game, inviteeUserId, principal, ownership, participantUserIds);
                 results.add(new SendGameInvitationItemServiceResult(inviteeUserId, invitation, null));
-            } catch (Exception e) {
+            } catch (ResourceNotFoundException
+                    | UserBlockedException
+                    | AlreadyParticipantException
+                    | AlreadyInvitedException e) {
                 results.add(new SendGameInvitationItemServiceResult(inviteeUserId, null, e));
             }
         }
@@ -246,7 +249,7 @@ class GameInvitationServiceImpl implements GameInvitationService {
 
     private GameInvitation findPendingInvitationForInvitee(Long invitationId, PlaygroundPrincipal principal) {
         GameInvitation invitation = gameInvitationRepository
-                .findById(invitationId)
+                .findWithLockById(invitationId)
                 .orElseThrow(() -> new ResourceNotFoundException("game_invitation", "id", invitationId));
 
         if (!invitation.getInvitee().getId().equals(principal.id())) {
@@ -264,7 +267,7 @@ class GameInvitationServiceImpl implements GameInvitationService {
     @Transactional
     public GameInvitation cancelInvitation(Long invitationId, PlaygroundPrincipal principal) {
         GameInvitation invitation = gameInvitationRepository
-                .findById(invitationId)
+                .findWithLockById(invitationId)
                 .orElseThrow(() -> new ResourceNotFoundException("game_invitation", "id", invitationId));
 
         Game game = invitation.getGame();
