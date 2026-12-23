@@ -3,9 +3,9 @@
 Placeholders: `{Sport}` = PascalCase, `{SPORT}` = UPPER_SNAKE, `{sport}` = lowercase.
 
 Use an existing sport as a reference implementation:
-- **With format variants**: Basketball (team-only) or Tennis (team + individual)
+- **With format variants**: Volleyball (team-only) or Tennis (team + individual)
 - **Without format variants**: Baseball (no format enum, constant participation type)
-- **Statistics module**: Volleyball (preferred — uses current "Stats" naming and latest architecture including `JpaSpecificationExecutor` and game visibility filtering)
+- **Statistics module**: Volleyball (one category) or Baseball (several categories)
 
 ---
 
@@ -13,7 +13,7 @@ Use an existing sport as a reference implementation:
 
 ### 1a. Add to SportType enum
 
-**File:** `src/main/java/com/wilton/playground/common/core/SportType.java`
+**File:** `src/main/java/com/wilton/playground/common/shared/SportType.java`
 
 `SportType` is a simple enum with no nested types. Just add the value:
 
@@ -21,24 +21,22 @@ Use an existing sport as a reference implementation:
 {SPORT},
 ```
 
+`SOFTBALL` and `SWIM` are already in this enum but not supported: they have no metadata, no statistics and are not in the GraphQL enum. To support one of them, skip this step and take it out of the `case SOFTBALL, SWIM` branches named in steps 9 and 11.
+
 ### 1b. Create format enum (if sport has format variants)
 
 **Create:** `src/main/java/com/wilton/playground/core/domain/sport/{Sport}Format.java`
 
-Follow the pattern from `BasketballFormat` or `TennisFormat`. Each format value carries a `ParticipationType` and a nullable `Integer maxTeamSize`:
+Follow the pattern from `VolleyballFormat` or `TennisFormat`. Each format value carries a `ParticipationType` and a nullable `Integer maxTeamSize`:
 
 ```java
 package com.wilton.playground.core.domain.sport;
 
-import com.wilton.playground.common.core.ParticipationType;
-import java.util.Optional;
+import com.wilton.playground.core.domain.ParticipationType;
 
 public enum {Sport}Format {
-    // For team formats with no inherent size limit:
-    SOME_FORMAT(ParticipationType.TEAM, null),
-    // For individual formats:
+    SOME_TEAM_FORMAT(ParticipationType.TEAM, null),
     SINGLES(ParticipationType.INDIVIDUAL, null),
-    // For formats with a definitional team size (e.g., doubles = 2):
     DOUBLES(ParticipationType.TEAM, 2);
 
     private final ParticipationType participationType;
@@ -53,8 +51,8 @@ public enum {Sport}Format {
         return participationType;
     }
 
-    public Optional<Integer> getMaxTeamSize() {
-        return Optional.ofNullable(maxTeamSize);
+    public Integer getMaxTeamSize() {
+        return maxTeamSize;
     }
 }
 ```
@@ -71,7 +69,7 @@ public enum {Sport}Format {
 
 ## Step 2: GraphQL Schema - game.graphqls
 
-**File:** `src/main/resources/graphql/game.graphqls`
+**File:** `src/main/resources/graphql/game.graphqls` (and `league/game-result.graphqls` in 2g)
 
 ### 2a. Add to SportType enum
 ```graphql
@@ -81,9 +79,12 @@ enum SportType {
   FOOTBALL
   TENNIS
   PICKLEBALL
+  VOLLEYBALL
   {SPORT}
 }
 ```
+
+Every value here must support league and series `gameDefaults` (step 9e); `SchemaConventionsTest` checks it.
 
 ### 2b. Create format enum (if sport has format variants)
 ```graphql
@@ -103,7 +104,6 @@ union GameMetadata = ... | {Sport}GameMetadata
 
 type {Sport}GameMetadata {
   format: {Sport}Format!
-  """Sport-specific fields here"""
   someField: Int
 }
 ```
@@ -113,7 +113,6 @@ type {Sport}GameMetadata {
 union GameMetadata = ... | {Sport}GameMetadata
 
 type {Sport}GameMetadata {
-  """Sport-specific fields only, no format field"""
   someField: Int
 }
 ```
@@ -128,6 +127,8 @@ type {Sport}ParticipantMetadata {
   score: Int!
 }
 ```
+
+A sport scored in sets or games has the aggregate plus a list instead, e.g. `setsWon: Int!` and `sets: [VolleyballSetScore!]!`, with a matching `*SetScoreInput` in 2f.
 
 ### 2e. Create game metadata inputs (create + update)
 
@@ -168,7 +169,9 @@ Add `{sport}` field to these existing `@oneOf` inputs:
 
 1. **`ParticipantMetadataInput`** - add `{sport}: {Sport}ParticipantMetadataInput`
 2. **`CreateGameInput`** - add `{sport}: Create{Sport}GameInput`
-3. **`GameMetadataInput`** - add `{sport}: {Sport}GameMetadataInput`
+3. **`GameMetadataInput`** - add `{sport}: {Sport}GameMetadataInput` (also used by the league and series `gameDefaults`)
+4. **`LogGameSportInput`** - add `{sport}: Create{Sport}GameMetadataInput`
+5. **`SportScoreInput`** in `src/main/resources/graphql/league/game-result.graphqls` - add `{sport}: TeamScoresInput`, and name the sport's score value in the descriptions of `TeamScoresInput` and `TeamScoreEntryInput.value`
 
 ### 2h. Create the CreateGameInput variant
 ```graphql
@@ -192,17 +195,17 @@ input Create{Sport}GameInput {
 
 ## Step 3: Domain Entities
 
-All entities extend `AbstractAuditingEntity<Long>` and use the `@MapsId` pattern.
+All entities extend `AbstractAuditingEntity<Long>` and use the `@MapsId` pattern. The metadata entities are `public final class`: a class permitted by a sealed interface must be final, sealed or non-sealed.
 
 ### 3a. Game metadata entity
 
 **Create:** `src/main/java/com/wilton/playground/core/domain/sport/{Sport}GameMetadata.java`
 
-**With format** (follow `BasketballGameMetadata`):
+**With format** (follow `VolleyballGameMetadata`):
 - `@Entity` with `@Table(name = "{sport}_game_metadata")`
 - Implements `GameMetadataEntity` sealed interface
 - Has `@Id Long id`, `@OneToOne(fetch = LAZY) @MapsId @JoinColumn(name = "game_id") Game game`
-- Has `@Enumerated(EnumType.STRING) @Column(name = "format", updatable = false) {Sport}Format format`
+- Has `@NotNull @Enumerated(EnumType.STRING) @Column(name = "format", updatable = false) {Sport}Format format`
 - Has sport-specific fields
 - `getParticipationType()` delegates to `format.getParticipationType()`
 - `getMaxTeamSize()` delegates to `format.getMaxTeamSize()`
@@ -210,7 +213,7 @@ All entities extend `AbstractAuditingEntity<Long>` and use the `@MapsId` pattern
 **Without format** (follow `BaseballGameMetadata`):
 - Same JPA structure but NO format field
 - `getParticipationType()` returns a constant (e.g., `ParticipationType.TEAM`)
-- `getMaxTeamSize()` returns `Optional.empty()`
+- `getMaxTeamSize()` returns `null`
 
 ### 3b. Team participant metadata entity
 
@@ -218,8 +221,9 @@ All entities extend `AbstractAuditingEntity<Long>` and use the `@MapsId` pattern
 
 Follow `BasketballTeamMetadata` or `FootballTeamMetadata`:
 - Implements `TeamParticipantMetadataEntity` sealed interface
-- Has `@OneToOne @MapsId @JoinColumn(name = "team_instance_id") TeamInstance teamInstance`
-- Has sport-specific score fields
+- Has `@OneToOne(fetch = LAZY) @MapsId @JoinColumn(name = "team_instance_id") @OnDelete(action = OnDeleteAction.CASCADE) TeamInstance teamInstance`
+- Has sport-specific score fields, one of which is the aggregate that decides the winner (`score`, `setsWon`, `gamesWon`)
+- If the sport records a score per set or per game, follow `VolleyballTeamMetadata` + `VolleyballSetScore`: a separate entity with its own sequence, held in an `@OneToMany(mappedBy = ..., cascade = ALL, orphanRemoval = true) @OrderBy("setNumber ASC")` list
 
 ### 3c. Individual participant metadata entity (only if sport has INDIVIDUAL participation)
 
@@ -227,10 +231,10 @@ Follow `BasketballTeamMetadata` or `FootballTeamMetadata`:
 
 **Create:** `src/main/java/com/wilton/playground/core/domain/sport/{Sport}IndividualMetadata.java`
 
-Follow `BasketballIndividualMetadata`:
+Follow `TennisIndividualMetadata`:
 - Implements `IndividualParticipantMetadataEntity` sealed interface
-- Has `@OneToOne @MapsId @JoinColumn(name = "individual_participant_id") IndividualParticipant individualParticipant`
-- Has sport-specific score fields
+- Has `@OneToOne(fetch = LAZY) @MapsId @JoinColumn(name = "individual_participant_id") @OnDelete(action = OnDeleteAction.CASCADE) IndividualParticipant individualParticipant`
+- Has sport-specific score fields; per-set or per-game scores share one entity with the team side (`TennisSetScore`)
 
 ### 3d. Update sealed interface permits
 
@@ -264,9 +268,9 @@ Per CLAUDE.md, changes go into V1 (the schema is pre-production).
 CREATE TABLE {sport}_game_metadata (
     game_id            BIGINT PRIMARY KEY,
     format             TEXT NOT NULL,
-    -- sport-specific columns
-    created_by         TEXT,
-    last_modified_by   TEXT,
+    some_field         INTEGER,
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
     CONSTRAINT fk_{sport}_game_metadata_game
@@ -278,9 +282,9 @@ CREATE TABLE {sport}_game_metadata (
 ```sql
 CREATE TABLE {sport}_game_metadata (
     game_id            BIGINT PRIMARY KEY,
-    -- sport-specific columns (no format column)
-    created_by         TEXT,
-    last_modified_by   TEXT,
+    some_field         INTEGER,
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
     CONSTRAINT fk_{sport}_game_metadata_game
@@ -293,9 +297,8 @@ Also add team metadata table (and individual metadata table only if the sport ha
 CREATE TABLE {sport}_team_metadata (
     team_instance_id   BIGINT PRIMARY KEY,
     score              INTEGER NOT NULL DEFAULT 0,
-    -- sport-specific columns
-    created_by         TEXT,
-    last_modified_by   TEXT,
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
     last_modified_date TIMESTAMPTZ,
     CONSTRAINT fk_{sport}_team_metadata_team
@@ -305,15 +308,18 @@ CREATE TABLE {sport}_team_metadata (
 CREATE TABLE {sport}_individual_metadata (
     individual_participant_id BIGINT PRIMARY KEY,
     score                    INTEGER NOT NULL DEFAULT 0,
-    -- sport-specific columns
-    created_by               TEXT,
-    last_modified_by         TEXT,
+    created_by               BIGINT,
+    last_modified_by         BIGINT,
     created_date             TIMESTAMPTZ,
     last_modified_date       TIMESTAMPTZ,
     CONSTRAINT fk_{sport}_individual_metadata_participant
         FOREIGN KEY (individual_participant_id) REFERENCES individual_participant (id) ON DELETE CASCADE
 );
 ```
+
+A per-set or per-game score needs its own table, sequence and an index on the foreign key: follow `volleyball_set_score`, or `tennis_set_score` when the parent is a team or an individual.
+
+The statistics table is part of step 11.
 
 ---
 
@@ -347,13 +353,17 @@ CREATE TABLE {sport}_individual_metadata (
    }
    ```
 
+If the team or individual metadata has a list of set or game scores, put `@EntityGraph(attributePaths = "sets")` on its `findByIdIn`, as `VolleyballTeamMetadataRepository` does.
+
+In a derived query name, write `_` at every step into a related object (`findByTeamInstance_Id`, `findByGame_IdAndUser_Id`). `RepositoryQueryNamingConventionsTest` fails the build otherwise.
+
 ---
 
 ## Step 6: Service DTO
 
 ### 6a. Create the request record
 
-**Create:** `src/main/java/com/wilton/playground/core/service/dto/{Sport}GameMetadataRequest.java`
+**Create:** `src/main/java/com/wilton/playground/core/service/dto/sport/{Sport}GameMetadataRequest.java`
 
 **With format:**
 ```java
@@ -364,30 +374,30 @@ public record {Sport}GameMetadataRequest({Sport}Format format, Integer someField
         return format.getParticipationType();
     }
     @Override
-    public Optional<Integer> getMaxTeamSize() {
+    public Integer getMaxTeamSize() {
         return format.getMaxTeamSize();
     }
 }
 ```
 
-**Without format:**
+**Without format** (return the participation type that fits the sport):
 ```java
 public record {Sport}GameMetadataRequest(Integer someField)
         implements GameMetadataRequest {
     @Override
     public ParticipationType getParticipationType() {
-        return ParticipationType.TEAM;  // or INDIVIDUAL, depending on the sport
+        return ParticipationType.TEAM;
     }
     @Override
-    public Optional<Integer> getMaxTeamSize() {
-        return Optional.empty();
+    public Integer getMaxTeamSize() {
+        return null;
     }
 }
 ```
 
 ### 6b. Update sealed interface permits
 
-**File:** `src/main/java/com/wilton/playground/core/service/dto/GameMetadataRequest.java`
+**File:** `src/main/java/com/wilton/playground/core/service/dto/sport/GameMetadataRequest.java`
 
 ```java
 permits ..., {Sport}GameMetadataRequest
@@ -411,23 +421,28 @@ Copy the pattern from an existing sport. These are:
 
 3. **`{Sport}GameMetadataInputGraphQLDto.java`** - Update input for game metadata (fields nullable)
 
-4. **`Create{Sport}GameInputGraphQLDto.java`** - Create game input wrapper (has startDate, description, location, metadata, visibility, statEntryMode)
+4. **`Create{Sport}GameInputGraphQLDto.java`** - Create game input wrapper (has `@NotNull` startDate, description, `@NotNull` metadata, location, visibility, statEntryMode)
 
 5. **`{Sport}ParticipantMetadataGraphQLDto.java`** - Output DTO for participant metadata
 
 6. **`{Sport}ParticipantMetadataInputGraphQLDto.java`** - Input for participant metadata
 
+A sport with per-set or per-game scores adds an output and an input record for them (`VolleyballSetScoreGraphQLDto`, `VolleyballSetScoreInputGraphQLDto`).
+
 Also update these existing `@oneOf` DTO records to add the new sport field:
 
-7. **`CreateGameInputGraphQLDto.java`** - add `Create{Sport}GameInputGraphQLDto {sport}`
-8. **`GameMetadataInputGraphQLDto.java`** - add `{Sport}GameMetadataInputGraphQLDto {sport}`
-9. **`ParticipantMetadataInputGraphQLDto.java`** - add `{Sport}ParticipantMetadataInputGraphQLDto {sport}`
+7. **`core/controller/dto/CreateGameInputGraphQLDto.java`** - add `Create{Sport}GameInputGraphQLDto {sport}`
+8. **`core/controller/dto/LogGameSportInputGraphQLDto.java`** - add `@Valid Create{Sport}GameMetadataInputGraphQLDto {sport}`
+9. **`core/controller/dto/sport/GameMetadataInputGraphQLDto.java`** - add `{Sport}GameMetadataInputGraphQLDto {sport}`
+10. **`core/controller/dto/sport/ParticipantMetadataInputGraphQLDto.java`** - add `{Sport}ParticipantMetadataInputGraphQLDto {sport}`
+
+Add a method `{sport}Metadata(...)` to **`core/controller/dto/GameMetadataResponseFactory.java`** that returns a new `{Sport}GameMetadataGraphQLDto`. The league module uses it in step 9e.
 
 ---
 
 ## Step 8: Converters
 
-**Create 3 converter classes** in `src/main/java/com/wilton/playground/core/controller/converter/sport/{sport}/`:
+**Create the converter classes** (2 if team-only, 3 if the sport has individual participation, plus one for a per-set or per-game score) in `src/main/java/com/wilton/playground/core/controller/converter/sport/{sport}/`:
 
 1. **`{Sport}GameMetadataTo{Sport}GameMetadataGraphQLDto.java`**
    - `Converter<{Sport}GameMetadata, {Sport}GameMetadataGraphQLDto>`
@@ -437,27 +452,30 @@ Also update these existing `@oneOf` DTO records to add the new sport field:
 2. **`{Sport}TeamMetadataTo{Sport}ParticipantMetadataGraphQLDto.java`**
    - `Converter<{Sport}TeamMetadata, {Sport}ParticipantMetadataGraphQLDto>`
 
-3. **`{Sport}IndividualMetadataTo{Sport}ParticipantMetadataGraphQLDto.java`**
+3. **`{Sport}IndividualMetadataTo{Sport}ParticipantMetadataGraphQLDto.java`** (only if sport has INDIVIDUAL participation)
    - `Converter<{Sport}IndividualMetadata, {Sport}ParticipantMetadataGraphQLDto>`
 
-**Register all 3 converters** in `WebConfiguration.java` where other sport converters are registered.
+**Register all of them** in `src/main/java/com/wilton/playground/configuration/WebConfiguration.java` where other sport converters are registered.
 
-**Update 2 existing converters:**
+**Update 3 existing converters** in `core/controller/converter/`. The compiler flags none of them:
 
 4. **`CreateGameInputGraphQLDtoToCreateGameRequest.java`**
    - Add `else if (source.{sport}() != null)` block
-   - Set `SportType.{SPORT}`, map metadata fields
+   - Set `SportType.{SPORT}`, start date, description and location, map metadata fields, and call `applyGameSettings(...)` with visibility and statEntryMode
    - With format: `new {Sport}GameMetadataRequest(source.{sport}().metadata().format(), ...)`
    - Without format: `new {Sport}GameMetadataRequest(source.{sport}().metadata().someField())`
 
 5. **`UpdateGameInputGraphQLDtoToUpdateGameRequest.java`**
    - Add `else if (input.{sport}() != null)` block in `convertMetadataInput()` method
 
+6. **`LogGameInputGraphQLDtoToLogGameRequest.java`**
+   - Add `else if (sport.{sport}() != null)` block that sets `sportType` and `metadata`. Put it before the final `else`, which takes every sport not named above it to be volleyball
+
 ---
 
 ## Step 9: Service Implementations - Switch Statements
 
-These are the most numerous changes. The Java compiler will flag them as errors due to non-exhaustive switch on sealed interfaces.
+These are the most numerous changes. The Java compiler flags the switches on sealed interfaces, and the switches on `SportType` in 9c. The switches on `SportType` in `GameMetadataServiceImpl` and `ParticipantMetadataServiceImpl` have a `default` branch: a missed case there compiles and then fails, or returns nothing, at run time.
 
 ### 9a. GameMetadataServiceImpl
 
@@ -470,14 +488,16 @@ These are the most numerous changes. The Java compiler will flag them as errors 
    - `createGameMetadata(Game, GameMetadataRequest)` - add `case {Sport}GameMetadataRequest r`:
      - With format: `metadata.setFormat(r.format())`
      - Without format: just set sport-specific fields
-   - `updateGameMetadata(Game, GameMetadataRequest)` - add `case {Sport}GameMetadataRequest r`
+   - `updateGameMetadata(Game, GameMetadataRequest)` - add `case {Sport}GameMetadataRequest r`:
+     - Set each field with `setIfChanged(requested, current, setter)`, joined with `|`, and yield whether any changed
+     - Leave the format out: it cannot be updated
 
 ### 9b. ParticipantMetadataServiceImpl
 
 **File:** `src/main/java/com/wilton/playground/core/service/impl/ParticipantMetadataServiceImpl.java`
 
-1. **Add constructor parameters** for `{Sport}TeamMetadataRepository` and `{Sport}IndividualMetadataRepository`
-2. **Add cases to switch statements:**
+1. **Add constructor parameters** for `{Sport}TeamMetadataRepository` and, if step 3c applies, `{Sport}IndividualMetadataRepository`
+2. **Add cases to switch statements** (the `Individual` ones only if step 3c applies):
    - `createTeamMetadata(TeamInstance)` - create {Sport}TeamMetadata
    - `createIndividualMetadata(IndividualParticipant)` - create {Sport}IndividualMetadata
    - `getTeamMetadata(Long, SportType)` - find by team instance ID
@@ -485,7 +505,33 @@ These are the most numerous changes. The Java compiler will flag them as errors 
    - `getTeamMetadata(Collection<Long>, SportType, Scrollable)` - batch query team metadata
    - `getIndividualMetadata(Collection<Long>, SportType, Scrollable)` - batch query individual metadata
    - `updateTeamMetadata(...)` - validate input and update team score
+   - `updateTeamAggregateScore(Long, SportType, int)` - set only the aggregate that decides the winner, and add the sport to the Javadoc of this method in `ParticipantMetadataService`
    - `updateIndividualMetadata(...)` - validate input and update individual score
+
+### 9c. GameOutcomeServiceImpl and GameRecordingServiceImpl
+
+**Files:** `src/main/java/com/wilton/playground/core/service/impl/GameOutcomeServiceImpl.java`, `GameRecordingServiceImpl.java`
+
+- `GameOutcomeServiceImpl`: add a constructor parameter for `{Sport}TeamMetadataRepository`, and a `case {SPORT}` in `loadScores(...)` that reads the aggregate score
+- `GameRecordingServiceImpl`: add `case {SPORT} -> score.{sport}() != null;` in `isForSport(...)`
+
+### 9d. GameCapabilityServiceImpl
+
+**File:** `src/main/java/com/wilton/playground/core/service/impl/GameCapabilityServiceImpl.java`
+
+Add `SportType.{SPORT}, "{sport}-stats"` to `STAT_RESOURCE_BY_SPORT`. The name is the Cerbos resource of step 12; a sport with several categories names one of them. `Game.viewerCan.enterStats` is answered from it.
+
+### 9e. League module
+
+A league or series stores default game settings per sport, and a league result can be reported with a score per sport. Nothing outside these files is sport-specific there:
+
+1. **`league/shared/service/dto/GameDefaults.java`** - add a nested `record {Sport}(...) implements GameDefaults`, a `@JsonSubTypes.Type(value = GameDefaults.{Sport}.class, name = "{SPORT}")`, the sport in `SUPPORTED_SPORTS`, and a case in the switches of `requireMatching`, `toGameMetadataRequest` and `participationType`
+2. **`league/shared/controller/dto/GameDefaultsInputGraphQLDto.java`** - add the component `{Sport} {sport}` and its nested record
+3. **`league/shared/controller/converter/GameDefaultsInputGraphQLDtoToGameDefaults.java`** - add an `if (source.{sport}() != null)` block
+4. **`league/shared/controller/converter/GameDefaultsToGameMetadataResponse.java`** - add `case GameDefaults.{Sport}`, which calls the factory method of step 7
+5. **`league/competition/controller/dto/SportScoreInputGraphQLDto.java`** - add `TeamScoresInputGraphQLDto {sport}`
+6. **`league/competition/service/dto/ReportWithScoreInput.java`** - add a nested `record {Sport}(List<TeamScore> teamScores) implements ReportWithScoreInput`
+7. **`league/competition/controller/converter/SportScoreInputGraphQLDtoToReportWithScoreInput.java`** - add an `if (source.{sport}() != null)` block
 
 ---
 
@@ -511,9 +557,23 @@ Update 2 methods:
 case {Sport}TeamMetadata m -> conversionService.convert(m, {Sport}ParticipantMetadataGraphQLDto.class);
 ```
 
-`convertIndividualMetadata(IndividualParticipantMetadataEntity)`:
+`convertIndividualMetadata(IndividualParticipantMetadataEntity)` (only if step 3c applies):
 ```java
 case {Sport}IndividualMetadata m -> conversionService.convert(m, {Sport}ParticipantMetadataGraphQLDto.class);
+```
+
+### 10c. Union type resolvers
+
+**File:** `src/main/java/com/wilton/playground/configuration/graphql/GraphQLConfig.java`
+
+Add a case to the type resolvers of `GameMetadata` and `ParticipantMetadata`. Both switches have a `default`, so the compiler does not flag a missing case:
+```java
+case {Sport}GameMetadataGraphQLDto ignored ->
+    env.getSchema().getObjectType("{Sport}GameMetadata");
+```
+```java
+case {Sport}ParticipantMetadataGraphQLDto ignored ->
+    env.getSchema().getObjectType("{Sport}ParticipantMetadata");
 ```
 
 ---
@@ -522,85 +582,109 @@ case {Sport}IndividualMetadata m -> conversionService.convert(m, {Sport}Particip
 
 Every sport needs a statistics model. Before implementing, research the sport's standard statistics using web search or context7 to find official stat categories. Ask the user which statistics to include and confirm the list before building.
 
-**Naming convention:** All sports use "Stats" terminology (e.g., `{Sport}Stats`, `{Sport}StatsService`). For sports with multiple stat categories (like football offensive/defensive/special teams or baseball batting/pitching/fielding), use `{Sport}{Category}Stats`. Use `VolleyballStats*` classes as the best reference implementation.
+**Naming convention:** All sports use "Stats" terminology (e.g., `{Sport}Stats`, `{Sport}StatsService`). For sports with multiple stat categories (like football offensive/defensive/special teams or baseball batting/pitching/fielding), use `{Sport}{Category}Stats` and create everything below once per category. Use `VolleyballStats*` classes as the best reference implementation.
 
 ### Files to create:
 
 **Domain:**
-- `statistic/domain/{sport}/{Sport}Statistics.java` - extends `AbstractStatistic`
+- `statistic/domain/{sport}/{Sport}Stats.java` - extends `AbstractStatistic`, which holds the id, user, game and version
+  - Has `@Table(name = "{sport}_stats", uniqueConstraints = @UniqueConstraint(columnNames = {"user_id", "game_id"}))` and `@SequenceGenerator(name = "statistic_seq_gen", sequenceName = "{sport}_stats_seq", allocationSize = 50)`
   - If any value follows from others (a percentage, a total), override `recalculate()` and set every derived value there, to null when its inputs are missing. The save path calls it on every save; the service never does
 
 **Repository:**
-- `statistic/repository/{Sport}StatisticsRepository.java`
-  - Must extend both `JpaRepository<{Sport}Statistics, Long>` AND `JpaSpecificationExecutor<{Sport}Statistics>` — the `JpaSpecificationExecutor` is required for game visibility filtering via Cerbos PlanResources
+- `statistic/repository/{Sport}StatsRepository.java`
+  - Must extend both `JpaRepository<{Sport}Stats, Long>` AND `JpaSpecificationExecutor<{Sport}Stats>` — the `JpaSpecificationExecutor` is required for game visibility filtering via Cerbos PlanResources
+  - Has the delete that runs when an account is removed from a game:
+    ```java
+    @Modifying(flushAutomatically = true)
+    @Query("delete from {Sport}Stats s where s.game.id = :gameId and s.user.id in :userIds")
+    int deleteForGameAndUsers(@Param("gameId") Long gameId, @Param("userIds") Collection<Long> userIds);
+    ```
 
 **Service:**
-- `statistic/service/{Sport}StatisticsService.java` - interface with methods: `getStatistics`, `saveStatistics`, `saveStatisticsBulk`, `deleteStatistics`
-- `statistic/service/impl/{Sport}StatisticsServiceImpl.java` - extends `AbstractStatisticService<{Sport}Statistics, {Sport}StatisticsSaveRequest>`, implements `{Sport}StatisticsService`
-  - Constructor takes: `{Sport}StatisticsRepository`, `GameService`, `GameParticipantService`, `PlaygroundUserRepository`, `PermissionService`, `GameParticipantUserIdResolver`, `GameOwnershipResolver`, `GamePermissionPrincipals`, `GameWriteGate`, `GameResultPresence`, `AdvisoryLock`
-  - Calls `super(RESOURCE_NAME, SportType.{SPORT}, ..., advisoryLock, "{rows}")` with the Cerbos resource name (e.g., `"{sport}-statistics"`) and the name of the list field in the bulk save input, which row errors use as their field path
-  - The bulk save takes a `Collection` and passes it on in request order; `AbstractStatisticService` locks the rows, orders them, and refuses an empty list, more than 200 rows, a player twice, and a player not in the game
+- `statistic/service/{Sport}StatsService.java` - public interface with methods: `getStats` (two overloads; the shorter one is a `default` method that passes `Set.of()` for `linkGrantedGameIds`), `saveStats`, `deleteStats`
+- `statistic/service/impl/{Sport}StatsServiceImpl.java` - package-private, extends `AbstractStatisticService<{Sport}Stats, {Sport}StatsSaveRequest>`, implements `{Sport}StatsService`
+  - `@Autowired` constructor takes: `{Sport}StatsRepository`, `GameService`, `GameParticipantService`, `PlaygroundUserRepository`, `PermissionService`, `GameParticipantUserIdResolver`, `GameOwnershipResolver`, `GamePermissionPrincipals`, `GameWriteGate`, `GameResultPresence`, `AdvisoryLock`
+  - Calls `super({SPORT}_STATS_RESOURCE_NAME, SportType.{SPORT}, ..., advisoryLock)` with the Cerbos resource name (e.g., `"{sport}-stats"`)
+  - `getStats` (`@Transactional(readOnly = true)`) and `deleteStats` (`@Transactional`) delegate to `super.getStatistics` and `super.deleteStatistics`
+  - `saveStats` (`@Transactional`) takes a `Collection<{Sport}StatsSaveRequest>` in request order, passes it to `super.convertSaveRequestsToEntities` and saves the result with `saveAll`. `AbstractStatisticService` locks the rows, orders them, checks permissions, and refuses an empty list, more than 200 rows, a player twice, and a player not in the game or in a block with the caller. Row errors name the field `stats[n].userId`
   - Needs `@PersistenceContext EntityManager entityManager` for the `deleteEntities` method (flush + clear)
-  - Implements abstract methods: `createNewStatisticEntity`, `updateStatisticEntity`, `findAllByGameAndUserIdPairs`, `deleteEntities`, `getSpecificationExecutor`
+  - Implements abstract methods: `createNewStatisticEntity`, `updateStatisticEntity` (each field through `callIfNotOmitted`), `findAllByGameAndUserIdPairs` (through `gameAndUserPairSpec`), `deleteEntities`, `getSpecificationExecutor`
   - Game visibility filtering is handled automatically by `AbstractStatisticService.getStatistics()` using `GameVisibilityAttributeMaps`
-- `statistic/service/dto/{Sport}StatisticsSaveRequest.java` - extends `AbstractStatisticSaveRequest`, uses Builder pattern with `ArgumentValue<>` fields for partial updates
+- `statistic/service/dto/{Sport}StatsSaveRequest.java` - extends `AbstractStatisticSaveRequest`, uses Builder pattern with `ArgumentValue<>` fields for partial updates
+
+**Update:** `statistic/service/impl/StatisticParticipantRemovalHook.java` - add the repository to the constructor and `case {SPORT} -> List.of({sport}StatsRepository::deleteForGameAndUsers);` to the switch (one entry per category)
 
 **Controller:**
-- `statistic/controller/{Sport}StatisticsController.java` - extends `AbstractStatisticController`
-  - Constructor takes: `{Sport}StatisticsService`, `PlaygroundUserService`, `GameService`, `GameGraphQLDtoFactory`, `ConversionService`
-  - `@QueryMapping` for `{sport}Statistics()` with filter, sort, `ScrollSubrange`, `@AuthenticationPrincipal`, `@ContextValue BlockedUserContext`
+- `statistic/controller/{Sport}StatsController.java` - package-private, extends `AbstractStatisticController`
+  - `@Autowired` constructor takes: `{Sport}StatsService`, `PlaygroundUserRepository`, `GameService`, `GameGraphQLDtoFactory`, `ConversionService`, `HiddenUsers`
+  - `@QueryMapping` for `{sport}Stats()` with `@Argument @Valid` filter named `input`, sort, `ScrollSubrange`, `@AuthenticationPrincipal`, `@ContextValue(required = false) BlockedUserContext`. It calls `requireGameOrUserIds`, resolves `input.shareTokens()` with `linkGrants`, and wraps the converted window in `markLinkGranted`
   - `@BatchMapping` for `user` and `game` fields (delegates to `super.batchMapUser`/`super.batchMapGame`)
-  - `@MutationMapping` for `save{Sport}Statistics()` and `save{Sport}StatisticsBulk()` with try/catch returning `GameNotFoundError`, `InvalidSportTypeError`, `GameReadOnlyError` or `InvalidInputError` (the last through `invalidStatsInput(e)`)
+  - `@PreAuthorize("isAuthenticated()") @MutationMapping` for `save{Sport}Stats()`, which sets the input's `gameId` on every row's request, with try/catch returning `GameNotFoundError`, `InvalidSportTypeError`, `GameReadOnlyError` or `InvalidInputError` (the last through `invalidStatsInput(e)`)
 
 **GraphQL DTOs** (flat in `statistic/controller/dto/`, NOT nested by sport):
-- `{Sport}StatisticsGraphQLDto.java` - extends `AbstractStatisticGraphQLDto`
-- `{Sport}StatisticsFilterInputGraphQLDto.java`
-- `{Sport}StatisticsSortInputGraphQLDto.java`
-- `{Sport}StatisticsSortFieldInputGraphQLDto.java` (enum)
-- `Save{Sport}StatisticsInputGraphQLDto.java` (single save - has gameId + userId + data fields)
-- `Save{Sport}StatisticsDataGraphQLDto.java` (data-only, used in bulk save)
-- `Save{Sport}StatisticsResponseGraphQLDto.java`
-- `Save{Sport}StatisticsBulkInputGraphQLDto.java` (has gameId + list of data)
-- `Save{Sport}StatisticsBulkResponseGraphQLDto.java`
+- `{Sport}StatsGraphQLDto.java` - extends `AbstractStatisticGraphQLDto`
+- `{Sport}StatsFilterInputGraphQLDto.java` - `gameIds`, `userIds` and `@Size(max = 20) Set<@Size(max = 22) String> shareTokens`
+- `{Sport}StatsSortInputGraphQLDto.java` - implements `SortInputGraphQLDto`
+- `{Sport}StatsSortFieldInputGraphQLDto.java` (enum) - implements `SortFieldGraphQLDto`
+- `Save{Sport}StatsInputGraphQLDto.java` - `@NotNull Long gameId, List<Save{Sport}StatsDataGraphQLDto> stats`
+- `Save{Sport}StatsDataGraphQLDto.java` - one player's row: `@NotNull Long userId` + `ArgumentValue<>` data fields, without derived values
+- `Save{Sport}StatsResponseGraphQLDto.java` - `List<{Sport}StatsGraphQLDto> stats` (a sport with several categories names the list after the category, e.g. `battingStats`; the input's list is `stats` in every category)
 
 **Converters** (flat in `statistic/controller/converter/`):
-- `{Sport}StatisticsTo{Sport}StatisticsGraphQLDto.java`
-- `Save{Sport}StatisticsInputGraphQLDtoTo{Sport}StatisticsSaveRequest.java`
-- `Save{Sport}StatisticsDataGraphQLDtoTo{Sport}StatisticsSaveRequest.java`
+- `{Sport}StatsTo{Sport}StatsGraphQLDto.java` - also maps `version`
+- `Save{Sport}StatsDataGraphQLDtoTo{Sport}StatsSaveRequest.java`
 
-**Register all 3 converters** in `WebConfiguration.java`.
+**Register both converters** in `WebConfiguration.java`.
 
 **GraphQL Schema:**
-- Add types, inputs, queries, and mutations to `statistics.graphqls`
-  - The type has `version: Long!`; both save unions include `GameNotFoundError`, `InvalidSportTypeError`, `GameReadOnlyError` and `InvalidInputError`
+- Add types and inputs to `statistics.graphqls`: `{Sport}StatsFilterInput`, `{Sport}Stats`, `{Sport}StatsEdge`, `{Sport}StatsConnection`, `{Sport}StatsSortField`, `{Sport}StatsSortInput`, `Save{Sport}StatsData`, `Save{Sport}StatsInput`, `Save{Sport}StatsResponse`, `Save{Sport}StatsResult`
+  - `{Sport}Stats` implements `Node` and has `user: GameUser!`, `game: Game!` and `version: Long!`. Copy the descriptions of `user` and `version`, and those of `shareTokens` and the input's `stats`
+  - The save union includes `GameNotFoundError`, `InvalidSportTypeError`, `GameReadOnlyError` and `InvalidInputError`
+- Add the query and the mutation to `Query` and `Mutation` in `schema.graphqls` (below)
 
 **Database:**
-- Add statistics table + sequence to `V1__initial_schema.sql`, with `version BIGINT NOT NULL DEFAULT 0`
+- Add statistics table + sequence `{sport}_stats_seq` to `V1__initial_schema.sql`, with `version BIGINT NOT NULL DEFAULT 0`. Every statistic column is nullable
   - Declare the sequence `INCREMENT BY 50` without `CACHE`: a cache is per connection, so ids would not rise in insert order
+  - Foreign keys to `playground_user` and `game` with `ON DELETE CASCADE`
+  - `UNIQUE (user_id, game_id)` in that order, and an index on `game_id`. Do not add an index on `user_id`: the unique key serves reads by user
 
 ### GraphQL operations to add:
 
-Add queries and mutations following the volleyball pattern in `statistics.graphqls`:
+Add the query and the mutation following the volleyball pattern in `schema.graphqls`, with the same descriptions:
 ```graphql
-# Queries
-{sport}Statistics(filter: {Sport}StatisticsFilterInput!, sort: [{Sport}StatisticsSortInput!], ...): {Sport}StatisticsConnection!
-
-# Mutations
-save{Sport}Statistics(input: Save{Sport}StatisticsInput!): Save{Sport}StatisticsResult!
-save{Sport}StatisticsBulk(input: Save{Sport}StatisticsBulkInput!): Save{Sport}StatisticsBulkResult!
+{sport}Stats(
+  input: {Sport}StatsFilterInput!
+  sort: [{Sport}StatsSortInput!]
+  first: Int
+  after: String
+  last: Int
+  before: String
+): {Sport}StatsConnection!
 ```
+```graphql
+save{Sport}Stats(
+  input: Save{Sport}StatsInput!
+): Save{Sport}StatsResult!
+```
+
+There is no delete mutation; `deleteStats` exists on the service only.
 
 ---
 
 ## Step 12: Cerbos Policy
 
-**Create:** `cerbos/policies/{sport}_statistics.yaml`
+**Create:** `cerbos/policies/{sport}_stats.yaml` (one per category). `StatPoliciesIntegrationTest` finds the policies by this file name and checks each against the table of who may enter statistics and when.
 
-Copy an existing sport policy (e.g., `volleyball_statistics.yaml`) and change:
-- `resource: "{sport}-statistics"` — this must match the `RESOURCE_NAME` constant in the service implementation
-- Keep the same permission rules (read for all, create/update for owner/editor/participants, delete for owner)
+Copy an existing sport policy (e.g., `volleyball_stats.yaml`) and change:
+- `resource: "{sport}-stats"` — this must match the `{SPORT}_STATS_RESOURCE_NAME` constant in the service implementation, and is the file name with `-` for `_`
+
+Leave the rest as it is:
+- Keep the same permission rules (read for all; create/update for owner, editor, group admin and league admin, and for participants as the game's `stat_entry_mode` allows; delete for owner)
 - Keep the import of the `stat_entry` variables: `V.staff_may_enter` and `V.player_may_enter` say when stats may be entered, for every sport
 - The read action should produce `ALWAYS_ALLOWED` — game visibility filtering is handled separately by `AbstractStatisticService` via `GameVisibilityAttributeMaps`
+
+Add the sport to the table "Statistics by Sport" and to the list of statistics queries in `docs/authorization.md`.
 
 ---
 
@@ -610,16 +694,16 @@ Tests are a hard requirement - do not skip this step or defer it. Write tests as
 
 ### Service unit tests (1 per statistics entity):
 
-Follow `VolleyballStatsServiceImplTest` pattern (preferred — uses the current architecture). For each statistics entity, test:
-- Save (create new + update existing)
+Follow `VolleyballStatsServiceImplTest` pattern (preferred). For each statistics entity, test:
+- Save (allowed and refused)
 - Get with filters (by game, by user, by both)
 - Delete
 - Sport type validation (rejects wrong sport type)
-- Mocks needed: `{Sport}StatisticsRepository`, `GameService`, `GameParticipantService`, `PlaygroundUserRepository`, `PermissionService`, `GameParticipantUserIdResolver`, `GameOwnershipResolver`, `GameWriteGate`, `GameResultPresence`, `AdvisoryLock`, `EntityManager`
-- Add the entity to `StatisticRecalculateTest`, and the bulk mutation to `StatsMutation` and `StatsSaveIntegrationTest`
+- Derived values, if the entity overrides `recalculate()`
+- Mocks needed: `{Sport}StatsRepository`, `GameService`, `GameParticipantService`, `PlaygroundUserRepository`, `PermissionService`, `GameParticipantUserIdResolver`, `BlockedUserContext`, `GameOwnershipResolver`, `GameWriteGate`, `GameResultPresence`, `AdvisoryLock`, `EntityManager`, `PlanResourcesResult`. `GamePermissionPrincipals` is a real object
 
 **Files to create:**
-- `src/test/java/com/wilton/playground/statistic/service/impl/{Sport}StatisticsServiceImplTest.java`
+- `src/test/java/com/wilton/playground/statistic/service/impl/{Sport}StatsServiceImplTest.java`
 - (etc. for each statistics entity)
 
 ### Converter unit tests (1 per converter):
@@ -627,32 +711,53 @@ Follow `VolleyballStatsServiceImplTest` pattern (preferred — uses the current 
 Test that every field maps correctly. Follow existing converter test patterns.
 
 **Files to create/update:**
-- `src/test/java/com/wilton/playground/statistic/controller/converter/` - test each entity-to-DTO and input-to-request converter
+- `src/test/java/com/wilton/playground/statistic/controller/converter/` - test the entity-to-DTO and the data-to-request converter
+- `src/test/java/com/wilton/playground/core/controller/converter/sport/{sport}/` - test each metadata converter
 - `src/test/java/com/wilton/playground/core/controller/converter/CreateGameInputGraphQLDtoToCreateGameRequestTest.java` - add test for {sport} input
 - `src/test/java/com/wilton/playground/core/controller/converter/UpdateGameInputGraphQLDtoToUpdateGameRequestTest.java` - add test for {sport} metadata
 
 ### Integration tests:
 
-Follow `VolleyballIntegrationTest` pattern (preferred) using `HttpGraphQlTester` + Testcontainers. Test:
+Follow `VolleyballIntegrationTest` pattern (preferred) using `HttpGraphQlTester` + Testcontainers. It extends `AbstractGameRecordingIntegrationTest` and saves through `StatsTestClient.save(...)` with a `StatsMutation`. Test:
 - Creating a game with the new sport type
 - Querying game metadata
 - Updating participant metadata
-- Statistics CRUD (save single, save bulk, query, delete)
-- Game visibility filtering (statistics respect game visibility settings)
+- Statistics: save for one player and for several, a player not in the game, a game of another sport, query
+- Game visibility filtering (`assertStatsReadableOnlyWithToken`)
 
 **Files to create:**
 - `src/test/java/com/wilton/playground/integration/{Sport}IntegrationTest.java`
+
+### Existing tests to extend:
+
+These list every sport or every statistics category by hand. Some fail until the new one is there; the others just do not cover it.
+
+Every sport:
+- `integration/AbstractIntegrationTest` - add the new tables to the `TRUNCATE` list
+- `integration/ConfirmFinalizesIntegrationTest` - `leagueSports()`
+- `core/service/impl/GameMetadataServiceImplTest`, `ParticipationRuleTest`, `GameOutcomeServiceImplTest`, `GameRecordingServiceImplTest`
+- `league/shared/service/dto/GameDefaultsTest`
+- `league/competition/controller/GameResultSchemaContributorTest` - `SportAllowsDraws`
+- Tests that call the constructor of a record or class that got a new component, e.g. `new ParticipantMetadataInputGraphQLDto(...)`
+
+Every statistics category:
+- `integration/StatsMutation` - add the mutation and its response field; `StatsSaveIntegrationTest.everyMutation()` and `StatsHiddenPlayersIntegrationTest.everyStatistic()` use it. Derived values also get a test in `StatsSaveIntegrationTest.DerivedValues`
+- `statistic/domain/StatisticRecalculateTest`
+- `statistic/controller/StatsFilterValidationGraphQlTest` and `StatsHiddenPlayersGraphQlTest`
+- `statistic/repository/StatsByUserIndexTest` and `StatsDeleteForGameAndUsersTest`
+- `statistic/service/impl/StatisticParticipantRemovalHookTest`
+- `configuration/graphql/SchemaConventionsTest` - add `statsUser("{Sport}Stats.user")` and, in `gameWriteUnions_carryGameReadOnlyError`, `"Save{Sport}StatsResult"`
 
 ---
 
 ## Commit Structure
 
-Adding a sport type touches ~50-60 files across many layers. Organize commits by dependency order so each one compiles on its own and the PR is reviewable:
+Adding a sport type touches ~90 files, tests included, across many layers. Organize commits by dependency order so each one compiles on its own and the PR is reviewable:
 
 1. **Format enum** (if applicable) - New `{Sport}Format.java` (additive, nothing breaks)
-2. **Core scaffolding** - SportType enum, game.graphqls changes, domain entities, sealed permits, repositories, service DTOs, GraphQL DTOs, converters, service impls, controllers, DB migration
-3. **Statistics module** - Statistics entity, repository, service, controller, DTOs, converters, GraphQL schema, DB table
-4. **Cerbos policies** - Authorization policy YAML files
+2. **Core scaffolding** - SportType enum, game.graphqls and game-result.graphqls changes, domain entities, sealed permits, repositories, service DTOs, GraphQL DTOs, converters, service impls, league module, controllers, type resolvers, DB migration. The switch in `StatisticParticipantRemovalHook` needs the new value to compile: add it to the `case SOFTBALL, SWIM` branch until commit 3
+3. **Statistics module** - Statistics entity, repository, service, removal hook, controller, DTOs, converters, GraphQL schema, DB table
+4. **Cerbos policies** - Authorization policy YAML files, `STAT_RESOURCE_BY_SPORT` (step 9d), `docs/authorization.md`
 5. **Tests** - All new/updated test files
 
 Run `./gradlew spotlessApply && ./gradlew classes` before each commit to ensure it compiles cleanly.
@@ -674,10 +779,12 @@ After all changes, run:
 ./gradlew bootRun --args='--spring.profiles.active=local'
 ```
 
-The Java compiler is your best friend here - sealed interfaces mean any missed `switch` case is a compile error. But manually verify:
+The Java compiler is your best friend here - a missed `case` in a switch without a `default` is a compile error. But manually verify:
 - [ ] GraphQL schema has all new types in unions and @oneOf inputs
+- [ ] The switches with a `default` have the new case: `GameMetadataServiceImpl`, `ParticipantMetadataServiceImpl`, the type resolvers in `GraphQLConfig`
+- [ ] The three `if`/`else` input converters of step 8 and the two of the league module know the sport
 - [ ] Database tables are created with correct FK relationships
-- [ ] Cerbos policy exists for the sport's statistics
+- [ ] Cerbos policy exists for the sport's statistics, and `STAT_RESOURCE_BY_SPORT` names it
 - [ ] Statistics entity covers the sport's standard stat categories
 - [ ] Service unit tests exist and pass for each statistics entity
 - [ ] Converter unit tests exist and pass for each converter
