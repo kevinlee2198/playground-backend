@@ -2,14 +2,34 @@ package com.wilton.playground.core.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.RETURNS_SELF;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.client.ExpectedCount.times;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withNoContent;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withResourceNotFound;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.wilton.playground.core.domain.MediaSource;
 import com.wilton.playground.core.domain.UrlResolutionErrorCode;
 import com.wilton.playground.core.service.exception.UrlResolutionException;
+import java.io.IOException;
+import java.net.SocketTimeoutException;
+import java.net.URI;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.MockitoAnnotations;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.test.web.client.MockRestServiceServer;
+import org.springframework.test.web.client.ResponseCreator;
 import org.springframework.web.client.RestClient;
 
 class UrlResolutionServiceImplTest {
@@ -224,6 +244,131 @@ class UrlResolutionServiceImplTest {
             String exactUrl = "https://ex.com/" + "a".repeat(2033);
             assertThat(exactUrl.length()).isEqualTo(2048);
             service.validateUrlLength(exactUrl);
+        }
+    }
+
+    @Nested
+    @ExtendWith(OutputCaptureExtension.class)
+    class PastedUrlStaysPrivate {
+
+        private static final String MARKER = "leaked-marker";
+        private static final String PASTED_URL = "https://8.8.8.8/" + MARKER;
+        private static final String YOUTUBE_URL = "https://www.youtube.com/" + MARKER;
+        private static final String INSTAGRAM_URL = "https://www.instagram.com/" + MARKER;
+
+        private MockRestServiceServer server;
+
+        @BeforeEach
+        void setUp() {
+            RestClient.Builder mockedClient = RestClient.builder();
+            server = MockRestServiceServer.bindTo(mockedClient).build();
+            RestClient.Builder builder = mock(RestClient.Builder.class, RETURNS_SELF);
+            when(builder.build()).thenReturn(mockedClient.build());
+            service = new UrlResolutionServiceImpl(builder, "made-up-app-token");
+        }
+
+        @Test
+        void tooManyRedirects_logsTheLimitOnly(CapturedOutput output) {
+            server.expect(times(3), method(HttpMethod.HEAD)).andRespond(redirectTo("https://example.test/" + MARKER));
+            server.expect(method(HttpMethod.GET)).andRespond(withResourceNotFound());
+
+            service.resolve(PASTED_URL);
+
+            assertThat(output.getAll())
+                    .contains("Redirect chain exceeded 3 hops")
+                    .doesNotContain(MARKER, "example.test", "8.8.8.8");
+        }
+
+        @Test
+        void emptyOEmbedAnswer_logsTheSourceOnly(CapturedOutput output) {
+            expectRedirectTo(YOUTUBE_URL);
+            server.expect(method(HttpMethod.GET)).andRespond(withNoContent());
+            server.expect(method(HttpMethod.GET)).andRespond(withResourceNotFound());
+
+            service.resolve(PASTED_URL);
+
+            assertThat(output.getAll())
+                    .contains("oEmbed returned null (source: YOUTUBE)")
+                    .doesNotContain(MARKER, "youtube.com");
+        }
+
+        @Test
+        void failedOEmbed_logsTheSourceAndTheClassOnly(CapturedOutput output) {
+            expectRedirectTo(YOUTUBE_URL);
+            server.expect(method(HttpMethod.GET)).andRespond(withException(new IOException(MARKER)));
+            server.expect(method(HttpMethod.GET)).andRespond(withResourceNotFound());
+
+            service.resolve(PASTED_URL);
+
+            assertThat(output.getAll())
+                    .contains("oEmbed fetch failed (source: YOUTUBE): ResourceAccessException")
+                    .doesNotContain(MARKER, "youtube.com");
+        }
+
+        @Test
+        void failedInstagramOEmbed_logsTheClassOnly(CapturedOutput output) {
+            expectRedirectTo(INSTAGRAM_URL);
+            server.expect(method(HttpMethod.GET)).andRespond(withException(new IOException(MARKER)));
+            server.expect(method(HttpMethod.GET)).andRespond(withResourceNotFound());
+
+            service.resolve(PASTED_URL);
+
+            assertThat(output.getAll())
+                    .contains("Instagram oEmbed fetch failed: ResourceAccessException")
+                    .doesNotContain(MARKER, "instagram.com", "graph.facebook.com");
+        }
+
+        @Test
+        void failedOpenGraph_logsTheClassOnly(CapturedOutput output) {
+            server.expect(method(HttpMethod.HEAD)).andRespond(withSuccess());
+            server.expect(method(HttpMethod.GET)).andRespond(withException(new IOException(MARKER)));
+
+            service.resolve(PASTED_URL);
+
+            assertThat(output.getAll())
+                    .contains("OpenGraph extraction failed: ResourceAccessException")
+                    .doesNotContain(MARKER, "8.8.8.8");
+        }
+
+        @Test
+        void failedRedirect_throwsAFixedMessage() {
+            server.expect(method(HttpMethod.HEAD)).andRespond(withException(new IOException(MARKER)));
+
+            assertThatThrownBy(() -> service.resolve(PASTED_URL))
+                    .isInstanceOf(UrlResolutionException.class)
+                    .hasMessage("Failed to follow redirect");
+        }
+
+        @Test
+        void timedOutRequest_throwsAFixedMessage() {
+            server.expect(method(HttpMethod.HEAD)).andRespond(withException(new SocketTimeoutException(MARKER)));
+
+            assertThatThrownBy(() -> service.resolve(PASTED_URL))
+                    .isInstanceOf(UrlResolutionException.class)
+                    .hasMessage("Request timed out");
+        }
+
+        @Test
+        void malformedUrl_throwsAFixedMessage() {
+            assertThatThrownBy(() -> service.validateScheme("https://example.test/" + MARKER + " a"))
+                    .isInstanceOf(UrlResolutionException.class)
+                    .hasMessage("Invalid URL format");
+        }
+
+        @Test
+        void unknownHost_throwsAFixedMessage() {
+            assertThatThrownBy(() -> service.resolveAndValidateIp(MARKER + ".invalid"))
+                    .isInstanceOf(UrlResolutionException.class)
+                    .hasMessage("DNS resolution failed");
+        }
+
+        private void expectRedirectTo(String url) {
+            server.expect(method(HttpMethod.HEAD)).andRespond(redirectTo(url));
+            server.expect(method(HttpMethod.HEAD)).andRespond(withSuccess());
+        }
+
+        private ResponseCreator redirectTo(String url) {
+            return withStatus(HttpStatus.FOUND).location(URI.create(url));
         }
     }
 }

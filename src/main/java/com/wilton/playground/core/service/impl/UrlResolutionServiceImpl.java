@@ -288,9 +288,8 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
     private URI parseUri(String url) {
         try {
             return new URI(url);
-        } catch (URISyntaxException e) {
-            throw new UrlResolutionException(
-                    "Invalid URL format: " + e.getMessage(), UrlResolutionErrorCode.UNSUPPORTED_FORMAT);
+        } catch (URISyntaxException _) {
+            throw new UrlResolutionException("Invalid URL format", UrlResolutionErrorCode.UNSUPPORTED_FORMAT);
         }
     }
 
@@ -304,9 +303,8 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
             for (InetAddress address : addresses) {
                 validateNotPrivateIp(address);
             }
-        } catch (UnknownHostException e) {
-            throw new UrlResolutionException(
-                    "DNS resolution failed for " + hostname, UrlResolutionErrorCode.UNREACHABLE);
+        } catch (UnknownHostException _) {
+            throw new UrlResolutionException("DNS resolution failed", UrlResolutionErrorCode.UNREACHABLE);
         }
     }
 
@@ -415,16 +413,13 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
                 throw e;
             } catch (Exception e) {
                 if (e.getCause() instanceof SocketTimeoutException || e.getCause() instanceof ConnectTimeoutException) {
-                    throw new UrlResolutionException(
-                            "Request timed out for " + currentUrl, UrlResolutionErrorCode.TIMEOUT);
+                    throw new UrlResolutionException("Request timed out", UrlResolutionErrorCode.TIMEOUT);
                 }
-                throw new UrlResolutionException(
-                        "Failed to follow redirect for " + currentUrl + ": " + e.getMessage(),
-                        UrlResolutionErrorCode.UNREACHABLE);
+                throw new UrlResolutionException("Failed to follow redirect", UrlResolutionErrorCode.UNREACHABLE);
             }
         }
 
-        log.warn("Redirect chain exceeded {} hops for URL: {}", MAX_REDIRECTS, url);
+        log.warn("Redirect chain exceeded {} hops", MAX_REDIRECTS);
         return currentUrl;
     }
 
@@ -468,7 +463,7 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
                     restClient.get().uri(URI.create(oEmbedUrl)).retrieve().body(Map.class);
 
             if (oEmbedResponse == null) {
-                log.warn("oEmbed returned null for URL: {}", url);
+                log.warn("oEmbed returned null (source: {})", source);
                 return null;
             }
 
@@ -476,7 +471,8 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
             oEmbedCache.put(url, new CachedOEmbedResult(data, Instant.now().plus(OEMBED_CACHE_TTL)));
             return data;
         } catch (Exception e) {
-            log.warn("oEmbed fetch failed for {} (source: {})", url, source, e);
+            log.warn(
+                    "oEmbed fetch failed (source: {}): {}", source, e.getClass().getSimpleName());
             return null;
         }
     }
@@ -504,7 +500,7 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
             oEmbedCache.put(url, new CachedOEmbedResult(data, Instant.now().plus(OEMBED_CACHE_TTL)));
             return data;
         } catch (Exception e) {
-            log.warn("Instagram oEmbed fetch failed for {}", url, e);
+            log.warn("Instagram oEmbed fetch failed: {}", e.getClass().getSimpleName());
             return null;
         }
     }
@@ -554,7 +550,7 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
         } catch (UrlResolutionException e) {
             throw e;
         } catch (Exception e) {
-            log.warn("OpenGraph extraction failed for {}", url, e);
+            log.warn("OpenGraph extraction failed: {}", e.getClass().getSimpleName());
             return null;
         }
     }

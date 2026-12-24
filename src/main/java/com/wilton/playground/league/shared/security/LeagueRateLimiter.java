@@ -30,7 +30,7 @@ public class LeagueRateLimiter {
 
         EstimationProbe probe = bucket.estimateAbilityToConsume(tokens);
         long retryAfterNanos = probe.getNanosToWaitForRefill();
-        log.warn("Rate limit exhausted for key '{}' (retry after {}ns)", bucketKey, retryAfterNanos);
+        log.warn("Rate limit exhausted for {} (retry after {}ns)", kind.key(), retryAfterNanos);
         throw new RateLimitException("Rate limit exceeded for " + kind.key(), retryAfterNanos);
     }
 
