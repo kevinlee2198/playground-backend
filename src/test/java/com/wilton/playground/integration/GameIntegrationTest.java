@@ -6,8 +6,12 @@ import static com.wilton.playground.integration.StatsTestClient.row;
 import static com.wilton.playground.integration.StatsTestClient.save;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
@@ -322,6 +326,56 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                     .path("game.viewerFollowingUsers.nodes")
                     .entityList(Object.class)
                     .hasSize(0);
+        }
+    }
+
+    @Nested
+    class FilterGamesByStatus {
+
+        private String upcomingId;
+        private String finishedId;
+        private String confirmedId;
+
+        @BeforeEach
+        void createOneGamePerStatus() {
+            HttpGraphQlTester tester = authenticatedTester("integ-game-status-filter");
+            upcomingId = createBasketballGameAndGetId(tester);
+            finishedId = createBasketballGameAndGetId(tester);
+            startGame(tester, finishedId);
+            endGame(tester, finishedId);
+            confirmedId = createBasketballGameAndGetId(tester);
+            startGame(tester, confirmedId);
+            endGame(tester, confirmedId);
+            finalizeGameResults(tester, confirmedId);
+        }
+
+        @Test
+        void severalStatuses_returnGamesInAnyOfThem() {
+            assertThat(gameIds("[COMPLETE, FINALIZED]")).containsExactlyInAnyOrder(finishedId, confirmedId);
+        }
+
+        @Test
+        void oneStatus_returnsOnlyGamesInIt() {
+            assertThat(gameIds("[FINALIZED]")).containsExactly(confirmedId);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"null", "[]"})
+        void nullOrEmpty_returnsEveryStatus(String gameStatuses) {
+            assertThat(gameIds(gameStatuses)).containsExactlyInAnyOrder(upcomingId, finishedId, confirmedId);
+        }
+
+        private List<String> gameIds(String gameStatuses) {
+            return graphQlTester
+                    .document("""
+                            query {
+                              games(input: { gameStatuses: %s }, first: 10) { edges { node { id } } }
+                            }
+                            """.formatted(gameStatuses))
+                    .execute()
+                    .path("games.edges[*].node.id")
+                    .entityList(String.class)
+                    .get();
         }
     }
 

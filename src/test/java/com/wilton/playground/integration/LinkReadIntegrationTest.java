@@ -203,7 +203,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
             for (String filter : List.of("", "sportType: TENNIS", NEAR_THE_COURT)) {
                 assertThat(listedIds(reader, filter)).contains(plannedId).doesNotContain(loggedId);
             }
-            assertThat(listedIds(reader, "gameStatus: COMPLETE")).doesNotContain(loggedId);
+            assertThat(listedIds(reader, "gameStatuses: [COMPLETE]")).doesNotContain(loggedId);
         }
         assertThat(listedIds(graphQlTester, "myGames: true")).doesNotContain(loggedId);
     }
@@ -217,7 +217,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
         for (String filter : List.of("", "sportType: TENNIS", NEAR_THE_COURT)) {
             assertThat(listedIds(logger.tester(), filter)).contains(plannedId).doesNotContain(loggedId);
         }
-        assertThat(listedIds(logger.tester(), "gameStatus: COMPLETE")).doesNotContain(loggedId);
+        assertThat(listedIds(logger.tester(), "gameStatuses: [COMPLETE]")).doesNotContain(loggedId);
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.wilton.playground.core.service.impl;
 
 import com.wilton.playground.common.security.queryplan.SqlQueryPlanResult;
+import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -51,9 +52,11 @@ final class GameQueryBuilder {
             parameters.put("startBefore", request.getStartBefore());
         }
 
-        if (request.getGameStatus() != null) {
-            whereClauses.add("g.game_status = :gameStatus");
-            parameters.put("gameStatus", request.getGameStatus().name());
+        if (request.getGameStatuses() != null && !request.getGameStatuses().isEmpty()) {
+            whereClauses.add("g.game_status IN (:gameStatuses)");
+            parameters.put(
+                    "gameStatuses",
+                    request.getGameStatuses().stream().map(GameStatus::name).toList());
         }
 
         if (Boolean.TRUE.equals(request.getOrganizedByMe()) && request.getViewerUserId() != null) {

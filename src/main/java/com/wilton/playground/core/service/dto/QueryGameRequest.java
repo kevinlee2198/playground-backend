@@ -3,6 +3,7 @@ package com.wilton.playground.core.service.dto;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
 import java.time.Instant;
+import java.util.List;
 
 public class QueryGameRequest {
 
@@ -12,7 +13,7 @@ public class QueryGameRequest {
     private Instant startAfter;
     private Instant startBefore;
     private SportType sportType;
-    private GameStatus gameStatus;
+    private List<GameStatus> gameStatuses;
     private Boolean organizedByMe;
     private Boolean invitedToMe;
     private Boolean myGames;
@@ -51,12 +52,12 @@ public class QueryGameRequest {
         this.sportType = sportType;
     }
 
-    public GameStatus getGameStatus() {
-        return gameStatus;
+    public List<GameStatus> getGameStatuses() {
+        return gameStatuses;
     }
 
-    public void setGameStatus(GameStatus gameStatus) {
-        this.gameStatus = gameStatus;
+    public void setGameStatuses(List<GameStatus> gameStatuses) {
+        this.gameStatuses = gameStatuses;
     }
 
     public Boolean getOrganizedByMe() {

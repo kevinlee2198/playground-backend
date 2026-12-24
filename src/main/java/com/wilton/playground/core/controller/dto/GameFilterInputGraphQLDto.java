@@ -4,13 +4,14 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
 import jakarta.validation.Valid;
 import java.time.Instant;
+import java.util.List;
 
 public record GameFilterInputGraphQLDto(
         Long userId,
         Instant startAfter,
         Instant startBefore,
         SportType sportType,
-        GameStatus gameStatus,
+        List<GameStatus> gameStatuses,
         Boolean organizedByMe,
         Boolean invitedToMe,
         Boolean myGames,

@@ -99,23 +99,23 @@ class GameQueryBuilderTest {
         }
 
         @Test
-        void gameStatus_addsWhereClause() {
+        void gameStatuses_addsWhereClause() {
             QueryGameRequest request = emptyRequest();
-            request.setGameStatus(GameStatus.SCHEDULED);
+            request.setGameStatuses(List.of(GameStatus.COMPLETE, GameStatus.FINALIZED));
             SqlQueryPlanResult cerbos = new SqlQueryPlanResult.AlwaysAllowed();
 
             GameQueryBuilder.Result result =
                     GameQueryBuilder.build(request, cerbos, Set.of()).orElseThrow();
 
-            assertThat(result.sql()).contains("g.game_status = :gameStatus");
-            assertThat(result.parameters()).containsEntry("gameStatus", "SCHEDULED");
+            assertThat(result.sql()).contains("g.game_status IN (:gameStatuses)");
+            assertThat(result.parameters()).containsEntry("gameStatuses", List.of("COMPLETE", "FINALIZED"));
         }
 
         @Test
         void multipleSimpleFilters_allAnded() {
             QueryGameRequest request = emptyRequest();
             request.setSportType(SportType.BASKETBALL);
-            request.setGameStatus(GameStatus.SCHEDULED);
+            request.setGameStatuses(List.of(GameStatus.SCHEDULED));
             Instant after = Instant.parse("2024-01-01T00:00:00Z");
             request.setStartAfter(after);
             SqlQueryPlanResult cerbos = new SqlQueryPlanResult.AlwaysAllowed();
@@ -124,7 +124,7 @@ class GameQueryBuilderTest {
                     GameQueryBuilder.build(request, cerbos, Set.of()).orElseThrow();
 
             assertThat(result.sql()).contains("g.sport_type = :sportType");
-            assertThat(result.sql()).contains("g.game_status = :gameStatus");
+            assertThat(result.sql()).contains("g.game_status IN (:gameStatuses)");
             assertThat(result.sql()).contains("g.start_date >= :startAfter");
             assertThat(result.sql()).contains("WHERE");
             assertThat(result.sql()).contains("AND");

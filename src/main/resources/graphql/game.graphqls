@@ -544,10 +544,8 @@ input GameFilterInput {
   Returns no games unless that user's game list is visible to the viewer (User.gameHistoryVisible); your own id always lists.
   """
   userId: ID
-  """
-  Equals
-  """
-  gameStatus: GameStatus
+  """Only games in one of these statuses. Null or empty: every status."""
+  gameStatuses: [GameStatus!]
   """
   When true, only returns games where the current viewer is an OWNER or EDITOR.
   """
