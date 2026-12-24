@@ -17,8 +17,6 @@ import java.util.OptionalInt;
 
 final class StatRowEdit<T extends AbstractStatistic> {
 
-    private static final int FAR_OUT_OF_RANGE = 1_000_000;
-
     private final StatSheet<T> sheet;
     private final T row;
     private final StatsChange change;
@@ -71,15 +69,14 @@ final class StatRowEdit<T extends AbstractStatistic> {
         }
         totals.forEach((name, total) -> {
             StatField<T> field = sheet.field(name);
-            long sum = Objects.requireNonNullElse(field.read(row), 0) + total;
-            write(field, Math.clamp(sum, -FAR_OUT_OF_RANGE, FAR_OUT_OF_RANGE));
+            write(field, Objects.requireNonNullElse(field.read(row), 0) + total);
         });
     }
 
-    private void write(StatField<T> field, int stored) {
+    private void write(StatField<T> field, long stored) {
         if (!field.kind().accepts(stored)) {
             throw new StatsNotAcceptedException();
         }
-        field.write(row, stored);
+        field.write(row, Math.toIntExact(stored));
     }
 }

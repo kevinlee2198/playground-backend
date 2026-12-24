@@ -117,8 +117,8 @@ class StatRowEditTest {
 
     @Test
     void valueOutOfItsRange_isNotAccepted() {
-        assertNotAccepted(VolleyballStats.SHEET, volleyball, set(Map.of("kills", -1)));
-        assertNotAccepted(VolleyballStats.SHEET, volleyball, set(Map.of("kills", 1000)));
+        assertNotAccepted(set(Map.of("kills", -1)));
+        assertNotAccepted(set(Map.of("kills", 1000)));
         assertNotAccepted(FootballOffensiveStats.SHEET, football, set(Map.of("passingYards", -100)));
         assertNotAccepted(BaseballPitchingStats.SHEET, pitching, set(Map.of("inningsPitched", 999.1)));
     }
@@ -126,7 +126,7 @@ class StatRowEditTest {
     @Test
     void valueAtTheEndOfItsRange_isAccepted() {
         assertThat(apply(set(Map.of("kills", 999)))).isEmpty();
-        assertThat(apply(FootballOffensiveStats.SHEET, football, set(Map.of("passingYards", -99))))
+        assertThat(StatRowEdit.apply(FootballOffensiveStats.SHEET, football, set(Map.of("passingYards", -99))))
                 .isEmpty();
         assertThat(applyPitching(set(Map.of("inningsPitched", 999.0)))).isEmpty();
     }
@@ -141,8 +141,6 @@ class StatRowEditTest {
         volleyball.setKills(998);
 
         assertNotAccepted(
-                VolleyballStats.SHEET,
-                volleyball,
                 increments(new StatIncrement("kills", 1), new StatIncrement("aces", 1), new StatIncrement("kills", 1)));
     }
 
@@ -155,13 +153,10 @@ class StatRowEditTest {
 
     @Test
     void incrementsTooLargeToAddUp_areNotAccepted() {
-        assertNotAccepted(
-                VolleyballStats.SHEET,
-                volleyball,
-                increments(
-                        new StatIncrement("kills", Integer.MAX_VALUE),
-                        new StatIncrement("kills", Integer.MAX_VALUE),
-                        new StatIncrement("kills", 2)));
+        assertNotAccepted(increments(
+                new StatIncrement("kills", Integer.MAX_VALUE),
+                new StatIncrement("kills", Integer.MAX_VALUE),
+                new StatIncrement("kills", 2)));
     }
 
     @Test
@@ -169,7 +164,7 @@ class StatRowEditTest {
         volleyball.setKills(3);
         volleyball.setAttackAttempts(4);
 
-        assertNotAccepted(VolleyballStats.SHEET, volleyball, set(Map.of("attackErrors", 2)));
+        assertNotAccepted(set(Map.of("attackErrors", 2)));
     }
 
     @Test
@@ -177,7 +172,7 @@ class StatRowEditTest {
         volleyball.setKills(3);
         volleyball.setAttackAttempts(4);
 
-        assertNotAccepted(VolleyballStats.SHEET, volleyball, increments(new StatIncrement("kills", 2)));
+        assertNotAccepted(increments(new StatIncrement("kills", 2)));
     }
 
     @Test
@@ -185,17 +180,14 @@ class StatRowEditTest {
         volleyball.setKills(3);
         volleyball.setAttackErrors(2);
 
-        assertNotAccepted(VolleyballStats.SHEET, volleyball, set(Map.of("attackAttempts", 4)));
+        assertNotAccepted(set(Map.of("attackAttempts", 4)));
     }
 
     @Test
     void refusedPart_isComparedAsItIsStored_soTheRowBreaksTheRule() {
         volleyball.setKills(3);
 
-        assertNotAccepted(
-                VolleyballStats.SHEET,
-                volleyball,
-                expecting(Map.of("kills", 1, "attackAttempts", 2), Map.of("kills", 0)));
+        assertNotAccepted(expecting(Map.of("kills", 1, "attackAttempts", 2), Map.of("kills", 0)));
     }
 
     @Test
@@ -203,10 +195,7 @@ class StatRowEditTest {
         volleyball.setKills(4);
         volleyball.setAttackAttempts(5);
 
-        assertNotAccepted(
-                VolleyballStats.SHEET,
-                volleyball,
-                expecting(Map.of("kills", 6, "attackAttempts", 6), Map.of("kills", 4, "attackAttempts", 3)));
+        assertNotAccepted(expecting(Map.of("kills", 6, "attackAttempts", 6), Map.of("kills", 4, "attackAttempts", 3)));
     }
 
     @Test
@@ -216,21 +205,21 @@ class StatRowEditTest {
         assertNotAccepted(BaseballPitchingStats.SHEET, pitching, set(Map.of("win", false, "creditedSave", true)));
     }
 
+    private void assertNotAccepted(StatsChange change) {
+        assertNotAccepted(VolleyballStats.SHEET, volleyball, change);
+    }
+
     private static <T extends AbstractStatistic> void assertNotAccepted(StatSheet<T> sheet, T row, StatsChange change) {
-        assertThatExceptionOfType(StatsNotAcceptedException.class).isThrownBy(() -> apply(sheet, row, change));
+        assertThatExceptionOfType(StatsNotAcceptedException.class)
+                .isThrownBy(() -> StatRowEdit.apply(sheet, row, change));
     }
 
     private List<RefusedStatChange> apply(StatsChange change) {
-        return apply(VolleyballStats.SHEET, volleyball, change);
+        return StatRowEdit.apply(VolleyballStats.SHEET, volleyball, change);
     }
 
     private List<RefusedStatChange> applyPitching(StatsChange change) {
-        return apply(BaseballPitchingStats.SHEET, pitching, change);
-    }
-
-    private static <T extends AbstractStatistic> List<RefusedStatChange> apply(
-            StatSheet<T> sheet, T row, StatsChange change) {
-        return StatRowEdit.apply(sheet, row, change);
+        return StatRowEdit.apply(BaseballPitchingStats.SHEET, pitching, change);
     }
 
     private static StatsChange set(Map<String, Object> values) {
