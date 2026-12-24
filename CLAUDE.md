@@ -99,6 +99,33 @@ Modules: a public class is not module API. A module may offer service interfaces
 
 New and changed code follows this section now. Existing code is being brought in line kind by kind, and each kind's rule is added to `VisibilityConventionsTest` as it is; `ModularityTests` checks the module rules. An exception goes in the test with its reason.
 
+## App-wide rules
+
+The web client and this server share these rules. New and changed code follows them; existing code is being brought in line. A feature that has to break one says so in its design, with the reason.
+
+- **The person's next step.** Add a separate error, field or state only where the person's next step differs and the app cannot take that step for them. Otherwise use the general one.
+- **Explicit types.** Simplify by removing cases nobody reads, never by turning types into codes, strings to parse or field/value pairs. Each statistics category keeps its own row type, and each kind of score its own type. The one exception is what a person may do: one general shape with one enum of actions, not a new permission type for each kind of thing.
+- **Nothing without a reader.** Add a mutation, field, setting, event or notification kind together with the screen that uses it, and remove what your change leaves unread. The league, group and organization modules were built before their screens and stay until those are designed.
+
+**Mutations**
+
+- **Refusals.** A refusal is a named exception and a member of the mutation's result union. `IllegalStateException` and `IllegalArgumentException` mean a bug of ours, because the app answers them with "try again".
+- **Error types.** Add one only if a screen shows something different for it or needs data it carries. The app never shows or reads `message`, so put nothing there that it needs.
+- **Already so is a success.** Unfollowing someone you don't follow, or joining a team you are in, succeeds. Deleting something that is gone is refused.
+- **Creating something** takes a `requestId`, and a repeat returns the first result, as `logGame` does.
+- **Several people at once.** The answer says who was left out. Never drop someone silently.
+- **Two people at once.** The last save wins. Add no `expectedVersion` input and no conflict error. Counted numbers can be changed by an amount, so that two people counting both count. When something runs out, such as a place in a team, a lock or a constraint decides, and the other person is refused.
+
+**Reads and events**
+
+- **Live events** carry the current state of what changed, worked out for the person who receives it, so the page can replace what it shows without another request.
+- **Hidden and missing look the same.** Never reveal that something exists to a person who may not see it.
+- **Lists.** Filter in the query, before the page is cut, so that a filtered list can always load its next page. Where a screen shows a count, give it a field of its own, like `followerCount`.
+- **Permissions.** What the page is told and what the action checks come from the same rule. The action always checks again.
+- **Scores.** A score nobody entered is null, never 0–0. Ties are allowed in every sport.
+
+**Tests.** Test a behaviour once, at the lowest layer that can see it. Who may see or do something is also tested through the whole server.
+
 ## GraphQL
 
 - Endpoint: `POST /graphql`
@@ -111,7 +138,7 @@ New and changed code follows this section now. Existing code is being brought in
 - **Pagination**: Cursor-based window pagination (Relay connections) for infinite scroll. Do not add `totalCount` to Connection types — it adds unnecessary `COUNT(*)` overhead and the frontend does not need it.
   - **Top-down (feed, notifications)**: Newest at top, scroll down for older → sort **DESC** + client uses `first`/`after`
   - **Bottom-up (chat)**: Oldest at top, newest at bottom, scroll up for older → sort **ASC** + client uses `last`/`before`
-- **Design**: Currently nothing is consuming this API so its design can change dynamically. Do not worry about breaking changes. Always aim for the most correct graphql design.
+- **Design**: The web client is the only consumer, and nothing is deployed. Breaking changes are fine when the client changes with them. Always aim for the most correct GraphQL design.
 
 ## External Services (Docker Compose)
 
