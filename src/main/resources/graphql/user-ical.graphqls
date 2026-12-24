@@ -3,7 +3,7 @@ type RotateIcalTokenResponse {
     rotatedAt: DateTime!
 }
 
-union RotateIcalTokenResult = RotateIcalTokenResponse | RateLimitedError
+union RotateIcalTokenResult = RotateIcalTokenResponse | RefusedError | RateLimitedError
 
 extend type Mutation {
     """

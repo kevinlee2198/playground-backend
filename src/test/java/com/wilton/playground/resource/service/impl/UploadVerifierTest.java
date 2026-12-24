@@ -17,9 +17,9 @@ import ch.qos.logback.core.read.ListAppender;
 import com.wilton.playground.resource.domain.FileFormat;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.UploadPurpose;
-import com.wilton.playground.resource.domain.UploadRejectionReason;
 import com.wilton.playground.resource.service.S3StorageClient;
-import com.wilton.playground.resource.service.UploadRejectedException;
+import com.wilton.playground.resource.service.UploadContentMismatchException;
+import com.wilton.playground.resource.service.UploadNotArrivedException;
 import com.wilton.playground.resource.service.dto.StoredObject;
 import java.util.List;
 import java.util.Optional;
@@ -70,9 +70,7 @@ class UploadVerifierTest {
         when(s3.head(KEY)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> verifier.verify(pending(UploadPurpose.GAME_MEDIA, "image/png", 10)))
-                .isInstanceOfSatisfying(
-                        UploadRejectedException.class,
-                        e -> assertThat(e.getReason()).isEqualTo(UploadRejectionReason.NOT_UPLOADED));
+                .isInstanceOf(UploadNotArrivedException.class);
 
         verify(s3, never()).deleteRejectedObject(any());
         verify(s3, never()).readPrefix(anyString(), anyString(), anyInt());
@@ -199,7 +197,7 @@ class UploadVerifierTest {
                 logsDuring(() -> verifier.verify(pending(UploadPurpose.GAME_MEDIA, "image/png", 10)));
 
         assertThat(warnings(events, "upload_rejected"))
-                .containsExactly("upload_rejected resourceId=7 purpose=GAME_MEDIA reason=NOT_UPLOADED"
+                .containsExactly("upload_rejected purpose=GAME_MEDIA reason=NOT_UPLOADED"
                         + " declared=PNG detected=UNRECOGNIZED");
     }
 
@@ -212,7 +210,7 @@ class UploadVerifierTest {
                 logsDuring(() -> verifier.verify(pendingFor(UploadPurpose.GAME_MEDIA, "image/jpeg", html)));
 
         assertThat(warnings(events, "upload_rejected"))
-                .containsExactly("upload_rejected resourceId=7 purpose=GAME_MEDIA reason=CONTENT_MISMATCH"
+                .containsExactly("upload_rejected purpose=GAME_MEDIA reason=CONTENT_MISMATCH"
                         + " declared=JPEG detected=UNRECOGNIZED");
     }
 
@@ -225,7 +223,7 @@ class UploadVerifierTest {
                 logsDuring(() -> verifier.verify(pendingFor(UploadPurpose.USER_PROFILE_PICTURE, "image/jpeg", gif)));
 
         assertThat(warnings(events, "upload_rejected"))
-                .containsExactly("upload_rejected resourceId=7 purpose=USER_PROFILE_PICTURE"
+                .containsExactly("upload_rejected purpose=USER_PROFILE_PICTURE"
                         + " reason=CONTENT_MISMATCH declared=JPEG detected=GIF");
     }
 
@@ -240,10 +238,9 @@ class UploadVerifierTest {
         assertThat(events)
                 .filteredOn(event -> event.getLevel() == Level.ERROR)
                 .extracting(ILoggingEvent::getFormattedMessage)
-                .containsExactly(
-                        "upload_size_mismatch resourceId=7 declared=" + (png.length + 1L) + " stored=" + png.length);
+                .containsExactly("upload_size_mismatch declared=" + (png.length + 1L) + " stored=" + png.length);
         assertThat(warnings(events, "upload_rejected"))
-                .containsExactly("upload_rejected resourceId=7 purpose=GAME_MEDIA reason=CONTENT_MISMATCH"
+                .containsExactly("upload_rejected purpose=GAME_MEDIA reason=CONTENT_MISMATCH"
                         + " declared=PNG detected=UNRECOGNIZED");
     }
 
@@ -256,7 +253,7 @@ class UploadVerifierTest {
         List<ILoggingEvent> events =
                 logsDuring(() -> verifier.verify(pendingFor(UploadPurpose.GAME_MEDIA, "image/jpeg", html)));
 
-        assertThat(warnings(events, "orphaned_object")).hasSize(1);
+        assertThat(warnings(events, "orphaned_object")).containsExactly("orphaned_object reason=SdkClientException");
         assertThat(warnings(events, "upload_rejected")).hasSize(1);
     }
 
@@ -282,7 +279,8 @@ class UploadVerifierTest {
         appender.start();
         logger.addAppender(appender);
         try {
-            assertThatThrownBy(action::run).isInstanceOf(UploadRejectedException.class);
+            assertThatThrownBy(action::run)
+                    .isInstanceOfAny(UploadContentMismatchException.class, UploadNotArrivedException.class);
         } finally {
             logger.detachAppender(appender);
         }
@@ -298,9 +296,6 @@ class UploadVerifierTest {
     }
 
     private void assertContentMismatch(ResourceMetadata pending) {
-        assertThatThrownBy(() -> verifier.verify(pending))
-                .isInstanceOfSatisfying(
-                        UploadRejectedException.class,
-                        e -> assertThat(e.getReason()).isEqualTo(UploadRejectionReason.CONTENT_MISMATCH));
+        assertThatThrownBy(() -> verifier.verify(pending)).isInstanceOf(UploadContentMismatchException.class);
     }
 }

@@ -229,14 +229,13 @@ class LogoUploadGuardTest {
         }
 
         @Test
-        void adminOfArchived_isUnavailableTargetArchived() {
+        void adminOfArchived_isUnavailable() {
             stubTarget(true);
             stubVerdicts(true, true);
 
             Outcome outcome = checkCapturingWarnings();
 
-            assertThat(outcome.decision())
-                    .isEqualTo(new UploadTargetDecision.Unavailable(LogoUploadGuard.TARGET_ARCHIVED));
+            assertThat(outcome.decision()).isEqualTo(new UploadTargetDecision.Unavailable());
             assertThat(outcome.warnings()).isEmpty();
         }
 

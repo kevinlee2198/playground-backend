@@ -27,7 +27,6 @@ class ChatMediaUploadGuard implements UploadTargetGuard {
 
     private static final String CHAT_ROOM_RESOURCE_NAME = "chat-room";
     private static final String CHAT_MESSAGE_RESOURCE_NAME = "chat-message";
-    private static final String TARGET_READ_ONLY = "TARGET_READ_ONLY";
 
     private final ChatRoomRepository chatRoomRepository;
     private final ChatRoomMemberRepository chatRoomMemberRepository;
@@ -78,7 +77,7 @@ class ChatMediaUploadGuard implements UploadTargetGuard {
             return new UploadTargetDecision.Denied();
         }
         if (chatRoom.getReadOnlyAt() != null) {
-            return new UploadTargetDecision.Unavailable(TARGET_READ_ONLY);
+            return new UploadTargetDecision.Unavailable();
         }
         return new UploadTargetDecision.Allowed();
     }

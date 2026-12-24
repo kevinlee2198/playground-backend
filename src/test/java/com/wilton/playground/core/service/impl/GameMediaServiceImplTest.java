@@ -574,8 +574,7 @@ class GameMediaServiceImplTest {
 
             assertThatThrownBy(() -> service.confirmUploadedMedia(10L, principal))
                     .isInstanceOf(IllegalStateException.class)
-                    .hasMessageContaining("10")
-                    .hasMessageNotContaining("game-media/1/a.pdf");
+                    .hasMessage("Stored resource has a non-canonical MIME type");
             verify(gameMediaRepository, never()).save(any());
         }
 

@@ -21,7 +21,6 @@ class GameMediaUploadGuard implements UploadTargetGuard {
     private static final Logger log = LoggerFactory.getLogger(GameMediaUploadGuard.class);
 
     private static final String GAME_ENTITY_NAME = "game";
-    private static final String TARGET_NOT_ACCEPTING_MEDIA = "TARGET_NOT_ACCEPTING_MEDIA";
 
     private final GameRepository gameRepository;
     private final GameService gameService;
@@ -57,7 +56,7 @@ class GameMediaUploadGuard implements UploadTargetGuard {
             return new UploadTargetDecision.Denied();
         }
         if (!GameMediaService.MEDIA_ADD_STATUSES.contains(game.getGameStatus())) {
-            return new UploadTargetDecision.Unavailable(TARGET_NOT_ACCEPTING_MEDIA);
+            return new UploadTargetDecision.Unavailable();
         }
         return new UploadTargetDecision.Allowed();
     }

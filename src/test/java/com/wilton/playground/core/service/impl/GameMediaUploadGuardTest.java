@@ -90,7 +90,7 @@ class GameMediaUploadGuardTest {
 
         UploadTargetDecision expected = GameMediaService.MEDIA_ADD_STATUSES.contains(status)
                 ? new UploadTargetDecision.Allowed()
-                : new UploadTargetDecision.Unavailable("TARGET_NOT_ACCEPTING_MEDIA");
+                : new UploadTargetDecision.Unavailable();
         assertThat(check()).isEqualTo(expected);
     }
 

@@ -1,21 +1,16 @@
 package com.wilton.playground.resource.service.impl;
 
-import com.wilton.playground.resource.service.exception.UploadRateLimitException;
+import com.wilton.playground.common.exception.RateLimitedException;
 import io.github.bucket4j.Bandwidth;
 import io.github.bucket4j.Bucket;
-import io.github.bucket4j.ConsumptionProbe;
 import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
 class UploadRateLimiter {
-
-    private static final Logger log = LoggerFactory.getLogger(UploadRateLimiter.class);
 
     private static final int PER_MINUTE_LIMIT = 30;
     private static final int PER_HOUR_LIMIT = 200;
@@ -36,13 +31,9 @@ class UploadRateLimiter {
 
     public void consume(Long userId) {
         Bucket bucket = buckets.computeIfAbsent(userId, _ -> newBucket());
-        ConsumptionProbe probe = bucket.tryConsumeAndReturnRemaining(1);
-        if (probe.isConsumed()) {
-            return;
+        if (!bucket.tryConsume(1)) {
+            throw new RateLimitedException("Too many uploads requested");
         }
-        int retryAfterSeconds = (int) Math.max(1, Math.ceil(probe.getNanosToWaitForRefill() / 1_000_000_000.0));
-        log.warn("rate_limited userId={} operation=requestUpload", userId);
-        throw new UploadRateLimitException(retryAfterSeconds);
     }
 
     private Bucket newBucket() {

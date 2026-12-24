@@ -22,8 +22,6 @@ class RefusalInterceptor implements MethodInterceptor {
 
     private static final String OUR_PACKAGE = "com.wilton.playground.";
 
-    private static final int RETRY_AFTER_SECONDS = 60;
-
     @Override
     public Object invoke(MethodInvocation invocation) throws Throwable {
         Method handler = invocation.getMethod();
@@ -37,7 +35,7 @@ class RefusalInterceptor implements MethodInterceptor {
         } catch (InputException refusal) {
             return new InputError(logged(handler, refusal));
         } catch (RateLimitedException refusal) {
-            return new RateLimitedError("Too many in a short time", RETRY_AFTER_SECONDS, logged(handler, refusal));
+            return new RateLimitedError(logged(handler, refusal));
         }
     }
 

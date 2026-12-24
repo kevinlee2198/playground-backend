@@ -28,9 +28,9 @@ import com.wilton.playground.resource.controller.dto.FileResourceGraphQLDto;
 import com.wilton.playground.resource.controller.dto.ResourceGraphQLDto;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.UploadPurpose;
-import com.wilton.playground.resource.domain.UploadRejectionReason;
 import com.wilton.playground.resource.service.ResourceService;
-import com.wilton.playground.resource.service.UploadRejectedException;
+import com.wilton.playground.resource.service.UploadContentMismatchException;
+import com.wilton.playground.resource.service.UploadNotArrivedException;
 import com.wilton.playground.user.service.FollowService;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -299,13 +299,23 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void confirm_rejected_returnsUploadRejectedErrorWithReason() {
-        var principal = TestConstants.principal(4L);
-        setAuthentication(principal);
+    void sendMedia_ofAnotherFormat_isUploadRejectedError_contentMismatch() {
+        assertUploadRejected(
+                new UploadContentMismatchException(),
+                "CONTENT_MISMATCH",
+                "The uploaded file is not an allowed format for this upload.");
+    }
+
+    @Test
+    void sendMedia_thatNeverArrived_isUploadRejectedError_notUploaded() {
+        assertUploadRejected(new UploadNotArrivedException(), "NOT_UPLOADED", "The file has not been uploaded yet.");
+    }
+
+    private void assertUploadRejected(RuntimeException thrown, String reason, String message) {
+        setAuthentication(TestConstants.principal(4L));
 
         when(conversionService.convert(any(), eq(SendChatMessageRequest.class))).thenReturn(null);
-        when(chatMessageService.sendChatMessage(any(), any()))
-                .thenThrow(new UploadRejectedException(UploadRejectionReason.CONTENT_MISMATCH));
+        when(chatMessageService.sendChatMessage(any(), any())).thenThrow(thrown);
 
         graphQlTester
                 .document("""
@@ -327,7 +337,10 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("UploadRejectedError")
                 .path("sendChatMessage.reason")
                 .entity(String.class)
-                .isEqualTo("CONTENT_MISMATCH");
+                .isEqualTo(reason)
+                .path("sendChatMessage.message")
+                .entity(String.class)
+                .isEqualTo(message);
     }
 
     @Test

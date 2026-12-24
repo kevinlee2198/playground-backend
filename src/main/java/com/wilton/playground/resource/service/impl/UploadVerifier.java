@@ -4,7 +4,8 @@ import com.wilton.playground.resource.domain.FileFormat;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.UploadRejectionReason;
 import com.wilton.playground.resource.service.S3StorageClient;
-import com.wilton.playground.resource.service.UploadRejectedException;
+import com.wilton.playground.resource.service.UploadContentMismatchException;
+import com.wilton.playground.resource.service.UploadNotArrivedException;
 import com.wilton.playground.resource.service.dto.StoredObject;
 import java.util.Optional;
 import org.slf4j.Logger;
@@ -34,15 +35,11 @@ class UploadVerifier {
         StoredObject stored = s3StorageClient.head(key).orElse(null);
         if (stored == null) {
             logRejection(pending, declared, null, UploadRejectionReason.NOT_UPLOADED);
-            throw new UploadRejectedException(UploadRejectionReason.NOT_UPLOADED);
+            throw new UploadNotArrivedException();
         }
 
         if (stored.size() != pending.getSize()) {
-            log.error(
-                    "upload_size_mismatch resourceId={} declared={} stored={}",
-                    pending.getId(),
-                    pending.getSize(),
-                    stored.size());
+            log.error("upload_size_mismatch declared={} stored={}", pending.getSize(), stored.size());
             throw reject(pending, declared, null);
         }
 
@@ -56,24 +53,20 @@ class UploadVerifier {
         throw reject(pending, declared, detected.orElse(null));
     }
 
-    private UploadRejectedException reject(ResourceMetadata pending, FileFormat declared, FileFormat detected) {
+    private UploadContentMismatchException reject(ResourceMetadata pending, FileFormat declared, FileFormat detected) {
         try {
             s3StorageClient.deleteRejectedObject(pending.getKey());
         } catch (RuntimeException e) {
-            log.warn(
-                    "orphaned_object resourceId={} reason={}",
-                    pending.getId(),
-                    e.getClass().getSimpleName());
+            log.warn("orphaned_object reason={}", e.getClass().getSimpleName());
         }
         logRejection(pending, declared, detected, UploadRejectionReason.CONTENT_MISMATCH);
-        return new UploadRejectedException(UploadRejectionReason.CONTENT_MISMATCH);
+        return new UploadContentMismatchException();
     }
 
     private void logRejection(
             ResourceMetadata pending, FileFormat declared, FileFormat detected, UploadRejectionReason reason) {
         log.warn(
-                "upload_rejected resourceId={} purpose={} reason={} declared={} detected={}",
-                pending.getId(),
+                "upload_rejected purpose={} reason={} declared={} detected={}",
                 pending.getPurpose(),
                 reason,
                 declared,

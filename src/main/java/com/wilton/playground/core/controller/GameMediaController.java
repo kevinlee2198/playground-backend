@@ -1,9 +1,7 @@
 package com.wilton.playground.core.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
-import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.AddGameMediaLinkInputGraphQLDto;
@@ -16,15 +14,10 @@ import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameMediaGraphQLDto;
 import com.wilton.playground.core.controller.dto.ResolveUrlInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.ResolveUrlResponseGraphQLDto;
-import com.wilton.playground.core.controller.dto.error.GameNotInProgressError;
 import com.wilton.playground.core.domain.GameMedia;
 import com.wilton.playground.core.domain.MediaSource;
 import com.wilton.playground.core.service.GameMediaService;
-import com.wilton.playground.core.service.exception.GameNotInProgressException;
-import com.wilton.playground.resource.controller.dto.error.ResourceNotFoundError;
-import com.wilton.playground.resource.controller.dto.error.UploadRejectedError;
 import com.wilton.playground.resource.service.ResourceService;
-import com.wilton.playground.resource.service.UploadRejectedException;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.service.PlaygroundUserService;
@@ -164,20 +157,9 @@ class GameMediaController {
     public Object confirmGameMediaUpload(
             @Argument ConfirmGameMediaUploadInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            GameMedia gameMedia = gameMediaService.confirmUploadedMedia(input.resourceId(), principal);
-            return new ConfirmGameMediaUploadResponseGraphQLDto(
-                    conversionService.convert(gameMedia, GameMediaGraphQLDto.class));
-        } catch (ResourceNotFoundException e) {
-            if ("game".equals(e.getResourceName())) {
-                return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
-            }
-            return new ResourceNotFoundError(e.getMessage());
-        } catch (GameNotInProgressException e) {
-            return new GameNotInProgressError(e.getMessage());
-        } catch (UploadRejectedException e) {
-            return new UploadRejectedError(e.getMessage(), e.getReason());
-        }
+        GameMedia gameMedia = gameMediaService.confirmUploadedMedia(input.resourceId(), principal);
+        return new ConfirmGameMediaUploadResponseGraphQLDto(
+                conversionService.convert(gameMedia, GameMediaGraphQLDto.class));
     }
 
     private Map<GameMediaGraphQLDto, UserGraphQLDto> resolveAddedBy(

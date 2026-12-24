@@ -54,8 +54,9 @@ public interface ResourceService {
      * @param pending           the row returned by {@link #lockPendingUpload}
      * @param linkOwnerEntityId the new owner entity ID (e.g. a chat message ID), or {@code null} to keep it
      * @return the promoted resource metadata
-     * @throws UploadRejectedException if nothing is stored yet ({@code NOT_UPLOADED}) or the stored bytes are
-     *         not an allowed format of the declared kind ({@code CONTENT_MISMATCH}, the object is deleted)
+     * @throws UploadNotArrivedException if nothing is stored yet
+     * @throws UploadContentMismatchException if the stored bytes are not an allowed format of the declared kind
+     *         (the object is deleted)
      */
     ResourceMetadata verifyAndPromote(ResourceMetadata pending, Long linkOwnerEntityId);
 

@@ -217,7 +217,7 @@ class ResourceServiceImplDeleteTest {
         Long leagueId = 7L;
         row.setPurpose(UploadPurpose.LEAGUE_LOGO);
         row.setOwnerEntityId(leagueId);
-        guardDecides(new UploadTargetDecision.Unavailable("TARGET_ARCHIVED"));
+        guardDecides(new UploadTargetDecision.Unavailable());
 
         service.deleteResource(RESOURCE_ID, principal);
 
@@ -288,10 +288,7 @@ class ResourceServiceImplDeleteTest {
         assertThat(appender.list).hasSize(1);
         ILoggingEvent event = appender.list.getFirst();
         assertThat(event.getLevel()).isEqualTo(Level.WARN);
-        assertThat(event.getFormattedMessage())
-                .contains("orphaned_object")
-                .contains("resourceId=" + RESOURCE_ID)
-                .doesNotContain(KEY);
+        assertThat(event.getFormattedMessage()).isEqualTo("orphaned_object reason=SdkClientException");
     }
 
     @Test

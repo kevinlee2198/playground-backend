@@ -2,14 +2,12 @@ package com.wilton.playground.user.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.test.TestConstants;
-import com.wilton.playground.user.exception.IcalTokenRateLimitException;
 import com.wilton.playground.user.service.IcalTokenRateLimiter;
 import com.wilton.playground.user.service.UserIcalTokenService;
 import java.time.Instant;
@@ -50,32 +48,6 @@ class UserIcalTokenControllerGraphQlTest extends AbstractGraphQlTest {
                     .path("rotateIcalToken.rotatedAt")
                     .entity(Instant.class)
                     .isEqualTo(rotatedAt);
-        }
-
-        @Test
-        void rotateIcalToken_rateLimited_returnsRateLimitedError() {
-            setAuthentication(TestConstants.principal(1L));
-            doThrow(new IcalTokenRateLimitException(1_500_000_000L))
-                    .when(icalTokenRateLimiter)
-                    .tryConsumeOrThrow(1L);
-
-            graphQlTester
-                    .document("""
-                            mutation {
-                              rotateIcalToken {
-                                __typename
-                                ... on RateLimitedError { message retryAfterSeconds }
-                              }
-                            }
-                            """)
-                    .execute()
-                    .path("rotateIcalToken.__typename")
-                    .entity(String.class)
-                    .isEqualTo("RateLimitedError")
-                    .path("rotateIcalToken.retryAfterSeconds")
-                    .entity(Integer.class)
-                    .isEqualTo(2);
-            verify(userIcalTokenService, never()).rotateIcalToken(any());
         }
 
         @Test

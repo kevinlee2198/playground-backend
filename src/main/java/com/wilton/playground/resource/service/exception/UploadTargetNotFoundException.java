@@ -1,15 +1,10 @@
 package com.wilton.playground.resource.service.exception;
 
-public class UploadTargetNotFoundException extends RuntimeException {
+import com.wilton.playground.common.exception.RefusedException;
 
-    private final Long targetId;
+public class UploadTargetNotFoundException extends RefusedException {
 
-    public UploadTargetNotFoundException(Long targetId) {
+    public UploadTargetNotFoundException() {
         super("Upload target not found");
-        this.targetId = targetId;
-    }
-
-    public Long getTargetId() {
-        return targetId;
     }
 }

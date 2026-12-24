@@ -1,15 +1,10 @@
 package com.wilton.playground.resource.service.exception;
 
-public class UploadTargetUnavailableException extends RuntimeException {
+import com.wilton.playground.common.exception.RefusedException;
 
-    private final String code;
+public class UploadTargetUnavailableException extends RefusedException {
 
-    public UploadTargetUnavailableException(String code) {
-        super("Upload target is not accepting changes: " + code);
-        this.code = code;
-    }
-
-    public String getCode() {
-        return code;
+    public UploadTargetUnavailableException() {
+        super("Upload target is not accepting changes");
     }
 }

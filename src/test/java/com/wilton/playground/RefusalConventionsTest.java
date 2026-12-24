@@ -22,6 +22,9 @@ import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.exception.GameParentLockMismatchException;
 import com.wilton.playground.core.service.GameWriteGate;
+import com.wilton.playground.resource.service.ResourceService;
+import com.wilton.playground.resource.service.UploadNotArrivedException;
+import com.wilton.playground.user.service.IcalTokenRateLimiter;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -35,7 +38,13 @@ class RefusalConventionsTest {
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
             .importPackages("com.wilton.playground");
 
-    private static final String CONVERTED_PACKAGE = "com.wilton.playground.core";
+    private static final Set<String> CONVERTED_PACKAGES =
+            Set.of("com.wilton.playground.core.", "com.wilton.playground.resource.");
+
+    private static final Set<String> CONVERTED_CLASSES_ELSEWHERE = Set.of(
+            GameStatus.class.getName(),
+            IcalTokenRateLimiter.class.getName(),
+            "com.wilton.playground.user.controller.UserIcalTokenController");
 
     private static final Map<String, String> REPORTS_OF_OUR_OWN_BUGS = Map.ofEntries(
             entry(
@@ -76,16 +85,37 @@ class RefusalConventionsTest {
                     "a player on their own in a sport that is played in teams only"),
             entry(
                     "RosterResources.assertAllPermitted creates IllegalArgumentException",
-                    "a caller that checks nothing would pass as permitted"));
+                    "a caller that checks nothing would pass as permitted"),
+            entry(
+                    "ResourceServiceImpl.verifyAndPromote creates IllegalStateException",
+                    "the type of an upload was checked before it was saved"),
+            entry(
+                    "ResourceServiceImpl.generateDownloadUrl creates IllegalStateException",
+                    "the type of a stored file was checked before it was saved"),
+            entry(
+                    "ResourceServiceImpl.getCurrentByOwners creates IllegalArgumentException",
+                    "a caller asked for the one current file of a purpose that keeps several"),
+            entry(
+                    "UploadTargetGuards.<init> creates IllegalStateException",
+                    "the server does not start: a purpose has no guard, or two"),
+            entry(
+                    "UploadTargetGuards.forPurpose creates IllegalStateException",
+                    "every purpose has a guard, or the server would not have started"),
+            entry(
+                    "UploadVerifier.verify creates IllegalStateException",
+                    "the type of an upload was checked before it was saved"));
 
-    private static final Set<Class<?>> INTERNAL_FAULTS = Set.of(GameParentLockMismatchException.class);
+    private static final Set<Class<?>> INTERNAL_FAULTS =
+            Set.of(GameParentLockMismatchException.class, UploadNotArrivedException.class);
 
     private static final Set<Class<?>> REFUSALS =
             Set.of(RefusedException.class, InputException.class, RateLimitedException.class);
 
     @Test
-    void theScopeIsThePackage_andHoldsTheBodiesOfTheStatuses() {
-        assertThat(convertedClasses().map(JavaClass::getName)).contains(GameWriteGate.class.getName());
+    void theScopeIsThePackages_andTheClassesElsewhere_andHoldsTheBodiesOfTheStatuses() {
+        assertThat(convertedClasses().map(JavaClass::getName))
+                .contains(GameWriteGate.class.getName(), ResourceService.class.getName())
+                .containsAll(CONVERTED_CLASSES_ELSEWHERE);
         assertThat(convertedClasses()
                         .filter(type ->
                                 type.isAssignableTo(GameStatus.class) && !type.isEquivalentTo(GameStatus.class)))
@@ -116,7 +146,7 @@ class RefusalConventionsTest {
                                 INTERNAL_FAULTS.stream().noneMatch(creation.getTargetOwner()::isEquivalentTo))
                         .map(RefusalConventionsTest::describe))
                 .as("The person is told to try again for these: extend RefusedException, InputException or"
-                        + " RateLimitedException, or list a fault of ours in INTERNAL_FAULTS")
+                        + " RateLimitedException, or list it in INTERNAL_FAULTS if to try again is the right step")
                 .isEmpty();
         assertThat(RefusedException.class)
                 .isAssignableFrom(
@@ -131,8 +161,8 @@ class RefusalConventionsTest {
 
     private static Stream<JavaClass> convertedClasses() {
         return MAIN.stream()
-                .filter(type -> type.getName().startsWith(CONVERTED_PACKAGE + ".")
-                        || isOrIsInside(type, GameStatus.class.getName()));
+                .filter(type -> CONVERTED_PACKAGES.stream().anyMatch(type.getName()::startsWith)
+                        || CONVERTED_CLASSES_ELSEWHERE.stream().anyMatch(name -> isOrIsInside(type, name)));
     }
 
     private static boolean isOrIsInside(JavaClass type, String name) {

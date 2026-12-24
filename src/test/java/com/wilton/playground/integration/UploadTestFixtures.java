@@ -144,14 +144,12 @@ final class UploadTestFixtures {
                 .get();
     }
 
-    String errorMessage(HttpGraphQlTester t, String field, String inputLiteral) {
-        return t.document("mutation { %s(input: { %s }) { ... on Error { message } } }".formatted(field, inputLiteral))
+    void assertInternalError(HttpGraphQlTester t, String field, String inputLiteral) {
+        t.document("mutation { %s(input: { %s }) { __typename } }".formatted(field, inputLiteral))
                 .execute()
                 .errors()
-                .verify()
-                .path(field + ".message")
-                .entity(String.class)
-                .get();
+                .expect(error -> "INTERNAL_ERROR".equals(String.valueOf(error.getErrorType())))
+                .verify();
     }
 
     String status(String resourceId) {

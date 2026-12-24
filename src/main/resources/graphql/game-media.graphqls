@@ -166,32 +166,7 @@ type ConfirmGameMediaUploadResponse {
   gameMedia: GameMedia!
 }
 
-union ConfirmGameMediaUploadResult = ConfirmGameMediaUploadResponse | ResourceNotFoundError | GameNotFoundError | GameNotInProgressError | UploadRejectedError
-
-"""
-The resolved URL already exists as a GameMedia item in this game.
-"""
-type DuplicateMediaError implements Error {
-  message: String!
-  """Reference to the existing GameMedia item with this URL."""
-  existingGameMediaId: ID!
-}
-
-"""
-The URL could not be resolved -- invalid scheme, SSRF blocked, timeout,
-unreachable, or unsupported format.
-"""
-type UrlResolutionError implements Error {
-  message: String!
-}
-
-type GameMediaNotFoundError implements Error {
-  message: String!
-}
-
-"""
-The game is not in a valid status for this operation (must be IN_PROGRESS or COMPLETE).
-"""
-type GameNotInProgressError implements Error {
-  message: String!
-}
+union ConfirmGameMediaUploadResult =
+    ConfirmGameMediaUploadResponse
+  | RefusedError
+  | InputError

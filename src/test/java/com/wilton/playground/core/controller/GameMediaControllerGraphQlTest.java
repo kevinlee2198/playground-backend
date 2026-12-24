@@ -5,7 +5,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.GameStatus;
@@ -28,10 +27,7 @@ import com.wilton.playground.core.service.GameMediaService;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.UrlResolutionResult;
-import com.wilton.playground.core.service.exception.GameNotInProgressException;
-import com.wilton.playground.resource.domain.UploadRejectionReason;
 import com.wilton.playground.resource.service.ResourceService;
-import com.wilton.playground.resource.service.UploadRejectedException;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.time.Instant;
 import java.util.List;
@@ -41,7 +37,6 @@ import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @GraphQlTest({GameMediaController.class, GameController.class})
@@ -425,8 +420,6 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
                   confirmGameMediaUpload(input: { resourceId: "%s" }) {
                     __typename
                     ... on ConfirmGameMediaUploadResponse { gameMedia { __typename id } }
-                    ... on GameNotFoundError { message gameId }
-                    ... on Error { message }
                   }
                 }
                 """;
@@ -454,99 +447,6 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
                     .path("confirmGameMediaUpload.gameMedia.id")
                     .entity(String.class)
                     .isEqualTo("400");
-        }
-
-        @Test
-        void resourceMissing_returnsResourceNotFoundError() {
-            PlaygroundPrincipal principal = TestConstants.principal(41L);
-            setAuthentication(principal);
-
-            when(gameMediaService.confirmUploadedMedia(eq(99L), eq(principal)))
-                    .thenThrow(new ResourceNotFoundException("resource_metadata", "id", 99L));
-
-            graphQlTester
-                    .document(CONFIRM.formatted("99"))
-                    .execute()
-                    .path("confirmGameMediaUpload.__typename")
-                    .entity(String.class)
-                    .isEqualTo("ResourceNotFoundError");
-        }
-
-        @Test
-        void confirm_rejected_returnsUploadRejectedErrorWithReason() {
-            PlaygroundPrincipal principal = TestConstants.principal(44L);
-            setAuthentication(principal);
-
-            when(gameMediaService.confirmUploadedMedia(eq(11L), eq(principal)))
-                    .thenThrow(new UploadRejectedException(UploadRejectionReason.CONTENT_MISMATCH));
-
-            graphQlTester
-                    .document("""
-                            mutation {
-                              confirmGameMediaUpload(input: { resourceId: "11" }) {
-                                __typename
-                                ... on UploadRejectedError { reason }
-                              }
-                            }
-                            """)
-                    .execute()
-                    .path("confirmGameMediaUpload.__typename")
-                    .entity(String.class)
-                    .isEqualTo("UploadRejectedError")
-                    .path("confirmGameMediaUpload.reason")
-                    .entity(String.class)
-                    .isEqualTo("CONTENT_MISMATCH");
-        }
-
-        @Test
-        void gameMissing_returnsGameNotFoundError_withGameId() {
-            PlaygroundPrincipal principal = TestConstants.principal(42L);
-            setAuthentication(principal);
-
-            when(gameMediaService.confirmUploadedMedia(eq(10L), eq(principal)))
-                    .thenThrow(new ResourceNotFoundException("game", "id", 5L));
-
-            graphQlTester
-                    .document(CONFIRM.formatted("10"))
-                    .execute()
-                    .path("confirmGameMediaUpload.__typename")
-                    .entity(String.class)
-                    .isEqualTo("GameNotFoundError")
-                    .path("confirmGameMediaUpload.gameId")
-                    .entity(String.class)
-                    .isEqualTo("5");
-        }
-
-        @Test
-        void notInProgress_returnsGameNotInProgressError() {
-            PlaygroundPrincipal principal = TestConstants.principal(43L);
-            setAuthentication(principal);
-
-            when(gameMediaService.confirmUploadedMedia(eq(10L), eq(principal)))
-                    .thenThrow(new GameNotInProgressException());
-
-            graphQlTester
-                    .document(CONFIRM.formatted("10"))
-                    .execute()
-                    .path("confirmGameMediaUpload.__typename")
-                    .entity(String.class)
-                    .isEqualTo("GameNotInProgressError");
-        }
-
-        @Test
-        void accessDenied_isTopLevelForbidden() {
-            PlaygroundPrincipal principal = TestConstants.principal(44L);
-            setAuthentication(principal);
-
-            when(gameMediaService.confirmUploadedMedia(eq(10L), eq(principal)))
-                    .thenThrow(new AccessDeniedException("User cannot CREATE on game_media"));
-
-            graphQlTester
-                    .document(CONFIRM.formatted("10"))
-                    .execute()
-                    .errors()
-                    .expect(error -> error.getErrorType() != null
-                            && "FORBIDDEN".equals(error.getErrorType().toString()));
         }
     }
 

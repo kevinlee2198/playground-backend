@@ -19,10 +19,14 @@ import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
 class IcalFeedIntegrationTest extends AbstractIntegrationTest {
@@ -115,6 +119,29 @@ class IcalFeedIntegrationTest extends AbstractIntegrationTest {
         String newPath = leagueFeedPath(admin, league.idString());
         assertThat(newPath).isNotEqualTo(oldPath);
         assertThat(http("GET", newPath).body()).contains(GAME_SUMMARY);
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void sixthRotationInAnHour_isRateLimited_andKeepsTheToken(CapturedOutput output) {
+        for (int rotation = 0; rotation < 5; rotation++) {
+            rotateIcalToken(stranger);
+        }
+        Optional<String> token = userIcalTokenService.findIcalToken(strangerId);
+
+        stranger.document("mutation { rotateIcalToken { __typename ... on RateLimitedError { reference } } }")
+                .execute()
+                .path("rotateIcalToken.__typename")
+                .entity(String.class)
+                .isEqualTo("RateLimitedError")
+                .path("rotateIcalToken.reference")
+                .entity(String.class)
+                .satisfies(reference -> assertThat(output.getAll())
+                        .containsOnlyOnce("Refused Mutation.rotateIcalToken: RateLimitedException at"
+                                + " IcalTokenRateLimiter.tryConsumeOrThrow, reference " + reference));
+
+        assertThat(token).isPresent();
+        assertThat(userIcalTokenService.findIcalToken(strangerId)).isEqualTo(token);
     }
 
     @Test

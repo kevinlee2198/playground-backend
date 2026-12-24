@@ -1,9 +1,5 @@
 package com.wilton.playground.resource.controller;
 
-import com.wilton.playground.common.controller.dto.error.InvalidInputError;
-import com.wilton.playground.common.controller.dto.error.RateLimitedError;
-import com.wilton.playground.common.exception.InvalidInputException;
-import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.resource.controller.dto.ConfirmUploadInputGraphQLDto;
 import com.wilton.playground.resource.controller.dto.ConfirmUploadResponseGraphQLDto;
@@ -14,20 +10,11 @@ import com.wilton.playground.resource.controller.dto.RequestUploadResponseGraphQ
 import com.wilton.playground.resource.controller.dto.ResourceGraphQLDto;
 import com.wilton.playground.resource.controller.dto.UploadContextInputGraphQLDto;
 import com.wilton.playground.resource.controller.dto.UploadHeaderGraphQLDto;
-import com.wilton.playground.resource.controller.dto.error.ResourceNotFoundError;
-import com.wilton.playground.resource.controller.dto.error.UploadNotPermittedError;
-import com.wilton.playground.resource.controller.dto.error.UploadRejectedError;
-import com.wilton.playground.resource.controller.dto.error.UploadTargetNotFoundError;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.ResourceService;
-import com.wilton.playground.resource.service.UploadRejectedException;
 import com.wilton.playground.resource.service.dto.PresignedUrlResponse;
 import com.wilton.playground.resource.service.dto.RequestUploadRequest;
-import com.wilton.playground.resource.service.exception.UploadNotPermittedException;
-import com.wilton.playground.resource.service.exception.UploadRateLimitException;
-import com.wilton.playground.resource.service.exception.UploadTargetNotFoundException;
-import com.wilton.playground.resource.service.exception.UploadTargetUnavailableException;
 import com.wilton.playground.user.controller.dto.CurrentUserGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import jakarta.validation.Valid;
@@ -67,27 +54,11 @@ class ResourceController {
     public Object requestUpload(
             @Argument @Valid RequestUploadInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            PresignedUrlResponse response = resourceService.requestUpload(toRequest(input, principal), principal);
-            List<UploadHeaderGraphQLDto> headers = response.headers().stream()
-                    .map(header -> new UploadHeaderGraphQLDto(header.name(), header.value()))
-                    .toList();
-            return new RequestUploadResponseGraphQLDto(response.url(), headers, response.resourceId());
-        } catch (InvalidInputException e) {
-            return InvalidInputError.from(e);
-        } catch (UploadTargetNotFoundException e) {
-            return new UploadTargetNotFoundError(e.getMessage(), e.getTargetId());
-        } catch (UploadNotPermittedException e) {
-            return new UploadNotPermittedError(e.getMessage());
-        } catch (UploadTargetUnavailableException e) {
-            return targetUnavailable(e);
-        } catch (UploadRateLimitException e) {
-            return new RateLimitedError(e.getMessage(), e.getRetryAfterSeconds());
-        }
-    }
-
-    private static InvalidInputError targetUnavailable(UploadTargetUnavailableException e) {
-        return new InvalidInputError(InvalidInputError.messageFor(e.getCode()), null, e.getCode());
+        PresignedUrlResponse response = resourceService.requestUpload(toRequest(input, principal), principal);
+        List<UploadHeaderGraphQLDto> headers = response.headers().stream()
+                .map(header -> new UploadHeaderGraphQLDto(header.name(), header.value()))
+                .toList();
+        return new RequestUploadResponseGraphQLDto(response.url(), headers, response.resourceId());
     }
 
     private RequestUploadRequest toRequest(RequestUploadInputGraphQLDto input, PlaygroundPrincipal principal) {
@@ -123,35 +94,17 @@ class ResourceController {
     @MutationMapping
     public Object confirmUpload(
             @Argument ConfirmUploadInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            ResourceMetadata resourceMetadata = resourceService.confirmUpload(input.resourceId(), principal);
-            return new ConfirmUploadResponseGraphQLDto(
-                    conversionService.convert(resourceMetadata, ResourceGraphQLDto.class));
-        } catch (ResourceNotFoundException e) {
-            return new ResourceNotFoundError(e.getMessage());
-        } catch (UploadRejectedException e) {
-            return new UploadRejectedError(e.getMessage(), e.getReason());
-        } catch (UploadTargetNotFoundException e) {
-            return new UploadTargetNotFoundError(e.getMessage(), e.getTargetId());
-        } catch (UploadNotPermittedException e) {
-            return new UploadNotPermittedError(e.getMessage());
-        } catch (UploadTargetUnavailableException e) {
-            return targetUnavailable(e);
-        }
+        ResourceMetadata resourceMetadata = resourceService.confirmUpload(input.resourceId(), principal);
+        return new ConfirmUploadResponseGraphQLDto(
+                conversionService.convert(resourceMetadata, ResourceGraphQLDto.class));
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object deleteResource(
             @Argument DeleteResourceInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            resourceService.deleteResource(input.resourceId(), principal);
-            return new DeleteResourceResponseGraphQLDto(input.resourceId());
-        } catch (ResourceNotFoundException e) {
-            return new ResourceNotFoundError(e.getMessage());
-        } catch (UploadNotPermittedException e) {
-            return new UploadNotPermittedError(e.getMessage());
-        }
+        resourceService.deleteResource(input.resourceId(), principal);
+        return new DeleteResourceResponseGraphQLDto(input.resourceId());
     }
 
     @BatchMapping(typeName = "User", field = "profilePicture")

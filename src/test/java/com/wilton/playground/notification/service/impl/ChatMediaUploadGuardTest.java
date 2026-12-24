@@ -105,7 +105,7 @@ class ChatMediaUploadGuardTest {
         stubRoom(Instant.now());
         stubPermissions(true, true);
 
-        assertThat(check()).isEqualTo(new UploadTargetDecision.Unavailable("TARGET_READ_ONLY"));
+        assertThat(check()).isEqualTo(new UploadTargetDecision.Unavailable());
     }
 
     @Test

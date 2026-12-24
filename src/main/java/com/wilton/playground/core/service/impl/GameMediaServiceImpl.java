@@ -152,7 +152,7 @@ class GameMediaServiceImpl implements GameMediaService {
         validateGameStatusForMedia(game);
         ResourceMetadata resource = resourceService.verifyAndPromote(pending, null);
 
-        MediaType type = determineMediaTypeFromMime(resource.getId(), resource.getMimeType());
+        MediaType type = determineMediaTypeFromMime(resource.getMimeType());
 
         GameMedia gameMedia = new GameMedia();
         gameMedia.setGame(game);
@@ -280,10 +280,9 @@ class GameMediaServiceImpl implements GameMediaService {
         }
     }
 
-    private MediaType determineMediaTypeFromMime(Long resourceId, String mimeType) {
+    private MediaType determineMediaTypeFromMime(String mimeType) {
         FileFormat format = FileFormat.fromMime(mimeType)
-                .orElseThrow(() ->
-                        new IllegalStateException("Stored resource " + resourceId + " has a non-canonical MIME type"));
+                .orElseThrow(() -> new IllegalStateException("Stored resource has a non-canonical MIME type"));
         return format.category() == FileFormat.Category.VIDEO ? MediaType.VIDEO : MediaType.IMAGE;
     }
 }

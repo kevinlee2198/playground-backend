@@ -23,11 +23,10 @@ import com.wilton.playground.resource.domain.FileFormat;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.ResourceStatus;
 import com.wilton.playground.resource.domain.UploadPurpose;
-import com.wilton.playground.resource.domain.UploadRejectionReason;
 import com.wilton.playground.resource.repository.ResourceMetadataRepository;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.resource.service.S3StorageClient;
-import com.wilton.playground.resource.service.UploadRejectedException;
+import com.wilton.playground.resource.service.UploadContentMismatchException;
 import com.wilton.playground.resource.service.UploadTargetDecision;
 import com.wilton.playground.resource.service.UploadTargetGuard;
 import com.wilton.playground.resource.service.exception.UploadNotPermittedException;
@@ -210,14 +209,11 @@ class ResourceServiceImplConfirmTest {
         @Test
         void rejected_propagates_rowStaysRequested_nothingSaved() {
             ResourceMetadata row = requestedRow(UploadPurpose.USER_PROFILE_PICTURE, principal.id());
-            when(uploadVerifier.verify(row))
-                    .thenThrow(new UploadRejectedException(UploadRejectionReason.CONTENT_MISMATCH));
+            when(uploadVerifier.verify(row)).thenThrow(new UploadContentMismatchException());
 
             Throwable thrown = catchThrowable(() -> service.verifyAndPromote(row, null));
 
-            assertThat(thrown).isInstanceOf(UploadRejectedException.class);
-            assertThat(((UploadRejectedException) thrown).getReason())
-                    .isEqualTo(UploadRejectionReason.CONTENT_MISMATCH);
+            assertThat(thrown).isInstanceOf(UploadContentMismatchException.class);
             assertThat(row.getResourceStatus()).isEqualTo(ResourceStatus.REQUESTED);
             assertThat(row.getMimeType()).isEqualTo("image/jpeg");
             assertThat(row.getFilename()).isEqualTo("photo.jpg");
@@ -377,12 +373,11 @@ class ResourceServiceImplConfirmTest {
         @Test
         void rejected_takesNoSlotLock_deletesNothing() {
             ResourceMetadata pending = requestedRow(UploadPurpose.USER_PROFILE_PICTURE, 7L);
-            when(uploadVerifier.verify(pending))
-                    .thenThrow(new UploadRejectedException(UploadRejectionReason.CONTENT_MISMATCH));
+            when(uploadVerifier.verify(pending)).thenThrow(new UploadContentMismatchException());
 
             Throwable thrown = catchThrowable(() -> service.verifyAndPromote(pending, null));
 
-            assertThat(thrown).isInstanceOf(UploadRejectedException.class);
+            assertThat(thrown).isInstanceOf(UploadContentMismatchException.class);
             verifyNoInteractions(advisoryLock);
             verify(resourceMetadataRepository, never()).deleteAllInBatch(anyIterable());
             assertThat(TransactionSynchronizationManager.getSynchronizations()).isEmpty();
@@ -491,14 +486,13 @@ class ResourceServiceImplConfirmTest {
         }
 
         @Test
-        void guardNotFound_throwsUploadTargetNotFound_withRowOwner_nothingVerified() {
+        void guardNotFound_throwsUploadTargetNotFound_nothingVerified() {
             ResourceMetadata row = requestedRow(UploadPurpose.LEAGUE_LOGO, 9L);
             guardDecides(new UploadTargetDecision.NotFound());
 
             Throwable thrown = catchThrowable(() -> service.confirmUpload(RESOURCE_ID, principal));
 
             assertThat(thrown).isInstanceOf(UploadTargetNotFoundException.class);
-            assertThat(((UploadTargetNotFoundException) thrown).getTargetId()).isEqualTo(9L);
             assertThat(row.getResourceStatus()).isEqualTo(ResourceStatus.REQUESTED);
             assertNothingVerifiedOrSaved();
         }
@@ -516,14 +510,13 @@ class ResourceServiceImplConfirmTest {
         }
 
         @Test
-        void guardUnavailable_throwsUploadTargetUnavailable_withCode_nothingVerified() {
+        void guardUnavailable_throwsUploadTargetUnavailable_nothingVerified() {
             ResourceMetadata row = requestedRow(UploadPurpose.LEAGUE_LOGO, 9L);
-            guardDecides(new UploadTargetDecision.Unavailable("TARGET_ARCHIVED"));
+            guardDecides(new UploadTargetDecision.Unavailable());
 
             Throwable thrown = catchThrowable(() -> service.confirmUpload(RESOURCE_ID, principal));
 
             assertThat(thrown).isInstanceOf(UploadTargetUnavailableException.class);
-            assertThat(((UploadTargetUnavailableException) thrown).getCode()).isEqualTo("TARGET_ARCHIVED");
             assertThat(row.getResourceStatus()).isEqualTo(ResourceStatus.REQUESTED);
             assertNothingVerifiedOrSaved();
         }

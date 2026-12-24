@@ -792,7 +792,7 @@ The `id` is always preserved so the frontend can still reference the player stru
 2. **Client uploads** file bytes directly to the presigned S3 URL
 3. **Phase 2**: Client confirms with the `resourceId` to mark it permanent: `confirmUpload` for profile pictures, `confirmGameMediaUpload` for game media
   - **Exception**: Chat media is confirmed automatically when `sendChatMessage` is called — skip the confirm call
-  - Each confirm path accepts only its own purpose, and only from the user who requested the upload; anyone else gets `ResourceNotFoundError`
+  - Each confirm path accepts only its own purpose, and only from the user who requested the upload; anyone else gets `RefusedError`
 
 ### Upload Contexts
 

@@ -81,11 +81,11 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void unknownResourceId_returnsResourceNotFoundError_notInternalError() {
+    void unknownResourceId_returnsRefusedError_notInternalError() {
         HttpGraphQlTester user = authenticatedTester("rc-unknown");
 
         assertThat(fixtures.typename(user, "confirmUpload", "resourceId: 999999999"))
-                .isEqualTo("ResourceNotFoundError");
+                .isEqualTo("RefusedError");
     }
 
     @Test
@@ -99,46 +99,31 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void otherUsersPendingProfilePicture_confirm_returnsResourceNotFoundError_rowStaysRequested() {
+    void otherUsersPendingProfilePicture_confirm_returnsRefusedError_rowStaysRequested() {
         HttpGraphQlTester uploader = authenticatedTester("rc-uploader");
         HttpGraphQlTester other = authenticatedTester("rc-other");
         provisionUser(other);
         String resourceId = fixtures.requestUpload(uploader, PROFILE_PICTURE, MIME);
 
         assertThat(fixtures.typename(other, "confirmUpload", "resourceId: " + resourceId))
-                .isEqualTo("ResourceNotFoundError");
+                .isEqualTo("RefusedError");
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
     }
 
     @Test
-    void otherUsersPendingProfilePicture_confirm_getsSameMessageAsUnknownId() {
-        HttpGraphQlTester uploader = authenticatedTester("rc-msg-uploader");
-        HttpGraphQlTester other = authenticatedTester("rc-msg-other");
-        provisionUser(other);
-        String resourceId = fixtures.requestUpload(uploader, PROFILE_PICTURE, MIME);
-        String unknownId = "999999999";
-
-        String otherMessage = fixtures.errorMessage(other, "confirmUpload", "resourceId: " + resourceId);
-        String unknownMessage = fixtures.errorMessage(other, "confirmUpload", "resourceId: " + unknownId);
-
-        assertThat(otherMessage.replace(resourceId, "<id>")).isEqualTo(unknownMessage.replace(unknownId, "<id>"));
-        assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
-    }
-
-    @Test
-    void gameMediaResource_onConfirmUpload_returnsResourceNotFoundError_rowStaysRequested() {
+    void gameMediaResource_onConfirmUpload_returnsRefusedError_rowStaysRequested() {
         HttpGraphQlTester owner = authenticatedTester("rc-game");
         String gameId = createTennisSinglesGameAndGetId(owner);
         String resourceId =
                 fixtures.seedPendingUpload("GAME_MEDIA", Long.valueOf(gameId), getCurrentUserId(owner), MIME);
 
         assertThat(fixtures.typename(owner, "confirmUpload", "resourceId: " + resourceId))
-                .isEqualTo("ResourceNotFoundError");
+                .isEqualTo("RefusedError");
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
     }
 
     @Test
-    void chatMediaResource_onConfirmUpload_returnsResourceNotFoundError() {
+    void chatMediaResource_onConfirmUpload_returnsRefusedError() {
         HttpGraphQlTester owner = authenticatedTester("rc-chat");
         HttpGraphQlTester member = authenticatedTester("rc-chat-member");
         provisionUser(member);
@@ -146,18 +131,17 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
         String resourceId = fixtures.requestUpload(owner, "chatMedia: { chatRoomId: %s }".formatted(chatRoomId), MIME);
 
         assertThat(fixtures.typename(owner, "confirmUpload", "resourceId: " + resourceId))
-                .isEqualTo("ResourceNotFoundError");
+                .isEqualTo("RefusedError");
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
     }
 
     @Test
-    void confirmUpload_objectMissing_thenUploaded_retrySucceeds() {
+    void aFileThatNeverArrived_isATopLevelError_andCanBeConfirmedLater() {
         HttpGraphQlTester user = authenticatedTester("rc-retry");
         String resourceId = fixtures.requestUpload(user, PROFILE_PICTURE, MIME);
 
         fixtures.stubObjectMissing();
-        assertThat(fixtures.rejectionReason(user, "confirmUpload", "resourceId: " + resourceId))
-                .isEqualTo("NOT_UPLOADED");
+        fixtures.assertInternalError(user, "confirmUpload", "resourceId: " + resourceId);
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
 
         fixtures.stubObjectPresent();
@@ -167,14 +151,13 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void htmlBytes_onProfilePicture_returnsContentMismatch_deletesObject_rowStaysRequested() {
+    void aFileWithOtherContents_isInput() {
         HttpGraphQlTester user = authenticatedTester("rc-html");
         String resourceId = fixtures.requestUpload(user, PROFILE_PICTURE, MIME);
         String key = fixtures.key(resourceId);
         fixtures.stubStoredObject(SniffFixtures.html(), 1024);
 
-        assertThat(fixtures.rejectionReason(user, "confirmUpload", "resourceId: " + resourceId))
-                .isEqualTo("CONTENT_MISMATCH");
+        assertThat(confirm(user, resourceId)).isEqualTo("InputError");
 
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
         verify(s3Client).deleteObject(argThat((DeleteObjectRequest r) -> key.equals(r.key())));
@@ -197,14 +180,14 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void confirmUpload_twice_secondReturnsResourceNotFoundError() {
+    void confirmUpload_twice_secondReturnsRefusedError() {
         HttpGraphQlTester user = authenticatedTester("rc-twice");
         String resourceId = fixtures.requestUpload(user, PROFILE_PICTURE, MIME);
 
         assertThat(fixtures.typename(user, "confirmUpload", "resourceId: " + resourceId))
                 .isEqualTo("ConfirmUploadResponse");
         assertThat(fixtures.typename(user, "confirmUpload", "resourceId: " + resourceId))
-                .isEqualTo("ResourceNotFoundError");
+                .isEqualTo("RefusedError");
         assertThat(fixtures.status(resourceId)).isEqualTo("PERMANENT");
     }
 
@@ -301,8 +284,7 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
         String replacement = fixtures.requestUpload(user, PROFILE_PICTURE, MIME);
         fixtures.stubStoredObject(SniffFixtures.html(), 1024);
 
-        assertThat(fixtures.rejectionReason(user, "confirmUpload", "resourceId: " + replacement))
-                .isEqualTo("CONTENT_MISMATCH");
+        assertThat(confirm(user, replacement)).isEqualTo("InputError");
 
         assertThat(currentProfilePictureId(user)).isEqualTo(current);
         assertThat(fixtures.status(current)).isEqualTo("PERMANENT");
@@ -353,7 +335,7 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void nonOwner_deleteProfilePicture_returnsUploadNotPermittedError_rowStays() {
+    void nonOwner_deleteProfilePicture_returnsRefusedError_rowStays() {
         HttpGraphQlTester uploader = authenticatedTester("rc-del-uploader");
         HttpGraphQlTester other = authenticatedTester("rc-del-other");
         provisionUser(other);
@@ -375,24 +357,24 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .get();
 
-        assertThat(typename).isEqualTo("UploadNotPermittedError");
+        assertThat(typename).isEqualTo("RefusedError");
         assertThat(fixtures.status(resourceId)).isEqualTo("PERMANENT");
         verify(s3Client, never()).deleteObject(any(DeleteObjectRequest.class));
     }
 
     @Test
-    void pendingProfilePicture_delete_returnsResourceNotFoundError_rowStaysRequested() {
+    void pendingProfilePicture_delete_returnsRefusedError_rowStaysRequested() {
         HttpGraphQlTester user = authenticatedTester("rc-del-pending");
         String resourceId = fixtures.requestUpload(user, PROFILE_PICTURE, MIME);
 
-        assertThat(remove(user, resourceId)).isEqualTo("ResourceNotFoundError");
+        assertThat(remove(user, resourceId)).isEqualTo("RefusedError");
 
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
         verify(s3Client, never()).deleteObject(any(DeleteObjectRequest.class));
     }
 
     @Test
-    void replaceQueuedFirst_removeIsResourceNotFound_newIsCurrent() throws Exception {
+    void replaceQueuedFirst_removeIsRefused_newIsCurrent() throws Exception {
         HttpGraphQlTester user = authenticatedTester("rc-del-replace-first");
         provisionUser(user);
         Long userId = getCurrentUserId(user);
@@ -405,7 +387,7 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
             typenames = gate.runInQueueOrder(() -> confirm(user, a), () -> remove(user, p));
         }
 
-        assertThat(typenames).containsExactly("ConfirmUploadResponse", "ResourceNotFoundError");
+        assertThat(typenames).containsExactly("ConfirmUploadResponse", "RefusedError");
         assertThat(permanentProfilePictureIds(userId)).containsExactly(a);
         verify(s3Client, times(1)).deleteObject(argThat((DeleteObjectRequest r) -> pKey.equals(r.key())));
         verify(s3Client, times(1)).deleteObject(any(DeleteObjectRequest.class));
@@ -432,7 +414,7 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void doubleRemove_secondIsResourceNotFound_noTopLevelError() throws Exception {
+    void doubleRemove_secondIsRefused_noTopLevelError() throws Exception {
         HttpGraphQlTester user = authenticatedTester("rc-del-double");
         provisionUser(user);
         Long userId = getCurrentUserId(user);
@@ -444,7 +426,7 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
             typenames = gate.runInQueueOrder(() -> remove(user, p), () -> remove(user, p));
         }
 
-        assertThat(typenames).containsExactly("DeleteResourceResponse", "ResourceNotFoundError");
+        assertThat(typenames).containsExactly("DeleteResourceResponse", "RefusedError");
         assertThat(permanentProfilePictureIds(userId)).isEmpty();
         verify(s3Client, times(1)).deleteObject(argThat((DeleteObjectRequest r) -> pKey.equals(r.key())));
         verify(s3Client, times(1)).deleteObject(any(DeleteObjectRequest.class));
