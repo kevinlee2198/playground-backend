@@ -16,7 +16,6 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import com.wilton.playground.core.domain.MediaSource;
 import com.wilton.playground.core.service.exception.UrlResolutionException;
 import java.io.IOException;
-import java.net.SocketTimeoutException;
 import java.net.URI;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -311,15 +310,6 @@ class UrlResolutionServiceImplTest {
             assertThatThrownBy(() -> service.resolve(PASTED_URL))
                     .isInstanceOf(UrlResolutionException.class)
                     .hasMessage("Failed to follow redirect");
-        }
-
-        @Test
-        void timedOutRequest_throwsAFixedMessage() {
-            server.expect(method(HttpMethod.HEAD)).andRespond(withException(new SocketTimeoutException(MARKER)));
-
-            assertThatThrownBy(() -> service.resolve(PASTED_URL))
-                    .isInstanceOf(UrlResolutionException.class)
-                    .hasMessage("Request timed out");
         }
 
         @Test

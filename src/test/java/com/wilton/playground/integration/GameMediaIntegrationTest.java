@@ -555,17 +555,7 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
                     .entityList(Object.class)
                     .hasSize(2);
 
-            viewer.document("""
-                            mutation {
-                              blockUser(input: { userId: %d }) {
-                                ... on BlockUserResponse { userId }
-                              }
-                            }
-                            """.formatted(blockedId))
-                    .execute()
-                    .path("blockUser.userId")
-                    .entity(String.class)
-                    .isEqualTo(String.valueOf(blockedId));
+            block(viewer, blockedId);
 
             viewer.document("""
                             query {
@@ -580,6 +570,47 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
                     .path("game.media.edges")
                     .entityList(Object.class)
                     .hasSize(1);
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void theSameLinkAfterABlock_returnsTheFirst_andStaysHidden(boolean callerBlocks) {
+            HttpGraphQlTester owner = authenticatedTester(USER_ID + "-owner-again-" + callerBlocks);
+            HttpGraphQlTester adder = authenticatedTester(USER_ID + "-adder-again-" + callerBlocks);
+            provisionUser(adder);
+            Long adderId = getCurrentUserId(adder);
+            String gameId = createTennisSinglesGameAndGetId(owner);
+            startGame(owner, gameId);
+            addIndividualParticipant(owner, gameId, adderId);
+            String first = addGameMediaLinkAndGetId(adder, gameId, YOUTUBE_URL);
+            if (callerBlocks) {
+                block(owner, adderId);
+            } else {
+                block(adder, getCurrentUserId(owner));
+            }
+
+            assertThat(addGameMediaLinkAndGetId(owner, gameId, YOUTUBE_URL)).isEqualTo(first);
+
+            assertThat(savedMedia(gameId)).containsExactly(Long.valueOf(first));
+            owner.document("query { game(id: %s) { media(first: 10) { edges { node { id } } } } }".formatted(gameId))
+                    .execute()
+                    .path("game.media.edges")
+                    .entityList(Object.class)
+                    .hasSize(0);
+        }
+
+        private void block(HttpGraphQlTester tester, Long userId) {
+            tester.document("""
+                            mutation {
+                              blockUser(input: { userId: %d }) {
+                                ... on BlockUserResponse { userId }
+                              }
+                            }
+                            """.formatted(userId))
+                    .execute()
+                    .path("blockUser.userId")
+                    .entity(String.class)
+                    .isEqualTo(String.valueOf(userId));
         }
     }
 

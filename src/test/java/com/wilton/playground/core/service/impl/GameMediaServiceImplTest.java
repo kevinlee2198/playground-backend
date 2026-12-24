@@ -292,6 +292,7 @@ class GameMediaServiceImplTest {
 
             assertThatThrownBy(() -> service.addGameMediaLink(createResolution(), 1L, TestConstants.principal(1L)))
                     .isInstanceOf(GameNotInProgressException.class);
+            verifyNoInteractions(gameMediaRepository);
         }
 
         @Test
@@ -304,7 +305,7 @@ class GameMediaServiceImplTest {
             assertThatThrownBy(() -> service.addGameMediaLink(createResolution(), 1L, TestConstants.principal(1L)))
                     .isInstanceOf(ResourceNotFoundException.class)
                     .hasMessageContaining("game");
-            verifyNoInteractions(gameParticipantUserIdResolver, permissionService);
+            verifyNoInteractions(gameParticipantUserIdResolver, permissionService, gameMediaRepository);
         }
 
         @Test
@@ -316,6 +317,7 @@ class GameMediaServiceImplTest {
 
             assertThatThrownBy(() -> service.addGameMediaLink(createResolution(), 1L, TestConstants.principal(1L)))
                     .isInstanceOf(AccessDeniedException.class);
+            verifyNoInteractions(gameMediaRepository);
         }
 
         @Test

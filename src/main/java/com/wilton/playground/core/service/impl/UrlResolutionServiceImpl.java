@@ -8,7 +8,6 @@ import com.wilton.playground.core.service.exception.UrlResolutionException;
 import java.io.IOException;
 import java.net.Inet6Address;
 import java.net.InetAddress;
-import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URLEncoder;
@@ -26,7 +25,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.net.ssl.SSLContext;
-import org.apache.hc.client5.http.ConnectTimeoutException;
 import org.apache.hc.client5.http.DnsResolver;
 import org.apache.hc.client5.http.config.ConnectionConfig;
 import org.apache.hc.client5.http.impl.classic.HttpClients;
@@ -408,9 +406,6 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
             } catch (UrlResolutionException e) {
                 throw e;
             } catch (Exception e) {
-                if (e.getCause() instanceof SocketTimeoutException || e.getCause() instanceof ConnectTimeoutException) {
-                    throw new UrlResolutionException("Request timed out");
-                }
                 throw new UrlResolutionException("Failed to follow redirect");
             }
         }
