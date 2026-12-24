@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
+import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.domain.MediaSource;
 import com.wilton.playground.core.domain.MediaType;
 import com.wilton.playground.core.service.UrlResolutionService;
@@ -99,19 +100,24 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String createBasketballGameAndGetId(HttpGraphQlTester tester) {
+        return createBasketballGameAndGetId(tester, GameVisibility.PUBLIC);
+    }
+
+    private String createBasketballGameAndGetId(HttpGraphQlTester tester, GameVisibility visibility) {
         return tester.document("""
                         mutation {
                           createGame(input: { basketball: {
                             requestId: "%s",
                             startDate: "2026-04-01T18:00:00Z",
-                            metadata: { format: FIVE_ON_FIVE }
+                            metadata: { format: FIVE_ON_FIVE },
+                            visibility: %s
                           }}) {
                             ... on CreateGameResponse {
                               game { id }
                             }
                           }
                         }
-                        """.formatted(UUID.randomUUID()))
+                        """.formatted(UUID.randomUUID(), visibility))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)
@@ -119,22 +125,7 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String createStartedPrivateGameAndGetId(HttpGraphQlTester tester) {
-        String gameId = tester.document("""
-                        mutation {
-                          createGame(input: { basketball: {
-                            requestId: "%s",
-                            startDate: "2026-04-01T18:00:00Z",
-                            metadata: { format: FIVE_ON_FIVE },
-                            visibility: PRIVATE
-                          }}) {
-                            ... on CreateGameResponse { game { id } }
-                          }
-                        }
-                        """.formatted(UUID.randomUUID()))
-                .execute()
-                .path("createGame.game.id")
-                .entity(String.class)
-                .get();
+        String gameId = createBasketballGameAndGetId(tester, GameVisibility.PRIVATE);
         startGame(tester, gameId);
         return gameId;
     }
