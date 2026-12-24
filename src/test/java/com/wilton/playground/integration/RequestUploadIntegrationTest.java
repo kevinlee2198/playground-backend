@@ -25,6 +25,7 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
 
     private static final String UPLOAD_URL = "https://bucket.test/put";
     private static final String UNKNOWN_ID = "999999999";
+    private static final String PROFILE_PICTURE = "userProfilePicture: { placeholder: true }";
 
     @Autowired
     private S3Client s3Client;
@@ -193,7 +194,7 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void pdfAsProfilePicture_isInput() {
-        assertThat(request(player, "userProfilePicture: { placeholder: true }", "f.pdf", "application/pdf", 1024L))
+        assertThat(request(player, PROFILE_PICTURE, "f.pdf", "application/pdf", 1024L))
                 .isEqualTo(INPUT);
 
         assertThat(resourceRows()).isZero();
@@ -251,6 +252,36 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(result).containsEntry("__typename", "RequestUploadResponse");
         assertThat(fixtures.filename((String) result.get("resourceId"))).isEqualTo("ab.png");
+    }
+
+    @Test
+    void emptyFile_isInput_noRow() {
+        assertThat(request(player, PROFILE_PICTURE, "f.png", "image/png", 0L)).isEqualTo(INPUT);
+
+        assertThat(resourceRows()).isZero();
+    }
+
+    @Test
+    void blankType_isInput_noRow() {
+        assertThat(request(player, PROFILE_PICTURE, "f.png", " ", 1024L)).isEqualTo(INPUT);
+
+        assertThat(resourceRows()).isZero();
+    }
+
+    @Test
+    void overLongFilename_isStoredShortened() {
+        Map<String, Object> result = request(player, PROFILE_PICTURE, "a".repeat(300) + ".png", "image/png", 1024L);
+
+        assertThat(result).containsEntry("__typename", "RequestUploadResponse");
+        assertThat(fixtures.filename((String) result.get("resourceId"))).isEqualTo("a".repeat(255));
+    }
+
+    @Test
+    void blankFilename_isStoredAsUpload() {
+        Map<String, Object> result = request(player, PROFILE_PICTURE, " ", "image/png", 1024L);
+
+        assertThat(result).containsEntry("__typename", "RequestUploadResponse");
+        assertThat(fixtures.filename((String) result.get("resourceId"))).isEqualTo("upload.png");
     }
 
     @Test

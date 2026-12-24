@@ -189,15 +189,11 @@ class UploadVerifierTest {
     }
 
     @Test
-    void notUploaded_logsOneFullUploadRejectedWarning() {
+    void notUploaded_leavesTheLoggingToTheThrownException() {
         when(s3.head(KEY)).thenReturn(Optional.empty());
 
-        List<ILoggingEvent> events =
-                logsDuring(() -> verifier.verify(pending(UploadPurpose.GAME_MEDIA, "image/png", 10)));
-
-        assertThat(warnings(events, "upload_rejected"))
-                .containsExactly("upload_rejected purpose=GAME_MEDIA reason=NOT_UPLOADED"
-                        + " declared=PNG detected=UNRECOGNIZED");
+        assertThat(logsDuring(() -> verifier.verify(pending(UploadPurpose.GAME_MEDIA, "image/png", 10))))
+                .isEmpty();
     }
 
     @Test

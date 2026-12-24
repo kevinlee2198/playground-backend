@@ -91,7 +91,7 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
         String gameId = startedGameWithPlayer();
         String resourceId = requestGameUpload(player, gameId);
 
-        assertThat(fixtures.typename(stranger, "confirmGameMediaUpload", "resourceId: %s".formatted(resourceId)))
+        assertThat(fixtures.typename(owner, "confirmGameMediaUpload", "resourceId: %s".formatted(resourceId)))
                 .isEqualTo("RefusedError");
 
         assertThat(gameMediaRows(gameId)).isZero();

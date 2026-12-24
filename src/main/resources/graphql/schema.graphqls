@@ -660,8 +660,10 @@ type Mutation {
   Request a presigned upload URL. Phase 1 of the upload flow.
   Checks the target first: RefusedError when it is missing, not visible, archived, read-only or not taking media, or
   when the caller may not upload to it.
-  Then checks the declared file: InputError when its type or size is not accepted. mimeType is matched case-insensitively and without parameters; image/jpg and video/x-m4v are accepted as JPEG and
-  MP4. The PUT must send uploadHeaders verbatim and exactly size bytes.
+  Then checks the declared file: InputError when it is empty, or when its type or size is not accepted.
+  mimeType is matched case-insensitively and without parameters; image/jpg and video/x-m4v are accepted as JPEG and
+  MP4. A long or blank filename is shortened or replaced. The PUT must send uploadHeaders verbatim and exactly size
+  bytes.
   Rate limited (RateLimitedError): bursts of 30, then 30 per minute; bursts of 200, then 200 per hour; refused requests do not count.
   """
   requestUpload(input: RequestUploadInput!): RequestUploadResult!

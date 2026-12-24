@@ -37,6 +37,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
@@ -256,7 +257,17 @@ class ResourceServiceImplRequestUploadTest {
         }
 
         @ParameterizedTest
-        @CsvSource({"USER_PROFILE_PICTURE, video/mp4", "USER_PROFILE_PICTURE, image/gif", "GAME_MEDIA, application/pdf"
+        @ValueSource(longs = {0, -1})
+        void sizeBelowOneByte_isNotAccepted(long size) {
+            assertNotAccepted(declared(UploadPurpose.GAME_MEDIA, MIME, size));
+        }
+
+        @ParameterizedTest
+        @CsvSource({
+            "USER_PROFILE_PICTURE, video/mp4",
+            "USER_PROFILE_PICTURE, image/gif",
+            "GAME_MEDIA, application/pdf",
+            "GAME_MEDIA, ' '"
         })
         void typeNotAllowedForThePurpose_isNotAccepted(UploadPurpose purpose, String mime) {
             assertNotAccepted(declared(purpose, mime, 1L));

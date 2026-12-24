@@ -2,7 +2,6 @@ package com.wilton.playground.resource.service.impl;
 
 import com.wilton.playground.resource.domain.FileFormat;
 import com.wilton.playground.resource.domain.ResourceMetadata;
-import com.wilton.playground.resource.domain.UploadRejectionReason;
 import com.wilton.playground.resource.service.S3StorageClient;
 import com.wilton.playground.resource.service.UploadContentMismatchException;
 import com.wilton.playground.resource.service.UploadNotArrivedException;
@@ -32,11 +31,7 @@ class UploadVerifier {
         String key = pending.getKey();
         FileFormat declared = FileFormat.fromMime(pending.getMimeType())
                 .orElseThrow(() -> new IllegalStateException("Pending upload has a non-canonical MIME type"));
-        StoredObject stored = s3StorageClient.head(key).orElse(null);
-        if (stored == null) {
-            logRejection(pending, declared, null, UploadRejectionReason.NOT_UPLOADED);
-            throw new UploadNotArrivedException();
-        }
+        StoredObject stored = s3StorageClient.head(key).orElseThrow(UploadNotArrivedException::new);
 
         if (stored.size() != pending.getSize()) {
             log.error("upload_size_mismatch declared={} stored={}", pending.getSize(), stored.size());
@@ -59,17 +54,11 @@ class UploadVerifier {
         } catch (RuntimeException e) {
             log.warn("orphaned_object reason={}", e.getClass().getSimpleName());
         }
-        logRejection(pending, declared, detected, UploadRejectionReason.CONTENT_MISMATCH);
-        return new UploadContentMismatchException();
-    }
-
-    private void logRejection(
-            ResourceMetadata pending, FileFormat declared, FileFormat detected, UploadRejectionReason reason) {
         log.warn(
-                "upload_rejected purpose={} reason={} declared={} detected={}",
+                "upload_rejected purpose={} reason=CONTENT_MISMATCH declared={} detected={}",
                 pending.getPurpose(),
-                reason,
                 declared,
                 detected == null ? "UNRECOGNIZED" : detected);
+        return new UploadContentMismatchException();
     }
 }

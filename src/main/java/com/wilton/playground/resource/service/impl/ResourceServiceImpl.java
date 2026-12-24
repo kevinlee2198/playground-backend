@@ -111,7 +111,7 @@ class ResourceServiceImpl implements ResourceService {
         FileFormat format = FileFormat.fromMime(request.mimeType())
                 .filter(purpose::allows)
                 .orElseThrow(UploadFileNotAcceptedException::new);
-        if (request.size() > purpose.maxBytes(format)) {
+        if (request.size() < 1 || request.size() > purpose.maxBytes(format)) {
             throw new UploadFileNotAcceptedException();
         }
         return format;
