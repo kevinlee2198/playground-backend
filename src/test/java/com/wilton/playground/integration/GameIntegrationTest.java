@@ -416,8 +416,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                             """.formatted(gameId)).execute();
 
             response.errors()
-                    .expect(error -> "BAD_REQUEST".equals(error.getExtensions().get("classification"))
-                            && "This field cannot be cleared.".equals(error.getMessage()))
+                    .expect(error -> "BAD_REQUEST".equals(error.getExtensions().get("classification")))
                     .verify();
             response.path("updateGame").pathDoesNotExist();
 

@@ -22,11 +22,8 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
     private static final double COURT_LONGITUDE = -87.6298;
     private static final String NEAR_THE_COURT = "nearLocation: { latitude: %s, longitude: %s, radiusMeters: 1000 }"
             .formatted(COURT_LATITUDE, COURT_LONGITUDE);
-    private static final Answer FORBIDDEN_ANSWER = new Answer(
-            "You do not have permission to access this resource.",
-            List.of("game"),
-            List.of("2:3"),
-            Map.of("classification", "FORBIDDEN"));
+    private static final Answer FORBIDDEN_ANSWER =
+            new Answer("Not allowed", List.of("game"), List.of("2:3"), Map.of("classification", "FORBIDDEN"));
     private static final List<String> VIEWER_CAN_FIELDS = List.of(
             "update",
             "delete",
@@ -530,7 +527,7 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
                     (String) fields.get("message"),
                     (List<Object>) fields.get("path"),
                     locations,
-                    map(fields.get("extensions"))));
+                    extensionsWithoutReference(map(fields.get("extensions")))));
         }
         return answer;
     }

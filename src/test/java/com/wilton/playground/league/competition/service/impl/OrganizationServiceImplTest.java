@@ -25,6 +25,7 @@ import com.wilton.playground.league.competition.service.dto.UpdateOrganizationRe
 import com.wilton.playground.league.exception.LastAdminException;
 import com.wilton.playground.league.exception.OrganizationArchivedException;
 import com.wilton.playground.league.exception.OrganizationNotFoundException;
+import com.wilton.playground.league.exception.StaleWriteException;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.service.SlugGenerationService;
 import java.time.Instant;
@@ -40,6 +41,7 @@ import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
@@ -134,6 +136,17 @@ class OrganizationServiceImplTest {
             org.setVersion(3L);
             when(organizationRepository.findById(ORG_ID)).thenReturn(Optional.of(org));
             return org;
+        }
+
+        @Test
+        void optimisticLockingThrownBySave_isWrappedAsStaleWrite() {
+            stubOrganization(null);
+            when(organizationRepository.save(any()))
+                    .thenThrow(new ObjectOptimisticLockingFailureException(Organization.class, ORG_ID));
+            UpdateOrganizationRequest request = new UpdateOrganizationRequest(ORG_ID, "Renamed", null, 3L);
+
+            assertThatThrownBy(() -> service.updateOrganization(request, principal()))
+                    .isInstanceOf(StaleWriteException.class);
         }
 
         @Test

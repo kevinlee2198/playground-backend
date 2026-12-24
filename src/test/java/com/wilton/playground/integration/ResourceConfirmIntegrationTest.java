@@ -312,7 +312,7 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"headObject", "getObjectAsBytes"})
-    void s3FaultWhileVerifying_isTopLevelInternalError_deletesNothing_rowStaysRequested(String failingCall) {
+    void s3FaultWhileVerifying_isTopLevelUnavailable_deletesNothing_rowStaysRequested(String failingCall) {
         HttpGraphQlTester user = authenticatedTester("rc-s3-fault-" + failingCall);
         String resourceId = fixtures.requestUpload(user, PROFILE_PICTURE, MIME);
         S3Exception fault = (S3Exception)
@@ -326,7 +326,7 @@ class ResourceConfirmIntegrationTest extends AbstractIntegrationTest {
         user.document("mutation { confirmUpload(input: { resourceId: %s }) { __typename } }".formatted(resourceId))
                 .execute()
                 .errors()
-                .expect(error -> "INTERNAL_ERROR".equals(String.valueOf(error.getErrorType())))
+                .expect(error -> "UNAVAILABLE".equals(String.valueOf(error.getErrorType())))
                 .verify();
 
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");

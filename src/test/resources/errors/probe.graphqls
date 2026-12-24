@@ -1,0 +1,40 @@
+enum ProbeFailure {
+  NONE
+  ACCESS_DENIED
+  BROKEN_CONSTRAINT
+  ILLEGAL_ARGUMENT
+  ILLEGAL_STATE
+  NOT_FOUND
+}
+
+enum ProbeMoment {
+  SUBSCRIBE
+  EVENT
+  END
+}
+
+type Probe {
+  id: ID!
+  nested: String
+  batched: String
+  required(argument: String, variable: String): String!
+  number(argument: String, variable: String): Int
+  labels(argument: String, variable: String): [String]
+}
+
+union ProbeResult = Probe | GameNotFoundError
+
+extend type Query {
+  probe(failure: ProbeFailure!): Probe
+  failingProbe(failure: ProbeFailure!): Probe
+  probeStep: Boolean
+}
+
+extend type Mutation {
+  probe(failure: ProbeFailure!): ProbeResult!
+  probeOutsideItsUnion: ProbeResult!
+}
+
+extend type Subscription {
+  probeEvents(failure: ProbeFailure!, moment: ProbeMoment!): Probe
+}

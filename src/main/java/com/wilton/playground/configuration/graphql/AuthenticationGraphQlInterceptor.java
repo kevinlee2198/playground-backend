@@ -6,7 +6,6 @@ import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.configuration.security.PlaygroundPrincipalJwtAuthenticationConverter;
 import java.util.Map;
-import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -54,8 +53,6 @@ public class AuthenticationGraphQlInterceptor implements WebGraphQlInterceptor, 
 
     @Override
     public Mono<WebGraphQlResponse> intercept(WebGraphQlRequest request, Chain chain) {
-        MDC.put("requestId", UUID.randomUUID().toString());
-
         if (request instanceof WebSocketGraphQlRequest wsRequest) {
             Object principal = wsRequest.getSessionInfo().getAttributes().get(PRINCIPAL_KEY);
             if (principal instanceof PlaygroundPrincipal sessionPrincipal) {

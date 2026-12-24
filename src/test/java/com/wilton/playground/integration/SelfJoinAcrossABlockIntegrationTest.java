@@ -32,8 +32,7 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
     private static final String ADD_USERS = "addUsersToTeamInstance";
     private static final String ADD_PARTICIPANT = "addGameParticipant";
     private static final String ADD_PARTICIPANTS = "addGameParticipants";
-    private static final Refusal FORBIDDEN =
-            new Refusal("You do not have permission to access this resource.", "FORBIDDEN");
+    private static final Refusal FORBIDDEN = new Refusal("Not allowed", "FORBIDDEN");
     private static final Pattern LOG_LINE_PREFIX = Pattern.compile("^.*?\\[uid:[^\\]]*\\] \\S+ - ");
 
     @Autowired
@@ -236,7 +235,7 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
     }
 
     @Test
-    void refusal_logsOnlyTheFixedDenyText(CapturedOutput output) {
+    void refusal_logsOnlyThePlaceAndTheClass(CapturedOutput output) {
         String teamId = addTeam(plannedGame("basketball", "FIVE_ON_FIVE", "PUBLIC"), "Away");
         String singlesId = plannedGame("tennis", "SINGLES", "PUBLIC");
         block(joiner, owner);
@@ -249,16 +248,11 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
         List<String> denied =
                 logged.lines().filter(line -> line.contains("Access denied")).toList();
         assertThat(denied.size()).as("one Access denied line per refusal").isEqualTo(2);
-        assertThat(denied.get(0)
-                        .endsWith(
-                                "Access denied at path /addUserToTeamInstance: User cannot ADD_USER on team-instance"))
-                .as("the team refusal logs only the fixed deny text")
+        assertThat(denied.get(0).endsWith("Access denied at Mutation.addUserToTeamInstance: AccessDeniedException"))
+                .as("the team refusal logs only the place and the class")
                 .isTrue();
-        assertThat(
-                        denied.get(1)
-                                .endsWith(
-                                        "Access denied at path /addGameParticipant: User cannot CREATE on individual-participant"))
-                .as("the singles refusal logs only the fixed deny text")
+        assertThat(denied.get(1).endsWith("Access denied at Mutation.addGameParticipant: AccessDeniedException"))
+                .as("the singles refusal logs only the place and the class")
                 .isTrue();
         List<String> names = new ArrayList<>(namesOf(owner));
         names.addAll(namesOf(joiner));
@@ -463,7 +457,7 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
 
         Refusal reAdd = refusal(selfJoinSingles(joiner, singlesId), ADD_PARTICIPANT);
 
-        assertThat(reAdd).isEqualTo(new Refusal("Bad request", "BAD_REQUEST"));
+        assertThat(reAdd).isEqualTo(new Refusal("Request not accepted", "BAD_REQUEST"));
         assertThat(sidesOf(singlesId, joiner)).isOne();
     }
 
@@ -570,7 +564,7 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
     }
 
     private void assertCarriesNoIdOrName(Map<String, Object> refusal) {
-        String text = withoutLocations(refusal).toString();
+        String text = withoutLocationsAndReference(refusal).toString();
         List<String> names = new ArrayList<>(namesOf(owner));
         names.addAll(namesOf(joiner));
         assertThat(names.stream().noneMatch(text::contains))

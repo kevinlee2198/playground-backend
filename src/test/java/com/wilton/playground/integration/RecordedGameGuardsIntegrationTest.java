@@ -137,10 +137,10 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
                         """.formatted(hoopers, hoopers)).execute();
 
         response.errors()
-                .satisfy(errors -> assertThat(errors).singleElement().satisfies(error -> {
-                    assertThat(error.getExtensions()).containsEntry("classification", "BAD_REQUEST");
-                    assertThat(error.getMessage()).isEqualTo("A batch may name each team instance once");
-                }));
+                .satisfy(errors -> assertThat(errors)
+                        .singleElement()
+                        .satisfies(error ->
+                                assertThat(error.getExtensions()).containsEntry("classification", "BAD_REQUEST")));
         assertThat(teams(gameId)).containsOnlyKeys("Hoopers", "Rivals");
         assertThat(roster(hoopers)).containsExactly(owner.id());
     }

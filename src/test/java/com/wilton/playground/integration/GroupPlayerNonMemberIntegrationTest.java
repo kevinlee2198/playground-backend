@@ -167,10 +167,10 @@ class GroupPlayerNonMemberIntegrationTest extends AbstractIntegrationTest {
     void admin_onRealUserPlayer_keepsTheRealUserAndAlreadyRemovedAnswers() {
         assertThat(fullResponse(admin, UPDATE, realUserPlayerId).getErrors())
                 .singleElement()
-                .satisfies(error -> assertThat(error.getMessage()).contains("is backed by a real user"));
+                .satisfies(error -> assertThat(error.getExtensions()).containsEntry("classification", "BAD_REQUEST"));
         assertThat(fullResponse(admin, DELETE, realUserPlayerId).getErrors())
                 .singleElement()
-                .satisfies(error -> assertThat(error.getMessage()).contains("use removeGroupPlayer instead"));
+                .satisfies(error -> assertThat(error.getExtensions()).containsEntry("classification", "BAD_REQUEST"));
 
         for (int attempt = 0; attempt < 2; attempt++) {
             assertThat(answer(admin, REMOVE, realUserPlayerId))

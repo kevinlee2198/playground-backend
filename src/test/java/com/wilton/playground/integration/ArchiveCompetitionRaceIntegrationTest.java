@@ -1037,7 +1037,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 .satisfy(errors -> assertThat(errors)
                         .singleElement()
                         .extracting(error -> String.valueOf(error.getErrorType()))
-                        .isEqualTo("INTERNAL_ERROR"))
+                        .isEqualTo("UNAVAILABLE"))
                 .path("archiveLeague")
                 .pathDoesNotExist();
         assertThat(leagueStatus(upcoming.leagueId())).isEqualTo("ACTIVE");
@@ -1113,7 +1113,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                     .satisfy(errors -> assertThat(errors)
                             .singleElement()
                             .extracting(error -> String.valueOf(error.getErrorType()))
-                            .isEqualTo("INTERNAL_ERROR"))
+                            .isEqualTo("UNAVAILABLE"))
                     .path("startGame")
                     .pathDoesNotExist();
             assertThat(gameStatus(competition.gameId())).isEqualTo("SCHEDULED");

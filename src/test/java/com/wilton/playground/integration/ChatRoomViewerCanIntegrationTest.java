@@ -2,6 +2,7 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import graphql.language.SourceLocation;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -217,12 +218,16 @@ class ChatRoomViewerCanIntegrationTest extends AbstractIntegrationTest {
         makeMutualFollows(alice, aliceId, bob, bobId);
         String roomId = createDirectMessage(alice, bobId);
 
-        alice.document("query { chatRoom(id: %s) { ... on DirectMessageChatRoom { canMessage } } }".formatted(roomId))
+        String query = "query { chatRoom(id: %s) { ... on DirectMessageChatRoom { canMessage } } }".formatted(roomId);
+
+        alice.document(query)
                 .execute()
                 .errors()
-                .satisfy(errors -> assertThat(errors)
-                        .anyMatch(error ->
-                                error.getMessage() != null && error.getMessage().contains("FieldUndefined")));
+                .satisfy(errors -> assertThat(errors).singleElement().satisfies(error -> {
+                    assertThat(error.getExtensions()).containsEntry("classification", "BAD_REQUEST");
+                    assertThat(error.getLocations())
+                            .containsExactly(new SourceLocation(1, query.indexOf("canMessage") + 1));
+                }));
     }
 
     private HttpGraphQlTester provisionedTester(String sub) {

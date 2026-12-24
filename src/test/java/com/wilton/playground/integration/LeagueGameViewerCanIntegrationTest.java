@@ -7,6 +7,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
+import graphql.language.SourceLocation;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
@@ -268,24 +269,25 @@ class LeagueGameViewerCanIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void viewerCanReportResultField_removed() {
-        homeCaptain
-                .document("query { game(id: \"%s\") { viewerCanReportResult } }".formatted(gameId))
-                .execute()
-                .errors()
-                .expect(error ->
-                        error.getMessage() != null && error.getMessage().contains("FieldUndefined"))
-                .verify();
+        assertUnknownGameField("viewerCanReportResult");
     }
 
     @Test
     void viewerCanConfirmResultField_removed() {
+        assertUnknownGameField("viewerCanConfirmResult");
+    }
+
+    private void assertUnknownGameField(String field) {
+        String query = "query { game(id: \"%s\") { %s } }".formatted(gameId, field);
+
         homeCaptain
-                .document("query { game(id: \"%s\") { viewerCanConfirmResult } }".formatted(gameId))
+                .document(query)
                 .execute()
                 .errors()
-                .expect(error ->
-                        error.getMessage() != null && error.getMessage().contains("FieldUndefined"))
-                .verify();
+                .satisfy(errors -> assertThat(errors).singleElement().satisfies(error -> {
+                    assertThat(error.getExtensions()).containsEntry("classification", "BAD_REQUEST");
+                    assertThat(error.getLocations()).containsExactly(new SourceLocation(1, query.indexOf(field) + 1));
+                }));
     }
 
     @Test

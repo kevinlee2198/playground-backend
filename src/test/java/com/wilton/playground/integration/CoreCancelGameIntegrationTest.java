@@ -192,7 +192,7 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
 
         cancel(graphQlTester, gameId)
                 .errors()
-                .expect(error -> "FORBIDDEN".equals(error.getExtensions().get("classification")))
+                .expect(error -> "UNAUTHORIZED".equals(error.getExtensions().get("classification")))
                 .verify()
                 .path("cancelGame")
                 .pathDoesNotExist();

@@ -54,6 +54,7 @@ import com.wilton.playground.league.exception.InvalidTimezoneException;
 import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.OrganizationArchivedException;
 import com.wilton.playground.league.exception.OrganizationNotFoundException;
+import com.wilton.playground.league.exception.StaleWriteException;
 import com.wilton.playground.league.shared.domain.InvitationStatus;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.repository.InvitationRepository;
@@ -81,6 +82,7 @@ import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.mockito.stubbing.Answer;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
@@ -388,6 +390,17 @@ class LeagueServiceImplTest {
             league.setVersion(3L);
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league));
             return league;
+        }
+
+        @Test
+        void optimisticLockingThrownBySave_isWrappedAsStaleWrite() {
+            stubLeague(LeagueStatus.ACTIVE);
+            when(leagueRepository.save(any()))
+                    .thenThrow(new ObjectOptimisticLockingFailureException(League.class, LEAGUE_ID));
+            UpdateLeagueRequest request = new UpdateLeagueRequest(LEAGUE_ID, "Renamed", null, null, null, 3L);
+
+            assertThatThrownBy(() -> service.updateLeague(request, principal()))
+                    .isInstanceOf(StaleWriteException.class);
         }
 
         @Test

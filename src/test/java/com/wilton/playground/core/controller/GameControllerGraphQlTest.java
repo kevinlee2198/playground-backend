@@ -186,8 +186,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                 .satisfy(errors -> {
                     assertThat(errors).hasSize(1);
                     assertThat(errors.getFirst().getErrorType()).isEqualTo(ErrorType.FORBIDDEN);
-                    assertThat(errors.getFirst().getMessage())
-                            .isEqualTo("You do not have permission to access this resource.");
+                    assertThat(errors.getFirst().getMessage()).doesNotContain("presented-link-token");
                 })
                 .path("game")
                 .valueIsNull();
@@ -671,7 +670,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                             }
                             """).execute().errors().satisfy(errors -> {
                 assertThat(errors).isNotEmpty();
-                assertThat(errors).anyMatch(e -> e.getMessage().contains("DISTANCE sort requires nearLocation"));
+                assertThat(errors).allMatch(e -> e.getErrorType() == ErrorType.BAD_REQUEST);
             });
         }
 
@@ -693,7 +692,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                             }
                             """).execute().errors().satisfy(errors -> {
                 assertThat(errors).isNotEmpty();
-                assertThat(errors).anyMatch(e -> e.getMessage().contains("Latitude must be between -90 and 90"));
+                assertThat(errors).allMatch(e -> e.getErrorType() == ErrorType.BAD_REQUEST);
             });
         }
 
@@ -715,8 +714,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                             }
                             """).execute().errors().satisfy(errors -> {
                 assertThat(errors).isNotEmpty();
-                assertThat(errors)
-                        .anyMatch(e -> e.getMessage().contains("Radius must be between 160 and 160934 meters"));
+                assertThat(errors).allMatch(e -> e.getErrorType() == ErrorType.BAD_REQUEST);
             });
         }
     }
@@ -946,8 +944,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                         """).execute();
 
         response.errors()
-                .expect(error -> error.getErrorType() == ErrorType.BAD_REQUEST
-                        && "NULL_NOT_ALLOWED".equals(error.getExtensions().get("code")))
+                .expect(error -> error.getErrorType() == ErrorType.BAD_REQUEST)
                 .verify();
         response.path("updateGame").pathDoesNotExist();
     }

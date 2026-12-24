@@ -380,7 +380,7 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
     }
 
     @SuppressWarnings("unchecked")
-    static Map<String, Object> withoutLocations(Map<String, Object> body) {
+    static Map<String, Object> withoutLocationsAndReference(Map<String, Object> body) {
         Map<String, Object> copy = new HashMap<>(body);
         List<Map<String, Object>> errors = (List<Map<String, Object>>) body.get("errors");
         if (errors != null) {
@@ -390,6 +390,7 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
                             .map(error -> {
                                 Map<String, Object> trimmed = new HashMap<>(error);
                                 trimmed.remove("locations");
+                                trimmed.put("extensions", extensionsWithoutReference(map(error.get("extensions"))));
                                 return trimmed;
                             })
                             .toList());

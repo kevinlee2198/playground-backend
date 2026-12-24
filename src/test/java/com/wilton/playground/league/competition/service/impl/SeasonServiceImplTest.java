@@ -35,6 +35,7 @@ import com.wilton.playground.league.exception.LeagueArchivedException;
 import com.wilton.playground.league.exception.LeagueNotFoundException;
 import com.wilton.playground.league.exception.SeasonEndDatePassedException;
 import com.wilton.playground.league.exception.SeasonNotFoundException;
+import com.wilton.playground.league.exception.StaleWriteException;
 import com.wilton.playground.league.shared.domain.OwnerType;
 import com.wilton.playground.league.shared.security.LeaguePermissionContext;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
@@ -59,6 +60,7 @@ import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
@@ -342,6 +344,24 @@ class SeasonServiceImplTest {
             assertThat(service.autoCompleteSeason(SEASON_ID, NOW)).isFalse();
             verify(seasonRepository, never()).save(any());
             verifyNoInteractions(eventPublisher);
+        }
+    }
+
+    @Nested
+    class UpdateSeason {
+
+        @Test
+        void optimisticLockingThrownBySave_isWrappedAsStaleWrite() {
+            stubLeague(LEAGUE_ID, "UTC");
+            Season season = season(SEASON_ID, LEAGUE_ID, SeasonStatus.ACTIVE, NOV_30);
+            season.setVersion(3L);
+            stubSeason(season);
+            when(seasonRepository.save(any()))
+                    .thenThrow(new ObjectOptimisticLockingFailureException(Season.class, SEASON_ID));
+            UpdateSeasonRequest request = new UpdateSeasonRequest(SEASON_ID, "Renamed", null, null, 3L);
+
+            assertThatThrownBy(() -> service.updateSeason(request, principal()))
+                    .isInstanceOf(StaleWriteException.class);
         }
     }
 

@@ -45,11 +45,11 @@ class RosterRemovalNonReaderIntegrationTest extends AbstractIntegrationTest {
         GraphQlResponse empty = removeUsers(stranger, teamId);
 
         assertForbidden(nonEmpty);
-        assertThat(empty.toMap()).isEqualTo(nonEmpty.toMap());
+        assertThat(withoutReference(empty)).isEqualTo(withoutReference(nonEmpty));
         for (GraphQlResponse response : List.of(empty, nonEmpty)) {
             assertThat(response.toMap().toString())
                     .doesNotContain(TEAM_NAME, TEAM_DESCRIPTION, GUEST_NAME, PLAYER_USERNAME);
-            assertThat(textWithoutErrorLocations(response)).doesNotContainPattern(wholeWord(playerId));
+            assertThat(textWithoutLocationsAndReference(response)).doesNotContainPattern(wholeWord(playerId));
         }
         assertThat(rosterUserIds(teamId)).containsExactly(Long.parseLong(playerId));
     }
@@ -136,12 +136,14 @@ class RosterRemovalNonReaderIntegrationTest extends AbstractIntegrationTest {
         assertThat(response.toMap()).containsEntry("data", null);
     }
 
-    private static String textWithoutErrorLocations(GraphQlResponse response) {
+    private static String textWithoutLocationsAndReference(GraphQlResponse response) {
         Map<String, Object> rest = new HashMap<>(response.toMap());
         rest.remove("errors");
         return rest
                 + response.getErrors().stream()
-                        .map(error -> error.getMessage() + error.getPath() + error.getExtensions())
+                        .map(error -> error.getMessage()
+                                + error.getPath()
+                                + extensionsWithoutReference(error.getExtensions()))
                         .toList()
                         .toString();
     }

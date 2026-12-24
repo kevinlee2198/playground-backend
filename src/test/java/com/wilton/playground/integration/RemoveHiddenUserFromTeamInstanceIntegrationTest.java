@@ -334,7 +334,7 @@ class RemoveHiddenUserFromTeamInstanceIntegrationTest extends AbstractGameRecord
         secrets.add(strangersHandle);
         Pattern accountId = idPattern(member);
         for (Map<String, Object> body : bodies) {
-            String text = withoutLocations(body).toString();
+            String text = withoutLocationsAndReference(body).toString();
             assertThat(secrets.stream().noneMatch(text::contains))
                     .as("the error carries no handle or name")
                     .isTrue();

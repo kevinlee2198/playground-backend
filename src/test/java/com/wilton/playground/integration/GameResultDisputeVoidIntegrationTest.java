@@ -507,7 +507,7 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
 
         voidResult(graphQlTester, gameId, "\"anon\"", "")
                 .errors()
-                .expect(error -> "FORBIDDEN".equals(error.getExtensions().get("classification")))
+                .expect(error -> "UNAUTHORIZED".equals(error.getExtensions().get("classification")))
                 .verify()
                 .path("voidGameResult")
                 .pathDoesNotExist();

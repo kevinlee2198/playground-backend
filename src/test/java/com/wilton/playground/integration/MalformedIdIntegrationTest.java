@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Named.named;
 
 import java.time.Duration;
 import java.util.List;
-import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.assertj.core.api.SoftAssertions;
@@ -179,7 +178,7 @@ class MalformedIdIntegrationTest extends AbstractIntegrationTest {
                 .expectErrorSatisfies(ex -> assertThat(ex)
                         .isInstanceOfSatisfying(
                                 SubscriptionErrorException.class,
-                                error -> assertBadRequest(error.getErrors(), "gameEvents", "$")))
+                                error -> assertBadRequest(error.getErrors(), "gameEvents")))
                 .verify(Duration.ofSeconds(10));
         assertLoggedWithoutTheValue(output, logStart, "gameEvents", "$", id);
     }
@@ -278,16 +277,18 @@ class MalformedIdIntegrationTest extends AbstractIntegrationTest {
             CapturedOutput output,
             int logStart) {
         SoftAssertions.assertSoftly(softly -> {
-            softly.check(() -> response.errors().satisfy(errors -> assertBadRequest(errors, field, fieldPath)));
+            softly.check(() -> response.errors().satisfy(errors -> assertBadRequest(errors, field)));
             softly.check(() -> assertLoggedWithoutTheValue(output, logStart, field, fieldPath, value));
         });
     }
 
-    private static void assertBadRequest(List<ResponseError> errors, String field, String fieldPath) {
+    private static void assertBadRequest(List<ResponseError> errors, String field) {
         assertThat(errors).allSatisfy(error -> assertThat(error.getParsedPath()).containsExactly(field));
         assertThat(errors).singleElement().satisfies(error -> {
-            assertThat(error.getExtensions()).isEqualTo(Map.of("classification", "BAD_REQUEST"));
-            assertThat(error.getMessage()).isEqualTo("Invalid value for: " + fieldPath);
+            assertThat(error.getExtensions())
+                    .containsOnlyKeys("classification", "reference")
+                    .containsEntry("classification", "BAD_REQUEST");
+            assertThat(error.getMessage()).isEqualTo("Request not accepted");
             assertThat(error.getLocations()).isNotEmpty();
         });
     }
@@ -297,7 +298,8 @@ class MalformedIdIntegrationTest extends AbstractIntegrationTest {
         String log = output.getAll().substring(logStart);
         assertThat(log)
                 .containsPattern(" DEBUG \\[[^\\n]*\\.GraphQLExceptionAdvice - "
-                        + Pattern.quote("Invalid argument value at path /" + field + ": " + fieldPath));
+                        + "Invalid argument value at (Query|Mutation|Subscription)"
+                        + Pattern.quote("." + field + ": " + fieldPath));
         if (!value.isBlank()) {
             assertThat(log).doesNotContain(value.strip());
         }

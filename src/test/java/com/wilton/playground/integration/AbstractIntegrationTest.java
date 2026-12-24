@@ -15,6 +15,7 @@ import java.nio.file.Paths;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.awaitility.Awaitility;
@@ -29,6 +30,7 @@ import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Import;
+import org.springframework.graphql.GraphQlResponse;
 import org.springframework.graphql.client.WebSocketGraphQlClientInterceptor;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.graphql.test.tester.WebSocketGraphQlTester;
@@ -344,6 +346,31 @@ public abstract class AbstractIntegrationTest {
             Thread.currentThread().interrupt();
             throw new IllegalStateException(e);
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    protected static Map<String, Object> withoutReference(GraphQlResponse response) {
+        Map<String, Object> answer = new HashMap<>(response.toMap());
+        List<Map<String, Object>> errors = (List<Map<String, Object>>) answer.get("errors");
+        if (errors != null) {
+            answer.put(
+                    "errors",
+                    errors.stream()
+                            .map(error -> {
+                                Map<String, Object> copy = new HashMap<>(error);
+                                copy.put("extensions", extensionsWithoutReference((Map<String, Object>)
+                                        error.get("extensions")));
+                                return copy;
+                            })
+                            .toList());
+        }
+        return answer;
+    }
+
+    protected static Map<String, Object> extensionsWithoutReference(Map<String, Object> extensions) {
+        Map<String, Object> rest = new HashMap<>(extensions);
+        rest.remove("reference");
+        return rest;
     }
 
     protected static void assertSameAsUnknownFeed(HttpResponse<String> unknownFeed, HttpResponse<String> response) {

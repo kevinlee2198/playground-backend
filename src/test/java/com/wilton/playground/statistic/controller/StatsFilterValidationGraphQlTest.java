@@ -198,12 +198,11 @@ class StatsFilterValidationGraphQlTest extends AbstractGraphQlTest {
 
     @ParameterizedTest
     @MethodSource("queriesWithoutGameOrUserIds")
-    void neitherGameIdsNorUserIds_isBadRequestWithMessage_serviceNotCalled(String query, String filter) {
+    void neitherGameIdsNorUserIds_isBadRequest_serviceNotCalled(String query, String filter) {
         requestWithFilter(query, filter)
                 .errors()
                 .satisfy(errors -> assertThat(errors).singleElement().satisfies(error -> {
                     assertThat(error.getErrorType()).isEqualTo(ErrorType.BAD_REQUEST);
-                    assertThat(error.getMessage()).isEqualTo("At least one of gameIds or userIds must be provided");
                     assertThat(error.getParsedPath()).containsExactly(query);
                 }));
 

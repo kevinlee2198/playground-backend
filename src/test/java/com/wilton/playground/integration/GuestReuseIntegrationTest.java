@@ -206,7 +206,6 @@ class GuestReuseIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 .satisfy(errors -> {
                     assertThat(errors).hasSize(1);
                     assertThat(errors.getFirst().getExtensions()).containsEntry("classification", "BAD_REQUEST");
-                    assertThat(errors.getFirst().getMessage()).isEqualTo("Invalid cursor.");
                 });
     }
 

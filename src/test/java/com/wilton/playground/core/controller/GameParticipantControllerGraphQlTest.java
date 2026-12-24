@@ -1271,8 +1271,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .execute()
                 .errors()
                 .expect(error -> error.getErrorType() != null
-                        && "BAD_REQUEST".equals(error.getErrorType().toString())
-                        && "A batch may name each team instance once".equals(error.getMessage()))
+                        && "BAD_REQUEST".equals(error.getErrorType().toString()))
                 .verify()
                 .path("updateGameParticipants")
                 .pathDoesNotExist();
@@ -1287,7 +1286,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         when(userRosterCommands.updateTeamInstance(any(UpdateTeamInstanceRequest.class), eq(principal)))
                 .thenThrow(new InvalidInputException("name", "NULL_NOT_ALLOWED"));
 
-        assertTopLevelNullNotAllowed(
+        assertTopLevelBadRequest(
                 "updateGameParticipant(input: { teamInstance: { id: 10, name: null } })", "updateGameParticipant");
     }
 
@@ -1298,24 +1297,9 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         when(userRosterCommands.updateTeamInstances(anyList(), eq(principal)))
                 .thenThrow(new InvalidInputException("name", "NULL_NOT_ALLOWED"));
 
-        assertTopLevelNullNotAllowed(
+        assertTopLevelBadRequest(
                 "updateGameParticipants(input: { teamInstances: { teamInstances: [ { id: 10, name: null } ] } })",
                 "updateGameParticipants");
-    }
-
-    private void assertTopLevelNullNotAllowed(String call, String field) {
-        graphQlTester
-                .document("mutation { " + call + " { __typename ... on InvalidInputError { field code } } }")
-                .execute()
-                .errors()
-                .expect(error -> error.getErrorType() != null
-                        && "BAD_REQUEST".equals(error.getErrorType().toString())
-                        && "This field cannot be cleared.".equals(error.getMessage())
-                        && "name".equals(error.getExtensions().get("field"))
-                        && "NULL_NOT_ALLOWED".equals(error.getExtensions().get("code")))
-                .verify()
-                .path(field)
-                .pathDoesNotExist();
     }
 
     private void stubEveryRosterCommandThrows(PlaygroundPrincipal principal, RuntimeException e) {

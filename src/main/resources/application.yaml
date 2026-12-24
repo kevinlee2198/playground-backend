@@ -55,6 +55,9 @@ management:
 
 logging:
   level:
+    org.hibernate.orm.jdbc.error: "OFF"
+    org.springframework.transaction.interceptor.TransactionInterceptor: "OFF"
+    org.springframework.transaction.support.TransactionTemplate: "OFF"
     org.thymeleaf.TemplateEngine: "OFF"
   pattern:
     console: "%d{ISO8601} [%thread] %-5level [rid:%X{requestId}] [uid:%X{userId}] %logger{36} - %msg%n"

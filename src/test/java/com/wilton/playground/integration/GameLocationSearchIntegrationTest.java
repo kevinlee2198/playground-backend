@@ -301,7 +301,6 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
                 assertThat(errors).isNotEmpty();
                 assertThat(errors)
                         .anyMatch(e -> "BAD_REQUEST".equals(e.getExtensions().get("classification")));
-                assertThat(errors).anyMatch(e -> e.getMessage().contains("DISTANCE sort requires nearLocation"));
             });
         }
     }

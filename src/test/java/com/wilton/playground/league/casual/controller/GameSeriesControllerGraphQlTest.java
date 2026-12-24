@@ -70,6 +70,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
+import org.springframework.graphql.execution.ErrorType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @GraphQlTest({GameSeriesController.class, GroupController.class})
@@ -586,7 +587,7 @@ class GameSeriesControllerGraphQlTest extends AbstractGraphQlTest {
                             """)
                     .execute()
                     .errors()
-                    .expect(error -> error.getMessage().contains("from must not be after to"))
+                    .expect(error -> error.getErrorType() == ErrorType.BAD_REQUEST)
                     .verify();
         }
 

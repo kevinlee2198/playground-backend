@@ -48,7 +48,7 @@ class LivestreamAuthorizationOrderIntegrationTest extends AbstractIntegrationTes
             GraphQlResponse onLive = endLivestream(stranger, liveId);
 
             assertForbidden(onLive);
-            assertThat(onVideo.toMap()).isEqualTo(onLive.toMap());
+            assertThat(withoutReference(onVideo)).isEqualTo(withoutReference(onLive));
             assertCarriesNoSecret(onVideo);
             assertCarriesNoSecret(onLive);
             assertThat(mediaTypes(gameId)).isEqualTo(Map.of(videoId, "VideoMedia", liveId, "LivestreamMedia"));
@@ -67,7 +67,7 @@ class LivestreamAuthorizationOrderIntegrationTest extends AbstractIntegrationTes
             GraphQlResponse onLive = endLivestream(participant, liveId);
 
             assertForbidden(onLive);
-            assertThat(onVideo.toMap()).isEqualTo(onLive.toMap());
+            assertThat(withoutReference(onVideo)).isEqualTo(withoutReference(onLive));
             assertCarriesNoSecret(onVideo);
             assertThat(mediaTypes(gameId)).isEqualTo(Map.of(videoId, "VideoMedia", liveId, "LivestreamMedia"));
         }
