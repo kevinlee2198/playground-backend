@@ -4,16 +4,11 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.repository.AdvisoryLock;
-import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.ResourceAttributeEnricher;
 import com.wilton.playground.common.security.SecurityUtil;
-import com.wilton.playground.common.security.queryplan.AttributeMapping;
-import com.wilton.playground.common.security.queryplan.JpaQueryPlanAdapter;
-import com.wilton.playground.common.security.queryplan.QueryPlanResult;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionAttribute;
-import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.resource.domain.ContentDispositions;
 import com.wilton.playground.resource.domain.FileFormat;
@@ -34,10 +29,8 @@ import com.wilton.playground.resource.service.exception.UploadNotPermittedExcept
 import com.wilton.playground.resource.service.exception.UploadTargetNotFoundException;
 import com.wilton.playground.resource.service.exception.UploadTargetUnavailableException;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
-import dev.cerbos.sdk.PlanResourcesResult;
 import java.time.Instant;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -51,7 +44,6 @@ import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -61,9 +53,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Service
 class ResourceServiceImpl implements ResourceService {
     private static final Logger log = LoggerFactory.getLogger(ResourceServiceImpl.class);
-
-    private static final Map<String, AttributeMapping<ResourceMetadata>> RESOURCE_ATTR_MAP =
-            Map.of("request.resource.attr.owner", new AttributeMapping.PathMapping<>(root -> root.get("createdBy")));
 
     private final ResourceMetadataRepository resourceMetadataRepository;
     private final AdvisoryLock advisoryLock;
@@ -399,39 +388,6 @@ class ResourceServiceImpl implements ResourceService {
         }
 
         return numDeleted;
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Window<ResourceMetadata> getGameMedia(
-            Long gameId, Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
-        if (principal == null) {
-            principal = SecurityUtil.getAnonymousUser();
-        }
-
-        Specification<ResourceMetadata> baseSpec = (root, _, cb) -> cb.and(
-                cb.equal(root.get("purpose"), UploadPurpose.GAME_MEDIA),
-                cb.equal(root.get("ownerEntityId"), gameId),
-                cb.equal(root.get("resourceStatus"), ResourceStatus.PERMANENT));
-
-        PermissionPrincipal permPrincipal = SecurityUtil.buildPrincipalWithBlockedIds(principal, blockedUserContext);
-        PlanResourcesResult plan = permissionService.planResources(permPrincipal, RESOURCE_NAME, "read");
-        QueryPlanResult<ResourceMetadata> result = JpaQueryPlanAdapter.toSpecification(plan, RESOURCE_ATTR_MAP);
-
-        Specification<ResourceMetadata> finalSpec =
-                switch (result) {
-                    case QueryPlanResult.AlwaysDenied<?> _ -> null;
-                    case QueryPlanResult.AlwaysAllowed<?> _ -> baseSpec;
-                    case QueryPlanResult.Conditional<ResourceMetadata> c -> baseSpec.and(c.specification());
-                };
-
-        if (finalSpec == null) {
-            return Window.from(Collections.emptyList(), ignored -> ScrollPosition.keyset(), false);
-        }
-
-        return resourceMetadataRepository.findBy(
-                finalSpec,
-                q -> q.sortBy(scrollable.sort()).limit(scrollable.limit().max()).scroll(scrollable.position()));
     }
 
     private static ResourceAttributeEnricher resourceOwnerEnricher(ResourceMetadata resourceMetadata) {

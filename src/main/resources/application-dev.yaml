@@ -24,8 +24,6 @@ spring:
 playground:
   web-base-url: 'https://dev.sports-playground.fyi'
   api-base-url: 'https://api.dev.sports-playground.fyi'
-  email:
-    from-address: "noreply@dev.sports-playground.fyi"
   cors:
     allowed-origins: 'https://dev.sports-playground.fyi'
     allowed-methods: '*'

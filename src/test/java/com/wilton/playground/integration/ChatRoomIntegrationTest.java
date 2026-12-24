@@ -111,31 +111,6 @@ class ChatRoomIntegrationTest extends AbstractIntegrationTest {
                     .entity(String.class)
                     .isEqualTo(secondId);
         }
-
-        @Test
-        void directMessageChatRoom_query_findsExistingDM() {
-            HttpGraphQlTester user1 = authenticatedTester(USER1_SUB + "-find");
-            HttpGraphQlTester user2 = authenticatedTester(USER2_SUB + "-find");
-            provisionUser(user2);
-            Long user1Id = getCurrentUserId(user1);
-            Long user2Id = getCurrentUserId(user2);
-
-            makeMutualFollows(user1, user1Id, user2, user2Id);
-
-            String chatRoomId = createDirectMessageAndGetId(user1, user2Id);
-
-            user1.document("""
-                            query {
-                              directMessageChatRoom(userId: %d) {
-                                id
-                              }
-                            }
-                            """.formatted(user2Id))
-                    .execute()
-                    .path("directMessageChatRoom.id")
-                    .entity(String.class)
-                    .isEqualTo(chatRoomId);
-        }
     }
 
     @Nested

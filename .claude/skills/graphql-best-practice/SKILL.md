@@ -1,6 +1,6 @@
 ---
 name: graphql-best-practice
-description: Spring GraphQL schema design and API patterns for this Spring Boot 4 project. Covers schema-first design with .graphqls files, Relay cursor-based connections (without totalCount), Node interface, @oneOf inputs, interfaces/unions with type resolution, custom scalars (DateTime, JSON, Long), nullability conventions, and naming. Use when designing GraphQL schemas, adding types/fields, implementing pagination, or reviewing GraphQL API design decisions.
+description: Spring GraphQL schema design and API patterns for this Spring Boot 4 project. Covers schema-first design with .graphqls files, Relay cursor-based connections (without totalCount), Node interface, @oneOf inputs, interfaces/unions with type resolution, custom scalars (DateTime, Long), nullability conventions, and naming. Use when designing GraphQL schemas, adding types/fields, implementing pagination, or reviewing GraphQL API design decisions.
 ---
 
 # GraphQL Best Practice (Spring GraphQL)
@@ -39,7 +39,6 @@ Load detailed guidance based on context:
 All scalars live in `com.wilton.playground.configuration.graphql` as custom `Coercing<JavaType, String>` classes and are registered in `GraphQLConfig.runtimeWiringConfigurer()`:
 
 - `DateTime` — `java.time.Instant` (ISO 8601 via `DateTimeFormatter.ISO_INSTANT`)
-- `JSON` — Generic JSON values (maps, arrays)
 - `Long` — 64-bit integers (safe in JSON range, string fallback)
 - `Date` — `java.time.LocalDate` (ISO 8601 via `DateTimeFormatter.ISO_LOCAL_DATE`)
 

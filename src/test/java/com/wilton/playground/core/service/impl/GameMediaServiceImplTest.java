@@ -3,18 +3,15 @@ package com.wilton.playground.core.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -41,8 +38,6 @@ import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.LinkSubmissionRateLimiter;
 import com.wilton.playground.core.service.ResolveUrlRateLimiter;
 import com.wilton.playground.core.service.UrlResolutionService;
-import com.wilton.playground.core.service.dto.StartLivestreamRequest;
-import com.wilton.playground.core.service.dto.UpdateLivestreamRequest;
 import com.wilton.playground.core.service.dto.UrlResolutionResult;
 import com.wilton.playground.core.service.exception.DuplicateMediaException;
 import com.wilton.playground.core.service.exception.GameNotInProgressException;
@@ -63,8 +58,6 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
@@ -74,7 +67,6 @@ import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.domain.Specification;
-import org.springframework.graphql.data.ArgumentValue;
 import org.springframework.security.access.AccessDeniedException;
 
 class GameMediaServiceImplTest {
@@ -210,7 +202,7 @@ class GameMediaServiceImplTest {
             stubParticipantsAndOwnership(1L);
             stubPermissionAllowed(PlaygroundResourceAction.CREATE);
             UrlResolutionResult resolved = new UrlResolutionResult(
-                    MediaType.LINK, MediaSource.CUSTOM_URL, "https://example.com", null, null, null, null, null, null);
+                    MediaType.LINK, MediaSource.CUSTOM_URL, "https://example.com", null, null, null, null);
             when(urlResolutionService.resolve("https://example.com")).thenReturn(resolved);
 
             UrlResolutionResult result = service.resolveUrl("https://example.com", 1L, TestConstants.principal(1L));
@@ -257,8 +249,6 @@ class GameMediaServiceImplTest {
                     "Title",
                     null,
                     null,
-                    null,
-                    null,
                     null);
             when(urlResolutionService.resolve("https://example.com")).thenReturn(resolved);
 
@@ -287,9 +277,7 @@ class GameMediaServiceImplTest {
                     "Title",
                     "Description",
                     "https://img.youtube.com/thumb.jpg",
-                    "https://www.youtube.com/embed/abc",
-                    560,
-                    315);
+                    "https://www.youtube.com/embed/abc");
             when(urlResolutionService.resolve("https://youtube.com/watch?v=abc"))
                     .thenReturn(resolved);
             when(gameMediaRepository.findByUrlAndGame_Id("https://www.youtube.com/watch?v=abc", 1L))
@@ -315,9 +303,7 @@ class GameMediaServiceImplTest {
                     "Video Title",
                     null,
                     "https://img.youtube.com/vi/abc123/hqdefault.jpg",
-                    "https://www.youtube.com/embed/abc123",
-                    480,
-                    270);
+                    "https://www.youtube.com/embed/abc123");
         }
 
         @Test
@@ -448,7 +434,6 @@ class GameMediaServiceImplTest {
             assertThat(result.getSource()).isEqualTo(MediaSource.CUSTOM_URL);
             assertThat(result.getUrl()).isEqualTo("https://example.com");
             assertThat(result.getTitle()).isEqualTo("Example Title");
-            assertThat(result.getDescription()).isEqualTo("Example Description");
             assertThat(result.getThumbnailUrl()).isEqualTo("https://example.com/thumb.jpg");
         }
 
@@ -480,8 +465,6 @@ class GameMediaServiceImplTest {
             assertThat(result.getTitle()).isEqualTo("Video Title");
             assertThat(result.getThumbnailUrl()).isEqualTo("https://img.youtube.com/vi/abc123/hqdefault.jpg");
             assertThat(result.getEmbedUrl()).isEqualTo("https://www.youtube.com/embed/abc123");
-            assertThat(result.getEmbedWidth()).isEqualTo(480);
-            assertThat(result.getEmbedHeight()).isEqualTo(270);
         }
 
         @Test
@@ -715,235 +698,6 @@ class GameMediaServiceImplTest {
     }
 
     @Nested
-    class LivestreamLifecycle {
-
-        @Test
-        void startLivestream_success() {
-            Game game = createGame(1L, GameStatus.IN_PROGRESS);
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            stubParticipantsAndOwnership(1L);
-            stubPermissionAllowed(PlaygroundResourceAction.START);
-
-            PlaygroundUser userRef = new PlaygroundUser();
-            userRef.setId(1L);
-            when(playgroundUserRepository.getReferenceById(1L)).thenReturn(userRef);
-            when(gameMediaRepository.save(any(GameMedia.class))).thenAnswer(inv -> {
-                GameMedia gm = inv.getArgument(0);
-                gm.setId(100L);
-                return gm;
-            });
-
-            StartLivestreamRequest request = new StartLivestreamRequest(
-                    1L, MediaSource.YOUTUBE, "My Stream", "Description", "https://youtube.com/live/abc", null);
-
-            GameMedia result = service.startLivestream(request, TestConstants.principal(1L));
-
-            assertThat(result.getType()).isEqualTo(MediaType.LIVESTREAM);
-            assertThat(result.getLastHeartbeatAt()).isNotNull();
-        }
-
-        @Test
-        void startLivestream_gameNotInProgress_throwsException() {
-            Game game = createGame(1L, GameStatus.SCHEDULED);
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-
-            StartLivestreamRequest request = new StartLivestreamRequest(
-                    1L, MediaSource.YOUTUBE, "My Stream", null, "https://youtube.com/live/abc", null);
-
-            assertThatThrownBy(() -> service.startLivestream(request, TestConstants.principal(1L)))
-                    .isInstanceOf(GameNotInProgressException.class);
-        }
-
-        @Test
-        void startLivestream_unreadableGame_isNotFound_beforeTheStatusCheck() {
-            Game game = createGame(1L, GameStatus.SCHEDULED);
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            when(gameService.isReadable(any(Game.class), any(PlaygroundPrincipal.class)))
-                    .thenReturn(false);
-
-            StartLivestreamRequest request = new StartLivestreamRequest(
-                    1L, MediaSource.YOUTUBE, "My Stream", null, "https://youtube.com/live/abc", null);
-
-            assertThatThrownBy(() -> service.startLivestream(request, TestConstants.principal(2L)))
-                    .isInstanceOf(ResourceNotFoundException.class)
-                    .hasMessageContaining("game");
-            verifyNoInteractions(permissionService, gameParticipantUserIdResolver, gameOwnershipResolver);
-            verify(gameMediaRepository, never()).save(any());
-        }
-
-        @Test
-        void startLivestream_concurrentStart_throwsDataIntegrityViolation() {
-            Game game = createGame(1L, GameStatus.IN_PROGRESS);
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            stubParticipantsAndOwnership(1L);
-            stubPermissionAllowed(PlaygroundResourceAction.START);
-
-            PlaygroundUser userRef = new PlaygroundUser();
-            userRef.setId(1L);
-            when(playgroundUserRepository.getReferenceById(1L)).thenReturn(userRef);
-            when(gameMediaRepository.save(any(GameMedia.class)))
-                    .thenThrow(new DataIntegrityViolationException("unique constraint"));
-
-            StartLivestreamRequest request = new StartLivestreamRequest(
-                    1L, MediaSource.YOUTUBE, "My Stream", null, "https://youtube.com/live/abc", null);
-
-            assertThatThrownBy(() -> service.startLivestream(request, TestConstants.principal(1L)))
-                    .isInstanceOf(DataIntegrityViolationException.class);
-        }
-
-        @Test
-        void endLivestream_success() {
-            GameMedia gameMedia = createGameMedia(10L, MediaType.LIVESTREAM, MediaSource.YOUTUBE, 1L);
-            gameMedia.setLastHeartbeatAt(Instant.now());
-            when(gameMediaRepository.findById(10L)).thenReturn(Optional.of(gameMedia));
-            stubParticipantsAndOwnership(1L);
-            stubPermissionAllowed(PlaygroundResourceAction.END);
-            when(gameMediaRepository.save(any(GameMedia.class))).thenAnswer(inv -> inv.getArgument(0));
-
-            GameMedia result = service.endLivestream(10L, TestConstants.principal(1L));
-
-            assertThat(result.getType()).isEqualTo(MediaType.VIDEO);
-            assertThat(result.getLastHeartbeatAt()).isNull();
-        }
-
-        @Test
-        void endLivestream_alreadyVideo_returnsAsIs() {
-            GameMedia gameMedia = createGameMedia(10L, MediaType.VIDEO, MediaSource.YOUTUBE, 1L);
-            when(gameMediaRepository.findById(10L)).thenReturn(Optional.of(gameMedia));
-            stubParticipantsAndOwnership(1L);
-            stubPermissionAllowed(PlaygroundResourceAction.END);
-
-            GameMedia result = service.endLivestream(10L, TestConstants.principal(1L));
-
-            assertThat(result).isSameAs(gameMedia);
-            assertThat(result.getType()).isEqualTo(MediaType.VIDEO);
-            verify(permissionService)
-                    .hasPermission(
-                            any(PermissionPrincipal.class),
-                            argThat((PermissionActionsOnResource request) ->
-                                    request.getResourceActions().equals(Set.of(PlaygroundResourceAction.END))));
-            verify(gameMediaRepository, never()).save(any());
-        }
-
-        @Test
-        void endLivestream_alreadyVideo_notAuthorized_isRefused_returnsNothing() {
-            GameMedia gameMedia = createGameMedia(10L, MediaType.VIDEO, MediaSource.YOUTUBE, 1L);
-            when(gameMediaRepository.findById(10L)).thenReturn(Optional.of(gameMedia));
-            stubParticipantsAndOwnership(1L);
-            stubPermissionDenied(PlaygroundResourceAction.END);
-
-            assertThatThrownBy(() -> service.endLivestream(10L, TestConstants.principal(2L)))
-                    .isInstanceOf(AccessDeniedException.class);
-            verify(gameMediaRepository, never()).save(any());
-        }
-
-        @ParameterizedTest
-        @EnumSource(
-                value = MediaType.class,
-                names = {"IMAGE", "LINK"})
-        void endLivestream_notALivestream_refused_unchanged(MediaType type) {
-            GameMedia gameMedia = createGameMedia(10L, type, MediaSource.UPLOAD, 1L);
-            when(gameMediaRepository.findById(10L)).thenReturn(Optional.of(gameMedia));
-            stubParticipantsAndOwnership(1L);
-            stubPermissionAllowed(PlaygroundResourceAction.END);
-
-            assertThatThrownBy(() -> service.endLivestream(10L, TestConstants.principal(1L)))
-                    .isInstanceOfSatisfying(InvalidInputException.class, e -> {
-                        assertThat(e.getField()).isNull();
-                        assertThat(e.getCode()).isEqualTo("NOT_A_LIVESTREAM");
-                        assertThat(e.getMessage()).isEqualTo("NOT_A_LIVESTREAM");
-                    });
-            assertThat(gameMedia.getType()).isEqualTo(type);
-            verify(gameMediaRepository, never()).save(any());
-        }
-
-        @Test
-        void endLivestream_image_notAuthorized_throwsAccessDenied() {
-            GameMedia gameMedia = createGameMedia(10L, MediaType.IMAGE, MediaSource.UPLOAD, 1L);
-            when(gameMediaRepository.findById(10L)).thenReturn(Optional.of(gameMedia));
-            stubParticipantsAndOwnership(1L);
-            stubPermissionDenied(PlaygroundResourceAction.END);
-
-            assertThatThrownBy(() -> service.endLivestream(10L, TestConstants.principal(2L)))
-                    .isInstanceOf(AccessDeniedException.class);
-            verify(gameMediaRepository, never()).save(any());
-        }
-
-        @Test
-        void endLivestream_notFound_throwsResourceNotFoundException() {
-            when(gameMediaRepository.findById(999L)).thenReturn(Optional.empty());
-
-            assertThatThrownBy(() -> service.endLivestream(999L, TestConstants.principal(1L)))
-                    .isInstanceOf(ResourceNotFoundException.class);
-        }
-
-        @Test
-        void updateLivestream_success() {
-            GameMedia gameMedia = createGameMedia(10L, MediaType.LIVESTREAM, MediaSource.YOUTUBE, 1L);
-            gameMedia.setTitle("Old Title");
-            when(gameMediaRepository.findById(10L)).thenReturn(Optional.of(gameMedia));
-            stubParticipantsAndOwnership(1L);
-            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
-            when(gameMediaRepository.save(any(GameMedia.class))).thenAnswer(inv -> inv.getArgument(0));
-
-            UpdateLivestreamRequest request = new UpdateLivestreamRequest();
-            request.setId(10L);
-            request.setTitle(ArgumentValue.ofNullable("New Title"));
-
-            GameMedia result = service.updateLivestream(request, TestConstants.principal(1L));
-
-            assertThat(result.getTitle()).isEqualTo("New Title");
-        }
-
-        @Test
-        void updateLivestream_notFound_throwsResourceNotFoundException() {
-            when(gameMediaRepository.findById(999L)).thenReturn(Optional.empty());
-
-            UpdateLivestreamRequest request = new UpdateLivestreamRequest();
-            request.setId(999L);
-
-            assertThatThrownBy(() -> service.updateLivestream(request, TestConstants.principal(1L)))
-                    .isInstanceOf(ResourceNotFoundException.class);
-        }
-
-        @Test
-        void livestreamHeartbeat_success() {
-            GameMedia gameMedia = createGameMedia(10L, MediaType.LIVESTREAM, MediaSource.YOUTUBE, 1L);
-            when(gameMediaRepository.findById(10L)).thenReturn(Optional.of(gameMedia));
-            stubParticipantsAndOwnership(1L);
-            stubPermissionAllowed(PlaygroundResourceAction.HEARTBEAT);
-            when(gameMediaRepository.updateHeartbeat(eq(10L), any(Instant.class)))
-                    .thenReturn(1);
-
-            GameMedia result = service.livestreamHeartbeat(10L, TestConstants.principal(1L));
-
-            assertThat(result.getId()).isEqualTo(10L);
-        }
-
-        @Test
-        void livestreamHeartbeat_alreadyEnded_throwsResourceNotFoundException() {
-            GameMedia gameMedia = createGameMedia(10L, MediaType.LIVESTREAM, MediaSource.YOUTUBE, 1L);
-            when(gameMediaRepository.findById(10L)).thenReturn(Optional.of(gameMedia));
-            stubParticipantsAndOwnership(1L);
-            stubPermissionAllowed(PlaygroundResourceAction.HEARTBEAT);
-            when(gameMediaRepository.updateHeartbeat(eq(10L), any(Instant.class)))
-                    .thenReturn(0);
-
-            assertThatThrownBy(() -> service.livestreamHeartbeat(10L, TestConstants.principal(1L)))
-                    .isInstanceOf(ResourceNotFoundException.class);
-        }
-
-        @Test
-        void endLivestreamsByGame_callsBulkUpdate() {
-            when(gameMediaRepository.endLivestreamsByGameId(1L)).thenReturn(2);
-
-            service.endLivestreamsByGame(1L);
-
-            verify(gameMediaRepository).endLivestreamsByGameId(1L);
-        }
-    }
-
-    @Nested
     class GameUpdates {
 
         private final PlaygroundPrincipal principal = TestConstants.principal(1L);
@@ -983,79 +737,12 @@ class GameMediaServiceImplTest {
 
         @Test
         void deleteGameMedia_pushesOneGameUpdate() {
-            stubMedia(MediaType.LINK);
+            when(gameMediaRepository.findById(10L))
+                    .thenReturn(Optional.of(createGameMedia(10L, MediaType.LINK, MediaSource.CUSTOM_URL, 1L)));
 
             service.deleteGameMedia(10L, principal);
 
             verify(gameEventPublisher).pushGameUpdated(1L);
-        }
-
-        @Test
-        void startLivestream_pushesOneGameUpdate() {
-            service.startLivestream(
-                    new StartLivestreamRequest(1L, MediaSource.TWITCH, "Final", null, "https://twitch.tv/final", null),
-                    principal);
-
-            verify(gameEventPublisher).pushGameUpdated(1L);
-        }
-
-        @Test
-        void endLivestream_pushesOneGameUpdate_andNoneWhenItHadEnded() {
-            stubMedia(MediaType.LIVESTREAM);
-
-            service.endLivestream(10L, principal);
-            service.endLivestream(10L, principal);
-
-            verify(gameEventPublisher).pushGameUpdated(1L);
-        }
-
-        @Test
-        void updateLivestream_pushesAGameUpdateOnlyForANewTitleOrDescription() {
-            GameMedia media = stubMedia(MediaType.LIVESTREAM);
-            media.setTitle("Final");
-            UpdateLivestreamRequest request = new UpdateLivestreamRequest();
-            request.setId(10L);
-
-            service.updateLivestream(request, principal);
-            request.setTitle(ArgumentValue.ofNullable("Final"));
-            request.setDescription(ArgumentValue.ofNullable(null));
-            service.updateLivestream(request, principal);
-            verifyNoInteractions(gameEventPublisher);
-
-            request.setTitle(ArgumentValue.ofNullable("Semi-final"));
-            service.updateLivestream(request, principal);
-            verify(gameEventPublisher, times(1)).pushGameUpdated(1L);
-
-            request.setDescription(ArgumentValue.ofNullable("From court two"));
-            service.updateLivestream(request, principal);
-            verify(gameEventPublisher, times(2)).pushGameUpdated(1L);
-        }
-
-        @Test
-        void livestreamHeartbeat_pushesNothing() {
-            stubMedia(MediaType.LIVESTREAM);
-            when(gameMediaRepository.updateHeartbeat(eq(10L), any(Instant.class)))
-                    .thenReturn(1);
-
-            service.livestreamHeartbeat(10L, principal);
-
-            verifyNoInteractions(gameEventPublisher);
-        }
-
-        @Test
-        void endLivestreamsByGame_pushesAGameUpdateOnlyWhenALivestreamEnded() {
-            when(gameMediaRepository.endLivestreamsByGameId(1L)).thenReturn(1, 0);
-
-            service.endLivestreamsByGame(1L);
-            service.endLivestreamsByGame(1L);
-
-            verify(gameEventPublisher).pushGameUpdated(1L);
-        }
-
-        private GameMedia stubMedia(MediaType type) {
-            GameMedia media = createGameMedia(10L, type, MediaSource.TWITCH, 1L);
-            when(gameMediaRepository.findById(10L)).thenReturn(Optional.of(media));
-            return media;
         }
     }
 
@@ -1136,8 +823,6 @@ class GameMediaServiceImplTest {
                 "Example Title",
                 "Example Description",
                 "https://example.com/thumb.jpg",
-                null,
-                null,
                 null);
     }
 

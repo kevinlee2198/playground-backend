@@ -400,7 +400,7 @@ type Game implements Node & HasLocation {
     before: String
   ): GameParticipantConnection!
   """
-  Media (images, videos, livestreams, links) attached to this game.
+  Media (images, videos, links) attached to this game.
   """
   media(
     first: Int

@@ -9,18 +9,11 @@ import com.wilton.playground.core.domain.MediaSource;
 import com.wilton.playground.core.domain.MediaType;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceException;
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
-import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.Limit;
-import org.springframework.data.domain.ScrollPosition;
-import org.springframework.data.domain.Sort;
-import org.springframework.data.domain.Window;
 
 class GameMediaRepositoryTest extends AbstractDataJpaTest {
 
@@ -32,7 +25,6 @@ class GameMediaRepositoryTest extends AbstractDataJpaTest {
 
     private Long gameId;
     private Long game2Id;
-    private Long resourceId;
 
     @BeforeEach
     void setUp() {
@@ -41,7 +33,6 @@ class GameMediaRepositoryTest extends AbstractDataJpaTest {
 
         gameId = insertGame();
         game2Id = insertGame();
-        resourceId = insertResource(1L, gameId);
 
         entityManager.flush();
         entityManager.clear();
@@ -52,8 +43,7 @@ class GameMediaRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void findByUrlAndGame_Id_whenExists_returnsEntity() {
-            insertGameMedia(
-                    gameId, 1L, MediaType.VIDEO, MediaSource.YOUTUBE, "https://youtube.com/watch?v=abc123", null);
+            insertGameMedia(gameId, 1L, MediaType.VIDEO, MediaSource.YOUTUBE, "https://youtube.com/watch?v=abc123");
             entityManager.flush();
             entityManager.clear();
 
@@ -72,120 +62,6 @@ class GameMediaRepositoryTest extends AbstractDataJpaTest {
 
             assertThat(result).isEmpty();
         }
-
-        @Test
-        void findByGame_Id_returnsPaginatedResults() {
-            insertGameMedia(
-                    gameId, 1L, MediaType.VIDEO, MediaSource.YOUTUBE, "https://youtube.com/watch?v=first", null);
-            insertGameMedia(gameId, 1L, MediaType.IMAGE, MediaSource.UPLOAD, "https://example.com/image.jpg", null);
-            insertGameMedia(gameId, 2L, MediaType.LINK, MediaSource.CUSTOM_URL, "https://example.com/link", null);
-            entityManager.flush();
-            entityManager.clear();
-
-            Window<GameMedia> result = gameMediaRepository.findByGame_Id(
-                    gameId, ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.DESC, "id"));
-
-            assertThat(result.getContent()).hasSize(3);
-        }
-
-        @Test
-        void findByGame_Id_withDescSort_returnsNewestFirst() {
-            insertGameMedia(
-                    gameId, 1L, MediaType.VIDEO, MediaSource.YOUTUBE, "https://youtube.com/watch?v=first", null);
-            insertGameMedia(gameId, 1L, MediaType.IMAGE, MediaSource.UPLOAD, "https://example.com/image.jpg", null);
-            entityManager.flush();
-            entityManager.clear();
-
-            Window<GameMedia> result = gameMediaRepository.findByGame_Id(
-                    gameId, ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.DESC, "id"));
-
-            List<GameMedia> content = result.getContent();
-            assertThat(content).hasSize(2);
-            assertThat(content.get(0).getId()).isGreaterThan(content.get(1).getId());
-        }
-
-        @Test
-        void findByGame_Id_withLimit_returnsPaginatedResults() {
-            insertGameMedia(
-                    gameId, 1L, MediaType.VIDEO, MediaSource.YOUTUBE, "https://youtube.com/watch?v=first", null);
-            insertGameMedia(gameId, 1L, MediaType.IMAGE, MediaSource.UPLOAD, "https://example.com/image.jpg", null);
-            insertGameMedia(gameId, 2L, MediaType.LINK, MediaSource.CUSTOM_URL, "https://example.com/link", null);
-            entityManager.flush();
-            entityManager.clear();
-
-            Window<GameMedia> result = gameMediaRepository.findByGame_Id(
-                    gameId, ScrollPosition.offset(), Limit.of(2), Sort.by(Sort.Direction.DESC, "id"));
-
-            assertThat(result.getContent()).hasSize(2);
-            assertThat(result.hasNext()).isTrue();
-        }
-
-        @Test
-        void findByGame_IdAndType_returnsOnlyLivestreamItems() {
-            insertGameMedia(gameId, 1L, MediaType.LIVESTREAM, MediaSource.TWITCH, "https://twitch.tv/stream1", null);
-            insertGameMedia(
-                    gameId, 1L, MediaType.VIDEO, MediaSource.YOUTUBE, "https://youtube.com/watch?v=video1", null);
-            insertGameMedia(gameId, 2L, MediaType.IMAGE, MediaSource.UPLOAD, "https://example.com/image.jpg", null);
-            entityManager.flush();
-            entityManager.clear();
-
-            Window<GameMedia> result = gameMediaRepository.findByGame_IdAndType(
-                    gameId,
-                    MediaType.LIVESTREAM,
-                    ScrollPosition.offset(),
-                    Limit.of(10),
-                    Sort.by(Sort.Direction.DESC, "id"));
-
-            assertThat(result.getContent()).hasSize(1);
-            assertThat(result.getContent().getFirst().getType()).isEqualTo(MediaType.LIVESTREAM);
-            assertThat(result.getContent().getFirst().getUrl()).isEqualTo("https://twitch.tv/stream1");
-        }
-
-        @Test
-        void findWithLockByAddedBy_IdAndGame_IdAndType_returnsEntityForSpecificUserGameType() {
-            insertGameMedia(
-                    gameId, 1L, MediaType.LIVESTREAM, MediaSource.TWITCH, "https://twitch.tv/user1stream", null);
-            insertGameMedia(
-                    gameId, 2L, MediaType.VIDEO, MediaSource.YOUTUBE, "https://youtube.com/watch?v=user2video", null);
-            entityManager.flush();
-            entityManager.clear();
-
-            Optional<GameMedia> result =
-                    gameMediaRepository.findWithLockByAddedBy_IdAndGame_IdAndType(1L, gameId, MediaType.LIVESTREAM);
-
-            assertThat(result).isPresent();
-            assertThat(result.get().getAddedBy().getId()).isEqualTo(1L);
-            assertThat(result.get().getGame().getId()).isEqualTo(gameId);
-            assertThat(result.get().getType()).isEqualTo(MediaType.LIVESTREAM);
-        }
-
-        @Test
-        void findWithLockByAddedBy_IdAndGame_IdAndType_whenNotExists_returnsEmpty() {
-            Optional<GameMedia> result =
-                    gameMediaRepository.findWithLockByAddedBy_IdAndGame_IdAndType(1L, gameId, MediaType.LIVESTREAM);
-
-            assertThat(result).isEmpty();
-        }
-
-        @Test
-        void findByResource_Id_returnsEntityLinkedToResource() {
-            insertGameMediaWithResource(
-                    gameId, 1L, MediaType.IMAGE, MediaSource.UPLOAD, "https://s3.example.com/image.jpg", resourceId);
-            entityManager.flush();
-            entityManager.clear();
-
-            Optional<GameMedia> result = gameMediaRepository.findByResource_Id(resourceId);
-
-            assertThat(result).isPresent();
-            assertThat(result.get().getResource().getId()).isEqualTo(resourceId);
-        }
-
-        @Test
-        void findByResource_Id_whenNoResourceLinked_returnsEmpty() {
-            Optional<GameMedia> result = gameMediaRepository.findByResource_Id(-1L);
-
-            assertThat(result).isEmpty();
-        }
     }
 
     @Nested
@@ -193,8 +69,7 @@ class GameMediaRepositoryTest extends AbstractDataJpaTest {
 
         @Test
         void game_media_url_game_uniq_onDuplicateUrlAndGame_throwsDataIntegrityViolationException() {
-            insertGameMedia(
-                    gameId, 1L, MediaType.VIDEO, MediaSource.YOUTUBE, "https://youtube.com/watch?v=duplicate", null);
+            insertGameMedia(gameId, 1L, MediaType.VIDEO, MediaSource.YOUTUBE, "https://youtube.com/watch?v=duplicate");
             entityManager.flush();
             entityManager.clear();
 
@@ -204,8 +79,7 @@ class GameMediaRepositoryTest extends AbstractDataJpaTest {
                                 2L,
                                 MediaType.VIDEO,
                                 MediaSource.YOUTUBE,
-                                "https://youtube.com/watch?v=duplicate",
-                                null);
+                                "https://youtube.com/watch?v=duplicate");
                         entityManager.flush();
                     })
                     .isInstanceOf(PersistenceException.class)
@@ -213,31 +87,9 @@ class GameMediaRepositoryTest extends AbstractDataJpaTest {
         }
 
         @Test
-        void game_media_live_per_game_uniq_onSecondLivestreamForSameGame_throwsDataIntegrityViolationException() {
-            insertGameMedia(gameId, 1L, MediaType.LIVESTREAM, MediaSource.TWITCH, "https://twitch.tv/stream1", null);
-            entityManager.flush();
-            entityManager.clear();
-
-            assertThatThrownBy(() -> {
-                        insertGameMedia(
-                                gameId,
-                                2L,
-                                MediaType.LIVESTREAM,
-                                MediaSource.TWITCH,
-                                "https://twitch.tv/stream2",
-                                null);
-                        entityManager.flush();
-                    })
-                    .isInstanceOf(PersistenceException.class)
-                    .hasMessageContaining("game_media_live_per_game_uniq");
-        }
-
-        @Test
         void sameUrlInDifferentGames_isAllowed() {
-            insertGameMedia(
-                    gameId, 1L, MediaType.VIDEO, MediaSource.YOUTUBE, "https://youtube.com/watch?v=shared", null);
-            insertGameMedia(
-                    game2Id, 1L, MediaType.VIDEO, MediaSource.YOUTUBE, "https://youtube.com/watch?v=shared", null);
+            insertGameMedia(gameId, 1L, MediaType.VIDEO, MediaSource.YOUTUBE, "https://youtube.com/watch?v=shared");
+            insertGameMedia(game2Id, 1L, MediaType.VIDEO, MediaSource.YOUTUBE, "https://youtube.com/watch?v=shared");
 
             entityManager.flush();
             entityManager.clear();
@@ -250,159 +102,6 @@ class GameMediaRepositoryTest extends AbstractDataJpaTest {
             assertThat(inGame1).isPresent();
             assertThat(inGame2).isPresent();
             assertThat(inGame1.get().getId()).isNotEqualTo(inGame2.get().getId());
-        }
-    }
-
-    @Nested
-    class BulkUpdates {
-
-        @Test
-        void transitionStaleLivestreams_transitionsLivestreamWithOldHeartbeatToVideo() {
-            Instant staleHeartbeat = Instant.now().minus(2, ChronoUnit.HOURS);
-            insertGameMedia(
-                    gameId, 1L, MediaType.LIVESTREAM, MediaSource.TWITCH, "https://twitch.tv/stale", staleHeartbeat);
-            entityManager.flush();
-            entityManager.clear();
-
-            Instant threshold = Instant.now().minus(1, ChronoUnit.HOURS);
-            List<Long> games = gameMediaRepository.transitionStaleLivestreams(threshold);
-            entityManager.flush();
-            entityManager.clear();
-
-            assertThat(games).containsExactly(gameId);
-
-            Window<GameMedia> livestreams = gameMediaRepository.findByGame_IdAndType(
-                    gameId,
-                    MediaType.LIVESTREAM,
-                    ScrollPosition.offset(),
-                    Limit.of(10),
-                    Sort.by(Sort.Direction.DESC, "id"));
-            assertThat(livestreams.getContent()).isEmpty();
-
-            Window<GameMedia> videos = gameMediaRepository.findByGame_IdAndType(
-                    gameId, MediaType.VIDEO, ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.DESC, "id"));
-            assertThat(videos.getContent()).hasSize(1);
-            assertThat(videos.getContent().getFirst().getLastHeartbeatAt()).isNull();
-        }
-
-        @Test
-        void transitionStaleLivestreams_doesNotTransitionFreshLivestream() {
-            Instant freshHeartbeat = Instant.now().minus(30, ChronoUnit.SECONDS);
-            insertGameMedia(
-                    gameId, 1L, MediaType.LIVESTREAM, MediaSource.TWITCH, "https://twitch.tv/fresh", freshHeartbeat);
-            entityManager.flush();
-            entityManager.clear();
-
-            Instant threshold = Instant.now().minus(1, ChronoUnit.HOURS);
-            assertThat(gameMediaRepository.transitionStaleLivestreams(threshold))
-                    .isEmpty();
-        }
-
-        @Test
-        void transitionOldLivestreams_transitionsLivestreamOlderThanThresholdToVideo() {
-            insertGameMedia(gameId, 1L, MediaType.LIVESTREAM, MediaSource.TWITCH, "https://twitch.tv/old", null);
-            entityManager.flush();
-            entityManager.clear();
-
-            Instant futureThreshold = Instant.now().plus(1, ChronoUnit.HOURS);
-            List<Long> games = gameMediaRepository.transitionOldLivestreams(futureThreshold);
-            entityManager.flush();
-            entityManager.clear();
-
-            assertThat(games).containsExactly(gameId);
-
-            Window<GameMedia> livestreams = gameMediaRepository.findByGame_IdAndType(
-                    gameId,
-                    MediaType.LIVESTREAM,
-                    ScrollPosition.offset(),
-                    Limit.of(10),
-                    Sort.by(Sort.Direction.DESC, "id"));
-            assertThat(livestreams.getContent()).isEmpty();
-
-            Window<GameMedia> videos = gameMediaRepository.findByGame_IdAndType(
-                    gameId, MediaType.VIDEO, ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.DESC, "id"));
-            assertThat(videos.getContent()).hasSize(1);
-            assertThat(videos.getContent().getFirst().getLastHeartbeatAt()).isNull();
-        }
-
-        @Test
-        void transitionOldLivestreams_doesNotTransitionRecentLivestream() {
-            insertGameMedia(gameId, 1L, MediaType.LIVESTREAM, MediaSource.TWITCH, "https://twitch.tv/recent", null);
-            entityManager.flush();
-            entityManager.clear();
-
-            Instant pastThreshold = Instant.now().minus(2, ChronoUnit.HOURS);
-            assertThat(gameMediaRepository.transitionOldLivestreams(pastThreshold))
-                    .isEmpty();
-        }
-
-        @Test
-        void endLivestreamsByGameId_transitionsAllLivestreamsForGameToVideo() {
-            insertGameMedia(
-                    gameId, 1L, MediaType.LIVESTREAM, MediaSource.TWITCH, "https://twitch.tv/game1stream", null);
-            insertGameMedia(
-                    game2Id, 2L, MediaType.LIVESTREAM, MediaSource.TWITCH, "https://twitch.tv/game2stream", null);
-            entityManager.flush();
-            entityManager.clear();
-
-            int updated = gameMediaRepository.endLivestreamsByGameId(gameId);
-            entityManager.flush();
-            entityManager.clear();
-
-            assertThat(updated).isEqualTo(1);
-
-            Window<GameMedia> game1Livestreams = gameMediaRepository.findByGame_IdAndType(
-                    gameId,
-                    MediaType.LIVESTREAM,
-                    ScrollPosition.offset(),
-                    Limit.of(10),
-                    Sort.by(Sort.Direction.DESC, "id"));
-            assertThat(game1Livestreams.getContent()).isEmpty();
-
-            Window<GameMedia> game1Videos = gameMediaRepository.findByGame_IdAndType(
-                    gameId, MediaType.VIDEO, ScrollPosition.offset(), Limit.of(10), Sort.by(Sort.Direction.DESC, "id"));
-            assertThat(game1Videos.getContent()).hasSize(1);
-
-            Window<GameMedia> game2Livestreams = gameMediaRepository.findByGame_IdAndType(
-                    game2Id,
-                    MediaType.LIVESTREAM,
-                    ScrollPosition.offset(),
-                    Limit.of(10),
-                    Sort.by(Sort.Direction.DESC, "id"));
-            assertThat(game2Livestreams.getContent()).hasSize(1);
-        }
-
-        @Test
-        void updateHeartbeat_forLivestream_returnsOneAndUpdatesTimestamp() {
-            Long mediaId = insertGameMedia(
-                    gameId, 1L, MediaType.LIVESTREAM, MediaSource.TWITCH, "https://twitch.tv/heartbeat", null);
-            entityManager.flush();
-            entityManager.clear();
-
-            // Truncate to microseconds: PostgreSQL TIMESTAMPTZ stores microsecond precision,
-            // so nanoseconds are lost on round-trip.
-            Instant heartbeatTime = Instant.now().truncatedTo(ChronoUnit.MICROS);
-            int updated = gameMediaRepository.updateHeartbeat(mediaId, heartbeatTime);
-            entityManager.flush();
-            entityManager.clear();
-
-            assertThat(updated).isEqualTo(1);
-
-            Optional<GameMedia> reloaded = gameMediaRepository.findById(mediaId);
-            assertThat(reloaded).isPresent();
-            assertThat(reloaded.get().getLastHeartbeatAt()).isEqualTo(heartbeatTime);
-        }
-
-        @Test
-        void updateHeartbeat_forVideo_returnsZero() {
-            Long mediaId = insertGameMedia(
-                    gameId, 1L, MediaType.VIDEO, MediaSource.YOUTUBE, "https://youtube.com/watch?v=video", null);
-            entityManager.flush();
-            entityManager.clear();
-
-            int updated = gameMediaRepository.updateHeartbeat(mediaId, Instant.now());
-
-            assertThat(updated).isEqualTo(0);
         }
     }
 
@@ -427,63 +126,16 @@ class GameMediaRepositoryTest extends AbstractDataJpaTest {
                 .longValue();
     }
 
-    private long insertResource(Long userId, Long ownerEntityId) {
-        return ((Number) entityManager
-                        .createNativeQuery("INSERT INTO resource_metadata "
-                                + "(purpose, owner_entity_id, user_id, filename, key, size, mime_type, "
-                                + "resource_status) "
-                                + "VALUES ('GAME_MEDIA', :ownerEntityId, :userId, 'image.jpg', 'uploads/image.jpg', "
-                                + "1024, 'image/jpeg', 'PERMANENT') RETURNING id")
-                        .setParameter("ownerEntityId", ownerEntityId)
-                        .setParameter("userId", userId)
-                        .getSingleResult())
-                .longValue();
-    }
-
-    private long insertGameMedia(
-            Long gameId, Long userId, MediaType type, MediaSource source, String url, Instant lastHeartbeatAt) {
-        if (lastHeartbeatAt != null) {
-            return ((Number) entityManager
-                            .createNativeQuery("INSERT INTO game_media "
-                                    + "(game_id, user_id, media_type, media_source, url, last_heartbeat_at, "
-                                    + "created_date) "
-                                    + "VALUES (:gameId, :userId, :type, :source, :url, :lastHeartbeatAt, NOW()) "
-                                    + "RETURNING id")
-                            .setParameter("gameId", gameId)
-                            .setParameter("userId", userId)
-                            .setParameter("type", type.name())
-                            .setParameter("source", source.name())
-                            .setParameter("url", url)
-                            .setParameter("lastHeartbeatAt", lastHeartbeatAt)
-                            .getSingleResult())
-                    .longValue();
-        }
-        return ((Number) entityManager
-                        .createNativeQuery("INSERT INTO game_media "
-                                + "(game_id, user_id, media_type, media_source, url, created_date) "
-                                + "VALUES (:gameId, :userId, :type, :source, :url, NOW()) RETURNING id")
-                        .setParameter("gameId", gameId)
-                        .setParameter("userId", userId)
-                        .setParameter("type", type.name())
-                        .setParameter("source", source.name())
-                        .setParameter("url", url)
-                        .getSingleResult())
-                .longValue();
-    }
-
-    private long insertGameMediaWithResource(
-            Long gameId, Long userId, MediaType type, MediaSource source, String url, Long resourceId) {
-        return ((Number) entityManager
-                        .createNativeQuery("INSERT INTO game_media "
-                                + "(game_id, user_id, media_type, media_source, url, resource_id, created_date) "
-                                + "VALUES (:gameId, :userId, :type, :source, :url, :resourceId, NOW()) RETURNING id")
-                        .setParameter("gameId", gameId)
-                        .setParameter("userId", userId)
-                        .setParameter("type", type.name())
-                        .setParameter("source", source.name())
-                        .setParameter("url", url)
-                        .setParameter("resourceId", resourceId)
-                        .getSingleResult())
-                .longValue();
+    private void insertGameMedia(Long gameId, Long userId, MediaType type, MediaSource source, String url) {
+        entityManager
+                .createNativeQuery("INSERT INTO game_media "
+                        + "(game_id, user_id, media_type, media_source, url, created_date) "
+                        + "VALUES (:gameId, :userId, :type, :source, :url, NOW())")
+                .setParameter("gameId", gameId)
+                .setParameter("userId", userId)
+                .setParameter("type", type.name())
+                .setParameter("source", source.name())
+                .setParameter("url", url)
+                .executeUpdate();
     }
 }

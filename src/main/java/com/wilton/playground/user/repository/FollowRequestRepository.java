@@ -25,8 +25,6 @@ public interface FollowRequestRepository extends JpaRepository<FollowRequest, Lo
     @Query("select r.requester.id as requesterId, r.target.id as targetId from FollowRequest r where r.id = :id")
     Optional<FollowRequestPairRow> findPairById(@Param("id") Long id);
 
-    boolean existsByRequester_IdAndTarget_Id(Long requesterId, Long targetId);
-
     Window<FollowRequest> findByTarget_Id(Long targetId, ScrollPosition position, Limit limit, Sort sort);
 
     Window<FollowRequest> findByRequester_Id(Long requesterId, ScrollPosition position, Limit limit, Sort sort);

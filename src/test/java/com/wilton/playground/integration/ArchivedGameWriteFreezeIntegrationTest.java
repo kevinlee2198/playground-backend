@@ -505,21 +505,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void startLivestream_archived_inProgressGame_participant_stillStarts() {
-        Competition competition = competition("UNLISTED");
-        inProgress(competition);
-        archive(competition.leagueId());
-
-        assertThat(typename(homeCaptain, """
-                        startLivestream(input: {
-                          gameId: "%d", source: YOUTUBE, title: "Final",
-                          url: "https://www.youtube.com/live/final", embedUrl: "https://www.youtube.com/embed/final"
-                        })""".formatted(competition.gameId()), "startLivestream"))
-                .isEqualTo("StartLivestreamResponse");
-        assertThat(mediaTypes(competition.gameId())).containsExactly("LIVESTREAM");
-    }
-
-    @Test
     void startGame_groupGame_archivedGroup_returnsGameReadOnlyError() {
         GroupGame groupGame = groupGame();
         archiveGroup(groupGame.groupId());
@@ -934,10 +919,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     private String gameRole(Long gameId, Long userId) {
         return jdbcTemplate.queryForObject(
                 "select role from game_member where game_id = ? and user_id = ?", String.class, gameId, userId);
-    }
-
-    private List<String> mediaTypes(Long gameId) {
-        return jdbcTemplate.queryForList("select media_type from game_media where game_id = ?", String.class, gameId);
     }
 
     private Map<String, Object> resultRow(Long gameId) {

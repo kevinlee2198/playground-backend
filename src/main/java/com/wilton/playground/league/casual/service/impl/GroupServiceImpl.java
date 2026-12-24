@@ -17,7 +17,6 @@ import com.wilton.playground.league.casual.domain.GroupRole;
 import com.wilton.playground.league.casual.domain.GroupStatus;
 import com.wilton.playground.league.casual.domain.GroupVisibility;
 import com.wilton.playground.league.casual.event.GroupArchivedEvent;
-import com.wilton.playground.league.casual.event.GroupCreatedEvent;
 import com.wilton.playground.league.casual.event.GroupMembershipChangedEvent;
 import com.wilton.playground.league.casual.event.GroupMembershipChangedEvent.MembershipAdded;
 import com.wilton.playground.league.casual.repository.GameSeriesRepository;
@@ -137,7 +136,6 @@ class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
         creatorMembership.setAcceptedAt(Instant.now());
         membershipRepository.save(creatorMembership);
 
-        eventPublisher.publishEvent(new GroupCreatedEvent(saved.getId(), chatRoom.getId(), principal.id()));
         eventPublisher.publishEvent(new GroupMembershipChangedEvent(
                 saved.getId(),
                 List.of(new MembershipAdded(principal.id(), GroupRole.ADMIN)),
@@ -199,8 +197,6 @@ class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
             series.setStatus(GameSeriesStatus.ENDED);
         }
         gameSeriesRepository.saveAll(activeSeries);
-        List<Long> cascadedSeriesIds =
-                activeSeries.stream().map(GameSeries::getId).toList();
 
         invitationRepository.revokePendingForOwner(
                 OwnerType.GROUP, groupId, InvitationStatus.SENT, InvitationStatus.REVOKED, now, principal.id());
@@ -210,7 +206,7 @@ class GroupServiceImpl implements GroupService, GroupChatRoomLookup {
                 now,
                 principal.id());
 
-        eventPublisher.publishEvent(new GroupArchivedEvent(saved.getId(), cascadedSeriesIds));
+        eventPublisher.publishEvent(new GroupArchivedEvent(saved.getId()));
         return saved;
     }
 

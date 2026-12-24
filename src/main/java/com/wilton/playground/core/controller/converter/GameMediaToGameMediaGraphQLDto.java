@@ -10,7 +10,6 @@ public class GameMediaToGameMediaGraphQLDto implements Converter<GameMedia, Game
     public GameMediaGraphQLDto convert(GameMedia source) {
         GameMediaGraphQLDto dto = new GameMediaGraphQLDto();
         dto.setId(source.getId());
-        dto.setGameId(source.getGame().getId());
         dto.setUserId(source.getAddedBy().getId());
         dto.setType(source.getType());
         dto.setSource(source.getSource());
@@ -18,13 +17,8 @@ public class GameMediaToGameMediaGraphQLDto implements Converter<GameMedia, Game
         dto.setResourceId(resource == null ? null : resource.getId());
         dto.setUrl(source.getUrl());
         dto.setEmbedUrl(source.getEmbedUrl());
-        dto.setEmbedWidth(source.getEmbedWidth());
-        dto.setEmbedHeight(source.getEmbedHeight());
         dto.setThumbnailUrl(source.getThumbnailUrl());
         dto.setTitle(source.getTitle());
-        dto.setDescription(source.getDescription());
-        dto.setCreatedAt(source.getCreatedDate());
-        dto.setUpdatedAt(source.getLastModifiedDate());
         return dto;
     }
 }

@@ -33,17 +33,6 @@ public class PermissionResource {
         return attributes;
     }
 
-    public static PermissionResource withMergedAttributes(
-            PermissionResource base, Map<String, PermissionAttribute> additionalAttributes) {
-        Map<String, PermissionAttribute> merged = new HashMap<>(base.getAttributes());
-        merged.putAll(additionalAttributes);
-        return PermissionResource.builder()
-                .kind(base.getKind())
-                .id(base.getId())
-                .attributes(merged)
-                .build();
-    }
-
     public static Builder builder() {
         return new Builder();
     }

@@ -3,12 +3,6 @@ apiVersion: "api.cerbos.dev/v1"
 derivedRoles:
   name: common_roles
   definitions:
-    - name: self
-      parentRoles: ["user"]
-      condition:
-        match:
-          expr: request.resource.attr.subject_user_id == request.principal.id
-
     - name: message_author
       parentRoles: ["user"]
       condition:

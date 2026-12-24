@@ -57,11 +57,6 @@ public class UserPreferencesService {
                 .findLockedByPlaygroundUser_Id(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("UserPreferences", "userId", userId));
 
-        callIfNotOmittedRejectNull(request.getMeasurementUnit(), preferences::setMeasurementUnit, "measurementUnit");
-        callIfNotOmittedRejectNull(
-                request.getNotificationsEnabled(), preferences::setNotificationsEnabled, "notificationsEnabled");
-        callIfNotOmittedRejectNull(
-                request.getEmailDigestFrequency(), preferences::setEmailDigestFrequency, "emailDigestFrequency");
         ProfileVisibility oldVisibility = preferences.getProfileVisibility();
         callIfNotOmittedRejectNull(
                 request.getProfileVisibility(), preferences::setProfileVisibility, "profileVisibility");
@@ -71,10 +66,7 @@ public class UserPreferencesService {
             bulkFollowPublisher.acceptAllFollowRequests(userId);
         }
 
-        callIfNotOmittedRejectNull(request.getShowOnlineStatus(), preferences::setShowOnlineStatus, "showOnlineStatus");
         callIfNotOmittedRejectNull(request.getShowGameHistory(), preferences::setShowGameHistory, "showGameHistory");
-        callIfNotOmittedRejectNull(request.getShowStatistics(), preferences::setShowStatistics, "showStatistics");
-        callIfNotOmittedRejectNull(request.getPreferredSports(), preferences::setPreferredSports, "preferredSports");
 
         return userPreferencesRepository.save(preferences);
     }

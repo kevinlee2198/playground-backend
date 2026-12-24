@@ -22,10 +22,6 @@ import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.LeagueTeamRoster;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.domain.Season;
-import com.wilton.playground.league.competition.event.LeagueTeamCaptainChangedEvent;
-import com.wilton.playground.league.competition.event.LeagueTeamCreatedEvent;
-import com.wilton.playground.league.competition.event.LeagueTeamDeletedEvent;
-import com.wilton.playground.league.competition.event.LeagueTeamRosterChangedEvent;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRosterRepository;
@@ -58,7 +54,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -97,9 +92,6 @@ class LeagueTeamServiceImplTest {
     private LeagueMembershipService leagueMembershipService;
 
     @Mock
-    private ApplicationEventPublisher eventPublisher;
-
-    @Mock
     private OwnerArchiveGate ownerArchiveGate;
 
     private LeagueTeamServiceImpl service;
@@ -115,7 +107,6 @@ class LeagueTeamServiceImplTest {
                 teamInstanceRepository,
                 permissionContext,
                 leagueMembershipService,
-                eventPublisher,
                 ownerArchiveGate);
         when(teamRepository.save(any(LeagueTeam.class))).thenAnswer(inv -> {
             LeagueTeam team = inv.getArgument(0);
@@ -173,7 +164,7 @@ class LeagueTeamServiceImplTest {
     class CreateTeam {
 
         @Test
-        void happyPath_savesTeamAndPublishesCreatedEvent() {
+        void happyPath_savesTeam() {
             when(seasonRepository.findById(SEASON_ID)).thenReturn(Optional.of(season(SEASON_ID, LEAGUE_ID)));
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID)));
 
@@ -185,14 +176,7 @@ class LeagueTeamServiceImplTest {
             assertThat(result.getSeasonId()).isEqualTo(SEASON_ID);
             assertThat(result.getName()).isEqualTo("Reds");
             assertThat(result.getColor()).isEqualTo("red");
-
-            ArgumentCaptor<LeagueTeamCreatedEvent> captor = ArgumentCaptor.forClass(LeagueTeamCreatedEvent.class);
-            verify(eventPublisher).publishEvent(captor.capture());
-            LeagueTeamCreatedEvent event = captor.getValue();
-            assertThat(event.teamId()).isEqualTo(NEW_TEAM_ID);
-            assertThat(event.seasonId()).isEqualTo(SEASON_ID);
-            assertThat(event.leagueId()).isEqualTo(LEAGUE_ID);
-            assertThat(event.createdById()).isEqualTo(CREATOR_ID);
+            verify(teamRepository).save(result);
         }
 
         @Test
@@ -205,7 +189,6 @@ class LeagueTeamServiceImplTest {
                     .isInstanceOf(SeasonNotFoundException.class);
 
             verify(teamRepository, never()).save(any());
-            verify(eventPublisher, never()).publishEvent(any());
         }
 
         @Test
@@ -222,7 +205,6 @@ class LeagueTeamServiceImplTest {
                     .isInstanceOf(InsufficientLeagueRoleException.class);
 
             verify(teamRepository, never()).save(any());
-            verify(eventPublisher, never()).publishEvent(any());
         }
     }
 
@@ -276,11 +258,10 @@ class LeagueTeamServiceImplTest {
                     .isInstanceOf(CaptainNotRosteredException.class);
 
             verify(teamRepository, never()).save(any());
-            verify(eventPublisher, never()).publishEvent(any());
         }
 
         @Test
-        void nullUserId_unsetsCaptainAndPublishesEvent() {
+        void nullUserId_unsetsCaptain() {
             LeagueTeam existing = team(TEAM_ID, SEASON_ID);
             existing.setCaptainUserId(CAPTAIN_USER_ID);
             when(teamRepository.findById(TEAM_ID)).thenReturn(Optional.of(existing));
@@ -291,16 +272,11 @@ class LeagueTeamServiceImplTest {
 
             assertThat(result.getCaptainUserId()).isNull();
             verify(rosterRepository, never()).existsActiveRosterByTeamIdAndUserId(anyLong(), anyLong());
-
-            ArgumentCaptor<LeagueTeamCaptainChangedEvent> captor =
-                    ArgumentCaptor.forClass(LeagueTeamCaptainChangedEvent.class);
-            verify(eventPublisher).publishEvent(captor.capture());
-            assertThat(captor.getValue().previousCaptainUserId()).isEqualTo(CAPTAIN_USER_ID);
-            assertThat(captor.getValue().newCaptainUserId()).isNull();
+            verify(teamRepository).save(existing);
         }
 
         @Test
-        void sameCaptain_skipsSaveAndEventAsNoOp() {
+        void sameCaptain_skipsSave() {
             LeagueTeam existing = team(TEAM_ID, SEASON_ID);
             existing.setCaptainUserId(CAPTAIN_USER_ID);
             when(teamRepository.findById(TEAM_ID)).thenReturn(Optional.of(existing));
@@ -312,7 +288,6 @@ class LeagueTeamServiceImplTest {
             service.setCaptain(TEAM_ID, CAPTAIN_USER_ID, principal());
 
             verify(teamRepository, never()).save(any());
-            verify(eventPublisher, never()).publishEvent(any());
         }
     }
 
@@ -320,7 +295,7 @@ class LeagueTeamServiceImplTest {
     class DeleteTeam {
 
         @Test
-        void noGameRefs_hardDeletesAndPublishesHardDeletedEvent() {
+        void noGameRefs_hardDeletes() {
             LeagueTeam existing = team(TEAM_ID, SEASON_ID);
             when(teamRepository.findById(TEAM_ID)).thenReturn(Optional.of(existing));
             when(seasonRepository.findById(SEASON_ID)).thenReturn(Optional.of(season(SEASON_ID, LEAGUE_ID)));
@@ -332,14 +307,10 @@ class LeagueTeamServiceImplTest {
             assertThat(result).isInstanceOf(DeleteLeagueTeamResult.HardDeleted.class);
             assertThat(((DeleteLeagueTeamResult.HardDeleted) result).teamId()).isEqualTo(TEAM_ID);
             verify(teamRepository).delete(existing);
-
-            ArgumentCaptor<LeagueTeamDeletedEvent> captor = ArgumentCaptor.forClass(LeagueTeamDeletedEvent.class);
-            verify(eventPublisher).publishEvent(captor.capture());
-            assertThat(captor.getValue().hardDeleted()).isTrue();
         }
 
         @Test
-        void withGameRefs_archivesAndPublishesArchivedEvent() {
+        void withGameRefs_archives() {
             LeagueTeam existing = team(TEAM_ID, SEASON_ID);
             when(teamRepository.findById(TEAM_ID)).thenReturn(Optional.of(existing));
             when(seasonRepository.findById(SEASON_ID)).thenReturn(Optional.of(season(SEASON_ID, LEAGUE_ID)));
@@ -353,14 +324,10 @@ class LeagueTeamServiceImplTest {
                     .isNotNull();
             verify(teamRepository, never()).delete(any(LeagueTeam.class));
             verify(teamRepository).save(existing);
-
-            ArgumentCaptor<LeagueTeamDeletedEvent> captor = ArgumentCaptor.forClass(LeagueTeamDeletedEvent.class);
-            verify(eventPublisher).publishEvent(captor.capture());
-            assertThat(captor.getValue().hardDeleted()).isFalse();
         }
 
         @Test
-        void alreadyArchived_isIdempotentAndSkipsSaveAndEvent() {
+        void alreadyArchived_isIdempotentAndSkipsSave() {
             LeagueTeam existing = team(TEAM_ID, SEASON_ID);
             existing.setArchivedAt(java.time.Instant.parse("2026-01-01T00:00:00Z"));
             when(teamRepository.findById(TEAM_ID)).thenReturn(Optional.of(existing));
@@ -373,7 +340,6 @@ class LeagueTeamServiceImplTest {
             assertThat(result).isInstanceOf(DeleteLeagueTeamResult.Archived.class);
             verify(teamRepository, never()).save(any());
             verify(teamRepository, never()).delete(any(LeagueTeam.class));
-            verify(eventPublisher, never()).publishEvent(any());
         }
     }
 
@@ -381,7 +347,7 @@ class LeagueTeamServiceImplTest {
     class CopyTeamsFromPreviousSeason {
 
         @Test
-        void dryRun_returnsPreviewsWithoutWritingOrPublishing() {
+        void dryRun_returnsPreviewsWithoutWriting() {
             Season source = season(SOURCE_SEASON_ID, LEAGUE_ID);
             Season target = season(SEASON_ID, LEAGUE_ID);
             when(seasonRepository.findById(SEASON_ID)).thenReturn(Optional.of(target));
@@ -411,7 +377,6 @@ class LeagueTeamServiceImplTest {
 
             verify(teamRepository, never()).save(any());
             verify(rosterRepository, never()).save(any());
-            verifyNoInteractions(eventPublisher);
         }
 
         @Test
@@ -443,10 +408,12 @@ class LeagueTeamServiceImplTest {
             assertThat(created).hasSize(1);
             assertThat(created.getFirst().getCaptainUserId()).isEqualTo(CAPTAIN_USER_ID);
 
-            verify(rosterRepository).save(any(LeagueTeamRoster.class));
-            verify(eventPublisher).publishEvent(any(LeagueTeamCreatedEvent.class));
-            verify(eventPublisher).publishEvent(any(LeagueTeamRosterChangedEvent.class));
-            verify(eventPublisher).publishEvent(any(LeagueTeamCaptainChangedEvent.class));
+            assertThat(created.getFirst().getSeasonId()).isEqualTo(SEASON_ID);
+
+            ArgumentCaptor<LeagueTeamRoster> captor = ArgumentCaptor.forClass(LeagueTeamRoster.class);
+            verify(rosterRepository).save(captor.capture());
+            assertThat(captor.getValue().getTeamId()).isEqualTo(NEW_TEAM_ID);
+            assertThat(captor.getValue().getPlayerId()).isEqualTo(999L);
         }
 
         @Test
@@ -472,7 +439,6 @@ class LeagueTeamServiceImplTest {
             assertThat(result).isInstanceOf(CopyTeamsResult.Applied.class);
             List<LeagueTeam> created = ((CopyTeamsResult.Applied) result).createdTeams();
             assertThat(created.getFirst().getCaptainUserId()).isNull();
-            verify(eventPublisher, never()).publishEvent(any(LeagueTeamCaptainChangedEvent.class));
         }
 
         @Test
@@ -490,7 +456,6 @@ class LeagueTeamServiceImplTest {
 
             verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.CREATE));
             verify(teamRepository, never()).save(any());
-            verifyNoInteractions(eventPublisher);
         }
 
         @Test
@@ -550,7 +515,6 @@ class LeagueTeamServiceImplTest {
 
             verifyRoleThenGate(PlaygroundResourceAction.CREATE);
             verify(teamRepository, never()).save(any());
-            verifyNoInteractions(eventPublisher);
         }
 
         @Test
@@ -610,7 +574,6 @@ class LeagueTeamServiceImplTest {
             verifyRoleThenGate(PlaygroundResourceAction.UPDATE);
             verifyNoInteractions(rosterRepository);
             verify(teamRepository, never()).save(any());
-            verifyNoInteractions(eventPublisher);
         }
 
         @Test
@@ -670,7 +633,7 @@ class LeagueTeamServiceImplTest {
 
             verifyRoleThenGate(PlaygroundResourceAction.CREATE);
             verify(seasonRepository, never()).findById(SOURCE_SEASON_ID);
-            verifyNoInteractions(teamRepository, rosterRepository, eventPublisher);
+            verifyNoInteractions(teamRepository, rosterRepository);
         }
 
         @Test

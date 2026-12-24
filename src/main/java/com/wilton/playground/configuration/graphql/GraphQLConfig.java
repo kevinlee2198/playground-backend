@@ -97,11 +97,6 @@ class GraphQLConfig {
     public RuntimeWiringConfigurer runtimeWiringConfigurer() {
         return wiringBuilder -> wiringBuilder
                 .scalar(GraphQLScalarType.newScalar()
-                        .name("JSON")
-                        .description("Custom JSON scalar type")
-                        .coercing(new JsonScalar())
-                        .build())
-                .scalar(GraphQLScalarType.newScalar()
                         .name("DateTime")
                         .description("Custom DateTime scalar type")
                         .coercing(new DateTimeScalar())
@@ -374,7 +369,6 @@ class GraphQLConfig {
                             return switch (dto.getType()) {
                                 case MediaType.IMAGE -> env.getSchema().getObjectType("ImageMedia");
                                 case MediaType.VIDEO -> env.getSchema().getObjectType("VideoMedia");
-                                case MediaType.LIVESTREAM -> env.getSchema().getObjectType("LivestreamMedia");
                                 case MediaType.LINK -> env.getSchema().getObjectType("LinkMedia");
                             };
                         }));

@@ -11,9 +11,7 @@ public record ResolveUrlResponseGraphQLDto(
         String title,
         String description,
         String thumbnailUrl,
-        String embedUrl,
-        Integer embedWidth,
-        Integer embedHeight) {
+        String embedUrl) {
 
     public static ResolveUrlResponseGraphQLDto from(UrlResolutionResult result) {
         return new ResolveUrlResponseGraphQLDto(
@@ -23,8 +21,6 @@ public record ResolveUrlResponseGraphQLDto(
                 result.title(),
                 result.description(),
                 result.thumbnailUrl(),
-                result.embedUrl(),
-                result.embedWidth(),
-                result.embedHeight());
+                result.embedUrl());
     }
 }

@@ -13,7 +13,6 @@ import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.domain.SeasonStatus;
-import com.wilton.playground.league.competition.event.SeasonCreatedEvent;
 import com.wilton.playground.league.competition.event.SeasonStatusChangedEvent;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.SeasonRepository;
@@ -125,7 +124,6 @@ class SeasonServiceImpl implements SeasonService {
         season.setEndDate(request.endDate());
         season.setStatus(SeasonStatus.ACTIVE);
         Season saved = seasonRepository.save(season);
-        eventPublisher.publishEvent(new SeasonCreatedEvent(saved.getId(), league.getId(), principal.id()));
         log.debug("Season {} created in league {}", saved.getId(), league.getId());
         return saved;
     }

@@ -37,10 +37,6 @@ public interface FollowService {
 
     Window<UserBlock> getBlockedUsers(Scrollable scrollable, PlaygroundPrincipal principal);
 
-    long countFollowers(Long userId);
-
-    long countFollowing(Long userId);
-
     Map<Long, Long> batchCountFollowers(Set<Long> userIds);
 
     Map<Long, Long> batchCountFollowing(Set<Long> userIds);

@@ -306,17 +306,6 @@ type InsufficientLeagueRoleError implements Error & AuthorizationError {
   leagueId: ID!
 }
 
-"""
-Attempted to change an immutable League field (`sportType`, `sportSubtype`,
-`slug`). Returned from `updateLeague` if client violates the immutability
-contract (the mutation input doesn't expose these fields, so this is
-defense-in-depth).
-"""
-type SportTypeImmutableError implements Error {
-  message: String!
-  leagueId: ID!
-}
-
 union CreateLeagueResult =
     CreateLeagueResponse
   | OrganizationNotFoundError
@@ -408,8 +397,8 @@ extend type Mutation {
   """
   Create a League. Atomic: League row + `LeagueChatRoom` + creator's
   `LeagueMembership(ADMIN)` + creator's `ChatRoomMember(ADMIN)` all
-  committed together, or rolled back together. Emits `LeagueCreatedEvent`
-  and `LeagueMembershipChangedEvent`.
+  committed together, or rolled back together. Emits
+  `LeagueMembershipChangedEvent`.
   Returns OrganizationArchivedError when the Organization is archived (only
   to a caller who may create leagues in it).
   """

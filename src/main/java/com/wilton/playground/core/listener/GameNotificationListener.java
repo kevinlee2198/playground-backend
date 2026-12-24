@@ -6,11 +6,9 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.TeamInstance;
-import com.wilton.playground.core.service.GameMediaService;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameService;
-import com.wilton.playground.core.service.dto.event.GameEndedEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedEvent;
 import com.wilton.playground.core.service.dto.event.GameStartedNotificationEvent;
 import com.wilton.playground.user.domain.PlaygroundUser;
@@ -21,8 +19,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Window;
@@ -32,14 +28,11 @@ import org.springframework.util.CollectionUtils;
 
 @Component
 class GameNotificationListener {
-    private static final Logger log = LoggerFactory.getLogger(GameNotificationListener.class);
-
     private final GameService gameService;
     private final GameMetadataService gameMetadataService;
     private final GameParticipantService gameParticipantService;
     private final ApplicationEventPublisher applicationEventPublisher;
     private final PlaygroundUserService playgroundUserService;
-    private final GameMediaService gameMediaService;
 
     @Autowired
     GameNotificationListener(
@@ -47,14 +40,12 @@ class GameNotificationListener {
             GameMetadataService gameMetadataService,
             GameParticipantService gameParticipantService,
             ApplicationEventPublisher applicationEventPublisher,
-            PlaygroundUserService playgroundUserService,
-            GameMediaService gameMediaService) {
+            PlaygroundUserService playgroundUserService) {
         this.gameService = gameService;
         this.gameMetadataService = gameMetadataService;
         this.gameParticipantService = gameParticipantService;
         this.applicationEventPublisher = applicationEventPublisher;
         this.playgroundUserService = playgroundUserService;
-        this.gameMediaService = gameMediaService;
     }
 
     @ApplicationModuleListener
@@ -115,11 +106,5 @@ class GameNotificationListener {
             return;
         }
         applicationEventPublisher.publishEvent(new GameStartedNotificationEvent(game.getId(), recipientIds));
-    }
-
-    @ApplicationModuleListener
-    public void onGameEnd(GameEndedEvent event) {
-        log.info("Game finished: {}", event.gameId());
-        gameMediaService.endLivestreamsByGame(event.gameId());
     }
 }

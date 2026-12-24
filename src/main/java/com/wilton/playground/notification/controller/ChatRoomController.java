@@ -90,16 +90,6 @@ class ChatRoomController {
 
     @PreAuthorize("isAuthenticated()")
     @QueryMapping
-    public ChatRoomGraphQLDto directMessageChatRoom(
-            @Argument Long userId, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        return chatRoomService
-                .getDirectMessageChatRoom(userId, principal)
-                .map(chatRoom -> conversionService.convert(chatRoom, ChatRoomGraphQLDto.class))
-                .orElse(null);
-    }
-
-    @PreAuthorize("isAuthenticated()")
-    @QueryMapping
     public Window<ChatRoomGraphQLDto> chatRooms(
             ScrollSubrange subrange,
             @AuthenticationPrincipal PlaygroundPrincipal principal,

@@ -15,7 +15,6 @@ import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.event.LeagueMembershipChangedEvent;
 import com.wilton.playground.league.competition.event.LeagueMembershipChangedEvent.MembershipAdded;
 import com.wilton.playground.league.competition.event.LeagueMembershipChangedEvent.RoleChange;
-import com.wilton.playground.league.competition.event.LeagueTeamCaptainChangedEvent;
 import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
@@ -151,7 +150,7 @@ class LeagueMembershipServiceImpl implements LeagueMembershipService, LeagueMemb
         member.setDepartedAt(Instant.now());
         member.setDepartureReason(DepartureReason.REMOVED);
         LeagueMembership saved = membershipRepository.save(member);
-        clearCaptaincy(leagueId, userId, principal.id());
+        clearCaptaincy(leagueId, userId);
         eventPublisher.publishEvent(
                 new LeagueMembershipChangedEvent(leagueId, List.of(), List.of(userId), List.of(), principal.id()));
         clearOwnRoleMemo(userId, principal);
@@ -170,7 +169,7 @@ class LeagueMembershipServiceImpl implements LeagueMembershipService, LeagueMemb
         member.setDepartedAt(Instant.now());
         member.setDepartureReason(DepartureReason.LEFT);
         LeagueMembership saved = membershipRepository.save(member);
-        clearCaptaincy(leagueId, principal.id(), principal.id());
+        clearCaptaincy(leagueId, principal.id());
         eventPublisher.publishEvent(new LeagueMembershipChangedEvent(
                 leagueId, List.of(), List.of(principal.id()), List.of(), principal.id()));
         principal.attributes().clear();
@@ -297,7 +296,7 @@ class LeagueMembershipServiceImpl implements LeagueMembershipService, LeagueMemb
     }
 
     /** Load-and-save rather than a bulk UPDATE because {@code LeagueTeam} is {@code @Version}ed. */
-    private void clearCaptaincy(Long leagueId, Long userId, Long actorId) {
+    private void clearCaptaincy(Long leagueId, Long userId) {
         List<Long> seasonIds = seasonRepository.findByLeagueId(leagueId).stream()
                 .map(Season::getId)
                 .toList();
@@ -312,10 +311,6 @@ class LeagueMembershipServiceImpl implements LeagueMembershipService, LeagueMemb
             team.setCaptainUserId(null);
         }
         leagueTeamRepository.saveAll(captained);
-        for (LeagueTeam team : captained) {
-            eventPublisher.publishEvent(
-                    new LeagueTeamCaptainChangedEvent(team.getId(), leagueId, userId, null, actorId));
-        }
     }
 
     private static boolean isAnonymous(PlaygroundPrincipal principal) {

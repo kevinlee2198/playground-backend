@@ -6,7 +6,5 @@ import com.wilton.playground.core.service.dto.UrlResolutionResult;
 public interface UrlResolutionService {
     UrlResolutionResult resolve(String rawUrl);
 
-    void validateUrl(String url);
-
     MediaSource detectProvider(String host);
 }

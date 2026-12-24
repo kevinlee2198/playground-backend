@@ -10,10 +10,6 @@ import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.LeagueTeamRoster;
 import com.wilton.playground.league.competition.domain.Season;
-import com.wilton.playground.league.competition.event.LeagueTeamCaptainChangedEvent;
-import com.wilton.playground.league.competition.event.LeagueTeamCreatedEvent;
-import com.wilton.playground.league.competition.event.LeagueTeamDeletedEvent;
-import com.wilton.playground.league.competition.event.LeagueTeamRosterChangedEvent;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRosterRepository;
@@ -47,7 +43,6 @@ import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Window;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
@@ -68,7 +63,6 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
     private final TeamInstanceRepository teamInstanceRepository;
     private final LeaguePermissionContext permissionContext;
     private final LeagueMembershipService leagueMembershipService;
-    private final ApplicationEventPublisher eventPublisher;
     private final OwnerArchiveGate ownerArchiveGate;
 
     @Autowired
@@ -80,7 +74,6 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
             TeamInstanceRepository teamInstanceRepository,
             LeaguePermissionContext permissionContext,
             LeagueMembershipService leagueMembershipService,
-            ApplicationEventPublisher eventPublisher,
             OwnerArchiveGate ownerArchiveGate) {
         this.teamRepository = teamRepository;
         this.rosterRepository = rosterRepository;
@@ -89,7 +82,6 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
         this.teamInstanceRepository = teamInstanceRepository;
         this.permissionContext = permissionContext;
         this.leagueMembershipService = leagueMembershipService;
-        this.eventPublisher = eventPublisher;
         this.ownerArchiveGate = ownerArchiveGate;
     }
 
@@ -107,8 +99,6 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
         team.setName(request.name());
         team.setColor(request.color());
         LeagueTeam saved = teamRepository.save(team);
-        eventPublisher.publishEvent(
-                new LeagueTeamCreatedEvent(saved.getId(), season.getId(), league.getId(), principal.id()));
         log.debug("LeagueTeam {} created in season {}", saved.getId(), season.getId());
         return saved;
     }
@@ -155,15 +145,11 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
             throw new CaptainNotRosteredException(team.getId(), captainUserId);
         }
 
-        Long previous = team.getCaptainUserId();
-        if (Objects.equals(previous, captainUserId)) {
+        if (Objects.equals(team.getCaptainUserId(), captainUserId)) {
             return team;
         }
         team.setCaptainUserId(captainUserId);
-        LeagueTeam saved = teamRepository.save(team);
-        eventPublisher.publishEvent(new LeagueTeamCaptainChangedEvent(
-                saved.getId(), league.getId(), previous, captainUserId, principal.id()));
-        return saved;
+        return teamRepository.save(team);
     }
 
     @Override
@@ -179,16 +165,12 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
         long gameRefs = teamInstanceRepository.countBySourceTeamId(team.getId());
         if (gameRefs == 0) {
             teamRepository.delete(team);
-            eventPublisher.publishEvent(
-                    new LeagueTeamDeletedEvent(team.getId(), season.getId(), league.getId(), true, principal.id()));
             return new DeleteLeagueTeamResult.HardDeleted(team.getId());
         }
 
         if (team.getArchivedAt() == null) {
             team.setArchivedAt(Instant.now());
             team = teamRepository.save(team);
-            eventPublisher.publishEvent(
-                    new LeagueTeamDeletedEvent(team.getId(), season.getId(), league.getId(), false, principal.id()));
         }
         return new DeleteLeagueTeamResult.Archived(team);
     }
@@ -236,31 +218,20 @@ class LeagueTeamServiceImpl implements LeagueTeamService {
             copy.setName(src.getName());
             copy.setColor(src.getColor());
             LeagueTeam savedCopy = teamRepository.save(copy);
-            eventPublisher.publishEvent(
-                    new LeagueTeamCreatedEvent(savedCopy.getId(), target.getId(), league.getId(), principal.id()));
 
             List<LeagueTeamRoster> sourceRoster = rosterRepository.findByTeamIdAndRemovedAtIsNull(src.getId());
-            List<Long> copiedPlayerIds = new ArrayList<>();
             for (LeagueTeamRoster srcEntry : sourceRoster) {
                 LeagueTeamRoster entry = new LeagueTeamRoster();
                 entry.setTeamId(savedCopy.getId());
                 entry.setPlayerId(srcEntry.getPlayerId());
                 entry.setAddedAt(Instant.now());
                 rosterRepository.save(entry);
-                copiedPlayerIds.add(srcEntry.getPlayerId());
-            }
-            if (!copiedPlayerIds.isEmpty()) {
-                eventPublisher.publishEvent(new LeagueTeamRosterChangedEvent(
-                        savedCopy.getId(), league.getId(), copiedPlayerIds, List.of(), principal.id()));
             }
 
             if (request.carryCaptains() && src.getCaptainUserId() != null) {
                 if (rosterRepository.existsActiveRosterByTeamIdAndUserId(savedCopy.getId(), src.getCaptainUserId())) {
-                    Long previous = savedCopy.getCaptainUserId();
                     savedCopy.setCaptainUserId(src.getCaptainUserId());
                     savedCopy = teamRepository.save(savedCopy);
-                    eventPublisher.publishEvent(new LeagueTeamCaptainChangedEvent(
-                            savedCopy.getId(), league.getId(), previous, src.getCaptainUserId(), principal.id()));
                 }
             }
             created.add(savedCopy);

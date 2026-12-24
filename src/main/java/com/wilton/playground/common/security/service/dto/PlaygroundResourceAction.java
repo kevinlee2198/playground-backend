@@ -25,7 +25,6 @@ public enum PlaygroundResourceAction {
     TRANSFER_OWNERSHIP,
     SEND_INVITATION,
     CANCEL_INVITATION,
-    HEARTBEAT,
     REVOKE,
     ACCEPT,
     DECLINE,

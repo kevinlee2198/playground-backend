@@ -11,7 +11,6 @@ import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -34,7 +33,6 @@ import com.wilton.playground.league.casual.domain.GroupRole;
 import com.wilton.playground.league.casual.domain.GroupStatus;
 import com.wilton.playground.league.casual.domain.GroupVisibility;
 import com.wilton.playground.league.casual.event.GroupArchivedEvent;
-import com.wilton.playground.league.casual.event.GroupCreatedEvent;
 import com.wilton.playground.league.casual.event.GroupMembershipChangedEvent;
 import com.wilton.playground.league.casual.repository.GameSeriesRepository;
 import com.wilton.playground.league.casual.repository.GroupMembershipRepository;
@@ -222,16 +220,10 @@ class GroupServiceImplTest {
             assertThat(membership.getRole()).isEqualTo(GroupRole.ADMIN);
             assertThat(membership.getAcceptedAt()).isNotNull();
 
-            ArgumentCaptor<Object> eventCaptor = ArgumentCaptor.forClass(Object.class);
-            verify(eventPublisher, times(2)).publishEvent(eventCaptor.capture());
-            List<Object> events = eventCaptor.getAllValues();
-            assertThat(events.get(0)).isInstanceOf(GroupCreatedEvent.class);
-            GroupCreatedEvent created = (GroupCreatedEvent) events.get(0);
-            assertThat(created.groupId()).isEqualTo(GROUP_ID);
-            assertThat(created.chatRoomId()).isEqualTo(555L);
-            assertThat(created.createdById()).isEqualTo(CREATOR_ID);
-            assertThat(events.get(1)).isInstanceOf(GroupMembershipChangedEvent.class);
-            GroupMembershipChangedEvent changed = (GroupMembershipChangedEvent) events.get(1);
+            ArgumentCaptor<GroupMembershipChangedEvent> eventCaptor =
+                    ArgumentCaptor.forClass(GroupMembershipChangedEvent.class);
+            verify(eventPublisher).publishEvent(eventCaptor.capture());
+            GroupMembershipChangedEvent changed = eventCaptor.getValue();
             assertThat(changed.added())
                     .containsExactly(new GroupMembershipChangedEvent.MembershipAdded(CREATOR_ID, GroupRole.ADMIN));
             assertThat(changed.removedUserIds()).isEmpty();
@@ -423,7 +415,7 @@ class GroupServiceImplTest {
     class ArchiveGroup {
 
         @Test
-        void cascadesActiveSeriesToEndedAndPublishesIds() {
+        void cascadesActiveSeriesToEndedAndPublishesTheGroup() {
             Group group = group(GROUP_ID, GroupStatus.ACTIVE);
             when(groupRepository.findById(GROUP_ID)).thenReturn(Optional.of(group));
             GameSeries seriesA = new GameSeries();
@@ -445,7 +437,6 @@ class GroupServiceImplTest {
             ArgumentCaptor<GroupArchivedEvent> eventCaptor = ArgumentCaptor.forClass(GroupArchivedEvent.class);
             verify(eventPublisher).publishEvent(eventCaptor.capture());
             assertThat(eventCaptor.getValue().groupId()).isEqualTo(GROUP_ID);
-            assertThat(eventCaptor.getValue().cascadedSeriesIds()).containsExactly(11L, 12L);
         }
 
         @Test

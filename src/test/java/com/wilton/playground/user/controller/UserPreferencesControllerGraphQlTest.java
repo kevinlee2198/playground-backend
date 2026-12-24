@@ -16,8 +16,6 @@ import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.controller.dto.UserPreferencesGraphQLDto;
-import com.wilton.playground.user.domain.EmailDigestFrequency;
-import com.wilton.playground.user.domain.MeasurementUnit;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.domain.ProfileVisibility;
 import com.wilton.playground.user.domain.UserPreferences;
@@ -86,24 +84,13 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
 
             UserPreferences prefs = new UserPreferences();
             prefs.setId(1L);
-            prefs.setMeasurementUnit(MeasurementUnit.METRIC);
-            prefs.setNotificationsEnabled(true);
-            prefs.setEmailDigestFrequency(EmailDigestFrequency.WEEKLY);
             prefs.setProfileVisibility(ProfileVisibility.PUBLIC);
-            prefs.setShowOnlineStatus(true);
             prefs.setShowGameHistory(true);
-            prefs.setShowStatistics(true);
 
             UserPreferencesGraphQLDto prefsDto = new UserPreferencesGraphQLDto();
             prefsDto.setId(1L);
-            prefsDto.setMeasurementUnit(MeasurementUnit.METRIC);
-            prefsDto.setNotificationsEnabled(true);
-            prefsDto.setEmailDigestFrequency(EmailDigestFrequency.WEEKLY);
             prefsDto.setProfileVisibility(ProfileVisibility.PUBLIC);
-            prefsDto.setShowOnlineStatus(true);
             prefsDto.setShowGameHistory(true);
-            prefsDto.setShowStatistics(true);
-            prefsDto.setPreferredSports(List.of());
 
             when(playgroundUserService.getUserStrict(eq(1L), eq(principal))).thenReturn(user);
             when(userPreferencesService.getByUserId(eq(1L))).thenReturn(prefs);
@@ -115,38 +102,17 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
                             query {
                               me {
                                 preferences {
-                                  measurementUnit
-                                  notificationsEnabled
-                                  emailDigestFrequency
                                   profileVisibility
-                                  showOnlineStatus
                                   showGameHistory
-                                  showStatistics
-                                  preferredSports
                                 }
                               }
                             }
                             """)
                     .execute()
-                    .path("me.preferences.measurementUnit")
-                    .entity(String.class)
-                    .isEqualTo("METRIC")
-                    .path("me.preferences.notificationsEnabled")
-                    .entity(Boolean.class)
-                    .isEqualTo(true)
-                    .path("me.preferences.emailDigestFrequency")
-                    .entity(String.class)
-                    .isEqualTo("WEEKLY")
                     .path("me.preferences.profileVisibility")
                     .entity(String.class)
                     .isEqualTo("PUBLIC")
-                    .path("me.preferences.showOnlineStatus")
-                    .entity(Boolean.class)
-                    .isEqualTo(true)
                     .path("me.preferences.showGameHistory")
-                    .entity(Boolean.class)
-                    .isEqualTo(true)
-                    .path("me.preferences.showStatistics")
                     .entity(Boolean.class)
                     .isEqualTo(true);
         }
@@ -162,24 +128,13 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
 
             UserPreferences updatedPrefs = new UserPreferences();
             updatedPrefs.setId(1L);
-            updatedPrefs.setMeasurementUnit(MeasurementUnit.IMPERIAL);
-            updatedPrefs.setNotificationsEnabled(false);
-            updatedPrefs.setEmailDigestFrequency(EmailDigestFrequency.DAILY);
             updatedPrefs.setProfileVisibility(ProfileVisibility.PRIVATE);
-            updatedPrefs.setShowOnlineStatus(false);
             updatedPrefs.setShowGameHistory(false);
-            updatedPrefs.setShowStatistics(false);
 
             UserPreferencesGraphQLDto updatedDto = new UserPreferencesGraphQLDto();
             updatedDto.setId(1L);
-            updatedDto.setMeasurementUnit(MeasurementUnit.IMPERIAL);
-            updatedDto.setNotificationsEnabled(false);
-            updatedDto.setEmailDigestFrequency(EmailDigestFrequency.DAILY);
             updatedDto.setProfileVisibility(ProfileVisibility.PRIVATE);
-            updatedDto.setShowOnlineStatus(false);
             updatedDto.setShowGameHistory(false);
-            updatedDto.setShowStatistics(false);
-            updatedDto.setPreferredSports(List.of());
 
             when(conversionService.convert(any(), eq(UpdateUserPreferencesRequest.class)))
                     .thenReturn(new UpdateUserPreferencesRequest());
@@ -191,41 +146,25 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
                     .document("""
                             mutation {
                               updateUserPreferences(input: {
-                                measurementUnit: IMPERIAL
-                                notificationsEnabled: false
-                                emailDigestFrequency: DAILY
                                 profileVisibility: PRIVATE
-                                showOnlineStatus: false
                                 showGameHistory: false
-                                showStatistics: false
                               }) {
                                 ... on UpdateUserPreferencesResponse {
                                   preferences {
-                                    measurementUnit
-                                    notificationsEnabled
-                                    emailDigestFrequency
                                     profileVisibility
-                                    showOnlineStatus
                                     showGameHistory
-                                    showStatistics
                                   }
                                 }
                               }
                             }
                             """)
                     .execute()
-                    .path("updateUserPreferences.preferences.measurementUnit")
-                    .entity(String.class)
-                    .isEqualTo("IMPERIAL")
-                    .path("updateUserPreferences.preferences.notificationsEnabled")
-                    .entity(Boolean.class)
-                    .isEqualTo(false)
-                    .path("updateUserPreferences.preferences.emailDigestFrequency")
-                    .entity(String.class)
-                    .isEqualTo("DAILY")
                     .path("updateUserPreferences.preferences.profileVisibility")
                     .entity(String.class)
-                    .isEqualTo("PRIVATE");
+                    .isEqualTo("PRIVATE")
+                    .path("updateUserPreferences.preferences.showGameHistory")
+                    .entity(Boolean.class)
+                    .isEqualTo(false);
         }
 
         @Test
@@ -286,11 +225,11 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
             graphQlTester.document("""
                             mutation {
                               updateUserPreferences(input: {
-                                notificationsEnabled: false
+                                showGameHistory: false
                               }) {
                                 ... on UpdateUserPreferencesResponse {
                                   preferences {
-                                    notificationsEnabled
+                                    showGameHistory
                                   }
                                 }
                               }

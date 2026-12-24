@@ -14,10 +14,8 @@ import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.shared.AthleticProfileVisibility;
-import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.user.domain.Follow;
-import com.wilton.playground.user.domain.MeasurementUnit;
 import com.wilton.playground.user.domain.ProfileVisibility;
 import com.wilton.playground.user.domain.UserPreferences;
 import com.wilton.playground.user.repository.AthleticProfileVisibilityRow;
@@ -63,11 +61,7 @@ class UserPreferencesServiceTest {
 
     private UserPreferences defaultPreferences() {
         UserPreferences preferences = new UserPreferences();
-        preferences.setMeasurementUnit(MeasurementUnit.METRIC);
-        preferences.setNotificationsEnabled(true);
-        preferences.setShowOnlineStatus(true);
         preferences.setShowGameHistory(true);
-        preferences.setShowStatistics(true);
         return preferences;
     }
 
@@ -100,37 +94,18 @@ class UserPreferencesServiceTest {
         @Test
         void appliesOnlyProvidedFields() {
             UserPreferences preferences = defaultPreferences();
+            preferences.setProfileVisibility(ProfileVisibility.PRIVATE);
             when(userPreferencesRepository.findLockedByPlaygroundUser_Id(USER_ID))
                     .thenReturn(Optional.of(preferences));
             when(userPreferencesRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
             UpdateUserPreferencesRequest request = new UpdateUserPreferencesRequest();
-            request.setMeasurementUnit(ArgumentValue.ofNullable(MeasurementUnit.IMPERIAL));
+            request.setShowGameHistory(ArgumentValue.ofNullable(false));
 
             UserPreferences result = userPreferencesService.updatePreferences(USER_ID, request);
 
-            assertThat(result.getMeasurementUnit()).isEqualTo(MeasurementUnit.IMPERIAL);
-            assertThat(result.isNotificationsEnabled()).isTrue();
-            assertThat(result.isShowOnlineStatus()).isTrue();
-            assertThat(result.isShowGameHistory()).isTrue();
-            assertThat(result.isShowStatistics()).isTrue();
-            verify(userPreferencesRepository).save(preferences);
-        }
-
-        @Test
-        void updatesPreferredSports() {
-            UserPreferences preferences = defaultPreferences();
-            when(userPreferencesRepository.findLockedByPlaygroundUser_Id(USER_ID))
-                    .thenReturn(Optional.of(preferences));
-            when(userPreferencesRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-
-            Set<SportType> sports = Set.of(SportType.BASKETBALL, SportType.TENNIS);
-            UpdateUserPreferencesRequest request = new UpdateUserPreferencesRequest();
-            request.setPreferredSports(ArgumentValue.ofNullable(sports));
-
-            UserPreferences result = userPreferencesService.updatePreferences(USER_ID, request);
-
-            assertThat(result.getPreferredSports()).containsExactlyInAnyOrder(SportType.BASKETBALL, SportType.TENNIS);
+            assertThat(result.isShowGameHistory()).isFalse();
+            assertThat(result.getProfileVisibility()).isEqualTo(ProfileVisibility.PRIVATE);
             verify(userPreferencesRepository).save(preferences);
         }
 

@@ -15,7 +15,7 @@ src/main/resources/graphql/
   user-preferences.graphqls# User preferences types
   follow-request.graphqls  # Follow request types
   game.graphqls            # Game types, participants, metadata
-  game-media.graphqls      # Game media types (images, livestreams)
+  game-media.graphqls      # Game media types (images, videos, links)
   statistics.graphqls      # Box score types
   resource.graphqls        # Resource types (images, files)
   errors.graphqls          # Shared error types

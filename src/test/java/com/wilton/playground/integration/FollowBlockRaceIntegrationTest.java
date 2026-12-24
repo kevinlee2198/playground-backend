@@ -364,25 +364,25 @@ class FollowBlockRaceIntegrationTest extends AbstractFollowIntegrationTest {
                     userPreferencesService.updatePreferences(owner.id(), toPrivate);
                     userPreferencesRepository.flush();
                 },
-                () -> hideStatistics(owner));
+                () -> hideGameHistory(owner));
 
         assertThat(answer).isEqualTo("UpdateUserPreferencesResponse");
-        assertThat(preferencesOf(owner)).isEqualTo(Map.of("profile_visibility", "PRIVATE", "show_statistics", false));
+        assertThat(preferencesOf(owner)).isEqualTo(Map.of("profile_visibility", "PRIVATE", "show_game_history", false));
     }
 
     @Test
     void preferenceSaveHolds_switchToPrivateWaits_noRequestLeftOnAPublicAccount() throws Exception {
-        UpdateUserPreferencesRequest hideStatistics = new UpdateUserPreferencesRequest();
-        hideStatistics.setShowStatistics(ArgumentValue.ofNullable(false));
+        UpdateUserPreferencesRequest hideGameHistory = new UpdateUserPreferencesRequest();
+        hideGameHistory.setShowGameHistory(ArgumentValue.ofNullable(false));
 
         String answer = waiterBehind(
-                "preference save", () -> userPreferencesService.updatePreferences(owner.id(), hideStatistics), () -> {
+                "preference save", () -> userPreferencesService.updatePreferences(owner.id(), hideGameHistory), () -> {
                     setVisibility(owner, "PRIVATE");
                     return follow(other, owner);
                 });
 
         assertThat(answer).isEqualTo("FollowRequestSentResponse");
-        assertThat(preferencesOf(owner)).isEqualTo(Map.of("profile_visibility", "PRIVATE", "show_statistics", false));
+        assertThat(preferencesOf(owner)).isEqualTo(Map.of("profile_visibility", "PRIVATE", "show_game_history", false));
         assertThat(requests(other.id(), owner.id())).isOne();
     }
 
@@ -477,17 +477,17 @@ class FollowBlockRaceIntegrationTest extends AbstractFollowIntegrationTest {
         return mutation(blocker, "unblockUser(input: { userId: %s })".formatted(blocked.id()), "");
     }
 
-    private static String hideStatistics(Account account) {
+    private static String hideGameHistory(Account account) {
         return (String) mutation(
                         account,
-                        "updateUserPreferences(input: { showStatistics: false })",
-                        "... on UpdateUserPreferencesResponse { preferences { showStatistics } }")
+                        "updateUserPreferences(input: { showGameHistory: false })",
+                        "... on UpdateUserPreferencesResponse { preferences { showGameHistory } }")
                 .get("__typename");
     }
 
     private Map<String, Object> preferencesOf(Account account) {
         return jdbcTemplate.queryForMap(
-                "select profile_visibility, show_statistics from user_preferences where user_id = ?", account.id());
+                "select profile_visibility, show_game_history from user_preferences where user_id = ?", account.id());
     }
 
     private Long pairKey(Long userId, Long otherUserId) {

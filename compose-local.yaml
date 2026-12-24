@@ -67,14 +67,6 @@ services:
     command: server
     restart: unless-stopped
 
-  mailpit:
-    image: axllent/mailpit:latest
-    container_name: mailpit
-    ports:
-      - "1025:1025"
-      - "8025:8025"
-    restart: unless-stopped
-
 volumes:
   playground_server_postgres_data:
   keycloak_postgres_data:

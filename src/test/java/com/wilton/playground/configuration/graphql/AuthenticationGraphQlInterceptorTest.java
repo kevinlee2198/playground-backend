@@ -51,9 +51,6 @@ class AuthenticationGraphQlInterceptorTest {
     private BlockedUserContext.Factory blockedUserContextFactory;
 
     @Mock
-    private WebSocketSessionRegistry registry;
-
-    @Mock
     private WebSocketExpiryScheduler expiryScheduler;
 
     private AuthenticationGraphQlInterceptor interceptor;
@@ -61,15 +58,15 @@ class AuthenticationGraphQlInterceptorTest {
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        interceptor = new AuthenticationGraphQlInterceptor(
-                jwtDecoder, converter, blockedUserContextFactory, registry, expiryScheduler);
+        interceptor =
+                new AuthenticationGraphQlInterceptor(jwtDecoder, converter, blockedUserContextFactory, expiryScheduler);
     }
 
     @Nested
     class HandleConnectionInitialization {
 
         @Test
-        void authenticatedConnection_schedulesExpiryAndAssociatesUser() {
+        void authenticatedConnection_storesPrincipalAndSchedulesExpiry() {
             WebSocketSessionInfo sessionInfo = mock(WebSocketSessionInfo.class);
             Map<String, Object> attributes = new HashMap<>();
             when(sessionInfo.getAttributes()).thenReturn(attributes);
@@ -92,7 +89,6 @@ class AuthenticationGraphQlInterceptorTest {
 
             assertThat(result.block()).isEqualTo(payload);
             assertThat(attributes.get("principal")).isEqualTo(principal);
-            verify(registry).associateUser("session-1", "1");
             verify(expiryScheduler).scheduleExpiry("session-1", expiry);
         }
 
@@ -118,12 +114,11 @@ class AuthenticationGraphQlInterceptorTest {
 
             assertThat(result.block()).isEqualTo(payload);
             assertThat(attributes.get("principal")).isEqualTo(principal);
-            verify(registry).associateUser("session-1", "1");
             verify(expiryScheduler, never()).scheduleExpiry(any(), any());
         }
 
         @Test
-        void unauthenticatedConnection_noSchedulingNoAssociation() {
+        void unauthenticatedConnection_noPrincipalNoScheduling() {
             WebSocketSessionInfo sessionInfo = mock(WebSocketSessionInfo.class);
             Map<String, Object> attributes = new HashMap<>();
             when(sessionInfo.getAttributes()).thenReturn(attributes);
@@ -134,7 +129,6 @@ class AuthenticationGraphQlInterceptorTest {
 
             assertThat(result.block()).isEqualTo(payload);
             assertThat(attributes).doesNotContainKey("principal");
-            verify(registry, never()).associateUser(any(), any());
             verify(expiryScheduler, never()).scheduleExpiry(any(), any());
         }
     }
@@ -153,7 +147,7 @@ class AuthenticationGraphQlInterceptorTest {
         }
 
         @Test
-        void unauthenticatedConnection_closedWithoutAssociation_cleanupIsNoOp() {
+        void unauthenticatedConnection_closed_doesNotThrow() {
             WebSocketSessionInfo sessionInfo = mock(WebSocketSessionInfo.class);
             when(sessionInfo.getId()).thenReturn("session-ghost");
 

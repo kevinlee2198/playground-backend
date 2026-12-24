@@ -55,16 +55,6 @@ type FileResource implements Resource & Node {
   createdDate: DateTime!
 }
 
-type ResourceEdge implements Edge {
-  cursor: String!
-  node: Resource!
-}
-
-type ResourceConnection implements Connection {
-  edges: [ResourceEdge!]!
-  pageInfo: PageInfo!
-}
-
 """
 Identifies what entity the resource will be attached to. The purpose it implies sets which declared file types and sizes requestUpload accepts, checked on the declared values at requestUpload and on the stored bytes at confirm.
 """

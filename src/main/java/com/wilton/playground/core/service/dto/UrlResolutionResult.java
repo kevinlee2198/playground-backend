@@ -10,6 +10,4 @@ public record UrlResolutionResult(
         String title,
         String description,
         String thumbnailUrl,
-        String embedUrl,
-        Integer embedWidth,
-        Integer embedHeight) {}
+        String embedUrl) {}

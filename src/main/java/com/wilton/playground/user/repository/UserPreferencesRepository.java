@@ -20,7 +20,7 @@ public interface UserPreferencesRepository extends JpaRepository<UserPreferences
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<UserPreferences> findLockedByPlaygroundUser_Id(Long userId);
 
-    @EntityGraph(attributePaths = {"playgroundUser", "preferredSports"})
+    @EntityGraph(attributePaths = "playgroundUser")
     List<UserPreferences> findByPlaygroundUser_IdIn(Collection<Long> userIds);
 
     @Transactional(propagation = Propagation.MANDATORY)

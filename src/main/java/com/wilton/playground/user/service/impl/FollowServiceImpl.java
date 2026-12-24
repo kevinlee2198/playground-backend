@@ -191,16 +191,6 @@ class FollowServiceImpl implements FollowService {
     }
 
     @Override
-    public long countFollowers(Long userId) {
-        return followRepository.countByFollowing_Id(userId);
-    }
-
-    @Override
-    public long countFollowing(Long userId) {
-        return followRepository.countByFollower_Id(userId);
-    }
-
-    @Override
     public Map<Long, Long> batchCountFollowers(Set<Long> userIds) {
         return toCountMap(followRepository.countFollowersByFollowingIdIn(userIds));
     }

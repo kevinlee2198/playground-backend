@@ -26,10 +26,8 @@ public interface TeamInstanceRepository extends JpaRepository<TeamInstance, Long
     @EntityGraph(attributePaths = "guests")
     List<TeamInstance> findWithGuestsByIdIn(Set<Long> ids);
 
-    @EntityGraph(attributePaths = {"game", "roster"})
-    List<TeamInstance> findWithGameAndRosterByIdInOrderByIdAsc(Collection<Long> ids);
-
-    boolean existsByGame_IdAndRoster_Id(Long gameId, Long userId);
+    @EntityGraph(attributePaths = "game")
+    List<TeamInstance> findWithGameByIdInOrderByIdAsc(Collection<Long> ids);
 
     @Query("""
                         SELECT DISTINCT u.id

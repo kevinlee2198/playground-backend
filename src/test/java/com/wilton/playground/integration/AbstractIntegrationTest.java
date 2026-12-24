@@ -34,7 +34,6 @@ import org.springframework.graphql.GraphQlResponse;
 import org.springframework.graphql.client.WebSocketGraphQlClientInterceptor;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.graphql.test.tester.WebSocketGraphQlTester;
-import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -93,10 +92,6 @@ public abstract class AbstractIntegrationTest {
     @SuppressWarnings("unused")
     private S3Presigner s3Presigner;
 
-    @MockitoBean
-    @SuppressWarnings("unused")
-    private JavaMailSender javaMailSender;
-
     @Autowired
     protected HttpGraphQlTester graphQlTester;
 
@@ -147,7 +142,7 @@ public abstract class AbstractIntegrationTest {
                                 + " team_instance_members, tennis_game_metadata,"
                                 + " tennis_individual_metadata, tennis_set_score, tennis_stats,"
                                 + " tennis_team_metadata, user_block, user_preferences,"
-                                + " user_preferred_sport, volleyball_game_metadata,"
+                                + " volleyball_game_metadata,"
                                 + " volleyball_set_score, volleyball_stats, volleyball_team_metadata"
                                 + " CASCADE");
                 // Sequences are deliberately NOT restarted. Hibernate's pooled optimizer keeps its

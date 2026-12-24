@@ -27,8 +27,6 @@ public interface GameParticipantService {
     IndividualParticipant getIndividualParticipantStrict(Long id, PlaygroundPrincipal principal)
             throws ResourceNotFoundException;
 
-    boolean isUserInGame(Long userId, Long gameId, PlaygroundPrincipal principal);
-
     Map<Long, Boolean> areUsersInGame(Set<Long> userIds, Long gameId, PlaygroundPrincipal principal);
 
     IndividualParticipant createIndividualParticipant(

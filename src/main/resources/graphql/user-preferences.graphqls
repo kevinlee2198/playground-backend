@@ -1,14 +1,3 @@
-enum MeasurementUnit {
-    METRIC
-    IMPERIAL
-}
-
-enum EmailDigestFrequency {
-    DAILY
-    WEEKLY
-    NEVER
-}
-
 enum ProfileVisibility {
     PUBLIC
     PRIVATE
@@ -16,29 +5,17 @@ enum ProfileVisibility {
 
 type UserPreferences implements Node {
     id: ID!
-    measurementUnit: MeasurementUnit!
-    notificationsEnabled: Boolean!
-    emailDigestFrequency: EmailDigestFrequency!
     profileVisibility: ProfileVisibility!
-    showOnlineStatus: Boolean!
     """
     When false, other people see no game list on your profile, your games stop reaching your followers' Activity
     Feeds through you, and you are not listed among the people they follow on a game. You always see your own.
     """
     showGameHistory: Boolean!
-    showStatistics: Boolean!
-    preferredSports: [SportType!]!
 }
 
 input UpdateUserPreferencesInput {
-    measurementUnit: MeasurementUnit
-    notificationsEnabled: Boolean
-    emailDigestFrequency: EmailDigestFrequency
     profileVisibility: ProfileVisibility
-    showOnlineStatus: Boolean
     showGameHistory: Boolean
-    showStatistics: Boolean
-    preferredSports: [SportType!]
 }
 
 type UpdateUserPreferencesResponse {

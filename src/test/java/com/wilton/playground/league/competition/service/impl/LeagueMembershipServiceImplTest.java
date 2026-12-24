@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -22,7 +21,6 @@ import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.event.LeagueMembershipChangedEvent;
-import com.wilton.playground.league.competition.event.LeagueTeamCaptainChangedEvent;
 import com.wilton.playground.league.competition.repository.LeagueMembershipRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
@@ -235,7 +233,7 @@ class LeagueMembershipServiceImplTest {
         }
 
         @Test
-        void captain_isClearedOnTheirTeamsWithAnEventPerTeam() {
+        void captain_isClearedOnTheirTeams() {
             stubActiveMember();
             Season season = new Season();
             season.setId(SEASON_ID);
@@ -250,17 +248,10 @@ class LeagueMembershipServiceImplTest {
             assertThat(reds.getCaptainUserId()).isNull();
             assertThat(blues.getCaptainUserId()).isNull();
             verify(leagueTeamRepository).saveAll(List.of(reds, blues));
-            ArgumentCaptor<LeagueTeamCaptainChangedEvent> captor =
-                    ArgumentCaptor.forClass(LeagueTeamCaptainChangedEvent.class);
-            verify(eventPublisher, times(2)).publishEvent(captor.capture());
-            assertThat(captor.getAllValues())
-                    .containsExactly(
-                            new LeagueTeamCaptainChangedEvent(11L, LEAGUE_ID, TARGET_USER_ID, null, ADMIN_ID),
-                            new LeagueTeamCaptainChangedEvent(12L, LEAGUE_ID, TARGET_USER_ID, null, ADMIN_ID));
         }
 
         @Test
-        void leavingCaptain_isClearedAndEventIsAttributedToTheLeaver() {
+        void leavingCaptain_isClearedOnTheirTeams() {
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league()));
             LeagueMembership active = new LeagueMembership();
             active.setId(2L);
@@ -285,17 +276,10 @@ class LeagueMembershipServiceImplTest {
             assertThat(reds.getCaptainUserId()).isNull();
             assertThat(blues.getCaptainUserId()).isNull();
             verify(leagueTeamRepository).saveAll(List.of(reds, blues));
-            ArgumentCaptor<LeagueTeamCaptainChangedEvent> captor =
-                    ArgumentCaptor.forClass(LeagueTeamCaptainChangedEvent.class);
-            verify(eventPublisher, times(2)).publishEvent(captor.capture());
-            assertThat(captor.getAllValues())
-                    .containsExactly(
-                            new LeagueTeamCaptainChangedEvent(11L, LEAGUE_ID, ADMIN_ID, null, ADMIN_ID),
-                            new LeagueTeamCaptainChangedEvent(12L, LEAGUE_ID, ADMIN_ID, null, ADMIN_ID));
         }
 
         @Test
-        void nonCaptain_leavesTeamsUntouchedAndPublishesNoCaptainEvent() {
+        void nonCaptain_leavesTeamsUntouched() {
             stubActiveMember();
             Season season = new Season();
             season.setId(SEASON_ID);
@@ -306,7 +290,6 @@ class LeagueMembershipServiceImplTest {
             service.removeMember(LEAGUE_ID, TARGET_USER_ID, principal());
 
             verify(leagueTeamRepository, never()).saveAll(any());
-            verify(eventPublisher, never()).publishEvent(any(LeagueTeamCaptainChangedEvent.class));
         }
 
         private void stubActiveMember() {

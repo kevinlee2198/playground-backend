@@ -368,33 +368,18 @@ CREATE INDEX user_block_blocked_blocker_idx ON user_block (blocked_id, blocker_i
 
 CREATE TABLE user_preferences
 (
-    id                     BIGINT PRIMARY KEY DEFAULT nextval('user_preferences_seq'),
-    user_id                BIGINT       NOT NULL,
-    measurement_unit       VARCHAR(20)  NOT NULL DEFAULT 'METRIC',
-    notifications_enabled  BOOLEAN      NOT NULL DEFAULT TRUE,
-    email_digest_frequency VARCHAR(20)  NOT NULL DEFAULT 'WEEKLY',
-    profile_visibility     VARCHAR(20)  NOT NULL DEFAULT 'PUBLIC',
-    show_online_status     BOOLEAN      NOT NULL DEFAULT TRUE,
-    show_game_history      BOOLEAN      NOT NULL DEFAULT TRUE,
-    show_statistics        BOOLEAN      NOT NULL DEFAULT TRUE,
-    created_by             BIGINT,
-    last_modified_by       BIGINT,
-    created_date           TIMESTAMPTZ,
-    last_modified_date     TIMESTAMPTZ,
+    id                 BIGINT PRIMARY KEY DEFAULT nextval('user_preferences_seq'),
+    user_id            BIGINT      NOT NULL,
+    profile_visibility VARCHAR(20) NOT NULL DEFAULT 'PUBLIC',
+    show_game_history  BOOLEAN     NOT NULL DEFAULT TRUE,
+    created_by         BIGINT,
+    last_modified_by   BIGINT,
+    created_date       TIMESTAMPTZ,
+    last_modified_date TIMESTAMPTZ,
 
     CONSTRAINT user_preferences_user_uq UNIQUE (user_id),
     CONSTRAINT fk_user_preferences_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE
 );
-
-CREATE TABLE user_preferred_sport
-(
-    user_preferences_id BIGINT NOT NULL,
-    sport_type          TEXT   NOT NULL,
-
-    PRIMARY KEY (user_preferences_id, sport_type),
-    CONSTRAINT fk_user_preferred_sport_prefs FOREIGN KEY (user_preferences_id) REFERENCES user_preferences (id) ON DELETE CASCADE
-);
-
 
 CREATE TABLE team_instance
 (
@@ -1288,13 +1273,9 @@ CREATE TABLE game_media
     media_source       TEXT        NOT NULL,
     url                TEXT        NOT NULL CHECK (length(url) <= 2048),
     embed_url          TEXT,
-    embed_width        INTEGER,
-    embed_height       INTEGER,
     thumbnail_url      TEXT,
     title              TEXT,
-    description        TEXT,
     resource_id        BIGINT,
-    last_heartbeat_at  TIMESTAMPTZ,
     created_by         BIGINT,
     last_modified_by   BIGINT,
     created_date       TIMESTAMPTZ,
@@ -1306,10 +1287,7 @@ CREATE TABLE game_media
 );
 
 CREATE INDEX game_media_game_id_idx ON game_media (game_id);
-CREATE INDEX game_media_game_type_idx ON game_media (game_id, media_type);
-CREATE INDEX game_media_heartbeat_idx ON game_media (last_heartbeat_at) WHERE media_type = 'LIVESTREAM';
 CREATE UNIQUE INDEX game_media_url_game_uniq ON game_media (url, game_id);
-CREATE UNIQUE INDEX game_media_live_per_game_uniq ON game_media (game_id) WHERE media_type = 'LIVESTREAM';
 CREATE INDEX game_media_user_idx ON game_media (user_id);
 CREATE INDEX game_media_resource_idx ON game_media (resource_id) WHERE resource_id IS NOT NULL;
 
@@ -1595,7 +1573,6 @@ CREATE TABLE season (
     status                   TEXT NOT NULL DEFAULT 'ACTIVE',
     start_date               DATE,
     end_date                 DATE,
-    game_defaults_override   JSONB,
     created_date             TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     last_modified_date       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     created_by               BIGINT,

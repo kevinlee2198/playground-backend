@@ -23,7 +23,6 @@ This document describes every authorization rule enforced by the backend. Use it
   - [Results Finalization](#results-finalization)
 - [Game Media](#game-media)
   - [Media Operations](#media-operations)
-  - [Livestream Operations](#livestream-operations)
 - [Chat](#chat)
   - [Chat Room Management](#chat-room-management)
   - [Chat Messages](#chat-messages)
@@ -77,7 +76,6 @@ Derived roles are computed per-request based on the relationship between the aut
 | `chat_room_member`      | The user has any role (OWNER, ADMIN, or MEMBER) in the chat room                                       |
 | `message_author`        | The user sent the specific chat message                                                                |
 | `game_media_creator`    | The user created the specific game media item (`game_media_creator_id == principal.id`)                |
-| `self`                  | The resource's `subject_user_id` matches the principal (used for player profile ownership)             |
 | `resource_owner`\*      | The resource's `owner` field matches the principal (used for file/resource ownership)                  |
 
 \* Not a Cerbos derived role — enforced as an inline condition in the relevant policy.
@@ -104,13 +102,10 @@ For profile visibility behavior, see [Profile Visibility](#profile-visibility). 
 
 A player profile represents a user's identity in games. Players are **auto-created** when a user is first provisioned — there is no `createPlayer` or `deletePlayer` mutation. Every user always has exactly one player.
 
-| Operation                    | Who Can Do It                        | GraphQL                 |
-| ---------------------------- | ------------------------------------ | ----------------------- |
-| Read (direct query)          | Any user or anonymous                | `player(id)`            |
-| Read (own, via current user) | Any authenticated user               | `me { player { ... } }` |
-| Update (own)                 | Owner only (via `self` derived role) | `updatePlayer`          |
-
-`updatePlayer` always operates on the current user's player — no player ID is required in the input.
+| Operation                    | Who Can Do It          | GraphQL                 |
+| ---------------------------- | ---------------------- | ----------------------- |
+| Read (direct query)          | Any user or anonymous  | `player(id)`            |
+| Read (own, via current user) | Any authenticated user | `me { player { ... } }` |
 
 For blocking behavior on player reads, see [Blocking Behavior by Query](#blocking-behavior-by-query).
 
@@ -324,7 +319,7 @@ When results are finalized (`gameStatus == FINALIZED`), the game record is froze
 
 ## Game Media
 
-Game media items (images, videos, livestreams, link previews) are attached to games. The `Game.media` connection returns all media for a game. Each concrete type (`ImageMedia`, `VideoMedia`, `LivestreamMedia`, `LinkMedia`) implements the `GameMedia` interface.
+Game media items (images, videos, link previews) are attached to games. The `Game.media` connection returns all media for a game. Each concrete type (`ImageMedia`, `VideoMedia`, `LinkMedia`) implements the `GameMedia` interface.
 
 ### Media Operations
 
@@ -338,19 +333,6 @@ Game media items (images, videos, livestreams, link previews) are attached to ga
 For image/video **uploads**, the two-phase upload flow in [Resources](#resources-file-uploads) applies. The `gameMedia` upload context restricts `requestUpload` to game owners, editors, and participants. A `GameMedia` record is created when `confirmGameMediaUpload` is called for the uploaded resource.
 
 **Blocking on reads:** The `Game.media` resolver uses Cerbos PlanResources to filter out media uploaded by blocked users. Anonymous users see all media.
-
-### Livestream Operations
-
-Livestreams are a special type of game media (`LivestreamMedia`). When a livestream ends, the backend transitions it to a `VideoMedia`.
-
-| Operation                   | Who Can Do It                             | GraphQL               |
-| --------------------------- | ----------------------------------------- | --------------------- |
-| Start                       | Game owner or game participant            | `startLivestream`     |
-| Update (title, description) | Media creator only                        | `updateLivestream`    |
-| End                         | Media creator, game owner, or game editor | `endLivestream`       |
-| Heartbeat (keep alive)      | Media creator only                        | `livestreamHeartbeat` |
-
-**Note:** Game editors **cannot** start livestreams (only owners and participants), but **can** end them. The `livestreamHeartbeat` mutation keeps the stream alive; missed heartbeats trigger auto-transition to `VideoMedia`.
 
 ---
 
@@ -480,13 +462,11 @@ These paths expose User fields regardless of `profileVisibility` because the tar
 | `mutualFollows`                                                                                      | Your own social graph data                       |
 | `blockedUsers`                                                                                       | You blocked them — you already know who they are |
 | `FollowUserResponse.user` / `UnfollowUserResponse.user`                                              | Mutation response on your own action             |
-| `GameMedia.addedBy` (all concrete types: `ImageMedia`, `VideoMedia`, `LivestreamMedia`, `LinkMedia`) | They chose to add media publicly                 |
+| `GameMedia.addedBy` (all concrete types: `ImageMedia`, `VideoMedia`, `LinkMedia`)                    | They chose to add media publicly                 |
 
 #### Games and Statistics
 
 Profile visibility does **not** filter game or statistics data. Games and box scores are always returned regardless of participant visibility settings. The frontend controls profile-page UX (e.g., showing a "private profile" overlay) using the `profileVisibility` field on the User.
-
-Note: `showGameHistory` and `showStatistics` exist in `UserPreferences` but are **not currently enforced** by the backend. They are reserved for a future enhancement.
 
 **Frontend guidance:**
 
@@ -648,7 +628,7 @@ This section documents the **exact behavior** for every query and nested field w
 - This is the key difference from a direct `player(id)` query — the behavior is the same (anonymization), but the player is never removed from the list. The team roster stays structurally intact.
 - See [Field-Level Anonymization](#field-level-anonymization) for the exact field list.
 
-**`Game.media`** — All game media (images, videos, livestreams, links)
+**`Game.media`** — All game media (images, videos, links)
 
 - **Behavior:** **Hidden** — media created by blocked users is excluded from results
 - Uses Cerbos PlanResources to filter at the query level
@@ -672,10 +652,6 @@ This section documents the **exact behavior** for every query and nested field w
 **`chatRooms`** — Chat room list
 
 - **Behavior:** **No blocking check.** Returns all rooms where the viewer is a member, including rooms with blocked users.
-
-**`directMessageChatRoom(userId)`** — Find existing DM
-
-- **Behavior:** **No blocking check.** Returns the existing DM if one exists, even if the other user is blocked.
 
 **`chatRoom.chatMessages`** — Messages in a chat room
 
@@ -752,7 +728,7 @@ Blocking distinguishes between three layers of content:
 | -------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
 | **Structural** | Players in game rosters, teams, scores                                             | **Anonymized** — present but identifying fields nulled              |
 | **Statistics** | A player's statistics in a game (box scores)                                       | **Hidden** — rows left out; a save for a blocked person is refused  |
-| **Social**     | Player profiles, user profiles, game media (including livestreams), search results | **Hidden** — filtered from results entirely                         |
+| **Social**     | Player profiles, user profiles, game media, search results                         | **Hidden** — filtered from results entirely                         |
 
 Structural data preserves game integrity — a team roster stays intact even if members have blocked each other. Statistics belong to a game but describe one person, so the whole row is left out, numbers included. Social data is personal content that blocked users should not see at all.
 
@@ -788,11 +764,10 @@ The `id` is always preserved so the frontend can still reference the player stru
 | `followingActivityFeed`         | **Unaffected** — games with blocked participants still appear                                                                                                                                                      |
 | `TeamInstance.players`          | **Anonymized** — blocked players in list with null identifying fields                                                                                                                                              |
 | `IndividualParticipant.player`  | **Anonymized** — blocked player with null identifying fields                                                                                                                                                       |
-| `Game.media`                    | **Hidden** — blocked users' media (including livestreams) excluded                                                                                                                                                 |
+| `Game.media`                    | **Hidden** — blocked users' media excluded                                                                                                                                                                         |
 | Statistics queries (all sports) | **Hidden** — blocked players' rows left out; the numbers stay hidden too                                                                                                                                           |
 | `chatRoom(id)`                  | **Unaffected** — returned if viewer is a member                                                                                                                                                                    |
 | `chatRooms`                     | **Unaffected** — all member rooms returned                                                                                                                                                                         |
-| `directMessageChatRoom(userId)` | **Unaffected** — returns existing DM if it exists                                                                                                                                                                  |
 | `chatRoom.chatMessages`         | **Unaffected** — all messages returned                                                                                                                                                                             |
 | `createDirectMessage`           | **Blocked** — returns `UserBlockedError` or `MutualFollowRequiredError` via result union                                                                                                                           |
 | `sendChatMessage` (in DMs)      | **Mutual follow required** — returns `MutualFollowRequiredError` if mutual follow is broken                                                                                                                        |
@@ -1020,10 +995,6 @@ Common error scenarios:
 | Add link             |           |               | Yes   | Yes    | Yes         |               |
 | Upload media         |           |               | Yes   | Yes    | Yes         |               |
 | Delete media         |           |               | Yes   | Yes    |             | Yes (own)     |
-| Start livestream     |           |               | Yes   |        | Yes         |               |
-| Update livestream    |           |               |       |        |             | Yes           |
-| End livestream       |           |               | Yes   | Yes    |             | Yes           |
-| Livestream heartbeat |           |               |       |        |             | Yes           |
 
 ### Statistics and Scores Operations (All Sports)
 

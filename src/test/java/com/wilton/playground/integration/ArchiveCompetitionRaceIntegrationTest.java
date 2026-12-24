@@ -17,7 +17,6 @@ import static com.wilton.playground.integration.ArchiveRaceSupport.waiterBehind;
 import static com.wilton.playground.integration.ArchiveRaceSupport.waiterBehindThenProbe;
 import static com.wilton.playground.integration.ArchiveRaceSupport.withoutWaiting;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.controller.dto.sport.ParticipantMetadataInputGraphQLDto;
@@ -35,7 +34,6 @@ import com.wilton.playground.league.casual.service.GroupMembershipService;
 import com.wilton.playground.league.casual.service.GroupService;
 import com.wilton.playground.league.casual.service.OccurrenceRsvpService;
 import com.wilton.playground.league.casual.service.dto.CreateGameSeriesRequest;
-import com.wilton.playground.league.competition.event.LeagueArchivedEvent;
 import com.wilton.playground.league.competition.service.GameResultService;
 import com.wilton.playground.league.competition.service.LeaguePlayerService;
 import com.wilton.playground.league.competition.service.LeagueScheduleService;
@@ -44,7 +42,6 @@ import com.wilton.playground.league.competition.service.LeagueTeamService;
 import com.wilton.playground.league.competition.service.SeasonService;
 import com.wilton.playground.league.competition.service.dto.ReportWithScoreInput;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
-import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -55,7 +52,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.Callable;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -65,7 +61,6 @@ import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.graphql.data.ArgumentValue;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
@@ -1005,124 +1000,6 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
-    @Test
-    void archive_upcomingGameLockedPastLockTimeout_failsWholly_nothingChanged() throws Exception {
-        Competition upcoming = upcomingGame(competition());
-        leagues.createInviteLinkToken("leagueId", upcoming.leagueId().toString());
-        Long invitation =
-                sendInvitation(upcoming.leagueId(), provisioned("acr-invitee").id());
-        // Both timeouts: the WebTestClient under the tester blocks on its own 5 s default.
-        HttpGraphQlTester patientAdmin = admin.tester()
-                .mutate()
-                .webTestClient(client -> client.responseTimeout(Duration.ofSeconds(20)))
-                .responseTimeout(Duration.ofSeconds(20))
-                .build();
-
-        GraphQlTester.Response response;
-        try (ExecutorService pool = Executors.newSingleThreadExecutor();
-                GameRowLockGate game =
-                        new GameRowLockGate(transactionManager, gameRepository, jdbcTemplate, upcoming.gameId())) {
-            game.hold();
-            Future<GraphQlTester.Response> archiving = pool.submit(() -> patientAdmin
-                    .document("mutation { archiveLeague(leagueId: \"%d\") { __typename } }"
-                            .formatted(upcoming.leagueId()))
-                    .execute());
-            game.awaitWaiterOn(GAMES_IN_ID_ORDER_LOCK);
-            response = archiving.get(20, TimeUnit.SECONDS);
-            game.release();
-        }
-
-        // archiveLeague is non-null in the SDL, so its error nulls data itself: the field is absent, not null.
-        response.errors()
-                .satisfy(errors -> assertThat(errors)
-                        .singleElement()
-                        .extracting(error -> String.valueOf(error.getErrorType()))
-                        .isEqualTo("UNAVAILABLE"))
-                .path("archiveLeague")
-                .pathDoesNotExist();
-        assertThat(leagueStatus(upcoming.leagueId())).isEqualTo("ACTIVE");
-        assertThat(gameStatus(upcoming.gameId())).isEqualTo("SCHEDULED");
-        assertThat(jdbcTemplate.queryForObject(
-                        "select count(*) from invite_link where owner_type = 'LEAGUE' and owner_id = ?"
-                                + " and revoked_at is null",
-                        Integer.class,
-                        upcoming.leagueId()))
-                .isOne();
-        assertThat(jdbcTemplate.queryForObject("select status from invitation where id = ?", String.class, invitation))
-                .isEqualTo("SENT");
-        assertThat(jdbcTemplate.queryForObject(
-                        "select status from season where id = ?", String.class, upcoming.seasonId()))
-                .isEqualTo("ACTIVE");
-        assertThat(jdbcTemplate.queryForObject(
-                        "select count(*) from event_publication where event_type = ?",
-                        Integer.class,
-                        LeagueArchivedEvent.class.getName()))
-                .isZero();
-        awaitNoIncompletePublications();
-        assertThat(notificationTypenames(homeCaptain)).doesNotContain("LeagueArchivedNotification");
-    }
-
-    @Test
-    void archive_upcomingGameLockedPastLockTimeout_serviceThrowsLockTimeout() throws Exception {
-        Competition upcoming = upcomingGame(competition());
-
-        try (ExecutorService pool = Executors.newSingleThreadExecutor();
-                GameRowLockGate game =
-                        new GameRowLockGate(transactionManager, gameRepository, jdbcTemplate, upcoming.gameId())) {
-            game.hold();
-            Future<?> archiving = pool.submit(() -> leagueService.archiveLeague(upcoming.leagueId(), principal(admin)));
-            game.awaitWaiterOn(GAMES_IN_ID_ORDER_LOCK);
-            assertThatThrownBy(() -> archiving.get(20, TimeUnit.SECONDS))
-                    .isInstanceOf(ExecutionException.class)
-                    .cause()
-                    .isInstanceOf(PessimisticLockingFailureException.class)
-                    .rootCause()
-                    .isInstanceOfSatisfying(
-                            SQLException.class, e -> assertThat(e.getSQLState()).isEqualTo("55P03"));
-            game.release();
-        }
-
-        assertThat(leagueStatus(upcoming.leagueId())).isEqualTo("ACTIVE");
-    }
-
-    @Test
-    void archiveHeldPastLockTimeout_startGame_topLevelError_nothingChanged() throws Exception {
-        Competition competition = competition();
-        // Both timeouts: the WebTestClient under the tester blocks on its own 5 s default.
-        HttpGraphQlTester patientAdmin = admin.tester()
-                .mutate()
-                .webTestClient(client -> client.responseTimeout(Duration.ofSeconds(20)))
-                .responseTimeout(Duration.ofSeconds(20))
-                .build();
-
-        try (ExecutorService pool = Executors.newSingleThreadExecutor();
-                GameRowLockGate archiving = GameRowLockGate.holding(
-                        transactionManager,
-                        jdbcTemplate,
-                        "archiveLeague " + competition.leagueId(),
-                        () -> leagueService.archiveLeague(competition.leagueId(), principal(admin)))) {
-            archiving.hold();
-            Future<GraphQlTester.Response> starting = pool.submit(() -> patientAdmin
-                    .document("mutation { " + startGame(competition.gameId()) + " { __typename } }")
-                    .execute());
-            archiving.awaitWaiterOn(LEAGUE_SHARE_LOCK);
-            GraphQlTester.Response response = starting.get(20, TimeUnit.SECONDS);
-
-            // startGame is non-null in the SDL, so its error nulls data itself: the field is absent, not null.
-            response.errors()
-                    .satisfy(errors -> assertThat(errors)
-                            .singleElement()
-                            .extracting(error -> String.valueOf(error.getErrorType()))
-                            .isEqualTo("UNAVAILABLE"))
-                    .path("startGame")
-                    .pathDoesNotExist();
-            assertThat(gameStatus(competition.gameId())).isEqualTo("SCHEDULED");
-            archiving.release();
-        }
-
-        assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
-    }
-
     private record Competition(
             Long leagueId,
             Long seasonId,
@@ -1360,19 +1237,6 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 .until(() -> jdbcTemplate.queryForObject(
                                 "select count(*) from event_publication where completion_date is null", Long.class)
                         == 0L);
-    }
-
-    private Long sendInvitation(Long leagueId, Long inviteeId) {
-        return Long.parseLong(admin.tester()
-                .document("""
-                        mutation { sendInvitations(input: {
-                          owner: { leagueId: %d }, recipients: [{ userId: %d }]
-                        }) { ... on SendInvitationsResponse { invitations { id } } } }
-                        """.formatted(leagueId, inviteeId))
-                .execute()
-                .path("sendInvitations.invitations[0].id")
-                .entity(String.class)
-                .get());
     }
 
     private Timestamp startDate(Long gameId) {

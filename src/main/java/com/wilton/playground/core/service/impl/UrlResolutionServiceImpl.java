@@ -169,12 +169,6 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
     }
 
     @Override
-    public void validateUrl(String url) {
-        validateScheme(url);
-        resolveAndValidateIp(parseUri(url).getHost());
-    }
-
-    @Override
     public UrlResolutionResult resolve(String rawUrl) {
         validateUrlLength(rawUrl);
         validateScheme(rawUrl);
@@ -198,15 +192,7 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
         }
 
         return new UrlResolutionResult(
-                type,
-                source,
-                finalUrl,
-                oEmbed.title,
-                oEmbed.description,
-                oEmbed.thumbnailUrl,
-                oEmbed.embedUrl,
-                oEmbed.embedWidth,
-                oEmbed.embedHeight);
+                type, source, finalUrl, oEmbed.title, oEmbed.description, oEmbed.thumbnailUrl, oEmbed.embedUrl);
     }
 
     void validateUrlLength(String url) {
@@ -527,8 +513,6 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
         String title = getStringField(response, "title");
         String thumbnailUrl = getStringField(response, "thumbnail_url");
         String html = getStringField(response, "html");
-        Integer width = getIntegerField(response, "width");
-        Integer height = getIntegerField(response, "height");
 
         String embedUrl = null;
         if (html != null) {
@@ -538,7 +522,7 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
             }
         }
 
-        return new OEmbedData(title, null, thumbnailUrl, embedUrl, width, height);
+        return new OEmbedData(title, null, thumbnailUrl, embedUrl);
     }
 
     private OEmbedData fetchOpenGraphData(String url) {
@@ -566,7 +550,7 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
                 return null;
             }
 
-            return new OEmbedData(ogTitle, ogDescription, ogImage, null, null, null);
+            return new OEmbedData(ogTitle, ogDescription, ogImage, null);
         } catch (UrlResolutionException e) {
             throw e;
         } catch (Exception e) {
@@ -623,24 +607,10 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
         return val != null ? val.toString() : null;
     }
 
-    private Integer getIntegerField(Map<String, Object> map, String key) {
-        Object val = map.get(key);
-        if (val instanceof Number number) {
-            return number.intValue();
-        }
-        return null;
-    }
-
     private record RedirectResult(boolean isRedirect, String location) {}
 
-    private record OEmbedData(
-            String title,
-            String description,
-            String thumbnailUrl,
-            String embedUrl,
-            Integer embedWidth,
-            Integer embedHeight) {
-        static final OEmbedData EMPTY = new OEmbedData(null, null, null, null, null, null);
+    private record OEmbedData(String title, String description, String thumbnailUrl, String embedUrl) {
+        static final OEmbedData EMPTY = new OEmbedData(null, null, null, null);
     }
 
     private record CachedOEmbedResult(OEmbedData data, Instant expiresAt) {}

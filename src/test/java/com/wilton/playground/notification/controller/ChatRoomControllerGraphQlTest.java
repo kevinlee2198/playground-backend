@@ -116,38 +116,6 @@ class ChatRoomControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void directMessageChatRoom_returnsChatRoom() {
-        var principal = TestConstants.principal(1L);
-        setAuthentication(principal);
-
-        DirectMessageChatRoom chatRoom = new DirectMessageChatRoom();
-        chatRoom.setId(5L);
-
-        DirectMessageChatRoomGraphQLDto dto = new DirectMessageChatRoomGraphQLDto();
-        dto.setId(5L);
-
-        when(chatRoomService.getDirectMessageChatRoom(eq(2L), any())).thenReturn(Optional.of(chatRoom));
-        when(conversionService.convert(
-                        eq(chatRoom), eq(com.wilton.playground.notification.controller.dto.ChatRoomGraphQLDto.class)))
-                .thenReturn(dto);
-
-        graphQlTester
-                .document("""
-                        query {
-                          directMessageChatRoom(userId: 2) {
-                            ... on DirectMessageChatRoom {
-                              id
-                            }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("directMessageChatRoom.id")
-                .entity(String.class)
-                .isEqualTo("5");
-    }
-
-    @Test
     void chatRooms_returnsPaginatedResults() {
         var principal = TestConstants.principal(1L);
         setAuthentication(principal);

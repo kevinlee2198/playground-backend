@@ -574,10 +574,6 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
         String gameId = createPublicBasketballGameAndGetId(owner.tester());
         String awayId = addTeam(gameId, "Away", viewer);
         assertThat(mutationTypename(member, addUserCall(awayId, member))).isEqualTo(ADDED);
-        assertThat(mutationTypename(owner, "startGame(input: { id: %s })".formatted(gameId)))
-                .isEqualTo("StartGameResponse");
-        Long streamId = startLivestream(member, gameId);
-        assertThat(mediaTypeOf(streamId)).isEqualTo("LIVESTREAM");
         block(member, owner);
         Outcome ownersRead = read(owner, GAME_PAGE.formatted(gameId));
         assertNoErrors(ownersRead);
@@ -597,9 +593,6 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
 
             assertThat(typenames(roster)).as("roster types").containsExactly("User");
             assertThat(rosterOf(awayId).contains(member.id())).as("member gone").isFalse();
-            assertThat(mediaTypeOf(streamId))
-                    .as("the member's livestream ended")
-                    .isEqualTo("VIDEO");
             Awaitility.await()
                     .atMost(Duration.ofSeconds(5))
                     .until(() -> events.stream().anyMatch(event -> rosterUpdateOf(event, awayId)));
@@ -810,22 +803,6 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
                 "... on AddGameParticipantResponse { participant { id } }");
         assertThat(payload.get("__typename")).isEqualTo("AddGameParticipantResponse");
         return (String) map(payload.get("participant")).get("id");
-    }
-
-    private static Long startLivestream(Account streamer, String gameId) {
-        Map<String, Object> payload = mutation(
-                streamer,
-                ("startLivestream(input: { gameId: %s, source: YOUTUBE, title: \"Away bench\","
-                                + " url: \"https://www.youtube.com/live/seat\","
-                                + " embedUrl: \"https://www.youtube.com/embed/seat\" })")
-                        .formatted(gameId),
-                "... on StartLivestreamResponse { gameMedia { id } }");
-        assertThat(payload.get("__typename")).isEqualTo("StartLivestreamResponse");
-        return Long.parseLong((String) map(payload.get("gameMedia")).get("id"));
-    }
-
-    private String mediaTypeOf(Long mediaId) {
-        return jdbcTemplate.queryForObject("SELECT media_type FROM game_media WHERE id = ?", String.class, mediaId);
     }
 
     private static String addUserCall(String teamId, Account account) {

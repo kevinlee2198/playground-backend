@@ -10,14 +10,8 @@ public class UpdateUserPreferencesInputGraphQLDtoToUpdateUserPreferencesRequest
     @Override
     public UpdateUserPreferencesRequest convert(UpdateUserPreferencesInputGraphQLDto source) {
         UpdateUserPreferencesRequest destination = new UpdateUserPreferencesRequest();
-        destination.setMeasurementUnit(source.measurementUnit());
-        destination.setNotificationsEnabled(source.notificationsEnabled());
-        destination.setEmailDigestFrequency(source.emailDigestFrequency());
         destination.setProfileVisibility(source.profileVisibility());
-        destination.setShowOnlineStatus(source.showOnlineStatus());
         destination.setShowGameHistory(source.showGameHistory());
-        destination.setShowStatistics(source.showStatistics());
-        destination.setPreferredSports(source.preferredSports());
         return destination;
     }
 }

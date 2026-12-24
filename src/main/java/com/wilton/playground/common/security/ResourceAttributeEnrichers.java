@@ -22,11 +22,6 @@ public final class ResourceAttributeEnrichers {
         return () -> Map.of(attributeName, toUserIdAttribute(userId));
     }
 
-    private static ResourceAttributeEnricher singleList(String attributeName, List<Long> userIds) {
-        PermissionAttribute converted = toUserIdList(userIds);
-        return () -> Map.of(attributeName, converted);
-    }
-
     public static PermissionAttribute toUserIdList(List<Long> userIds) {
         return PermissionAttribute.listValue(userIds.stream()
                 .map(ResourceAttributeEnrichers::toUserIdAttribute)
@@ -145,23 +140,6 @@ public final class ResourceAttributeEnrichers {
         return () -> Map.of(GAME_OWNER_ID, toUserIdAttribute(ownerUserId), GAME_EDITOR_IDS, editors);
     }
 
-    public static ResourceAttributeEnricher participantGameContext(
-            Long ownerUserId,
-            List<Long> editorUserIds,
-            GameVisibility visibility,
-            List<Long> pendingInviteeUserIds,
-            List<Long> acceptedInviteeUserIds) {
-        PermissionAttribute editors = toUserIdList(editorUserIds);
-        PermissionAttribute pendingInvitees = toUserIdList(pendingInviteeUserIds);
-        PermissionAttribute acceptedInvitees = toUserIdList(acceptedInviteeUserIds);
-        return () -> Map.of(
-                GAME_OWNER_ID, toUserIdAttribute(ownerUserId),
-                GAME_EDITOR_IDS, editors,
-                GAME_VISIBILITY, PermissionAttribute.stringValue(visibility.name()),
-                GAME_PENDING_INVITEE_IDS, pendingInvitees,
-                GAME_ACCEPTED_INVITEE_IDS, acceptedInvitees);
-    }
-
     /**
      * Enricher that sets game_owner_id, game_editor_ids, game_visibility, participant_user_id,
      * game_pending_invitee_ids, game_accepted_invitee_ids, game_status, and game_recorded attributes.
@@ -254,10 +232,6 @@ public final class ResourceAttributeEnrichers {
         };
     }
 
-    public static ResourceAttributeEnricher gameParticipants(List<Long> userIds) {
-        return singleList("game_participant_ids", userIds);
-    }
-
     /**
      * Enricher that sets game_owner_id, game_editor_ids, and game_participant_ids together.
      * This is the most common enrichment needed for game-scoped resources.
@@ -274,10 +248,6 @@ public final class ResourceAttributeEnrichers {
                 GAME_OWNER_ID, toUserIdAttribute(ownerUserId),
                 GAME_EDITOR_IDS, editors,
                 GAME_PARTICIPANT_IDS, participantList);
-    }
-
-    public static ResourceAttributeEnricher teamMembers(List<Long> userIds) {
-        return singleList(TEAM_MEMBER_IDS, userIds);
     }
 
     public static ResourceAttributeEnricher chatRoomMembership(
@@ -335,10 +305,6 @@ public final class ResourceAttributeEnrichers {
             throw new IllegalStateException("gameMemberList: no OWNER found in member list");
         }
         return gameOwnership(ownerId, editorIds);
-    }
-
-    public static ResourceAttributeEnricher subjectUser(Long subjectUserId) {
-        return singleUserId("subject_user_id", subjectUserId);
     }
 
     /**

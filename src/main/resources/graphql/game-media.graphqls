@@ -6,7 +6,6 @@ concrete type -- __typename is the type discriminator for persisted entities.
 enum MediaType {
   IMAGE
   VIDEO
-  LIVESTREAM
   LINK
 }
 
@@ -25,9 +24,7 @@ enum MediaSource {
 Common fields shared by all game media items. Clients query the interface
 for gallery listings and use inline fragments for type-specific fields:
 
-    ... on VideoMedia { embedUrl embedWidth embedHeight }
-    ... on LivestreamMedia { embedUrl embedWidth embedHeight }
-    ... on LinkMedia { description }
+    ... on VideoMedia { embedUrl }
 """
 interface GameMedia implements Node {
   id: ID!
@@ -48,10 +45,6 @@ interface GameMedia implements Node {
   title: String
   """The user who added this media."""
   addedBy: User!
-  """When this media was added."""
-  createdAt: DateTime!
-  """When this media was last updated."""
-  updatedAt: DateTime
 }
 
 """An uploaded or externally-sourced image."""
@@ -62,56 +55,18 @@ type ImageMedia implements GameMedia & Node {
   thumbnailUrl: String
   title: String
   addedBy: User!
-  createdAt: DateTime!
-  updatedAt: DateTime
 }
 
-"""
-An uploaded or externally-sourced video. When a livestream ends, the backend
-transitions the entity's type from LIVESTREAM to VIDEO -- the GraphQL layer
-then returns a VideoMedia instead of LivestreamMedia.
-"""
+"""An uploaded or externally-sourced video."""
 type VideoMedia implements GameMedia & Node {
   id: ID!
   source: MediaSource!
   url: String!
   thumbnailUrl: String
   title: String
-  """Description from oEmbed/meta tags, or carried over from the livestream."""
-  description: String
   addedBy: User!
-  createdAt: DateTime!
-  updatedAt: DateTime
   """Iframe src URL from oEmbed. Null for uploaded videos."""
   embedUrl: String
-  """Embed width from oEmbed response."""
-  embedWidth: Int
-  """Embed height from oEmbed response."""
-  embedHeight: Int
-}
-
-"""
-A live stream. Always live by definition -- when it ends, the entity becomes
-a VideoMedia. The embedUrl is always present because livestreams require an
-embeddable player URL.
-"""
-type LivestreamMedia implements GameMedia & Node {
-  id: ID!
-  source: MediaSource!
-  url: String!
-  thumbnailUrl: String
-  title: String
-  """Description provided when starting the stream."""
-  description: String
-  addedBy: User!
-  createdAt: DateTime!
-  updatedAt: DateTime
-  """Iframe src URL for the stream player. Always present for livestreams."""
-  embedUrl: String!
-  """Embed width from oEmbed response."""
-  embedWidth: Int
-  """Embed height from oEmbed response."""
-  embedHeight: Int
 }
 
 """
@@ -125,10 +80,6 @@ type LinkMedia implements GameMedia & Node {
   thumbnailUrl: String
   title: String
   addedBy: User!
-  createdAt: DateTime!
-  updatedAt: DateTime
-  """Description from oEmbed/meta tags."""
-  description: String
 }
 
 type GameMediaEdge implements Edge {
@@ -171,10 +122,6 @@ type ResolveUrlResponse {
   thumbnailUrl: String
   """Iframe embed URL from oEmbed (null for links and uploads)."""
   embedUrl: String
-  """Embed width from oEmbed."""
-  embedWidth: Int
-  """Embed height from oEmbed."""
-  embedHeight: Int
 }
 
 union ResolveUrlResult =
@@ -213,80 +160,6 @@ type DeleteGameMediaResponse implements DeleteResponse {
 
 union DeleteGameMediaResult =
     DeleteGameMediaResponse
-  | GameMediaNotFoundError
-
-input StartLivestreamInput {
-  gameId: ID!
-  """YouTube or Twitch."""
-  source: LivestreamSource!
-  title: String!
-  description: String
-  """The stream/broadcast URL (e.g., youtube.com/live/abc)."""
-  url: String!
-  """The embeddable URL for the stream player."""
-  embedUrl: String!
-}
-
-"""
-Restricted to providers that support livestreaming.
-"""
-enum LivestreamSource {
-  YOUTUBE
-  TWITCH
-}
-
-type StartLivestreamResponse {
-  """The created livestream. Always a LivestreamMedia."""
-  gameMedia: LivestreamMedia!
-}
-
-union StartLivestreamResult =
-    StartLivestreamResponse
-  | GameNotFoundError
-  | GameNotInProgressError
-
-input EndLivestreamInput {
-  """The GameMedia ID of the livestream."""
-  id: ID!
-}
-
-type EndLivestreamResponse {
-  """The transitioned media. Now a VideoMedia (was LivestreamMedia)."""
-  gameMedia: VideoMedia!
-}
-
-union EndLivestreamResult =
-    EndLivestreamResponse
-  | GameMediaNotFoundError
-  | InvalidInputError
-
-input UpdateLivestreamInput {
-  """The GameMedia ID of the livestream."""
-  id: ID!
-  title: String
-  description: String
-}
-
-type UpdateLivestreamResponse {
-  gameMedia: GameMedia!
-}
-
-union UpdateLivestreamResult =
-    UpdateLivestreamResponse
-  | GameMediaNotFoundError
-
-input LivestreamHeartbeatInput {
-  """The GameMedia ID of the livestream."""
-  id: ID!
-}
-
-type LivestreamHeartbeatResponse {
-  """Echoes back the GameMedia to confirm it's still live."""
-  gameMedia: GameMedia!
-}
-
-union LivestreamHeartbeatResult =
-    LivestreamHeartbeatResponse
   | GameMediaNotFoundError
 
 input ConfirmGameMediaUploadInput {

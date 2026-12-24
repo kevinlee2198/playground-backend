@@ -16,7 +16,6 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.league.competition.domain.Organization;
 import com.wilton.playground.league.competition.domain.OrganizationAdmin;
-import com.wilton.playground.league.competition.event.OrganizationArchivedEvent;
 import com.wilton.playground.league.competition.repository.OrganizationAdminRepository;
 import com.wilton.playground.league.competition.repository.OrganizationRepository;
 import com.wilton.playground.league.competition.service.dto.AddOrganizationAdminRequest;
@@ -40,7 +39,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -61,20 +59,13 @@ class OrganizationServiceImplTest {
     @Mock
     private LeaguePermissionContext permissionContext;
 
-    @Mock
-    private ApplicationEventPublisher eventPublisher;
-
     private OrganizationServiceImpl service;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new OrganizationServiceImpl(
-                organizationRepository,
-                organizationAdminRepository,
-                slugGenerationService,
-                permissionContext,
-                eventPublisher);
+                organizationRepository, organizationAdminRepository, slugGenerationService, permissionContext);
         when(organizationRepository.save(any(Organization.class))).thenAnswer(inv -> {
             Organization org = inv.getArgument(0);
             if (org.getId() == null) {
@@ -237,7 +228,6 @@ class OrganizationServiceImplTest {
             order.verify(permissionContext).assertAllowed(any(), any(), eq(PlaygroundResourceAction.ADD));
             order.verify(organizationRepository).lockArchivedForShare(ORG_ID);
             verify(organizationAdminRepository, never()).save(any());
-            verify(eventPublisher, never()).publishEvent(any());
         }
 
         @Test
@@ -282,7 +272,6 @@ class OrganizationServiceImplTest {
             assertThat(result.getArchivedAt()).isNotNull();
             verify(organizationRepository).saveAndFlush(org);
             verify(organizationRepository, never()).save(any());
-            verify(eventPublisher).publishEvent(any(OrganizationArchivedEvent.class));
         }
     }
 

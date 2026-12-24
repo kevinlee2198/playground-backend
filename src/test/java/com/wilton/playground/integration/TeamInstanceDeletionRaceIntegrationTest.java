@@ -37,11 +37,10 @@ class TeamInstanceDeletionRaceIntegrationTest extends AbstractIntegrationTest {
 
     private Caller adminCaller;
     private PlaygroundPrincipal admin;
-    private Caller streamer;
+    private Caller player;
     private String gameId;
     private Long homeId;
     private Long awayId;
-    private Long mediaId;
 
     @BeforeEach
     void setUp() {
@@ -52,35 +51,29 @@ class TeamInstanceDeletionRaceIntegrationTest extends AbstractIntegrationTest {
         String leagueId = leagues.createLeague(leagues.createOrganization("Delete Org"), "Delete League", "PUBLIC");
         String seasonId = leagues.createSeason(leagueId);
         String homeTeamId = leagues.createTeam(seasonId, "Home");
-        HttpGraphQlTester streamerTester = authenticatedTester("team-delete-streamer");
-        streamer = new Caller(streamerTester, getCurrentUserId(streamerTester), "team-delete-streamer");
-        leagues.addMember(leagueId, streamerTester, streamer.id());
-        leagues.addPlayerToTeam(homeTeamId, leagues.leaguePlayerId(leagueId, streamer.id()));
+        HttpGraphQlTester playerTester = authenticatedTester("team-delete-player");
+        player = new Caller(playerTester, getCurrentUserId(playerTester), "team-delete-player");
+        leagues.addMember(leagueId, playerTester, player.id());
+        leagues.addPlayerToTeam(homeTeamId, leagues.leaguePlayerId(leagueId, player.id()));
         gameId = leagues.scheduleGame(leagueId, seasonId, homeTeamId, leagues.createTeam(seasonId, "Away"), "PUBLIC");
         homeId = Long.valueOf(leagues.teamInstanceId(gameId, "Home"));
         awayId = Long.valueOf(leagues.teamInstanceId(gameId, "Away"));
-        mediaId = jdbc.queryForObject(
-                "INSERT INTO game_media (game_id, user_id, media_type, media_source, url, last_heartbeat_at)"
-                        + " VALUES (?, ?, 'LIVESTREAM', 'YOUTUBE', 'https://example.test/live', now()) RETURNING id",
-                Long.class,
-                Long.valueOf(gameId),
-                streamer.id());
     }
 
     @RepeatedTest(ROUNDS)
-    void deletingATeamWhileItsStreamerIsRemoved_doesNotDeadlock() throws Exception {
+    void deletingATeamWhileItsMemberIsRemoved_doesNotDeadlock() throws Exception {
         assertNoDeadlock(() -> gameParticipantService.deleteTeamInstance(homeId, admin));
     }
 
     @RepeatedTest(ROUNDS)
-    void deletingSeveralTeamsWhileAStreamerIsRemoved_doesNotDeadlock() throws Exception {
+    void deletingSeveralTeamsWhileAMemberIsRemoved_doesNotDeadlock() throws Exception {
         assertNoDeadlock(() -> gameParticipantService.deleteTeamInstances(Set.of(homeId, awayId), admin));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"name: \"Renamed\"", "userIds: []"})
     void editingATeamWhileItIsDeleted_answersNotFound(String edit) throws Exception {
-        List<String> outcomes = behindTheMediaRow(
+        List<String> outcomes = behindTheMemberRow(
                 () -> gameParticipantService.deleteTeamInstance(homeId, admin),
                 () -> typename(
                         adminCaller,
@@ -94,7 +87,7 @@ class TeamInstanceDeletionRaceIntegrationTest extends AbstractIntegrationTest {
     void editingSeveralTeamsAfterOneIsDeleted_editsNone(String edit) throws Exception {
         long before = gameRevision(adminCaller.tester(), gameId);
 
-        List<String> outcomes = behindTheMediaRow(
+        List<String> outcomes = behindTheMemberRow(
                 () -> gameParticipantService.deleteTeamInstance(homeId, admin), () -> editBothTeams(homeId, edit));
 
         assertThat(outcomes).containsExactly(DONE, "ParticipantNotFoundError");
@@ -144,7 +137,7 @@ class TeamInstanceDeletionRaceIntegrationTest extends AbstractIntegrationTest {
                 "addUsersToTeamInstance(input: { teamInstanceId: %d, userIds: [%d] })"
             })
     void changingARosterWhileAMemberWhoBlockedTheCallerIsRemoved_doesNotAddThemAgain(String change) throws Exception {
-        assertThat(typename(streamer, "blockUser(input: { userId: %d })".formatted(admin.id())))
+        assertThat(typename(player, "blockUser(input: { userId: %d })".formatted(admin.id())))
                 .isEqualTo("BlockUserResponse");
 
         String answer = waiterBehind(
@@ -156,7 +149,7 @@ class TeamInstanceDeletionRaceIntegrationTest extends AbstractIntegrationTest {
                     jdbc.update("DELETE FROM team_instance_members WHERE team_instance_id = ?", homeId);
                 },
                 "team_instance",
-                () -> typename(adminCaller, change.formatted(homeId, streamer.id())));
+                () -> typename(adminCaller, change.formatted(homeId, player.id())));
 
         assertThat(answer).isEqualTo("PlayerNotAddableError");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM team_instance_members", Integer.class))
@@ -174,37 +167,23 @@ class TeamInstanceDeletionRaceIntegrationTest extends AbstractIntegrationTest {
         return jdbc.queryForList("SELECT name FROM team_instance", String.class);
     }
 
-    @RepeatedTest(ROUNDS)
-    void removingAStreamerWhileTheirStreamIsDeleted_removesThem() throws Exception {
-        String answer = waiterBehind(
-                transactionManager,
-                jdbc,
-                "game media",
-                () -> jdbc.update("DELETE FROM game_media WHERE id = ?", mediaId),
-                "game_media",
-                () -> outcome(() -> gameParticipantService.removeUserFromTeamInstance(homeId, streamer.id(), admin)));
-
-        assertThat(answer).isEqualTo(DONE);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM team_instance_members", Integer.class))
-                .isZero();
-    }
-
     private void assertNoDeadlock(Runnable delete) throws Exception {
-        List<String> outcomes = behindTheMediaRow(
+        List<String> outcomes = behindTheMemberRow(
                 delete,
-                () -> outcome(() -> gameParticipantService.removeUserFromTeamInstance(homeId, streamer.id(), admin)));
+                () -> outcome(() -> gameParticipantService.removeUserFromTeamInstance(homeId, player.id(), admin)));
 
         assertThat(outcomes).containsExactly(DONE, "ResourceNotFoundException");
-        assertThat(jdbc.queryForObject("SELECT media_type FROM game_media WHERE id = ?", String.class, mediaId))
-                .isEqualTo("VIDEO");
     }
 
-    private List<String> behindTheMediaRow(Runnable delete, Callable<String> second) throws Exception {
+    private List<String> behindTheMemberRow(Runnable delete, Callable<String> second) throws Exception {
         try (GameRowLockGate gate = GameRowLockGate.holding(
                 transactionManager,
                 jdbc,
-                "game media",
-                () -> jdbc.queryForObject("SELECT id FROM game_media WHERE id = ? FOR UPDATE", Long.class, mediaId))) {
+                "team member",
+                () -> jdbc.queryForObject(
+                        "SELECT user_id FROM team_instance_members WHERE team_instance_id = ? FOR UPDATE",
+                        Long.class,
+                        homeId))) {
             return gate.runInQueueOrder(() -> outcome(delete), second);
         }
     }

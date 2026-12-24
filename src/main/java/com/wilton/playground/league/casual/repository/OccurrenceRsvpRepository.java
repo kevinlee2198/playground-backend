@@ -8,7 +8,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -25,11 +24,6 @@ public interface OccurrenceRsvpRepository extends JpaRepository<OccurrenceRsvp, 
             + "  and r.tombstonedAt is null")
     List<OccurrenceRsvp> findBySeriesIdAndLocalOccurrenceDateForUpdate(
             @Param("seriesId") Long seriesId, @Param("localOccurrenceDate") LocalDate localOccurrenceDate);
-
-    Optional<OccurrenceRsvp> findBySeriesIdAndLocalOccurrenceDateAndUserId(
-            Long seriesId, LocalDate localOccurrenceDate, Long userId);
-
-    List<OccurrenceRsvp> findBySeriesIdAndLocalOccurrenceDate(Long seriesId, LocalDate localOccurrenceDate);
 
     List<OccurrenceRsvp> findBySeriesIdAndLocalOccurrenceDateAndStatusAndTombstonedAtIsNull(
             Long seriesId, LocalDate localOccurrenceDate, RsvpStatus status);

@@ -7,10 +7,6 @@ import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.league.competition.domain.Organization;
 import com.wilton.playground.league.competition.domain.OrganizationAdmin;
-import com.wilton.playground.league.competition.event.OrganizationAdminAddedEvent;
-import com.wilton.playground.league.competition.event.OrganizationAdminRemovedEvent;
-import com.wilton.playground.league.competition.event.OrganizationArchivedEvent;
-import com.wilton.playground.league.competition.event.OrganizationCreatedEvent;
 import com.wilton.playground.league.competition.repository.OrganizationAdminRepository;
 import com.wilton.playground.league.competition.repository.OrganizationRepository;
 import com.wilton.playground.league.competition.service.OrganizationService;
@@ -35,7 +31,6 @@ import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -54,20 +49,17 @@ class OrganizationServiceImpl implements OrganizationService {
     private final OrganizationAdminRepository organizationAdminRepository;
     private final SlugGenerationService slugGenerationService;
     private final LeaguePermissionContext permissionContext;
-    private final ApplicationEventPublisher eventPublisher;
 
     @Autowired
     OrganizationServiceImpl(
             OrganizationRepository organizationRepository,
             OrganizationAdminRepository organizationAdminRepository,
             SlugGenerationService slugGenerationService,
-            LeaguePermissionContext permissionContext,
-            ApplicationEventPublisher eventPublisher) {
+            LeaguePermissionContext permissionContext) {
         this.organizationRepository = organizationRepository;
         this.organizationAdminRepository = organizationAdminRepository;
         this.slugGenerationService = slugGenerationService;
         this.permissionContext = permissionContext;
-        this.eventPublisher = eventPublisher;
     }
 
     @Override
@@ -92,8 +84,6 @@ class OrganizationServiceImpl implements OrganizationService {
         admin.setAcceptedAt(Instant.now());
         organizationAdminRepository.save(admin);
 
-        eventPublisher.publishEvent(new OrganizationCreatedEvent(saved.getId(), principal.id()));
-        eventPublisher.publishEvent(new OrganizationAdminAddedEvent(saved.getId(), principal.id(), principal.id()));
         log.debug("Organization {} created by user {}", saved.getId(), principal.id());
         principal.attributes().clear();
         return saved;
@@ -139,7 +129,6 @@ class OrganizationServiceImpl implements OrganizationService {
         }
         organization.setArchivedAt(Instant.now());
         Organization saved = organizationRepository.saveAndFlush(organization);
-        eventPublisher.publishEvent(new OrganizationArchivedEvent(saved.getId(), principal.id()));
         log.debug("Organization {} archived by user {}", saved.getId(), principal.id());
         return saved;
     }
@@ -175,9 +164,7 @@ class OrganizationServiceImpl implements OrganizationService {
         admin.setUserId(userId);
         admin.setInvitedById(principal.id());
         admin.setAcceptedAt(Instant.now());
-        OrganizationAdmin saved = organizationAdminRepository.save(admin);
-        eventPublisher.publishEvent(new OrganizationAdminAddedEvent(organization.getId(), userId, principal.id()));
-        return saved;
+        return organizationAdminRepository.save(admin);
     }
 
     @Override
@@ -194,8 +181,6 @@ class OrganizationServiceImpl implements OrganizationService {
         admin.setDepartedAt(Instant.now());
         admin.setDepartureReason(DepartureReason.REMOVED);
         OrganizationAdmin saved = organizationAdminRepository.save(admin);
-        eventPublisher.publishEvent(new OrganizationAdminRemovedEvent(
-                organization.getId(), userId, principal.id(), DepartureReason.REMOVED));
         if (userId.equals(principal.id())) {
             principal.attributes().clear();
         }
@@ -216,8 +201,6 @@ class OrganizationServiceImpl implements OrganizationService {
         admin.setDepartedAt(Instant.now());
         admin.setDepartureReason(DepartureReason.LEFT);
         OrganizationAdmin saved = organizationAdminRepository.save(admin);
-        eventPublisher.publishEvent(new OrganizationAdminRemovedEvent(
-                organization.getId(), principal.id(), principal.id(), DepartureReason.LEFT));
         principal.attributes().clear();
         return saved;
     }

@@ -61,16 +61,6 @@ type FollowRequestAlreadyExistsError implements Error {
     requestId: ID!
 }
 
-type NotFollowRequestTargetError implements Error {
-    message: String!
-    requestId: ID!
-}
-
-type NotFollowRequestRequesterError implements Error {
-    message: String!
-    requestId: ID!
-}
-
-union ApproveFollowRequestResult = ApproveFollowRequestResponse | FollowRequestNotFoundError | NotFollowRequestTargetError
-union DeclineFollowRequestResult = DeclineFollowRequestResponse | FollowRequestNotFoundError | NotFollowRequestTargetError
-union CancelFollowRequestResult = CancelFollowRequestResponse | FollowRequestNotFoundError | NotFollowRequestRequesterError
+union ApproveFollowRequestResult = ApproveFollowRequestResponse | FollowRequestNotFoundError
+union DeclineFollowRequestResult = DeclineFollowRequestResponse | FollowRequestNotFoundError
+union CancelFollowRequestResult = CancelFollowRequestResponse | FollowRequestNotFoundError

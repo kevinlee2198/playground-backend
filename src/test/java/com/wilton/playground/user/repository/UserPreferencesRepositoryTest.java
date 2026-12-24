@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
-import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.user.domain.ProfileVisibility;
 import com.wilton.playground.user.domain.UserPreferences;
 import jakarta.persistence.EntityManager;
@@ -76,21 +75,13 @@ class UserPreferencesRepositoryTest extends AbstractDataJpaTest {
     class FindByPlaygroundUser_IdIn {
 
         @Test
-        void withSeveralSports_returnsOneRowWithAllSports() {
-            entityManager
-                    .createNativeQuery("INSERT INTO user_preferred_sport (user_preferences_id, sport_type) "
-                            + "VALUES (:id, 'BASKETBALL'), (:id, 'TENNIS'), (:id, 'PICKLEBALL')")
-                    .setParameter("id", preferencesId)
-                    .executeUpdate();
-            entityManager.flush();
-            entityManager.clear();
-
-            List<UserPreferences> result = userPreferencesRepository.findByPlaygroundUser_IdIn(List.of(TEST_USER_ID));
+        void withAnExistingAndAMissingUser_returnsTheExistingUsersRow() {
+            List<UserPreferences> result =
+                    userPreferencesRepository.findByPlaygroundUser_IdIn(List.of(TEST_USER_ID, 999L));
 
             assertThat(result).singleElement().satisfies(prefs -> {
+                assertThat(prefs.getId()).isEqualTo(preferencesId);
                 assertThat(prefs.getPlaygroundUser().getId()).isEqualTo(TEST_USER_ID);
-                assertThat(prefs.getPreferredSports())
-                        .containsExactlyInAnyOrder(SportType.BASKETBALL, SportType.TENNIS, SportType.PICKLEBALL);
             });
         }
     }
@@ -125,38 +116,6 @@ class UserPreferencesRepositoryTest extends AbstractDataJpaTest {
         void findProfileVisibilityForShare_noRow_empty() {
             assertThat(userPreferencesRepository.findProfileVisibilityForShare(999L))
                     .isEmpty();
-        }
-    }
-
-    @Nested
-    class PreferredSports {
-
-        @Test
-        void withSavedSports_persistsAndReloadsCorrectly() {
-            UserPreferences prefs = userPreferencesRepository
-                    .findByPlaygroundUser_Id(TEST_USER_ID)
-                    .orElseThrow();
-            prefs.getPreferredSports().add(SportType.BASKETBALL);
-            prefs.getPreferredSports().add(SportType.TENNIS);
-            userPreferencesRepository.save(prefs);
-
-            entityManager.flush();
-            entityManager.clear();
-
-            UserPreferences reloaded = userPreferencesRepository
-                    .findByPlaygroundUser_Id(TEST_USER_ID)
-                    .orElseThrow();
-
-            assertThat(reloaded.getPreferredSports()).containsExactlyInAnyOrder(SportType.BASKETBALL, SportType.TENNIS);
-        }
-
-        @Test
-        void withNoSports_returnsEmptySet() {
-            UserPreferences prefs = userPreferencesRepository
-                    .findByPlaygroundUser_Id(TEST_USER_ID)
-                    .orElseThrow();
-
-            assertThat(prefs.getPreferredSports()).isEmpty();
         }
     }
 }

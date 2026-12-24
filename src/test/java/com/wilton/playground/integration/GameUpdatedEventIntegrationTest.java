@@ -1,8 +1,13 @@
 package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
 
+import com.wilton.playground.core.domain.MediaSource;
+import com.wilton.playground.core.domain.MediaType;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.service.UrlResolutionService;
+import com.wilton.playground.core.service.dto.UrlResolutionResult;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
@@ -14,6 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import reactor.core.Disposable;
 
@@ -23,7 +29,11 @@ class GameUpdatedEventIntegrationTest extends AbstractIntegrationTest {
     private static final String GUEST_SUB = "game-updated-guest";
     private static final String BYSTANDER_SUB = "game-updated-bystander";
     private static final String MEMBER_IDS = "members(first: 10) { edges { node { user { id } } } }";
+    private static final String VIDEO_URL = "https://www.youtube.com/watch?v=updated";
     private static final Duration PUSH_TIMEOUT = Duration.ofSeconds(10);
+
+    @MockitoBean
+    private UrlResolutionService urlResolutionService;
 
     @Autowired
     private GameRepository gameRepository;
@@ -100,20 +110,21 @@ class GameUpdatedEventIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void startedAndEndedLivestream_arePushed_andAHeartbeatIsNot() throws InterruptedException {
+    void addedAndDeletedVideo_arePushed() throws InterruptedException {
+        when(urlResolutionService.resolve(VIDEO_URL))
+                .thenReturn(new UrlResolutionResult(
+                        MediaType.VIDEO, MediaSource.YOUTUBE, VIDEO_URL, null, null, null, null));
         String gameId = createPublicBasketballGameAndGetId(owner);
         mutate(owner, "startGame(input: { id: %s })".formatted(gameId));
         long before = revisionOf(gameId);
 
         try (Watcher watcher = watch(OWNER_SUB, gameId, "media(first: 10) { edges { node { id __typename } } }")) {
-            String mediaId = startLivestream(gameId);
-            assertThat(mediaTypes(watcher.nextUpdate(before + 1))).containsExactly("LivestreamMedia");
+            String mediaId = addVideo(gameId);
+            assertThat(mediaTypes(watcher.nextUpdate(before + 1))).containsExactly("VideoMedia");
 
-            assertThat(mutate(owner, "livestreamHeartbeat(input: { id: %s })".formatted(mediaId)))
-                    .isEqualTo("LivestreamHeartbeatResponse");
-            assertThat(mutate(owner, "endLivestream(input: { id: %s })".formatted(mediaId)))
-                    .isEqualTo("EndLivestreamResponse");
-            assertThat(mediaTypes(watcher.nextUpdate(before + 2))).containsExactly("VideoMedia");
+            assertThat(mutate(owner, "deleteGameMedia(input: { id: %s })".formatted(mediaId)))
+                    .isEqualTo("DeleteGameMediaResponse");
+            assertThat(mediaTypes(watcher.nextUpdate(before + 2))).isEmpty();
         }
     }
 
@@ -204,20 +215,16 @@ class GameUpdatedEventIntegrationTest extends AbstractIntegrationTest {
         return mutate(owner, "addGameEditor(input: { gameId: %s, userId: %d })".formatted(gameId, userId));
     }
 
-    private String startLivestream(String gameId) {
+    private String addVideo(String gameId) {
         return owner.document("""
                         mutation {
-                          startLivestream(input: {
-                            gameId: %s,
-                            source: YOUTUBE,
-                            title: "First half",
-                            url: "https://www.youtube.com/live/updated",
-                            embedUrl: "https://www.youtube.com/embed/updated"
-                          }) { ... on StartLivestreamResponse { gameMedia { id } } }
+                          addGameMediaLink(input: { gameId: %s, url: "%s" }) {
+                            ... on AddGameMediaLinkResponse { gameMedia { id } }
+                          }
                         }
-                        """.formatted(gameId))
+                        """.formatted(gameId, VIDEO_URL))
                 .execute()
-                .path("startLivestream.gameMedia.id")
+                .path("addGameMediaLink.gameMedia.id")
                 .entity(String.class)
                 .get();
     }

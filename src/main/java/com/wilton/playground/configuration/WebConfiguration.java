@@ -17,11 +17,9 @@ import com.wilton.playground.core.controller.converter.GuestParticipantToGuestPa
 import com.wilton.playground.core.controller.converter.IndividualParticipantToIndividualParticipantGraphQLDto;
 import com.wilton.playground.core.controller.converter.LogGameInputGraphQLDtoToLogGameRequest;
 import com.wilton.playground.core.controller.converter.OwnedGuestToGuestParticipantGraphQLDto;
-import com.wilton.playground.core.controller.converter.StartLivestreamInputGraphQLDtoToStartLivestreamRequest;
 import com.wilton.playground.core.controller.converter.TeamInstanceToTeamGraphQLDto;
 import com.wilton.playground.core.controller.converter.UpdateGameInputGraphQLDtoToUpdateGameRequest;
 import com.wilton.playground.core.controller.converter.UpdateIndividualParticipantInputGraphQLDtoToUpdateIndividualParticipantRequest;
-import com.wilton.playground.core.controller.converter.UpdateLivestreamInputGraphQLDtoToUpdateLivestreamRequest;
 import com.wilton.playground.core.controller.converter.UpdateTeamInstanceInputGraphQLDtoToUpdateTeamInstanceSaveRequest;
 import com.wilton.playground.core.controller.converter.sport.baseball.BaseballGameMetadataToBaseballGameMetadataGraphQLDto;
 import com.wilton.playground.core.controller.converter.sport.baseball.BaseballTeamMetadataToBaseballParticipantMetadataGraphQLDto;
@@ -218,7 +216,6 @@ class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new SendChatMessageInputGraphQLDtoToSendChatMessageRequest());
         registry.addConverter(new SendInvitationsInputGraphQLDtoToSendInvitationsRequest());
         registry.addConverter(new ReportGameIssueInputGraphQLDtoToReportGameIssueRequest());
-        registry.addConverter(new StartLivestreamInputGraphQLDtoToStartLivestreamRequest());
         registry.addConverter(new TeamInstanceToTeamGraphQLDto());
         registry.addConverter(new TennisGameMetadataToTennisGameMetadataGraphQLDto());
         registry.addConverter(new TennisIndividualMetadataToTennisParticipantMetadataGraphQLDto());
@@ -228,7 +225,6 @@ class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new UpdateChatMessageInputGraphQLDtoToUpdateChatMessageRequest());
         registry.addConverter(new UpdateGameInputGraphQLDtoToUpdateGameRequest());
         registry.addConverter(new UpdateIndividualParticipantInputGraphQLDtoToUpdateIndividualParticipantRequest());
-        registry.addConverter(new UpdateLivestreamInputGraphQLDtoToUpdateLivestreamRequest());
         registry.addConverter(new UpdateTeamInstanceInputGraphQLDtoToUpdateTeamInstanceSaveRequest());
         registry.addConverter(new UpdateAthleticProfileInputGraphQLDtoToUpdateAthleticProfileRequest());
         registry.addConverter(new UpdateUserInputGraphQLDtoToUpdateUserRequest());

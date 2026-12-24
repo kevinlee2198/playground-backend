@@ -229,7 +229,7 @@ class LeagueChatRoomSyncListenerTest {
     void onGroupArchived_marksRoomReadOnly() {
         when(groupChatRoomLookup.getChatRoomId(GROUP_ID)).thenReturn(CHAT_ROOM_ID);
 
-        listener.on(new GroupArchivedEvent(GROUP_ID, List.of()));
+        listener.on(new GroupArchivedEvent(GROUP_ID));
 
         verify(chatRoomService).markReadOnly(CHAT_ROOM_ID);
         verifyNoMoreInteractions(chatRoomService);
@@ -248,7 +248,7 @@ class LeagueChatRoomSyncListenerTest {
     void onGroupArchived_noRoom_logsAndSkips() {
         when(groupChatRoomLookup.getChatRoomId(GROUP_ID)).thenReturn(null);
 
-        listener.on(new GroupArchivedEvent(GROUP_ID, List.of()));
+        listener.on(new GroupArchivedEvent(GROUP_ID));
 
         verifyNoInteractions(chatRoomService);
     }

@@ -1,6 +1,5 @@
 package com.wilton.playground.integration;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
@@ -13,9 +12,7 @@ import java.time.temporal.ChronoUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 class GameMediaIntegrationTest extends AbstractIntegrationTest {
@@ -25,9 +22,6 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
 
     @MockitoBean
     private UrlResolutionService urlResolutionService;
-
-    @Autowired
-    private JdbcTemplate jdbcTemplate;
 
     @BeforeEach
     void stubUrlResolutionService() {
@@ -50,7 +44,7 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
             String url = invocation.getArgument(0);
             MediaSource source = detectSourceFromHost(url);
             MediaType type = (source == MediaSource.CUSTOM_URL) ? MediaType.LINK : MediaType.VIDEO;
-            return new UrlResolutionResult(type, source, url, null, null, null, null, null, null);
+            return new UrlResolutionResult(type, source, url, null, null, null, null);
         });
     }
 
@@ -149,51 +143,6 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
                 .execute()
                 .path("addGameParticipant.participant.id")
                 .hasValue();
-    }
-
-    private String addTeamAndGetId(HttpGraphQlTester tester, String gameId, Long userId) {
-        return tester.document("""
-                        mutation {
-                          addGameParticipant(input: {
-                            teamInstance: { gameId: %s, name: "Home", userIds: [%s] }
-                          }) {
-                            ... on AddGameParticipantResponse {
-                              participant { id }
-                            }
-                          }
-                        }
-                        """.formatted(gameId, userId))
-                .execute()
-                .path("addGameParticipant.participant.id")
-                .entity(String.class)
-                .get();
-    }
-
-    private String mediaTypeOf(String mediaId) {
-        return jdbcTemplate.queryForObject(
-                "SELECT media_type FROM game_media WHERE id = ?", String.class, Long.parseLong(mediaId));
-    }
-
-    private String startLivestreamAndGetId(HttpGraphQlTester tester, String gameId) {
-        return tester.document("""
-                        mutation {
-                          startLivestream(input: {
-                            gameId: %s,
-                            source: YOUTUBE,
-                            title: "Test Stream",
-                            url: "https://www.youtube.com/live/teststream",
-                            embedUrl: "https://www.youtube.com/embed/teststream"
-                          }) {
-                            ... on StartLivestreamResponse {
-                              gameMedia { id __typename }
-                            }
-                          }
-                        }
-                        """.formatted(gameId))
-                .execute()
-                .path("startLivestream.gameMedia.id")
-                .entity(String.class)
-                .get();
     }
 
     @Nested
@@ -336,220 +285,6 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Nested
-    class LivestreamLifecycle {
-
-        private static final String USER_ID = "integ-gm-ls";
-
-        @Test
-        void startLivestream_heartbeat_endLivestream_transitionsTypename() {
-            HttpGraphQlTester tester = authenticatedTester(USER_ID + "-full");
-
-            String gameId = createBasketballGameAndGetId(tester);
-            startGame(tester, gameId);
-
-            String mediaId = tester.document("""
-                            mutation {
-                              startLivestream(input: {
-                                gameId: %s,
-                                source: YOUTUBE,
-                                title: "My Stream",
-                                description: "Live game coverage",
-                                url: "https://www.youtube.com/live/abc123",
-                                embedUrl: "https://www.youtube.com/embed/abc123"
-                              }) {
-                                __typename
-                                ... on StartLivestreamResponse {
-                                  gameMedia {
-                                    id
-                                    __typename
-                                    source
-                                    title
-                                  }
-                                }
-                              }
-                            }
-                            """.formatted(gameId))
-                    .execute()
-                    .path("startLivestream.__typename")
-                    .entity(String.class)
-                    .isEqualTo("StartLivestreamResponse")
-                    .path("startLivestream.gameMedia.__typename")
-                    .entity(String.class)
-                    .isEqualTo("LivestreamMedia")
-                    .path("startLivestream.gameMedia.source")
-                    .entity(String.class)
-                    .isEqualTo("YOUTUBE")
-                    .path("startLivestream.gameMedia.title")
-                    .entity(String.class)
-                    .isEqualTo("My Stream")
-                    .path("startLivestream.gameMedia.id")
-                    .entity(String.class)
-                    .get();
-
-            tester.document("""
-                            mutation {
-                              livestreamHeartbeat(input: { id: %s }) {
-                                __typename
-                                ... on LivestreamHeartbeatResponse {
-                                  gameMedia {
-                                    __typename
-                                  }
-                                }
-                              }
-                            }
-                            """.formatted(mediaId))
-                    .execute()
-                    .path("livestreamHeartbeat.__typename")
-                    .entity(String.class)
-                    .isEqualTo("LivestreamHeartbeatResponse")
-                    .path("livestreamHeartbeat.gameMedia.__typename")
-                    .entity(String.class)
-                    .isEqualTo("LivestreamMedia");
-
-            tester.document("""
-                            mutation {
-                              endLivestream(input: { id: %s }) {
-                                __typename
-                                ... on EndLivestreamResponse {
-                                  gameMedia {
-                                    id
-                                    __typename
-                                    source
-                                  }
-                                }
-                              }
-                            }
-                            """.formatted(mediaId))
-                    .execute()
-                    .path("endLivestream.__typename")
-                    .entity(String.class)
-                    .isEqualTo("EndLivestreamResponse")
-                    .path("endLivestream.gameMedia.__typename")
-                    .entity(String.class)
-                    .isEqualTo("VideoMedia")
-                    .path("endLivestream.gameMedia.source")
-                    .entity(String.class)
-                    .isEqualTo("YOUTUBE");
-        }
-
-        @Test
-        void endingAnImageOrLink_invalidInput_itemUnchanged() {
-            HttpGraphQlTester tester = authenticatedTester(USER_ID + "-not-live");
-            String gameId = createBasketballGameAndGetId(tester);
-            startGame(tester, gameId);
-            String linkId = addGameMediaLinkAndGetId(tester, gameId, "https://example.com/recap");
-            assertThat(mediaTypeOf(linkId)).isEqualTo("LINK");
-
-            assertEndingIsRefused(tester, linkId);
-            assertThat(mediaTypeOf(linkId)).isEqualTo("LINK");
-
-            jdbcTemplate.update("UPDATE game_media SET media_type = 'IMAGE' WHERE id = ?", Long.parseLong(linkId));
-            assertEndingIsRefused(tester, linkId);
-            assertThat(mediaTypeOf(linkId)).isEqualTo("IMAGE");
-        }
-
-        private static void assertEndingIsRefused(HttpGraphQlTester tester, String mediaId) {
-            tester.document("""
-                            mutation {
-                              endLivestream(input: { id: %s }) {
-                                __typename
-                                ... on InvalidInputError { field code }
-                              }
-                            }
-                            """.formatted(mediaId))
-                    .execute()
-                    .path("endLivestream.__typename")
-                    .entity(String.class)
-                    .isEqualTo("InvalidInputError")
-                    .path("endLivestream.field")
-                    .valueIsNull()
-                    .path("endLivestream.code")
-                    .entity(String.class)
-                    .isEqualTo("NOT_A_LIVESTREAM");
-        }
-
-        @Test
-        void startLivestream_gameNotInProgress_returnsGameNotInProgressError() {
-            HttpGraphQlTester tester = authenticatedTester(USER_ID + "-scheduled");
-
-            String gameId = createBasketballGameAndGetId(tester);
-
-            tester.document("""
-                            mutation {
-                              startLivestream(input: {
-                                gameId: %s,
-                                source: YOUTUBE,
-                                title: "Stream",
-                                url: "https://www.youtube.com/live/abc",
-                                embedUrl: "https://www.youtube.com/embed/abc"
-                              }) {
-                                __typename
-                                ... on GameNotInProgressError {
-                                  message
-                                }
-                              }
-                            }
-                            """.formatted(gameId))
-                    .execute()
-                    .path("startLivestream.__typename")
-                    .entity(String.class)
-                    .isEqualTo("GameNotInProgressError");
-        }
-
-        @Test
-        void startLivestream_secondConcurrentLivestream_returnsError() {
-            HttpGraphQlTester tester = authenticatedTester(USER_ID + "-concurrent");
-
-            String gameId = createBasketballGameAndGetId(tester);
-            startGame(tester, gameId);
-
-            startLivestreamAndGetId(tester, gameId);
-
-            tester.document("""
-                            mutation {
-                              startLivestream(input: {
-                                gameId: %s,
-                                source: TWITCH,
-                                title: "Second Stream",
-                                url: "https://www.twitch.tv/testchannel",
-                                embedUrl: "https://player.twitch.tv/?channel=testchannel"
-                              }) {
-                                __typename
-                              }
-                            }
-                            """.formatted(gameId))
-                    .execute()
-                    .errors()
-                    .expect(error -> "BAD_REQUEST".equals(error.getExtensions().get("classification")))
-                    .verify();
-        }
-
-        @Test
-        void removeUserFromTeamInstance_byAccountId_endsTheRemovedMembersLivestream() {
-            HttpGraphQlTester owner = authenticatedTester(USER_ID + "-remover");
-            HttpGraphQlTester member = authenticatedTester(USER_ID + "-removed");
-            Long memberId = getCurrentUserId(member);
-            String gameId = createBasketballGameAndGetId(owner);
-            String teamId = addTeamAndGetId(owner, gameId, memberId);
-            startGame(owner, gameId);
-            String mediaId = startLivestreamAndGetId(member, gameId);
-            assertThat(mediaTypeOf(mediaId)).isEqualTo("LIVESTREAM");
-
-            owner.document("""
-                            mutation {
-                              removeUserFromTeamInstance(input: { teamInstanceId: %s, userId: %s }) { __typename }
-                            }
-                            """.formatted(teamId, memberId))
-                    .execute()
-                    .path("removeUserFromTeamInstance.__typename")
-                    .entity(String.class)
-                    .isEqualTo("RemoveUserFromTeamInstanceResponse");
-
-            assertThat(mediaTypeOf(mediaId)).as("the member's livestream ended").isEqualTo("VIDEO");
-        }
-    }
-
-    @Nested
     class DeleteGameMedia {
 
         private static final String USER_ID = "integ-gm-delete";
@@ -627,6 +362,36 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
                     .path("deleteGameMedia.id")
                     .entity(String.class)
                     .isEqualTo(mediaId);
+        }
+
+        @Test
+        void deleteMediaOfAnotherParticipant_forbiddenForAStrangerAndAParticipant_videoStays() {
+            HttpGraphQlTester owner = authenticatedTester(USER_ID + "-refuse-owner");
+            HttpGraphQlTester participant = authenticatedTester(USER_ID + "-refuse-part");
+            HttpGraphQlTester stranger = authenticatedTester(USER_ID + "-refuse-stranger");
+            provisionUser(participant);
+            provisionUser(stranger);
+            String gameId = createTennisSinglesGameAndGetId(owner);
+            startGame(owner, gameId);
+            addIndividualParticipant(owner, gameId, getCurrentUserId(participant));
+            String mediaId = addGameMediaLinkAndGetId(owner, gameId, YOUTUBE_URL);
+
+            assertDeleteForbidden(stranger, mediaId);
+            assertDeleteForbidden(participant, mediaId);
+
+            owner.document("query { game(id: %s) { media(first: 10) { edges { node { id } } } } }".formatted(gameId))
+                    .execute()
+                    .path("game.media.edges[*].node.id")
+                    .entityList(String.class)
+                    .containsExactly(mediaId);
+        }
+
+        private static void assertDeleteForbidden(HttpGraphQlTester caller, String mediaId) {
+            caller.document("mutation { deleteGameMedia(input: { id: %s }) { __typename } }".formatted(mediaId))
+                    .execute()
+                    .errors()
+                    .expect(error -> "FORBIDDEN".equals(error.getExtensions().get("classification")))
+                    .verify();
         }
     }
 
@@ -913,36 +678,6 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
                     .path("addGameMediaLink.__typename")
                     .entity(String.class)
                     .isEqualTo("AddGameMediaLinkResponse");
-        }
-
-        @Test
-        void startLivestream_onCompleteGame_returnsGameNotInProgressError() {
-            HttpGraphQlTester tester = authenticatedTester(USER_ID + "-ls-complete");
-
-            String gameId = createBasketballGameAndGetId(tester);
-            startGame(tester, gameId);
-            endGame(tester, gameId);
-
-            tester.document("""
-                            mutation {
-                              startLivestream(input: {
-                                gameId: %s,
-                                source: YOUTUBE,
-                                title: "Stream",
-                                url: "https://www.youtube.com/live/xyz",
-                                embedUrl: "https://www.youtube.com/embed/xyz"
-                              }) {
-                                __typename
-                                ... on GameNotInProgressError {
-                                  message
-                                }
-                              }
-                            }
-                            """.formatted(gameId))
-                    .execute()
-                    .path("startLivestream.__typename")
-                    .entity(String.class)
-                    .isEqualTo("GameNotInProgressError");
         }
     }
 

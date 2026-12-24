@@ -687,12 +687,6 @@ class ChatRoomServiceImpl implements ChatRoomService {
         publishMemberRemoved(chatRoomId, principal.id());
     }
 
-    @Override
-    @Transactional(readOnly = true)
-    public Optional<DirectMessageChatRoom> getDirectMessageChatRoom(Long otherUserId, PlaygroundPrincipal principal) {
-        return findDirectMessageBetweenUsers(principal.id(), otherUserId);
-    }
-
     private Optional<DirectMessageChatRoom> findDirectMessageBetweenUsers(Long userId1, Long userId2) {
         var s = Scrollable.unbounded();
         return directMessageChatRoomRepository

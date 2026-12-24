@@ -126,15 +126,6 @@ type SeasonNotFoundError implements Error {
 }
 
 """
-The Season cannot accept the requested mutation in its current status.
-"""
-type SeasonNotMutableError implements Error {
-  message: String!
-  seasonId: ID!
-  currentStatus: SeasonStatus!
-}
-
-"""
 `setSeasonStatus(ACTIVE)` on a Season whose `endDate` has passed in the
 league's timezone. It would be completed again within the hour — extend
 `endDate` with `updateSeason` first.
@@ -143,15 +134,6 @@ type SeasonEndDatePassedError implements Error {
   message: String!
   seasonId: ID!
   endDate: Date!
-}
-
-"""
-Never returned: `deleteSeason` also deletes a Season that has Games.
-"""
-type SeasonHasReferencedGamesError implements Error {
-  message: String!
-  seasonId: ID!
-  referencedGameCount: Int!
 }
 
 union CreateSeasonResult =
@@ -165,7 +147,6 @@ union UpdateSeasonResult =
     UpdateSeasonResponse
   | SeasonNotFoundError
   | LeagueArchivedError
-  | SeasonNotMutableError
   | InsufficientLeagueRoleError
   | InvalidDateRangeError
   | StaleWriteError
@@ -181,7 +162,6 @@ union DeleteSeasonResult =
     DeleteSeasonResponse
   | SeasonNotFoundError
   | LeagueArchivedError
-  | SeasonHasReferencedGamesError
   | InsufficientLeagueRoleError
 
 extend type Mutation {

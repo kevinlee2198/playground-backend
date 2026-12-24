@@ -26,12 +26,8 @@ public interface OrganizationAdminRepository extends JpaRepository<OrganizationA
 
     long countByOrganizationIdAndDepartedAtIsNull(Long organizationId);
 
-    boolean existsByOrganizationIdAndUserIdAndDepartedAtIsNull(Long organizationId, Long userId);
-
     Window<OrganizationAdmin> findByOrganizationIdAndDepartedAtIsNull(
             Long organizationId, ScrollPosition position, Limit limit, Sort sort);
-
-    List<OrganizationAdmin> findByOrganizationIdInAndDepartedAtIsNull(Collection<Long> organizationIds);
 
     List<OrganizationAdmin> findByOrganizationIdInAndUserIdAndDepartedAtIsNull(
             Collection<Long> organizationIds, Long userId);

@@ -58,7 +58,6 @@ logging:
     org.hibernate.orm.jdbc.error: "OFF"
     org.springframework.transaction.interceptor.TransactionInterceptor: "OFF"
     org.springframework.transaction.support.TransactionTemplate: "OFF"
-    org.thymeleaf.TemplateEngine: "OFF"
   pattern:
     console: "%d{ISO8601} [%thread] %-5level [rid:%X{requestId}] [uid:%X{userId}] %logger{36} - %msg%n"
 
@@ -67,8 +66,6 @@ playground:
   cerbos:
     server:
       url: 'localhost:3593'
-  email:
-    from-address: "noreply@playground.app"
   storage:
     s3:
       bucket-name: playground-uploads

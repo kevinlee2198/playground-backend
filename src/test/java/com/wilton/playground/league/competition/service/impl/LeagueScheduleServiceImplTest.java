@@ -34,7 +34,6 @@ import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.event.GameForfeitedEvent;
 import com.wilton.playground.league.competition.event.GameRescheduledEvent;
-import com.wilton.playground.league.competition.event.TeamInstanceRefreshedFromTemplateEvent;
 import com.wilton.playground.league.competition.repository.GameResultRepository;
 import com.wilton.playground.league.competition.repository.LeagueAuthRow;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
@@ -821,7 +820,7 @@ class LeagueScheduleServiceImplTest {
         }
 
         @Test
-        void happyPath_updatesNameColorRosterAndPublishesEvent() {
+        void happyPath_updatesNameAndColor() {
             TeamInstance ti = tiWithSource(HOME_TI_ID, GAME_ID, HOME_TEAM_ID);
             stubLocked(ti);
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(league(LEAGUE_ID, LeagueStatus.ACTIVE)));
@@ -834,14 +833,7 @@ class LeagueScheduleServiceImplTest {
 
             assertThat(result.getName()).isEqualTo("Updated Name");
             assertThat(result.getColor()).isEqualTo("red");
-
-            ArgumentCaptor<TeamInstanceRefreshedFromTemplateEvent> captor =
-                    ArgumentCaptor.forClass(TeamInstanceRefreshedFromTemplateEvent.class);
-            verify(eventPublisher).publishEvent(captor.capture());
-            assertThat(captor.getValue().teamInstanceId()).isEqualTo(HOME_TI_ID);
-            assertThat(captor.getValue().sourceTeamId()).isEqualTo(HOME_TEAM_ID);
-            assertThat(captor.getValue().gameId()).isEqualTo(GAME_ID);
-            assertThat(captor.getValue().refreshedById()).isEqualTo(CREATOR_ID);
+            verify(teamInstanceRepository).save(ti);
         }
 
         @Test
@@ -917,7 +909,6 @@ class LeagueScheduleServiceImplTest {
             assertThat(ti.getName()).isEqualTo("Team " + HOME_TEAM_ID);
             verify(teamRepository, never()).findById(any());
             verify(teamInstanceRepository, never()).save(any());
-            verify(eventPublisher, never()).publishEvent(any());
         }
 
         @Test

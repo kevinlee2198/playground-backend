@@ -89,8 +89,6 @@ public interface ChatRoomService {
 
     Optional<ChatRoomMember> removeChatRoomMember(Long chatRoomId, Long userId, PlaygroundPrincipal principal);
 
-    Optional<DirectMessageChatRoom> getDirectMessageChatRoom(Long otherUserId, PlaygroundPrincipal principal);
-
     ChatRoom renameChatRoom(Long chatRoomId, String name, PlaygroundPrincipal principal);
 
     UpdateChatRoomMemberRoleResult updateChatRoomMemberRole(

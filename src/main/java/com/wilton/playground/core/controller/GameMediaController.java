@@ -2,10 +2,8 @@ package com.wilton.playground.core.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
-import com.wilton.playground.common.controller.dto.error.InvalidInputError;
 import com.wilton.playground.common.controller.dto.error.RateLimitedError;
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -15,18 +13,10 @@ import com.wilton.playground.core.controller.dto.ConfirmGameMediaUploadInputGrap
 import com.wilton.playground.core.controller.dto.ConfirmGameMediaUploadResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.DeleteGameMediaInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.DeleteGameMediaResponseGraphQLDto;
-import com.wilton.playground.core.controller.dto.EndLivestreamInputGraphQLDto;
-import com.wilton.playground.core.controller.dto.EndLivestreamResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameMediaGraphQLDto;
-import com.wilton.playground.core.controller.dto.LivestreamHeartbeatInputGraphQLDto;
-import com.wilton.playground.core.controller.dto.LivestreamHeartbeatResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.ResolveUrlInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.ResolveUrlResponseGraphQLDto;
-import com.wilton.playground.core.controller.dto.StartLivestreamInputGraphQLDto;
-import com.wilton.playground.core.controller.dto.StartLivestreamResponseGraphQLDto;
-import com.wilton.playground.core.controller.dto.UpdateLivestreamInputGraphQLDto;
-import com.wilton.playground.core.controller.dto.UpdateLivestreamResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.error.DuplicateMediaError;
 import com.wilton.playground.core.controller.dto.error.GameMediaNotFoundError;
 import com.wilton.playground.core.controller.dto.error.GameNotInProgressError;
@@ -34,8 +24,6 @@ import com.wilton.playground.core.controller.dto.error.UrlResolutionError;
 import com.wilton.playground.core.domain.GameMedia;
 import com.wilton.playground.core.domain.MediaSource;
 import com.wilton.playground.core.service.GameMediaService;
-import com.wilton.playground.core.service.dto.StartLivestreamRequest;
-import com.wilton.playground.core.service.dto.UpdateLivestreamRequest;
 import com.wilton.playground.core.service.exception.DuplicateMediaException;
 import com.wilton.playground.core.service.exception.GameNotInProgressException;
 import com.wilton.playground.core.service.exception.RateLimitExceededException;
@@ -117,12 +105,6 @@ class GameMediaController {
         return resolveAddedBy(mediaItems, principal);
     }
 
-    @BatchMapping(typeName = "LivestreamMedia", field = "addedBy")
-    public Map<GameMediaGraphQLDto, UserGraphQLDto> livestreamMediaAddedBy(
-            List<GameMediaGraphQLDto> mediaItems, @ContextValue(required = false) PlaygroundPrincipal principal) {
-        return resolveAddedBy(mediaItems, principal);
-    }
-
     @BatchMapping(typeName = "LinkMedia", field = "addedBy")
     public Map<GameMediaGraphQLDto, UserGraphQLDto> linkMediaAddedBy(
             List<GameMediaGraphQLDto> mediaItems, @ContextValue(required = false) PlaygroundPrincipal principal) {
@@ -139,11 +121,6 @@ class GameMediaController {
         return resolveMediaUrl(gameMedia);
     }
 
-    @SchemaMapping(typeName = "LivestreamMedia", field = "url")
-    public String livestreamMediaUrl(GameMediaGraphQLDto gameMedia) {
-        return resolveMediaUrl(gameMedia);
-    }
-
     @SchemaMapping(typeName = "LinkMedia", field = "url")
     public String linkMediaUrl(GameMediaGraphQLDto gameMedia) {
         return resolveMediaUrl(gameMedia);
@@ -156,11 +133,6 @@ class GameMediaController {
 
     @SchemaMapping(typeName = "VideoMedia", field = "thumbnailUrl")
     public String videoMediaThumbnailUrl(GameMediaGraphQLDto gameMedia) {
-        return resolveThumbnailUrl(gameMedia);
-    }
-
-    @SchemaMapping(typeName = "LivestreamMedia", field = "thumbnailUrl")
-    public String livestreamMediaThumbnailUrl(GameMediaGraphQLDto gameMedia) {
         return resolveThumbnailUrl(gameMedia);
     }
 
@@ -224,67 +196,6 @@ class GameMediaController {
         try {
             gameMediaService.deleteGameMedia(input.id(), principal);
             return new DeleteGameMediaResponseGraphQLDto(input.id());
-        } catch (ResourceNotFoundException e) {
-            return new GameMediaNotFoundError(e.getMessage());
-        }
-    }
-
-    @PreAuthorize("isAuthenticated()")
-    @MutationMapping
-    public Object startLivestream(
-            @Argument StartLivestreamInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            StartLivestreamRequest request = conversionService.convert(input, StartLivestreamRequest.class);
-            GameMedia gameMedia = gameMediaService.startLivestream(request, principal);
-            return new StartLivestreamResponseGraphQLDto(
-                    conversionService.convert(gameMedia, GameMediaGraphQLDto.class));
-        } catch (ResourceNotFoundException e) {
-            if ("game".equals(e.getResourceName())) {
-                return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
-            }
-            throw e;
-        } catch (GameNotInProgressException e) {
-            return new GameNotInProgressError(e.getMessage());
-        }
-    }
-
-    @PreAuthorize("isAuthenticated()")
-    @MutationMapping
-    public Object endLivestream(
-            @Argument EndLivestreamInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            GameMedia gameMedia = gameMediaService.endLivestream(input.id(), principal);
-            return new EndLivestreamResponseGraphQLDto(conversionService.convert(gameMedia, GameMediaGraphQLDto.class));
-        } catch (ResourceNotFoundException e) {
-            return new GameMediaNotFoundError(e.getMessage());
-        } catch (InvalidInputException e) {
-            return InvalidInputError.from(e);
-        }
-    }
-
-    @PreAuthorize("isAuthenticated()")
-    @MutationMapping
-    public Object updateLivestream(
-            @Argument UpdateLivestreamInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            UpdateLivestreamRequest request = conversionService.convert(input, UpdateLivestreamRequest.class);
-            GameMedia gameMedia = gameMediaService.updateLivestream(request, principal);
-            return new UpdateLivestreamResponseGraphQLDto(
-                    conversionService.convert(gameMedia, GameMediaGraphQLDto.class));
-        } catch (ResourceNotFoundException e) {
-            return new GameMediaNotFoundError(e.getMessage());
-        }
-    }
-
-    @PreAuthorize("isAuthenticated()")
-    @MutationMapping
-    public Object livestreamHeartbeat(
-            @Argument LivestreamHeartbeatInputGraphQLDto input,
-            @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            GameMedia gameMedia = gameMediaService.livestreamHeartbeat(input.id(), principal);
-            return new LivestreamHeartbeatResponseGraphQLDto(
-                    conversionService.convert(gameMedia, GameMediaGraphQLDto.class));
         } catch (ResourceNotFoundException e) {
             return new GameMediaNotFoundError(e.getMessage());
         }

@@ -27,10 +27,6 @@ public interface FollowRepository extends JpaRepository<Follow, Long>, JpaSpecif
 
     boolean existsByFollower_IdAndFollowing_Id(Long followerId, Long followingId);
 
-    long countByFollowing_Id(Long followingId);
-
-    long countByFollower_Id(Long followerId);
-
     @Query("SELECT f.following.id, COUNT(f) FROM Follow f WHERE f.following.id IN :userIds GROUP BY f.following.id")
     List<Object[]> countFollowersByFollowingIdIn(@Param("userIds") Set<Long> userIds);
 

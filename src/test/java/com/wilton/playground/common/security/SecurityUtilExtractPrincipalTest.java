@@ -116,34 +116,4 @@ class SecurityUtilExtractPrincipalTest {
             assertThat(result).isEmpty();
         }
     }
-
-    @Nested
-    class LegacyExtractPrincipalFromToken {
-
-        @Test
-        void stillReturnsPrincipal() {
-            Instant expiry = Instant.now().plusSeconds(3600);
-            Jwt jwt = buildJwt("user-1", expiry);
-            PlaygroundPrincipal principal = TestConstants.principal(1L);
-
-            when(jwtDecoder.decode("test-token")).thenReturn(jwt);
-            when(converter.convert(jwt))
-                    .thenReturn(new PreAuthenticatedAuthenticationToken(principal, null, principal.authorities()));
-
-            Optional<PlaygroundPrincipal> result =
-                    SecurityUtil.extractPrincipalFromToken("Bearer test-token", jwtDecoder, converter);
-
-            assertThat(result).contains(principal);
-        }
-
-        @Test
-        void returnsEmptyOnInvalidToken() {
-            when(jwtDecoder.decode(any())).thenThrow(new JwtException("invalid"));
-
-            Optional<PlaygroundPrincipal> result =
-                    SecurityUtil.extractPrincipalFromToken("Bearer bad-token", jwtDecoder, converter);
-
-            assertThat(result).isEmpty();
-        }
-    }
 }

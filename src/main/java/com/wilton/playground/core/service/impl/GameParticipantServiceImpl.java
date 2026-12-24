@@ -33,7 +33,6 @@ import com.wilton.playground.core.repository.TeamRosterRow;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameInviteeResolver;
-import com.wilton.playground.core.service.GameMediaService;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOutcomeService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
@@ -102,7 +101,6 @@ class GameParticipantServiceImpl implements GameParticipantService {
     private final PermissionService permissionService;
     private final GameMetadataService gameMetadataService;
     private final ParticipantMetadataService participantMetadataService;
-    private final GameMediaService gameMediaService;
     private final GameOwnershipResolver gameOwnershipResolver;
     private final GameEventPublisher gameEventPublisher;
     private final GameInviteeResolver gameInviteeResolver;
@@ -125,7 +123,6 @@ class GameParticipantServiceImpl implements GameParticipantService {
             PermissionService permissionService,
             GameMetadataService gameMetadataService,
             ParticipantMetadataService participantMetadataService,
-            GameMediaService gameMediaService,
             GameOwnershipResolver gameOwnershipResolver,
             GameEventPublisher gameEventPublisher,
             GameInviteeResolver gameInviteeResolver,
@@ -145,7 +142,6 @@ class GameParticipantServiceImpl implements GameParticipantService {
         this.permissionService = permissionService;
         this.gameMetadataService = gameMetadataService;
         this.participantMetadataService = participantMetadataService;
-        this.gameMediaService = gameMediaService;
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gameEventPublisher = gameEventPublisher;
         this.gameInviteeResolver = gameInviteeResolver;
@@ -181,21 +177,6 @@ class GameParticipantServiceImpl implements GameParticipantService {
         return individualParticipantRepository
                 .findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(INDIVIDUAL_PARTICIPANT_RESOURCE_NAME, "id", id));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public boolean isUserInGame(Long userId, Long gameId, PlaygroundPrincipal principal) {
-        Game game =
-                gameRepository.findById(gameId).orElseThrow(() -> new ResourceNotFoundException("game", "id", gameId));
-        GameMetadataEntity metadata = gameMetadataService.getGameMetadata(game);
-        if (ParticipationType.TEAM == metadata.getParticipationType()) {
-            return teamInstanceRepository.existsByGame_IdAndRoster_Id(gameId, userId);
-        } else {
-            return individualParticipantRepository
-                    .findByGame_IdAndUserId(gameId, userId)
-                    .isPresent();
-        }
     }
 
     @Override
@@ -816,10 +797,6 @@ class GameParticipantServiceImpl implements GameParticipantService {
         }
         recordLeaves(before, principal);
 
-        if (userId != null) {
-            gameMediaService.endLivestreamByUserAndGame(userId, game.getId());
-        }
-
         gameEventPublisher.publishAfterCommit(
                 new GameParticipantRemovedEvent(game.getId(), Instant.now(), deletedParticipantId));
         return participantOptional;
@@ -868,14 +845,6 @@ class GameParticipantServiceImpl implements GameParticipantService {
         parentLock.requireWritable(kindsByGameId);
         List<AccountsBefore> before = accountsBefore(
                 participants.stream().map(IndividualParticipant::getGame).toList());
-
-        participants.forEach(participant -> {
-            Long userId = participant.getUserId();
-            if (userId != null) {
-                gameMediaService.endLivestreamByUserAndGame(
-                        userId, participant.getGame().getId());
-            }
-        });
 
         for (IndividualParticipant p : participants) {
             gameEventPublisher.publishAfterCommit(
@@ -939,10 +908,6 @@ class GameParticipantServiceImpl implements GameParticipantService {
         parentLock.requireWritable(game.getId(), GameWriteKind.ROSTER);
         List<AccountsBefore> before = accountsBefore(List.of(game));
 
-        teamInstance
-                .getRoster()
-                .forEach(user -> gameMediaService.endLivestreamByUserAndGame(user.getId(), game.getId()));
-
         gameEventPublisher.publishAfterCommit(
                 new GameParticipantRemovedEvent(game.getId(), Instant.now(), teamInstance.getId()));
         teamInstanceRepository.deleteById(id);
@@ -966,8 +931,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
         GameParentLock parentLock = gameWriteGate.lockParentsOf(checked.gameIds());
         lockGames(parentLock);
         teamInstanceRepository.findWithLockByIdInOrderByIdAsc(checked.ids());
-        List<TeamInstance> teamInstances =
-                teamInstanceRepository.findWithGameAndRosterByIdInOrderByIdAsc(checked.ids());
+        List<TeamInstance> teamInstances = teamInstanceRepository.findWithGameByIdInOrderByIdAsc(checked.ids());
         teamInstances.forEach(ti -> parentLock.requireCovers(ti.getGame()));
 
         var authCtx = buildBatchAuthContext(teamInstances, ti -> ti.getGame().getId());
@@ -989,11 +953,6 @@ class GameParticipantServiceImpl implements GameParticipantService {
         parentLock.requireWritable(kindsByGameId);
         List<AccountsBefore> before =
                 accountsBefore(teamInstances.stream().map(TeamInstance::getGame).toList());
-
-        teamInstances.forEach(teamInstance -> {
-            Long gameId = teamInstance.getGame().getId();
-            teamInstance.getRoster().forEach(user -> gameMediaService.endLivestreamByUserAndGame(user.getId(), gameId));
-        });
 
         for (TeamInstance ti : teamInstances) {
             gameEventPublisher.publishAfterCommit(
@@ -1120,7 +1079,6 @@ class GameParticipantServiceImpl implements GameParticipantService {
 
         teamInstanceRepository.removeUserFromTeamInstance(teamInstanceId, userId);
         recordLeaves(before, principal);
-        gameMediaService.endLivestreamByUserAndGame(userId, gameId);
 
         gameEventPublisher.publishAfterCommit(new TeamRosterUpdatedEvent(gameId, Instant.now(), teamInstanceId));
         return getTeamInstanceStrict(teamInstanceId, principal);
@@ -1146,8 +1104,6 @@ class GameParticipantServiceImpl implements GameParticipantService {
 
         teamInstanceRepository.removeUsersFromTeamInstance(teamInstanceId, userIds);
         recordLeaves(before, principal);
-
-        userIds.forEach(userId -> gameMediaService.endLivestreamByUserAndGame(userId, gameId));
 
         gameEventPublisher.publishAfterCommit(new TeamRosterUpdatedEvent(gameId, Instant.now(), teamInstanceId));
         return getTeamInstanceStrict(teamInstanceId, principal);

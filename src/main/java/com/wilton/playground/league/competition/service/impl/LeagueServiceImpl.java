@@ -19,7 +19,6 @@ import com.wilton.playground.league.competition.domain.Organization;
 import com.wilton.playground.league.competition.domain.Season;
 import com.wilton.playground.league.competition.domain.SeasonStatus;
 import com.wilton.playground.league.competition.event.LeagueArchivedEvent;
-import com.wilton.playground.league.competition.event.LeagueCreatedEvent;
 import com.wilton.playground.league.competition.event.LeagueMembershipChangedEvent;
 import com.wilton.playground.league.competition.event.LeagueMembershipChangedEvent.MembershipAdded;
 import com.wilton.playground.league.competition.repository.ArchivePreviewCountsRow;
@@ -174,8 +173,6 @@ class LeagueServiceImpl implements LeagueService, LeagueChatRoomLookup {
         creatorMembership.setAcceptedAt(Instant.now());
         membershipRepository.save(creatorMembership);
 
-        eventPublisher.publishEvent(
-                new LeagueCreatedEvent(saved.getId(), saved.getOrganizationId(), chatRoom.getId(), principal.id()));
         eventPublisher.publishEvent(new LeagueMembershipChangedEvent(
                 saved.getId(),
                 List.of(new MembershipAdded(principal.id(), LeagueRole.ADMIN)),

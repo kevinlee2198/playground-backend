@@ -10,10 +10,6 @@ import com.wilton.playground.league.competition.domain.LeaguePlayer;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.domain.LeagueTeamRoster;
 import com.wilton.playground.league.competition.domain.Season;
-import com.wilton.playground.league.competition.event.LeaguePlayerAddedEvent;
-import com.wilton.playground.league.competition.event.LeaguePlayerRemovedEvent;
-import com.wilton.playground.league.competition.event.LeaguePlayerSwappedEvent;
-import com.wilton.playground.league.competition.event.LeagueTeamRosterChangedEvent;
 import com.wilton.playground.league.competition.repository.LeaguePlayerRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
@@ -46,7 +42,6 @@ import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Window;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -66,7 +61,6 @@ class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlayerFacade
     private final SeasonRepository seasonRepository;
     private final LeagueRepository leagueRepository;
     private final LeaguePermissionContext permissionContext;
-    private final ApplicationEventPublisher eventPublisher;
     private final OwnerArchiveGate ownerArchiveGate;
 
     @Autowired
@@ -77,7 +71,6 @@ class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlayerFacade
             SeasonRepository seasonRepository,
             LeagueRepository leagueRepository,
             LeaguePermissionContext permissionContext,
-            ApplicationEventPublisher eventPublisher,
             OwnerArchiveGate ownerArchiveGate) {
         this.playerRepository = playerRepository;
         this.teamRepository = teamRepository;
@@ -85,7 +78,6 @@ class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlayerFacade
         this.seasonRepository = seasonRepository;
         this.leagueRepository = leagueRepository;
         this.permissionContext = permissionContext;
-        this.eventPublisher = eventPublisher;
         this.ownerArchiveGate = ownerArchiveGate;
     }
 
@@ -103,8 +95,6 @@ class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlayerFacade
         player.setDisplayName(request.displayName());
         player.setStatus(PlayerStatus.ACTIVE);
         LeaguePlayer saved = playerRepository.save(player);
-        eventPublisher.publishEvent(new LeaguePlayerAddedEvent(
-                saved.getId(), league.getId(), null, saved.getDisplayName(), principal.id()));
         log.debug("Placeholder LeaguePlayer {} created in league {}", saved.getId(), league.getId());
         return saved;
     }
@@ -184,10 +174,7 @@ class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlayerFacade
         entry.setTeamId(team.getId());
         entry.setPlayerId(player.getId());
         entry.setAddedAt(Instant.now());
-        LeagueTeamRoster saved = rosterRepository.save(entry);
-        eventPublisher.publishEvent(new LeagueTeamRosterChangedEvent(
-                team.getId(), league.getId(), List.of(player.getId()), List.of(), principal.id()));
-        return saved;
+        return rosterRepository.save(entry);
     }
 
     @Override
@@ -209,10 +196,7 @@ class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlayerFacade
                 .orElseThrow(() -> new IllegalStateException(
                         "No active roster entry for team " + team.getId() + " player " + playerId));
         entry.setRemovedAt(Instant.now());
-        LeagueTeamRoster saved = rosterRepository.save(entry);
-        eventPublisher.publishEvent(new LeagueTeamRosterChangedEvent(
-                team.getId(), league.getId(), List.of(), List.of(playerId), principal.id()));
-        return saved;
+        return rosterRepository.save(entry);
     }
 
     @Override
@@ -252,10 +236,6 @@ class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlayerFacade
         newEntry.setAddedAt(Instant.now());
         LeagueTeamRoster added = rosterRepository.save(newEntry);
 
-        eventPublisher.publishEvent(new LeagueTeamRosterChangedEvent(
-                team.getId(), league.getId(), List.of(toPlayer.getId()), List.of(fromPlayerId), principal.id()));
-        eventPublisher.publishEvent(new LeaguePlayerSwappedEvent(
-                team.getId(), league.getId(), fromPlayerId, toPlayer.getId(), principal.id()));
         return new SwapLeagueTeamPlayerResult(removed, added);
     }
 
@@ -279,14 +259,9 @@ class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlayerFacade
         for (LeagueTeamRoster entry : active) {
             entry.setRemovedAt(now);
             rosterRepository.save(entry);
-            eventPublisher.publishEvent(new LeagueTeamRosterChangedEvent(
-                    entry.getTeamId(), league.getId(), List.of(), List.of(player.getId()), principal.id()));
         }
         player.setStatus(PlayerStatus.REMOVED);
-        LeaguePlayer saved = playerRepository.save(player);
-        eventPublisher.publishEvent(
-                new LeaguePlayerRemovedEvent(saved.getId(), league.getId(), saved.getUserId(), principal.id()));
-        return saved;
+        return playerRepository.save(player);
     }
 
     @Override
@@ -310,10 +285,7 @@ class LeaguePlayerServiceImpl implements LeaguePlayerService, LeaguePlayerFacade
             player.setDisplayName(displayName);
             player.setStatus(PlayerStatus.ACTIVE);
         }
-        LeaguePlayer saved = playerRepository.save(player);
-        eventPublisher.publishEvent(
-                new LeaguePlayerAddedEvent(saved.getId(), leagueId, userId, saved.getDisplayName(), userId));
-        return saved;
+        return playerRepository.save(player);
     }
 
     @Override

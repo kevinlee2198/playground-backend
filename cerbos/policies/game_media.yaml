@@ -34,43 +34,12 @@ resourcePolicy:
         - game_participant
 
     - actions:
-        - start
-      effect: EFFECT_ALLOW
-      derivedRoles:
-        - game_owner
-        - game_participant
-
-    - actions:
-        - update
-      effect: EFFECT_ALLOW
-      derivedRoles:
-        - game_media_creator
-
-    - actions:
         - delete
       effect: EFFECT_ALLOW
       derivedRoles:
         - game_media_creator
-
-    - actions:
-        - delete
-        - end
-      effect: EFFECT_ALLOW
-      derivedRoles:
         - game_owner
         - game_editor
-
-    - actions:
-        - end
-      effect: EFFECT_ALLOW
-      derivedRoles:
-        - game_media_creator
-
-    - actions:
-        - heartbeat
-      effect: EFFECT_ALLOW
-      derivedRoles:
-        - game_media_creator
 
     - actions:
         - "*"

@@ -1,5 +1,4 @@
 scalar DateTime
-scalar JSON
 """
 A 64-bit signed integer. Represents values from -(2^63) to 2^63-1.
 Serialized as a JSON number when within safe integer range, otherwise as a string.
@@ -199,11 +198,6 @@ type Query {
     last: Int
     before: String
   ): ChatRoomConnection!
-  """
-  Find the direct message chat room between the current user and another user.
-  Returns null if no DM exists.
-  """
-  directMessageChatRoom(userId: ID!): ChatRoom
   """
   Query and filter basketball stats. Leaves out the rows of anyone you are in a block with.
   """
@@ -520,20 +514,6 @@ type Mutation {
   """
   transferGameOwnership(input: TransferGameOwnershipInput!): TransferGameOwnershipResult!
   """
-  Start a livestream on a game. Creates a LivestreamMedia item.
-  """
-  startLivestream(input: StartLivestreamInput!): StartLivestreamResult!
-  """
-  End a livestream on a game. Transitions LivestreamMedia to VideoMedia.
-  A VideoMedia, such as a livestream that has already ended, is returned unchanged. An image or a link returns
-  InvalidInputError with code NOT_A_LIVESTREAM.
-  """
-  endLivestream(input: EndLivestreamInput!): EndLivestreamResult!
-  """
-  Update a livestream's title or description. Only the streamer can do this.
-  """
-  updateLivestream(input: UpdateLivestreamInput!): UpdateLivestreamResult!
-  """
   Add an external link (URL) as a GameMedia item to a game.
   Phase 2 of the Add Link flow -- call resolveUrl first to obtain the preview.
   """
@@ -542,11 +522,6 @@ type Mutation {
   Delete a GameMedia item. For uploads, also deletes the backing Resource and S3 object.
   """
   deleteGameMedia(input: DeleteGameMediaInput!): DeleteGameMediaResult!
-  """
-  Send a heartbeat for an active livestream to keep it alive.
-  Missed heartbeats trigger auto-transition to VideoMedia.
-  """
-  livestreamHeartbeat(input: LivestreamHeartbeatInput!): LivestreamHeartbeatResult!
   """
   Follow a user. Idempotent.
   """

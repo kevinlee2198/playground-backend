@@ -92,7 +92,7 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
     @EnumSource
     void deletingAMediaItemWhileItsGameIsDeleted_answersNotFound(Parent parent) throws Exception {
         TeamGame game = teamGame(parent);
-        Long mediaId = media(game.id(), "VIDEO");
+        Long mediaId = video(game.id());
 
         List<String> outcomes =
                 whileTheGameDeleteWaitsForAMember(game, () -> gameMediaService.deleteGameMedia(mediaId, admin));
@@ -131,11 +131,10 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
 
     @ParameterizedTest
     @EnumSource
-    void deletingAGameWhileItsStreamingPlayerIsDeleted_doesNotDeadlock(PlayerDelete playerDelete) throws Exception {
+    void deletingAGameWhileItsPlayerIsDeleted_doesNotDeadlock(PlayerDelete playerDelete) throws Exception {
         SinglesGame game = groupSinglesGame();
-        Long mediaId = media(game.id(), "LIVESTREAM");
 
-        try (GameRowLockGate gate = holding("game_media", mediaId)) {
+        try (GameRowLockGate gate = holding("individual_participant", game.participantId())) {
             assertThat(gate.runInQueueOrder(
                             () -> deletedPlayers(playerDelete, game),
                             () -> outcome(() -> gameService.deleteGame(game.id(), admin))))
@@ -295,18 +294,14 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
                 player.id());
     }
 
-    private Long media(Long gameId, String type) {
+    private Long video(Long gameId) {
         return jdbc.queryForObject(
-                "INSERT INTO game_media"
-                        + " (game_id, user_id, created_by, media_type, media_source, url, last_heartbeat_at)"
-                        + " VALUES (?, ?, ?, ?, 'YOUTUBE', 'https://example.test/media',"
-                        + " CASE WHEN ? = 'LIVESTREAM' THEN now() END) RETURNING id",
+                "INSERT INTO game_media (game_id, user_id, created_by, media_type, media_source, url)"
+                        + " VALUES (?, ?, ?, 'VIDEO', 'YOUTUBE', 'https://example.test/media') RETURNING id",
                 Long.class,
                 gameId,
                 admin.id(),
-                admin.id(),
-                type,
-                type);
+                admin.id());
     }
 
     private int gameRows(Long gameId) {

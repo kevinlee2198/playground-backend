@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -30,8 +29,6 @@ import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameMediaService;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameService;
-import com.wilton.playground.core.service.dto.StartLivestreamRequest;
-import com.wilton.playground.core.service.dto.UpdateLivestreamRequest;
 import com.wilton.playground.core.service.dto.UrlResolutionResult;
 import com.wilton.playground.core.service.exception.DuplicateMediaException;
 import com.wilton.playground.core.service.exception.GameNotInProgressException;
@@ -103,9 +100,7 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
                     "Test Video",
                     "A test video description",
                     "https://i.ytimg.com/vi/abc123/hqdefault.jpg",
-                    "https://www.youtube.com/embed/abc123",
-                    560,
-                    315);
+                    "https://www.youtube.com/embed/abc123");
 
             when(gameMediaService.resolveUrl(eq("https://www.youtube.com/watch?v=abc123"), eq(1L), eq(principal)))
                     .thenReturn(result);
@@ -122,8 +117,6 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
                                   description
                                   thumbnailUrl
                                   embedUrl
-                                  embedWidth
-                                  embedHeight
                                 }
                               }
                             }
@@ -143,13 +136,7 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
                     .isEqualTo("Test Video")
                     .path("resolveUrl.embedUrl")
                     .entity(String.class)
-                    .isEqualTo("https://www.youtube.com/embed/abc123")
-                    .path("resolveUrl.embedWidth")
-                    .entity(Integer.class)
-                    .isEqualTo(560)
-                    .path("resolveUrl.embedHeight")
-                    .entity(Integer.class)
-                    .isEqualTo(315);
+                    .isEqualTo("https://www.youtube.com/embed/abc123");
         }
 
         @Test
@@ -300,9 +287,7 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
                 "Title",
                 null,
                 "https://img.youtube.com/thumb.jpg",
-                "https://www.youtube.com/embed/abc123",
-                480,
-                270);
+                "https://www.youtube.com/embed/abc123");
 
         @Test
         void success_returnsAddGameMediaLinkResponse() {
@@ -564,375 +549,6 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Nested
-    class StartLivestream {
-
-        @Test
-        void success_returnsStartLivestreamResponse() {
-            PlaygroundPrincipal principal = TestConstants.principal(30L);
-            setAuthentication(principal);
-
-            GameMedia gameMedia = buildGameMedia(300L, MediaType.LIVESTREAM);
-            GameMediaGraphQLDto dto = buildGameMediaDto(300L, MediaType.LIVESTREAM, MediaSource.YOUTUBE);
-            dto.setEmbedUrl("https://www.youtube.com/embed/live/stream123");
-
-            when(conversionService.convert(any(), eq(StartLivestreamRequest.class)))
-                    .thenReturn(new StartLivestreamRequest(
-                            1L,
-                            MediaSource.YOUTUBE,
-                            "My Livestream",
-                            null,
-                            "https://www.youtube.com/live/stream123",
-                            "https://www.youtube.com/embed/live/stream123"));
-            when(gameMediaService.startLivestream(any(StartLivestreamRequest.class), eq(principal)))
-                    .thenReturn(gameMedia);
-            when(conversionService.convert(gameMedia, GameMediaGraphQLDto.class))
-                    .thenReturn(dto);
-
-            graphQlTester
-                    .document("""
-                            mutation {
-                              startLivestream(input: {
-                                gameId: "1",
-                                source: YOUTUBE,
-                                title: "My Livestream",
-                                url: "https://www.youtube.com/live/stream123",
-                                embedUrl: "https://www.youtube.com/embed/live/stream123"
-                              }) {
-                                ... on StartLivestreamResponse {
-                                  gameMedia {
-                                    __typename
-                                    id
-                                    source
-                                    embedUrl
-                                  }
-                                }
-                              }
-                            }
-                            """)
-                    .execute()
-                    .path("startLivestream.gameMedia.__typename")
-                    .entity(String.class)
-                    .isEqualTo("LivestreamMedia")
-                    .path("startLivestream.gameMedia.id")
-                    .entity(String.class)
-                    .isEqualTo("300")
-                    .path("startLivestream.gameMedia.source")
-                    .entity(String.class)
-                    .isEqualTo("YOUTUBE");
-        }
-
-        @Test
-        void gameNotInProgress_returnsGameNotInProgressError() {
-            PlaygroundPrincipal principal = TestConstants.principal(31L);
-            setAuthentication(principal);
-
-            when(conversionService.convert(any(), eq(StartLivestreamRequest.class)))
-                    .thenReturn(new StartLivestreamRequest(
-                            1L,
-                            MediaSource.YOUTUBE,
-                            "My Livestream",
-                            null,
-                            "https://www.youtube.com/live/stream123",
-                            "https://www.youtube.com/embed/live/stream123"));
-            when(gameMediaService.startLivestream(any(StartLivestreamRequest.class), eq(principal)))
-                    .thenThrow(new GameNotInProgressException("Game is not in progress"));
-
-            graphQlTester
-                    .document("""
-                            mutation {
-                              startLivestream(input: {
-                                gameId: "1",
-                                source: YOUTUBE,
-                                title: "My Livestream",
-                                url: "https://www.youtube.com/live/stream123",
-                                embedUrl: "https://www.youtube.com/embed/live/stream123"
-                              }) {
-                                ... on GameNotInProgressError {
-                                  message
-                                }
-                              }
-                            }
-                            """)
-                    .execute()
-                    .path("startLivestream.message")
-                    .entity(String.class)
-                    .isEqualTo("Game is not in progress");
-        }
-
-        @Test
-        void gameNotFound_returnsGameNotFoundError() {
-            PlaygroundPrincipal principal = TestConstants.principal(32L);
-            setAuthentication(principal);
-
-            when(conversionService.convert(any(), eq(StartLivestreamRequest.class)))
-                    .thenReturn(new StartLivestreamRequest(
-                            99L,
-                            MediaSource.YOUTUBE,
-                            "My Livestream",
-                            null,
-                            "https://www.youtube.com/live/stream123",
-                            "https://www.youtube.com/embed/live/stream123"));
-            when(gameMediaService.startLivestream(any(StartLivestreamRequest.class), eq(principal)))
-                    .thenThrow(new ResourceNotFoundException("game", "id", 99L));
-
-            graphQlTester
-                    .document("""
-                            mutation {
-                              startLivestream(input: {
-                                gameId: "99",
-                                source: YOUTUBE,
-                                title: "My Livestream",
-                                url: "https://www.youtube.com/live/stream123",
-                                embedUrl: "https://www.youtube.com/embed/live/stream123"
-                              }) {
-                                ... on GameNotFoundError {
-                                  message
-                                  gameId
-                                }
-                              }
-                            }
-                            """)
-                    .execute()
-                    .path("startLivestream.message")
-                    .entity(String.class)
-                    .matches(msg -> msg.contains("game"))
-                    .path("startLivestream.gameId")
-                    .entity(String.class)
-                    .isEqualTo("99");
-        }
-    }
-
-    @Nested
-    class EndLivestream {
-
-        @Test
-        void success_returnsEndLivestreamResponse() {
-            PlaygroundPrincipal principal = TestConstants.principal(40L);
-            setAuthentication(principal);
-
-            GameMedia gameMedia = buildGameMedia(300L, MediaType.VIDEO);
-            GameMediaGraphQLDto dto = buildGameMediaDto(300L, MediaType.VIDEO, MediaSource.YOUTUBE);
-
-            when(gameMediaService.endLivestream(eq(300L), eq(principal))).thenReturn(gameMedia);
-            when(conversionService.convert(gameMedia, GameMediaGraphQLDto.class))
-                    .thenReturn(dto);
-
-            graphQlTester
-                    .document("""
-                            mutation {
-                              endLivestream(input: { id: "300" }) {
-                                ... on EndLivestreamResponse {
-                                  gameMedia {
-                                    __typename
-                                    id
-                                    source
-                                  }
-                                }
-                              }
-                            }
-                            """)
-                    .execute()
-                    .path("endLivestream.gameMedia.__typename")
-                    .entity(String.class)
-                    .isEqualTo("VideoMedia")
-                    .path("endLivestream.gameMedia.id")
-                    .entity(String.class)
-                    .isEqualTo("300");
-        }
-
-        @Test
-        void notFound_returnsGameMediaNotFoundError() {
-            PlaygroundPrincipal principal = TestConstants.principal(41L);
-            setAuthentication(principal);
-
-            when(gameMediaService.endLivestream(eq(999L), eq(principal)))
-                    .thenThrow(new ResourceNotFoundException("gameMedia", "id", 999L));
-
-            graphQlTester
-                    .document("""
-                            mutation {
-                              endLivestream(input: { id: "999" }) {
-                                ... on GameMediaNotFoundError {
-                                  message
-                                }
-                              }
-                            }
-                            """)
-                    .execute()
-                    .path("endLivestream.message")
-                    .entity(String.class)
-                    .matches(msg -> msg.contains("gameMedia"));
-        }
-
-        @Test
-        void notALivestream_invalidInputError_fieldNull_fixedCode() {
-            PlaygroundPrincipal principal = TestConstants.principal(42L);
-            setAuthentication(principal);
-
-            when(gameMediaService.endLivestream(eq(301L), eq(principal)))
-                    .thenThrow(new InvalidInputException(null, "NOT_A_LIVESTREAM"));
-
-            graphQlTester
-                    .document("""
-                            mutation {
-                              endLivestream(input: { id: "301" }) {
-                                __typename
-                                ... on InvalidInputError { message field code }
-                              }
-                            }
-                            """)
-                    .execute()
-                    .path("endLivestream.__typename")
-                    .entity(String.class)
-                    .isEqualTo("InvalidInputError")
-                    .path("endLivestream.message")
-                    .entity(String.class)
-                    .isEqualTo("Only a livestream can be ended.")
-                    .path("endLivestream.field")
-                    .valueIsNull()
-                    .path("endLivestream.code")
-                    .entity(String.class)
-                    .isEqualTo("NOT_A_LIVESTREAM");
-        }
-    }
-
-    @Nested
-    class UpdateLivestream {
-
-        @Test
-        void success_returnsUpdateLivestreamResponse() {
-            PlaygroundPrincipal principal = TestConstants.principal(50L);
-            setAuthentication(principal);
-
-            GameMedia gameMedia = buildGameMedia(300L, MediaType.LIVESTREAM);
-            GameMediaGraphQLDto dto = buildGameMediaDto(300L, MediaType.LIVESTREAM, MediaSource.YOUTUBE);
-            dto.setTitle("Updated Title");
-
-            when(conversionService.convert(any(), eq(UpdateLivestreamRequest.class)))
-                    .thenReturn(new UpdateLivestreamRequest());
-            when(gameMediaService.updateLivestream(any(UpdateLivestreamRequest.class), eq(principal)))
-                    .thenReturn(gameMedia);
-            when(conversionService.convert(gameMedia, GameMediaGraphQLDto.class))
-                    .thenReturn(dto);
-
-            graphQlTester
-                    .document("""
-                            mutation {
-                              updateLivestream(input: { id: "300", title: "Updated Title" }) {
-                                ... on UpdateLivestreamResponse {
-                                  gameMedia {
-                                    __typename
-                                    id
-                                    title
-                                  }
-                                }
-                              }
-                            }
-                            """)
-                    .execute()
-                    .path("updateLivestream.gameMedia.__typename")
-                    .entity(String.class)
-                    .isEqualTo("LivestreamMedia")
-                    .path("updateLivestream.gameMedia.id")
-                    .entity(String.class)
-                    .isEqualTo("300")
-                    .path("updateLivestream.gameMedia.title")
-                    .entity(String.class)
-                    .isEqualTo("Updated Title");
-        }
-
-        @Test
-        void notFound_returnsGameMediaNotFoundError() {
-            PlaygroundPrincipal principal = TestConstants.principal(51L);
-            setAuthentication(principal);
-
-            when(conversionService.convert(any(), eq(UpdateLivestreamRequest.class)))
-                    .thenReturn(new UpdateLivestreamRequest());
-            when(gameMediaService.updateLivestream(any(UpdateLivestreamRequest.class), eq(principal)))
-                    .thenThrow(new ResourceNotFoundException("gameMedia", "id", 999L));
-
-            graphQlTester
-                    .document("""
-                            mutation {
-                              updateLivestream(input: { id: "999", title: "Updated Title" }) {
-                                ... on GameMediaNotFoundError {
-                                  message
-                                }
-                              }
-                            }
-                            """)
-                    .execute()
-                    .path("updateLivestream.message")
-                    .entity(String.class)
-                    .matches(msg -> msg.contains("gameMedia"));
-        }
-    }
-
-    @Nested
-    class LivestreamHeartbeat {
-
-        @Test
-        void success_returnsLivestreamHeartbeatResponse() {
-            PlaygroundPrincipal principal = TestConstants.principal(60L);
-            setAuthentication(principal);
-
-            GameMedia gameMedia = buildGameMedia(300L, MediaType.LIVESTREAM);
-            GameMediaGraphQLDto dto = buildGameMediaDto(300L, MediaType.LIVESTREAM, MediaSource.YOUTUBE);
-            dto.setEmbedUrl("https://www.youtube.com/embed/live/stream123");
-
-            when(gameMediaService.livestreamHeartbeat(eq(300L), eq(principal))).thenReturn(gameMedia);
-            when(conversionService.convert(gameMedia, GameMediaGraphQLDto.class))
-                    .thenReturn(dto);
-
-            graphQlTester
-                    .document("""
-                            mutation {
-                              livestreamHeartbeat(input: { id: "300" }) {
-                                ... on LivestreamHeartbeatResponse {
-                                  gameMedia {
-                                    __typename
-                                    id
-                                    source
-                                  }
-                                }
-                              }
-                            }
-                            """)
-                    .execute()
-                    .path("livestreamHeartbeat.gameMedia.__typename")
-                    .entity(String.class)
-                    .isEqualTo("LivestreamMedia")
-                    .path("livestreamHeartbeat.gameMedia.id")
-                    .entity(String.class)
-                    .isEqualTo("300");
-        }
-
-        @Test
-        void notFound_returnsGameMediaNotFoundError() {
-            PlaygroundPrincipal principal = TestConstants.principal(61L);
-            setAuthentication(principal);
-
-            when(gameMediaService.livestreamHeartbeat(eq(999L), eq(principal)))
-                    .thenThrow(new ResourceNotFoundException("gameMedia", "id", 999L));
-
-            graphQlTester
-                    .document("""
-                            mutation {
-                              livestreamHeartbeat(input: { id: "999" }) {
-                                ... on GameMediaNotFoundError {
-                                  message
-                                }
-                              }
-                            }
-                            """)
-                    .execute()
-                    .path("livestreamHeartbeat.message")
-                    .entity(String.class)
-                    .matches(msg -> msg.contains("gameMedia"));
-        }
-    }
-
-    @Nested
     class GameMediaConnection {
 
         @Test
@@ -963,17 +579,12 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
             GameMedia linkMedia = buildGameMedia(401L, MediaType.LINK);
             GameMedia videoMedia = buildGameMedia(402L, MediaType.VIDEO);
             GameMedia imageMedia = buildGameMedia(403L, MediaType.IMAGE);
-            GameMedia livestreamMedia = buildGameMedia(404L, MediaType.LIVESTREAM);
-            Window<GameMedia> mediaWindow = Window.from(
-                    List.of(linkMedia, videoMedia, imageMedia, livestreamMedia),
-                    index -> ScrollPosition.keyset(),
-                    false);
+            Window<GameMedia> mediaWindow =
+                    Window.from(List.of(linkMedia, videoMedia, imageMedia), index -> ScrollPosition.keyset(), false);
 
             GameMediaGraphQLDto linkDto = buildGameMediaDto(401L, MediaType.LINK, MediaSource.CUSTOM_URL);
             GameMediaGraphQLDto videoDto = buildGameMediaDto(402L, MediaType.VIDEO, MediaSource.YOUTUBE);
             GameMediaGraphQLDto imageDto = buildGameMediaDto(403L, MediaType.IMAGE, MediaSource.UPLOAD);
-            GameMediaGraphQLDto livestreamDto = buildGameMediaDto(404L, MediaType.LIVESTREAM, MediaSource.TWITCH);
-            livestreamDto.setEmbedUrl("https://player.twitch.tv/?channel=testchannel");
 
             when(gameMediaService.getGameMedia(eq(400L), any(), eq(principal), any()))
                     .thenReturn(mediaWindow);
@@ -983,8 +594,6 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
                     .thenReturn(videoDto);
             when(conversionService.convert(imageMedia, GameMediaGraphQLDto.class))
                     .thenReturn(imageDto);
-            when(conversionService.convert(livestreamMedia, GameMediaGraphQLDto.class))
-                    .thenReturn(livestreamDto);
 
             graphQlTester
                     .document("""
@@ -1018,9 +627,6 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
                     .path("game.media.edges[2].node.__typename")
                     .entity(String.class)
                     .isEqualTo("ImageMedia")
-                    .path("game.media.edges[3].node.__typename")
-                    .entity(String.class)
-                    .isEqualTo("LivestreamMedia")
                     .path("game.media.pageInfo.hasNextPage")
                     .entity(Boolean.class)
                     .isEqualTo(false)
@@ -1042,15 +648,7 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
             GameMediaGraphQLDto dto = buildGameMediaDto(501L, MediaType.IMAGE, MediaSource.UPLOAD);
 
             UrlResolutionResult resolution = new UrlResolutionResult(
-                    MediaType.IMAGE,
-                    MediaSource.UPLOAD,
-                    "https://example.com/image.jpg",
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null);
+                    MediaType.IMAGE, MediaSource.UPLOAD, "https://example.com/image.jpg", null, null, null, null);
             when(gameMediaService.resolveUrl(eq("https://example.com/image.jpg"), eq(1L), eq(principal)))
                     .thenReturn(resolution);
             when(gameMediaService.addGameMediaLink(eq(resolution), eq(1L), eq(principal)))
@@ -1091,8 +689,6 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
                     null,
                     null,
                     null,
-                    null,
-                    null,
                     null);
             when(gameMediaService.resolveUrl(eq("https://www.youtube.com/watch?v=xyz"), eq(1L), eq(principal)))
                     .thenReturn(resolution);
@@ -1120,52 +716,6 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
         }
 
         @Test
-        void livestreamMedia_typenameIsLivestreamMedia() {
-            PlaygroundPrincipal principal = TestConstants.principal(82L);
-            setAuthentication(principal);
-
-            GameMedia gameMedia = buildGameMedia(503L, MediaType.LIVESTREAM);
-            GameMediaGraphQLDto dto = buildGameMediaDto(503L, MediaType.LIVESTREAM, MediaSource.TWITCH);
-            dto.setEmbedUrl("https://player.twitch.tv/?channel=testchannel");
-
-            when(gameMediaService.startLivestream(any(StartLivestreamRequest.class), eq(principal)))
-                    .thenReturn(gameMedia);
-            when(conversionService.convert(any(), eq(StartLivestreamRequest.class)))
-                    .thenReturn(new StartLivestreamRequest(
-                            1L,
-                            MediaSource.TWITCH,
-                            "Twitch Stream",
-                            null,
-                            "https://www.twitch.tv/testchannel",
-                            "https://player.twitch.tv/?channel=testchannel"));
-            when(conversionService.convert(gameMedia, GameMediaGraphQLDto.class))
-                    .thenReturn(dto);
-
-            graphQlTester
-                    .document("""
-                            mutation {
-                              startLivestream(input: {
-                                gameId: "1",
-                                source: TWITCH,
-                                title: "Twitch Stream",
-                                url: "https://www.twitch.tv/testchannel",
-                                embedUrl: "https://player.twitch.tv/?channel=testchannel"
-                              }) {
-                                ... on StartLivestreamResponse {
-                                  gameMedia {
-                                    __typename
-                                  }
-                                }
-                              }
-                            }
-                            """)
-                    .execute()
-                    .path("startLivestream.gameMedia.__typename")
-                    .entity(String.class)
-                    .isEqualTo("LivestreamMedia");
-        }
-
-        @Test
         void linkMedia_typenameIsLinkMedia() {
             PlaygroundPrincipal principal = TestConstants.principal(83L);
             setAuthentication(principal);
@@ -1174,15 +724,7 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
             GameMediaGraphQLDto dto = buildGameMediaDto(504L, MediaType.LINK, MediaSource.CUSTOM_URL);
 
             UrlResolutionResult resolution = new UrlResolutionResult(
-                    MediaType.LINK,
-                    MediaSource.CUSTOM_URL,
-                    "https://news.example.com/article",
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    null);
+                    MediaType.LINK, MediaSource.CUSTOM_URL, "https://news.example.com/article", null, null, null, null);
             when(gameMediaService.resolveUrl(eq("https://news.example.com/article"), eq(1L), eq(principal)))
                     .thenReturn(resolution);
             when(gameMediaService.addGameMediaLink(eq(resolution), eq(1L), eq(principal)))
@@ -1358,7 +900,6 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
         dto.setType(type);
         dto.setSource(source);
         dto.setUrl("https://example.com/media/" + id);
-        dto.setCreatedAt(Instant.parse("2026-03-09T10:00:00Z"));
         return dto;
     }
 }

@@ -41,7 +41,7 @@ Spring Boot 4.0.3 GraphQL backend for a sports app that organizes and manages ga
 
 **Spring Modulith** with feature-based modules:
 
-- **core**: Game management, participants, team instances, livestreams
+- **core**: Game management, participants, team instances, game media
 - **user**: User management, follows, authentication
 - **notification**: Chat messaging, WebSocket subscriptions
 - **statistic**: Sport-specific statistics (basketball, football, pickleball, tennis, etc.)
@@ -131,7 +131,7 @@ The web client and this server share these rules. New and changed code follows t
 - Endpoint: `POST /graphql`
 - GraphiQL UI: `GET /graphiql` (local/dev only)
 - WebSocket: `ws://localhost:8080/graphql` (subscriptions)
-- Custom scalars: `DateTime`, `JSON`, `Long`, `Date` — defined in `configuration/graphql/` as custom `Coercing` classes and registered in `GraphQLConfig`. New scalars follow the same in-repo pattern (mirror `DateTimeScalar.java`); do NOT add the `graphql-java-extended-scalars` dependency. See the `graphql-best-practice` skill for details.
+- Custom scalars: `DateTime`, `Long`, `Date` — defined in `configuration/graphql/` as custom `Coercing` classes and registered in `GraphQLConfig`. New scalars follow the same in-repo pattern (mirror `DateTimeScalar.java`); do NOT add the `graphql-java-extended-scalars` dependency. See the `graphql-best-practice` skill for details.
 - **IDs are unique per-type, not globally unique.** Types implement the `Node` interface for the `id: ID!` contract, but IDs come from separate database tables. Do not implement a generic `node(id: ID!)` query. When an operation needs to identify an entity that could be one of multiple types (e.g., removing a game participant), use `@oneOf` input to explicitly specify the type.
 - **ID types:** All entity IDs are BIGINT PostgreSQL primary keys (sequence-generated). `PlaygroundUser` has a separate `keycloak_sub` column (unique, not the PK) used only by the JWT authentication converter for login/provisioning. The Keycloak `sub` never leaks past the security layer — all internal code uses the Long PK.
 - **GraphQL ID scalar:** All entity IDs use `ID!` in the GraphQL schema. It's up to the implementation to decide the backing type — Spring GraphQL auto-coerces between `String` and `Long`. Never change `ID!` to `Long!` for entity identifiers.

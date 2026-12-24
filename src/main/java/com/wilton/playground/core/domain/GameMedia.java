@@ -17,16 +17,12 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
-import java.time.Instant;
-import org.hibernate.annotations.DynamicUpdate;
 
 @Entity
-@DynamicUpdate
 @Table(
         name = "game_media",
         indexes = {
             @Index(name = "game_media_game_id_idx", columnList = "game_id"),
-            @Index(name = "game_media_game_type_idx", columnList = "game_id, media_type"),
             @Index(name = "game_media_user_idx", columnList = "user_id"),
             @Index(name = "game_media_resource_idx", columnList = "resource_id")
         })
@@ -65,27 +61,15 @@ public class GameMedia extends AbstractAuditingEntity<Long> {
     @Column(name = "embed_url")
     private String embedUrl;
 
-    @Column(name = "embed_width")
-    private Integer embedWidth;
-
-    @Column(name = "embed_height")
-    private Integer embedHeight;
-
     @Column(name = "thumbnail_url")
     private String thumbnailUrl;
 
     @Column(name = "title")
     private String title;
 
-    @Column(name = "description")
-    private String description;
-
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "resource_id")
     private ResourceMetadata resource;
-
-    @Column(name = "last_heartbeat_at")
-    private Instant lastHeartbeatAt;
 
     public Long getId() {
         return id;
@@ -143,22 +127,6 @@ public class GameMedia extends AbstractAuditingEntity<Long> {
         this.embedUrl = embedUrl;
     }
 
-    public Integer getEmbedWidth() {
-        return embedWidth;
-    }
-
-    public void setEmbedWidth(Integer embedWidth) {
-        this.embedWidth = embedWidth;
-    }
-
-    public Integer getEmbedHeight() {
-        return embedHeight;
-    }
-
-    public void setEmbedHeight(Integer embedHeight) {
-        this.embedHeight = embedHeight;
-    }
-
     public String getThumbnailUrl() {
         return thumbnailUrl;
     }
@@ -175,27 +143,11 @@ public class GameMedia extends AbstractAuditingEntity<Long> {
         this.title = title;
     }
 
-    public String getDescription() {
-        return description;
-    }
-
-    public void setDescription(String description) {
-        this.description = description;
-    }
-
     public ResourceMetadata getResource() {
         return resource;
     }
 
     public void setResource(ResourceMetadata resource) {
         this.resource = resource;
-    }
-
-    public Instant getLastHeartbeatAt() {
-        return lastHeartbeatAt;
-    }
-
-    public void setLastHeartbeatAt(Instant lastHeartbeatAt) {
-        this.lastHeartbeatAt = lastHeartbeatAt;
     }
 }

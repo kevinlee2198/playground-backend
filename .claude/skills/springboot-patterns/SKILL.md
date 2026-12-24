@@ -13,7 +13,7 @@ Feature-based modules, each following `controller → service → repository →
 
 ```
 src/main/java/com/wilton/playground/
-  core/         # Game management, participants, team instances, livestreams
+  core/         # Game management, participants, team instances, game media
   user/         # User management, follows, authentication
   notification/ # Chat messaging, WebSocket subscriptions
   statistic/    # Sport-specific statistics
@@ -187,4 +187,4 @@ log.info("create_game userId={}", principal.getId());
 - `@Autowired` constructor injection (never field injection, never `@Lazy`)
 - `@Transactional(readOnly = true)` for read operations
 - GraphQL schemas in `src/main/resources/graphql/*.graphqls`
-- Custom scalars: `DateTime`, `JSON`, `Long`
+- Custom scalars: `DateTime`, `Long`

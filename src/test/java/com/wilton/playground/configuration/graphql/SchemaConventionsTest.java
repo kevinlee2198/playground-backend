@@ -156,17 +156,10 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             shownText("ImageMedia.url"),
             shownText("ImageMedia.thumbnailUrl"),
             shownText("VideoMedia.title"),
-            shownText("VideoMedia.description"),
             shownText("VideoMedia.url"),
             shownText("VideoMedia.thumbnailUrl"),
             shownText("VideoMedia.embedUrl"),
-            shownText("LivestreamMedia.title"),
-            shownText("LivestreamMedia.description"),
-            shownText("LivestreamMedia.url"),
-            shownText("LivestreamMedia.thumbnailUrl"),
-            shownText("LivestreamMedia.embedUrl"),
             shownText("LinkMedia.title"),
-            shownText("LinkMedia.description"),
             shownText("LinkMedia.url"),
             shownText("LinkMedia.thumbnailUrl"),
             shownText("GroupChatRoom.name"),
@@ -252,10 +245,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     "FeedIntegrationTest.ViewerFollowingUsers#viewerBlocksSomeoneTheyFollow_thatPersonIsNotInNodes"),
             pinned(
                     "ImageMedia.addedBy",
-                    BlockTreatment.NOT_REACHABLE_IN_A_BLOCK,
-                    "GameMediaIntegrationTest.Authorization#blockedUserMedia_isExcludedFromGameMedia"),
-            pinned(
-                    "LivestreamMedia.addedBy",
                     BlockTreatment.NOT_REACHABLE_IN_A_BLOCK,
                     "GameMediaIntegrationTest.Authorization#blockedUserMedia_isExcludedFromGameMedia"),
             pinned(
@@ -393,11 +382,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
     static final Map<String, Supplier<Object>> EXPLICIT_RESOLVER_SAMPLES = Map.of(
             "ImageMedia", () -> gameMediaOfType(MediaType.IMAGE),
             "VideoMedia", () -> gameMediaOfType(MediaType.VIDEO),
-            "LivestreamMedia", () -> gameMediaOfType(MediaType.LIVESTREAM),
             "LinkMedia", () -> gameMediaOfType(MediaType.LINK));
-
-    static final Set<String> UNION_MEMBERS_WITHOUT_DTO =
-            Set.of("SeasonHasReferencedGamesError", "SeasonNotMutableError", "SportTypeImmutableError");
 
     private static final String NOT_FOUND_SERIES_ACCESS =
             "not-found: game_series.yaml read == act, SeriesAccess.lockAsMember -> GameSeriesNotFoundError";
@@ -1505,10 +1490,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     "CancelGameInvitationResult",
                     "AddGameMediaLinkResult",
                     "DeleteGameMediaResult",
-                    "StartLivestreamResult",
-                    "EndLivestreamResult",
-                    "UpdateLivestreamResult",
-                    "LivestreamHeartbeatResult",
                     "ConfirmGameMediaUploadResult",
                     "ReportGameIssueResult");
 
@@ -1607,8 +1588,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                 }
             }
             assertThat(failures)
-                    .as("Name the Java class <SchemaType> or <SchemaType>GraphQLDto, or list the member in"
-                            + " UNION_MEMBERS_WITHOUT_DTO")
+                    .as("Name the Java class <SchemaType> or <SchemaType>GraphQLDto")
                     .isEmpty();
         }
 
@@ -1646,9 +1626,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             for (GraphQLObjectType member : membersOf(abstractType, schema)) {
                 Object sample = sampleFor(member.getName());
                 if (sample == null) {
-                    if (!UNION_MEMBERS_WITHOUT_DTO.contains(member.getName())) {
-                        failures.add(abstractType.getName() + " -> " + member.getName() + ": no Java class");
-                    }
+                    failures.add(abstractType.getName() + " -> " + member.getName() + ": no Java class");
                     continue;
                 }
                 TypeResolutionEnvironment env = TypeResolutionParameters.newParameters()

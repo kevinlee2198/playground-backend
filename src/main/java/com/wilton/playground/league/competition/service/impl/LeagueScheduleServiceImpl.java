@@ -17,7 +17,6 @@ import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.event.GameForfeitedEvent;
 import com.wilton.playground.league.competition.event.GameRescheduledEvent;
-import com.wilton.playground.league.competition.event.TeamInstanceRefreshedFromTemplateEvent;
 import com.wilton.playground.league.competition.repository.GameResultRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
@@ -271,8 +270,6 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
         if (differs) {
             gameEventPublisher.pushGameUpdated(gameId);
         }
-        eventPublisher.publishEvent(
-                new TeamInstanceRefreshedFromTemplateEvent(saved.getId(), sourceTeam.getId(), gameId, principal.id()));
         log.debug(
                 "Refreshed team_instance {} from league_team {} ({} roster members)",
                 saved.getId(),

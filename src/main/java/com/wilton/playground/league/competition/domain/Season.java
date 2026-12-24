@@ -1,7 +1,6 @@
 package com.wilton.playground.league.competition.domain;
 
 import com.wilton.playground.common.domain.AbstractAuditingEntity;
-import com.wilton.playground.league.shared.service.dto.GameDefaults;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -14,8 +13,6 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import jakarta.validation.constraints.NotNull;
 import java.time.LocalDate;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "season")
@@ -45,10 +42,6 @@ public class Season extends AbstractAuditingEntity<Long> {
 
     @Column(name = "end_date")
     private LocalDate endDate;
-
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "game_defaults_override", columnDefinition = "jsonb")
-    private GameDefaults gameDefaultsOverride;
 
     @Version
     @Column(name = "version")
@@ -100,14 +93,6 @@ public class Season extends AbstractAuditingEntity<Long> {
 
     public void setEndDate(LocalDate endDate) {
         this.endDate = endDate;
-    }
-
-    public GameDefaults getGameDefaultsOverride() {
-        return gameDefaultsOverride;
-    }
-
-    public void setGameDefaultsOverride(GameDefaults gameDefaultsOverride) {
-        this.gameDefaultsOverride = gameDefaultsOverride;
     }
 
     public Long getVersion() {

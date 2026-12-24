@@ -34,10 +34,10 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * <p>Transactions that write a {@code game} row load it here first, and so do those that decide on
      * {@code game_status} before they write rosters, scores, results or invitations; several games go through
      * {@link #findWithLockByIdInOrderByIdAsc}. Statistic saves take the share lock instead (below). Adding a media link,
-     * asking for and confirming an upload, starting a livestream and sending reminders take no game lock: they decide on
-     * the {@code game_status} of a plain read. Transactions that load the game here include {@code deleteGame},
-     * which locks before its cascade deletes the child rows, and changes of the owner or the editors, which write no
-     * {@code game} row but decide on the members the lock protects. Sending game invitations takes it too, so that two
+     * asking for and confirming an upload and sending reminders take no game lock: they decide on the
+     * {@code game_status} of a plain read. Transactions that load the game here include {@code deleteGame}, which locks
+     * before its cascade deletes the child rows, and changes of the owner or the editors, which write no {@code game}
+     * row but decide on the members the lock protects. Sending game invitations takes it too, so that two
      * senders never insert invitations to one game at the same time. Roster writers (adds through
      * {@code UserRosterCommands}, guests added to a team, member removal, roster replacement, team and individual
      * deletes) and score writers take this lock before loading any team instance or participant. The mutations
@@ -65,21 +65,19 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * individual_participant → occurrence_rsvp rows of the game → stats rows → game_tag / game_self_removal /
      * game_add_notice → game_invitation → game_media → game_revision (last, at commit, ascending id,
      * {@link #raiseRevisions}). An update of teams locks their {@code team_instance} rows (ascending id) before
-     * loading them. A delete of teams locks these rows the same way and then the {@code game_media} rows of the
-     * livestreams it ends, as member removal does; the rows of the teams' members and guests go after them, with the
-     * teams. A delete of individual participants locks their rows (ascending id) before the {@code game_media} rows of
-     * the livestreams it ends. {@code deleteGame} locks these rows right after the game, before its cascade loads
-     * them: team_instance → individual_participant → game_invitation → game_media, each in ascending id order. The rows
-     * of team members and guests and of {@code game_member} go after them, with the cascade. Accepting, declining and
-     * cancelling a game invitation lock only its {@code game_invitation} row before {@code game_revision}. Editing a
-     * livestream, ending it by hand and deleting a media item lock its {@code game_media} row before
-     * {@code game_revision}; the delete of an upload takes its {@code resource_metadata} row in between. Withdrawing
-     * from an occurrence and leaving a group lock the game and then its {@code individual_participant} rows (ascending
-     * id) before they load that game's {@code occurrence_rsvp} rows, which a delete of the game or of an individual
-     * participant updates through their foreign keys. On a game with teams, both lock the person's team only after
-     * these rows; that is safe because everything that locks a team locks its game first. Leaving a group deletes the
-     * {@code occurrence_rsvp} rows that have no game last, so that it also finds those whose game was deleted while it
-     * waited.
+     * loading them. A delete of teams locks these rows the same way; the rows of the teams' members and guests go
+     * after them, with the teams. A delete of individual participants locks their rows (ascending id).
+     * {@code deleteGame} locks these rows right after the game, before its cascade loads them: team_instance →
+     * individual_participant → game_invitation → game_media, each in ascending id order. The rows of team members and
+     * guests and of {@code game_member} go after them, with the cascade. Accepting, declining and cancelling a game
+     * invitation lock only its {@code game_invitation} row before {@code game_revision}. Deleting a media item locks
+     * its {@code game_media} row before {@code game_revision}; the delete of an upload takes its
+     * {@code resource_metadata} row in between. Withdrawing from an occurrence and leaving a group lock the game and
+     * then its {@code individual_participant} rows (ascending id) before they load that game's
+     * {@code occurrence_rsvp} rows, which a delete of the game or of an individual participant updates through their
+     * foreign keys. On a game with teams, both lock the person's team only after these rows; that is safe because
+     * everything that locks a team locks its game first. Leaving a group deletes the {@code occurrence_rsvp} rows that
+     * have no game last, so that it also finds those whose game was deleted while it waited.
      *
      * <p>Statistic saves: parent (share) → game ({@code FOR SHARE}, ascending id,
      * {@link #findWithShareLockByIdInOrderByIdAsc}) → stats rows (advisory row locks before the rows) →

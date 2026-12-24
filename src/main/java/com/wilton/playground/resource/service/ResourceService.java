@@ -1,7 +1,6 @@
 package com.wilton.playground.resource.service;
 
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.UploadPurpose;
@@ -111,17 +110,4 @@ public interface ResourceService {
     Map<Long, ResourceMetadata> getCurrentByOwners(UploadPurpose purpose, Collection<Long> ownerEntityIds);
 
     int cleanupStaleResources(Instant threshold);
-
-    /**
-     * Return PERMANENT game media resources, filtered by Cerbos PlanResources to exclude content
-     * uploaded by users that the principal has blocked.
-     *
-     * @param gameId             the game whose media to fetch
-     * @param scrollable         pagination parameters
-     * @param principal          the authenticated user (may be null for anonymous access)
-     * @param blockedUserContext the blocked-user context for the current request
-     * @return window of visible resources
-     */
-    Window<ResourceMetadata> getGameMedia(
-            Long gameId, Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext);
 }

@@ -152,21 +152,6 @@ class ResourceAttributeEnrichersTest {
     }
 
     @Test
-    void participantGameContext_returnsOwnerEditorVisibilityAndInviteeKeys() {
-        ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.participantGameContext(
-                1L, List.of(2L), GameVisibility.PUBLIC, List.of(3L), List.of(4L));
-
-        Map<String, PermissionAttribute> attrs = enricher.enrich();
-
-        assertEquals(5, attrs.size());
-        assertTrue(attrs.containsKey("game_owner_id"));
-        assertTrue(attrs.containsKey("game_editor_ids"));
-        assertTrue(attrs.containsKey("game_visibility"));
-        assertTrue(attrs.containsKey("game_pending_invitee_ids"));
-        assertTrue(attrs.containsKey("game_accepted_invitee_ids"));
-    }
-
-    @Test
     void individualParticipantContext_returnsAllKeysWhenUserIdPresent() {
         ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.individualParticipantContext(
                 1L, List.of(), GameVisibility.PROTECTED, 5L, List.of(), List.of(), "IN_PROGRESS", false);
@@ -288,27 +273,6 @@ class ResourceAttributeEnrichersTest {
     }
 
     @Test
-    void gameParticipants_returnsMapWithGameParticipantIdsKey() {
-        ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.gameParticipants(List.of(10L, 11L));
-
-        Map<String, PermissionAttribute> attrs = enricher.enrich();
-
-        assertEquals(1, attrs.size());
-        assertTrue(attrs.containsKey("game_participant_ids"));
-        assertNotNull(attrs.get("game_participant_ids"));
-    }
-
-    @Test
-    void gameParticipants_emptyListProducesNonNullAttribute() {
-        ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.gameParticipants(List.of());
-
-        Map<String, PermissionAttribute> attrs = enricher.enrich();
-
-        assertTrue(attrs.containsKey("game_participant_ids"));
-        assertNotNull(attrs.get("game_participant_ids"));
-    }
-
-    @Test
     void gameContext_returnsOwnerEditorAndParticipantKeys() {
         ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.gameContext(1L, List.of(2L), List.of(10L, 11L));
 
@@ -328,27 +292,6 @@ class ResourceAttributeEnrichersTest {
         Map<String, PermissionAttribute> second = enricher.enrich();
 
         assertEquals(first.keySet(), second.keySet());
-    }
-
-    @Test
-    void teamMembers_returnsMapWithTeamMemberIdsKey() {
-        ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.teamMembers(List.of(10L));
-
-        Map<String, PermissionAttribute> attrs = enricher.enrich();
-
-        assertEquals(1, attrs.size());
-        assertTrue(attrs.containsKey("team_member_ids"));
-        assertNotNull(attrs.get("team_member_ids"));
-    }
-
-    @Test
-    void teamMembers_emptyListProducesNonNullAttribute() {
-        ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.teamMembers(List.of());
-
-        Map<String, PermissionAttribute> attrs = enricher.enrich();
-
-        assertTrue(attrs.containsKey("team_member_ids"));
-        assertNotNull(attrs.get("team_member_ids"));
     }
 
     @Test
@@ -432,17 +375,6 @@ class ResourceAttributeEnrichersTest {
         assertThrows(
                 IllegalStateException.class,
                 () -> ResourceAttributeEnrichers.gameMemberList(members, TestMember::userId, TestMember::role));
-    }
-
-    @Test
-    void subjectUser_returnsMapWithSubjectUserIdKey() {
-        ResourceAttributeEnricher enricher = ResourceAttributeEnrichers.subjectUser(456L);
-
-        Map<String, PermissionAttribute> attrs = enricher.enrich();
-
-        assertEquals(1, attrs.size());
-        assertTrue(attrs.containsKey("subject_user_id"));
-        assertNotNull(attrs.get("subject_user_id"));
     }
 
     @Test

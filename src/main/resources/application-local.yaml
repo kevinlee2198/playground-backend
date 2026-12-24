@@ -25,10 +25,6 @@ spring:
     graphiql:
       enabled: true
 
-  mail:
-    host: localhost
-    port: 1025
-
   docker:
     compose:
       file: compose-local.yaml

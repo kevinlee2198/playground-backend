@@ -34,7 +34,6 @@ public class AuthenticationGraphQlInterceptor implements WebGraphQlInterceptor, 
     private final JwtDecoder jwtDecoder;
     private final PlaygroundPrincipalJwtAuthenticationConverter converter;
     private final BlockedUserContext.Factory blockedUserContextFactory;
-    private final WebSocketSessionRegistry registry;
     private final WebSocketExpiryScheduler expiryScheduler;
 
     @Autowired
@@ -42,12 +41,10 @@ public class AuthenticationGraphQlInterceptor implements WebGraphQlInterceptor, 
             JwtDecoder jwtDecoder,
             PlaygroundPrincipalJwtAuthenticationConverter converter,
             BlockedUserContext.Factory blockedUserContextFactory,
-            WebSocketSessionRegistry registry,
             WebSocketExpiryScheduler expiryScheduler) {
         this.jwtDecoder = jwtDecoder;
         this.converter = converter;
         this.blockedUserContextFactory = blockedUserContextFactory;
-        this.registry = registry;
         this.expiryScheduler = expiryScheduler;
     }
 
@@ -111,8 +108,6 @@ public class AuthenticationGraphQlInterceptor implements WebGraphQlInterceptor, 
                     .orElse(null);
             if (result != null) {
                 sessionInfo.getAttributes().put(PRINCIPAL_KEY, result.principal());
-                registry.associateUser(
-                        sessionInfo.getId(), result.principal().id().toString());
                 log.info(
                         "WebSocket connection_init authenticated user {} on session {}",
                         result.principal().id(),

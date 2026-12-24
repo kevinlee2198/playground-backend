@@ -81,11 +81,6 @@ public final class SecurityUtil {
         return Optional.empty();
     }
 
-    public static Optional<PlaygroundPrincipal> extractPrincipalFromToken(
-            String token, JwtDecoder jwtDecoder, Converter<Jwt, AbstractAuthenticationToken> converter) {
-        return extractAuthenticationResult(token, jwtDecoder, converter).map(AuthenticationResult::principal);
-    }
-
     public static Optional<Long> getPrincipalUserId() {
         return getPrincipal().map(PlaygroundPrincipal::id);
     }

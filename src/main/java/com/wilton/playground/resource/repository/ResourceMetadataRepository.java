@@ -14,12 +14,10 @@ import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.QueryHints;
 
-public interface ResourceMetadataRepository
-        extends JpaRepository<ResourceMetadata, Long>, JpaSpecificationExecutor<ResourceMetadata> {
+public interface ResourceMetadataRepository extends JpaRepository<ResourceMetadata, Long> {
     Window<ResourceMetadata> findByPurposeAndOwnerEntityIdAndResourceStatus(
             UploadPurpose purpose,
             Long ownerEntityId,

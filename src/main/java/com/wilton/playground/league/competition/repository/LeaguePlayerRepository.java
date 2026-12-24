@@ -13,8 +13,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface LeaguePlayerRepository extends JpaRepository<LeaguePlayer, Long> {
 
-    Optional<LeaguePlayer> findByLeagueIdAndUserIdAndStatusNot(Long leagueId, Long userId, PlayerStatus status);
-
     Optional<LeaguePlayer> findByLeagueIdAndUserId(Long leagueId, Long userId);
 
     List<LeaguePlayer> findByLeagueIdAndStatus(Long leagueId, PlayerStatus status);
