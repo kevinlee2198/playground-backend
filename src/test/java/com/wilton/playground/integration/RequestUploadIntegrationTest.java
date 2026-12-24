@@ -1,5 +1,7 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.UploadTestFixtures.INPUT;
+import static com.wilton.playground.integration.UploadTestFixtures.REFUSED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -23,10 +25,6 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
 
     private static final String UPLOAD_URL = "https://bucket.test/put";
     private static final String UNKNOWN_ID = "999999999";
-    private static final Map<String, Object> REFUSED =
-            Map.of("__typename", "RefusedError", "message", "This can't be done now");
-    private static final Map<String, Object> INPUT =
-            Map.of("__typename", "InputError", "message", "Check what you entered");
 
     @Autowired
     private S3Client s3Client;

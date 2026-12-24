@@ -34,6 +34,10 @@ import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignReques
  */
 final class UploadTestFixtures {
 
+    static final Map<String, Object> REFUSED =
+            Map.of("__typename", "RefusedError", "message", "This can't be done now");
+    static final Map<String, Object> INPUT = Map.of("__typename", "InputError", "message", "Check what you entered");
+
     private final S3Client s3Client;
     private final S3Presigner s3Presigner;
     private final JdbcTemplate jdbcTemplate;

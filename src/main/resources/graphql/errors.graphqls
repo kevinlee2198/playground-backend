@@ -260,7 +260,7 @@ type ResourceNotFoundError implements Error {
 
 """
 The stored bytes failed verification at sendChatMessage. The upload stays pending. After NOT_UPLOADED, PUT the file and
-confirm again while the upload URL is valid, or request a new upload once it has expired. After
+send the message again while the upload URL is valid, or request a new upload once it has expired. After
 CONTENT_MISMATCH the stored file has been deleted, so request a new upload.
 """
 type UploadRejectedError implements Error {

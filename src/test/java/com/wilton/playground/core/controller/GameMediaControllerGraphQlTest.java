@@ -415,15 +415,6 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
     @Nested
     class ConfirmGameMediaUpload {
 
-        private static final String CONFIRM = """
-                mutation {
-                  confirmGameMediaUpload(input: { resourceId: "%s" }) {
-                    __typename
-                    ... on ConfirmGameMediaUploadResponse { gameMedia { __typename id } }
-                  }
-                }
-                """;
-
         @Test
         void success_returnsResponse() {
             PlaygroundPrincipal principal = TestConstants.principal(40L);
@@ -436,7 +427,14 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
                     .thenReturn(dto);
 
             graphQlTester
-                    .document(CONFIRM.formatted("10"))
+                    .document("""
+                            mutation {
+                              confirmGameMediaUpload(input: { resourceId: "10" }) {
+                                __typename
+                                ... on ConfirmGameMediaUploadResponse { gameMedia { __typename id } }
+                              }
+                            }
+                            """)
                     .execute()
                     .path("confirmGameMediaUpload.__typename")
                     .entity(String.class)

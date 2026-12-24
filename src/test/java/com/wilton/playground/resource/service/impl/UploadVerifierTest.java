@@ -48,7 +48,6 @@ class UploadVerifierTest {
 
     private ResourceMetadata pending(UploadPurpose purpose, String mimeType, long size) {
         ResourceMetadata pending = new ResourceMetadata();
-        pending.setId(7L);
         pending.setPurpose(purpose);
         pending.setKey(KEY);
         pending.setMimeType(mimeType);
