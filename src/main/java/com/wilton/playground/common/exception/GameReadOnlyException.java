@@ -1,6 +1,6 @@
 package com.wilton.playground.common.exception;
 
-public class GameReadOnlyException extends RuntimeException {
+public class GameReadOnlyException extends RefusedException {
 
     private final Long gameId;
 

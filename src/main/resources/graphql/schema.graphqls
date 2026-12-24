@@ -484,7 +484,7 @@ type Mutation {
   startGame(input: StartGameInput!): StartGameResult!
   """
   End a game.
-  Returns GameReadOnlyError once the Game's League or Group is archived.
+  Refused when the game is not in progress, is archived, or would end before it started.
   """
   endGame(input: EndGameInput!): EndGameResult!
   """

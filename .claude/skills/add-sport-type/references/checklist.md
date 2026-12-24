@@ -21,8 +21,6 @@ Use an existing sport as a reference implementation:
 {SPORT},
 ```
 
-`SOFTBALL` and `SWIM` are already in this enum but not supported: they have no metadata, no statistics and are not in the GraphQL enum. To support one of them, skip this step and take it out of the `case SOFTBALL, SWIM` branches named in steps 9 and 11.
-
 ### 1b. Create format enum (if sport has format variants)
 
 **Create:** `src/main/java/com/wilton/playground/core/domain/sport/{Sport}Format.java`
@@ -475,7 +473,7 @@ Add a method `{sport}Metadata(...)` to **`core/controller/dto/GameMetadataRespon
 
 ## Step 9: Service Implementations - Switch Statements
 
-These are the most numerous changes. The Java compiler flags the switches on sealed interfaces, and the switches on `SportType` in 9c. The switches on `SportType` in `GameMetadataServiceImpl` and `ParticipantMetadataServiceImpl` have a `default` branch: a missed case there compiles and then fails, or returns nothing, at run time.
+These are the most numerous changes. The Java compiler flags the switches on sealed interfaces, and the switches on `SportType` in 9c. The switches on `SportType` for individual participants in `ParticipantMetadataServiceImpl` have a `default` branch: a missed case there compiles and then fails, or returns nothing, at run time.
 
 ### 9a. GameMetadataServiceImpl
 
@@ -771,7 +769,7 @@ Every statistics category:
 Adding a sport type touches ~90 files, tests included, across many layers. Organize commits by dependency order so each one compiles on its own and the PR is reviewable:
 
 1. **Format enum** (if applicable) - New `{Sport}Format.java` (additive, nothing breaks)
-2. **Core scaffolding** - SportType enum, game.graphqls and game-result.graphqls changes, domain entities, sealed permits, repositories, service DTOs, GraphQL DTOs, converters, service impls, league module, controllers, type resolvers, DB migration. The switch in `StatisticParticipantRemovalHook` needs the new value to compile: add it to the `case SOFTBALL, SWIM` branch until commit 3
+2. **Core scaffolding** - SportType enum, game.graphqls and game-result.graphqls changes, domain entities, sealed permits, repositories, service DTOs, GraphQL DTOs, converters, service impls, league module, controllers, type resolvers, DB migration. The switch in `StatisticParticipantRemovalHook` needs the new value to compile: add `case {SPORT} -> List.of();` until commit 3
 3. **Statistics module** - Statistics entity, repository, service, removal hook, controller, DTOs, converters, GraphQL schema, DB table
 4. **Cerbos policies** - Authorization policy YAML files, `STAT_RESOURCE_BY_SPORT` (step 9d), `docs/authorization.md`
 5. **Tests** - All new/updated test files
@@ -797,7 +795,7 @@ After all changes, run:
 
 The Java compiler is your best friend here - a missed `case` in a switch without a `default` is a compile error. But manually verify:
 - [ ] GraphQL schema has all new types in unions and @oneOf inputs
-- [ ] The switches with a `default` have the new case: `GameMetadataServiceImpl`, `ParticipantMetadataServiceImpl`, the type resolvers in `GraphQLConfig`
+- [ ] The switches with a `default` have the new case: the individual-participant switches in `ParticipantMetadataServiceImpl`, the type resolvers in `GraphQLConfig`
 - [ ] The three `if`/`else` input converters of step 8 and the two of the league module know the sport
 - [ ] Database tables are created with correct FK relationships
 - [ ] Cerbos policy exists for the sport's statistics, and `STAT_RESOURCE_BY_SPORT` names it

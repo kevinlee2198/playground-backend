@@ -119,8 +119,8 @@ Keep enabled for local/dev (GraphiQL needs it).
 
 GraphQL errors should not leak internal details:
 
-- Domain exceptions (entity not found, validation) → meaningful GraphQL errors with appropriate classification
-- `AccessDeniedException` → `UNAUTHORIZED` classification
+- In a converted mutation, a domain exception extends `RefusedException` or `InputException`, or is a `RateLimitedException`, and becomes `RefusedError`, `InputError` or `RateLimitedError` in the union. The controller does not catch it. `UnconvertedMutations` lists the mutations that still catch and map their own.
+- `AccessDeniedException` → `RefusedError` in a converted mutation, a `FORBIDDEN` error elsewhere (the statistics saves answer `NotAllowedError` in their union), and `UNAUTHORIZED` only when the caller is not signed in.
 - Unexpected exceptions → generic error message, details logged server-side only
 - Never expose stack traces, SQL errors, or internal class names in GraphQL responses
 

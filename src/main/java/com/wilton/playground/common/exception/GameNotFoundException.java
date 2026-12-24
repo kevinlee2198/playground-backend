@@ -1,6 +1,6 @@
 package com.wilton.playground.common.exception;
 
-public class GameNotFoundException extends RuntimeException {
+public class GameNotFoundException extends RefusedException {
 
     private final Long gameId;
 

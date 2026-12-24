@@ -1457,7 +1457,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
         void gameWriteUnions_carryGameReadOnlyError() {
             List<String> unions = List.of(
                     "StartGameResult",
-                    "EndGameResult",
                     "FinalizeGameResultsResult",
                     "UnfinalizeGameResultsResult",
                     "CancelGameResult",

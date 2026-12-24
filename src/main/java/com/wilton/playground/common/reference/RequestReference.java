@@ -3,6 +3,7 @@ package com.wilton.playground.common.reference;
 import graphql.GraphQLContext;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.UUID;
+import org.slf4j.MDC;
 
 /** The random id that names one request, or one operation on a socket, in the answer and in the log. */
 public final class RequestReference {
@@ -24,5 +25,9 @@ public final class RequestReference {
 
     public static String of(GraphQLContext context) {
         return context.get(ATTRIBUTE);
+    }
+
+    public static String current() {
+        return MDC.get(LOG_KEY);
     }
 }

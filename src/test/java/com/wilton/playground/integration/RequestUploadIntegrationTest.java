@@ -227,6 +227,7 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
         assertThat(limited).isNotNull();
         assertThat(limited.get("retryAfterSeconds")).isInstanceOf(Integer.class);
         assertThat((Integer) limited.get("retryAfterSeconds")).isGreaterThanOrEqualTo(1);
+        assertThat((String) limited.get("reference")).hasSize(36);
     }
 
     @Test
@@ -332,7 +333,7 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
                             ... on Error { message }
                             ... on InvalidInputError { field code }
                             ... on UploadTargetNotFoundError { targetId }
-                            ... on RateLimitedError { retryAfterSeconds }
+                            ... on RateLimitedError { retryAfterSeconds reference }
                           }
                         }
                         """.formatted(contextLiteral))

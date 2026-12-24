@@ -255,15 +255,15 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
 
         for (String call : List.of(
                 "startGame(input: { id: %s })",
-                "endGame(input: { id: %s })",
-                "cancelGame(input: { gameId: %s })",
-                "unfinalizeGameResults(input: { id: %s })")) {
+                "cancelGame(input: { gameId: %s })", "unfinalizeGameResults(input: { id: %s })")) {
             assertThat(mutation(
                             owner, call.formatted(gameId), "... on InvalidGameStatusTransitionError { currentStatus }"))
                     .as(call)
                     .containsEntry("__typename", "InvalidGameStatusTransitionError")
                     .containsEntry("currentStatus", "COMPLETE");
         }
+        assertThat(mutationTypename(owner, "endGame(input: { id: %s })".formatted(gameId)))
+                .isEqualTo("RefusedError");
         assertThat(jdbcTemplate.queryForObject(
                         "SELECT game_status FROM game WHERE id = ?", String.class, Long.parseLong(gameId)))
                 .isEqualTo("COMPLETE");

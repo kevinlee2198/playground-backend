@@ -34,6 +34,7 @@ import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.StatEntryMode;
+import com.wilton.playground.core.exception.GameEndBeforeStartException;
 import com.wilton.playground.core.exception.GameParentLockMismatchException;
 import com.wilton.playground.core.exception.InsufficientGameRoleException;
 import com.wilton.playground.core.repository.GameRepository;
@@ -517,7 +518,7 @@ class GameLifecycleServiceImplTest {
         }
 
         @Test
-        void endDateBeforeStartDate_throwsIllegalArgument() {
+        void endDateBeforeStartDate_throwsGameEndBeforeStart() {
             Game game = createGame(1L, 1L, GameStatus.IN_PROGRESS);
             game.setStartDate(Instant.parse("2025-06-01T12:00:00Z"));
             when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
@@ -527,7 +528,7 @@ class GameLifecycleServiceImplTest {
             Instant endBeforeStart = Instant.parse("2025-05-01T00:00:00Z");
 
             assertThrows(
-                    IllegalArgumentException.class,
+                    GameEndBeforeStartException.class,
                     () -> lifecycleService.endGame(1L, endBeforeStart, TestConstants.principal(1L)));
         }
 

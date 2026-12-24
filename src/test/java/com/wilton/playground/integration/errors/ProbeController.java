@@ -4,6 +4,9 @@ import static com.wilton.playground.integration.errors.ProbeConfiguration.MARKER
 
 import com.wilton.playground.common.domain.geo.Address;
 import com.wilton.playground.common.domain.geo.Location;
+import com.wilton.playground.common.exception.InputException;
+import com.wilton.playground.common.exception.RateLimitedException;
+import com.wilton.playground.common.exception.RefusedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.repository.geo.LocationRepository;
 import java.util.List;
@@ -19,6 +22,7 @@ import org.springframework.graphql.data.method.annotation.SubscriptionMapping;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
+import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Flux;
 
 @TestComponent
@@ -27,11 +31,13 @@ class ProbeController {
 
     private final LocationRepository locationRepository;
     private final ProbeStep step;
+    private final ProbeTransaction transaction;
 
     @Autowired
-    ProbeController(LocationRepository locationRepository, ProbeStep step) {
+    ProbeController(LocationRepository locationRepository, ProbeStep step, ProbeTransaction transaction) {
         this.locationRepository = locationRepository;
         this.step = step;
+        this.transaction = transaction;
     }
 
     enum ProbeFailure {
@@ -40,7 +46,11 @@ class ProbeController {
         BROKEN_CONSTRAINT,
         ILLEGAL_ARGUMENT,
         ILLEGAL_STATE,
-        NOT_FOUND
+        INPUT,
+        NOT_FOUND,
+        RATE_LIMITED,
+        REFUSED,
+        REFUSED_AFTER_A_WRITE
     }
 
     enum ProbeMoment {
@@ -52,6 +62,20 @@ class ProbeController {
     record Probe(Long id, ProbeFailure failure) {}
 
     record ProbeRefusalGraphQLDto(String message) {}
+
+    private static final class ProbeRefusedException extends RefusedException {
+
+        private ProbeRefusedException() {
+            super(MARKER);
+        }
+    }
+
+    private static final class ProbeInputException extends InputException {
+
+        private ProbeInputException() {
+            super(MARKER);
+        }
+    }
 
     @QueryMapping("probe")
     public Probe probe(@Argument ProbeFailure failure) {
@@ -72,8 +96,21 @@ class ProbeController {
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping("probe")
-    public Object probeMutation(@Argument ProbeFailure failure) {
+    public Probe probeMutation(@Argument ProbeFailure failure) {
         return failingProbe(failure);
+    }
+
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public Object probeAction(@Argument ProbeFailure failure) {
+        return failingProbe(failure);
+    }
+
+    @Transactional
+    @PreAuthorize("isAuthenticated()")
+    @MutationMapping
+    public Object probeTransactionalAction() {
+        return writeAndRefuse();
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -121,8 +158,17 @@ class ProbeController {
             case BROKEN_CONSTRAINT -> breakAUniqueIndex();
             case ILLEGAL_ARGUMENT -> throw new IllegalArgumentException(MARKER);
             case ILLEGAL_STATE -> throw new IllegalStateException(MARKER);
+            case INPUT -> throw new ProbeInputException();
             case NOT_FOUND -> throw new ResourceNotFoundException("probe", "name", MARKER);
+            case RATE_LIMITED -> throw new RateLimitedException(MARKER);
+            case REFUSED -> throw new ProbeRefusedException();
+            case REFUSED_AFTER_A_WRITE -> transaction.run(this::writeAndRefuse);
         }
+    }
+
+    private Probe writeAndRefuse() {
+        locationRepository.saveAndFlush(locationInTheMarkedStreet());
+        throw new ProbeRefusedException();
     }
 
     private void breakAUniqueIndex() {

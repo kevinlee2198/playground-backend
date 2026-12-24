@@ -13,9 +13,25 @@ Conventions:
   Shape-only validation stays a top-level BAD_REQUEST.
 - The statistics saves return the shared types instead: `NotFoundError`, `NotAllowedError`, `ReadOnlyError` and
   `InputViolationsError`.
+- A converted mutation answers a refusal only with `RefusedError`, `InputError` or `RateLimitedError`; permission,
+  not found and archived are all `RefusedError`. The other conventions here are for mutations not yet converted.
 """
 interface Error {
   message: String!
+}
+
+"""It can't be done now. Read again what you show."""
+type RefusedError implements Error {
+  message: String!
+  """Finds the server's log line."""
+  reference: String!
+}
+
+"""Something the person entered must be fixed."""
+type InputError implements Error {
+  message: String!
+  """Finds the server's log line."""
+  reference: String!
 }
 
 """The caller is authenticated but not permitted to perform this action."""
@@ -144,6 +160,8 @@ type RateLimitedError implements Error {
   message: String!
   """Seconds until the caller can try again."""
   retryAfterSeconds: Int!
+  """Finds the server's log line."""
+  reference: String!
 }
 
 type GameNotFoundError implements Error {

@@ -15,6 +15,7 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.common.shared.GameLifecycleEvent;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.exception.GameEndBeforeStartException;
 import com.wilton.playground.core.exception.InsufficientGameRoleException;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
@@ -114,8 +115,7 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
         game.setGameStatus(nextState);
 
         if (eventTime.isBefore(game.getStartDate())) {
-            throw new IllegalArgumentException(
-                    String.format("End date %s cannot be before start date %s", eventTime, game.getStartDate()));
+            throw new GameEndBeforeStartException(id);
         }
 
         game.setEndDate(eventTime);

@@ -1,3 +1,10 @@
 package com.wilton.playground.common.controller.dto.error;
 
-public record RateLimitedError(String message, int retryAfterSeconds) {}
+import com.wilton.playground.common.reference.RequestReference;
+
+public record RateLimitedError(String message, int retryAfterSeconds, String reference) {
+
+    public RateLimitedError(String message, int retryAfterSeconds) {
+        this(message, retryAfterSeconds, RequestReference.current());
+    }
+}

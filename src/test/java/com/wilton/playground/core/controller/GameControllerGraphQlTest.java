@@ -1233,14 +1233,6 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void endGame_readOnly_returnsGameReadOnlyError() {
-        setAuthentication(TestConstants.principal(15L));
-        when(gameLifecycleService.endGame(eq(7L), any(Instant.class), any())).thenThrow(new GameReadOnlyException(7L));
-
-        assertGameReadOnlyError("endGame(input: { id: 7 })", "endGame");
-    }
-
-    @Test
     void finalizeGameResults_readOnly_returnsGameReadOnlyError() {
         setAuthentication(TestConstants.principal(15L));
         when(gameLifecycleService.finalizeGameResults(eq(7L), any())).thenThrow(new GameReadOnlyException(7L));

@@ -1,6 +1,8 @@
 package com.wilton.playground.core.exception;
 
-public class InsufficientGameRoleException extends RuntimeException {
+import com.wilton.playground.common.exception.RefusedException;
+
+public class InsufficientGameRoleException extends RefusedException {
 
     private final Long gameId;
 

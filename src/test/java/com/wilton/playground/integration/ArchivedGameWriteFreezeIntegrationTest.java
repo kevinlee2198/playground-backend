@@ -60,12 +60,12 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void endGame_archived_inProgressGame_returnsGameReadOnlyError_gameStaysInProgress() {
+    void endGame_archived_inProgressGame_returnsRefusedError_gameStaysInProgress() {
         Competition competition = competition("UNLISTED");
         inProgress(competition);
         archive(competition.leagueId());
 
-        assertReadOnly(answer(admin, endGame(competition.gameId()), "endGame"), competition.gameId());
+        assertThat(typename(admin, endGame(competition.gameId()), "endGame")).isEqualTo("RefusedError");
         assertThat(gameStatus(competition.gameId())).isEqualTo("IN_PROGRESS");
     }
 

@@ -382,10 +382,8 @@ class GameController {
     public Object endGame(
             @Argument EndGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         Instant endDate = Objects.requireNonNullElse(input.endDate(), Instant.now());
-        return handleLifecycleTransition(() -> {
-            Game game = gameLifecycleService.endGame(input.id(), endDate, principal);
-            return new EndGameResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
-        });
+        Game game = gameLifecycleService.endGame(input.id(), endDate, principal);
+        return new EndGameResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
     }
 
     @PreAuthorize("isAuthenticated()")

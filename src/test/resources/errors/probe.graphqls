@@ -4,7 +4,11 @@ enum ProbeFailure {
   BROKEN_CONSTRAINT
   ILLEGAL_ARGUMENT
   ILLEGAL_STATE
+  INPUT
   NOT_FOUND
+  RATE_LIMITED
+  REFUSED
+  REFUSED_AFTER_A_WRITE
 }
 
 enum ProbeMoment {
@@ -24,6 +28,8 @@ type Probe {
 
 union ProbeResult = Probe | GameNotFoundError
 
+union ProbeActionResult = Probe | RefusedError | InputError | RateLimitedError
+
 extend type Query {
   probe(failure: ProbeFailure!): Probe
   failingProbe(failure: ProbeFailure!): Probe
@@ -32,6 +38,8 @@ extend type Query {
 
 extend type Mutation {
   probe(failure: ProbeFailure!): ProbeResult!
+  probeAction(failure: ProbeFailure!): ProbeActionResult!
+  probeTransactionalAction: ProbeActionResult!
   probeOutsideItsUnion: ProbeResult!
 }
 
