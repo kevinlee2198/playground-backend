@@ -171,7 +171,6 @@ class GameOutcomeServiceImpl implements GameOutcomeService {
                         teamInstanceIds,
                         PickleballTeamMetadata::getId,
                         PickleballTeamMetadata::getGamesWon);
-            case SOFTBALL, SWIM -> Map.of();
         };
     }
 

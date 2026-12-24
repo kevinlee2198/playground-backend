@@ -281,34 +281,6 @@ class GameOutcomeServiceImplTest {
         }
 
         @Test
-        void softballSport_returnsEmpty() {
-            Game g = game(GAME_1, SportType.SOFTBALL);
-            when(gameRepository.findAllById(List.of(GAME_1))).thenReturn(List.of(g));
-            TeamInstance ti1 = teamInstance(TI_1, g);
-            TeamInstance ti2 = teamInstance(TI_2, g);
-            when(teamInstanceRepository.findByGame_IdIn(Set.of(GAME_1))).thenReturn(List.of(ti1, ti2));
-
-            Map<Long, Optional<Long>> result = service.getGameWinners(List.of(GAME_1));
-
-            assertThat(result).containsKey(GAME_1);
-            assertThat(result.get(GAME_1)).isEmpty();
-        }
-
-        @Test
-        void swimSport_returnsEmpty() {
-            Game g = game(GAME_1, SportType.SWIM);
-            when(gameRepository.findAllById(List.of(GAME_1))).thenReturn(List.of(g));
-            TeamInstance ti1 = teamInstance(TI_1, g);
-            TeamInstance ti2 = teamInstance(TI_2, g);
-            when(teamInstanceRepository.findByGame_IdIn(Set.of(GAME_1))).thenReturn(List.of(ti1, ti2));
-
-            Map<Long, Optional<Long>> result = service.getGameWinners(List.of(GAME_1));
-
-            assertThat(result).containsKey(GAME_1);
-            assertThat(result.get(GAME_1)).isEmpty();
-        }
-
-        @Test
         void multipleGames_resolveIndependently() {
             Game g1 = game(GAME_1, SportType.BASKETBALL);
             Game g2 = game(GAME_2, SportType.FOOTBALL);
@@ -384,15 +356,6 @@ class GameOutcomeServiceImplTest {
                     .thenReturn(List.of(tennisMeta(TI_1, 2), tennisMeta(TI_2, 1)));
 
             assertThat(service.getTeamScores(GAME_1)).containsExactlyInAnyOrderEntriesOf(Map.of(TI_1, 2, TI_2, 1));
-        }
-
-        @Test
-        void sportWithoutTeamMetadata_defaultsEveryTeamInstanceToZero() {
-            Game g = game(GAME_1, SportType.SWIM);
-            when(gameRepository.findById(GAME_1)).thenReturn(Optional.of(g));
-            when(teamInstanceRepository.findByGame_IdIn(Set.of(GAME_1))).thenReturn(List.of(teamInstance(TI_1, g)));
-
-            assertThat(service.getTeamScores(GAME_1)).containsExactlyInAnyOrderEntriesOf(Map.of(TI_1, 0));
         }
 
         @Test

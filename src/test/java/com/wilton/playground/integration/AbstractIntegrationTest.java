@@ -129,7 +129,7 @@ public abstract class AbstractIntegrationTest {
                         .execute("TRUNCATE TABLE baseball_batting_stats, baseball_fielding_stats,"
                                 + " baseball_game_metadata, baseball_pitching_stats,"
                                 + " baseball_team_metadata, basketball_game_metadata,"
-                                + " basketball_individual_metadata, basketball_stats,"
+                                + " basketball_stats,"
                                 + " basketball_team_metadata, casual_group, chat_message, chat_room,"
                                 + " chat_room_member, event_publication, follow, follow_request,"
                                 + " football_defensive_stats, football_game_metadata,"

@@ -315,9 +315,7 @@ class GameResultSchemaContributorTest {
                     SportType.BASEBALL,
                     SportType.TENNIS,
                     SportType.VOLLEYBALL,
-                    SportType.PICKLEBALL,
-                    SportType.SOFTBALL,
-                    SportType.SWIM);
+                    SportType.PICKLEBALL);
             for (SportType sport : sports) {
                 GameGraphQLDto dto = new GameGraphQLDto();
                 dto.setId(GAME_ID);

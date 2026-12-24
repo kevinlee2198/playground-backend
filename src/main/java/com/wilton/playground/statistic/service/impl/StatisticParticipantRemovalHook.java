@@ -78,7 +78,6 @@ class StatisticParticipantRemovalHook implements GameParticipantRemovalHook {
                                 baseballBattingStatsRepository::deleteForGameAndUsers,
                                 baseballPitchingStatsRepository::deleteForGameAndUsers,
                                 baseballFieldingStatsRepository::deleteForGameAndUsers);
-                    case SOFTBALL, SWIM -> List.of();
                 };
         deletes.forEach(delete -> delete.apply(gameId, userIds));
     }

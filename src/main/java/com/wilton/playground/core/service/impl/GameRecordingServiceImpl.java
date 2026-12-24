@@ -356,7 +356,6 @@ class GameRecordingServiceImpl implements GameRecordingService {
             case FOOTBALL -> score.football() != null;
             case PICKLEBALL -> score.pickleball() != null;
             case VOLLEYBALL -> score.volleyball() != null;
-            case SOFTBALL, SWIM -> false;
         };
     }
 

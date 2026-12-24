@@ -667,12 +667,8 @@ class GameCapabilityServiceImplTest {
 
     @Test
     void everySportWithStatsHasStatResource() {
-        Set<SportType> expected = EnumSet.allOf(SportType.class);
-        expected.remove(SportType.SOFTBALL);
-        expected.remove(SportType.SWIM);
-
         assertThat(GameCapabilityServiceImpl.STAT_RESOURCE_BY_SPORT.keySet())
-                .containsExactlyInAnyOrderElementsOf(expected);
+                .containsExactlyInAnyOrder(SportType.values());
     }
 
     @Test

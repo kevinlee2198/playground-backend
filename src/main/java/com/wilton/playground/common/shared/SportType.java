@@ -6,7 +6,5 @@ public enum SportType {
     FOOTBALL,
     TENNIS,
     PICKLEBALL,
-    SOFTBALL,
-    SWIM,
     VOLLEYBALL
 }

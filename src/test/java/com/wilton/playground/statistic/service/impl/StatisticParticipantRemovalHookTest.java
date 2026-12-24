@@ -103,7 +103,6 @@ class StatisticParticipantRemovalHookTest {
                         case VOLLEYBALL -> List.of(volleyball);
                         case FOOTBALL -> List.of(offensive, defensive, specialTeams);
                         case BASEBALL -> List.of(batting, pitching, fielding);
-                        case SOFTBALL, SWIM -> List.of();
                     };
 
             hook.onAccountsRemoved(GAME_ID, sport, USER_IDS);

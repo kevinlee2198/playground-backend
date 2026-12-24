@@ -992,18 +992,6 @@ CREATE TABLE basketball_team_metadata
     CONSTRAINT fk_basketball_team_metadata_team FOREIGN KEY (team_instance_id) REFERENCES team_instance (id) ON DELETE CASCADE
 );
 
-CREATE TABLE basketball_individual_metadata
-(
-    individual_participant_id BIGINT PRIMARY KEY,
-    score                    INTEGER NOT NULL,
-    created_by               BIGINT,
-    last_modified_by         BIGINT,
-    created_date             TIMESTAMPTZ,
-    last_modified_date       TIMESTAMPTZ,
-
-    CONSTRAINT fk_basketball_individual_metadata_participant FOREIGN KEY (individual_participant_id) REFERENCES individual_participant (id) ON DELETE CASCADE
-);
-
 CREATE TABLE football_game_metadata
 (
     game_id            BIGINT PRIMARY KEY,

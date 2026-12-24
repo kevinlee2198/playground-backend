@@ -47,9 +47,6 @@ public sealed interface GameDefaults {
     SportType sport();
 
     static void requireMatching(SportType sport, GameDefaults defaults) {
-        if (!SUPPORTED_SPORTS.contains(sport)) {
-            throw GameDefaultsRequiredException.unsupportedSport(sport, SUPPORTED_SPORTS);
-        }
         if (defaults == null) {
             throw new GameDefaultsRequiredException(sport, SUPPORTED_SPORTS);
         }

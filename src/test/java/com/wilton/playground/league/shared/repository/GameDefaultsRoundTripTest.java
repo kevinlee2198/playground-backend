@@ -111,16 +111,6 @@ class GameDefaultsRoundTripTest extends AbstractDataJpaTest {
         }
 
         @Test
-        void nullDefaultsRoundTrip_forUnschedulableSports() {
-            Long leagueId = saveLeague(SportType.SOFTBALL, null);
-            entityManager.flush();
-            entityManager.clear();
-
-            League reloaded = leagueRepository.findById(leagueId).orElseThrow();
-            assertThat(reloaded.getGameDefaults()).isNull();
-        }
-
-        @Test
         void unknownJsonField_isIgnored_forForwardCompatibility() {
             Long creatorId = seedUser("forward-compat-creator");
             Long orgId = seedOrganization("forward-compat-org", creatorId);

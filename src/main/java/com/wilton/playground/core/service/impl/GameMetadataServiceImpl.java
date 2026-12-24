@@ -92,9 +92,6 @@ class GameMetadataServiceImpl implements GameMetadataService {
                         .findById(game.getId())
                         .orElseThrow(() ->
                                 new ResourceNotFoundException("volleyball_game_metadata", "game_id", game.getId()));
-            default ->
-                throw new UnsupportedOperationException(
-                        "Metadata not supported for sport type: " + game.getSportType());
         };
     }
 
@@ -127,7 +124,6 @@ class GameMetadataServiceImpl implements GameMetadataService {
                 volleyballGameMetadataRepository
                         .findByIdIn(gameIds, scrollable.position(), scrollable.limit(), scrollable.sort())
                         .map(m -> m);
-            default -> throw new UnsupportedOperationException("Metadata not supported for sport type: " + sportType);
         };
     }
 

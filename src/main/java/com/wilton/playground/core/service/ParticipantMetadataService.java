@@ -38,9 +38,6 @@ public interface ParticipantMetadataService {
      * gamesWon}. Per-set / per-game breakdowns are left unchanged so detailed scores entered via
      * {@link #updateTeamMetadata} are not blown away. Used by atomic report-with-score flows that
      * only need to lock in the aggregate for winner derivation.
-     *
-     * @throws IllegalArgumentException if the sport has no team-aggregate score field (e.g.
-     *     SOFTBALL, SWIM are not yet implemented)
      */
     TeamParticipantMetadataEntity updateTeamAggregateScore(Long teamInstanceId, SportType sportType, int value);
 
