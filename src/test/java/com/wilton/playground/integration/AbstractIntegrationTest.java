@@ -163,6 +163,7 @@ public abstract class AbstractIntegrationTest {
         try {
             Awaitility.await()
                     .atMost(Duration.ofSeconds(5))
+                    .pollDelay(Duration.ZERO)
                     .pollInterval(Duration.ofMillis(50))
                     .until(() -> {
                         try (StatelessSession session = sessionFactory.openStatelessSession()) {
