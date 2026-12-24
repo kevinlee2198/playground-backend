@@ -3,7 +3,7 @@ package com.wilton.playground.resource.service.impl;
 import com.wilton.playground.resource.domain.FileFormat;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.service.S3StorageClient;
-import com.wilton.playground.resource.service.UploadContentMismatchException;
+import com.wilton.playground.resource.service.UploadFileNotAcceptedException;
 import com.wilton.playground.resource.service.UploadNotArrivedException;
 import com.wilton.playground.resource.service.dto.StoredObject;
 import java.util.Optional;
@@ -48,7 +48,7 @@ class UploadVerifier {
         throw reject(pending, declared, detected.orElse(null));
     }
 
-    private UploadContentMismatchException reject(ResourceMetadata pending, FileFormat declared, FileFormat detected) {
+    private UploadFileNotAcceptedException reject(ResourceMetadata pending, FileFormat declared, FileFormat detected) {
         try {
             s3StorageClient.deleteRejectedObject(pending.getKey());
         } catch (RuntimeException e) {
@@ -59,6 +59,6 @@ class UploadVerifier {
                 pending.getPurpose(),
                 declared,
                 detected == null ? "UNRECOGNIZED" : detected);
-        return new UploadContentMismatchException();
+        return new UploadFileNotAcceptedException();
     }
 }

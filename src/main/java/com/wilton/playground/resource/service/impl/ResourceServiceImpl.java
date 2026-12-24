@@ -19,14 +19,12 @@ import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.repository.ResourceMetadataRepository;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.resource.service.S3StorageClient;
+import com.wilton.playground.resource.service.UploadFileNotAcceptedException;
 import com.wilton.playground.resource.service.UploadTargetDecision;
 import com.wilton.playground.resource.service.dto.DeleteOutcome;
 import com.wilton.playground.resource.service.dto.PresignedUpload;
 import com.wilton.playground.resource.service.dto.PresignedUrlResponse;
 import com.wilton.playground.resource.service.dto.RequestUploadRequest;
-import com.wilton.playground.resource.service.exception.UploadFileNotAcceptedException;
-import com.wilton.playground.resource.service.exception.UploadNotPermittedException;
-import com.wilton.playground.resource.service.exception.UploadTargetNotFoundException;
 import com.wilton.playground.resource.service.exception.UploadTargetUnavailableException;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.time.Instant;
@@ -129,9 +127,8 @@ class ResourceServiceImpl implements ResourceService {
     private void authorizeTarget(UploadPurpose purpose, Long targetId, PlaygroundPrincipal principal) {
         switch (uploadTargetGuards.forPurpose(purpose).check(purpose, targetId, principal)) {
             case UploadTargetDecision.Allowed _ -> {}
-            case UploadTargetDecision.NotFound _ -> throw new UploadTargetNotFoundException();
-            case UploadTargetDecision.Denied _ -> throw new UploadNotPermittedException();
-            case UploadTargetDecision.Unavailable _ -> throw new UploadTargetUnavailableException();
+            case UploadTargetDecision.NotFound _, UploadTargetDecision.Denied _, UploadTargetDecision.Unavailable _ ->
+                throw new UploadTargetUnavailableException();
         }
     }
 
@@ -247,7 +244,7 @@ class ResourceServiceImpl implements ResourceService {
             case UploadTargetDecision.Allowed _, UploadTargetDecision.Unavailable _ -> {}
             case UploadTargetDecision.NotFound _ ->
                 throw new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId);
-            case UploadTargetDecision.Denied _ -> throw new UploadNotPermittedException();
+            case UploadTargetDecision.Denied _ -> throw new UploadTargetUnavailableException();
         }
 
         if (purpose.single()) {

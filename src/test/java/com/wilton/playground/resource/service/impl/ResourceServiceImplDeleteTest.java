@@ -28,7 +28,7 @@ import com.wilton.playground.resource.service.S3StorageClient;
 import com.wilton.playground.resource.service.UploadTargetDecision;
 import com.wilton.playground.resource.service.UploadTargetGuard;
 import com.wilton.playground.resource.service.dto.DeleteOutcome;
-import com.wilton.playground.resource.service.exception.UploadNotPermittedException;
+import com.wilton.playground.resource.service.exception.UploadTargetUnavailableException;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -202,11 +202,11 @@ class ResourceServiceImplDeleteTest {
     }
 
     @Test
-    void guardDenied_isUploadNotPermitted_deletesNothing_noSlot() {
+    void guardDenied_isUploadTargetUnavailable_deletesNothing_noSlot() {
         guardDecides(new UploadTargetDecision.Denied());
 
         assertThatThrownBy(() -> service.deleteResource(RESOURCE_ID, principal))
-                .isInstanceOf(UploadNotPermittedException.class);
+                .isInstanceOf(UploadTargetUnavailableException.class);
 
         verifyNoInteractions(advisoryLock);
         assertNothingDeleted();

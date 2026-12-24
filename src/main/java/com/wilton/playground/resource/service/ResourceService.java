@@ -55,7 +55,7 @@ public interface ResourceService {
      * @param linkOwnerEntityId the new owner entity ID (e.g. a chat message ID), or {@code null} to keep it
      * @return the promoted resource metadata
      * @throws UploadNotArrivedException if nothing is stored yet
-     * @throws UploadContentMismatchException if the stored bytes are not an allowed format of the declared kind
+     * @throws UploadFileNotAcceptedException if the stored bytes are not an allowed format of the declared kind
      *         (the object is deleted)
      */
     ResourceMetadata verifyAndPromote(ResourceMetadata pending, Long linkOwnerEntityId);

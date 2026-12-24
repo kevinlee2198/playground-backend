@@ -33,7 +33,7 @@ import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.domain.UploadRejectionReason;
 import com.wilton.playground.resource.service.ResourceService;
-import com.wilton.playground.resource.service.UploadContentMismatchException;
+import com.wilton.playground.resource.service.UploadFileNotAcceptedException;
 import com.wilton.playground.resource.service.UploadNotArrivedException;
 import com.wilton.playground.user.controller.dto.error.MutualFollowRequiredError;
 import com.wilton.playground.user.exception.MutualFollowRequiredException;
@@ -176,7 +176,7 @@ class ChatMessageController {
             return new MutualFollowRequiredError(e.getMessage());
         } catch (ChatRoomReadOnlyException e) {
             return new ChatRoomReadOnlyError(e.getMessage(), e.getChatRoomId());
-        } catch (UploadContentMismatchException e) {
+        } catch (UploadFileNotAcceptedException e) {
             return new UploadRejectedError(e.getMessage(), UploadRejectionReason.CONTENT_MISMATCH);
         } catch (UploadNotArrivedException e) {
             return new UploadRejectedError(e.getMessage(), UploadRejectionReason.NOT_UPLOADED);

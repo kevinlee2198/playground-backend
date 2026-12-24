@@ -21,22 +21,22 @@ import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.repository.ResourceMetadataRepository;
 import com.wilton.playground.resource.service.S3StorageClient;
+import com.wilton.playground.resource.service.UploadFileNotAcceptedException;
 import com.wilton.playground.resource.service.UploadTargetDecision;
 import com.wilton.playground.resource.service.UploadTargetGuard;
 import com.wilton.playground.resource.service.dto.PresignedUpload;
 import com.wilton.playground.resource.service.dto.PresignedUrlResponse;
 import com.wilton.playground.resource.service.dto.RequestUploadRequest;
-import com.wilton.playground.resource.service.exception.UploadFileNotAcceptedException;
-import com.wilton.playground.resource.service.exception.UploadNotPermittedException;
-import com.wilton.playground.resource.service.exception.UploadTargetNotFoundException;
 import com.wilton.playground.resource.service.exception.UploadTargetUnavailableException;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
@@ -126,29 +126,17 @@ class ResourceServiceImplRequestUploadTest {
             inOrder.verify(s3StorageClient).presignUpload(anyString(), eq(MIME), eq(1024L));
         }
 
-        @Test
-        void notFound_throwsTargetNotFound_noWrite() {
-            guardDecides(new UploadTargetDecision.NotFound());
-
-            assertThatThrownBy(() -> service.requestUpload(request, principal))
-                    .isInstanceOf(UploadTargetNotFoundException.class);
-
-            assertNothingWritten();
+        static Stream<UploadTargetDecision> refusals() {
+            return Stream.of(
+                    new UploadTargetDecision.NotFound(),
+                    new UploadTargetDecision.Denied(),
+                    new UploadTargetDecision.Unavailable());
         }
 
-        @Test
-        void denied_throwsNotPermitted_noWrite() {
-            guardDecides(new UploadTargetDecision.Denied());
-
-            assertThatThrownBy(() -> service.requestUpload(request, principal))
-                    .isInstanceOf(UploadNotPermittedException.class);
-
-            assertNothingWritten();
-        }
-
-        @Test
-        void unavailable_throwsUploadTargetUnavailable_noWrite() {
-            guardDecides(new UploadTargetDecision.Unavailable());
+        @ParameterizedTest
+        @MethodSource("refusals")
+        void refusal_throwsUploadTargetUnavailable_noWrite(UploadTargetDecision refusal) {
+            guardDecides(refusal);
 
             assertThatThrownBy(() -> service.requestUpload(request, principal))
                     .isInstanceOf(UploadTargetUnavailableException.class);
@@ -181,7 +169,7 @@ class ResourceServiceImplRequestUploadTest {
             guardDecides(new UploadTargetDecision.Denied());
 
             assertThatThrownBy(() -> service.requestUpload(request, principal))
-                    .isInstanceOf(UploadNotPermittedException.class);
+                    .isInstanceOf(UploadTargetUnavailableException.class);
 
             verifyNoInteractions(uploadRateLimiter);
         }
@@ -285,7 +273,7 @@ class ResourceServiceImplRequestUploadTest {
                     new RequestUploadRequest(UploadPurpose.GAME_MEDIA, TARGET_ID, "f.pdf", "application/pdf", 1L);
 
             assertThatThrownBy(() -> service.requestUpload(pdf, principal))
-                    .isInstanceOf(UploadTargetNotFoundException.class);
+                    .isInstanceOf(UploadTargetUnavailableException.class);
             assertNothingWritten();
         }
     }

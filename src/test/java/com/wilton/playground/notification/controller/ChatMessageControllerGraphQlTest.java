@@ -29,7 +29,7 @@ import com.wilton.playground.resource.controller.dto.ResourceGraphQLDto;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.ResourceService;
-import com.wilton.playground.resource.service.UploadContentMismatchException;
+import com.wilton.playground.resource.service.UploadFileNotAcceptedException;
 import com.wilton.playground.resource.service.UploadNotArrivedException;
 import com.wilton.playground.user.service.FollowService;
 import java.time.Instant;
@@ -301,9 +301,7 @@ class ChatMessageControllerGraphQlTest extends AbstractGraphQlTest {
     @Test
     void sendMedia_ofAnotherFormat_isUploadRejectedError_contentMismatch() {
         assertUploadRejected(
-                new UploadContentMismatchException(),
-                "CONTENT_MISMATCH",
-                "The uploaded file is not an allowed format for this upload.");
+                new UploadFileNotAcceptedException(), "CONTENT_MISMATCH", "This file can't be uploaded here.");
     }
 
     @Test
