@@ -1,16 +1,10 @@
 package com.wilton.playground.core.service.exception;
 
-import com.wilton.playground.core.domain.UrlResolutionErrorCode;
+import com.wilton.playground.common.exception.InputException;
 
-public class UrlResolutionException extends RuntimeException {
-    private final UrlResolutionErrorCode errorCode;
+public class UrlResolutionException extends InputException {
 
-    public UrlResolutionException(String message, UrlResolutionErrorCode errorCode) {
+    public UrlResolutionException(String message) {
         super(message);
-        this.errorCode = errorCode;
-    }
-
-    public UrlResolutionErrorCode getErrorCode() {
-        return errorCode;
     }
 }

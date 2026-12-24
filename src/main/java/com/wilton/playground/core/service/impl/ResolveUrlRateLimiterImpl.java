@@ -1,7 +1,7 @@
 package com.wilton.playground.core.service.impl;
 
+import com.wilton.playground.common.exception.RateLimitedException;
 import com.wilton.playground.core.service.ResolveUrlRateLimiter;
-import com.wilton.playground.core.service.exception.RateLimitExceededException;
 import io.github.bucket4j.Bandwidth;
 import io.github.bucket4j.Bucket;
 import java.time.Duration;
@@ -30,8 +30,8 @@ class ResolveUrlRateLimiterImpl implements ResolveUrlRateLimiter {
         entry.lastAccessedAt = Instant.now();
 
         if (!entry.bucket.tryConsume(1)) {
-            log.warn("User {} exceeded URL resolution rate limit", userId);
-            throw new RateLimitExceededException("You are resolving URLs too frequently. Please slow down.", 60);
+            log.warn("URL resolution rate limit exceeded");
+            throw new RateLimitedException("Too many URLs resolved in a short time");
         }
     }
 

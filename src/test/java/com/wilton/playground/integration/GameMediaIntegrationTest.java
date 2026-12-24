@@ -1,5 +1,6 @@
 package com.wilton.playground.integration;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
@@ -7,19 +8,53 @@ import com.wilton.playground.core.domain.MediaSource;
 import com.wilton.playground.core.domain.MediaType;
 import com.wilton.playground.core.service.UrlResolutionService;
 import com.wilton.playground.core.service.dto.UrlResolutionResult;
+import com.wilton.playground.core.service.exception.UrlResolutionException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 class GameMediaIntegrationTest extends AbstractIntegrationTest {
 
     private static final String YOUTUBE_URL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
     private static final String YOUTUBE_URL_2 = "https://www.youtube.com/watch?v=abcdefghijk";
+    private static final String UNREACHABLE_URL = "https://unreachable.invalid/clip";
+    private static final int LINKS_PER_GAME_AND_HOUR = 10;
+    private static final String MISSING_ID = "999999999";
+
+    private static final String TYPE = "__typename";
+    private static final String RESOLVE_URL = """
+            query {
+              answer: resolveUrl(input: { gameId: %s, url: "%s" }) { __typename ... on Error { message } }
+            }
+            """;
+    private static final String ADD_LINK = """
+            mutation {
+              answer: addGameMediaLink(input: { gameId: %s, url: "%s" }) { __typename ... on Error { message } }
+            }
+            """;
+    private static final String DELETE_MEDIA = """
+            mutation {
+              answer: deleteGameMedia(input: { id: %s }) { __typename ... on Error { message } }
+            }
+            """;
+    private static final Map<String, Object> REFUSED =
+            Map.of(TYPE, "RefusedError", "message", "This can't be done now");
+    private static final ParameterizedTypeReference<Map<String, Object>> ANSWER = new ParameterizedTypeReference<>() {};
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @MockitoBean
     private UrlResolutionService urlResolutionService;
@@ -83,6 +118,27 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
+    private String createStartedPrivateGameAndGetId(HttpGraphQlTester tester) {
+        String gameId = tester.document("""
+                        mutation {
+                          createGame(input: { basketball: {
+                            requestId: "%s",
+                            startDate: "2026-04-01T18:00:00Z",
+                            metadata: { format: FIVE_ON_FIVE },
+                            visibility: PRIVATE
+                          }}) {
+                            ... on CreateGameResponse { game { id } }
+                          }
+                        }
+                        """.formatted(UUID.randomUUID()))
+                .execute()
+                .path("createGame.game.id")
+                .entity(String.class)
+                .get();
+        startGame(tester, gameId);
+        return gameId;
+    }
+
     private void startGame(HttpGraphQlTester tester, String gameId) {
         tester.document("""
                         mutation {
@@ -128,6 +184,19 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
                 .path("addGameMediaLink.gameMedia.id")
                 .entity(String.class)
                 .get();
+    }
+
+    private static Map<String, Object> answer(HttpGraphQlTester tester, String call, Object... arguments) {
+        return tester.document(call.formatted(arguments))
+                .execute()
+                .path("answer")
+                .entity(ANSWER)
+                .get();
+    }
+
+    private List<Long> savedMedia(String gameId) {
+        return jdbcTemplate.queryForList(
+                "SELECT id FROM game_media WHERE game_id = ?", Long.class, Long.parseLong(gameId));
     }
 
     private void addIndividualParticipant(HttpGraphQlTester tester, String gameId, Long userId) {
@@ -188,31 +257,48 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void addGameMediaLink_duplicateUrl_returnsDuplicateMediaError() {
+        void theSameLinkTwice_returnsTheFirst() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID + "-dup");
-
             String gameId = createBasketballGameAndGetId(tester);
             startGame(tester, gameId);
+            String first = addGameMediaLinkAndGetId(tester, gameId, YOUTUBE_URL);
 
-            addGameMediaLinkAndGetId(tester, gameId, YOUTUBE_URL);
+            assertThat(answer(tester, RESOLVE_URL, gameId, YOUTUBE_URL)).containsEntry(TYPE, "ResolveUrlResponse");
+            assertThat(addGameMediaLinkAndGetId(tester, gameId, YOUTUBE_URL)).isEqualTo(first);
 
-            tester.document("""
-                            mutation {
-                              addGameMediaLink(input: { gameId: %s, url: "%s" }) {
-                                __typename
-                                ... on DuplicateMediaError {
-                                  message
-                                  existingGameMediaId
-                                }
-                              }
-                            }
-                            """.formatted(gameId, YOUTUBE_URL))
-                    .execute()
-                    .path("addGameMediaLink.__typename")
-                    .entity(String.class)
-                    .isEqualTo("DuplicateMediaError")
-                    .path("addGameMediaLink.existingGameMediaId")
-                    .hasValue();
+            assertThat(savedMedia(gameId)).containsExactly(Long.valueOf(first));
+        }
+
+        @Test
+        void theSameLinkTwice_doesNotCountAgainstTheLimit() {
+            HttpGraphQlTester tester = authenticatedTester(USER_ID + "-limit");
+            String gameId = createBasketballGameAndGetId(tester);
+            startGame(tester, gameId);
+            String first = addGameMediaLinkAndGetId(tester, gameId, YOUTUBE_URL);
+            for (int link = 1; link < LINKS_PER_GAME_AND_HOUR; link++) {
+                addGameMediaLinkAndGetId(tester, gameId, "https://example.com/" + link);
+            }
+
+            assertThat(answer(tester, ADD_LINK, gameId, YOUTUBE_URL_2)).containsEntry(TYPE, "RateLimitedError");
+            assertThat(addGameMediaLinkAndGetId(tester, gameId, YOUTUBE_URL)).isEqualTo(first);
+
+            assertThat(savedMedia(gameId)).hasSize(LINKS_PER_GAME_AND_HOUR);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {RESOLVE_URL, ADD_LINK})
+        void aLinkThatCannotBeOpened_isInput(String call) {
+            HttpGraphQlTester tester = authenticatedTester(USER_ID + "-closed");
+            String gameId = createBasketballGameAndGetId(tester);
+            startGame(tester, gameId);
+            when(urlResolutionService.resolve(UNREACHABLE_URL))
+                    .thenThrow(new UrlResolutionException("DNS resolution failed"));
+
+            assertThat(answer(tester, call, gameId, UNREACHABLE_URL))
+                    .containsExactlyInAnyOrderEntriesOf(
+                            Map.of(TYPE, "InputError", "message", "Check what you entered"));
+
+            assertThat(savedMedia(gameId)).isEmpty();
         }
 
         @Test
@@ -367,7 +453,7 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void deleteMediaOfAnotherParticipant_forbiddenForAStrangerAndAParticipant_videoStays() {
+        void deleteMediaOfAnotherParticipant_refusedForAStrangerAndAParticipant_videoStays() {
             HttpGraphQlTester owner = authenticatedTester(USER_ID + "-refuse-owner");
             HttpGraphQlTester participant = authenticatedTester(USER_ID + "-refuse-part");
             HttpGraphQlTester stranger = authenticatedTester(USER_ID + "-refuse-stranger");
@@ -378,8 +464,8 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
             addIndividualParticipant(owner, gameId, getCurrentUserId(participant));
             String mediaId = addGameMediaLinkAndGetId(owner, gameId, YOUTUBE_URL);
 
-            assertDeleteForbidden(stranger, mediaId);
-            assertDeleteForbidden(participant, mediaId);
+            assertThat(answer(stranger, DELETE_MEDIA, mediaId)).isEqualTo(REFUSED);
+            assertThat(answer(participant, DELETE_MEDIA, mediaId)).isEqualTo(REFUSED);
 
             owner.document("query { game(id: %s) { media(first: 10) { edges { node { id } } } } }".formatted(gameId))
                     .execute()
@@ -388,12 +474,18 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
                     .containsExactly(mediaId);
         }
 
-        private static void assertDeleteForbidden(HttpGraphQlTester caller, String mediaId) {
-            caller.document("mutation { deleteGameMedia(input: { id: %s }) { __typename } }".formatted(mediaId))
-                    .execute()
-                    .errors()
-                    .expect(error -> "FORBIDDEN".equals(error.getExtensions().get("classification")))
-                    .verify();
+        @Test
+        void mediaOfAGameThatIsNotVisible_isRefusedLikeMissingMedia_andStays() {
+            HttpGraphQlTester owner = authenticatedTester(USER_ID + "-hidden-owner");
+            HttpGraphQlTester stranger = authenticatedTester(USER_ID + "-hidden-stranger");
+            provisionUser(stranger);
+            String gameId = createStartedPrivateGameAndGetId(owner);
+            String mediaId = addGameMediaLinkAndGetId(owner, gameId, YOUTUBE_URL);
+
+            assertThat(answer(stranger, DELETE_MEDIA, mediaId)).isEqualTo(REFUSED);
+            assertThat(answer(stranger, DELETE_MEDIA, MISSING_ID)).isEqualTo(REFUSED);
+
+            assertThat(savedMedia(gameId)).containsExactly(Long.valueOf(mediaId));
         }
     }
 
@@ -411,87 +503,22 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
             String gameId = createBasketballGameAndGetId(owner);
             startGame(owner, gameId);
 
-            stranger.document("""
-                            mutation {
-                              addGameMediaLink(input: { gameId: %s, url: "%s" }) {
-                                __typename
-                              }
-                            }
-                            """.formatted(gameId, YOUTUBE_URL))
-                    .execute()
-                    .errors()
-                    .expect(error -> "FORBIDDEN".equals(error.getExtensions().get("classification")))
-                    .verify();
+            assertThat(answer(stranger, ADD_LINK, gameId, YOUTUBE_URL)).isEqualTo(REFUSED);
+            assertThat(savedMedia(gameId)).isEmpty();
         }
 
-        @Test
-        void stranger_onScheduledPublicGame_getsForbidden() {
-            HttpGraphQlTester owner = authenticatedTester(USER_ID + "-owner-sch");
-            HttpGraphQlTester stranger = authenticatedTester(USER_ID + "-stranger-sch");
-            provisionUser(stranger);
-
-            String gameId = createBasketballGameAndGetId(owner);
-
-            stranger.document("""
-                            mutation {
-                              addGameMediaLink(input: { gameId: %s, url: "%s" }) {
-                                __typename
-                              }
-                            }
-                            """.formatted(gameId, YOUTUBE_URL))
-                    .execute()
-                    .errors()
-                    .expect(error -> "FORBIDDEN".equals(error.getExtensions().get("classification")))
-                    .verify();
-        }
-
-        @Test
-        void stranger_onPrivateGame_getsGameNotFoundError() {
+        @ParameterizedTest
+        @ValueSource(strings = {RESOLVE_URL, ADD_LINK})
+        void aLinkForAGameThatIsNotVisible_isRefused(String call) {
             HttpGraphQlTester owner = authenticatedTester(USER_ID + "-owner-priv");
             HttpGraphQlTester stranger = authenticatedTester(USER_ID + "-stranger-priv");
             provisionUser(stranger);
+            String gameId = createStartedPrivateGameAndGetId(owner);
 
-            String gameId = owner.document("""
-                            mutation {
-                              createGame(input: { basketball: {
-                                requestId: "%s",
-                                startDate: "2026-04-01T18:00:00Z",
-                                metadata: { format: FIVE_ON_FIVE },
-                                visibility: PRIVATE
-                              }}) {
-                                ... on CreateGameResponse { game { id } }
-                              }
-                            }
-                            """.formatted(UUID.randomUUID()))
-                    .execute()
-                    .path("createGame.game.id")
-                    .entity(String.class)
-                    .get();
-            startGame(owner, gameId);
+            assertThat(answer(stranger, call, gameId, YOUTUBE_URL)).isEqualTo(REFUSED);
+            assertThat(answer(stranger, call, MISSING_ID, YOUTUBE_URL)).isEqualTo(REFUSED);
 
-            stranger.document("""
-                            query {
-                              resolveUrl(input: { url: "%s", gameId: %s }) {
-                                __typename
-                              }
-                            }
-                            """.formatted(YOUTUBE_URL, gameId))
-                    .execute()
-                    .path("resolveUrl.__typename")
-                    .entity(String.class)
-                    .isEqualTo("GameNotFoundError");
-
-            stranger.document("""
-                            mutation {
-                              addGameMediaLink(input: { gameId: %s, url: "%s" }) {
-                                __typename
-                              }
-                            }
-                            """.formatted(gameId, YOUTUBE_URL))
-                    .execute()
-                    .path("addGameMediaLink.__typename")
-                    .entity(String.class)
-                    .isEqualTo("GameNotFoundError");
+            assertThat(savedMedia(gameId)).isEmpty();
         }
 
         @Test
@@ -503,18 +530,7 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
             String gameId = createBasketballGameAndGetId(owner);
             startGame(owner, gameId);
 
-            stranger.document("""
-                            query {
-                              resolveUrl(input: { url: "%s", gameId: %s }) {
-                                __typename
-                                ... on ResolveUrlResponse { resolvedUrl }
-                              }
-                            }
-                            """.formatted(YOUTUBE_URL, gameId))
-                    .execute()
-                    .errors()
-                    .expect(error -> "FORBIDDEN".equals(error.getExtensions().get("classification")))
-                    .verify();
+            assertThat(answer(stranger, RESOLVE_URL, gameId, YOUTUBE_URL)).isEqualTo(REFUSED);
         }
 
         @Test
@@ -582,25 +598,13 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
         private static final String USER_ID = "integ-gm-status";
 
         @Test
-        void addGameMediaLink_onScheduledGame_returnsGameNotInProgressError() {
+        void addGameMediaLink_onScheduledGame_isRefused() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID + "-sched");
 
             String gameId = createBasketballGameAndGetId(tester);
 
-            tester.document("""
-                            mutation {
-                              addGameMediaLink(input: { gameId: %s, url: "%s" }) {
-                                __typename
-                                ... on GameNotInProgressError {
-                                  message
-                                }
-                              }
-                            }
-                            """.formatted(gameId, YOUTUBE_URL))
-                    .execute()
-                    .path("addGameMediaLink.__typename")
-                    .entity(String.class)
-                    .isEqualTo("GameNotInProgressError");
+            assertThat(answer(tester, ADD_LINK, gameId, YOUTUBE_URL)).isEqualTo(REFUSED);
+            assertThat(savedMedia(gameId)).isEmpty();
         }
 
         @Test

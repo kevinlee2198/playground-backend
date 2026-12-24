@@ -14,7 +14,6 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.wilton.playground.core.domain.MediaSource;
-import com.wilton.playground.core.domain.UrlResolutionErrorCode;
 import com.wilton.playground.core.service.exception.UrlResolutionException;
 import java.io.IOException;
 import java.net.SocketTimeoutException;
@@ -48,17 +47,13 @@ class UrlResolutionServiceImplTest {
         @Test
         void rejects_httpUrls() {
             assertThatThrownBy(() -> service.validateScheme("http://example.com"))
-                    .isInstanceOf(UrlResolutionException.class)
-                    .satisfies(ex -> assertThat(((UrlResolutionException) ex).getErrorCode())
-                            .isEqualTo(UrlResolutionErrorCode.INVALID_SCHEME));
+                    .isInstanceOf(UrlResolutionException.class);
         }
 
         @Test
         void rejects_ftpUrls() {
             assertThatThrownBy(() -> service.validateScheme("ftp://example.com"))
-                    .isInstanceOf(UrlResolutionException.class)
-                    .satisfies(ex -> assertThat(((UrlResolutionException) ex).getErrorCode())
-                            .isEqualTo(UrlResolutionErrorCode.INVALID_SCHEME));
+                    .isInstanceOf(UrlResolutionException.class);
         }
 
         @Test
@@ -73,81 +68,60 @@ class UrlResolutionServiceImplTest {
         @Test
         void rejects_loopbackAddress() {
             assertThatThrownBy(() -> service.resolveAndValidateIp("127.0.0.1"))
-                    .isInstanceOf(UrlResolutionException.class)
-                    .satisfies(ex -> assertThat(((UrlResolutionException) ex).getErrorCode())
-                            .isEqualTo(UrlResolutionErrorCode.SSRF_BLOCKED));
+                    .isInstanceOf(UrlResolutionException.class);
         }
 
         @Test
         void rejects_privateClassA() {
             assertThatThrownBy(() -> service.resolveAndValidateIp("10.0.0.1"))
-                    .isInstanceOf(UrlResolutionException.class)
-                    .satisfies(ex -> assertThat(((UrlResolutionException) ex).getErrorCode())
-                            .isEqualTo(UrlResolutionErrorCode.SSRF_BLOCKED));
+                    .isInstanceOf(UrlResolutionException.class);
         }
 
         @Test
         void rejects_privateClassC() {
             assertThatThrownBy(() -> service.resolveAndValidateIp("192.168.1.1"))
-                    .isInstanceOf(UrlResolutionException.class)
-                    .satisfies(ex -> assertThat(((UrlResolutionException) ex).getErrorCode())
-                            .isEqualTo(UrlResolutionErrorCode.SSRF_BLOCKED));
+                    .isInstanceOf(UrlResolutionException.class);
         }
 
         @Test
         void rejects_privateClassB() {
             assertThatThrownBy(() -> service.resolveAndValidateIp("172.16.0.1"))
-                    .isInstanceOf(UrlResolutionException.class)
-                    .satisfies(ex -> assertThat(((UrlResolutionException) ex).getErrorCode())
-                            .isEqualTo(UrlResolutionErrorCode.SSRF_BLOCKED));
+                    .isInstanceOf(UrlResolutionException.class);
         }
 
         @Test
         void rejects_linkLocalAddress() {
             assertThatThrownBy(() -> service.resolveAndValidateIp("169.254.1.1"))
-                    .isInstanceOf(UrlResolutionException.class)
-                    .satisfies(ex -> assertThat(((UrlResolutionException) ex).getErrorCode())
-                            .isEqualTo(UrlResolutionErrorCode.SSRF_BLOCKED));
+                    .isInstanceOf(UrlResolutionException.class);
         }
 
         @Test
         void rejects_ipv6Loopback() {
-            assertThatThrownBy(() -> service.resolveAndValidateIp("::1"))
-                    .isInstanceOf(UrlResolutionException.class)
-                    .satisfies(ex -> assertThat(((UrlResolutionException) ex).getErrorCode())
-                            .isEqualTo(UrlResolutionErrorCode.SSRF_BLOCKED));
+            assertThatThrownBy(() -> service.resolveAndValidateIp("::1")).isInstanceOf(UrlResolutionException.class);
         }
 
         @Test
         void rejects_carrierGradeNat() {
             assertThatThrownBy(() -> service.resolveAndValidateIp("100.64.0.1"))
-                    .isInstanceOf(UrlResolutionException.class)
-                    .satisfies(ex -> assertThat(((UrlResolutionException) ex).getErrorCode())
-                            .isEqualTo(UrlResolutionErrorCode.SSRF_BLOCKED));
+                    .isInstanceOf(UrlResolutionException.class);
         }
 
         @Test
         void rejects_benchmarkRange() {
             assertThatThrownBy(() -> service.resolveAndValidateIp("198.18.0.1"))
-                    .isInstanceOf(UrlResolutionException.class)
-                    .satisfies(ex -> assertThat(((UrlResolutionException) ex).getErrorCode())
-                            .isEqualTo(UrlResolutionErrorCode.SSRF_BLOCKED));
+                    .isInstanceOf(UrlResolutionException.class);
         }
 
         @Test
         void rejects_reservedRange() {
             assertThatThrownBy(() -> service.resolveAndValidateIp("240.0.0.1"))
-                    .isInstanceOf(UrlResolutionException.class)
-                    .satisfies(ex -> assertThat(((UrlResolutionException) ex).getErrorCode())
-                            .isEqualTo(UrlResolutionErrorCode.SSRF_BLOCKED));
+                    .isInstanceOf(UrlResolutionException.class);
         }
 
         @Test
         void rejects_testNet1() {
             assertThatThrownBy(() -> service.resolveAndValidateIp("192.0.2.1"))
-                    .isInstanceOf(UrlResolutionException.class)
-                    .satisfies(ex -> assertThat(((UrlResolutionException) ex).getErrorCode())
-                            .isEqualTo(UrlResolutionErrorCode.SSRF_BLOCKED));
+                    .isInstanceOf(UrlResolutionException.class);
         }
     }
 

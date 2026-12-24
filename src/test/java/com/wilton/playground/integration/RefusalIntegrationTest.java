@@ -80,6 +80,36 @@ class RefusalIntegrationTest extends AbstractErrorIntegrationTest {
                         + answer.path("reference").asString());
     }
 
+    @Test
+    void aRefusedResolveUrl_isLoggedAsAQuery(CapturedOutput output) {
+        JsonNode body = postSignedIn("""
+                {
+                  resolveUrl(input: { gameId: 999999999, url: "https://example.com/%s" }) {
+                    __typename
+                    ... on RefusedError { reference }
+                  }
+                }
+                """.formatted(MARKER)).body();
+
+        assertThat(body.has("errors")).as(body.toString()).isFalse();
+        JsonNode answer = body.path("data").path("resolveUrl");
+        assertThat(answer.path("__typename").asString()).isEqualTo("RefusedError");
+        assertThat(output.getAll())
+                .containsOnlyOnce("Refused Query.resolveUrl: ResourceNotFoundException at GameMediaServiceImpl.")
+                .containsOnlyOnce("reference " + answer.path("reference").asString())
+                .doesNotContain("Refused Mutation.");
+    }
+
+    @Test
+    void resolveUrlWithoutASession_isStillSignInRequired(CapturedOutput output) {
+        JsonNode body = post("""
+                { resolveUrl(input: { gameId: 999999999, url: "https://example.com" }) { __typename } }
+                """).body();
+
+        assertGeneralError(onlyError(body.path("errors")), "UNAUTHORIZED");
+        assertThat(output.getAll()).doesNotContain("Refused Query.");
+    }
+
     @ParameterizedTest
     @CsvSource({"BROKEN_CONSTRAINT, BAD_REQUEST", "ILLEGAL_ARGUMENT, BAD_REQUEST", "ILLEGAL_STATE, INTERNAL_ERROR"})
     void anythingElse_staysAnError(String failure, String classification, CapturedOutput output) {

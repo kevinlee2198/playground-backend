@@ -1,8 +1,8 @@
 package com.wilton.playground.core.service.impl;
 
+import com.wilton.playground.common.exception.RateLimitedException;
 import com.wilton.playground.core.repository.GameMediaRepository;
 import com.wilton.playground.core.service.LinkSubmissionRateLimiter;
-import com.wilton.playground.core.service.exception.RateLimitExceededException;
 import java.time.Duration;
 import java.time.Instant;
 import org.slf4j.Logger;
@@ -30,18 +30,16 @@ class LinkSubmissionRateLimiterImpl implements LinkSubmissionRateLimiter {
         long countPerGamePerUserHourly = gameMediaRepository.countLinksPerGamePerUserSince(userId, gameId, oneHourAgo);
 
         if (countPerGamePerUserHourly >= MAX_LINKS_PER_GAME_PER_USER_PER_HOUR) {
-            log.warn("User {} exceeded per-game hourly link submission rate limit for game {}", userId, gameId);
-            throw new RateLimitExceededException(
-                    "You have submitted too many links to this game. Please try again later.", 3600);
+            log.warn("Per-game hourly link submission rate limit exceeded");
+            throw new RateLimitedException("Too many links added to one game in an hour");
         }
 
         Instant oneDayAgo = Instant.now().minus(Duration.ofHours(24));
         long countPerUserDaily = gameMediaRepository.countLinksPerUserSince(userId, oneDayAgo);
 
         if (countPerUserDaily >= MAX_LINKS_PER_USER_PER_DAY) {
-            log.warn("User {} exceeded daily link submission rate limit", userId);
-            throw new RateLimitExceededException(
-                    "You have submitted too many links today. Please try again tomorrow.", 86400);
+            log.warn("Daily link submission rate limit exceeded");
+            throw new RateLimitedException("Too many links added in a day");
         }
     }
 }

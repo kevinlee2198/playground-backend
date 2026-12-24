@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.RateLimitedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -39,9 +40,7 @@ import com.wilton.playground.core.service.LinkSubmissionRateLimiter;
 import com.wilton.playground.core.service.ResolveUrlRateLimiter;
 import com.wilton.playground.core.service.UrlResolutionService;
 import com.wilton.playground.core.service.dto.UrlResolutionResult;
-import com.wilton.playground.core.service.exception.DuplicateMediaException;
 import com.wilton.playground.core.service.exception.GameNotInProgressException;
-import com.wilton.playground.core.service.exception.RateLimitExceededException;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.ResourceService;
@@ -61,7 +60,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
@@ -222,45 +220,18 @@ class GameMediaServiceImplTest {
         }
 
         @Test
-        void rateLimitExceeded_throwsRateLimitExceededException() {
+        void rateLimitExceeded_resolvesNothing() {
             Game game = createGame(1L, GameStatus.IN_PROGRESS);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
             stubParticipantsAndOwnership(1L);
             stubPermissionAllowed(PlaygroundResourceAction.CREATE);
-            doThrow(new RateLimitExceededException("Rate limited", 60))
+            doThrow(new RateLimitedException("Rate limited"))
                     .when(resolveUrlRateLimiter)
                     .checkRateLimit(1L);
 
             assertThatThrownBy(() -> service.resolveUrl("https://example.com", 1L, TestConstants.principal(1L)))
-                    .isInstanceOf(RateLimitExceededException.class);
-        }
-
-        @Test
-        void duplicateUrlFound_throwsDuplicateMediaException() {
-            Game game = createGame(1L, GameStatus.IN_PROGRESS);
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            stubParticipantsAndOwnership(1L);
-            stubPermissionAllowed(PlaygroundResourceAction.CREATE);
-
-            UrlResolutionResult resolved = new UrlResolutionResult(
-                    MediaType.VIDEO,
-                    MediaSource.YOUTUBE,
-                    "https://www.youtube.com/watch?v=abc",
-                    "Title",
-                    null,
-                    null,
-                    null);
-            when(urlResolutionService.resolve("https://example.com")).thenReturn(resolved);
-
-            GameMedia existing = new GameMedia();
-            existing.setId(42L);
-            when(gameMediaRepository.findByUrlAndGame_Id("https://www.youtube.com/watch?v=abc", 1L))
-                    .thenReturn(Optional.of(existing));
-
-            assertThatThrownBy(() -> service.resolveUrl("https://example.com", 1L, TestConstants.principal(1L)))
-                    .isInstanceOf(DuplicateMediaException.class)
-                    .satisfies(ex -> assertThat(((DuplicateMediaException) ex).getExistingGameMediaId())
-                            .isEqualTo(42L));
+                    .isInstanceOf(RateLimitedException.class);
+            verifyNoInteractions(urlResolutionService);
         }
 
         @Test
@@ -280,8 +251,6 @@ class GameMediaServiceImplTest {
                     "https://www.youtube.com/embed/abc");
             when(urlResolutionService.resolve("https://youtube.com/watch?v=abc"))
                     .thenReturn(resolved);
-            when(gameMediaRepository.findByUrlAndGame_Id("https://www.youtube.com/watch?v=abc", 1L))
-                    .thenReturn(Optional.empty());
 
             UrlResolutionResult result =
                     service.resolveUrl("https://youtube.com/watch?v=abc", 1L, TestConstants.principal(1L));
@@ -379,21 +348,22 @@ class GameMediaServiceImplTest {
         }
 
         @Test
-        void rateLimitExceeded_throwsRateLimitExceededException() {
+        void rateLimitExceeded_savesNothing() {
             Game game = createGame(1L, GameStatus.IN_PROGRESS);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
             stubParticipantsAndOwnership(1L);
             stubPermissionAllowed(PlaygroundResourceAction.CREATE);
-            doThrow(new RateLimitExceededException("Rate limited", 3600))
+            doThrow(new RateLimitedException("Rate limited"))
                     .when(linkSubmissionRateLimiter)
                     .checkRateLimit(1L, 1L);
 
             assertThatThrownBy(() -> service.addGameMediaLink(createResolution(), 1L, TestConstants.principal(1L)))
-                    .isInstanceOf(RateLimitExceededException.class);
+                    .isInstanceOf(RateLimitedException.class);
+            verify(gameMediaRepository, never()).save(any());
         }
 
         @Test
-        void duplicateUrl_throwsDuplicateMediaException() {
+        void aLinkAlreadyInTheGame_isReturned_withoutAskingTheLimiter() {
             Game game = createGame(1L, GameStatus.IN_PROGRESS);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
             stubParticipantsAndOwnership(1L);
@@ -404,8 +374,10 @@ class GameMediaServiceImplTest {
             when(gameMediaRepository.findByUrlAndGame_Id("https://example.com", 1L))
                     .thenReturn(Optional.of(existing));
 
-            assertThatThrownBy(() -> service.addGameMediaLink(createResolution(), 1L, TestConstants.principal(1L)))
-                    .isInstanceOf(DuplicateMediaException.class);
+            assertThat(service.addGameMediaLink(createResolution(), 1L, TestConstants.principal(1L)))
+                    .isSameAs(existing);
+            verifyNoInteractions(linkSubmissionRateLimiter, gameEventPublisher);
+            verify(gameMediaRepository, never()).save(any());
         }
 
         @Test
@@ -465,32 +437,6 @@ class GameMediaServiceImplTest {
             assertThat(result.getTitle()).isEqualTo("Video Title");
             assertThat(result.getThumbnailUrl()).isEqualTo("https://img.youtube.com/vi/abc123/hqdefault.jpg");
             assertThat(result.getEmbedUrl()).isEqualTo("https://www.youtube.com/embed/abc123");
-        }
-
-        @Test
-        void dataIntegrityViolation_throwsDuplicateMediaException() {
-            Game game = createGame(1L, GameStatus.IN_PROGRESS);
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            stubParticipantsAndOwnership(1L);
-            stubPermissionAllowed(PlaygroundResourceAction.CREATE);
-
-            when(gameMediaRepository.findByUrlAndGame_Id("https://example.com", 1L))
-                    .thenReturn(Optional.empty());
-
-            PlaygroundUser userRef = new PlaygroundUser();
-            userRef.setId(1L);
-            when(playgroundUserRepository.getReferenceById(1L)).thenReturn(userRef);
-            when(gameMediaRepository.save(any(GameMedia.class)))
-                    .thenThrow(new DataIntegrityViolationException("unique constraint violation"));
-
-            GameMedia existing = new GameMedia();
-            existing.setId(42L);
-            when(gameMediaRepository.findByUrlAndGame_Id("https://example.com", 1L))
-                    .thenReturn(Optional.empty())
-                    .thenReturn(Optional.of(existing));
-
-            assertThatThrownBy(() -> service.addGameMediaLink(createResolution(), 1L, TestConstants.principal(1L)))
-                    .isInstanceOf(DuplicateMediaException.class);
         }
     }
 

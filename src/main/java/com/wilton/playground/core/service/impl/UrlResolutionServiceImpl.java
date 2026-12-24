@@ -2,7 +2,6 @@ package com.wilton.playground.core.service.impl;
 
 import com.wilton.playground.core.domain.MediaSource;
 import com.wilton.playground.core.domain.MediaType;
-import com.wilton.playground.core.domain.UrlResolutionErrorCode;
 import com.wilton.playground.core.service.UrlResolutionService;
 import com.wilton.playground.core.service.dto.UrlResolutionResult;
 import com.wilton.playground.core.service.exception.UrlResolutionException;
@@ -197,16 +196,14 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
 
     void validateUrlLength(String url) {
         if (url.length() > MAX_URL_LENGTH) {
-            throw new UrlResolutionException(
-                    "URL exceeds maximum length of " + MAX_URL_LENGTH + " characters",
-                    UrlResolutionErrorCode.UNSUPPORTED_FORMAT);
+            throw new UrlResolutionException("URL exceeds maximum length of " + MAX_URL_LENGTH + " characters");
         }
     }
 
     void validateScheme(String url) {
         URI uri = parseUri(url);
         if (!"https".equalsIgnoreCase(uri.getScheme())) {
-            throw new UrlResolutionException("Only HTTPS URLs are allowed", UrlResolutionErrorCode.INVALID_SCHEME);
+            throw new UrlResolutionException("Only HTTPS URLs are allowed");
         }
     }
 
@@ -214,7 +211,7 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
         URI uri = parseUri(url);
         String host = uri.getHost();
         if (host == null || host.isEmpty()) {
-            throw new UrlResolutionException("URL has no hostname", UrlResolutionErrorCode.UNSUPPORTED_FORMAT);
+            throw new UrlResolutionException("URL has no hostname");
         }
         String path = uri.getPath() != null ? uri.getPath() : "";
 
@@ -289,13 +286,13 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
         try {
             return new URI(url);
         } catch (URISyntaxException _) {
-            throw new UrlResolutionException("Invalid URL format", UrlResolutionErrorCode.UNSUPPORTED_FORMAT);
+            throw new UrlResolutionException("Invalid URL format");
         }
     }
 
     void resolveAndValidateIp(String hostname) {
         if (hostname == null || hostname.isEmpty()) {
-            throw new UrlResolutionException("URL has no hostname", UrlResolutionErrorCode.UNREACHABLE);
+            throw new UrlResolutionException("URL has no hostname");
         }
 
         try {
@@ -304,7 +301,7 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
                 validateNotPrivateIp(address);
             }
         } catch (UnknownHostException _) {
-            throw new UrlResolutionException("DNS resolution failed", UrlResolutionErrorCode.UNREACHABLE);
+            throw new UrlResolutionException("DNS resolution failed");
         }
     }
 
@@ -316,8 +313,7 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
                 || address.isMulticastAddress()
                 || isCarrierGradeNat(address)
                 || isBenchmarkOrReserved(address)) {
-            throw new UrlResolutionException(
-                    "URL resolves to a private/reserved IP address", UrlResolutionErrorCode.SSRF_BLOCKED);
+            throw new UrlResolutionException("URL resolves to a private/reserved IP address");
         }
 
         if (address instanceof Inet6Address inet6) {
@@ -413,9 +409,9 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
                 throw e;
             } catch (Exception e) {
                 if (e.getCause() instanceof SocketTimeoutException || e.getCause() instanceof ConnectTimeoutException) {
-                    throw new UrlResolutionException("Request timed out", UrlResolutionErrorCode.TIMEOUT);
+                    throw new UrlResolutionException("Request timed out");
                 }
-                throw new UrlResolutionException("Failed to follow redirect", UrlResolutionErrorCode.UNREACHABLE);
+                throw new UrlResolutionException("Failed to follow redirect");
             }
         }
 

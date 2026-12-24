@@ -37,13 +37,6 @@ class RefusalConventionsTest {
 
     private static final String CONVERTED_PACKAGE = "com.wilton.playground.core";
 
-    private static final Set<String> NOT_YET_CONVERTED = Set.of(
-            "com.wilton.playground.core.controller.GameMediaController",
-            "com.wilton.playground.core.service.impl.GameMediaServiceImpl",
-            "com.wilton.playground.core.service.impl.LinkSubmissionRateLimiterImpl",
-            "com.wilton.playground.core.service.impl.ResolveUrlRateLimiterImpl",
-            "com.wilton.playground.core.service.impl.UrlResolutionServiceImpl");
-
     private static final Map<String, String> REPORTS_OF_OUR_OWN_BUGS = Map.ofEntries(
             entry(
                     "GameController.games creates IllegalArgumentException",
@@ -67,6 +60,12 @@ class RefusalConventionsTest {
                     "GameMemberServiceImpl.transferOwnership creates IllegalStateException",
                     "every game has an owner row"),
             entry(
+                    "GameMediaServiceImpl.determineMediaTypeFromMime creates IllegalStateException",
+                    "the type of a stored file was checked before it was saved"),
+            entry(
+                    "UrlResolutionServiceImpl.<init> creates RuntimeException",
+                    "the server cannot open a secure connection at all"),
+            entry(
                     "GameRecordingServiceImpl.requireStoredRule creates IllegalStateException",
                     "the settings just saved have another format than the ones asked for"),
             entry(
@@ -85,11 +84,8 @@ class RefusalConventionsTest {
             Set.of(RefusedException.class, InputException.class, RateLimitedException.class);
 
     @Test
-    void theScopeIsThePackage_withoutTheClassesNotYetConverted_andHoldsTheBodiesOfTheStatuses() {
-        assertThat(MAIN.stream().map(JavaClass::getName)).containsAll(NOT_YET_CONVERTED);
-        assertThat(convertedClasses().map(JavaClass::getName))
-                .contains(GameWriteGate.class.getName())
-                .doesNotContainAnyElementsOf(NOT_YET_CONVERTED);
+    void theScopeIsThePackage_andHoldsTheBodiesOfTheStatuses() {
+        assertThat(convertedClasses().map(JavaClass::getName)).contains(GameWriteGate.class.getName());
         assertThat(convertedClasses()
                         .filter(type ->
                                 type.isAssignableTo(GameStatus.class) && !type.isEquivalentTo(GameStatus.class)))
@@ -136,8 +132,7 @@ class RefusalConventionsTest {
     private static Stream<JavaClass> convertedClasses() {
         return MAIN.stream()
                 .filter(type -> type.getName().startsWith(CONVERTED_PACKAGE + ".")
-                        || isOrIsInside(type, GameStatus.class.getName()))
-                .filter(type -> NOT_YET_CONVERTED.stream().noneMatch(name -> isOrIsInside(type, name)));
+                        || isOrIsInside(type, GameStatus.class.getName()));
     }
 
     private static boolean isOrIsInside(JavaClass type, String name) {

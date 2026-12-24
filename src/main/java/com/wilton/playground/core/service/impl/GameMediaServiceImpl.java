@@ -14,7 +14,6 @@ import com.wilton.playground.common.security.queryplan.QueryPlanResult;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMedia;
 import com.wilton.playground.core.domain.MediaSource;
@@ -30,7 +29,6 @@ import com.wilton.playground.core.service.LinkSubmissionRateLimiter;
 import com.wilton.playground.core.service.ResolveUrlRateLimiter;
 import com.wilton.playground.core.service.UrlResolutionService;
 import com.wilton.playground.core.service.dto.UrlResolutionResult;
-import com.wilton.playground.core.service.exception.DuplicateMediaException;
 import com.wilton.playground.core.service.exception.GameNotInProgressException;
 import com.wilton.playground.resource.domain.FileFormat;
 import com.wilton.playground.resource.domain.ResourceMetadata;
@@ -46,7 +44,6 @@ import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.domain.Specification;
@@ -116,11 +113,7 @@ class GameMediaServiceImpl implements GameMediaService {
         validateGameStatusForMedia(game);
         resolveUrlRateLimiter.checkRateLimit(principal.id());
 
-        UrlResolutionResult result = urlResolutionService.resolve(rawUrl);
-
-        checkForDuplicateUrl(result.resolvedUrl(), gameId);
-
-        return result;
+        return urlResolutionService.resolve(rawUrl);
     }
 
     @Override
@@ -129,9 +122,12 @@ class GameMediaServiceImpl implements GameMediaService {
         Game game = requireReadableGame(gameId, principal);
         authorizeCreateAction(game, principal);
         validateGameStatusForMedia(game);
-        linkSubmissionRateLimiter.checkRateLimit(principal.id(), gameId);
 
-        checkForDuplicateUrl(resolution.resolvedUrl(), gameId);
+        Optional<GameMedia> existing = gameMediaRepository.findByUrlAndGame_Id(resolution.resolvedUrl(), gameId);
+        if (existing.isPresent()) {
+            return existing.get();
+        }
+        linkSubmissionRateLimiter.checkRateLimit(principal.id(), gameId);
 
         GameMedia gameMedia = new GameMedia();
         gameMedia.setGame(game);
@@ -143,13 +139,7 @@ class GameMediaServiceImpl implements GameMediaService {
         gameMedia.setThumbnailUrl(resolution.thumbnailUrl());
         gameMedia.setEmbedUrl(resolution.embedUrl());
 
-        try {
-            return saveAndPush(gameMedia);
-        } catch (DataIntegrityViolationException e) {
-            Optional<GameMedia> existing = gameMediaRepository.findByUrlAndGame_Id(resolution.resolvedUrl(), gameId);
-            Long existingId = existing.map(GameMedia::getId).orElse(null);
-            throw new DuplicateMediaException("This URL has already been added to this game", existingId);
-        }
+        return saveAndPush(gameMedia);
     }
 
     @Override
@@ -267,11 +257,8 @@ class GameMediaServiceImpl implements GameMediaService {
     }
 
     private void validateGameStatusForMedia(Game game) {
-        GameStatus status = game.getGameStatus();
-        if (!MEDIA_ADD_STATUSES.contains(status)) {
-            throw new GameNotInProgressException(
-                    "Media can only be added to games that are in progress, complete or finalized. Current status: "
-                            + status);
+        if (!MEDIA_ADD_STATUSES.contains(game.getGameStatus())) {
+            throw new GameNotInProgressException();
         }
     }
 
@@ -291,12 +278,6 @@ class GameMediaServiceImpl implements GameMediaService {
             logDenied(principal, game.getId(), PlaygroundResourceAction.CREATE, "DENIED");
             throw new AccessDeniedException("User cannot CREATE on " + GAME_MEDIA_ENTITY_NAME);
         }
-    }
-
-    private void checkForDuplicateUrl(String url, Long gameId) {
-        gameMediaRepository.findByUrlAndGame_Id(url, gameId).ifPresent(existing -> {
-            throw new DuplicateMediaException("This URL has already been added to this game", existing.getId());
-        });
     }
 
     private MediaType determineMediaTypeFromMime(Long resourceId, String mimeType) {

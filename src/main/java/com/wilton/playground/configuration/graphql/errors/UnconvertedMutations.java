@@ -7,7 +7,6 @@ final class UnconvertedMutations {
     static final Set<String> NAMES = Set.of(
             "acceptInvitation",
             "addChatRoomMember",
-            "addGameMediaLink",
             "addGameSeriesSkipDate",
             "addGroupMember",
             "addLeagueMember",
@@ -40,7 +39,6 @@ final class UnconvertedMutations {
             "declineFollowRequest",
             "declineInvitation",
             "deleteChatMessage",
-            "deleteGameMedia",
             "deleteGroupPlaceholderPlayer",
             "deleteLeaguePlaceholderPlayer",
             "deleteLeagueTeam",

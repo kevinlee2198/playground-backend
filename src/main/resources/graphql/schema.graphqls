@@ -309,9 +309,9 @@ type Query {
     before: String
   ): VolleyballStatsConnection!
   """
-  Resolve a URL to detect its media type, fetch oEmbed/OpenGraph metadata,
-  and check for duplicates. Phase 1 of the Add Link flow.
-  The caller must have a role on the game (participant, editor, or owner).
+  Resolve a URL to detect its media type and fetch oEmbed/OpenGraph metadata. Phase 1 of the Add Link flow.
+  Refused when the caller has no role on the game (participant, editor, or owner) or the game has not started or is
+  cancelled. A URL that cannot be opened, whatever the reason, is something to fix in the input.
   """
   resolveUrl(input: ResolveUrlInput!): ResolveUrlResult!
 }
@@ -477,6 +477,8 @@ type Mutation {
   """
   Add an external link (URL) as a GameMedia item to a game.
   Phase 2 of the Add Link flow -- call resolveUrl first to obtain the preview.
+  Refused for the same reasons as resolveUrl, and the URL is checked again. A URL that is already in the game returns
+  its existing item.
   """
   addGameMediaLink(input: AddGameMediaLinkInput!): AddGameMediaLinkResult!
   """
