@@ -1476,17 +1476,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     "RemoveUsersFromTeamInstanceResult",
                     "RemoveHiddenUserFromTeamInstanceResult",
                     "SendGameInvitationResult",
-                    "SendGameInvitationsResult",
-                    "SaveBasketballStatsResult",
-                    "SaveFootballOffensiveStatsResult",
-                    "SaveFootballDefensiveStatsResult",
-                    "SaveFootballSpecialTeamsStatsResult",
-                    "SavePickleballStatsResult",
-                    "SaveTennisStatsResult",
-                    "SaveBaseballBattingStatsResult",
-                    "SaveBaseballPitchingStatsResult",
-                    "SaveBaseballFieldingStatsResult",
-                    "SaveVolleyballStatsResult");
+                    "SendGameInvitationsResult");
 
             assertThat(unions)
                     .as("unions without GameReadOnlyError")

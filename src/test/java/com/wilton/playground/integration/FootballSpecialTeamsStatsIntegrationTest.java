@@ -1,7 +1,6 @@
 package com.wilton.playground.integration;
 
 import static com.wilton.playground.integration.StatsMutation.FOOTBALL_SPECIAL_TEAMS;
-import static com.wilton.playground.integration.StatsTestClient.assertInputRefused;
 import static com.wilton.playground.integration.StatsTestClient.row;
 import static com.wilton.playground.integration.StatsTestClient.save;
 
@@ -133,52 +132,24 @@ class FootballSpecialTeamsStatsIntegrationTest extends AbstractGameRecordingInte
                     .path("saveFootballSpecialTeamsStats.__typename")
                     .entity(String.class)
                     .isEqualTo("SaveFootballSpecialTeamsStatsResponse")
-                    .path("saveFootballSpecialTeamsStats.specialTeamsStats[0].fieldGoalsMade")
+                    .path("saveFootballSpecialTeamsStats.stats[0].fieldGoalsMade")
                     .entity(Integer.class)
                     .isEqualTo(3)
-                    .path("saveFootballSpecialTeamsStats.specialTeamsStats[0].fieldGoalsAttempted")
+                    .path("saveFootballSpecialTeamsStats.stats[0].fieldGoalsAttempted")
                     .entity(Integer.class)
                     .isEqualTo(4)
-                    .path("saveFootballSpecialTeamsStats.specialTeamsStats[0].longestFieldGoal")
+                    .path("saveFootballSpecialTeamsStats.stats[0].longestFieldGoal")
                     .entity(Integer.class)
                     .isEqualTo(52)
-                    .path("saveFootballSpecialTeamsStats.specialTeamsStats[0].extraPointsMade")
+                    .path("saveFootballSpecialTeamsStats.stats[0].extraPointsMade")
                     .entity(Integer.class)
                     .isEqualTo(4)
-                    .path("saveFootballSpecialTeamsStats.specialTeamsStats[0].punts")
+                    .path("saveFootballSpecialTeamsStats.stats[0].punts")
                     .entity(Integer.class)
                     .isEqualTo(5)
-                    .path("saveFootballSpecialTeamsStats.specialTeamsStats[0].puntYards")
+                    .path("saveFootballSpecialTeamsStats.stats[0].puntYards")
                     .entity(Integer.class)
                     .isEqualTo(220);
-        }
-
-        @Test
-        void saveSpecialTeamsStats_withoutParticipant_failsWithError() {
-            HttpGraphQlTester tester = authenticatedTester(USER_ID + "-no-participant");
-
-            String userId = getCurrentUserId(tester).toString();
-            String gameId = createFootballFlagGameAndGetId(tester);
-            startGame(tester, gameId);
-
-            assertInputRefused(
-                    save(tester, FOOTBALL_SPECIAL_TEAMS, gameId, "id", row(userId, "fieldGoalsMade: 2")),
-                    FOOTBALL_SPECIAL_TEAMS,
-                    "PLAYER_NOT_IN_GAME",
-                    "stats[0].userId");
-        }
-
-        @Test
-        void saveSpecialTeamsStats_wrongSportType_returnsInvalidSportTypeError() {
-            HttpGraphQlTester tester = authenticatedTester(USER_ID + "-wrong-sport");
-
-            String userId = getCurrentUserId(tester).toString();
-            String gameId = createTennisSinglesGameAndGetId(tester);
-
-            save(tester, FOOTBALL_SPECIAL_TEAMS, gameId, "id", row(userId, "fieldGoalsMade: 2"))
-                    .path("saveFootballSpecialTeamsStats.__typename")
-                    .entity(String.class)
-                    .isEqualTo("InvalidSportTypeError");
         }
     }
 }

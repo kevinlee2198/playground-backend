@@ -82,10 +82,13 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * waited.
      *
      * <p>Statistic saves: parent (share) → game ({@code FOR SHARE}, ascending id,
-     * {@link #findWithShareLockByIdInOrderByIdAsc}) → stats rows (advisory row locks before the rows) → game_revision
-     * (last, as above; a save that only changes statistics does not raise it); {@code deleteStats} takes none of these
-     * locks. {@code game_revision} is last except for one lock: a game's first raise inserts its row, and the foreign
-     * key check then takes {@code FOR KEY SHARE} on the {@code game} row, which only a delete of the game blocks.
+     * {@link #findWithShareLockByIdInOrderByIdAsc}) → stats rows (advisory row locks before the rows) →
+     * stats_save_request (its own row, then the old rows it deletes with {@code SKIP LOCKED}) → game_revision (last,
+     * as above; a save that only changes statistics does not raise it). The request row's foreign key check takes
+     * {@code FOR KEY SHARE} on the saver's {@code playground_user} row, after the stats rows. Nothing deletes accounts
+     * yet; an account delete must lock the person's stats rows before the {@code playground_user} row.
+     * {@code game_revision} is last except for one lock: a game's first raise inserts its row, and the foreign key
+     * check then takes {@code FOR KEY SHARE} on the {@code game} row, which only a delete of the game blocks.
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Game> findWithLockById(Long id);

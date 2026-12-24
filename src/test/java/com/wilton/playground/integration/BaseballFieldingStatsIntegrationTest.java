@@ -1,7 +1,6 @@
 package com.wilton.playground.integration;
 
 import static com.wilton.playground.integration.StatsMutation.BASEBALL_FIELDING;
-import static com.wilton.playground.integration.StatsTestClient.assertInputRefused;
 import static com.wilton.playground.integration.StatsTestClient.row;
 import static com.wilton.playground.integration.StatsTestClient.save;
 
@@ -121,43 +120,15 @@ class BaseballFieldingStatsIntegrationTest extends AbstractGameRecordingIntegrat
                     .path("saveBaseballFieldingStats.__typename")
                     .entity(String.class)
                     .isEqualTo("SaveBaseballFieldingStatsResponse")
-                    .path("saveBaseballFieldingStats.fieldingStats[0].putouts")
+                    .path("saveBaseballFieldingStats.stats[0].putouts")
                     .entity(Integer.class)
                     .isEqualTo(8)
-                    .path("saveBaseballFieldingStats.fieldingStats[0].assists")
+                    .path("saveBaseballFieldingStats.stats[0].assists")
                     .entity(Integer.class)
                     .isEqualTo(3)
-                    .path("saveBaseballFieldingStats.fieldingStats[0].errors")
+                    .path("saveBaseballFieldingStats.stats[0].errors")
                     .entity(Integer.class)
                     .isEqualTo(1);
-        }
-
-        @Test
-        void saveFieldingStats_withoutParticipant_failsWithError() {
-            HttpGraphQlTester tester = authenticatedTester(USER_ID + "-no-participant");
-
-            String userId = getCurrentUserId(tester).toString();
-            String gameId = createBaseballGameAndGetId(tester);
-            startGame(tester, gameId);
-
-            assertInputRefused(
-                    save(tester, BASEBALL_FIELDING, gameId, "id", row(userId, "putouts: 5")),
-                    BASEBALL_FIELDING,
-                    "PLAYER_NOT_IN_GAME",
-                    "stats[0].userId");
-        }
-
-        @Test
-        void saveFieldingStats_wrongSportType_returnsInvalidSportTypeError() {
-            HttpGraphQlTester tester = authenticatedTester(USER_ID + "-wrong-sport");
-
-            String userId = getCurrentUserId(tester).toString();
-            String gameId = createTennisSinglesGameAndGetId(tester);
-
-            save(tester, BASEBALL_FIELDING, gameId, "id", row(userId, "putouts: 5"))
-                    .path("saveBaseballFieldingStats.__typename")
-                    .entity(String.class)
-                    .isEqualTo("InvalidSportTypeError");
         }
     }
 }

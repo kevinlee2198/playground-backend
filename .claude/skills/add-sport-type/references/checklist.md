@@ -590,10 +590,21 @@ Every sport needs a statistics model. Before implementing, research the sport's 
 - `statistic/domain/{sport}/{Sport}Stats.java` - extends `AbstractStatistic`, which holds the id, user, game and version
   - Has `@Table(name = "{sport}_stats", uniqueConstraints = @UniqueConstraint(columnNames = {"user_id", "game_id"}))` and `@SequenceGenerator(name = "statistic_seq_gen", sequenceName = "{sport}_stats_seq", allocationSize = 50)`
   - If any value follows from others (a percentage, a total), override `recalculate()` and set every derived value there, to null when its inputs are missing. The save path calls it on every save; the service never does
+  - Has a `SHEET`, which lists every entered field (never a derived one) with its kind, and the rules between them. The shared save reads and writes the row through it:
+    ```java
+    public static final StatSheet<{Sport}Stats> SHEET = new StatSheet<>(
+            {Sport}Stats::new,
+            List.of(
+                    count("shotsMade", {Sport}Stats::getShotsMade, {Sport}Stats::setShotsMade),
+                    count("shotsAttempted", {Sport}Stats::getShotsAttempted, {Sport}Stats::setShotsAttempted)),
+            List.of(StatRule.madeOfAttempted("shotsMade", "shotsAttempted")));
+    ```
+  - The kinds are the factory methods of `StatField`: `count` (0 to 999), `signedYards` (-99 to 999), `innings` and `flag`. The rules are `StatRule.NotMore` (`madeOfAttempted` is a short form of it) and `StatRule.AtMostOne`; leave the list out if there are none
+  - A rule that no `ViolationCode` describes needs a new value in `common/shared/ViolationCode.java` and, with a description, in the enum of the same name in `errors.graphqls`
 
 **Repository:**
 - `statistic/repository/{Sport}StatsRepository.java`
-  - Must extend both `JpaRepository<{Sport}Stats, Long>` AND `JpaSpecificationExecutor<{Sport}Stats>` — the `JpaSpecificationExecutor` is required for game visibility filtering via Cerbos PlanResources
+  - Must extend `StatisticRepository<{Sport}Stats>`, which brings `JpaRepository`, the `JpaSpecificationExecutor` required for game visibility filtering via Cerbos PlanResources, and the query the shared save reads the stored rows with
   - Has the delete that runs when an account is removed from a game:
     ```java
     @Modifying(flushAutomatically = true)
@@ -602,16 +613,15 @@ Every sport needs a statistics model. Before implementing, research the sport's 
     ```
 
 **Service:**
-- `statistic/service/{Sport}StatsService.java` - public interface with methods: `getStats` (two overloads; the shorter one is a `default` method that passes `Set.of()` for `linkGrantedGameIds`), `saveStats`, `deleteStats`
-- `statistic/service/impl/{Sport}StatsServiceImpl.java` - package-private, extends `AbstractStatisticService<{Sport}Stats, {Sport}StatsSaveRequest>`, implements `{Sport}StatsService`
-  - `@Autowired` constructor takes: `{Sport}StatsRepository`, `GameService`, `GameParticipantService`, `PlaygroundUserRepository`, `PermissionService`, `GameParticipantUserIdResolver`, `GameOwnershipResolver`, `GamePermissionPrincipals`, `GameWriteGate`, `GameResultPresence`, `AdvisoryLock`
-  - Calls `super({SPORT}_STATS_RESOURCE_NAME, SportType.{SPORT}, ..., advisoryLock)` with the Cerbos resource name (e.g., `"{sport}-stats"`)
-  - `getStats` (`@Transactional(readOnly = true)`) and `deleteStats` (`@Transactional`) delegate to `super.getStatistics` and `super.deleteStatistics`
-  - `saveStats` (`@Transactional`) takes a `Collection<{Sport}StatsSaveRequest>` in request order, passes it to `super.convertSaveRequestsToEntities` and saves the result with `saveAll`. `AbstractStatisticService` locks the rows, orders them, checks permissions, and refuses an empty list, more than 200 rows, a player twice, and a player not in the game or in a block with the caller. Row errors name the field `stats[n].userId`
-  - Needs `@PersistenceContext EntityManager entityManager` for the `deleteEntities` method (flush + clear)
-  - Implements abstract methods: `createNewStatisticEntity`, `updateStatisticEntity` (each field through `callIfNotOmitted`), `findAllByGameAndUserIdPairs` (through `gameAndUserPairSpec`), `deleteEntities`, `getSpecificationExecutor`
-  - Game visibility filtering is handled automatically by `AbstractStatisticService.getStatistics()` using `GameVisibilityAttributeMaps`
-- `statistic/service/dto/{Sport}StatsSaveRequest.java` - extends `AbstractStatisticSaveRequest`, uses Builder pattern with `ArgumentValue<>` fields for partial updates
+- `statistic/service/{Sport}StatsService.java` - public interface without methods of its own, extends `StatisticService<{Sport}Stats>`, which declares `getStats` and `saveStats`
+- `statistic/service/impl/{Sport}StatsServiceImpl.java` - package-private, extends `AbstractStatisticService<{Sport}Stats>`, implements `{Sport}StatsService`
+  - `@Autowired` constructor takes: `{Sport}StatsRepository`, `StatisticSaver`, `PermissionService`, `GamePermissionPrincipals`
+  - Calls `super(new StatisticCategory<>("{sport}-stats", SportType.{SPORT}, {Sport}Stats.SHEET, repository), statisticSaver, permissionService, gamePermissionPrincipals)`. The first value is the Cerbos resource name
+  - Has no methods of its own. Only a sport that must act on saved rows overrides `onSaved`, as `BasketballStatsServiceImpl` does to publish an event
+  - Saving is done by `StatisticSaver` for every category: it locks the rows, orders them, checks permissions, applies `set`, `increments` and `expect`, checks ranges and rules, and refuses an empty list, more than 200 rows, a player twice, and a player not in the game or in a block with the caller. Each violation names its place in the input, e.g. `["stats", "0", "set", "kills"]`
+  - Game visibility filtering is handled automatically by `AbstractStatisticService.getStats()` using `GameVisibilityAttributeMaps`
+
+There is no save request to write: `statistic/service/dto/StatsSaveRequest.java` serves every category.
 
 **Update:** `statistic/service/impl/StatisticParticipantRemovalHook.java` - add the repository to the constructor and `case {SPORT} -> List.of({sport}StatsRepository::deleteForGameAndUsers);` to the switch (one entry per category)
 
@@ -620,27 +630,27 @@ Every sport needs a statistics model. Before implementing, research the sport's 
   - `@Autowired` constructor takes: `{Sport}StatsService`, `PlaygroundUserRepository`, `GameService`, `GameGraphQLDtoFactory`, `ConversionService`, `HiddenUsers`
   - `@QueryMapping` for `{sport}Stats()` with `@Argument @Valid` filter named `input`, sort, `ScrollSubrange`, `@AuthenticationPrincipal`, `@ContextValue(required = false) BlockedUserContext`. It calls `requireGameOrUserIds`, resolves `input.shareTokens()` with `linkGrants`, and wraps the converted window in `markLinkGranted`
   - `@BatchMapping` for `user` and `game` fields (delegates to `super.batchMapUser`/`super.batchMapGame`)
-  - `@PreAuthorize("isAuthenticated()") @MutationMapping` for `save{Sport}Stats()`, which sets the input's `gameId` on every row's request, with try/catch returning `GameNotFoundError`, `InvalidSportTypeError`, `GameReadOnlyError` or `InvalidInputError` (the last through `invalidStatsInput(e)`)
+  - `@PreAuthorize("isAuthenticated()") @MutationMapping` for `save{Sport}Stats()`, which takes `@Argument @Valid SaveStatsInputGraphQLDto input` and returns the inherited `saveStats({sport}StatsService, input, principal, blockedUserContext, {Sport}StatsGraphQLDto.class, Save{Sport}StatsResponseGraphQLDto::new)`. That method turns the exceptions into the errors of the union
 
 **GraphQL DTOs** (flat in `statistic/controller/dto/`, NOT nested by sport):
 - `{Sport}StatsGraphQLDto.java` - extends `AbstractStatisticGraphQLDto`
 - `{Sport}StatsFilterInputGraphQLDto.java` - `gameIds`, `userIds` and `@Size(max = 20) Set<@Size(max = 22) String> shareTokens`
 - `{Sport}StatsSortInputGraphQLDto.java` - implements `SortInputGraphQLDto`
 - `{Sport}StatsSortFieldInputGraphQLDto.java` (enum) - implements `SortFieldGraphQLDto`
-- `Save{Sport}StatsInputGraphQLDto.java` - `@NotNull Long gameId, List<Save{Sport}StatsDataGraphQLDto> stats`
-- `Save{Sport}StatsDataGraphQLDto.java` - one player's row: `@NotNull Long userId` + `ArgumentValue<>` data fields, without derived values
-- `Save{Sport}StatsResponseGraphQLDto.java` - `List<{Sport}StatsGraphQLDto> stats` (a sport with several categories names the list after the category, e.g. `battingStats`; the input's list is `stats` in every category)
+- `Save{Sport}StatsResponseGraphQLDto.java` - `List<{Sport}StatsGraphQLDto> stats, List<RefusedStatChangeGraphQLDto> refused` (the lists have these names in every category)
 
-**Converters** (flat in `statistic/controller/converter/`):
+There is no input DTO to write for the save: `SaveStatsInputGraphQLDto` serves every category.
+
+**Converter** (flat in `statistic/controller/converter/`):
 - `{Sport}StatsTo{Sport}StatsGraphQLDto.java` - also maps `version`
-- `Save{Sport}StatsDataGraphQLDtoTo{Sport}StatsSaveRequest.java`
 
-**Register both converters** in `WebConfiguration.java`.
+**Register the converter** in `WebConfiguration.java`. The one for the save input is there already.
 
 **GraphQL Schema:**
-- Add types and inputs to `statistics.graphqls`: `{Sport}StatsFilterInput`, `{Sport}Stats`, `{Sport}StatsEdge`, `{Sport}StatsConnection`, `{Sport}StatsSortField`, `{Sport}StatsSortInput`, `Save{Sport}StatsData`, `Save{Sport}StatsInput`, `Save{Sport}StatsResponse`, `Save{Sport}StatsResult`
-  - `{Sport}Stats` implements `Node` and has `user: GameUser!`, `game: Game!` and `version: Long!`. Copy the descriptions of `user` and `version`, and those of `shareTokens` and the input's `stats`
-  - The save union includes `GameNotFoundError`, `InvalidSportTypeError`, `GameReadOnlyError` and `InvalidInputError`
+- Add types and inputs to `statistics.graphqls`: `{Sport}StatsFilterInput`, `{Sport}Stats`, `{Sport}StatsEdge`, `{Sport}StatsConnection`, `{Sport}StatsSortField`, `{Sport}StatsSortInput`, `Save{Sport}StatsInput`, `{Sport}StatsChange`, `{Sport}StatIncrement`, `{Sport}StatField`, `{Sport}StatsValues`, `Save{Sport}StatsResponse`, `Save{Sport}StatsResult`
+  - `{Sport}Stats` implements `Node` and has `user: GameUser!`, `game: Game!` and `version: Long!`. Copy the descriptions of `user` and `version`, that of `shareTokens`, and all those of the save types: `StatsSaveSchemaTest` compares them with basketball's
+  - `{Sport}StatsValues` has every field of the `SHEET` under the same name: `Int`, or `Float` for `innings` and `Boolean` for `flag`. `{Sport}StatField` has the same fields in upper snake case and in the order of the `SHEET`, without the flags
+  - The save union is `Save{Sport}StatsResponse | NotFoundError | NotAllowedError | InputViolationsError | ReadOnlyError`
 - Add the query and the mutation to `Query` and `Mutation` in `schema.graphqls` (below)
 
 **Database:**
@@ -648,6 +658,16 @@ Every sport needs a statistics model. Before implementing, research the sport's 
   - Declare the sequence `INCREMENT BY 50` without `CACHE`: a cache is per connection, so ids would not rise in insert order
   - Foreign keys to `playground_user` and `game` with `ON DELETE CASCADE`
   - `UNIQUE (user_id, game_id)` in that order, and an index on `game_id`. Do not add an index on `user_id`: the unique key serves reads by user
+  - Two CHECK constraints that repeat the `SHEET`: `{sport}_stats_ranges` with the range of every entered column except flags, and, only if the `SHEET` has rules, `{sport}_stats_rules`. `StatsCheckConstraintsTest` compares both with the `SHEET`:
+    ```sql
+    CONSTRAINT {sport}_stats_ranges CHECK (
+        shots_made BETWEEN 0 AND 999
+        AND shots_attempted BETWEEN 0 AND 999
+    ),
+    CONSTRAINT {sport}_stats_rules CHECK (
+        shots_made <= shots_attempted
+    )
+    ```
 
 ### GraphQL operations to add:
 
@@ -668,7 +688,7 @@ save{Sport}Stats(
 ): Save{Sport}StatsResult!
 ```
 
-There is no delete mutation; `deleteStats` exists on the service only.
+There is no delete mutation; a value is cleared by setting it to null.
 
 ---
 
@@ -677,10 +697,10 @@ There is no delete mutation; `deleteStats` exists on the service only.
 **Create:** `cerbos/policies/{sport}_stats.yaml` (one per category). `StatPoliciesIntegrationTest` finds the policies by this file name and checks each against the table of who may enter statistics and when.
 
 Copy an existing sport policy (e.g., `volleyball_stats.yaml`) and change:
-- `resource: "{sport}-stats"` — this must match the `{SPORT}_STATS_RESOURCE_NAME` constant in the service implementation, and is the file name with `-` for `_`
+- `resource: "{sport}-stats"` — this must match the resource name the service implementation passes to `StatisticCategory`, and is the file name with `-` for `_`
 
 Leave the rest as it is:
-- Keep the same permission rules (read for all; create/update for owner, editor, group admin and league admin, and for participants as the game's `stat_entry_mode` allows; delete for owner)
+- Keep the same permission rules (read for all; create/update for owner, editor, group admin and league admin, and for participants as the game's `stat_entry_mode` allows)
 - Keep the import of the `stat_entry` variables: `V.staff_may_enter` and `V.player_may_enter` say when stats may be entered, for every sport
 - The read action should produce `ALWAYS_ALLOWED` — game visibility filtering is handled separately by `AbstractStatisticService` via `GameVisibilityAttributeMaps`
 
@@ -692,26 +712,20 @@ Add the sport to the table "Statistics by Sport" and to the list of statistics q
 
 Tests are a hard requirement - do not skip this step or defer it. Write tests as part of the same implementation pass, not as a follow-up task. The sport type is not done until tests exist and pass.
 
-### Service unit tests (1 per statistics entity):
+### Service unit tests (shared by all statistics entities):
 
-Follow `VolleyballStatsServiceImplTest` pattern (preferred). For each statistics entity, test:
-- Save (allowed and refused)
-- Get with filters (by game, by user, by both)
-- Delete
-- Sport type validation (rejects wrong sport type)
-- Derived values, if the entity overrides `recalculate()`
-- Mocks needed: `{Sport}StatsRepository`, `GameService`, `GameParticipantService`, `PlaygroundUserRepository`, `PermissionService`, `GameParticipantUserIdResolver`, `BlockedUserContext`, `GameOwnershipResolver`, `GameWriteGate`, `GameResultPresence`, `AdvisoryLock`, `EntityManager`, `PlanResourcesResult`. `GamePermissionPrincipals` is a real object
-
-**Files to create:**
-- `src/test/java/com/wilton/playground/statistic/service/impl/{Sport}StatsServiceImplTest.java`
-- (etc. for each statistics entity)
+There is no test class per statistics service. Add each statistics entity to these shared tests:
+- `src/test/java/com/wilton/playground/statistic/service/impl/StatisticServicesTest.java` - `categories()`: reads, for every category
+- `src/test/java/com/wilton/playground/statistic/domain/StatRuleCheckerTest.java` - `cases()`: a row that keeps and a row that breaks each rule of the `SHEET`
+- `src/test/java/com/wilton/playground/statistic/domain/StatisticRecalculateTest.java` - derived values, if the entity overrides `recalculate()`; otherwise `statisticsWithoutDerivedValues()`
+- The tests under "Every statistics category" below, which cover the save, the schema and the database
 
 ### Converter unit tests (1 per converter):
 
 Test that every field maps correctly. Follow existing converter test patterns.
 
 **Files to create/update:**
-- `src/test/java/com/wilton/playground/statistic/controller/converter/` - test the entity-to-DTO and the data-to-request converter
+- `src/test/java/com/wilton/playground/statistic/controller/converter/` - test the entity-to-DTO converter; the save has one converter for every category, which has its test
 - `src/test/java/com/wilton/playground/core/controller/converter/sport/{sport}/` - test each metadata converter
 - `src/test/java/com/wilton/playground/core/controller/converter/CreateGameInputGraphQLDtoToCreateGameRequestTest.java` - add test for {sport} input
 - `src/test/java/com/wilton/playground/core/controller/converter/UpdateGameInputGraphQLDtoToUpdateGameRequestTest.java` - add test for {sport} metadata
@@ -722,7 +736,7 @@ Follow `VolleyballIntegrationTest` pattern (preferred) using `HttpGraphQlTester`
 - Creating a game with the new sport type
 - Querying game metadata
 - Updating participant metadata
-- Statistics: save for one player and for several, a player not in the game, a game of another sport, query
+- Statistics: save for one player and for several, query. `StatsSaveIntegrationTest` covers a player not in the game and a game of another sport for every category
 - Game visibility filtering (`assertStatsReadableOnlyWithToken`)
 
 **Files to create:**
@@ -741,12 +755,14 @@ Every sport:
 - Tests that call the constructor of a record or class that got a new component, e.g. `new ParticipantMetadataInputGraphQLDto(...)`
 
 Every statistics category:
-- `integration/StatsMutation` - add the mutation and its response field; `StatsSaveIntegrationTest.everyMutation()` and `StatsHiddenPlayersIntegrationTest.everyStatistic()` use it. Derived values also get a test in `StatsSaveIntegrationTest.DerivedValues`
-- `statistic/domain/StatisticRecalculateTest`
+- `integration/StatsMutation` - add the mutation; `StatsSaveIntegrationTest.everyMutation()` and `everySheet()` and `StatsHiddenPlayersIntegrationTest.everyStatistic()` use it. Derived values also get a test in `StatsSaveIntegrationTest.DerivedValues`, and a new `ViolationCode` a row in `StatsSaveIntegrationTest.Rules.oneBrokenRulePerCode()`
+- `statistic/domain/StatisticRecalculateTest` and `StatRuleCheckerTest`
 - `statistic/controller/StatsFilterValidationGraphQlTest` and `StatsHiddenPlayersGraphQlTest`
-- `statistic/repository/StatsByUserIndexTest` and `StatsDeleteForGameAndUsersTest`
-- `statistic/service/impl/StatisticParticipantRemovalHookTest`
-- `configuration/graphql/SchemaConventionsTest` - add `statsUser("{Sport}Stats.user")` and, in `gameWriteUnions_carryGameReadOnlyError`, `"Save{Sport}StatsResult"`
+- `statistic/repository/StatsByUserIndexTest`, `StatsDeleteForGameAndUsersTest` and `StatsCheckConstraintsTest` (`statsTables()`)
+- `statistic/service/impl/StatisticServicesTest` and `StatisticParticipantRemovalHookTest`
+- `configuration/graphql/SchemaConventionsTest` - add `statsUser("{Sport}Stats.user")`
+- `configuration/graphql/StatsSaveSchemaTest` - `categories()`; it checks the save input, the answers and the union
+- `configuration/graphql/SharedErrorTypesTest` - only for a new `ViolationCode`
 
 ---
 
@@ -786,6 +802,6 @@ The Java compiler is your best friend here - a missed `case` in a switch without
 - [ ] Database tables are created with correct FK relationships
 - [ ] Cerbos policy exists for the sport's statistics, and `STAT_RESOURCE_BY_SPORT` names it
 - [ ] Statistics entity covers the sport's standard stat categories
-- [ ] Service unit tests exist and pass for each statistics entity
+- [ ] The shared statistics tests of step 13 list each statistics entity and pass
 - [ ] Converter unit tests exist and pass for each converter
 - [ ] Integration tests exist and pass for each statistics entity

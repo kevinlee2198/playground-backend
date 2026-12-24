@@ -1,11 +1,17 @@
 package com.wilton.playground.statistic.domain.football;
 
+import static com.wilton.playground.statistic.domain.StatField.count;
+import static com.wilton.playground.statistic.domain.StatField.signedYards;
+
 import com.wilton.playground.statistic.domain.AbstractStatistic;
+import com.wilton.playground.statistic.domain.StatRule;
+import com.wilton.playground.statistic.domain.StatSheet;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import java.util.List;
 
 @Entity
 @Table(
@@ -13,6 +19,66 @@ import jakarta.persistence.UniqueConstraint;
         uniqueConstraints = @UniqueConstraint(columnNames = {"user_id", "game_id"}))
 @SequenceGenerator(name = "statistic_seq_gen", sequenceName = "football_special_teams_stats_seq", allocationSize = 50)
 public class FootballSpecialTeamsStats extends AbstractStatistic {
+
+    public static final StatSheet<FootballSpecialTeamsStats> SHEET = new StatSheet<>(
+            FootballSpecialTeamsStats::new,
+            List.of(
+                    count(
+                            "fieldGoalsMade",
+                            FootballSpecialTeamsStats::getFieldGoalsMade,
+                            FootballSpecialTeamsStats::setFieldGoalsMade),
+                    count(
+                            "fieldGoalsAttempted",
+                            FootballSpecialTeamsStats::getFieldGoalsAttempted,
+                            FootballSpecialTeamsStats::setFieldGoalsAttempted),
+                    count(
+                            "longestFieldGoal",
+                            FootballSpecialTeamsStats::getLongestFieldGoal,
+                            FootballSpecialTeamsStats::setLongestFieldGoal),
+                    count(
+                            "extraPointsMade",
+                            FootballSpecialTeamsStats::getExtraPointsMade,
+                            FootballSpecialTeamsStats::setExtraPointsMade),
+                    count(
+                            "extraPointsAttempted",
+                            FootballSpecialTeamsStats::getExtraPointsAttempted,
+                            FootballSpecialTeamsStats::setExtraPointsAttempted),
+                    count("punts", FootballSpecialTeamsStats::getPunts, FootballSpecialTeamsStats::setPunts),
+                    count(
+                            "puntYards",
+                            FootballSpecialTeamsStats::getPuntYards,
+                            FootballSpecialTeamsStats::setPuntYards),
+                    count(
+                            "longestPunt",
+                            FootballSpecialTeamsStats::getLongestPunt,
+                            FootballSpecialTeamsStats::setLongestPunt),
+                    count(
+                            "puntReturns",
+                            FootballSpecialTeamsStats::getPuntReturns,
+                            FootballSpecialTeamsStats::setPuntReturns),
+                    signedYards(
+                            "puntReturnYards",
+                            FootballSpecialTeamsStats::getPuntReturnYards,
+                            FootballSpecialTeamsStats::setPuntReturnYards),
+                    count(
+                            "puntReturnTouchdowns",
+                            FootballSpecialTeamsStats::getPuntReturnTouchdowns,
+                            FootballSpecialTeamsStats::setPuntReturnTouchdowns),
+                    count(
+                            "kickReturns",
+                            FootballSpecialTeamsStats::getKickReturns,
+                            FootballSpecialTeamsStats::setKickReturns),
+                    signedYards(
+                            "kickReturnYards",
+                            FootballSpecialTeamsStats::getKickReturnYards,
+                            FootballSpecialTeamsStats::setKickReturnYards),
+                    count(
+                            "kickReturnTouchdowns",
+                            FootballSpecialTeamsStats::getKickReturnTouchdowns,
+                            FootballSpecialTeamsStats::setKickReturnTouchdowns)),
+            List.of(
+                    StatRule.madeOfAttempted("fieldGoalsMade", "fieldGoalsAttempted"),
+                    StatRule.madeOfAttempted("extraPointsMade", "extraPointsAttempted")));
 
     @Column(name = "field_goals_made")
     private Integer fieldGoalsMade;

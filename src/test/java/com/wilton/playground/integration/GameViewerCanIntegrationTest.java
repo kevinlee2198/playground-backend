@@ -464,11 +464,7 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
         assertThat(flags.get("enterStats")).isFalse();
 
         assertTypename(player, saveAssists(playerId, gameId), StatsTestClient.SAVED);
-        player.document("mutation { %s }".formatted(saveAssists(otherPlayerId, gameId) + " { __typename }"))
-                .execute()
-                .errors()
-                .expect(error -> "FORBIDDEN".equals(error.getExtensions().get("classification")))
-                .verify();
+        assertTypename(player, saveAssists(otherPlayerId, gameId), StatsTestClient.REFUSED);
     }
 
     @Test

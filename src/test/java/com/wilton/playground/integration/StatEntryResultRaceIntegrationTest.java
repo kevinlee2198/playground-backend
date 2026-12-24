@@ -4,6 +4,7 @@ import static com.wilton.playground.integration.ArchiveRaceSupport.principal;
 import static com.wilton.playground.integration.ArchiveRaceSupport.typename;
 import static com.wilton.playground.integration.ArchiveRaceSupport.waiterBehind;
 import static com.wilton.playground.integration.StatsTestClient.REFUSED;
+import static com.wilton.playground.integration.StatsTestClient.change;
 import static com.wilton.playground.integration.StatsTestClient.outcome;
 import static com.wilton.playground.integration.StatsTestClient.saveAssists;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -12,13 +13,12 @@ import com.wilton.playground.core.repository.GameLockSql;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
 import com.wilton.playground.league.competition.service.GameResultService;
 import com.wilton.playground.statistic.service.BasketballStatsService;
-import com.wilton.playground.statistic.service.dto.BasketballStatsSaveRequest;
+import com.wilton.playground.statistic.service.dto.StatsSaveRequest;
 import java.util.List;
-import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.graphql.data.ArgumentValue;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -65,17 +65,14 @@ class StatEntryResultRaceIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void saveInFlight_disputeWaits_bothCommit() throws Exception {
-        BasketballStatsSaveRequest request = BasketballStatsSaveRequest.builder()
-                .gameId(gameId)
-                .userId(player.id())
-                .assists(ArgumentValue.ofNullable(4))
-                .build();
+        StatsSaveRequest request =
+                new StatsSaveRequest(gameId, UUID.randomUUID(), List.of(change(player.id(), "assists", 4)));
 
         String dispute = waiterBehind(
                 transactionManager,
                 jdbcTemplate,
                 "stats save",
-                () -> basketballStatsService.saveStats(Set.of(request), principal(player), null),
+                () -> basketballStatsService.saveStats(request, principal(player), null),
                 GameLockSql.SINGLE_GAME,
                 () -> typename(owner, "disputeGameResult(input: { gameId: %d })".formatted(gameId)));
 

@@ -1,6 +1,7 @@
 package com.wilton.playground.integration;
 
 import static com.wilton.playground.common.security.service.dto.PlaygroundResourceAction.CREATE;
+import static com.wilton.playground.common.security.service.dto.PlaygroundResourceAction.DELETE;
 import static com.wilton.playground.common.security.service.dto.PlaygroundResourceAction.UPDATE;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -120,7 +121,8 @@ class StatPoliciesIntegrationTest extends AbstractIntegrationTest {
                                     .attributes(game)
                                     .build(),
                             CREATE,
-                            UPDATE))
+                            UPDATE,
+                            DELETE))
                     .toList();
 
             Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> decisions =
@@ -131,7 +133,7 @@ class StatPoliciesIntegrationTest extends AbstractIntegrationTest {
                     .as(
                             "%s: %s on the row of %s, %s, %s, result reported: %s",
                             resource.getKind(), caller, target, statEntryMode, column.gameStatus(), resultReported)
-                    .isEqualTo(Map.of(CREATE, expected, UPDATE, expected)));
+                    .isEqualTo(Map.of(CREATE, expected, UPDATE, expected, DELETE, false)));
         }
 
         private Map<String, PermissionAttribute> gameAttributes(String statEntryMode, Person target) {

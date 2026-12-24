@@ -1,17 +1,40 @@
 package com.wilton.playground.statistic.domain.volleyball;
 
+import static com.wilton.playground.statistic.domain.StatField.count;
+
+import com.wilton.playground.common.shared.ViolationCode;
 import com.wilton.playground.statistic.domain.AbstractStatistic;
+import com.wilton.playground.statistic.domain.StatRule;
+import com.wilton.playground.statistic.domain.StatSheet;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import java.util.List;
 import java.util.Objects;
 
 @Entity
 @Table(name = "volleyball_stats", uniqueConstraints = @UniqueConstraint(columnNames = {"user_id", "game_id"}))
 @SequenceGenerator(name = "statistic_seq_gen", sequenceName = "volleyball_stats_seq", allocationSize = 50)
 public class VolleyballStats extends AbstractStatistic {
+
+    public static final StatSheet<VolleyballStats> SHEET = new StatSheet<>(
+            VolleyballStats::new,
+            List.of(
+                    count("kills", VolleyballStats::getKills, VolleyballStats::setKills),
+                    count("attackErrors", VolleyballStats::getAttackErrors, VolleyballStats::setAttackErrors),
+                    count("attackAttempts", VolleyballStats::getAttackAttempts, VolleyballStats::setAttackAttempts),
+                    count("aces", VolleyballStats::getAces, VolleyballStats::setAces),
+                    count("serviceErrors", VolleyballStats::getServiceErrors, VolleyballStats::setServiceErrors),
+                    count("blocks", VolleyballStats::getBlocks, VolleyballStats::setBlocks),
+                    count("blockErrors", VolleyballStats::getBlockErrors, VolleyballStats::setBlockErrors),
+                    count("digs", VolleyballStats::getDigs, VolleyballStats::setDigs),
+                    count("receptionErrors", VolleyballStats::getReceptionErrors, VolleyballStats::setReceptionErrors),
+                    count("assists", VolleyballStats::getAssists, VolleyballStats::setAssists)),
+            List.of(new StatRule.NotMore(
+                    ViolationCode.ATTACKS_EXCEED_ATTEMPTS, List.of("kills", "attackErrors"), "attackAttempts")));
+
     @Column(name = "kills")
     private Integer kills;
 

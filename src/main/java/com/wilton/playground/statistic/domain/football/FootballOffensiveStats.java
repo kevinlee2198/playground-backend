@@ -1,16 +1,83 @@
 package com.wilton.playground.statistic.domain.football;
 
+import static com.wilton.playground.statistic.domain.StatField.count;
+import static com.wilton.playground.statistic.domain.StatField.signedYards;
+
+import com.wilton.playground.common.shared.ViolationCode;
 import com.wilton.playground.statistic.domain.AbstractStatistic;
+import com.wilton.playground.statistic.domain.StatRule;
+import com.wilton.playground.statistic.domain.StatSheet;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import java.util.List;
 
 @Entity
 @Table(name = "football_offensive_stats", uniqueConstraints = @UniqueConstraint(columnNames = {"user_id", "game_id"}))
 @SequenceGenerator(name = "statistic_seq_gen", sequenceName = "football_offensive_stats_seq", allocationSize = 50)
 public class FootballOffensiveStats extends AbstractStatistic {
+
+    public static final StatSheet<FootballOffensiveStats> SHEET = new StatSheet<>(
+            FootballOffensiveStats::new,
+            List.of(
+                    count(
+                            "completions",
+                            FootballOffensiveStats::getCompletions,
+                            FootballOffensiveStats::setCompletions),
+                    count(
+                            "passAttempts",
+                            FootballOffensiveStats::getPassAttempts,
+                            FootballOffensiveStats::setPassAttempts),
+                    signedYards(
+                            "passingYards",
+                            FootballOffensiveStats::getPassingYards,
+                            FootballOffensiveStats::setPassingYards),
+                    count(
+                            "passingTouchdowns",
+                            FootballOffensiveStats::getPassingTouchdowns,
+                            FootballOffensiveStats::setPassingTouchdowns),
+                    count(
+                            "interceptionsThrown",
+                            FootballOffensiveStats::getInterceptionsThrown,
+                            FootballOffensiveStats::setInterceptionsThrown),
+                    count("sacksTaken", FootballOffensiveStats::getSacksTaken, FootballOffensiveStats::setSacksTaken),
+                    count(
+                            "sackYardsLost",
+                            FootballOffensiveStats::getSackYardsLost,
+                            FootballOffensiveStats::setSackYardsLost),
+                    count(
+                            "rushAttempts",
+                            FootballOffensiveStats::getRushAttempts,
+                            FootballOffensiveStats::setRushAttempts),
+                    signedYards(
+                            "rushingYards",
+                            FootballOffensiveStats::getRushingYards,
+                            FootballOffensiveStats::setRushingYards),
+                    count(
+                            "rushingTouchdowns",
+                            FootballOffensiveStats::getRushingTouchdowns,
+                            FootballOffensiveStats::setRushingTouchdowns),
+                    count("fumbles", FootballOffensiveStats::getFumbles, FootballOffensiveStats::setFumbles),
+                    count(
+                            "fumblesLost",
+                            FootballOffensiveStats::getFumblesLost,
+                            FootballOffensiveStats::setFumblesLost),
+                    count("receptions", FootballOffensiveStats::getReceptions, FootballOffensiveStats::setReceptions),
+                    count("targets", FootballOffensiveStats::getTargets, FootballOffensiveStats::setTargets),
+                    signedYards(
+                            "receivingYards",
+                            FootballOffensiveStats::getReceivingYards,
+                            FootballOffensiveStats::setReceivingYards),
+                    count(
+                            "receivingTouchdowns",
+                            FootballOffensiveStats::getReceivingTouchdowns,
+                            FootballOffensiveStats::setReceivingTouchdowns)),
+            List.of(
+                    StatRule.madeOfAttempted("completions", "passAttempts"),
+                    new StatRule.NotMore(ViolationCode.FUMBLES_LOST_EXCEED_FUMBLES, List.of("fumblesLost"), "fumbles"),
+                    new StatRule.NotMore(ViolationCode.RECEPTIONS_EXCEED_TARGETS, List.of("receptions"), "targets")));
 
     @Column(name = "completions")
     private Integer completions;

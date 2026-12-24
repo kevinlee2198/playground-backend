@@ -3,13 +3,11 @@ package com.wilton.playground.statistic.repository;
 import com.wilton.playground.statistic.domain.tennis.TennisStats;
 import java.util.Collection;
 import java.util.Optional;
-import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface TennisStatsRepository extends JpaRepository<TennisStats, Long>, JpaSpecificationExecutor<TennisStats> {
+public interface TennisStatsRepository extends StatisticRepository<TennisStats> {
 
     Optional<TennisStats> findByGame_IdAndUser_Id(Long gameId, Long userId);
 

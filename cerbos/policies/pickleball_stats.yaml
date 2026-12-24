@@ -57,12 +57,6 @@ resourcePolicy:
               - expr: request.resource.attr.target_user_id == request.principal.id
 
     - actions:
-        - delete
-      effect: EFFECT_ALLOW
-      derivedRoles:
-        - game_owner
-
-    - actions:
         - "*"
       effect: EFFECT_ALLOW
       roles:

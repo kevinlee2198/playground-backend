@@ -2,9 +2,17 @@ package com.wilton.playground.statistic.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.api.SortInputGraphQLDto;
-import com.wilton.playground.common.controller.dto.error.InvalidInputError;
+import com.wilton.playground.common.controller.dto.error.InputViolationsError;
+import com.wilton.playground.common.controller.dto.error.NotAllowedError;
+import com.wilton.playground.common.controller.dto.error.NotAllowedReason;
+import com.wilton.playground.common.controller.dto.error.NotFoundError;
+import com.wilton.playground.common.controller.dto.error.NotFoundSubject;
+import com.wilton.playground.common.controller.dto.error.ReadOnlyError;
+import com.wilton.playground.common.controller.dto.error.ReadOnlySubject;
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.exception.InvalidInputException;
+import com.wilton.playground.common.exception.GameReadOnlyException;
+import com.wilton.playground.common.exception.InputViolationsException;
+import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
@@ -12,6 +20,12 @@ import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.statistic.controller.dto.AbstractStatisticGraphQLDto;
+import com.wilton.playground.statistic.controller.dto.RefusedStatChangeGraphQLDto;
+import com.wilton.playground.statistic.controller.dto.SaveStatsInputGraphQLDto;
+import com.wilton.playground.statistic.domain.AbstractStatistic;
+import com.wilton.playground.statistic.service.StatisticService;
+import com.wilton.playground.statistic.service.dto.StatsSaveRequest;
+import com.wilton.playground.statistic.service.dto.StatsSaveResult;
 import com.wilton.playground.user.controller.dto.HiddenUsers;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
@@ -22,10 +36,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.stream.Collectors;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.util.CollectionUtils;
 
 abstract class AbstractStatisticController {
@@ -54,11 +70,33 @@ abstract class AbstractStatisticController {
         }
     }
 
-    protected static InvalidInputError invalidStatsInput(InvalidInputException e) {
-        if ("DUPLICATE_PLAYER".equals(e.getCode())) {
-            return new InvalidInputError("This person is listed more than once.", e.getField(), e.getCode());
+    protected <T extends AbstractStatistic, D extends AbstractStatisticGraphQLDto> Object saveStats(
+            StatisticService<T> service,
+            SaveStatsInputGraphQLDto input,
+            PlaygroundPrincipal principal,
+            BlockedUserContext blockedUserContext,
+            Class<D> rowType,
+            BiFunction<List<D>, List<RefusedStatChangeGraphQLDto>, Object> response) {
+        StatsSaveRequest request = conversionService.convert(input, StatsSaveRequest.class);
+        StatsSaveResult<T> result;
+        try {
+            result = service.saveStats(request, principal, blockedUserContext);
+        } catch (InputViolationsException e) {
+            return new InputViolationsError(e.getViolations());
+        } catch (ResourceNotFoundException e) {
+            return new NotFoundError(NotFoundSubject.GAME, List.of(input.gameId()));
+        } catch (AccessDeniedException e) {
+            return new NotAllowedError(NotAllowedReason.ROLE_REQUIRED);
+        } catch (GameReadOnlyException e) {
+            return new ReadOnlyError(ReadOnlySubject.GAME);
         }
-        return InvalidInputError.from(e);
+        return response.apply(
+                result.rows().stream()
+                        .map(row -> conversionService.convert(row, rowType))
+                        .toList(),
+                result.refused().stream()
+                        .map(refused -> new RefusedStatChangeGraphQLDto(refused.userId(), refused.field()))
+                        .toList());
     }
 
     protected Set<Long> linkGrants(Collection<String> tokens) {

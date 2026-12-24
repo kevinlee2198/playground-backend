@@ -1,16 +1,54 @@
 package com.wilton.playground.statistic.domain.baseball;
 
+import static com.wilton.playground.statistic.domain.StatField.count;
+import static com.wilton.playground.statistic.domain.StatField.flag;
+import static com.wilton.playground.statistic.domain.StatField.innings;
+
+import com.wilton.playground.common.shared.ViolationCode;
 import com.wilton.playground.statistic.domain.AbstractStatistic;
+import com.wilton.playground.statistic.domain.StatRule;
+import com.wilton.playground.statistic.domain.StatSheet;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import java.util.List;
 
 @Entity
 @Table(name = "baseball_pitching_stats", uniqueConstraints = @UniqueConstraint(columnNames = {"user_id", "game_id"}))
 @SequenceGenerator(name = "statistic_seq_gen", sequenceName = "baseball_pitching_stats_seq", allocationSize = 50)
 public class BaseballPitchingStats extends AbstractStatistic {
+
+    public static final StatSheet<BaseballPitchingStats> SHEET = new StatSheet<>(
+            BaseballPitchingStats::new,
+            List.of(
+                    innings(
+                            "inningsPitched",
+                            BaseballPitchingStats::getInningsPitchedThirds,
+                            BaseballPitchingStats::setInningsPitchedThirds),
+                    count("hitsAllowed", BaseballPitchingStats::getHitsAllowed, BaseballPitchingStats::setHitsAllowed),
+                    count("runsAllowed", BaseballPitchingStats::getRunsAllowed, BaseballPitchingStats::setRunsAllowed),
+                    count("earnedRuns", BaseballPitchingStats::getEarnedRuns, BaseballPitchingStats::setEarnedRuns),
+                    count("walks", BaseballPitchingStats::getWalks, BaseballPitchingStats::setWalks),
+                    count("strikeouts", BaseballPitchingStats::getStrikeouts, BaseballPitchingStats::setStrikeouts),
+                    count(
+                            "homeRunsAllowed",
+                            BaseballPitchingStats::getHomeRunsAllowed,
+                            BaseballPitchingStats::setHomeRunsAllowed),
+                    count("hitBatsmen", BaseballPitchingStats::getHitBatsmen, BaseballPitchingStats::setHitBatsmen),
+                    count("wildPitches", BaseballPitchingStats::getWildPitches, BaseballPitchingStats::setWildPitches),
+                    count("pitchCount", BaseballPitchingStats::getPitchCount, BaseballPitchingStats::setPitchCount),
+                    flag("win", BaseballPitchingStats::getWin, BaseballPitchingStats::setWin),
+                    flag("loss", BaseballPitchingStats::getLoss, BaseballPitchingStats::setLoss),
+                    flag(
+                            "creditedSave",
+                            BaseballPitchingStats::getCreditedSave,
+                            BaseballPitchingStats::setCreditedSave)),
+            List.of(
+                    new StatRule.NotMore(ViolationCode.EARNED_RUNS_EXCEED_RUNS, List.of("earnedRuns"), "runsAllowed"),
+                    new StatRule.AtMostOne(
+                            ViolationCode.MORE_THAN_ONE_DECISION, List.of("win", "loss", "creditedSave"))));
 
     @Column(name = "innings_pitched_thirds")
     private Integer inningsPitchedThirds;
@@ -173,11 +211,5 @@ public class BaseballPitchingStats extends AbstractStatistic {
 
     public static float thirdsToInningsPitched(int thirds) {
         return (thirds / 3) + (thirds % 3) * 0.1f;
-    }
-
-    public static int inningsPitchedToThirds(float inningsPitched) {
-        int wholeInnings = (int) inningsPitched;
-        int fractionalThirds = Math.round((inningsPitched % 1) * 10);
-        return wholeInnings * 3 + fractionalThirds;
     }
 }

@@ -1,147 +1,29 @@
 package com.wilton.playground.statistic.service.impl;
 
-import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitted;
-
-import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.repository.AdvisoryLock;
-import com.wilton.playground.common.security.BlockedUserContext;
-import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.shared.SportType;
-import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
-import com.wilton.playground.core.service.GameOwnershipResolver;
-import com.wilton.playground.core.service.GameParticipantService;
-import com.wilton.playground.core.service.GameParticipantUserIdResolver;
-import com.wilton.playground.core.service.GameResultPresence;
-import com.wilton.playground.core.service.GameService;
-import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.statistic.domain.baseball.BaseballFieldingStats;
 import com.wilton.playground.statistic.repository.BaseballFieldingStatsRepository;
 import com.wilton.playground.statistic.service.BaseballFieldingStatsService;
-import com.wilton.playground.statistic.service.dto.BaseballFieldingStatsSaveRequest;
-import com.wilton.playground.statistic.service.dto.StatisticEntityId;
-import com.wilton.playground.user.domain.PlaygroundUser;
-import com.wilton.playground.user.repository.PlaygroundUserRepository;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
-import java.util.Collection;
-import java.util.List;
-import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.Window;
-import org.springframework.data.jpa.domain.Specification;
-import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
-class BaseballFieldingStatsServiceImpl
-        extends AbstractStatisticService<BaseballFieldingStats, BaseballFieldingStatsSaveRequest>
+class BaseballFieldingStatsServiceImpl extends AbstractStatisticService<BaseballFieldingStats>
         implements BaseballFieldingStatsService {
-
-    private static final String RESOURCE_NAME = "baseball-fielding-stats";
-
-    private final BaseballFieldingStatsRepository repository;
-
-    @PersistenceContext
-    private EntityManager entityManager;
 
     @Autowired
     BaseballFieldingStatsServiceImpl(
             BaseballFieldingStatsRepository repository,
-            GameService gameService,
-            GameParticipantService gameParticipantService,
-            PlaygroundUserRepository playgroundUserRepository,
+            StatisticSaver statisticSaver,
             PermissionService permissionService,
-            GameParticipantUserIdResolver gameParticipantUserIdResolver,
-            GameOwnershipResolver gameOwnershipResolver,
-            GamePermissionPrincipals gamePermissionPrincipals,
-            GameWriteGate gameWriteGate,
-            GameResultPresence gameResultPresence,
-            AdvisoryLock advisoryLock) {
+            GamePermissionPrincipals gamePermissionPrincipals) {
         super(
-                RESOURCE_NAME,
-                SportType.BASEBALL,
-                gameService,
-                gameParticipantService,
-                playgroundUserRepository,
+                new StatisticCategory<>(
+                        "baseball-fielding-stats", SportType.BASEBALL, BaseballFieldingStats.SHEET, repository),
+                statisticSaver,
                 permissionService,
-                gameParticipantUserIdResolver,
-                gameOwnershipResolver,
-                gamePermissionPrincipals,
-                gameWriteGate,
-                gameResultPresence,
-                advisoryLock);
-        this.repository = repository;
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Window<BaseballFieldingStats> getStats(
-            Set<Long> gameIds,
-            Set<Long> userIds,
-            Scrollable scrollable,
-            PlaygroundPrincipal principal,
-            BlockedUserContext blockedUserContext,
-            Set<Long> linkGrantedGameIds) {
-        return super.getStatistics(gameIds, userIds, scrollable, principal, blockedUserContext, linkGrantedGameIds);
-    }
-
-    @Override
-    @Transactional
-    public List<BaseballFieldingStats> saveStats(
-            Collection<BaseballFieldingStatsSaveRequest> requests,
-            PlaygroundPrincipal principal,
-            BlockedUserContext blockedUserContext) {
-        List<BaseballFieldingStats> toSave =
-                super.convertSaveRequestsToEntities(requests, principal, blockedUserContext);
-        return repository.saveAll(toSave);
-    }
-
-    @Override
-    @Transactional
-    public List<BaseballFieldingStats> deleteStats(
-            Set<Long> gameIds, Set<Long> userIds, PlaygroundPrincipal principal) {
-        return super.deleteStatistics(gameIds, userIds, principal);
-    }
-
-    @Override
-    protected List<BaseballFieldingStats> findAllByGameAndUserIdPairs(Set<StatisticEntityId> idsToFind) {
-        Specification<BaseballFieldingStats> spec = gameAndUserPairSpec(idsToFind);
-        return repository.findAll(spec);
-    }
-
-    @Override
-    protected BaseballFieldingStats createNewStatisticEntity(
-            BaseballFieldingStatsSaveRequest req, Game game, PlaygroundUser user) {
-        BaseballFieldingStats entity = new BaseballFieldingStats();
-        entity.setUser(user);
-        entity.setGame(game);
-        entity.setPutouts(req.getPutouts().value());
-        entity.setAssists(req.getAssists().value());
-        entity.setErrors(req.getErrors().value());
-        return entity;
-    }
-
-    @Override
-    protected BaseballFieldingStats updateStatisticEntity(
-            BaseballFieldingStats entity, BaseballFieldingStatsSaveRequest req) {
-        callIfNotOmitted(req.getPutouts(), entity::setPutouts);
-        callIfNotOmitted(req.getAssists(), entity::setAssists);
-        callIfNotOmitted(req.getErrors(), entity::setErrors);
-        return entity;
-    }
-
-    @Override
-    protected void deleteEntities(List<Long> ids) {
-        repository.deleteAllByIdInBatch(ids);
-        repository.flush();
-        entityManager.clear();
-    }
-
-    @Override
-    protected JpaSpecificationExecutor<BaseballFieldingStats> getSpecificationExecutor() {
-        return repository;
+                gamePermissionPrincipals);
     }
 }

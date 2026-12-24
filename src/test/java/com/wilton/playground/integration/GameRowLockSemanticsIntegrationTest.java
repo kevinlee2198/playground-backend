@@ -393,7 +393,7 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
             gate.awaitWaiterOn(GameLockSql.GAMES_SHARE_IN_ID_ORDER);
             gate.release();
 
-            assertThat(save.get(WAITER_SECONDS, TimeUnit.SECONDS)).isEqualTo("InvalidInputError");
+            assertThat(save.get(WAITER_SECONDS, TimeUnit.SECONDS)).isEqualTo("InputViolationsError");
         }
         assertThat(jdbc.queryForObject(
                         "select count(*) from basketball_stats where user_id = ? and game_id = ?",

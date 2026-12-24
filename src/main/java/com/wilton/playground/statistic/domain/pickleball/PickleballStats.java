@@ -1,16 +1,38 @@
 package com.wilton.playground.statistic.domain.pickleball;
 
+import static com.wilton.playground.statistic.domain.StatField.count;
+
 import com.wilton.playground.statistic.domain.AbstractStatistic;
+import com.wilton.playground.statistic.domain.StatSheet;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import java.util.List;
 
 @Entity
 @Table(name = "pickleball_stats", uniqueConstraints = @UniqueConstraint(columnNames = {"user_id", "game_id"}))
 @SequenceGenerator(name = "statistic_seq_gen", sequenceName = "pickleball_stats_seq", allocationSize = 50)
 public class PickleballStats extends AbstractStatistic {
+
+    public static final StatSheet<PickleballStats> SHEET = new StatSheet<>(
+            PickleballStats::new,
+            List.of(
+                    count("aces", PickleballStats::getAces, PickleballStats::setAces),
+                    count("faults", PickleballStats::getFaults, PickleballStats::setFaults),
+                    count("doubleFaults", PickleballStats::getDoubleFaults, PickleballStats::setDoubleFaults),
+                    count("pointsWon", PickleballStats::getPointsWon, PickleballStats::setPointsWon),
+                    count("winners", PickleballStats::getWinners, PickleballStats::setWinners),
+                    count("unforcedErrors", PickleballStats::getUnforcedErrors, PickleballStats::setUnforcedErrors),
+                    count("forcedErrors", PickleballStats::getForcedErrors, PickleballStats::setForcedErrors),
+                    count("dinks", PickleballStats::getDinks, PickleballStats::setDinks),
+                    count("drives", PickleballStats::getDrives, PickleballStats::setDrives),
+                    count("drops", PickleballStats::getDrops, PickleballStats::setDrops),
+                    count("lobs", PickleballStats::getLobs, PickleballStats::setLobs),
+                    count("volleys", PickleballStats::getVolleys, PickleballStats::setVolleys),
+                    count("overheads", PickleballStats::getOverheads, PickleballStats::setOverheads)));
+
     @Column(name = "points_won")
     private Integer pointsWon;
 

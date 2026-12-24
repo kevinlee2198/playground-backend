@@ -1,38 +1,5 @@
 package com.wilton.playground.statistic.service;
 
-import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.security.BlockedUserContext;
-import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.statistic.domain.tennis.TennisStats;
-import com.wilton.playground.statistic.service.dto.TennisStatsSaveRequest;
-import java.util.Collection;
-import java.util.List;
-import java.util.Set;
-import org.springframework.data.domain.Window;
 
-public interface TennisStatsService {
-
-    default Window<TennisStats> getStats(
-            Set<Long> gameIds,
-            Set<Long> userIds,
-            Scrollable scrollable,
-            PlaygroundPrincipal principal,
-            BlockedUserContext blockedUserContext) {
-        return getStats(gameIds, userIds, scrollable, principal, blockedUserContext, Set.of());
-    }
-
-    Window<TennisStats> getStats(
-            Set<Long> gameIds,
-            Set<Long> userIds,
-            Scrollable scrollable,
-            PlaygroundPrincipal principal,
-            BlockedUserContext blockedUserContext,
-            Set<Long> linkGrantedGameIds);
-
-    List<TennisStats> saveStats(
-            Collection<TennisStatsSaveRequest> requests,
-            PlaygroundPrincipal principal,
-            BlockedUserContext blockedUserContext);
-
-    List<TennisStats> deleteStats(Set<Long> gameIds, Set<Long> userIds, PlaygroundPrincipal principal);
-}
+public interface TennisStatsService extends StatisticService<TennisStats> {}

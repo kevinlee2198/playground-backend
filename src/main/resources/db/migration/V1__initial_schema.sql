@@ -221,6 +221,26 @@ CREATE TABLE basketball_stats
     version                   BIGINT NOT NULL DEFAULT 0,
 
     CONSTRAINT basketball_stats_user_game_uq UNIQUE (user_id, game_id),
+    CONSTRAINT basketball_stats_ranges CHECK (
+        assists BETWEEN 0 AND 999
+        AND offensive_rebounds BETWEEN 0 AND 999
+        AND defensive_rebounds BETWEEN 0 AND 999
+        AND steals BETWEEN 0 AND 999
+        AND blocks BETWEEN 0 AND 999
+        AND turnovers BETWEEN 0 AND 999
+        AND personal_fouls BETWEEN 0 AND 999
+        AND three_pointers_made BETWEEN 0 AND 999
+        AND three_pointers_attempted BETWEEN 0 AND 999
+        AND two_pointers_made BETWEEN 0 AND 999
+        AND two_pointers_attempted BETWEEN 0 AND 999
+        AND free_throws_made BETWEEN 0 AND 999
+        AND free_throws_attempted BETWEEN 0 AND 999
+    ),
+    CONSTRAINT basketball_stats_rules CHECK (
+        two_pointers_made <= two_pointers_attempted
+        AND three_pointers_made <= three_pointers_attempted
+        AND free_throws_made <= free_throws_attempted
+    ),
     CONSTRAINT fk_basketball_stats_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
     CONSTRAINT fk_basketball_stats_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE
 );
@@ -545,6 +565,21 @@ CREATE TABLE pickleball_stats
     version            BIGINT NOT NULL DEFAULT 0,
 
     CONSTRAINT uq_pickleball_user_game UNIQUE (user_id, game_id),
+    CONSTRAINT pickleball_stats_ranges CHECK (
+        aces BETWEEN 0 AND 999
+        AND double_faults BETWEEN 0 AND 999
+        AND faults BETWEEN 0 AND 999
+        AND points_won BETWEEN 0 AND 999
+        AND winners BETWEEN 0 AND 999
+        AND unforced_errors BETWEEN 0 AND 999
+        AND forced_errors BETWEEN 0 AND 999
+        AND dinks BETWEEN 0 AND 999
+        AND drives BETWEEN 0 AND 999
+        AND drops BETWEEN 0 AND 999
+        AND lobs BETWEEN 0 AND 999
+        AND volleys BETWEEN 0 AND 999
+        AND overheads BETWEEN 0 AND 999
+    ),
     CONSTRAINT fk_pickleball_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
     CONSTRAINT fk_pickleball_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE
 );
@@ -583,6 +618,33 @@ CREATE TABLE tennis_stats
     version                     BIGINT NOT NULL DEFAULT 0,
 
     CONSTRAINT uq_tennis_user_game UNIQUE (user_id, game_id),
+    CONSTRAINT tennis_stats_ranges CHECK (
+        aces BETWEEN 0 AND 999
+        AND double_faults BETWEEN 0 AND 999
+        AND first_serves_in BETWEEN 0 AND 999
+        AND first_serve_attempts BETWEEN 0 AND 999
+        AND first_serve_points_won BETWEEN 0 AND 999
+        AND first_serve_points_played BETWEEN 0 AND 999
+        AND second_serve_points_won BETWEEN 0 AND 999
+        AND second_serve_points_played BETWEEN 0 AND 999
+        AND break_points_converted BETWEEN 0 AND 999
+        AND break_point_opportunities BETWEEN 0 AND 999
+        AND break_points_saved BETWEEN 0 AND 999
+        AND break_points_faced BETWEEN 0 AND 999
+        AND return_points_won BETWEEN 0 AND 999
+        AND return_points_played BETWEEN 0 AND 999
+        AND winners BETWEEN 0 AND 999
+        AND unforced_errors BETWEEN 0 AND 999
+        AND total_points_won BETWEEN 0 AND 999
+    ),
+    CONSTRAINT tennis_stats_rules CHECK (
+        first_serves_in <= first_serve_attempts
+        AND first_serve_points_won <= first_serve_points_played
+        AND second_serve_points_won <= second_serve_points_played
+        AND break_points_converted <= break_point_opportunities
+        AND break_points_saved <= break_points_faced
+        AND return_points_won <= return_points_played
+    ),
     CONSTRAINT fk_tennis_stats_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
     CONSTRAINT fk_tennis_stats_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE
 );
@@ -620,6 +682,29 @@ CREATE TABLE football_offensive_stats
     version                   BIGINT NOT NULL DEFAULT 0,
 
     CONSTRAINT uq_football_offensive_user_game UNIQUE (user_id, game_id),
+    CONSTRAINT football_offensive_stats_ranges CHECK (
+        completions BETWEEN 0 AND 999
+        AND pass_attempts BETWEEN 0 AND 999
+        AND passing_yards BETWEEN -99 AND 999
+        AND passing_touchdowns BETWEEN 0 AND 999
+        AND interceptions_thrown BETWEEN 0 AND 999
+        AND sacks_taken BETWEEN 0 AND 999
+        AND sack_yards_lost BETWEEN 0 AND 999
+        AND rush_attempts BETWEEN 0 AND 999
+        AND rushing_yards BETWEEN -99 AND 999
+        AND rushing_touchdowns BETWEEN 0 AND 999
+        AND fumbles BETWEEN 0 AND 999
+        AND fumbles_lost BETWEEN 0 AND 999
+        AND receptions BETWEEN 0 AND 999
+        AND targets BETWEEN 0 AND 999
+        AND receiving_yards BETWEEN -99 AND 999
+        AND receiving_touchdowns BETWEEN 0 AND 999
+    ),
+    CONSTRAINT football_offensive_stats_rules CHECK (
+        completions <= pass_attempts
+        AND fumbles_lost <= fumbles
+        AND receptions <= targets
+    ),
     CONSTRAINT fk_football_offensive_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
     CONSTRAINT fk_football_offensive_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE
 );
@@ -654,6 +739,21 @@ CREATE TABLE football_defensive_stats
     version                           BIGINT NOT NULL DEFAULT 0,
 
     CONSTRAINT uq_football_defensive_user_game UNIQUE (user_id, game_id),
+    CONSTRAINT football_defensive_stats_ranges CHECK (
+        solo_tackles BETWEEN 0 AND 999
+        AND assisted_tackles BETWEEN 0 AND 999
+        AND sacks BETWEEN 0 AND 999
+        AND tackles_for_loss BETWEEN 0 AND 999
+        AND passes_defended BETWEEN 0 AND 999
+        AND interceptions BETWEEN 0 AND 999
+        AND interception_return_yards BETWEEN -99 AND 999
+        AND interception_return_touchdowns BETWEEN 0 AND 999
+        AND forced_fumbles BETWEEN 0 AND 999
+        AND fumble_recoveries BETWEEN 0 AND 999
+        AND fumble_return_yards BETWEEN -99 AND 999
+        AND fumble_return_touchdowns BETWEEN 0 AND 999
+        AND safeties BETWEEN 0 AND 999
+    ),
     CONSTRAINT fk_football_defensive_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
     CONSTRAINT fk_football_defensive_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE
 );
@@ -689,6 +789,26 @@ CREATE TABLE football_special_teams_stats
     version                   BIGINT NOT NULL DEFAULT 0,
 
     CONSTRAINT uq_football_special_teams_user_game UNIQUE (user_id, game_id),
+    CONSTRAINT football_special_teams_stats_ranges CHECK (
+        field_goals_made BETWEEN 0 AND 999
+        AND field_goals_attempted BETWEEN 0 AND 999
+        AND longest_field_goal BETWEEN 0 AND 999
+        AND extra_points_made BETWEEN 0 AND 999
+        AND extra_points_attempted BETWEEN 0 AND 999
+        AND punts BETWEEN 0 AND 999
+        AND punt_yards BETWEEN 0 AND 999
+        AND longest_punt BETWEEN 0 AND 999
+        AND punt_returns BETWEEN 0 AND 999
+        AND punt_return_yards BETWEEN -99 AND 999
+        AND punt_return_touchdowns BETWEEN 0 AND 999
+        AND kick_returns BETWEEN 0 AND 999
+        AND kick_return_yards BETWEEN -99 AND 999
+        AND kick_return_touchdowns BETWEEN 0 AND 999
+    ),
+    CONSTRAINT football_special_teams_stats_rules CHECK (
+        field_goals_made <= field_goals_attempted
+        AND extra_points_made <= extra_points_attempted
+    ),
     CONSTRAINT fk_football_special_teams_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
     CONSTRAINT fk_football_special_teams_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE
 );
@@ -721,6 +841,25 @@ CREATE TABLE baseball_batting_stats
     last_modified_date TIMESTAMPTZ,
     version            BIGINT NOT NULL DEFAULT 0,
     CONSTRAINT baseball_batting_stats_user_game_uq UNIQUE (user_id, game_id),
+    CONSTRAINT baseball_batting_stats_ranges CHECK (
+        at_bats BETWEEN 0 AND 999
+        AND runs BETWEEN 0 AND 999
+        AND hits BETWEEN 0 AND 999
+        AND doubles BETWEEN 0 AND 999
+        AND triples BETWEEN 0 AND 999
+        AND home_runs BETWEEN 0 AND 999
+        AND rbi BETWEEN 0 AND 999
+        AND walks BETWEEN 0 AND 999
+        AND strikeouts BETWEEN 0 AND 999
+        AND stolen_bases BETWEEN 0 AND 999
+        AND caught_stealing BETWEEN 0 AND 999
+        AND hit_by_pitch BETWEEN 0 AND 999
+        AND sacrifices BETWEEN 0 AND 999
+    ),
+    CONSTRAINT baseball_batting_stats_rules CHECK (
+        hits <= at_bats
+        AND COALESCE(doubles, 0) + COALESCE(triples, 0) + COALESCE(home_runs, 0) <= hits
+    ),
     CONSTRAINT fk_baseball_batting_stats_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
     CONSTRAINT fk_baseball_batting_stats_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE
 );
@@ -754,6 +893,22 @@ CREATE TABLE baseball_pitching_stats
     version                BIGINT NOT NULL DEFAULT 0,
 
     CONSTRAINT baseball_pitching_stats_user_game_uq UNIQUE (user_id, game_id),
+    CONSTRAINT baseball_pitching_stats_ranges CHECK (
+        innings_pitched_thirds BETWEEN 0 AND 2997
+        AND hits_allowed BETWEEN 0 AND 999
+        AND runs_allowed BETWEEN 0 AND 999
+        AND earned_runs BETWEEN 0 AND 999
+        AND walks BETWEEN 0 AND 999
+        AND strikeouts BETWEEN 0 AND 999
+        AND home_runs_allowed BETWEEN 0 AND 999
+        AND hit_batsmen BETWEEN 0 AND 999
+        AND wild_pitches BETWEEN 0 AND 999
+        AND pitch_count BETWEEN 0 AND 999
+    ),
+    CONSTRAINT baseball_pitching_stats_rules CHECK (
+        earned_runs <= runs_allowed
+        AND COALESCE(win::int, 0) + COALESCE(loss::int, 0) + COALESCE(credited_save::int, 0) <= 1
+    ),
     CONSTRAINT fk_baseball_pitching_stats_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
     CONSTRAINT fk_baseball_pitching_stats_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE
 );
@@ -777,6 +932,11 @@ CREATE TABLE baseball_fielding_stats
     version              BIGINT NOT NULL DEFAULT 0,
 
     CONSTRAINT baseball_fielding_stats_user_game_uq UNIQUE (user_id, game_id),
+    CONSTRAINT baseball_fielding_stats_ranges CHECK (
+        putouts BETWEEN 0 AND 999
+        AND assists BETWEEN 0 AND 999
+        AND errors BETWEEN 0 AND 999
+    ),
     CONSTRAINT fk_baseball_fielding_stats_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
     CONSTRAINT fk_baseball_fielding_stats_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE
 );
@@ -1060,7 +1220,22 @@ CREATE TABLE volleyball_stats (
     version            BIGINT NOT NULL DEFAULT 0,
     CONSTRAINT fk_volleyball_stats_user FOREIGN KEY (user_id) REFERENCES playground_user (id) ON DELETE CASCADE,
     CONSTRAINT fk_volleyball_stats_game FOREIGN KEY (game_id) REFERENCES game (id) ON DELETE CASCADE,
-    CONSTRAINT uq_volleyball_stats_user_game UNIQUE (user_id, game_id)
+    CONSTRAINT uq_volleyball_stats_user_game UNIQUE (user_id, game_id),
+    CONSTRAINT volleyball_stats_ranges CHECK (
+        kills BETWEEN 0 AND 999
+        AND attack_errors BETWEEN 0 AND 999
+        AND attack_attempts BETWEEN 0 AND 999
+        AND aces BETWEEN 0 AND 999
+        AND service_errors BETWEEN 0 AND 999
+        AND blocks BETWEEN 0 AND 999
+        AND block_errors BETWEEN 0 AND 999
+        AND digs BETWEEN 0 AND 999
+        AND reception_errors BETWEEN 0 AND 999
+        AND assists BETWEEN 0 AND 999
+    ),
+    CONSTRAINT volleyball_stats_rules CHECK (
+        COALESCE(kills, 0) + COALESCE(attack_errors, 0) <= attack_attempts
+    )
 );
 
 CREATE INDEX volleyball_game_id_idx ON volleyball_stats (game_id);
@@ -1771,6 +1946,20 @@ ALTER TABLE chat_room ADD CONSTRAINT chat_room_read_only_by_type
     CHECK (read_only_at IS NULL OR room_type IN ('LEAGUE', 'CASUAL_GROUP'));
 CREATE UNIQUE INDEX chat_room_league_uidx ON chat_room(league_id) WHERE league_id IS NOT NULL;
 CREATE UNIQUE INDEX chat_room_group_uidx  ON chat_room(group_id)  WHERE group_id  IS NOT NULL;
+
+CREATE TABLE stats_save_request
+(
+    id         UUID PRIMARY KEY,
+    game_id    BIGINT      NOT NULL REFERENCES game (id) ON DELETE CASCADE,
+    saver_id   BIGINT      NOT NULL REFERENCES playground_user (id) ON DELETE CASCADE,
+    category   TEXT        NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    refused    TEXT[]      NOT NULL DEFAULT '{}'
+);
+
+CREATE INDEX idx_stats_save_request_created ON stats_save_request (created_at);
+CREATE INDEX idx_stats_save_request_game ON stats_save_request (game_id);
+CREATE INDEX idx_stats_save_request_saver ON stats_save_request (saver_id);
 
 CREATE TABLE game_revision
 (

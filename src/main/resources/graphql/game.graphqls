@@ -52,15 +52,18 @@ Entry is open while the Game is IN_PROGRESS or COMPLETE, and while it is SCHEDUL
 or not. While it is FINALIZED, only the people who run it can enter statistics. Nobody can while it is SCHEDULED without
 a result, CANCELLED or FORFEITED.
 
-A save this does not allow fails with a top-level FORBIDDEN error, also when the Game's League or Group is archived.
-A save it allows returns GameReadOnlyError when the League or Group is archived.
-Other checks come before this one, in this order:
-1. A save with no rows, with more than 200 or with a player twice returns InvalidInputError with code NO_ROWS,
-   TOO_MANY_ROWS or DUPLICATE_PLAYER.
-2. A Game that does not exist or that the caller cannot see returns GameNotFoundError.
-3. A Game of another sport returns InvalidSportTypeError.
-4. A player who is not in the Game, or not available to the caller, returns InvalidInputError with code
-   PLAYER_NOT_IN_GAME, which does not say which. One such player refuses the whole save.
+A save is checked in this order, and the first check that fails gives the answer:
+1. The rules on the input alone: InputViolationsError.
+2. A Game that does not exist or that the caller cannot see, two cases with the same answer: NotFoundError with
+   subject GAME.
+3. A request id used by someone else or for another Game or category: InputViolationsError with code REQUEST_ID_REUSED.
+   A repeat of a save that was applied is answered here, so nothing below can refuse it.
+4. A save this mode does not allow: NotAllowedError with reason ROLE_REQUIRED, also when the Game's League or Group is
+   archived.
+5. An archived League or Group: ReadOnlyError with subject GAME.
+6. The Game's sport, its players and the values together: InputViolationsError with every violation. A player who is not
+   in the Game, or not available to the caller, is NOT_PART_OF_TARGET, which does not say which of the two.
+Each of these answers leaves every value as it was.
 
 Game.viewerCan.enterStats and Game.viewerCan.enterOwnStats give the outcome for the viewer.
 """

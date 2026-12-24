@@ -1,37 +1,12 @@
 package com.wilton.playground.statistic.service;
 
-import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.statistic.domain.basketball.BasketballStats;
-import com.wilton.playground.statistic.service.dto.BasketballStatsSaveRequest;
-import java.util.Collection;
 import java.util.List;
-import java.util.Set;
-import org.springframework.data.domain.Window;
 
-public interface BasketballStatsService {
-    default Window<BasketballStats> getStats(
-            Set<Long> gameIds,
-            Set<Long> userIds,
-            Scrollable scrollable,
-            PlaygroundPrincipal principal,
-            BlockedUserContext blockedUserContext) {
-        return getStats(gameIds, userIds, scrollable, principal, blockedUserContext, Set.of());
-    }
+public interface BasketballStatsService extends StatisticService<BasketballStats> {
 
-    Window<BasketballStats> getStats(
-            Set<Long> gameIds,
-            Set<Long> userIds,
-            Scrollable scrollable,
-            PlaygroundPrincipal principal,
-            BlockedUserContext blockedUserContext,
-            Set<Long> linkGrantedGameIds);
-
-    List<BasketballStats> saveStats(
-            Collection<BasketballStatsSaveRequest> requests,
-            PlaygroundPrincipal principal,
-            BlockedUserContext blockedUserContext);
-
-    List<BasketballStats> deleteStats(Set<Long> gameIds, Set<Long> userIds, PlaygroundPrincipal principal);
+    List<BasketballStats> getStatsByIds(
+            List<Long> statisticIds, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext);
 }

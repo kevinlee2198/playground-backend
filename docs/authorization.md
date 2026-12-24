@@ -269,7 +269,6 @@ Every sport type has its own statistics queries and save mutations. **All sport-
 | Operation | Who Can Do It         | Condition                           |
 | --------- | --------------------- | ----------------------------------- |
 | Read      | Any user or anonymous |                                     |
-| Delete    | Game owner only       | Always (not yet exposed in GraphQL) |
 
 Who may create or update statistics, and when:
 
@@ -282,7 +281,7 @@ Who may create or update statistics, and when:
 
 A result counts as reported from the moment it is reported, confirmed or not. Disputing it takes the report away: a `SCHEDULED` game closes for entry again, and the statistics already saved stay. The status conditions are defined once, in `cerbos/policies/stat_entry_variables.yaml`, and every `*_stats.yaml` policy imports them. `Game.viewerCan.enterStats` and `enterOwnStats` answer from the same policies. Nobody can enter statistics when the game's league or group is archived.
 
-Nobody can enter statistics for someone they are in a block with, in either direction. The save is refused with the same `PLAYER_NOT_IN_GAME` answer as for a person who is not in the game, so the answer does not tell the two apart. One such row refuses the whole save.
+Nobody can enter statistics for someone they are in a block with, in either direction. The save is refused with the same `NOT_PART_OF_TARGET` violation as for a person who is not in the game, so the answer does not tell the two apart. One such row refuses the whole save.
 
 #### Statistics by Sport
 
@@ -957,7 +956,7 @@ The backend uses two error channels:
 
 1. **Result unions (domain errors):** Every mutation returns a union type (e.g., `CreateDirectMessageResult = CreateDirectMessageResponse | UserBlockedError`). Domain errors like "not found", "invalid state", or "blocked" are returned as typed error objects in the response `data`, not in the GraphQL `errors` array. Clients should use `... on Error { message }` as a catch-all or match specific error types.
 
-2. **GraphQL errors array (infrastructure errors):** Authentication failures (`UNAUTHORIZED`) and authorization failures (`FORBIDDEN`) from Spring Security's `@PreAuthorize` checks are returned in the standard GraphQL `errors` array. These indicate the user lacks the role or permission to call the mutation at all.
+2. **GraphQL errors array (infrastructure errors):** Authentication failures (`UNAUTHORIZED`) and authorization failures (`FORBIDDEN`) from Spring Security's `@PreAuthorize` checks are returned in the standard GraphQL `errors` array, with one exception: a signed-in caller who may not save statistics gets `NotAllowedError` in the result union, while a caller who is not signed in still gets `UNAUTHORIZED` in the `errors` array. These indicate the user lacks the role or permission to call the mutation at all.
 
 The frontend should:
 
@@ -969,7 +968,7 @@ Common error scenarios:
 
 - Attempting to modify a game you don't own or edit -> `FORBIDDEN` in GraphQL errors array (Cerbos authorization)
 - Attempting to delete a game as an editor (not owner) -> `FORBIDDEN` in GraphQL errors array (Cerbos authorization)
-- Attempting to modify finalized results as a participant -> `FORBIDDEN` in GraphQL errors array (Cerbos authorization)
+- Attempting to modify finalized results as a participant -> `FORBIDDEN` in GraphQL errors array (Cerbos authorization) for scores; a statistics save returns `NotAllowedError` with reason `ROLE_REQUIRED`
 - Attempting to finalize a game that is not `COMPLETE` -> `InvalidGameStatusTransitionError` via result union
 - Attempting to unfinalize a game that is not `FINALIZED` -> `InvalidGameStatusTransitionError` via result union
 - Attempting to invite a user to a completed game -> `GameCompleteError` via result union

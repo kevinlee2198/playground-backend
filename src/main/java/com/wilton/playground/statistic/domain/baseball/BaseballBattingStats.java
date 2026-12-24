@@ -1,16 +1,48 @@
 package com.wilton.playground.statistic.domain.baseball;
 
+import static com.wilton.playground.statistic.domain.StatField.count;
+
+import com.wilton.playground.common.shared.ViolationCode;
 import com.wilton.playground.statistic.domain.AbstractStatistic;
+import com.wilton.playground.statistic.domain.StatRule;
+import com.wilton.playground.statistic.domain.StatSheet;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import java.util.List;
 
 @Entity
 @Table(name = "baseball_batting_stats", uniqueConstraints = @UniqueConstraint(columnNames = {"user_id", "game_id"}))
 @SequenceGenerator(name = "statistic_seq_gen", sequenceName = "baseball_batting_stats_seq", allocationSize = 50)
 public class BaseballBattingStats extends AbstractStatistic {
+
+    public static final StatSheet<BaseballBattingStats> SHEET = new StatSheet<>(
+            BaseballBattingStats::new,
+            List.of(
+                    count("atBats", BaseballBattingStats::getAtBats, BaseballBattingStats::setAtBats),
+                    count("runs", BaseballBattingStats::getRuns, BaseballBattingStats::setRuns),
+                    count("hits", BaseballBattingStats::getHits, BaseballBattingStats::setHits),
+                    count("doubles", BaseballBattingStats::getDoubles, BaseballBattingStats::setDoubles),
+                    count("triples", BaseballBattingStats::getTriples, BaseballBattingStats::setTriples),
+                    count("homeRuns", BaseballBattingStats::getHomeRuns, BaseballBattingStats::setHomeRuns),
+                    count("rbi", BaseballBattingStats::getRbi, BaseballBattingStats::setRbi),
+                    count("walks", BaseballBattingStats::getWalks, BaseballBattingStats::setWalks),
+                    count("strikeouts", BaseballBattingStats::getStrikeouts, BaseballBattingStats::setStrikeouts),
+                    count("stolenBases", BaseballBattingStats::getStolenBases, BaseballBattingStats::setStolenBases),
+                    count(
+                            "caughtStealing",
+                            BaseballBattingStats::getCaughtStealing,
+                            BaseballBattingStats::setCaughtStealing),
+                    count("hitByPitch", BaseballBattingStats::getHitByPitch, BaseballBattingStats::setHitByPitch),
+                    count("sacrifices", BaseballBattingStats::getSacrifices, BaseballBattingStats::setSacrifices)),
+            List.of(
+                    new StatRule.NotMore(ViolationCode.HITS_EXCEED_AT_BATS, List.of("hits"), "atBats"),
+                    new StatRule.NotMore(
+                            ViolationCode.EXTRA_BASE_HITS_EXCEED_HITS,
+                            List.of("doubles", "triples", "homeRuns"),
+                            "hits")));
 
     @Column(name = "at_bats")
     private Integer atBats;

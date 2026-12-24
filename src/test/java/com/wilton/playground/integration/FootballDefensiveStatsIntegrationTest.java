@@ -1,7 +1,6 @@
 package com.wilton.playground.integration;
 
 import static com.wilton.playground.integration.StatsMutation.FOOTBALL_DEFENSIVE;
-import static com.wilton.playground.integration.StatsTestClient.assertInputRefused;
 import static com.wilton.playground.integration.StatsTestClient.row;
 import static com.wilton.playground.integration.StatsTestClient.save;
 
@@ -131,52 +130,24 @@ class FootballDefensiveStatsIntegrationTest extends AbstractGameRecordingIntegra
                     .path("saveFootballDefensiveStats.__typename")
                     .entity(String.class)
                     .isEqualTo("SaveFootballDefensiveStatsResponse")
-                    .path("saveFootballDefensiveStats.defensiveStats[0].soloTackles")
+                    .path("saveFootballDefensiveStats.stats[0].soloTackles")
                     .entity(Integer.class)
                     .isEqualTo(6)
-                    .path("saveFootballDefensiveStats.defensiveStats[0].assistedTackles")
+                    .path("saveFootballDefensiveStats.stats[0].assistedTackles")
                     .entity(Integer.class)
                     .isEqualTo(3)
-                    .path("saveFootballDefensiveStats.defensiveStats[0].sacks")
+                    .path("saveFootballDefensiveStats.stats[0].sacks")
                     .entity(Integer.class)
                     .isEqualTo(2)
-                    .path("saveFootballDefensiveStats.defensiveStats[0].tacklesForLoss")
+                    .path("saveFootballDefensiveStats.stats[0].tacklesForLoss")
                     .entity(Integer.class)
                     .isEqualTo(4)
-                    .path("saveFootballDefensiveStats.defensiveStats[0].interceptions")
+                    .path("saveFootballDefensiveStats.stats[0].interceptions")
                     .entity(Integer.class)
                     .isEqualTo(1)
-                    .path("saveFootballDefensiveStats.defensiveStats[0].interceptionReturnYards")
+                    .path("saveFootballDefensiveStats.stats[0].interceptionReturnYards")
                     .entity(Integer.class)
                     .isEqualTo(18);
-        }
-
-        @Test
-        void saveDefensiveStats_withoutParticipant_failsWithError() {
-            HttpGraphQlTester tester = authenticatedTester(USER_ID + "-no-participant");
-
-            String userId = getCurrentUserId(tester).toString();
-            String gameId = createFootballFlagGameAndGetId(tester);
-            startGame(tester, gameId);
-
-            assertInputRefused(
-                    save(tester, FOOTBALL_DEFENSIVE, gameId, "id", row(userId, "soloTackles: 3")),
-                    FOOTBALL_DEFENSIVE,
-                    "PLAYER_NOT_IN_GAME",
-                    "stats[0].userId");
-        }
-
-        @Test
-        void saveDefensiveStats_wrongSportType_returnsInvalidSportTypeError() {
-            HttpGraphQlTester tester = authenticatedTester(USER_ID + "-wrong-sport");
-
-            String userId = getCurrentUserId(tester).toString();
-            String gameId = createTennisSinglesGameAndGetId(tester);
-
-            save(tester, FOOTBALL_DEFENSIVE, gameId, "id", row(userId, "soloTackles: 3"))
-                    .path("saveFootballDefensiveStats.__typename")
-                    .entity(String.class)
-                    .isEqualTo("InvalidSportTypeError");
         }
     }
 }

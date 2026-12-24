@@ -3,6 +3,9 @@ package com.wilton.playground.integration;
 import static com.wilton.playground.integration.ArchiveRaceSupport.principal;
 import static com.wilton.playground.integration.ArchiveRaceSupport.waiterBehind;
 import static com.wilton.playground.integration.StatsTestClient.SAVED;
+import static com.wilton.playground.integration.StatsTestClient.change;
+import static com.wilton.playground.integration.StatsTestClient.expecting;
+import static com.wilton.playground.integration.StatsTestClient.incremented;
 import static com.wilton.playground.integration.StatsTestClient.outcome;
 import static com.wilton.playground.integration.StatsTestClient.row;
 import static com.wilton.playground.integration.StatsTestClient.save;
@@ -12,10 +15,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
 import com.wilton.playground.statistic.service.BasketballStatsService;
-import com.wilton.playground.statistic.service.dto.BasketballStatsSaveRequest;
+import com.wilton.playground.statistic.service.dto.StatIncrement;
+import com.wilton.playground.statistic.service.dto.StatsChange;
+import com.wilton.playground.statistic.service.dto.StatsSaveRequest;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
@@ -25,7 +31,6 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.graphql.data.ArgumentValue;
 import org.springframework.transaction.PlatformTransactionManager;
 
 class StatsSaveConcurrencyIntegrationTest extends AbstractGameRecordingIntegrationTest {
@@ -95,10 +100,46 @@ class StatsSaveConcurrencyIntegrationTest extends AbstractGameRecordingIntegrati
     }
 
     @Test
+    void twoIncrementsOfOneField_bothCount() throws Exception {
+        saveAssists(owner.tester(), owner.id(), gameId, 1);
+
+        String second = saveBehind(
+                new StatsChange(owner.id(), Map.of(), List.of(new StatIncrement("assists", 2)), Map.of()),
+                () -> outcome(save(
+                        owner.tester(),
+                        StatsMutation.BASKETBALL,
+                        gameId,
+                        "id",
+                        incremented(owner.id(), "ASSISTS", 3))));
+
+        assertThat(second).isEqualTo(SAVED);
+        assertThat(rows("assists")).containsExactly(Map.of("assists", 6, "version", 2L));
+    }
+
+    @Test
+    void expectIsComparedWithWhatTheSaveInFrontLeft() throws Exception {
+        saveAssists(owner.tester(), owner.id(), gameId, 1);
+
+        String second = saveBehind(
+                assists(owner.id(), 4),
+                () -> save(
+                                owner.tester(),
+                                StatsMutation.BASKETBALL,
+                                gameId,
+                                "assists",
+                                expecting(owner.id(), "assists: 7", "assists: 1"))
+                        .path("saveBasketballStats.refused[0].field")
+                        .entity(String.class)
+                        .get());
+
+        assertThat(second).isEqualTo("assists");
+        assertThat(rows("assists")).containsExactly(Map.of("assists", 4, "version", 2L));
+    }
+
+    @Test
     void firstSavesOfAWholeTeamInOppositeOrders_neitherFails() throws Exception {
-        List<BasketballStatsSaveRequest> forward =
-                playerIds.stream().map(id -> assists(id, 4)).toList();
-        List<BasketballStatsSaveRequest> backward = forward.reversed();
+        List<StatsChange> forward = playerIds.stream().map(id -> assists(id, 4)).toList();
+        List<StatsChange> backward = forward.reversed();
 
         try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
             for (int round = 0; round < ROUNDS; round++) {
@@ -115,28 +156,28 @@ class StatsSaveConcurrencyIntegrationTest extends AbstractGameRecordingIntegrati
         }
     }
 
-    private Void saveTogether(CyclicBarrier together, List<BasketballStatsSaveRequest> requests) throws Exception {
+    private Void saveTogether(CyclicBarrier together, List<StatsChange> changes) throws Exception {
         together.await(30, TimeUnit.SECONDS);
-        basketballStatsService.saveStats(requests, ownerPrincipal, null);
+        basketballStatsService.saveStats(requestFor(changes), ownerPrincipal, null);
         return null;
     }
 
-    private String saveBehind(BasketballStatsSaveRequest first, Callable<String> second) throws Exception {
+    private String saveBehind(StatsChange first, Callable<String> second) throws Exception {
         return waiterBehind(
                 transactionManager,
                 jdbcTemplate,
                 "stats save",
-                () -> basketballStatsService.saveStats(List.of(first), ownerPrincipal, null),
+                () -> basketballStatsService.saveStats(requestFor(List.of(first)), ownerPrincipal, null),
                 STATS_ROW_LOCKS,
                 second);
     }
 
-    private BasketballStatsSaveRequest assists(Long userId, int assists) {
-        return BasketballStatsSaveRequest.builder()
-                .gameId(Long.valueOf(gameId))
-                .userId(userId)
-                .assists(ArgumentValue.ofNullable(assists))
-                .build();
+    private StatsSaveRequest requestFor(List<StatsChange> changes) {
+        return new StatsSaveRequest(Long.valueOf(gameId), UUID.randomUUID(), changes);
+    }
+
+    private static StatsChange assists(Long userId, int assists) {
+        return change(userId, "assists", assists);
     }
 
     private List<Map<String, Object>> rows(String columns) {

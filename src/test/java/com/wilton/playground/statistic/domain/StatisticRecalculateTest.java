@@ -148,6 +148,10 @@ class StatisticRecalculateTest {
         stats.setBlocks(null);
         stats.recalculate();
         assertThat(stats.getPoints()).isNull();
+
+        stats.setKills(0);
+        stats.recalculate();
+        assertThat(stats.getPoints()).isZero();
     }
 
     @Test

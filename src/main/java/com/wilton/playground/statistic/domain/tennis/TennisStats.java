@@ -1,16 +1,68 @@
 package com.wilton.playground.statistic.domain.tennis;
 
+import static com.wilton.playground.statistic.domain.StatField.count;
+
 import com.wilton.playground.statistic.domain.AbstractStatistic;
+import com.wilton.playground.statistic.domain.StatRule;
+import com.wilton.playground.statistic.domain.StatSheet;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import java.util.List;
 
 @Entity
 @Table(name = "tennis_stats", uniqueConstraints = @UniqueConstraint(columnNames = {"user_id", "game_id"}))
 @SequenceGenerator(name = "statistic_seq_gen", sequenceName = "tennis_stats_seq", allocationSize = 50)
 public class TennisStats extends AbstractStatistic {
+
+    public static final StatSheet<TennisStats> SHEET = new StatSheet<>(
+            TennisStats::new,
+            List.of(
+                    count("aces", TennisStats::getAces, TennisStats::setAces),
+                    count("doubleFaults", TennisStats::getDoubleFaults, TennisStats::setDoubleFaults),
+                    count("firstServesIn", TennisStats::getFirstServesIn, TennisStats::setFirstServesIn),
+                    count("firstServeAttempts", TennisStats::getFirstServeAttempts, TennisStats::setFirstServeAttempts),
+                    count(
+                            "firstServePointsWon",
+                            TennisStats::getFirstServePointsWon,
+                            TennisStats::setFirstServePointsWon),
+                    count(
+                            "firstServePointsPlayed",
+                            TennisStats::getFirstServePointsPlayed,
+                            TennisStats::setFirstServePointsPlayed),
+                    count(
+                            "secondServePointsWon",
+                            TennisStats::getSecondServePointsWon,
+                            TennisStats::setSecondServePointsWon),
+                    count(
+                            "secondServePointsPlayed",
+                            TennisStats::getSecondServePointsPlayed,
+                            TennisStats::setSecondServePointsPlayed),
+                    count(
+                            "breakPointsConverted",
+                            TennisStats::getBreakPointsConverted,
+                            TennisStats::setBreakPointsConverted),
+                    count(
+                            "breakPointOpportunities",
+                            TennisStats::getBreakPointOpportunities,
+                            TennisStats::setBreakPointOpportunities),
+                    count("breakPointsSaved", TennisStats::getBreakPointsSaved, TennisStats::setBreakPointsSaved),
+                    count("breakPointsFaced", TennisStats::getBreakPointsFaced, TennisStats::setBreakPointsFaced),
+                    count("returnPointsWon", TennisStats::getReturnPointsWon, TennisStats::setReturnPointsWon),
+                    count("returnPointsPlayed", TennisStats::getReturnPointsPlayed, TennisStats::setReturnPointsPlayed),
+                    count("winners", TennisStats::getWinners, TennisStats::setWinners),
+                    count("unforcedErrors", TennisStats::getUnforcedErrors, TennisStats::setUnforcedErrors),
+                    count("totalPointsWon", TennisStats::getTotalPointsWon, TennisStats::setTotalPointsWon)),
+            List.of(
+                    StatRule.madeOfAttempted("firstServesIn", "firstServeAttempts"),
+                    StatRule.madeOfAttempted("firstServePointsWon", "firstServePointsPlayed"),
+                    StatRule.madeOfAttempted("secondServePointsWon", "secondServePointsPlayed"),
+                    StatRule.madeOfAttempted("breakPointsConverted", "breakPointOpportunities"),
+                    StatRule.madeOfAttempted("breakPointsSaved", "breakPointsFaced"),
+                    StatRule.madeOfAttempted("returnPointsWon", "returnPointsPlayed")));
+
     @Column(name = "aces")
     private Integer aces;
 

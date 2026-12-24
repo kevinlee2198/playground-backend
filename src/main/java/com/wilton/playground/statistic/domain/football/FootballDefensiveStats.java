@@ -1,16 +1,71 @@
 package com.wilton.playground.statistic.domain.football;
 
+import static com.wilton.playground.statistic.domain.StatField.count;
+import static com.wilton.playground.statistic.domain.StatField.signedYards;
+
 import com.wilton.playground.statistic.domain.AbstractStatistic;
+import com.wilton.playground.statistic.domain.StatSheet;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import java.util.List;
 
 @Entity
 @Table(name = "football_defensive_stats", uniqueConstraints = @UniqueConstraint(columnNames = {"user_id", "game_id"}))
 @SequenceGenerator(name = "statistic_seq_gen", sequenceName = "football_defensive_stats_seq", allocationSize = 50)
 public class FootballDefensiveStats extends AbstractStatistic {
+
+    public static final StatSheet<FootballDefensiveStats> SHEET = new StatSheet<>(
+            FootballDefensiveStats::new,
+            List.of(
+                    count(
+                            "soloTackles",
+                            FootballDefensiveStats::getSoloTackles,
+                            FootballDefensiveStats::setSoloTackles),
+                    count(
+                            "assistedTackles",
+                            FootballDefensiveStats::getAssistedTackles,
+                            FootballDefensiveStats::setAssistedTackles),
+                    count("sacks", FootballDefensiveStats::getSacks, FootballDefensiveStats::setSacks),
+                    count(
+                            "tacklesForLoss",
+                            FootballDefensiveStats::getTacklesForLoss,
+                            FootballDefensiveStats::setTacklesForLoss),
+                    count(
+                            "passesDefended",
+                            FootballDefensiveStats::getPassesDefended,
+                            FootballDefensiveStats::setPassesDefended),
+                    count(
+                            "interceptions",
+                            FootballDefensiveStats::getInterceptions,
+                            FootballDefensiveStats::setInterceptions),
+                    signedYards(
+                            "interceptionReturnYards",
+                            FootballDefensiveStats::getInterceptionReturnYards,
+                            FootballDefensiveStats::setInterceptionReturnYards),
+                    count(
+                            "interceptionReturnTouchdowns",
+                            FootballDefensiveStats::getInterceptionReturnTouchdowns,
+                            FootballDefensiveStats::setInterceptionReturnTouchdowns),
+                    count(
+                            "forcedFumbles",
+                            FootballDefensiveStats::getForcedFumbles,
+                            FootballDefensiveStats::setForcedFumbles),
+                    count(
+                            "fumbleRecoveries",
+                            FootballDefensiveStats::getFumbleRecoveries,
+                            FootballDefensiveStats::setFumbleRecoveries),
+                    signedYards(
+                            "fumbleReturnYards",
+                            FootballDefensiveStats::getFumbleReturnYards,
+                            FootballDefensiveStats::setFumbleReturnYards),
+                    count(
+                            "fumbleReturnTouchdowns",
+                            FootballDefensiveStats::getFumbleReturnTouchdowns,
+                            FootballDefensiveStats::setFumbleReturnTouchdowns),
+                    count("safeties", FootballDefensiveStats::getSafeties, FootballDefensiveStats::setSafeties)));
 
     @Column(name = "solo_tackles")
     private Integer soloTackles;

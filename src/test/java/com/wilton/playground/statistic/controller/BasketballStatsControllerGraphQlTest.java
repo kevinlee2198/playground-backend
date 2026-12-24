@@ -1,31 +1,50 @@
 package com.wilton.playground.statistic.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.exception.GameReadOnlyException;
+import com.wilton.playground.common.exception.InputViolation;
+import com.wilton.playground.common.exception.InputViolationsException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
+import com.wilton.playground.common.shared.ViolationCode;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.statistic.controller.dto.BasketballStatsGraphQLDto;
+import com.wilton.playground.statistic.controller.dto.SaveStatsInputGraphQLDto;
+import com.wilton.playground.statistic.controller.dto.StatIncrementGraphQLDto;
+import com.wilton.playground.statistic.controller.dto.StatsChangeGraphQLDto;
 import com.wilton.playground.statistic.domain.basketball.BasketballStats;
 import com.wilton.playground.statistic.service.BasketballStatsService;
-import com.wilton.playground.statistic.service.dto.BasketballStatsSaveRequest;
+import com.wilton.playground.statistic.service.dto.RefusedStatChange;
+import com.wilton.playground.statistic.service.dto.StatsSaveRequest;
+import com.wilton.playground.statistic.service.dto.StatsSaveResult;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
+import org.springframework.graphql.test.tester.GraphQlTester;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @GraphQlTest(BasketballStatsController.class)
@@ -183,22 +202,31 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
         dto2.setId(21L);
         dto2.setPoints(30);
 
-        BasketballStatsSaveRequest saveRequest =
-                BasketballStatsSaveRequest.builder().userId(1L).build();
-        when(conversionService.convert(any(), eq(BasketballStatsSaveRequest.class)))
-                .thenReturn(saveRequest);
-        when(basketballStatsService.saveStats(any(), eq(principal), any())).thenReturn(List.of(stats1, stats2));
+        UUID requestId = UUID.randomUUID();
+        StatsSaveRequest request = new StatsSaveRequest(1L, requestId, List.of());
+        ArgumentCaptor<SaveStatsInputGraphQLDto> input = ArgumentCaptor.captor();
+        when(conversionService.convert(input.capture(), eq(StatsSaveRequest.class)))
+                .thenReturn(request);
+        when(basketballStatsService.saveStats(eq(request), eq(principal), any()))
+                .thenReturn(new StatsSaveResult<>(
+                        List.of(stats1, stats2), List.of(new RefusedStatChange(2L, "personalFouls"))));
         when(conversionService.convert(stats1, BasketballStatsGraphQLDto.class)).thenReturn(dto1);
         when(conversionService.convert(stats2, BasketballStatsGraphQLDto.class)).thenReturn(dto2);
 
-        graphQlTester
-                .document("""
+        GraphQlTester.Response response =
+                graphQlTester.document("""
                         mutation {
                           saveBasketballStats(input: {
                             gameId: 1
+                            requestId: "%s"
                             stats: [
-                              { userId: 1, twoPointersMade: 5, assists: 5 }
-                              { userId: 2, twoPointersMade: 10, assists: 3 }
+                              { userId: 1, set: { twoPointersMade: 5, assists: null } }
+                              {
+                                userId: 2
+                                set: { personalFouls: 4 }
+                                expect: { personalFouls: null }
+                                increments: [{ field: TWO_POINTERS_MADE, by: -1 }]
+                              }
                             ]
                           }) {
                             ... on SaveBasketballStatsResponse {
@@ -206,18 +234,30 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
                                 id
                                 points
                               }
-                            }
-                            ... on GameNotFoundError {
-                              message
-                            }
-                            ... on InvalidSportTypeError {
-                              message
+                              refused { userId field }
                             }
                           }
                         }
-                        """)
-                .execute()
-                .path("saveBasketballStats.stats[0].id")
+                        """.formatted(requestId)).execute();
+
+        Map<String, Object> cleared = new HashMap<>();
+        cleared.put("twoPointersMade", 5);
+        cleared.put("assists", null);
+        assertThat(input.getValue())
+                .isEqualTo(new SaveStatsInputGraphQLDto(
+                        1L,
+                        requestId,
+                        List.of(
+                                new StatsChangeGraphQLDto(1L, cleared, null, null),
+                                new StatsChangeGraphQLDto(
+                                        2L,
+                                        Map.of("personalFouls", 4),
+                                        List.of(new StatIncrementGraphQLDto("TWO_POINTERS_MADE", -1)),
+                                        Collections.singletonMap("personalFouls", null)))));
+        response.path("saveBasketballStats.refused")
+                .entityList(Object.class)
+                .containsExactly(Map.of("userId", "2", "field", "personalFouls"));
+        response.path("saveBasketballStats.stats[0].id")
                 .entity(String.class)
                 .isEqualTo("20")
                 .path("saveBasketballStats.stats[0].points")
@@ -231,72 +271,81 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo(30);
     }
 
-    @Test
-    void saveBasketballStats_returnsGameNotFoundError() {
-        var principal = TestConstants.principal(5L);
-        setAuthentication(principal);
+    static Stream<Arguments> refusals() {
+        return Stream.of(
+                arguments(
+                        new ResourceNotFoundException("game", "id", 99L),
+                        Map.of(
+                                "__typename",
+                                "NotFoundError",
+                                "message",
+                                "Not found, or not visible to the caller.",
+                                "notFound",
+                                "GAME",
+                                "ids",
+                                List.of("99"))),
+                arguments(
+                        new AccessDeniedException("Access Denied"),
+                        Map.of(
+                                "__typename",
+                                "NotAllowedError",
+                                "message",
+                                "The caller may not do this.",
+                                "reason",
+                                "ROLE_REQUIRED")),
+                arguments(
+                        new GameReadOnlyException(99L),
+                        Map.of(
+                                "__typename",
+                                "ReadOnlyError",
+                                "message",
+                                "Read-only: the target, or something it belongs to, is archived or closed.",
+                                "readOnly",
+                                "GAME")),
+                arguments(
+                        new InputViolationsException(List.of(InputViolation.between(
+                                List.of("stats", "0", "set", "assists"), ViolationCode.OUT_OF_RANGE, 0, 999))),
+                        Map.of(
+                                "__typename",
+                                "InputViolationsError",
+                                "message",
+                                "The input breaks one or more rules. Nothing was saved.",
+                                "violations",
+                                List.of(Map.of(
+                                        "path",
+                                        List.of("stats", "0", "set", "assists"),
+                                        "code",
+                                        "OUT_OF_RANGE",
+                                        "min",
+                                        0.0,
+                                        "max",
+                                        999.0)))));
+    }
 
-        BasketballStatsSaveRequest saveRequest =
-                BasketballStatsSaveRequest.builder().userId(1L).build();
-        when(conversionService.convert(any(), eq(BasketballStatsSaveRequest.class)))
-                .thenReturn(saveRequest);
-        when(basketballStatsService.saveStats(any(), eq(principal), any()))
-                .thenThrow(new ResourceNotFoundException("game", "id", 99L));
+    @ParameterizedTest
+    @MethodSource("refusals")
+    void saveBasketballStats_answersARefusalWithItsUnionMember(RuntimeException refusal, Map<String, Object> answer) {
+        setAuthentication(TestConstants.principal(5L));
+        when(basketballStatsService.saveStats(any(), any(), any())).thenThrow(refusal);
 
         graphQlTester
                 .document("""
                         mutation {
                           saveBasketballStats(input: {
-                            gameId: 99
-                            stats: [
-                              { userId: 1 }
-                            ]
+                            gameId: 99, requestId: "%s", stats: [{ userId: 1, set: { assists: 5 } }]
                           }) {
-                            ... on GameNotFoundError {
-                              message
-                              gameId
-                            }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("saveBasketballStats.message")
-                .entity(String.class)
-                .matches(msg -> msg.contains("game"))
-                .path("saveBasketballStats.gameId")
-                .entity(String.class)
-                .isEqualTo("99");
-    }
-
-    @Test
-    void saveBasketballStats_readOnly_returnsGameReadOnlyError() {
-        var principal = TestConstants.principal(5L);
-        setAuthentication(principal);
-
-        BasketballStatsSaveRequest saveRequest =
-                BasketballStatsSaveRequest.builder().userId(1L).build();
-        when(conversionService.convert(any(), eq(BasketballStatsSaveRequest.class)))
-                .thenReturn(saveRequest);
-        when(basketballStatsService.saveStats(any(), eq(principal), any())).thenThrow(new GameReadOnlyException(1L));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          saveBasketballStats(input: { gameId: 1, stats: [{ userId: 1, assists: 5 }] }) {
                             __typename
-                            ... on GameReadOnlyError { message gameId }
+                            ... on Error { message }
+                            ... on NotFoundError { notFound: subject ids }
+                            ... on NotAllowedError { reason }
+                            ... on ReadOnlyError { readOnly: subject }
+                            ... on InputViolationsError { violations { path code min max } }
                           }
                         }
-                        """)
+                        """.formatted(UUID.randomUUID()))
                 .execute()
-                .path("saveBasketballStats.__typename")
-                .entity(String.class)
-                .isEqualTo("GameReadOnlyError")
-                .path("saveBasketballStats.message")
-                .entity(String.class)
-                .isEqualTo("Game 1 is read-only: its league or group is archived")
-                .path("saveBasketballStats.gameId")
-                .entity(String.class)
-                .isEqualTo("1");
+                .path("saveBasketballStats")
+                .entity(Object.class)
+                .isEqualTo(answer);
     }
 }

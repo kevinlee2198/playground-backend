@@ -409,22 +409,17 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void saveBasketballStats_archived_admin_returnsGameReadOnlyError_noStatsRow() {
+    void saveBasketballStats_archived_admin_returnsReadOnlyError_noStatsRow() {
         Competition competition = competition("UNLISTED");
         inProgress(competition);
         archive(competition.leagueId());
 
-        assertReadOnly(
-                answer(
-                        admin,
-                        saveBasketballStats(competition.gameId(), homeCaptainId, awayCaptainId),
-                        "saveBasketballStats"),
-                competition.gameId());
+        assertThat(statsOutcome(competition, homeCaptainId, awayCaptainId)).isEqualTo("ReadOnlyError");
         assertThat(statsRows(competition.gameId())).isZero();
     }
 
     @Test
-    void saveBasketballStats_archived_admin_isForbiddenWhereEntryIsClosed_andReadOnlyWhereItIsOpen() {
+    void saveBasketballStats_archived_admin_isNotAllowedWhereEntryIsClosed_andReadOnlyWhereItIsOpen() {
         Competition withoutResult = competition("UNLISTED");
         Competition cancelled = competition("UNLISTED");
         Competition started = competition("UNLISTED");
@@ -434,14 +429,9 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         List.of(withoutResult, cancelled, started).forEach(competition -> archive(competition.leagueId()));
 
         assertThat(gameStatus(withoutResult.gameId())).isEqualTo("SCHEDULED");
-        assertThat(topLevelErrors(
-                        admin, saveBasketballStats(withoutResult.gameId(), homeCaptainId), "saveBasketballStats"))
-                .containsExactly("FORBIDDEN");
-        assertThat(topLevelErrors(admin, saveBasketballStats(cancelled.gameId(), homeCaptainId), "saveBasketballStats"))
-                .containsExactly("FORBIDDEN");
-        assertReadOnly(
-                answer(admin, saveBasketballStats(started.gameId(), homeCaptainId), "saveBasketballStats"),
-                started.gameId());
+        assertThat(statsOutcome(withoutResult, homeCaptainId)).isEqualTo(StatsTestClient.REFUSED);
+        assertThat(statsOutcome(cancelled, homeCaptainId)).isEqualTo(StatsTestClient.REFUSED);
+        assertThat(statsOutcome(started, homeCaptainId)).isEqualTo("ReadOnlyError");
         assertThat(List.of(withoutResult, cancelled, started))
                 .allSatisfy(competition ->
                         assertThat(statsRows(competition.gameId())).isZero());
@@ -452,8 +442,7 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         Competition competition = competition("UNLISTED");
         inProgress(competition);
 
-        assertThat(typename(admin, saveBasketballStats(competition.gameId(), homeCaptainId), "saveBasketballStats"))
-                .isEqualTo(StatsTestClient.SAVED);
+        assertThat(statsOutcome(competition, homeCaptainId)).isEqualTo(StatsTestClient.SAVED);
         assertThat(statsRows(competition.gameId())).isEqualTo(1);
     }
 
@@ -817,13 +806,15 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                 .formatted(teamInstanceId, userId);
     }
 
-    private static String saveBasketballStats(Long gameId, Long... userIds) {
-        return StatsTestClient.call(
+    private String statsOutcome(Competition competition, Long... userIds) {
+        return StatsTestClient.outcome(StatsTestClient.save(
+                admin,
                 StatsMutation.BASKETBALL,
-                gameId,
+                competition.gameId(),
+                "id",
                 Arrays.stream(userIds)
                         .map(userId -> StatsTestClient.row(userId, "assists: 5"))
-                        .toArray(String[]::new));
+                        .toArray(String[]::new)));
     }
 
     private static Map<String, Object> gameSeenBy(HttpGraphQlTester caller, Long gameId) {

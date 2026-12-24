@@ -3,32 +3,18 @@ package com.wilton.playground.integration;
 import static com.wilton.playground.integration.StatsTestClient.assertAssistsSaved;
 import static com.wilton.playground.integration.StatsTestClient.assertRefused;
 import static com.wilton.playground.integration.StatsTestClient.saveAssists;
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityConstants;
-import com.wilton.playground.statistic.service.BasketballStatsService;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
-import java.util.Locale;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
-import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 class AdminStatEntryIntegrationTest extends AbstractIntegrationTest {
 
     private static final ZoneId NEW_YORK = ZoneId.of("America/New_York");
-
-    @Autowired
-    private BasketballStatsService basketballStatsService;
 
     private HttpGraphQlTester owner;
     private HttpGraphQlTester orgAdmin;
@@ -100,40 +86,12 @@ class AdminStatEntryIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void leagueAdmin_cannotDeleteStats() {
-        String gameId = startedLeagueGame();
-        assertAssistsSaved(saveAssists(owner, playerId, gameId, 3), 3);
-
-        assertThatThrownBy(() -> basketballStatsService.deleteStats(
-                        Set.of(Long.valueOf(gameId)), Set.of(), principalOf(orgAdmin)))
-                .isInstanceOf(AccessDeniedException.class);
-        assertThat(basketballStatsService
-                        .deleteStats(Set.of(Long.valueOf(gameId)), Set.of(), principalOf(owner))
-                        .size())
-                .isEqualTo(1);
-    }
-
-    @Test
     void groupAdmin_createsAndUpdatesPlayerStat_onFinalizedGroupGame() {
         GroupGame group = startedGroupGame();
         endAndFinalize(group.owner(), group.gameId());
 
         assertAssistsSaved(saveAssists(group.groupAdmin(), group.ownerId(), group.gameId(), 6), 6);
         assertAssistsSaved(saveAssists(group.groupAdmin(), group.ownerId(), group.gameId(), 8), 8);
-    }
-
-    @Test
-    void groupAdmin_batchDelete_denied_ownerBatchDelete_allowed() {
-        GroupGame group = startedGroupGame();
-        assertAssistsSaved(saveAssists(group.owner(), group.ownerId(), group.gameId(), 2), 2);
-        Set<Long> gameIds = Set.of(Long.valueOf(group.gameId()));
-
-        assertThatThrownBy(() -> basketballStatsService.deleteStats(gameIds, Set.of(), principalOf(group.groupAdmin())))
-                .isInstanceOf(AccessDeniedException.class);
-        assertThat(basketballStatsService
-                        .deleteStats(gameIds, Set.of(), principalOf(group.owner()))
-                        .size())
-                .isEqualTo(1);
     }
 
     private record GroupGame(HttpGraphQlTester owner, Long ownerId, HttpGraphQlTester groupAdmin, String gameId) {}
@@ -238,20 +196,6 @@ class AdminStatEntryIntegrationTest extends AbstractIntegrationTest {
                 .path("finalizeGameResults.game.gameStatus")
                 .entity(String.class)
                 .isEqualTo("FINALIZED");
-    }
-
-    private PlaygroundPrincipal principalOf(HttpGraphQlTester tester) {
-        Long id = getCurrentUserId(tester);
-        return new PlaygroundPrincipal(
-                id,
-                "ase-" + id,
-                "ase-" + id + "@example.com",
-                "Ase",
-                "User",
-                "Ase User " + id,
-                Set.of(new SimpleGrantedAuthority(SecurityConstants.ROLE_PREFIX + "USER")),
-                Locale.US,
-                new ConcurrentHashMap<>());
     }
 
     private HttpGraphQlTester provisionedTester(String keycloakSub) {

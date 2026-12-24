@@ -1,6 +1,5 @@
 package com.wilton.playground.integration;
 
-import static com.wilton.playground.integration.StatsTestClient.assertInputRefused;
 import static com.wilton.playground.integration.StatsTestClient.row;
 import static com.wilton.playground.integration.StatsTestClient.save;
 
@@ -126,34 +125,6 @@ class BasketballStatsIntegrationTest extends AbstractIntegrationTest {
                     .path("saveBasketballStats.stats[0].blocks")
                     .entity(Integer.class)
                     .isEqualTo(2);
-        }
-
-        @Test
-        void saveStats_withoutParticipant_failsWithError() {
-            HttpGraphQlTester tester = authenticatedTester(USER_ID + "-no-participant");
-
-            String userId = getCurrentUserId(tester).toString();
-            String gameId = createBasketball5v5GameAndGetId(tester);
-            startGame(tester, gameId);
-
-            assertInputRefused(
-                    save(tester, StatsMutation.BASKETBALL, gameId, "id", row(userId, "assists: 5")),
-                    StatsMutation.BASKETBALL,
-                    "PLAYER_NOT_IN_GAME",
-                    "stats[0].userId");
-        }
-
-        @Test
-        void saveStats_wrongSportType_returnsInvalidSportTypeError() {
-            HttpGraphQlTester tester = authenticatedTester(USER_ID + "-wrong-sport");
-
-            String userId = getCurrentUserId(tester).toString();
-            String gameId = createTennisSinglesGameAndGetId(tester);
-
-            save(tester, StatsMutation.BASKETBALL, gameId, "id", row(userId, "assists: 5"))
-                    .path("saveBasketballStats.__typename")
-                    .entity(String.class)
-                    .isEqualTo("InvalidSportTypeError");
         }
     }
 }

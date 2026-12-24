@@ -3,23 +3,21 @@ package com.wilton.playground.integration;
 import org.springframework.util.StringUtils;
 
 enum StatsMutation {
-    BASKETBALL("saveBasketballStats", "stats"),
-    PICKLEBALL("savePickleballStats", "stats"),
-    TENNIS("saveTennisStats", "stats"),
-    VOLLEYBALL("saveVolleyballStats", "stats"),
-    BASEBALL_BATTING("saveBaseballBattingStats", "battingStats"),
-    BASEBALL_PITCHING("saveBaseballPitchingStats", "pitchingStats"),
-    BASEBALL_FIELDING("saveBaseballFieldingStats", "fieldingStats"),
-    FOOTBALL_OFFENSIVE("saveFootballOffensiveStats", "offensiveStats"),
-    FOOTBALL_DEFENSIVE("saveFootballDefensiveStats", "defensiveStats"),
-    FOOTBALL_SPECIAL_TEAMS("saveFootballSpecialTeamsStats", "specialTeamsStats");
+    BASKETBALL("saveBasketballStats"),
+    PICKLEBALL("savePickleballStats"),
+    TENNIS("saveTennisStats"),
+    VOLLEYBALL("saveVolleyballStats"),
+    BASEBALL_BATTING("saveBaseballBattingStats"),
+    BASEBALL_PITCHING("saveBaseballPitchingStats"),
+    BASEBALL_FIELDING("saveBaseballFieldingStats"),
+    FOOTBALL_OFFENSIVE("saveFootballOffensiveStats"),
+    FOOTBALL_DEFENSIVE("saveFootballDefensiveStats"),
+    FOOTBALL_SPECIAL_TEAMS("saveFootballSpecialTeamsStats");
 
     private final String field;
-    private final String responseField;
 
-    StatsMutation(String field, String responseField) {
+    StatsMutation(String field) {
         this.field = field;
-        this.responseField = responseField;
     }
 
     String field() {
@@ -28,10 +26,6 @@ enum StatsMutation {
 
     String queryField() {
         return StringUtils.uncapitalize(field.substring("save".length()));
-    }
-
-    String responseField() {
-        return responseField;
     }
 
     String responseType() {

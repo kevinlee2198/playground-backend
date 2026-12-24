@@ -1,6 +1,11 @@
 package com.wilton.playground.statistic.domain.basketball;
 
+import static com.wilton.playground.statistic.domain.StatField.count;
+
 import com.wilton.playground.statistic.domain.AbstractStatistic;
+import com.wilton.playground.statistic.domain.StatField;
+import com.wilton.playground.statistic.domain.StatRule;
+import com.wilton.playground.statistic.domain.StatSheet;
 import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.AttributeOverrides;
 import jakarta.persistence.Column;
@@ -9,12 +14,57 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import java.util.List;
 import java.util.Objects;
+import java.util.function.Function;
 
 @Entity
 @Table(name = "basketball_stats", uniqueConstraints = @UniqueConstraint(columnNames = {"user_id", "game_id"}))
 @SequenceGenerator(name = "statistic_seq_gen", sequenceName = "basketball_stats_seq", allocationSize = 50)
 public class BasketballStats extends AbstractStatistic {
+
+    public static final StatSheet<BasketballStats> SHEET = new StatSheet<>(
+            BasketballStats::new,
+            List.of(
+                    count(
+                            "defensiveRebounds",
+                            BasketballStats::getDefensiveRebounds,
+                            BasketballStats::setDefensiveRebounds),
+                    count(
+                            "offensiveRebounds",
+                            BasketballStats::getOffensiveRebounds,
+                            BasketballStats::setOffensiveRebounds),
+                    count("assists", BasketballStats::getAssists, BasketballStats::setAssists),
+                    count("steals", BasketballStats::getSteals, BasketballStats::setSteals),
+                    count("blocks", BasketballStats::getBlocks, BasketballStats::setBlocks),
+                    count("turnovers", BasketballStats::getTurnovers, BasketballStats::setTurnovers),
+                    count("personalFouls", BasketballStats::getPersonalFouls, BasketballStats::setPersonalFouls),
+                    made("threePointersMade", BasketballStats::getThreePointers),
+                    attempted("threePointersAttempted", BasketballStats::getThreePointers),
+                    made("twoPointersMade", BasketballStats::getTwoPointers),
+                    attempted("twoPointersAttempted", BasketballStats::getTwoPointers),
+                    made("freeThrowsMade", BasketballStats::getFreeThrows),
+                    attempted("freeThrowsAttempted", BasketballStats::getFreeThrows)),
+            List.of(
+                    StatRule.madeOfAttempted("twoPointersMade", "twoPointersAttempted"),
+                    StatRule.madeOfAttempted("threePointersMade", "threePointersAttempted"),
+                    StatRule.madeOfAttempted("freeThrowsMade", "freeThrowsAttempted")));
+
+    private static StatField<BasketballStats> made(String name, Function<BasketballStats, GenericShotGroup> shots) {
+        return count(
+                name,
+                row -> shots.apply(row).getMade(),
+                (row, made) -> shots.apply(row).setMade(made));
+    }
+
+    private static StatField<BasketballStats> attempted(
+            String name, Function<BasketballStats, GenericShotGroup> shots) {
+        return count(
+                name,
+                row -> shots.apply(row).getAttempted(),
+                (row, attempted) -> shots.apply(row).setAttempted(attempted));
+    }
+
     @Embedded
     @AttributeOverrides({
         @AttributeOverride(name = "made", column = @Column(name = "field_goals_made")),

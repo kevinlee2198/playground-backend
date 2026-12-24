@@ -1,7 +1,6 @@
 package com.wilton.playground.integration;
 
 import static com.wilton.playground.integration.StatsMutation.BASEBALL_PITCHING;
-import static com.wilton.playground.integration.StatsTestClient.assertInputRefused;
 import static com.wilton.playground.integration.StatsTestClient.row;
 import static com.wilton.playground.integration.StatsTestClient.save;
 
@@ -139,52 +138,24 @@ class BaseballPitchingStatsIntegrationTest extends AbstractGameRecordingIntegrat
                     .path("saveBaseballPitchingStats.__typename")
                     .entity(String.class)
                     .isEqualTo("SaveBaseballPitchingStatsResponse")
-                    .path("saveBaseballPitchingStats.pitchingStats[0].inningsPitched")
+                    .path("saveBaseballPitchingStats.stats[0].inningsPitched")
                     .entity(Float.class)
                     .isEqualTo(6.1f)
-                    .path("saveBaseballPitchingStats.pitchingStats[0].hitsAllowed")
+                    .path("saveBaseballPitchingStats.stats[0].hitsAllowed")
                     .entity(Integer.class)
                     .isEqualTo(5)
-                    .path("saveBaseballPitchingStats.pitchingStats[0].strikeouts")
+                    .path("saveBaseballPitchingStats.stats[0].strikeouts")
                     .entity(Integer.class)
                     .isEqualTo(8)
-                    .path("saveBaseballPitchingStats.pitchingStats[0].win")
+                    .path("saveBaseballPitchingStats.stats[0].win")
                     .entity(Boolean.class)
                     .isEqualTo(true)
-                    .path("saveBaseballPitchingStats.pitchingStats[0].loss")
+                    .path("saveBaseballPitchingStats.stats[0].loss")
                     .entity(Boolean.class)
                     .isEqualTo(false)
-                    .path("saveBaseballPitchingStats.pitchingStats[0].creditedSave")
+                    .path("saveBaseballPitchingStats.stats[0].creditedSave")
                     .entity(Boolean.class)
                     .isEqualTo(false);
-        }
-
-        @Test
-        void savePitchingStats_withoutParticipant_failsWithError() {
-            HttpGraphQlTester tester = authenticatedTester(USER_ID + "-no-participant");
-
-            String userId = getCurrentUserId(tester).toString();
-            String gameId = createBaseballGameAndGetId(tester);
-            startGame(tester, gameId);
-
-            assertInputRefused(
-                    save(tester, BASEBALL_PITCHING, gameId, "id", row(userId, "strikeouts: 5")),
-                    BASEBALL_PITCHING,
-                    "PLAYER_NOT_IN_GAME",
-                    "stats[0].userId");
-        }
-
-        @Test
-        void savePitchingStats_wrongSportType_returnsInvalidSportTypeError() {
-            HttpGraphQlTester tester = authenticatedTester(USER_ID + "-wrong-sport");
-
-            String userId = getCurrentUserId(tester).toString();
-            String gameId = createTennisSinglesGameAndGetId(tester);
-
-            save(tester, BASEBALL_PITCHING, gameId, "id", row(userId, "strikeouts: 5"))
-                    .path("saveBaseballPitchingStats.__typename")
-                    .entity(String.class)
-                    .isEqualTo("InvalidSportTypeError");
         }
     }
 }

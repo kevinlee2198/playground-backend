@@ -1,12 +1,16 @@
 package com.wilton.playground.integration;
 
-import static com.wilton.playground.integration.StatsTestClient.assertInputRefused;
-import static com.wilton.playground.integration.StatsTestClient.assertRefused;
+import static com.wilton.playground.integration.StatsTestClient.GAME_NOT_ALLOWED;
+import static com.wilton.playground.integration.StatsTestClient.answer;
 import static com.wilton.playground.integration.StatsTestClient.row;
 import static com.wilton.playground.integration.StatsTestClient.save;
+import static com.wilton.playground.integration.StatsTestClient.violation;
+import static com.wilton.playground.integration.StatsTestClient.violations;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
+import com.wilton.playground.common.exception.InputViolation;
+import com.wilton.playground.common.shared.ViolationCode;
 import com.wilton.playground.statistic.domain.AbstractStatistic;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.metamodel.EntityType;
@@ -250,7 +254,7 @@ class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegration
     }
 
     @Test
-    void saverWithoutEntryRights_getsTheSameAnswerForABlockedPlayerAsForSomeoneNotInTheGame() {
+    void saverWithoutEntryRights_isNotAllowed_whoeverThePlayerIs() {
         Account outsider = account("shp-outsider");
         Account stranger = account("shp-stranger");
         Account blockedStranger = account("shp-blocked-stranger");
@@ -258,9 +262,10 @@ class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegration
         block(outsider, member);
         block(outsider, blockedStranger);
 
-        assertSavesRefused(outsider, StatsMutation.BASKETBALL, gameId, "assists: 2", member, stranger);
-        assertSavesRefused(outsider, StatsMutation.BASKETBALL, gameId, "assists: 2", blockedStranger, stranger);
-        assertRefused(save(outsider.tester(), StatsMutation.BASKETBALL, gameId, "id", row(viewer.id(), "assists: 2")));
+        for (Account player : List.of(viewer, member, stranger, blockedStranger)) {
+            assertThat(saveAnswer(outsider, StatsMutation.BASKETBALL, gameId, "assists: 2", player))
+                    .isEqualTo(GAME_NOT_ALLOWED);
+        }
     }
 
     @Test
@@ -269,18 +274,9 @@ class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegration
         block(member, owner);
 
         assertThat(saveAnswer(owner, StatsMutation.BASKETBALL, gameId, "assists: 9", member))
-                .containsEntry("code", "PLAYER_NOT_IN_GAME");
-        assertInputRefused(
-                save(
-                        owner.tester(),
-                        StatsMutation.BASKETBALL,
-                        gameId,
-                        "id",
-                        row(viewer.id(), "assists: 9"),
-                        row(member.id(), "assists: 9")),
-                StatsMutation.BASKETBALL,
-                "PLAYER_NOT_IN_GAME",
-                "stats[1].userId");
+                .isEqualTo(notInGame(0));
+        assertThat(saveAnswer(owner, StatsMutation.BASKETBALL, gameId, "assists: 9", viewer, member))
+                .isEqualTo(notInGame(1));
 
         graphQlTester
                 .document(
@@ -293,27 +289,32 @@ class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegration
     }
 
     @Test
-    void save_namesTheFirstRefusedRow_whicheverTheReason() {
+    void save_namesEveryRefusedRow_withoutSayingWhichReason() {
         Account stranger = account("shp-stranger");
         String gameId = startedGame("basketball", FIVE_ON_FIVE, viewer, member);
         block(owner, member);
-        String fine = row(viewer.id(), "assists: 2");
-        String blocked = row(member.id(), "assists: 2");
-        String absent = row(stranger.id(), "assists: 2");
 
-        for (List<String> rows : List.of(List.of(fine, blocked, absent), List.of(fine, absent, blocked))) {
-            assertInputRefused(
-                    save(owner.tester(), StatsMutation.BASKETBALL, gameId, "id", rows.toArray(String[]::new)),
-                    StatsMutation.BASKETBALL,
-                    "PLAYER_NOT_IN_GAME",
-                    "stats[1].userId");
-        }
+        assertThat(saveAnswer(owner, StatsMutation.BASKETBALL, gameId, "assists: 2", viewer, member, stranger))
+                .isEqualTo(saveAnswer(owner, StatsMutation.BASKETBALL, gameId, "assists: 2", viewer, stranger, member))
+                .isEqualTo(notInGame(1, 2));
     }
 
     @Test
     void savedEvent_leavesOutTheRowOfTheOtherPersonOfABlock() throws InterruptedException {
         String gameId = startedGame("basketball", FIVE_ON_FIVE, viewer, member);
         block(member, viewer);
+
+        assertThat(playersInTheEventOfSaving(gameId, viewer, member)).containsExactly("viewer");
+    }
+
+    @Test
+    void savedEvent_holdsTheSavedRow_whenTheGameHasEarlierRows() throws InterruptedException {
+        String gameId = basketballGameWithBothRows();
+
+        assertThat(playersInTheEventOfSaving(gameId, member)).containsExactly("member");
+    }
+
+    private List<String> playersInTheEventOfSaving(String gameId, Account... saved) throws InterruptedException {
         BlockingQueue<GraphQlTester.Response> pushes = new LinkedBlockingQueue<>();
         Disposable subscription = authenticatedWsTester(VIEWER_SUB)
                 .document("""
@@ -330,14 +331,13 @@ class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegration
         try {
             Thread.sleep(SUBSCRIPTION_SETUP_MILLIS);
 
-            saveRows(StatsMutation.BASKETBALL, gameId, "assists: 2", viewer, member);
+            saveRows(StatsMutation.BASKETBALL, gameId, "assists: 2", saved);
 
             GraphQlTester.Response push = pushes.poll(PUSH_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
             assertThat(push != null).as("subscription push").isTrue();
-            assertThat(labels(push.path("gameEvents.basketballStats[*].user")
-                            .entityList(MAP)
-                            .get()))
-                    .containsExactly("viewer");
+            return labels(push.path("gameEvents.basketballStats[*].user")
+                    .entityList(MAP)
+                    .get());
         } finally {
             subscription.dispose();
         }
@@ -389,23 +389,17 @@ class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegration
             Account saver, StatsMutation statistic, String gameId, String values, Account blocked, Account stranger) {
         assertThat(saveAnswer(saver, statistic, gameId, values, blocked))
                 .isEqualTo(saveAnswer(saver, statistic, gameId, values, stranger))
-                .isEqualTo(notInGame("stats[0].userId"));
+                .isEqualTo(notInGame(0));
         assertThat(saveAnswer(saver, statistic, gameId, values, viewer, blocked))
                 .isEqualTo(saveAnswer(saver, statistic, gameId, values, viewer, stranger))
-                .isEqualTo(notInGame("stats[1].userId"));
+                .isEqualTo(notInGame(1));
         assertThat(playersOf(viewer.tester(), statistic, ofGame(gameId))).isEmpty();
     }
 
-    private static Map<String, Object> notInGame(String field) {
-        return Map.of(
-                "__typename",
-                "InvalidInputError",
-                "code",
-                "PLAYER_NOT_IN_GAME",
-                "field",
-                field,
-                "message",
-                "This person isn't in this game.");
+    private static Map<String, Object> notInGame(int... rows) {
+        return violations(Arrays.stream(rows)
+                .mapToObj(row -> violation(ViolationCode.NOT_PART_OF_TARGET, "stats", String.valueOf(row)))
+                .toArray(InputViolation[]::new));
     }
 
     private static String ofGame(String gameId) {
@@ -414,10 +408,7 @@ class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegration
 
     private static Map<String, Object> saveAnswer(
             Account saver, StatsMutation statistic, String gameId, String values, Account... players) {
-        return save(saver.tester(), statistic, gameId, "id", rows(values, players))
-                .path(statistic.field())
-                .entity(MAP)
-                .get();
+        return answer(save(saver.tester(), statistic, gameId, "id", rows(values, players)), statistic);
     }
 
     private static void unblock(Account blocker, Account blocked) {

@@ -1,16 +1,27 @@
 package com.wilton.playground.statistic.domain.baseball;
 
+import static com.wilton.playground.statistic.domain.StatField.count;
+
 import com.wilton.playground.statistic.domain.AbstractStatistic;
+import com.wilton.playground.statistic.domain.StatSheet;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import java.util.List;
 
 @Entity
 @Table(name = "baseball_fielding_stats", uniqueConstraints = @UniqueConstraint(columnNames = {"user_id", "game_id"}))
 @SequenceGenerator(name = "statistic_seq_gen", sequenceName = "baseball_fielding_stats_seq", allocationSize = 50)
 public class BaseballFieldingStats extends AbstractStatistic {
+
+    public static final StatSheet<BaseballFieldingStats> SHEET = new StatSheet<>(
+            BaseballFieldingStats::new,
+            List.of(
+                    count("putouts", BaseballFieldingStats::getPutouts, BaseballFieldingStats::setPutouts),
+                    count("assists", BaseballFieldingStats::getAssists, BaseballFieldingStats::setAssists),
+                    count("errors", BaseballFieldingStats::getErrors, BaseballFieldingStats::setErrors)));
 
     @Column(name = "putouts")
     private Integer putouts;

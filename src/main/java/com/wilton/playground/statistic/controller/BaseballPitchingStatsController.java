@@ -1,13 +1,7 @@
 package com.wilton.playground.statistic.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
-import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
-import com.wilton.playground.common.controller.dto.error.GameReadOnlyError;
-import com.wilton.playground.common.controller.dto.error.InvalidSportTypeError;
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.exception.GameReadOnlyException;
-import com.wilton.playground.common.exception.InvalidInputException;
-import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
@@ -16,12 +10,10 @@ import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.statistic.controller.dto.BaseballPitchingStatsFilterInputGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.BaseballPitchingStatsGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.BaseballPitchingStatsSortInputGraphQLDto;
-import com.wilton.playground.statistic.controller.dto.SaveBaseballPitchingStatsInputGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.SaveBaseballPitchingStatsResponseGraphQLDto;
+import com.wilton.playground.statistic.controller.dto.SaveStatsInputGraphQLDto;
 import com.wilton.playground.statistic.domain.baseball.BaseballPitchingStats;
-import com.wilton.playground.statistic.exception.InvalidSportTypeException;
 import com.wilton.playground.statistic.service.BaseballPitchingStatsService;
-import com.wilton.playground.statistic.service.dto.BaseballPitchingStatsSaveRequest;
 import com.wilton.playground.user.controller.dto.HiddenUsers;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import jakarta.validation.Valid;
@@ -105,28 +97,15 @@ class BaseballPitchingStatsController extends AbstractStatisticController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object saveBaseballPitchingStats(
-            @Argument SaveBaseballPitchingStatsInputGraphQLDto input,
+            @Argument @Valid SaveStatsInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal,
             @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        try {
-            Long gameId = input.gameId();
-            List<BaseballPitchingStatsSaveRequest> saveRequests = input.stats().stream()
-                    .map(dto -> conversionService.convert(dto, BaseballPitchingStatsSaveRequest.class))
-                    .peek(req -> req.setGameId(gameId))
-                    .toList();
-            List<BaseballPitchingStats> statsList =
-                    baseballPitchingStatsService.saveStats(saveRequests, principal, blockedUserContext);
-            return new SaveBaseballPitchingStatsResponseGraphQLDto(statsList.stream()
-                    .map(s -> conversionService.convert(s, BaseballPitchingStatsGraphQLDto.class))
-                    .toList());
-        } catch (ResourceNotFoundException e) {
-            return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
-        } catch (InvalidSportTypeException e) {
-            return new InvalidSportTypeError(e.getMessage(), e.getExpectedSportType(), e.getActualSportType());
-        } catch (GameReadOnlyException e) {
-            return new GameReadOnlyError(e.getMessage(), e.getGameId());
-        } catch (InvalidInputException e) {
-            return invalidStatsInput(e);
-        }
+        return saveStats(
+                baseballPitchingStatsService,
+                input,
+                principal,
+                blockedUserContext,
+                BaseballPitchingStatsGraphQLDto.class,
+                SaveBaseballPitchingStatsResponseGraphQLDto::new);
     }
 }
