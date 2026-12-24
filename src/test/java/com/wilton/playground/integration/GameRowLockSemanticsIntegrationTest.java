@@ -2,6 +2,7 @@ package com.wilton.playground.integration;
 
 import static com.wilton.playground.integration.ArchiveRaceSupport.WAITER_SECONDS;
 import static com.wilton.playground.integration.ArchiveRaceSupport.withoutWaiting;
+import static com.wilton.playground.integration.StatsTestClient.REFUSED;
 import static com.wilton.playground.integration.StatsTestClient.SAVED;
 import static com.wilton.playground.integration.StatsTestClient.outcome;
 import static com.wilton.playground.integration.StatsTestClient.saveAssists;
@@ -370,7 +371,7 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
             gate.awaitWaiterOn(GameLockSql.GAMES_SHARE_IN_ID_ORDER);
             gate.release();
 
-            assertThat(save.get(WAITER_SECONDS, TimeUnit.SECONDS)).isEqualTo("InputViolationsError");
+            assertThat(save.get(WAITER_SECONDS, TimeUnit.SECONDS)).isEqualTo(REFUSED);
         }
         assertThat(jdbc.queryForObject(
                         "select count(*) from basketball_stats where user_id = ? and game_id = ?",

@@ -193,7 +193,7 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
                         stranger,
                         StatsTestClient.call(
                                 StatsMutation.TENNIS, gameId, StatsTestClient.row(stranger.id(), "aces: 3"))))
-                .isEqualTo("NotFoundError");
+                .isEqualTo(StatsTestClient.REFUSED);
         assertThat(individualRowCount(gameId)).isEqualTo(2);
         assertThat(countFor("game_media", gameId)).isZero();
         assertThat(countFor("tennis_stats", gameId)).isZero();

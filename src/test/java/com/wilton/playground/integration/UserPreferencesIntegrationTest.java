@@ -2,6 +2,8 @@ package com.wilton.playground.integration;
 
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
 class UserPreferencesIntegrationTest extends AbstractIntegrationTest {
@@ -404,6 +406,38 @@ class UserPreferencesIntegrationTest extends AbstractIntegrationTest {
                     .path("updateUserPreferences.preferences.showGameHistory")
                     .entity(Boolean.class)
                     .isEqualTo(false);
+        }
+
+        @ParameterizedTest
+        @ValueSource(
+                strings = {
+                    "profileVisibility: PRIVATE, showGameHistory: null",
+                    "profileVisibility: null, showGameHistory: false"
+                })
+        void clearingASettingThatCannotBeEmpty_isRefused_andTheOtherSettingIsUnchanged(String input) {
+            HttpGraphQlTester tester = authenticatedTester(USER_ID);
+            provisionUser(tester);
+
+            tester.document("""
+                            mutation {
+                              updateUserPreferences(input: { %s }) { __typename ... on RefusedError { reference } }
+                            }
+                            """.formatted(input))
+                    .execute()
+                    .path("updateUserPreferences.__typename")
+                    .entity(String.class)
+                    .isEqualTo("RefusedError")
+                    .path("updateUserPreferences.reference")
+                    .hasValue();
+
+            tester.document("query { me { preferences { profileVisibility showGameHistory } } }")
+                    .execute()
+                    .path("me.preferences.profileVisibility")
+                    .entity(String.class)
+                    .isEqualTo("PUBLIC")
+                    .path("me.preferences.showGameHistory")
+                    .entity(Boolean.class)
+                    .isEqualTo(true);
         }
     }
 }

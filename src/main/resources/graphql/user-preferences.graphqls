@@ -22,7 +22,7 @@ type UpdateUserPreferencesResponse {
     preferences: UserPreferences!
 }
 
-union UpdateUserPreferencesResult = UpdateUserPreferencesResponse | InvalidInputError
+union UpdateUserPreferencesResult = UpdateUserPreferencesResponse | RefusedError
 
 extend type CurrentUser {
     preferences: UserPreferences!

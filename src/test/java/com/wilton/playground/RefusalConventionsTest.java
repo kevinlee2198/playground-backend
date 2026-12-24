@@ -24,7 +24,9 @@ import com.wilton.playground.core.exception.GameParentLockMismatchException;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.resource.service.UploadNotArrivedException;
+import com.wilton.playground.statistic.domain.StatSheet;
 import com.wilton.playground.user.service.IcalTokenRateLimiter;
+import com.wilton.playground.user.service.UserPreferencesService;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -38,12 +40,13 @@ class RefusalConventionsTest {
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
             .importPackages("com.wilton.playground");
 
-    private static final Set<String> CONVERTED_PACKAGES =
-            Set.of("com.wilton.playground.core.", "com.wilton.playground.resource.");
+    private static final Set<String> CONVERTED_PACKAGES = Set.of(
+            "com.wilton.playground.core.", "com.wilton.playground.resource.", "com.wilton.playground.statistic.");
 
     private static final Set<String> CONVERTED_CLASSES_ELSEWHERE = Set.of(
             GameStatus.class.getName(),
             IcalTokenRateLimiter.class.getName(),
+            UserPreferencesService.class.getName(),
             "com.wilton.playground.user.controller.UserIcalTokenController");
 
     private static final Map<String, String> REPORTS_OF_OUR_OWN_BUGS = Map.ofEntries(
@@ -103,7 +106,19 @@ class RefusalConventionsTest {
                     "every purpose has a guard, or the server would not have started"),
             entry(
                     "UploadVerifier.verify creates IllegalStateException",
-                    "the type of an upload was checked before it was saved"));
+                    "the type of an upload was checked before it was saved"),
+            entry(
+                    "AbstractStatisticController.requireGameOrUserIds creates IllegalArgumentException",
+                    "a query: the app asked for statistics without a game or a person"),
+            entry(
+                    "AbstractStatisticService.visibleStats creates IllegalStateException",
+                    "the policy answers a read of statistics with a condition it never sets"),
+            entry(
+                    "StatSheet.field creates IllegalArgumentException",
+                    "the schema lets no other field through: one is missing in the sheet"),
+            entry(
+                    "StatisticSaver.save creates IllegalStateException",
+                    "the request id was taken twice, but no save with it is stored"));
 
     private static final Set<Class<?>> INTERNAL_FAULTS =
             Set.of(GameParentLockMismatchException.class, UploadNotArrivedException.class);
@@ -114,7 +129,7 @@ class RefusalConventionsTest {
     @Test
     void theScopeIsThePackages_andTheClassesElsewhere_andHoldsTheBodiesOfTheStatuses() {
         assertThat(convertedClasses().map(JavaClass::getName))
-                .contains(GameWriteGate.class.getName(), ResourceService.class.getName())
+                .contains(GameWriteGate.class.getName(), ResourceService.class.getName(), StatSheet.class.getName())
                 .containsAll(CONVERTED_CLASSES_ELSEWHERE);
         assertThat(convertedClasses()
                         .filter(type ->

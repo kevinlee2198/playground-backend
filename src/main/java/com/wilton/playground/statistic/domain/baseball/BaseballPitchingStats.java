@@ -4,7 +4,6 @@ import static com.wilton.playground.statistic.domain.StatField.count;
 import static com.wilton.playground.statistic.domain.StatField.flag;
 import static com.wilton.playground.statistic.domain.StatField.innings;
 
-import com.wilton.playground.common.shared.ViolationCode;
 import com.wilton.playground.statistic.domain.AbstractStatistic;
 import com.wilton.playground.statistic.domain.StatRule;
 import com.wilton.playground.statistic.domain.StatSheet;
@@ -46,9 +45,8 @@ public class BaseballPitchingStats extends AbstractStatistic {
                             BaseballPitchingStats::getCreditedSave,
                             BaseballPitchingStats::setCreditedSave)),
             List.of(
-                    new StatRule.NotMore(ViolationCode.EARNED_RUNS_EXCEED_RUNS, List.of("earnedRuns"), "runsAllowed"),
-                    new StatRule.AtMostOne(
-                            ViolationCode.MORE_THAN_ONE_DECISION, List.of("win", "loss", "creditedSave"))));
+                    new StatRule.NotMore(List.of("earnedRuns"), "runsAllowed"),
+                    new StatRule.AtMostOne(List.of("win", "loss", "creditedSave"))));
 
     @Column(name = "innings_pitched_thirds")
     private Integer inningsPitchedThirds;

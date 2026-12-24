@@ -76,7 +76,7 @@ type RefusedStatChange {
 
 input SaveBasketballStatsInput {
     gameId: ID!
-    """Random id chosen by the caller and kept for every retry of this request. A request already applied for this game and category by you changes nothing and returns the current rows and its original refusals, whatever the game's state is now. A request is remembered for seven days; a repeat after that is taken as new. An id used by someone else or for another game or category is refused (REQUEST_ID_REUSED)."""
+    """Random id chosen by the caller and kept for every retry of this request. A request already applied for this game and category by you changes nothing and returns the current rows and its original refusals, whatever the game's state is now. A request is remembered for seven days; a repeat after that is taken as new. An id used by someone else or for another game or category is refused."""
     requestId: ID!
     """1 to 200 changes, one per player."""
     stats: [BasketballStatsChange!]!
@@ -136,7 +136,7 @@ type SaveBasketballStatsResponse {
     refused: [RefusedStatChange!]!
 }
 
-union SaveBasketballStatsResult = SaveBasketballStatsResponse | NotFoundError | NotAllowedError | InputViolationsError | ReadOnlyError
+union SaveBasketballStatsResult = SaveBasketballStatsResponse | RefusedError
 
 """
 Filter for football offensive stats by game and/or user.
@@ -207,7 +207,7 @@ input FootballOffensiveStatsSortInput {
 
 input SaveFootballOffensiveStatsInput {
     gameId: ID!
-    """Random id chosen by the caller and kept for every retry of this request. A request already applied for this game and category by you changes nothing and returns the current rows and its original refusals, whatever the game's state is now. A request is remembered for seven days; a repeat after that is taken as new. An id used by someone else or for another game or category is refused (REQUEST_ID_REUSED)."""
+    """Random id chosen by the caller and kept for every retry of this request. A request already applied for this game and category by you changes nothing and returns the current rows and its original refusals, whatever the game's state is now. A request is remembered for seven days; a repeat after that is taken as new. An id used by someone else or for another game or category is refused."""
     requestId: ID!
     """1 to 200 changes, one per player."""
     stats: [FootballOffensiveStatsChange!]!
@@ -273,7 +273,7 @@ type SaveFootballOffensiveStatsResponse {
     refused: [RefusedStatChange!]!
 }
 
-union SaveFootballOffensiveStatsResult = SaveFootballOffensiveStatsResponse | NotFoundError | NotAllowedError | InputViolationsError | ReadOnlyError
+union SaveFootballOffensiveStatsResult = SaveFootballOffensiveStatsResponse | RefusedError
 
 """
 Filter for football defensive stats by game and/or user.
@@ -339,7 +339,7 @@ input FootballDefensiveStatsSortInput {
 
 input SaveFootballDefensiveStatsInput {
     gameId: ID!
-    """Random id chosen by the caller and kept for every retry of this request. A request already applied for this game and category by you changes nothing and returns the current rows and its original refusals, whatever the game's state is now. A request is remembered for seven days; a repeat after that is taken as new. An id used by someone else or for another game or category is refused (REQUEST_ID_REUSED)."""
+    """Random id chosen by the caller and kept for every retry of this request. A request already applied for this game and category by you changes nothing and returns the current rows and its original refusals, whatever the game's state is now. A request is remembered for seven days; a repeat after that is taken as new. An id used by someone else or for another game or category is refused."""
     requestId: ID!
     """1 to 200 changes, one per player."""
     stats: [FootballDefensiveStatsChange!]!
@@ -399,7 +399,7 @@ type SaveFootballDefensiveStatsResponse {
     refused: [RefusedStatChange!]!
 }
 
-union SaveFootballDefensiveStatsResult = SaveFootballDefensiveStatsResponse | NotFoundError | NotAllowedError | InputViolationsError | ReadOnlyError
+union SaveFootballDefensiveStatsResult = SaveFootballDefensiveStatsResponse | RefusedError
 
 """
 Filter for football special teams stats by game and/or user.
@@ -467,7 +467,7 @@ input FootballSpecialTeamsStatsSortInput {
 
 input SaveFootballSpecialTeamsStatsInput {
     gameId: ID!
-    """Random id chosen by the caller and kept for every retry of this request. A request already applied for this game and category by you changes nothing and returns the current rows and its original refusals, whatever the game's state is now. A request is remembered for seven days; a repeat after that is taken as new. An id used by someone else or for another game or category is refused (REQUEST_ID_REUSED)."""
+    """Random id chosen by the caller and kept for every retry of this request. A request already applied for this game and category by you changes nothing and returns the current rows and its original refusals, whatever the game's state is now. A request is remembered for seven days; a repeat after that is taken as new. An id used by someone else or for another game or category is refused."""
     requestId: ID!
     """1 to 200 changes, one per player."""
     stats: [FootballSpecialTeamsStatsChange!]!
@@ -529,7 +529,7 @@ type SaveFootballSpecialTeamsStatsResponse {
     refused: [RefusedStatChange!]!
 }
 
-union SaveFootballSpecialTeamsStatsResult = SaveFootballSpecialTeamsStatsResponse | NotFoundError | NotAllowedError | InputViolationsError | ReadOnlyError
+union SaveFootballSpecialTeamsStatsResult = SaveFootballSpecialTeamsStatsResponse | RefusedError
 
 """
 Filter for pickleball stats by game and/or user.
@@ -594,7 +594,7 @@ input PickleballStatsSortInput {
 
 input SavePickleballStatsInput {
     gameId: ID!
-    """Random id chosen by the caller and kept for every retry of this request. A request already applied for this game and category by you changes nothing and returns the current rows and its original refusals, whatever the game's state is now. A request is remembered for seven days; a repeat after that is taken as new. An id used by someone else or for another game or category is refused (REQUEST_ID_REUSED)."""
+    """Random id chosen by the caller and kept for every retry of this request. A request already applied for this game and category by you changes nothing and returns the current rows and its original refusals, whatever the game's state is now. A request is remembered for seven days; a repeat after that is taken as new. An id used by someone else or for another game or category is refused."""
     requestId: ID!
     """1 to 200 changes, one per player."""
     stats: [PickleballStatsChange!]!
@@ -654,7 +654,7 @@ type SavePickleballStatsResponse {
     refused: [RefusedStatChange!]!
 }
 
-union SavePickleballStatsResult = SavePickleballStatsResponse | NotFoundError | NotAllowedError | InputViolationsError | ReadOnlyError
+union SavePickleballStatsResult = SavePickleballStatsResponse | RefusedError
 
 """
 Filter for tennis stats by game and/or user.
@@ -741,7 +741,7 @@ input TennisStatsSortInput {
 
 input SaveTennisStatsInput {
     gameId: ID!
-    """Random id chosen by the caller and kept for every retry of this request. A request already applied for this game and category by you changes nothing and returns the current rows and its original refusals, whatever the game's state is now. A request is remembered for seven days; a repeat after that is taken as new. An id used by someone else or for another game or category is refused (REQUEST_ID_REUSED)."""
+    """Random id chosen by the caller and kept for every retry of this request. A request already applied for this game and category by you changes nothing and returns the current rows and its original refusals, whatever the game's state is now. A request is remembered for seven days; a repeat after that is taken as new. An id used by someone else or for another game or category is refused."""
     requestId: ID!
     """1 to 200 changes, one per player."""
     stats: [TennisStatsChange!]!
@@ -813,7 +813,7 @@ type SaveTennisStatsResponse {
     refused: [RefusedStatChange!]!
 }
 
-union SaveTennisStatsResult = SaveTennisStatsResponse | NotFoundError | NotAllowedError | InputViolationsError | ReadOnlyError
+union SaveTennisStatsResult = SaveTennisStatsResponse | RefusedError
 
 """
 Filter for baseball batting stats by game and/or user.
@@ -879,7 +879,7 @@ input BaseballBattingStatsSortInput {
 
 input SaveBaseballBattingStatsInput {
     gameId: ID!
-    """Random id chosen by the caller and kept for every retry of this request. A request already applied for this game and category by you changes nothing and returns the current rows and its original refusals, whatever the game's state is now. A request is remembered for seven days; a repeat after that is taken as new. An id used by someone else or for another game or category is refused (REQUEST_ID_REUSED)."""
+    """Random id chosen by the caller and kept for every retry of this request. A request already applied for this game and category by you changes nothing and returns the current rows and its original refusals, whatever the game's state is now. A request is remembered for seven days; a repeat after that is taken as new. An id used by someone else or for another game or category is refused."""
     requestId: ID!
     """1 to 200 changes, one per player."""
     stats: [BaseballBattingStatsChange!]!
@@ -939,7 +939,7 @@ type SaveBaseballBattingStatsResponse {
     refused: [RefusedStatChange!]!
 }
 
-union SaveBaseballBattingStatsResult = SaveBaseballBattingStatsResponse | NotFoundError | NotAllowedError | InputViolationsError | ReadOnlyError
+union SaveBaseballBattingStatsResult = SaveBaseballBattingStatsResponse | RefusedError
 
 """
 Filter for baseball pitching stats by game and/or user.
@@ -1005,7 +1005,7 @@ input BaseballPitchingStatsSortInput {
 
 input SaveBaseballPitchingStatsInput {
     gameId: ID!
-    """Random id chosen by the caller and kept for every retry of this request. A request already applied for this game and category by you changes nothing and returns the current rows and its original refusals, whatever the game's state is now. A request is remembered for seven days; a repeat after that is taken as new. An id used by someone else or for another game or category is refused (REQUEST_ID_REUSED)."""
+    """Random id chosen by the caller and kept for every retry of this request. A request already applied for this game and category by you changes nothing and returns the current rows and its original refusals, whatever the game's state is now. A request is remembered for seven days; a repeat after that is taken as new. An id used by someone else or for another game or category is refused."""
     requestId: ID!
     """1 to 200 changes, one per player."""
     stats: [BaseballPitchingStatsChange!]!
@@ -1064,7 +1064,7 @@ type SaveBaseballPitchingStatsResponse {
     refused: [RefusedStatChange!]!
 }
 
-union SaveBaseballPitchingStatsResult = SaveBaseballPitchingStatsResponse | NotFoundError | NotAllowedError | InputViolationsError | ReadOnlyError
+union SaveBaseballPitchingStatsResult = SaveBaseballPitchingStatsResponse | RefusedError
 
 """
 Filter for baseball fielding stats by game and/or user.
@@ -1119,7 +1119,7 @@ input BaseballFieldingStatsSortInput {
 
 input SaveBaseballFieldingStatsInput {
     gameId: ID!
-    """Random id chosen by the caller and kept for every retry of this request. A request already applied for this game and category by you changes nothing and returns the current rows and its original refusals, whatever the game's state is now. A request is remembered for seven days; a repeat after that is taken as new. An id used by someone else or for another game or category is refused (REQUEST_ID_REUSED)."""
+    """Random id chosen by the caller and kept for every retry of this request. A request already applied for this game and category by you changes nothing and returns the current rows and its original refusals, whatever the game's state is now. A request is remembered for seven days; a repeat after that is taken as new. An id used by someone else or for another game or category is refused."""
     requestId: ID!
     """1 to 200 changes, one per player."""
     stats: [BaseballFieldingStatsChange!]!
@@ -1159,7 +1159,7 @@ type SaveBaseballFieldingStatsResponse {
     refused: [RefusedStatChange!]!
 }
 
-union SaveBaseballFieldingStatsResult = SaveBaseballFieldingStatsResponse | NotFoundError | NotAllowedError | InputViolationsError | ReadOnlyError
+union SaveBaseballFieldingStatsResult = SaveBaseballFieldingStatsResponse | RefusedError
 
 """
 Filter for volleyball stats by game and/or user.
@@ -1224,7 +1224,7 @@ input VolleyballStatsSortInput {
 
 input SaveVolleyballStatsInput {
     gameId: ID!
-    """Random id chosen by the caller and kept for every retry of this request. A request already applied for this game and category by you changes nothing and returns the current rows and its original refusals, whatever the game's state is now. A request is remembered for seven days; a repeat after that is taken as new. An id used by someone else or for another game or category is refused (REQUEST_ID_REUSED)."""
+    """Random id chosen by the caller and kept for every retry of this request. A request already applied for this game and category by you changes nothing and returns the current rows and its original refusals, whatever the game's state is now. A request is remembered for seven days; a repeat after that is taken as new. An id used by someone else or for another game or category is refused."""
     requestId: ID!
     """1 to 200 changes, one per player."""
     stats: [VolleyballStatsChange!]!
@@ -1278,4 +1278,4 @@ type SaveVolleyballStatsResponse {
     refused: [RefusedStatChange!]!
 }
 
-union SaveVolleyballStatsResult = SaveVolleyballStatsResponse | NotFoundError | NotAllowedError | InputViolationsError | ReadOnlyError
+union SaveVolleyballStatsResult = SaveVolleyballStatsResponse | RefusedError

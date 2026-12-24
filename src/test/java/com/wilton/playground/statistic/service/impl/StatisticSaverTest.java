@@ -3,7 +3,6 @@ package com.wilton.playground.statistic.service.impl;
 import static com.wilton.playground.core.service.GameParentLocks.parentLock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -17,8 +16,6 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.GameReadOnlyException;
-import com.wilton.playground.common.exception.InputViolation;
-import com.wilton.playground.common.exception.InputViolationsException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -29,7 +26,6 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
-import com.wilton.playground.common.shared.ViolationCode;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.StatEntryMode;
@@ -44,10 +40,12 @@ import com.wilton.playground.core.service.GameResultPresence;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.statistic.domain.basketball.BasketballStats;
+import com.wilton.playground.statistic.exception.StatsNotAcceptedException;
 import com.wilton.playground.statistic.repository.AppliedStatsSaves;
 import com.wilton.playground.statistic.repository.AppliedStatsSaves.AppliedStatsSave;
 import com.wilton.playground.statistic.repository.BasketballStatsRepository;
 import com.wilton.playground.statistic.service.dto.RefusedStatChange;
+import com.wilton.playground.statistic.service.dto.StatIncrement;
 import com.wilton.playground.statistic.service.dto.StatsChange;
 import com.wilton.playground.statistic.service.dto.StatsSaveRequest;
 import com.wilton.playground.statistic.service.dto.StatsSaveResult;
@@ -194,7 +192,7 @@ class StatisticSaverTest {
     }
 
     @Test
-    void refusedFieldInARowThatThenBreaksARule_isAnsweredWithTheRule_andNothingIsSaved() {
+    void refusedFieldInARowThatThenBreaksARule_isNotAccepted_andNothingIsSaved() {
         BasketballStats stored = storedRow(0);
         BasketballStats.SHEET.field("twoPointersMade").write(stored, 4);
         BasketballStats.SHEET.field("twoPointersAttempted").write(stored, 5);
@@ -204,11 +202,33 @@ class StatisticSaverTest {
                 List.of(),
                 Map.of("twoPointersMade", 4, "twoPointersAttempted", 3));
 
-        assertThat(violationsOf(change))
-                .containsExactly(InputViolation.atMost(
-                        List.of("stats", "0", "set", "twoPointersMade"), ViolationCode.MADE_EXCEEDS_ATTEMPTED, 5));
+        assertNotAccepted(change);
         verify(repository, never()).saveAll(any());
         verify(appliedStatsSaves, never()).flushAndWaitToAdd(any(), any());
+    }
+
+    static Stream<AppliedStatsSave> savesOfSomethingElse() {
+        return Stream.of(
+                new AppliedStatsSave(2L, 1L, "basketball-stats", List.of()),
+                new AppliedStatsSave(GAME_ID, 2L, "basketball-stats", List.of()),
+                new AppliedStatsSave(GAME_ID, 1L, "tennis-stats", List.of()));
+    }
+
+    @ParameterizedTest
+    @MethodSource("savesOfSomethingElse")
+    void idUsedForSomethingElse_isNotAccepted_beforeTheRightsCheck(AppliedStatsSave applied) {
+        when(appliedStatsSaves.find(REQUEST_ID)).thenReturn(Optional.of(applied));
+
+        assertNotAccepted(assists(10L, 1));
+        verifyNoInteractions(permissions, repository);
+    }
+
+    @Test
+    void gameOfAnotherSport_isNotAccepted() {
+        game.setSportType(SportType.TENNIS);
+
+        assertNotAccepted(assists(10L, 1));
+        verify(repository, never()).saveAll(any());
     }
 
     static Stream<Arguments> changesThatEnterNoValue() {
@@ -271,33 +291,44 @@ class StatisticSaverTest {
 
     @Test
     void moreThanTwoHundredRows_areRefusedBeforeAnythingIsLockedOrRead() {
-        assertThat(violationsOf(rowsForPlayers(201)))
-                .containsExactly(InputViolation.atMost(List.of("stats"), ViolationCode.TOO_MANY, 200));
+        assertNotAccepted(rowsForPlayers(201));
         verifyNothingLockedOrRead();
     }
 
     @Test
     void noRows_areRefusedBeforeAnythingIsLockedOrRead() {
-        assertThat(violationsOf()).containsExactly(InputViolation.atLeast(List.of("stats"), ViolationCode.TOO_FEW, 1));
+        assertNotAccepted();
         verifyNothingLockedOrRead();
     }
 
     @Test
     void aPlayerTwice_isRefusedBeforeAnythingIsLockedOrRead() {
-        assertThat(violationsOf(assists(11L, 1), assists(10L, 2), assists(11L, 3)))
-                .containsExactly(new InputViolation(List.of("stats", "2"), ViolationCode.DUPLICATE));
+        assertNotAccepted(assists(11L, 1), assists(10L, 2), assists(11L, 3));
         verifyNothingLockedOrRead();
     }
 
     @Test
-    void everyPlayerOutsideTheGame_isNamed() {
-        when(participants.areUsersInGame(any(), eq(GAME_ID), any(PlaygroundPrincipal.class)))
-                .thenReturn(Map.of(12L, true, 11L, false, 10L, false));
+    void aFieldBothSetAndIncremented_isRefusedBeforeAnythingIsLockedOrRead() {
+        assertNotAccepted(new StatsChange(
+                10L,
+                Map.of("assists", 1),
+                List.of(new StatIncrement("steals", 1), new StatIncrement("assists", 1)),
+                Map.of()));
+        verifyNothingLockedOrRead();
+    }
 
-        assertThat(violationsOf(assists(12L, 1), assists(11L, 1), assists(10L, 1)))
-                .containsExactly(
-                        new InputViolation(List.of("stats", "1"), ViolationCode.NOT_PART_OF_TARGET),
-                        new InputViolation(List.of("stats", "2"), ViolationCode.NOT_PART_OF_TARGET));
+    @Test
+    void anExpectedValueOfAFieldThatIsNotSet_isRefusedBeforeAnythingIsLockedOrRead() {
+        assertNotAccepted(new StatsChange(10L, Map.of("steals", 1), List.of(), Map.of("assists", 1)));
+        verifyNothingLockedOrRead();
+    }
+
+    @Test
+    void aPlayerOutsideTheGame_isNotAccepted_andNoOtherRowIsSaved() {
+        when(participants.areUsersInGame(any(), eq(GAME_ID), any(PlaygroundPrincipal.class)))
+                .thenReturn(Map.of(12L, true, 11L, false));
+
+        assertNotAccepted(assists(12L, 1), assists(11L, 1));
         verify(repository, never()).saveAll(any());
     }
 
@@ -382,9 +413,8 @@ class StatisticSaverTest {
                 published::add);
     }
 
-    private List<InputViolation> violationsOf(StatsChange... changes) {
-        return catchThrowableOfType(InputViolationsException.class, () -> save(changes))
-                .getViolations();
+    private void assertNotAccepted(StatsChange... changes) {
+        assertThatThrownBy(() -> save(changes)).isInstanceOf(StatsNotAcceptedException.class);
     }
 
     private void verifyNothingLockedOrRead() {

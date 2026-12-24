@@ -1,12 +1,6 @@
 package com.wilton.playground.integration;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
-import com.wilton.playground.common.exception.InputViolation;
-import com.wilton.playground.common.shared.ViolationCode;
 import com.wilton.playground.statistic.service.dto.StatsChange;
-import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -17,25 +11,13 @@ import org.springframework.graphql.test.tester.HttpGraphQlTester;
 final class StatsTestClient {
 
     static final String SAVED = "SaveBasketballStatsResponse";
-    static final String REFUSED = "NotAllowedError";
+    static final String REFUSED = "RefusedError";
 
-    static final Map<String, Object> GAME_NOT_ALLOWED = Map.of(
-            "__typename", "NotAllowedError", "message", "The caller may not do this.", "reason", "ROLE_REQUIRED");
-    static final Map<String, Object> GAME_READ_ONLY = Map.of(
-            "__typename",
-            "ReadOnlyError",
-            "message",
-            "Read-only: the target, or something it belongs to, is archived or closed.",
-            "readOnly",
-            "GAME");
+    static final Map<String, Object> REFUSAL = Map.of("__typename", REFUSED, "message", "This can't be done now");
 
     private static final String ANSWER = """
             __typename
             ... on Error { message }
-            ... on InputViolationsError { violations { path code min max } }
-            ... on NotFoundError { notFound: subject ids }
-            ... on NotAllowedError { reason }
-            ... on ReadOnlyError { readOnly: subject }
             """;
 
     private StatsTestClient() {}
@@ -96,46 +78,6 @@ final class StatsTestClient {
         return response.path(mutation.field())
                 .entity(new ParameterizedTypeReference<Map<String, Object>>() {})
                 .get();
-    }
-
-    static Map<String, Object> violations(InputViolation... violations) {
-        return Map.of(
-                "__typename",
-                "InputViolationsError",
-                "message",
-                "The input breaks one or more rules. Nothing was saved.",
-                "violations",
-                Arrays.stream(violations).map(StatsTestClient::asAnswered).toList());
-    }
-
-    private static Map<String, Object> asAnswered(InputViolation violation) {
-        Map<String, Object> answered = new HashMap<>();
-        answered.put("path", violation.path());
-        answered.put("code", violation.code().name());
-        answered.put("min", violation.min());
-        answered.put("max", violation.max());
-        return answered;
-    }
-
-    static InputViolation violation(ViolationCode code, String... path) {
-        return new InputViolation(List.of(path), code);
-    }
-
-    static Map<String, Object> gameNotFound(Object gameId) {
-        return Map.of(
-                "__typename",
-                "NotFoundError",
-                "message",
-                "Not found, or not visible to the caller.",
-                "notFound",
-                "GAME",
-                "ids",
-                List.of(String.valueOf(gameId)));
-    }
-
-    static void assertViolations(
-            GraphQlTester.Response response, StatsMutation mutation, InputViolation... violations) {
-        assertThat(answer(response, mutation)).isEqualTo(violations(violations));
     }
 
     static void assertRefused(GraphQlTester.Response response) {

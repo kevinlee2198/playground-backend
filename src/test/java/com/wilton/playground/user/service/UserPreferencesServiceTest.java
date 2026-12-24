@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import com.wilton.playground.common.exception.RefusedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityUtil;
@@ -120,6 +121,22 @@ class UserPreferencesServiceTest {
                     .isInstanceOfSatisfying(
                             ResourceNotFoundException.class,
                             e -> assertThat(e.getResourceName()).isEqualTo("UserPreferences"));
+        }
+
+        @Test
+        void aSettingThatCannotBeEmpty_isRefusedWhenItIsCleared() {
+            when(userPreferencesRepository.findLockedByPlaygroundUser_Id(USER_ID))
+                    .thenReturn(Optional.of(defaultPreferences()));
+            UpdateUserPreferencesRequest noVisibility = new UpdateUserPreferencesRequest();
+            noVisibility.setProfileVisibility(ArgumentValue.ofNullable(null));
+            UpdateUserPreferencesRequest noGameHistory = new UpdateUserPreferencesRequest();
+            noGameHistory.setShowGameHistory(ArgumentValue.ofNullable(null));
+
+            for (UpdateUserPreferencesRequest cleared : List.of(noVisibility, noGameHistory)) {
+                assertThatThrownBy(() -> userPreferencesService.updatePreferences(USER_ID, cleared))
+                        .isInstanceOf(RefusedException.class);
+            }
+            verify(userPreferencesRepository, never()).save(any());
         }
 
         @Test

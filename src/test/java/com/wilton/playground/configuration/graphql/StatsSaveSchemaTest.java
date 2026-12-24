@@ -97,12 +97,7 @@ class StatsSaveSchemaTest extends AbstractIntegrationTest {
                         Map.of("stats", "[" + category + "Stats!]!", "refused", "[RefusedStatChange!]!"));
         assertThat(((GraphQLUnionType) schema().getType("Save" + category + "StatsResult"))
                         .getTypes().stream().map(GraphQLNamedType::getName))
-                .containsExactlyInAnyOrder(
-                        "Save" + category + "StatsResponse",
-                        "NotFoundError",
-                        "NotAllowedError",
-                        "InputViolationsError",
-                        "ReadOnlyError");
+                .containsExactlyInAnyOrder("Save" + category + "StatsResponse", "RefusedError");
     }
 
     @ParameterizedTest(name = "{0}")

@@ -3,7 +3,6 @@ package com.wilton.playground.statistic.domain.football;
 import static com.wilton.playground.statistic.domain.StatField.count;
 import static com.wilton.playground.statistic.domain.StatField.signedYards;
 
-import com.wilton.playground.common.shared.ViolationCode;
 import com.wilton.playground.statistic.domain.AbstractStatistic;
 import com.wilton.playground.statistic.domain.StatRule;
 import com.wilton.playground.statistic.domain.StatSheet;
@@ -76,8 +75,8 @@ public class FootballOffensiveStats extends AbstractStatistic {
                             FootballOffensiveStats::setReceivingTouchdowns)),
             List.of(
                     StatRule.madeOfAttempted("completions", "passAttempts"),
-                    new StatRule.NotMore(ViolationCode.FUMBLES_LOST_EXCEED_FUMBLES, List.of("fumblesLost"), "fumbles"),
-                    new StatRule.NotMore(ViolationCode.RECEPTIONS_EXCEED_TARGETS, List.of("receptions"), "targets")));
+                    new StatRule.NotMore(List.of("fumblesLost"), "fumbles"),
+                    new StatRule.NotMore(List.of("receptions"), "targets")));
 
     @Column(name = "completions")
     private Integer completions;

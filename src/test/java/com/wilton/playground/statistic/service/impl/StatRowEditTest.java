@@ -1,14 +1,14 @@
 package com.wilton.playground.statistic.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
-import com.wilton.playground.common.exception.InputViolation;
-import com.wilton.playground.common.shared.ViolationCode;
 import com.wilton.playground.statistic.domain.AbstractStatistic;
 import com.wilton.playground.statistic.domain.StatSheet;
 import com.wilton.playground.statistic.domain.baseball.BaseballPitchingStats;
 import com.wilton.playground.statistic.domain.football.FootballOffensiveStats;
 import com.wilton.playground.statistic.domain.volleyball.VolleyballStats;
+import com.wilton.playground.statistic.exception.StatsNotAcceptedException;
 import com.wilton.playground.statistic.service.dto.RefusedStatChange;
 import com.wilton.playground.statistic.service.dto.StatIncrement;
 import com.wilton.playground.statistic.service.dto.StatsChange;
@@ -23,6 +23,7 @@ class StatRowEditTest {
 
     private final VolleyballStats volleyball = new VolleyballStats();
     private final BaseballPitchingStats pitching = new BaseballPitchingStats();
+    private final FootballOffensiveStats football = new FootballOffensiveStats();
 
     @Test
     void set_writesWhatWasSent_andLeavesTheRest() {
@@ -115,87 +116,86 @@ class StatRowEditTest {
     }
 
     @Test
-    void valueOutOfItsRange_isNamedWithBothLimits() {
-        assertThat(violations(set(Map.of("kills", -1))))
-                .containsExactly(outOfRange(List.of("stats", "3", "set", "kills"), 0, 999));
-        assertThat(StatRowEdit.apply(
-                                FootballOffensiveStats.SHEET,
-                                new FootballOffensiveStats(),
-                                set(Map.of("passingYards", -100)),
-                                0)
-                        .violations())
-                .containsExactly(outOfRange(List.of("stats", "0", "set", "passingYards"), -99, 999));
-        assertThat(violationsOfPitching(set(Map.of("inningsPitched", 999.1))))
-                .containsExactly(outOfRange(List.of("stats", "3", "set", "inningsPitched"), 0, 999));
+    void valueOutOfItsRange_isNotAccepted() {
+        assertNotAccepted(VolleyballStats.SHEET, volleyball, set(Map.of("kills", -1)));
+        assertNotAccepted(VolleyballStats.SHEET, volleyball, set(Map.of("kills", 1000)));
+        assertNotAccepted(FootballOffensiveStats.SHEET, football, set(Map.of("passingYards", -100)));
+        assertNotAccepted(BaseballPitchingStats.SHEET, pitching, set(Map.of("inningsPitched", 999.1)));
     }
 
     @Test
-    void inningsThatEndInAnythingElseThanTenthsOfOuts_areAnInvalidFormat() {
-        assertThat(violationsOfPitching(set(Map.of("inningsPitched", 6.3))))
-                .containsExactly(new InputViolation(
-                        List.of("stats", "3", "set", "inningsPitched"), ViolationCode.INVALID_FORMAT));
+    void valueAtTheEndOfItsRange_isAccepted() {
+        assertThat(apply(set(Map.of("kills", 999)))).isEmpty();
+        assertThat(apply(FootballOffensiveStats.SHEET, football, set(Map.of("passingYards", -99))))
+                .isEmpty();
+        assertThat(applyPitching(set(Map.of("inningsPitched", 999.0)))).isEmpty();
     }
 
     @Test
-    void incrementsThatLeaveTheRange_areNamedOnce_atTheLastOneOfThatField() {
+    void inningsThatEndInAnythingElseThanTenthsOfOuts_areNotAccepted() {
+        assertNotAccepted(BaseballPitchingStats.SHEET, pitching, set(Map.of("inningsPitched", 6.3)));
+    }
+
+    @Test
+    void incrementsThatLeaveTheRange_areNotAccepted() {
         volleyball.setKills(998);
 
-        assertThat(violations(increments(
-                        new StatIncrement("kills", 1), new StatIncrement("aces", 1), new StatIncrement("kills", 1))))
-                .containsExactly(outOfRange(List.of("stats", "3", "increments", "2"), 0, 999));
+        assertNotAccepted(
+                VolleyballStats.SHEET,
+                volleyball,
+                increments(new StatIncrement("kills", 1), new StatIncrement("aces", 1), new StatIncrement("kills", 1)));
     }
 
     @Test
     void incrementsThatPassOutsideTheRangeAndComeBack_areFine() {
-        assertThat(violations(increments(new StatIncrement("kills", -1), new StatIncrement("kills", 2))))
+        assertThat(apply(increments(new StatIncrement("kills", -1), new StatIncrement("kills", 2))))
                 .isEmpty();
         assertThat(volleyball.getKills()).isEqualTo(1);
     }
 
     @Test
-    void incrementsTooLargeToAddUp_areOutOfRange() {
-        assertThat(violations(increments(
-                        new StatIncrement("kills", Integer.MAX_VALUE), new StatIncrement("kills", Integer.MAX_VALUE))))
-                .containsExactly(outOfRange(List.of("stats", "3", "increments", "1"), 0, 999));
+    void incrementsTooLargeToAddUp_areNotAccepted() {
+        assertNotAccepted(
+                VolleyballStats.SHEET,
+                volleyball,
+                increments(
+                        new StatIncrement("kills", Integer.MAX_VALUE),
+                        new StatIncrement("kills", Integer.MAX_VALUE),
+                        new StatIncrement("kills", 2)));
     }
 
     @Test
-    void brokenRule_isNamedAtTheFirstPartThatWasSent_withTheLimit() {
+    void ruleBrokenByAPartThatIsSet_isNotAccepted() {
         volleyball.setKills(3);
         volleyball.setAttackAttempts(4);
 
-        assertThat(violations(set(Map.of("attackErrors", 2))))
-                .containsExactly(InputViolation.atMost(
-                        List.of("stats", "3", "set", "attackErrors"), ViolationCode.ATTACKS_EXCEED_ATTEMPTS, 4));
+        assertNotAccepted(VolleyballStats.SHEET, volleyball, set(Map.of("attackErrors", 2)));
     }
 
     @Test
-    void brokenRule_isNamedAtTheIncrementOfItsPart() {
+    void ruleBrokenByAnIncrement_isNotAccepted() {
         volleyball.setKills(3);
         volleyball.setAttackAttempts(4);
 
-        assertThat(violations(increments(new StatIncrement("aces", 1), new StatIncrement("kills", 2))))
-                .containsExactly(InputViolation.atMost(
-                        List.of("stats", "3", "increments", "1"), ViolationCode.ATTACKS_EXCEED_ATTEMPTS, 4));
+        assertNotAccepted(VolleyballStats.SHEET, volleyball, increments(new StatIncrement("kills", 2)));
     }
 
     @Test
-    void brokenRule_ofWhichOnlyTheLimitWasSent_isNamedThere_withTheTotalOfItsParts() {
+    void ruleBrokenByItsLimitOnly_isNotAccepted() {
         volleyball.setKills(3);
         volleyball.setAttackErrors(2);
 
-        assertThat(violations(set(Map.of("attackAttempts", 4))))
-                .containsExactly(InputViolation.atLeast(
-                        List.of("stats", "3", "set", "attackAttempts"), ViolationCode.ATTACKS_EXCEED_ATTEMPTS, 5));
+        assertNotAccepted(VolleyballStats.SHEET, volleyball, set(Map.of("attackAttempts", 4)));
     }
 
     @Test
-    void brokenRule_isNotNamedAtAPartThatWasRefused() {
+    void refusedPart_isComparedAsItIsStored_soTheRowBreaksTheRule() {
         volleyball.setKills(3);
 
-        assertThat(violations(expecting(Map.of("kills", 1, "attackAttempts", 2), Map.of("kills", 0))))
-                .containsExactly(InputViolation.atLeast(
-                        List.of("stats", "3", "set", "attackAttempts"), ViolationCode.ATTACKS_EXCEED_ATTEMPTS, 3));
+        assertNotAccepted(
+                VolleyballStats.SHEET,
+                volleyball,
+                expecting(Map.of("kills", 1, "attackAttempts", 2), Map.of("kills", 0)));
     }
 
     @Test
@@ -203,60 +203,21 @@ class StatRowEditTest {
         volleyball.setKills(4);
         volleyball.setAttackAttempts(5);
 
-        StatRowEdit<VolleyballStats> edit = StatRowEdit.apply(
+        assertNotAccepted(
                 VolleyballStats.SHEET,
                 volleyball,
-                expecting(Map.of("kills", 6, "attackAttempts", 6), Map.of("kills", 4, "attackAttempts", 3)),
-                3);
-
-        assertThat(edit.refused()).containsExactly(new RefusedStatChange(USER_ID, "attackAttempts"));
-        assertThat(edit.violations())
-                .containsExactly(InputViolation.atMost(
-                        List.of("stats", "3", "set", "kills"), ViolationCode.ATTACKS_EXCEED_ATTEMPTS, 5));
+                expecting(Map.of("kills", 6, "attackAttempts", 6), Map.of("kills", 4, "attackAttempts", 3)));
     }
 
     @Test
-    void limitThatIsItselfOutOfRange_breaksNoRuleAsWell() {
-        volleyball.setKills(3);
-
-        assertThat(violations(set(Map.of("attackAttempts", -1))))
-                .containsExactly(outOfRange(List.of("stats", "3", "set", "attackAttempts"), 0, 999));
-    }
-
-    @Test
-    void secondDecision_isNamedAtTheFlagThatWasSet_withoutALimit() {
+    void secondDecision_isNotAccepted() {
         pitching.setLoss(true);
 
-        assertThat(violationsOfPitching(set(Map.of("win", false, "creditedSave", true))))
-                .containsExactly(new InputViolation(
-                        List.of("stats", "3", "set", "creditedSave"), ViolationCode.MORE_THAN_ONE_DECISION));
+        assertNotAccepted(BaseballPitchingStats.SHEET, pitching, set(Map.of("win", false, "creditedSave", true)));
     }
 
-    @Test
-    void everyProblemOfTheRow_isNamed() {
-        volleyball.setAttackAttempts(4);
-
-        assertThat(violations(new StatsChange(
-                        USER_ID, Map.of("kills", 1000, "aces", -1), List.of(new StatIncrement("digs", -1)), Map.of())))
-                .containsExactlyInAnyOrder(
-                        outOfRange(List.of("stats", "3", "set", "kills"), 0, 999),
-                        outOfRange(List.of("stats", "3", "set", "aces"), 0, 999),
-                        outOfRange(List.of("stats", "3", "increments", "0"), 0, 999),
-                        InputViolation.atMost(
-                                List.of("stats", "3", "set", "kills"), ViolationCode.ATTACKS_EXCEED_ATTEMPTS, 4));
-    }
-
-    private static InputViolation outOfRange(List<String> path, int min, int max) {
-        return InputViolation.between(path, ViolationCode.OUT_OF_RANGE, min, max);
-    }
-
-    private List<InputViolation> violations(StatsChange change) {
-        return StatRowEdit.apply(VolleyballStats.SHEET, volleyball, change, 3).violations();
-    }
-
-    private List<InputViolation> violationsOfPitching(StatsChange change) {
-        return StatRowEdit.apply(BaseballPitchingStats.SHEET, pitching, change, 3)
-                .violations();
+    private static <T extends AbstractStatistic> void assertNotAccepted(StatSheet<T> sheet, T row, StatsChange change) {
+        assertThatExceptionOfType(StatsNotAcceptedException.class).isThrownBy(() -> apply(sheet, row, change));
     }
 
     private List<RefusedStatChange> apply(StatsChange change) {
@@ -269,9 +230,7 @@ class StatRowEditTest {
 
     private static <T extends AbstractStatistic> List<RefusedStatChange> apply(
             StatSheet<T> sheet, T row, StatsChange change) {
-        StatRowEdit<T> edit = StatRowEdit.apply(sheet, row, change, 0);
-        assertThat(edit.violations()).isEmpty();
-        return edit.refused();
+        return StatRowEdit.apply(sheet, row, change);
     }
 
     private static StatsChange set(Map<String, Object> values) {

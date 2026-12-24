@@ -1,37 +1,15 @@
 package com.wilton.playground.integration;
 
-import static com.wilton.playground.common.shared.ViolationCode.ATTACKS_EXCEED_ATTEMPTS;
-import static com.wilton.playground.common.shared.ViolationCode.CONFLICTING_CHANGE;
-import static com.wilton.playground.common.shared.ViolationCode.DUPLICATE;
-import static com.wilton.playground.common.shared.ViolationCode.EARNED_RUNS_EXCEED_RUNS;
-import static com.wilton.playground.common.shared.ViolationCode.EXPECT_WITHOUT_SET;
-import static com.wilton.playground.common.shared.ViolationCode.EXTRA_BASE_HITS_EXCEED_HITS;
-import static com.wilton.playground.common.shared.ViolationCode.FUMBLES_LOST_EXCEED_FUMBLES;
-import static com.wilton.playground.common.shared.ViolationCode.HITS_EXCEED_AT_BATS;
-import static com.wilton.playground.common.shared.ViolationCode.INVALID_FORMAT;
-import static com.wilton.playground.common.shared.ViolationCode.MADE_EXCEEDS_ATTEMPTED;
-import static com.wilton.playground.common.shared.ViolationCode.MORE_THAN_ONE_DECISION;
-import static com.wilton.playground.common.shared.ViolationCode.NOT_PART_OF_TARGET;
-import static com.wilton.playground.common.shared.ViolationCode.OUT_OF_RANGE;
-import static com.wilton.playground.common.shared.ViolationCode.RECEPTIONS_EXCEED_TARGETS;
-import static com.wilton.playground.common.shared.ViolationCode.TOO_FEW;
-import static com.wilton.playground.common.shared.ViolationCode.TOO_MANY;
-import static com.wilton.playground.common.shared.ViolationCode.WRONG_SPORT;
-import static com.wilton.playground.integration.StatsTestClient.GAME_NOT_ALLOWED;
-import static com.wilton.playground.integration.StatsTestClient.GAME_READ_ONLY;
+import static com.wilton.playground.integration.StatsTestClient.REFUSAL;
 import static com.wilton.playground.integration.StatsTestClient.answer;
-import static com.wilton.playground.integration.StatsTestClient.assertViolations;
+import static com.wilton.playground.integration.StatsTestClient.assertRefused;
 import static com.wilton.playground.integration.StatsTestClient.expecting;
-import static com.wilton.playground.integration.StatsTestClient.gameNotFound;
 import static com.wilton.playground.integration.StatsTestClient.incremented;
 import static com.wilton.playground.integration.StatsTestClient.row;
 import static com.wilton.playground.integration.StatsTestClient.save;
-import static com.wilton.playground.integration.StatsTestClient.violation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
-import com.wilton.playground.common.exception.InputViolation;
-import com.wilton.playground.common.shared.ViolationCode;
 import com.wilton.playground.statistic.domain.StatField;
 import com.wilton.playground.statistic.domain.StatRule;
 import com.wilton.playground.statistic.domain.StatSheet;
@@ -121,13 +99,7 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
         saved(owner, mutation, gameId, "id", entered);
 
-        assertThat(owner.tester()
-                        .document("query { %s(input: { gameIds: [%s] }, first: 10) { edges { node { %s } } } }"
-                                .formatted(mutation.queryField(), gameId, String.join(" ", values.keySet())))
-                        .execute()
-                        .path(mutation.queryField() + ".edges[0].node")
-                        .entity(MAP)
-                        .get())
+        assertThat(read(owner, mutation, gameId, String.join(" ", values.keySet())))
                 .isEqualTo(values);
     }
 
@@ -164,57 +136,40 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     @ParameterizedTest
     @MethodSource("everyMutation")
-    void duplicateOrAbsentPlayer_isAViolationOfThatRow_andNothingIsSaved(
-            StatsMutation mutation, String sport, String values) {
+    void duplicateOrAbsentPlayer_isRefused_andNothingIsSaved(StatsMutation mutation, String sport, String values) {
         Account owner = account("ssi-rows-owner");
         Account stranger = account("ssi-rows-stranger");
         String gameId = loggedGame(owner, sport);
         String ownRow = row(owner.id(), values);
 
-        assertViolations(
-                save(owner.tester(), mutation, gameId, "id", ownRow, ownRow),
-                mutation,
-                violation(DUPLICATE, "stats", "1"));
-        assertViolations(
-                save(owner.tester(), mutation, gameId, "id", ownRow, row(stranger.id(), values)),
-                mutation,
-                violation(NOT_PART_OF_TARGET, "stats", "1"));
+        assertRefused(save(owner.tester(), mutation, gameId, "id", ownRow, ownRow));
+        assertRefused(save(owner.tester(), mutation, gameId, "id", ownRow, row(stranger.id(), values)));
 
         assertThat(saved(owner, mutation, gameId, "version", values)).containsEntry("version", 0);
     }
 
     @ParameterizedTest
     @MethodSource("everyMutation")
-    void gameOfAnotherSport_andPlayersNotInIt_areReportedTogether(StatsMutation mutation, String sport, String values) {
+    void gameOfAnotherSport_isRefused(StatsMutation mutation, String sport, String values) {
         Account owner = account("ssi-sport-owner");
-        Account stranger = account("ssi-sport-stranger");
         String gameId = loggedGame(owner, sport.equals(BASKETBALL) ? VOLLEYBALL : BASKETBALL);
 
-        assertViolations(
-                save(owner.tester(), mutation, gameId, "id", row(owner.id(), values)),
-                mutation,
-                violation(WRONG_SPORT, "gameId"));
-        assertViolations(
-                save(owner.tester(), mutation, gameId, "id", row(stranger.id(), values), row(owner.id(), values)),
-                mutation,
-                violation(WRONG_SPORT, "gameId"),
-                violation(NOT_PART_OF_TARGET, "stats", "0"));
+        assertRefused(save(owner.tester(), mutation, gameId, "id", row(owner.id(), values)));
     }
 
     @ParameterizedTest
     @MethodSource("everyMutation")
-    void saverWithoutTheRight_isNotAllowed(StatsMutation mutation, String sport, String values) {
+    void saverWithoutTheRight_isRefused(StatsMutation mutation, String sport, String values) {
         Account owner = account("ssi-role-owner");
         Account stranger = account("ssi-role-stranger");
         String gameId = startedPublicGame(owner, sport);
 
-        assertThat(answer(save(stranger.tester(), mutation, gameId, "id", row(owner.id(), values)), mutation))
-                .isEqualTo(GAME_NOT_ALLOWED);
+        assertRefused(save(stranger.tester(), mutation, gameId, "id", row(owner.id(), values)));
     }
 
     @ParameterizedTest
     @MethodSource("everyMutation")
-    void gameOfAnArchivedLeagueOrGroup_isReadOnly(StatsMutation mutation, String sport, String values) {
+    void gameOfAnArchivedLeagueOrGroup_isRefused(StatsMutation mutation, String sport, String values) {
         Account owner = account("ssi-archived-owner");
         String ofLeague = startedPublicGame(owner, sport);
         String ofGroup = startedPublicGame(owner, sport);
@@ -222,8 +177,7 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
         moveToArchivedGroup(owner, ofGroup);
 
         for (String gameId : List.of(ofLeague, ofGroup)) {
-            assertThat(answer(save(owner.tester(), mutation, gameId, "id", row(owner.id(), values)), mutation))
-                    .isEqualTo(GAME_READ_ONLY);
+            assertRefused(save(owner.tester(), mutation, gameId, "id", row(owner.id(), values)));
         }
     }
 
@@ -235,9 +189,9 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
         String gameId = loggedGame(owner, sport);
 
         assertThat(answer(save(stranger.tester(), mutation, gameId, "id", row(owner.id(), values)), mutation))
-                .isEqualTo(gameNotFound(gameId));
-        assertThat(answer(save(stranger.tester(), mutation, "999999999", "id", row(owner.id(), values)), mutation))
-                .isEqualTo(gameNotFound("999999999"));
+                .isEqualTo(
+                        answer(save(stranger.tester(), mutation, "999999999", "id", row(owner.id(), values)), mutation))
+                .isEqualTo(REFUSAL);
     }
 
     @Test
@@ -248,21 +202,16 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 .mapToObj(id -> row(id, "assists: 1"))
                 .toArray(String[]::new);
 
-        assertViolations(
-                save(owner.tester(), StatsMutation.BASKETBALL, gameId, "id", rows),
-                StatsMutation.BASKETBALL,
-                InputViolation.atMost(List.of("stats"), TOO_MANY, 200));
+        assertRefused(save(owner.tester(), StatsMutation.BASKETBALL, gameId, "id", rows));
     }
 
     @ParameterizedTest
     @MethodSource("everyMutation")
-    void noRows_areRefused_evenForAGameThatDoesNotExist(StatsMutation mutation) {
-        Account caller = account("ssi-empty-caller");
+    void noRows_areRefused(StatsMutation mutation, String sport) {
+        Account owner = account("ssi-empty-owner");
+        String gameId = loggedGame(owner, sport);
 
-        assertViolations(
-                save(caller.tester(), mutation, "999999999", "id"),
-                mutation,
-                InputViolation.atLeast(List.of("stats"), TOO_FEW, 1));
+        assertRefused(save(owner.tester(), mutation, gameId, "id"));
     }
 
     @Test
@@ -370,82 +319,59 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
     @Nested
     class Rules {
 
-        static Stream<Arguments> oneBrokenRulePerCode() {
+        static Stream<Arguments> oneBrokenRulePerSheetRule() {
             return Stream.of(
+                    arguments(StatsMutation.BASKETBALL, BASKETBALL, "twoPointersMade: 4, twoPointersAttempted: 3"),
+                    arguments(StatsMutation.BASKETBALL, BASKETBALL, "threePointersMade: 2, threePointersAttempted: 1"),
+                    arguments(StatsMutation.BASKETBALL, BASKETBALL, "freeThrowsMade: 2, freeThrowsAttempted: 1"),
+                    arguments(StatsMutation.TENNIS, TENNIS_SINGLES, "firstServesIn: 2, firstServeAttempts: 1"),
                     arguments(
-                            StatsMutation.BASKETBALL,
-                            BASKETBALL,
-                            "twoPointersMade: 4, twoPointersAttempted: 3",
-                            broken("twoPointersMade", MADE_EXCEEDS_ATTEMPTED, 3)),
+                            StatsMutation.TENNIS, TENNIS_SINGLES, "firstServePointsWon: 2, firstServePointsPlayed: 1"),
                     arguments(
                             StatsMutation.TENNIS,
                             TENNIS_SINGLES,
-                            "breakPointsConverted: 5, breakPointOpportunities: 2",
-                            broken("breakPointsConverted", MADE_EXCEEDS_ATTEMPTED, 2)),
+                            "secondServePointsWon: 2, secondServePointsPlayed: 1"),
+                    arguments(
+                            StatsMutation.TENNIS,
+                            TENNIS_SINGLES,
+                            "breakPointsConverted: 5, breakPointOpportunities: 2"),
+                    arguments(StatsMutation.TENNIS, TENNIS_SINGLES, "breakPointsSaved: 2, breakPointsFaced: 1"),
+                    arguments(StatsMutation.TENNIS, TENNIS_SINGLES, "returnPointsWon: 2, returnPointsPlayed: 1"),
+                    arguments(StatsMutation.VOLLEYBALL, VOLLEYBALL, "kills: 3, attackErrors: 3, attackAttempts: 5"),
+                    arguments(StatsMutation.BASEBALL_BATTING, BASEBALL, "hits: 3, atBats: 2"),
+                    arguments(StatsMutation.BASEBALL_BATTING, BASEBALL, "homeRuns: 3, hits: 2"),
+                    arguments(StatsMutation.BASEBALL_PITCHING, BASEBALL, "earnedRuns: 3, runsAllowed: 2"),
+                    arguments(StatsMutation.BASEBALL_PITCHING, BASEBALL, "win: true, loss: true"),
+                    arguments(StatsMutation.FOOTBALL_OFFENSIVE, FOOTBALL, "completions: 2, passAttempts: 1"),
+                    arguments(StatsMutation.FOOTBALL_OFFENSIVE, FOOTBALL, "fumblesLost: 2, fumbles: 1"),
+                    arguments(StatsMutation.FOOTBALL_OFFENSIVE, FOOTBALL, "receptions: 2, targets: 1"),
                     arguments(
                             StatsMutation.FOOTBALL_SPECIAL_TEAMS,
                             FOOTBALL,
-                            "extraPointsMade: 2, extraPointsAttempted: 1",
-                            broken("extraPointsMade", MADE_EXCEEDS_ATTEMPTED, 1)),
+                            "fieldGoalsMade: 2, fieldGoalsAttempted: 1"),
                     arguments(
-                            StatsMutation.VOLLEYBALL,
-                            VOLLEYBALL,
-                            "kills: 3, attackErrors: 3, attackAttempts: 5",
-                            broken("kills", ATTACKS_EXCEED_ATTEMPTS, 5)),
-                    arguments(
-                            StatsMutation.BASEBALL_BATTING,
-                            BASEBALL,
-                            "hits: 3, atBats: 2",
-                            broken("hits", HITS_EXCEED_AT_BATS, 2)),
-                    arguments(
-                            StatsMutation.BASEBALL_BATTING,
-                            BASEBALL,
-                            "homeRuns: 3, hits: 2",
-                            broken("homeRuns", EXTRA_BASE_HITS_EXCEED_HITS, 2)),
-                    arguments(
-                            StatsMutation.BASEBALL_PITCHING,
-                            BASEBALL,
-                            "earnedRuns: 3, runsAllowed: 2",
-                            broken("earnedRuns", EARNED_RUNS_EXCEED_RUNS, 2)),
-                    arguments(
-                            StatsMutation.BASEBALL_PITCHING,
-                            BASEBALL,
-                            "win: true, loss: true",
-                            violation(MORE_THAN_ONE_DECISION, "stats", "0", "set", "win")),
-                    arguments(
-                            StatsMutation.BASEBALL_PITCHING,
-                            BASEBALL,
-                            "inningsPitched: 6.5",
-                            violation(INVALID_FORMAT, "stats", "0", "set", "inningsPitched")),
-                    arguments(
-                            StatsMutation.FOOTBALL_OFFENSIVE,
+                            StatsMutation.FOOTBALL_SPECIAL_TEAMS,
                             FOOTBALL,
-                            "fumblesLost: 2, fumbles: 1",
-                            broken("fumblesLost", FUMBLES_LOST_EXCEED_FUMBLES, 1)),
-                    arguments(
-                            StatsMutation.FOOTBALL_OFFENSIVE,
-                            FOOTBALL,
-                            "receptions: 2, targets: 1",
-                            broken("receptions", RECEPTIONS_EXCEED_TARGETS, 1)),
-                    arguments(
-                            StatsMutation.FOOTBALL_OFFENSIVE,
-                            FOOTBALL,
-                            "rushingYards: -100",
-                            InputViolation.between(
-                                    List.of("stats", "0", "set", "rushingYards"), OUT_OF_RANGE, -99, 999)));
+                            "extraPointsMade: 2, extraPointsAttempted: 1"));
+        }
+
+        static Stream<Arguments> valuesOfTheWrongFormOrOutOfAWiderRange() {
+            return Stream.of(
+                    arguments(StatsMutation.BASEBALL_PITCHING, BASEBALL, "inningsPitched: 6.5"),
+                    arguments(StatsMutation.FOOTBALL_OFFENSIVE, FOOTBALL, "rushingYards: -100"));
         }
 
         @ParameterizedTest
-        @MethodSource("oneBrokenRulePerCode")
-        void brokenRule_isNamedWithItsPathCodeAndLimit_andNothingIsSaved(
-                StatsMutation mutation, String sport, String values, InputViolation expected) {
+        @MethodSource({"oneBrokenRulePerSheetRule", "valuesOfTheWrongFormOrOutOfAWiderRange"})
+        void brokenRule_isRefused_andTheStoredRowIsUnchanged(StatsMutation mutation, String sport, String values) {
             Account owner = account("ssi-rule-owner");
             String gameId = loggedGame(owner, sport);
+            String selection = "version, " + values.replaceAll(": [^,]+", "");
+            Map<String, Object> stored = saved(owner, mutation, gameId, selection, validValueOf(mutation));
 
-            assertViolations(save(owner.tester(), mutation, gameId, "id", row(owner.id(), values)), mutation, expected);
+            assertRefused(save(owner.tester(), mutation, gameId, "id", row(owner.id(), values)));
 
-            assertThat(saved(owner, mutation, gameId, "version", validValueOf(mutation)))
-                    .containsEntry("version", 0);
+            assertThat(read(owner, mutation, gameId, selection)).isEqualTo(stored);
         }
 
         @ParameterizedTest
@@ -456,39 +382,25 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
             String field = values.substring(0, values.indexOf(':'));
 
             for (String outside : List.of("-1", "1000")) {
-                assertViolations(
-                        save(owner.tester(), mutation, gameId, "id", row(owner.id(), field + ": " + outside)),
-                        mutation,
-                        InputViolation.between(List.of("stats", "0", "set", field), OUT_OF_RANGE, 0, 999));
+                assertRefused(save(owner.tester(), mutation, gameId, "id", row(owner.id(), field + ": " + outside)));
             }
         }
 
         @Test
-        void everyProblemOfEveryRow_isReportedTogether_andNoRowIsSaved() {
+        void oneBadValue_isRefused_andNoOtherRowIsSaved() {
             Account owner = account("ssi-all-owner");
             Account friend = account("ssi-all-friend");
-            Account stranger = account("ssi-all-stranger");
             makeMutualFollows(owner.tester(), owner.id(), friend.tester(), friend.id());
             String gameId =
                     loggedPublic(owner, BASKETBALL, named("Reds", me(), player(friend)), named("Blues", guest("Ann")));
 
-            assertViolations(
-                    save(
-                            owner.tester(),
-                            StatsMutation.BASKETBALL,
-                            gameId,
-                            "id",
-                            "{ userId: %s, set: { assists: 1000, freeThrowsMade: 2, freeThrowsAttempted: 1 }, "
-                                            .formatted(owner.id())
-                                    + "increments: [{ field: STEALS, by: -1 }] }",
-                            row(stranger.id(), "assists: 1"),
-                            row(friend.id(), "assists: -1")),
+            assertRefused(save(
+                    owner.tester(),
                     StatsMutation.BASKETBALL,
-                    InputViolation.between(List.of("stats", "0", "set", "assists"), OUT_OF_RANGE, 0, 999),
-                    InputViolation.between(List.of("stats", "0", "increments", "0"), OUT_OF_RANGE, 0, 999),
-                    broken("freeThrowsMade", MADE_EXCEEDS_ATTEMPTED, 1),
-                    violation(NOT_PART_OF_TARGET, "stats", "1"),
-                    InputViolation.between(List.of("stats", "2", "set", "assists"), OUT_OF_RANGE, 0, 999));
+                    gameId,
+                    "id",
+                    row(owner.id(), "assists: 1"),
+                    row(friend.id(), "assists: -1")));
 
             assertThat(jdbcTemplate.queryForObject(
                             "select count(*) from basketball_stats where game_id = ?",
@@ -498,57 +410,49 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
         }
 
         @Test
-        void ruleBrokenAgainstAStoredValue_isNamedAtWhatWasSent() {
+        void ruleBrokenAgainstAStoredValue_isRefused_andTheStoredRowIsUnchanged() {
             Account owner = account("ssi-stored-owner");
             String gameId = loggedGame(owner, BASKETBALL);
-            saved(owner, StatsMutation.BASKETBALL, gameId, "id", "freeThrowsMade: 4, freeThrowsAttempted: 4");
+            String selection = "version freeThrowsMade freeThrowsAttempted";
+            Map<String, Object> stored = saved(
+                    owner, StatsMutation.BASKETBALL, gameId, selection, "freeThrowsMade: 4, freeThrowsAttempted: 4");
 
-            assertViolations(
-                    save(
-                            owner.tester(),
-                            StatsMutation.BASKETBALL,
-                            gameId,
-                            "id",
-                            incremented(owner.id(), "FREE_THROWS_MADE", 1)),
+            assertRefused(save(
+                    owner.tester(),
                     StatsMutation.BASKETBALL,
-                    InputViolation.atMost(List.of("stats", "0", "increments", "0"), MADE_EXCEEDS_ATTEMPTED, 4));
-            assertViolations(
-                    save(
-                            owner.tester(),
-                            StatsMutation.BASKETBALL,
-                            gameId,
-                            "id",
-                            row(owner.id(), "freeThrowsAttempted: 3")),
-                    StatsMutation.BASKETBALL,
-                    InputViolation.atLeast(
-                            List.of("stats", "0", "set", "freeThrowsAttempted"), MADE_EXCEEDS_ATTEMPTED, 4));
+                    gameId,
+                    "id",
+                    incremented(owner.id(), "FREE_THROWS_MADE", 1)));
+            assertRefused(save(
+                    owner.tester(), StatsMutation.BASKETBALL, gameId, "id", row(owner.id(), "freeThrowsAttempted: 3")));
+
+            assertThat(read(owner, StatsMutation.BASKETBALL, gameId, selection)).isEqualTo(stored);
         }
 
         @ParameterizedTest
         @MethodSource("com.wilton.playground.integration.StatsSaveIntegrationTest#everyMutation")
-        void changesThatContradictThemselves_areReportedTogether_evenForAGameThatDoesNotExist(
+        void changeThatContradictsItself_isRefused_andNothingIsSaved(
                 StatsMutation mutation, String sport, String values) {
-            Account caller = account("ssi-contradiction-caller");
+            Account owner = account("ssi-contradiction-owner");
+            String gameId = loggedGame(owner, sport);
             String field = values.substring(0, values.indexOf(':'));
             String enumField = field.replaceAll("([A-Z])", "_$1").toUpperCase();
 
-            assertViolations(
-                    save(
-                            caller.tester(),
-                            mutation,
-                            "999999999",
-                            "id",
-                            "{ userId: 1, set: { %s }, increments: [{ field: %s, by: 1 }] }"
-                                    .formatted(values, enumField),
-                            "{ userId: 1, expect: { %s } }".formatted(values)),
+            assertRefused(save(
+                    owner.tester(),
                     mutation,
-                    violation(CONFLICTING_CHANGE, "stats", "0", "increments", "0"),
-                    violation(DUPLICATE, "stats", "1"),
-                    violation(EXPECT_WITHOUT_SET, "stats", "1", "expect", field));
-        }
+                    gameId,
+                    "id",
+                    "{ userId: %s, set: { %s }, increments: [{ field: %s, by: 1 }] }"
+                            .formatted(owner.id(), values, enumField)));
+            assertRefused(save(
+                    owner.tester(),
+                    mutation,
+                    gameId,
+                    "id",
+                    "{ userId: %s, expect: { %s } }".formatted(owner.id(), values)));
 
-        private static InputViolation broken(String field, ViolationCode code, int max) {
-            return InputViolation.atMost(List.of("stats", "0", "set", field), code, max);
+            assertThat(saved(owner, mutation, gameId, "version", values)).containsEntry("version", 0);
         }
     }
 
@@ -667,14 +571,7 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
         }
 
         private static Map<String, Object> read(Account viewer, String gameId) {
-            return viewer.tester()
-                    .document("""
-                            query { tennisStats(input: { gameIds: [%s] }, first: 10) { edges { node { %s } } } }
-                            """.formatted(gameId, BREAK_POINTS))
-                    .execute()
-                    .path("tennisStats.edges[0].node")
-                    .entity(MAP)
-                    .get();
+            return StatsSaveIntegrationTest.read(viewer, StatsMutation.TENNIS, gameId, BREAK_POINTS);
         }
     }
 
@@ -720,6 +617,16 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
     private static Map<String, Object> saved(
             Account player, StatsMutation mutation, String gameId, String selection, String values) {
         return onlyRow(save(player.tester(), mutation, gameId, selection, row(player.id(), values)), mutation);
+    }
+
+    private static Map<String, Object> read(Account viewer, StatsMutation mutation, String gameId, String selection) {
+        return viewer.tester()
+                .document("query { %s(input: { gameIds: [%s] }, first: 10) { edges { node { %s } } } }"
+                        .formatted(mutation.queryField(), gameId, selection))
+                .execute()
+                .path(mutation.queryField() + ".edges[0].node")
+                .entity(MAP)
+                .get();
     }
 
     private static String validValueOf(StatsMutation mutation) {

@@ -395,7 +395,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void archiveInFlight_saveStats_waitsOnTheLeague_thenGetsReadOnly_noStatsRow() throws Exception {
+    void archiveInFlight_saveStats_waitsOnTheLeague_thenIsRefused_noStatsRow() throws Exception {
         Competition competition = competition();
         assertThat(typename(admin, startGame(competition.gameId()))).isEqualTo("StartGameResponse");
 
@@ -412,7 +412,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                                 competition.gameId(),
                                 StatsTestClient.row(homeCaptain.id(), "assists: 5"))));
 
-        assertThat(answer).isEqualTo("ReadOnlyError");
+        assertThat(answer).isEqualTo(StatsTestClient.REFUSED);
         assertThat(jdbcTemplate.queryForObject(
                         "select count(*) from basketball_stats where game_id = ?", Integer.class, competition.gameId()))
                 .isZero();

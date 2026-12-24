@@ -2,7 +2,6 @@ package com.wilton.playground.statistic.domain.baseball;
 
 import static com.wilton.playground.statistic.domain.StatField.count;
 
-import com.wilton.playground.common.shared.ViolationCode;
 import com.wilton.playground.statistic.domain.AbstractStatistic;
 import com.wilton.playground.statistic.domain.StatRule;
 import com.wilton.playground.statistic.domain.StatSheet;
@@ -38,11 +37,8 @@ public class BaseballBattingStats extends AbstractStatistic {
                     count("hitByPitch", BaseballBattingStats::getHitByPitch, BaseballBattingStats::setHitByPitch),
                     count("sacrifices", BaseballBattingStats::getSacrifices, BaseballBattingStats::setSacrifices)),
             List.of(
-                    new StatRule.NotMore(ViolationCode.HITS_EXCEED_AT_BATS, List.of("hits"), "atBats"),
-                    new StatRule.NotMore(
-                            ViolationCode.EXTRA_BASE_HITS_EXCEED_HITS,
-                            List.of("doubles", "triples", "homeRuns"),
-                            "hits")));
+                    new StatRule.NotMore(List.of("hits"), "atBats"),
+                    new StatRule.NotMore(List.of("doubles", "triples", "homeRuns"), "hits")));
 
     @Column(name = "at_bats")
     private Integer atBats;
