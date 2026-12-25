@@ -392,7 +392,9 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
     private static Stream<Row> deletingAnothersMedia() {
         return Stream.of(
                 row(DELETE_ANOTHERS_MEDIA, Action.MODERATE_MEDIA, OWNER, PICKUP, IN_PROGRESS, ALLOWED),
-                row(DELETE_ANOTHERS_MEDIA, Action.MODERATE_MEDIA, PLAYER, PICKUP, IN_PROGRESS, REFUSED));
+                row(DELETE_ANOTHERS_MEDIA, Action.MODERATE_MEDIA, PLAYER, PICKUP, IN_PROGRESS, REFUSED),
+                row(DELETE_ANOTHERS_MEDIA, Action.MODERATE_MEDIA, LEAGUE_ADMIN, LEAGUE, IN_PROGRESS, REFUSED),
+                row(DELETE_ANOTHERS_MEDIA, Action.MODERATE_MEDIA, GROUP_ADMIN, GROUP, IN_PROGRESS, REFUSED));
     }
 
     private static Row row(
