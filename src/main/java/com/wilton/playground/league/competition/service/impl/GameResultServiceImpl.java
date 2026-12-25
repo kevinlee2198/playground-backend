@@ -161,12 +161,12 @@ class GameResultServiceImpl implements GameResultService {
         }
         GameResult existing = requireReportable(game);
         if (scores.sport() != game.getSportType()) {
-            throw new ScoreValidationException(ScoreErrorCode.SPORT_MISMATCH, "The scores are not of the game's sport");
+            throw new ScoreValidationException(ScoreErrorCode.SPORT_MISMATCH);
         }
 
         List<ReportWithScoreInput.TeamScore> teamScores = scores.teamScores();
         if (teamScores == null || teamScores.size() != 2) {
-            throw new ScoreValidationException(ScoreErrorCode.WRONG_TEAM_COUNT, "Exactly two team scores are needed");
+            throw new ScoreValidationException(ScoreErrorCode.WRONG_TEAM_COUNT);
         }
 
         Set<Long> gameTeamInstanceIds = new HashSet<>();
@@ -177,18 +177,13 @@ class GameResultServiceImpl implements GameResultService {
         Map<Long, Integer> totals = new HashMap<>();
         for (ReportWithScoreInput.TeamScore entry : teamScores) {
             if (!game.getSportType().scoreKind().allowsTotal(entry.value())) {
-                throw new TeamScoreException(
-                        ScoreErrorCode.OUT_OF_RANGE,
-                        entry.teamInstanceId(),
-                        "The score is negative, or above the highest total of the sport");
+                throw new TeamScoreException(ScoreErrorCode.OUT_OF_RANGE, entry.teamInstanceId());
             }
             if (totals.putIfAbsent(entry.teamInstanceId(), entry.value()) != null) {
-                throw new TeamScoreException(
-                        ScoreErrorCode.DUPLICATE_TEAM, entry.teamInstanceId(), "The same team is given twice");
+                throw new TeamScoreException(ScoreErrorCode.DUPLICATE_TEAM, entry.teamInstanceId());
             }
             if (!gameTeamInstanceIds.contains(entry.teamInstanceId())) {
-                throw new TeamScoreException(
-                        ScoreErrorCode.TEAM_NOT_ON_GAME, entry.teamInstanceId(), "The team is not on the game");
+                throw new TeamScoreException(ScoreErrorCode.TEAM_NOT_ON_GAME, entry.teamInstanceId());
             }
         }
         gameScoreService.saveTotals(locked, totals);

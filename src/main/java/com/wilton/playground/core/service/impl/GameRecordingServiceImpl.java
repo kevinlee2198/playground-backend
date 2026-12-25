@@ -189,19 +189,13 @@ class GameRecordingServiceImpl implements GameRecordingService {
         }
         saveOwner(game, principal.id());
         requireStoredRule(rule, gameMetadataService.createGameMetadata(game, request.metadata()));
-        List<Long> sideIds = new ArrayList<>();
+        List<SideScoreEntry> scores = new ArrayList<>();
         for (LogGameSideRequest side : sides) {
-            sideIds.add(saveSide(game, rule.type(), side, guests, principal.id()));
+            Long sideId = saveSide(game, rule.type(), side, guests, principal.id());
+            scores.add(new SideScoreEntry(sideId, side.score()));
         }
         if (scored) {
-            gameScoreService.saveLogged(
-                    game.getSportType(),
-                    rule.type(),
-                    List.of(
-                            new SideScoreEntry(
-                                    sideIds.getFirst(), sides.getFirst().score()),
-                            new SideScoreEntry(
-                                    sideIds.getLast(), sides.getLast().score())));
+            gameScoreService.saveLogged(game.getSportType(), rule.type(), scores);
         }
         if (!others.isEmpty()) {
             recordedGamePlayers.added(game.getId(), others, principal.id());

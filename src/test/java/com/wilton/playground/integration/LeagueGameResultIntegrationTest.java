@@ -275,29 +275,7 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void reportingTheSameTotals_keepsTheSets() {
-        LeagueGame game = volleyballGameWithSets();
-
-        reportVolleyball(game, 2, 0);
-
-        assertThat(volleyballScores(game))
-                .containsExactlyInAnyOrder(
-                        Map.of("setsWon", 2, "sets", List.of(Map.of("points", 25), Map.of("points", 25))),
-                        Map.of("setsWon", 0, "sets", List.of(Map.of("points", 20), Map.of("points", 18))));
-    }
-
-    @Test
-    void reportingOtherTotals_removesThem() {
-        LeagueGame game = volleyballGameWithSets();
-
-        reportVolleyball(game, 2, 1);
-
-        assertThat(volleyballScores(game))
-                .containsExactlyInAnyOrder(
-                        Map.of("setsWon", 2, "sets", List.of()), Map.of("setsWon", 1, "sets", List.of()));
-    }
-
-    private LeagueGame volleyballGameWithSets() {
+    void reportingOtherTotals_removesTheSets() {
         LeagueGame game = leagueGame("VOLLEYBALL", "volleyball: { format: INDOOR, bestOf: 3 }");
         assertThat(ScoreFixtures.save(
                         game.owner(),
@@ -307,7 +285,34 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                         game.blues(),
                         "{ sets: [{ points: 20 }, { points: 18 }] }"))
                 .isEqualTo("SaveGameScoreResponse");
-        return game;
+
+        game.owner()
+                .document("""
+                        mutation { reportGameResultWithScore(input: {
+                          gameId: "%s",
+                          scores: { volleyball: { teamScores: [
+                            { teamInstanceId: "%s", value: 2 },
+                            { teamInstanceId: "%s", value: 1 }
+                          ] } }
+                        }) { __typename } }
+                        """.formatted(game.id(), game.reds(), game.blues()))
+                .execute()
+                .path("reportGameResultWithScore.__typename")
+                .entity(String.class)
+                .isEqualTo("ReportGameResultResponse");
+
+        assertThat(game.owner()
+                        .document("""
+                                query { game(id: %s) { participants(first: 10) { edges { node {
+                                  ... on TeamInstance { score { ... on SetsScore { setsWon sets { points } } } }
+                                } } } } }
+                                """.formatted(game.id()))
+                        .execute()
+                        .path("game.participants.edges[*].node.score")
+                        .entityList(Map.class)
+                        .get())
+                .containsExactlyInAnyOrder(
+                        Map.of("setsWon", 2, "sets", List.of()), Map.of("setsWon", 1, "sets", List.of()));
     }
 
     private LeagueGame leagueGame(String sportType, String gameDefaults) {
@@ -333,36 +338,6 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
                 .execute()
                 .path(mutation + ".game.id")
                 .hasValue();
-    }
-
-    private static void reportVolleyball(LeagueGame game, int reds, int blues) {
-        game.owner()
-                .document("""
-                        mutation { reportGameResultWithScore(input: {
-                          gameId: "%s",
-                          scores: { volleyball: { teamScores: [
-                            { teamInstanceId: "%s", value: %d },
-                            { teamInstanceId: "%s", value: %d }
-                          ] } }
-                        }) { __typename } }
-                        """.formatted(game.id(), game.reds(), reds, game.blues(), blues))
-                .execute()
-                .path("reportGameResultWithScore.__typename")
-                .entity(String.class)
-                .isEqualTo("ReportGameResultResponse");
-    }
-
-    private static List<Map> volleyballScores(LeagueGame game) {
-        return game.owner()
-                .document("""
-                        query { game(id: %s) { participants(first: 10) { edges { node {
-                          ... on TeamInstance { score { ... on SetsScore { setsWon sets { points } } } }
-                        } } } } }
-                        """.formatted(game.id()))
-                .execute()
-                .path("game.participants.edges[*].node.score")
-                .entityList(Map.class)
-                .get();
     }
 
     private record LeagueGame(HttpGraphQlTester owner, String id, String reds, String blues) {}

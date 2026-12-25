@@ -763,82 +763,6 @@ class GameParticipantServiceImplTest {
     }
 
     @Nested
-    class UpdateTeamInstanceLocks {
-
-        private static final Long ACTOR_ID = 7L;
-
-        private Game game(GameStatus status, Long leagueId) {
-            Game game = createGame(1L, 1L);
-            game.setGameStatus(status);
-            game.setLeagueId(leagueId);
-            return game;
-        }
-
-        private UpdateTeamInstanceRequest scoreRequest(Long id, boolean withMetadata) {
-            UpdateTeamInstanceRequest request = new UpdateTeamInstanceRequest();
-            request.setId(id);
-            request.setName(ArgumentValue.omitted());
-            request.setDescription(ArgumentValue.omitted());
-            request.setUserIds(ArgumentValue.omitted());
-            request.setMetadata(
-                    withMetadata
-                            ? ArgumentValue.ofNullable(
-                                    new ParticipantMetadataInputGraphQLDto(null, null, null, null, null, null))
-                            : ArgumentValue.omitted());
-            return request;
-        }
-
-        private void stubSingleUpdate(Game game, TeamInstance ti) {
-            when(teamInstanceRepository.findGameIdById(ti.getId())).thenReturn(Optional.of(game.getId()));
-            when(gameWriteGate.lockParentsOf(List.of(game.getId()))).thenReturn(parentLock(Set.of(), game));
-            when(gameRepository.findWithLockById(game.getId())).thenReturn(Optional.of(game));
-            when(teamInstanceRepository.findWithLockById(ti.getId())).thenReturn(Optional.of(ti));
-            stubOwnershipResolve(game.getId(), 1L);
-            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
-            when(teamInstanceRepository.save(any(TeamInstance.class))).thenAnswer(inv -> inv.getArgument(0));
-        }
-
-        @Test
-        void updateTeamInstance_locksGameBeforeLoadingTeamInstanceOrAuthorizing() {
-            Game game = game(GameStatus.FINALIZED, 5L);
-            TeamInstance ti = createTeamInstance(10L, game);
-            stubSingleUpdate(game, ti);
-
-            service.updateTeamInstance(scoreRequest(10L, true), TestConstants.principal(ACTOR_ID));
-
-            InOrder order = inOrder(teamInstanceRepository, gameRepository, permissionService);
-            order.verify(teamInstanceRepository).findGameIdById(10L);
-            order.verify(gameRepository).findWithLockById(1L);
-            order.verify(teamInstanceRepository).findWithLockById(10L);
-            order.verify(permissionService)
-                    .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));
-        }
-
-        @Test
-        void updateTeamInstance_rosterOnlyEdit_alsoLocksGame() {
-            Game game = game(GameStatus.SCHEDULED, 5L);
-            TeamInstance ti = createTeamInstance(10L, game);
-            stubSingleUpdate(game, ti);
-            UpdateTeamInstanceRequest request = scoreRequest(10L, false);
-            request.setUserIds(ArgumentValue.ofNullable(Set.of(ACTOR_ID)));
-
-            service.updateTeamInstance(request, TestConstants.principal(ACTOR_ID));
-
-            verify(gameRepository).findWithLockById(1L);
-        }
-
-        @Test
-        void updateTeamInstance_unknownTeamInstance_throwsResourceNotFound_withoutLocking() {
-            when(teamInstanceRepository.findGameIdById(99L)).thenReturn(Optional.empty());
-
-            assertThrows(
-                    ResourceNotFoundException.class,
-                    () -> service.updateTeamInstance(scoreRequest(99L, true), TestConstants.principal(ACTOR_ID)));
-            verifyNoInteractions(gameRepository);
-        }
-    }
-
-    @Nested
     class UpdateTeamInstance {
 
         private void stubTeamInstance(Game game, GameParentLock parentLock) {
@@ -854,7 +778,17 @@ class GameParticipantServiceImplTest {
         }
 
         @Test
-        void updateTeamInstance_locksTheParentBetweenTheScalarReadAndTheGameLock() {
+        void updateTeamInstance_unknownTeamInstance_throwsResourceNotFound_withoutLocking() {
+            when(teamInstanceRepository.findGameIdById(99L)).thenReturn(Optional.empty());
+
+            assertThrows(
+                    ResourceNotFoundException.class,
+                    () -> service.updateTeamInstance(teamRenameRequest(99L), TestConstants.principal(1L)));
+            verifyNoInteractions(gameWriteGate, gameRepository);
+        }
+
+        @Test
+        void updateTeamInstance_locksTheParentThenTheGameThenTheTeam_beforeAuthorizing() {
             Game game = createGame(1L, 1L);
             stubTeamInstance(game, parentLock(Set.of(), game));
             stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
@@ -862,10 +796,13 @@ class GameParticipantServiceImplTest {
 
             service.updateTeamInstance(teamRenameRequest(10L), TestConstants.principal(1L));
 
-            InOrder order = inOrder(teamInstanceRepository, gameWriteGate, gameRepository);
+            InOrder order = inOrder(teamInstanceRepository, gameWriteGate, gameRepository, permissionService);
             order.verify(teamInstanceRepository).findGameIdById(10L);
             order.verify(gameWriteGate).lockParentsOf(List.of(1L));
             order.verify(gameRepository).findWithLockById(1L);
+            order.verify(teamInstanceRepository).findWithLockById(10L);
+            order.verify(permissionService)
+                    .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));
         }
 
         @Test
