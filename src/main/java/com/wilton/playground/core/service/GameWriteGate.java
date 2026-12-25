@@ -39,7 +39,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class GameWriteGate {
 
-    public static final Set<GameWriteKind> REFUSED_WHEN_PARENT_ARCHIVED = Collections.unmodifiableSet(
+    static final Set<GameWriteKind> REFUSED_WHEN_PARENT_ARCHIVED = Collections.unmodifiableSet(
             EnumSet.of(EDIT, DELETE, START, END, CANCEL, FINALIZE, UNFINALIZE, SCORES, STATS, ROSTER, INVITE));
 
     private final GameRepository gameRepository;

@@ -3,24 +3,18 @@ package com.wilton.playground.league.competition.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.reset;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.exception.GameNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
-import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
@@ -37,7 +31,6 @@ import com.wilton.playground.league.competition.domain.GameResultAudit;
 import com.wilton.playground.league.competition.domain.GameResultAuditAction;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueRole;
-import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.event.GameResultConfirmedEvent;
 import com.wilton.playground.league.competition.event.GameResultDisputedEvent;
@@ -46,9 +39,7 @@ import com.wilton.playground.league.competition.repository.GameResultAuditReposi
 import com.wilton.playground.league.competition.repository.GameResultRepository;
 import com.wilton.playground.league.competition.repository.LeagueAuthRow;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
-import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.dto.ConfirmedGameResult;
-import com.wilton.playground.league.competition.service.dto.LeagueGameCapabilities;
 import com.wilton.playground.league.competition.service.dto.ReportWithScoreInput;
 import com.wilton.playground.league.exception.GameNotReportableException;
 import com.wilton.playground.league.exception.GameResultAlreadyConfirmedException;
@@ -67,17 +58,12 @@ import com.wilton.playground.league.shared.security.LeagueRateLimiter;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate.GameLeagueLock;
 import java.time.Instant;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -145,9 +131,6 @@ class GameResultServiceImplTest {
     private GameEventPublisher gameEventPublisher;
 
     @Mock
-    private LeagueService leagueService;
-
-    @Mock
     private OwnerArchiveGate ownerArchiveGate;
 
     private GameResultServiceImpl service;
@@ -170,7 +153,6 @@ class GameResultServiceImplTest {
                 gameLifecycleService,
                 gameResultAuditRepository,
                 gameEventPublisher,
-                leagueService,
                 ownerArchiveGate);
         when(ownerArchiveGate.lockLeagueOfGame(any())).thenReturn(new GameLeagueLock(LEAGUE_ID, false));
         LeagueAuthRow leagueRow = mock(LeagueAuthRow.class);
@@ -1478,289 +1460,6 @@ class GameResultServiceImplTest {
 
             assertThatThrownBy(() -> service.report(GAME_ID, principal()))
                     .isInstanceOf(GameResultAlreadyConfirmedException.class);
-        }
-    }
-
-    @Nested
-    class LeagueGameCapabilityLookup {
-
-        private static final Long OTHER_GAME_ID = 101L;
-
-        private Game gameIn(Long id, GameStatus status) {
-            Game game = leagueGame();
-            game.setId(id);
-            game.setGameStatus(status);
-            return game;
-        }
-
-        private GameResult row(Long id, Long reportedById, boolean confirmed) {
-            GameResult row = new GameResult();
-            row.setId(id);
-            row.setReportedById(reportedById);
-            row.setReportedAt(Instant.parse("2026-06-01T20:00:00Z"));
-            if (confirmed) {
-                row.setConfirmedById(OTHER_USER_ID);
-                row.setConfirmedAt(Instant.parse("2026-06-02T10:00:00Z"));
-            }
-            return row;
-        }
-
-        private void stubBatch(List<Game> games, List<GameResult> rows, boolean winnerDerivable) {
-            when(gameRepository.findAllById(any())).thenReturn(games);
-            when(leagueService.readableLeagueIds(any(), any())).thenReturn(Set.of(LEAGUE_ID));
-            when(leagueRepository.findAllById(any())).thenReturn(List.of(league()));
-            when(gameResultRepository.findAllByIdIn(any())).thenReturn(rows);
-            when(teamInstanceRepository.findByGame_IdIn(any())).thenReturn(List.of());
-            when(permissionContext.leagueResource(any(League.class)))
-                    .thenReturn(PermissionResource.builder()
-                            .kind("league")
-                            .id("league")
-                            .build());
-            Map<Long, Optional<Long>> winners = new HashMap<>();
-            for (Game game : games) {
-                when(permissionContext.gameResultResource(eq(game.getId()), any(), any()))
-                        .thenReturn(PermissionResource.builder()
-                                .kind("game_result")
-                                .id(game.getId().toString())
-                                .build());
-                if (winnerDerivable) {
-                    winners.put(game.getId(), Optional.of(TEAM_INSTANCE_1_ID));
-                }
-            }
-            when(gameOutcomeService.getGameWinners(any())).thenReturn(winners);
-            when(permissionContext.isAllowedMany(any(), anyList())).thenAnswer(inv -> {
-                Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> allowed = new HashMap<>();
-                for (PermissionActionsOnResource request : inv.<List<PermissionActionsOnResource>>getArgument(1)) {
-                    Map<PlaygroundResourceAction, Boolean> verdicts = new HashMap<>();
-                    for (PlaygroundResourceAction action : request.getResourceActions()) {
-                        verdicts.put(action, true);
-                    }
-                    allowed.put(request.getResource(), verdicts);
-                }
-                return allowed;
-            });
-        }
-
-        @Test
-        void oneIsAllowedManyCall_memoisedAcrossRepeatedLookups() {
-            PlaygroundPrincipal viewer = principal();
-            stubBatch(List.of(gameIn(GAME_ID, GameStatus.SCHEDULED)), List.of(), false);
-
-            for (int i = 0; i < 6; i++) {
-                service.leagueGameCapabilities(Set.of(GAME_ID), viewer);
-            }
-
-            verify(permissionContext, times(1)).isAllowedMany(any(), anyList());
-        }
-
-        private void assertFailureReleasesWaiterAndAllowsRecompute(Throwable failure) throws InterruptedException {
-            PlaygroundPrincipal viewer = principal();
-            List<Game> games = List.of(gameIn(GAME_ID, GameStatus.SCHEDULED));
-            stubBatch(games, List.of(), false);
-            AtomicReference<Throwable> waiterFailure = new AtomicReference<>();
-            AtomicReference<Thread> waiter = new AtomicReference<>();
-            when(permissionContext.isAllowedMany(any(), anyList())).thenAnswer(inv -> {
-                Thread thread = new Thread(() -> {
-                    try {
-                        service.leagueGameCapabilities(Set.of(GAME_ID), viewer);
-                    } catch (Throwable e) {
-                        waiterFailure.set(e);
-                    }
-                });
-                waiter.set(thread);
-                thread.start();
-                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-                while (thread.getState() != Thread.State.WAITING && System.nanoTime() < deadline) {
-                    Thread.sleep(5);
-                }
-                throw failure;
-            });
-
-            assertThatThrownBy(() -> service.leagueGameCapabilities(Set.of(GAME_ID), viewer))
-                    .isSameAs(failure);
-
-            waiter.get().join(10_000);
-            assertThat(waiter.get().isAlive()).as("waiter released").isFalse();
-            assertThat(waiterFailure.get()).isSameAs(failure);
-            ConcurrentMap<Long, CompletableFuture<LeagueGameCapabilities>> memo = viewer.getAttribute(
-                    LeaguePrincipalAttributes.ATTR_LEAGUE_GAME_CAPABILITIES, ConcurrentHashMap::new);
-            assertThat(memo).isEmpty();
-
-            verify(permissionContext, times(1)).isAllowedMany(any(), anyList());
-
-            // Re-stubbing would call the failing answer, so drop it first; the retry then sees a healthy Cerbos.
-            reset(permissionContext);
-            stubBatch(games, List.of(), false);
-            assertThat(service.leagueGameCapabilities(Set.of(GAME_ID), viewer)).containsKey(GAME_ID);
-            verify(permissionContext, times(1)).isAllowedMany(any(), anyList());
-        }
-
-        @Test
-        void runtimeFailure_releasesWaiter_dropsMemoEntry_andNextCallRecomputes() throws InterruptedException {
-            assertFailureReleasesWaiterAndAllowsRecompute(new IllegalStateException("cerbos down"));
-        }
-
-        @Test
-        void errorFailure_releasesWaiter_dropsMemoEntry_andNextCallRecomputes() throws InterruptedException {
-            assertFailureReleasesWaiterAndAllowsRecompute(new LinkageError("broken class"));
-        }
-
-        @Test
-        void unreadableLeague_allFalse_noCerbos() {
-            when(gameRepository.findAllById(any())).thenReturn(List.of(gameIn(GAME_ID, GameStatus.SCHEDULED)));
-            when(leagueService.readableLeagueIds(any(), any())).thenReturn(Set.of());
-
-            Map<Long, LeagueGameCapabilities> result = service.leagueGameCapabilities(Set.of(GAME_ID), principal());
-
-            assertThat(result).containsEntry(GAME_ID, LeagueGameCapabilities.NONE);
-            verify(permissionContext, never()).isAllowedMany(any(), anyList());
-        }
-
-        @Test
-        void nullPrincipal_allFalse_noCerbosNoLoads() {
-            Map<Long, LeagueGameCapabilities> result = service.leagueGameCapabilities(Set.of(GAME_ID), null);
-
-            assertThat(result).containsEntry(GAME_ID, LeagueGameCapabilities.NONE);
-            verifyNoInteractions(permissionContext, gameRepository, leagueService);
-        }
-
-        @Test
-        void casualGame_allFalse_noCerbos() {
-            Game casual = gameIn(GAME_ID, GameStatus.SCHEDULED);
-            casual.setLeagueId(null);
-            when(gameRepository.findAllById(any())).thenReturn(List.of(casual));
-
-            Map<Long, LeagueGameCapabilities> result = service.leagueGameCapabilities(Set.of(GAME_ID), principal());
-
-            assertThat(result).containsEntry(GAME_ID, LeagueGameCapabilities.NONE);
-            verify(permissionContext, never()).isAllowedMany(any(), anyList());
-        }
-
-        @Test
-        void allArchivedBatch_allFlagsFalse_isAllowedManyNeverCalled() {
-            League archived = league();
-            archived.setStatus(LeagueStatus.ARCHIVED);
-            stubBatch(
-                    List.of(gameIn(GAME_ID, GameStatus.SCHEDULED), gameIn(OTHER_GAME_ID, GameStatus.SCHEDULED)),
-                    List.of(),
-                    true);
-            when(leagueRepository.findAllById(any())).thenReturn(List.of(archived));
-
-            Map<Long, LeagueGameCapabilities> result =
-                    service.leagueGameCapabilities(Set.of(GAME_ID, OTHER_GAME_ID), principal());
-
-            assertThat(result)
-                    .containsEntry(GAME_ID, LeagueGameCapabilities.NONE)
-                    .containsEntry(OTHER_GAME_ID, LeagueGameCapabilities.NONE);
-            verify(permissionContext, never()).isAllowedMany(any(), anyList());
-        }
-
-        @Test
-        @SuppressWarnings("unchecked")
-        void mixedBatch_noCerbosResourceForTheArchivedGame_activeGameKeepsItsFlags() {
-            Game archivedLeagueGame = gameIn(OTHER_GAME_ID, GameStatus.SCHEDULED);
-            archivedLeagueGame.setLeagueId(OTHER_LEAGUE_ID);
-            League archivedLeague = league();
-            archivedLeague.setId(OTHER_LEAGUE_ID);
-            archivedLeague.setStatus(LeagueStatus.ARCHIVED);
-            stubBatch(List.of(gameIn(GAME_ID, GameStatus.SCHEDULED), archivedLeagueGame), List.of(), true);
-            when(leagueService.readableLeagueIds(any(), any())).thenReturn(Set.of(LEAGUE_ID, OTHER_LEAGUE_ID));
-            when(leagueRepository.findAllById(any())).thenReturn(List.of(league(), archivedLeague));
-
-            Map<Long, LeagueGameCapabilities> result =
-                    service.leagueGameCapabilities(Set.of(GAME_ID, OTHER_GAME_ID), principal());
-
-            ArgumentCaptor<List<PermissionActionsOnResource>> captor = ArgumentCaptor.forClass(List.class);
-            verify(permissionContext).isAllowedMany(any(), captor.capture());
-            assertThat(captor.getValue())
-                    .filteredOn(request ->
-                            "game_result".equals(request.getResource().getKind()))
-                    .extracting(request -> request.getResource().getId())
-                    .containsExactly(GAME_ID.toString());
-            verify(permissionContext, never()).gameResultResource(eq(OTHER_GAME_ID), any(), any());
-            verify(permissionContext, never())
-                    .leagueResource(argThat((League league) -> OTHER_LEAGUE_ID.equals(league.getId())));
-            assertThat(result)
-                    .containsEntry(GAME_ID, new LeagueGameCapabilities(true, false, false, false, true, true))
-                    .containsEntry(OTHER_GAME_ID, LeagueGameCapabilities.NONE);
-        }
-
-        @Test
-        @SuppressWarnings("unchecked")
-        void twoGamesSameLeague_oneLeagueResource_noDuplicateKey() {
-            stubBatch(
-                    List.of(gameIn(GAME_ID, GameStatus.SCHEDULED), gameIn(OTHER_GAME_ID, GameStatus.SCHEDULED)),
-                    List.of(),
-                    false);
-
-            Map<Long, LeagueGameCapabilities> result =
-                    service.leagueGameCapabilities(Set.of(GAME_ID, OTHER_GAME_ID), principal());
-
-            ArgumentCaptor<List<PermissionActionsOnResource>> captor = ArgumentCaptor.forClass(List.class);
-            verify(permissionContext).isAllowedMany(any(), captor.capture());
-            assertThat(captor.getValue())
-                    .filteredOn(request -> "league".equals(request.getResource().getKind()))
-                    .hasSize(1);
-            assertThat(captor.getValue())
-                    .filteredOn(request ->
-                            "game_result".equals(request.getResource().getKind()))
-                    .hasSize(2);
-            assertThat(result).containsKeys(GAME_ID, OTHER_GAME_ID);
-        }
-
-        @Test
-        void scheduledGameWithoutRow_reportRescheduleForfeitTrue_rowDependentFlagsFalse() {
-            stubBatch(List.of(gameIn(GAME_ID, GameStatus.SCHEDULED)), List.of(), true);
-
-            LeagueGameCapabilities caps =
-                    service.leagueGameCapabilities(Set.of(GAME_ID), principal()).get(GAME_ID);
-
-            assertThat(caps).isEqualTo(new LeagueGameCapabilities(true, false, false, false, true, true));
-        }
-
-        @Test
-        void reportedByViewer_confirmFalse_disputeTrue_reportFalse() {
-            stubBatch(List.of(gameIn(GAME_ID, GameStatus.COMPLETE)), List.of(row(GAME_ID, USER_ID, false)), true);
-
-            LeagueGameCapabilities caps =
-                    service.leagueGameCapabilities(Set.of(GAME_ID), principal()).get(GAME_ID);
-
-            assertThat(caps.reportResult()).isFalse();
-            assertThat(caps.confirmResult()).as("self-confirm is blocked").isFalse();
-            assertThat(caps.disputeResult()).isTrue();
-        }
-
-        @Test
-        void reportedByViewerWhoIsLeagueAdmin_confirmTrue() {
-            stubBatch(List.of(gameIn(GAME_ID, GameStatus.COMPLETE)), List.of(row(GAME_ID, USER_ID, false)), true);
-            when(principalAttributes.loadLeagueRoles(USER_ID)).thenReturn(Map.of(LEAGUE_ID, LeagueRole.ADMIN));
-
-            LeagueGameCapabilities caps =
-                    service.leagueGameCapabilities(Set.of(GAME_ID), principal()).get(GAME_ID);
-
-            assertThat(caps.confirmResult()).isTrue();
-        }
-
-        @Test
-        void reportedByOther_noDerivableWinner_confirmFalse() {
-            stubBatch(
-                    List.of(gameIn(GAME_ID, GameStatus.COMPLETE)), List.of(row(GAME_ID, OTHER_USER_ID, false)), false);
-
-            LeagueGameCapabilities caps =
-                    service.leagueGameCapabilities(Set.of(GAME_ID), principal()).get(GAME_ID);
-
-            assertThat(caps.confirmResult()).isFalse();
-            assertThat(caps.disputeResult()).isTrue();
-        }
-
-        @Test
-        void confirmedFinalizedGame_onlyVoidTrue() {
-            stubBatch(List.of(gameIn(GAME_ID, GameStatus.FINALIZED)), List.of(row(GAME_ID, OTHER_USER_ID, true)), true);
-
-            LeagueGameCapabilities caps =
-                    service.leagueGameCapabilities(Set.of(GAME_ID), principal()).get(GAME_ID);
-
-            assertThat(caps).isEqualTo(new LeagueGameCapabilities(false, false, false, true, false, false));
         }
     }
 }

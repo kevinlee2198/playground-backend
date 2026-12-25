@@ -302,7 +302,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                                 members(first: 10) {
                                   edges { node { id } }
                                 }
-                                viewerGameRole
+                                can(action: UPDATE)
                                 viewerFollowingUsers {
                                   nodes { id }
                                 }
@@ -331,8 +331,9 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                     .path("game.members.edges")
                     .entityList(Object.class)
                     .hasSize(1)
-                    .path("game.viewerGameRole")
-                    .valueIsNull()
+                    .path("game.can")
+                    .entity(Boolean.class)
+                    .isEqualTo(false)
                     .path("game.viewerFollowingUsers.nodes")
                     .entityList(Object.class)
                     .hasSize(0);

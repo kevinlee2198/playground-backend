@@ -55,22 +55,14 @@ class GameViewerRoleIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void casualGame_creatorGetsOwner_strangerAndAnonymousGetNull() {
+    void casualGame_nobodyHasALeagueRole() {
         String casualGameId = createTennisSinglesGameAndGetId(admin);
 
-        viewerRoles(admin, casualGameId)
-                .path("game.viewerGameRole")
-                .entity(String.class)
-                .isEqualTo("OWNER")
-                .path("game.viewerLeagueRole")
-                .valueIsNull()
-                .path("game.league")
-                .valueIsNull();
-        for (GraphQlTester viewer : List.of(stranger, graphQlTester)) {
+        for (GraphQlTester viewer : List.of(admin, stranger, graphQlTester)) {
             viewerRoles(viewer, casualGameId)
-                    .path("game.viewerGameRole")
-                    .valueIsNull()
                     .path("game.viewerLeagueRole")
+                    .valueIsNull()
+                    .path("game.league")
                     .valueIsNull();
         }
     }
@@ -78,8 +70,6 @@ class GameViewerRoleIntegrationTest extends AbstractIntegrationTest {
     @Test
     void strangerOnPublicGameInUnlistedLeague_getsNullLeagueAndNullLeagueRole() {
         viewerRoles(stranger, hidGameId)
-                .path("game.viewerGameRole")
-                .valueIsNull()
                 .path("game.league")
                 .valueIsNull()
                 .path("game.viewerLeagueRole")
@@ -93,21 +83,14 @@ class GameViewerRoleIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void leagueCreator_getsAdmin_andOwnerAsGameRole() {
-        viewerRoles(admin, hidGameId)
-                .path("game.viewerGameRole")
-                .entity(String.class)
-                .isEqualTo("OWNER")
-                .path("game.viewerLeagueRole")
-                .entity(String.class)
-                .isEqualTo("ADMIN");
+    void leagueCreator_getsAdmin() {
+        assertLeagueRole(admin, hidGameId, hidLeagueId, "ADMIN");
     }
 
     @Test
     void captain_getsCaptain_rosteredMember_getsParticipant() {
         assertLeagueRole(captain, hidGameId, hidLeagueId, "CAPTAIN");
         assertLeagueRole(rostered, hidGameId, hidLeagueId, "PARTICIPANT");
-        viewerRoles(captain, hidGameId).path("game.viewerGameRole").valueIsNull();
     }
 
     @Test
@@ -227,7 +210,7 @@ class GameViewerRoleIntegrationTest extends AbstractIntegrationTest {
 
     private static GraphQlTester.Response viewerRoles(GraphQlTester tester, String gameId) {
         return tester.document("""
-                        query { game(id: "%s") { viewerGameRole viewerLeagueRole league { id } } }
+                        query { game(id: "%s") { viewerLeagueRole league { id } } }
                         """.formatted(gameId)).execute();
     }
 

@@ -257,49 +257,31 @@ class GameMemberIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Nested
-    class ViewerGameRole {
+    class MayManageEditors {
 
-        private static final String OWNER_SUB = "owner-viewer-role-test";
-        private static final String NON_MEMBER_SUB = "non-member-viewer-role-test";
+        private static final String OWNER_SUB = "owner-may-manage-test";
+        private static final String NON_MEMBER_SUB = "non-member-may-manage-test";
 
         @Test
-        void viewerGameRole_nonLeagueGame_returnsOwnerForCreator() {
+        void creator_may() {
             HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB);
 
-            String gameId = createBasketballGameAndGetId(ownerTester);
-
-            ownerTester
-                    .document("""
-                            query {
-                              game(id: %s) {
-                                viewerGameRole
-                              }
-                            }
-                            """.formatted(gameId))
-                    .execute()
-                    .path("game.viewerGameRole")
-                    .entity(String.class)
-                    .isEqualTo("OWNER");
+            assertMayManageEditors(ownerTester, createBasketballGameAndGetId(ownerTester), true);
         }
 
         @Test
-        void viewerGameRole_nonLeagueGame_returnsNullForNonMember() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-nm");
-            HttpGraphQlTester nonMemberTester = authenticatedTester(NON_MEMBER_SUB + "-nm");
+        void nonMember_mayNot() {
+            String gameId = createBasketballGameAndGetId(authenticatedTester(OWNER_SUB + "-nm"));
 
-            String gameId = createBasketballGameAndGetId(ownerTester);
+            assertMayManageEditors(authenticatedTester(NON_MEMBER_SUB), gameId, false);
+        }
 
-            nonMemberTester
-                    .document("""
-                            query {
-                              game(id: %s) {
-                                viewerGameRole
-                              }
-                            }
-                            """.formatted(gameId))
+        private void assertMayManageEditors(HttpGraphQlTester tester, String gameId, boolean expected) {
+            tester.document("query { game(id: %s) { can(action: MANAGE_EDITORS) } }".formatted(gameId))
                     .execute()
-                    .path("game.viewerGameRole")
-                    .valueIsNull();
+                    .path("game.can")
+                    .entity(Boolean.class)
+                    .isEqualTo(expected);
         }
     }
 }

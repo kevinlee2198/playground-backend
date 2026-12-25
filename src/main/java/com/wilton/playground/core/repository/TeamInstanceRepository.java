@@ -112,9 +112,6 @@ public interface TeamInstanceRepository extends JpaRepository<TeamInstance, Long
 
     List<TeamInstance> findByGame_IdIn(Collection<Long> gameIds);
 
-    @EntityGraph(attributePaths = "roster")
-    List<TeamInstance> findWithRosterByGame_IdIn(Collection<Long> gameIds);
-
     @Query("""
             SELECT DISTINCT ti.game.id FROM TeamInstance ti
             JOIN ti.roster u

@@ -109,8 +109,7 @@ type League implements Owner & Node {
   ): LeagueMembershipConnection!
   """
   Viewer holds the league_admin role: an active ADMIN membership, or admin of the owning
-  Organization. viewerMembership may be null while viewerIsAdmin is true. Superseded by
-  League.viewerCan once I2 phase 2 ships.
+  Organization. viewerMembership may be null while viewerIsAdmin is true.
   """
   viewerIsAdmin: Boolean!
   """

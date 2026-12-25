@@ -150,6 +150,28 @@ class LeagueRuleZeroIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void report_memberOnNeitherRoster_privateGame_getsGameNotFound() {
+        LeagueTestFixtures fixtures = new LeagueTestFixtures(admin);
+        String leagueId = fixtures.createLeague(fixtures.createOrganization("Uptown"), "Closed Games", "PUBLIC");
+        String seasonId = fixtures.createSeason(leagueId);
+        fixtures.addMember(leagueId, member, getCurrentUserId(member));
+        String privateGameId = fixtures.scheduleGame(
+                leagueId,
+                seasonId,
+                fixtures.createTeam(seasonId, "Bears"),
+                fixtures.createTeam(seasonId, "Wolves"),
+                "PRIVATE");
+
+        member.document("""
+                        mutation { reportGameResult(input: { gameId: "%s" }) { __typename } }
+                        """.formatted(privateGameId))
+                .execute()
+                .path("reportGameResult.__typename")
+                .entity(String.class)
+                .isEqualTo("GameNotFoundError");
+    }
+
+    @Test
     void reportWithScore_strangerWithForeignTeamId_getsGameNotFound() {
         reportWithScore(stranger, unlistedGameId, UNKNOWN_TEAM_INSTANCE_ID, unlistedBluesInstanceId)
                 .path("reportGameResultWithScore.__typename")

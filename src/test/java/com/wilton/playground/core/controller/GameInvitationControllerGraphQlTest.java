@@ -26,7 +26,6 @@ import com.wilton.playground.core.domain.GameInvitationStatus;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
-import com.wilton.playground.core.service.GameCapabilityService;
 import com.wilton.playground.core.service.GameInvitationService;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameMemberService;
@@ -69,9 +68,6 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private GameLifecycleService gameLifecycleService;
-
-    @MockitoBean
-    private GameCapabilityService gameCapabilityService;
 
     @MockitoBean
     private GameMetadataService gameMetadataService;

@@ -2,6 +2,7 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.security.ShareTokens;
 import java.time.Duration;
@@ -9,6 +10,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.graphql.test.tester.WebSocketGraphQlTester;
@@ -24,23 +27,6 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
             .formatted(COURT_LATITUDE, COURT_LONGITUDE);
     private static final Answer FORBIDDEN_ANSWER =
             new Answer("Not allowed", List.of("game"), List.of("2:3"), Map.of("classification", "FORBIDDEN"));
-    private static final List<String> VIEWER_CAN_FIELDS = List.of(
-            "update",
-            "delete",
-            "start",
-            "end",
-            "cancel",
-            "finalizeResults",
-            "unfinalizeResults",
-            "manageEditors",
-            "invite",
-            "enterStats",
-            "enterOwnStats",
-            "join",
-            "leave",
-            "addParticipants",
-            "addMedia",
-            "moderateMedia");
 
     private record Answer(String message, List<Object> path, List<String> locations, Map<String, Object> extensions) {}
 
@@ -165,16 +151,14 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     @Test
-    void stranger_validToken_viewerCanAllFalse() {
+    void stranger_validToken_mayDoNothing() {
         Account logger = account("link-vc-logger");
         Account stranger = account("link-vc-stranger");
         String gameId = logged(logger, GameVisibility.PUBLIC);
 
-        Map<String, Object> viewerCan = map(gameOf(readGame(stranger.tester(), gameId, tokenOf(logger, gameId)))
-                .get("viewerCan"));
+        Map<String, Object> game = gameOf(readGame(stranger.tester(), gameId, tokenOf(logger, gameId)));
 
-        assertThat(viewerCan).containsOnlyKeys(VIEWER_CAN_FIELDS);
-        assertThat(viewerCan.values()).containsOnly(false);
+        assertThat(Action.values()).allSatisfy(action -> assertThat(game).containsEntry(action.name(), false));
     }
 
     @Test
@@ -492,13 +476,12 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
                               } }
                             }
                             media(first: 10) { edges { node { id } } }
-                            viewerCan {
-                              update delete start end cancel finalizeResults unfinalizeResults manageEditors
-                              invite enterStats enterOwnStats join leave addParticipants addMedia moderateMedia
-                            }
+                            %s
                           }
                         }
-                        """)
+                        """.formatted(Stream.of(Action.values())
+                        .map(action -> "%s: can(action: %s)".formatted(action, action))
+                        .collect(Collectors.joining(" "))))
                 .variable("id", id)
                 .variable("token", tokenOrNull)
                 .execute()

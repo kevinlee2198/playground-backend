@@ -71,12 +71,12 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
                 .isEqualTo(ADDED);
 
         friend.tester()
-                .document("query { game(id: %s) { gameStatus viewerCan { leave } } }".formatted(gameId))
+                .document("query { game(id: %s) { gameStatus can(action: LEAVE) } }".formatted(gameId))
                 .execute()
                 .path("game.gameStatus")
                 .entity(String.class)
                 .isEqualTo("COMPLETE")
-                .path("game.viewerCan.leave")
+                .path("game.can")
                 .entity(Boolean.class)
                 .isEqualTo(true);
         saveOwnStats(friend, StatsMutation.BASKETBALL, gameId, "assists: 2");

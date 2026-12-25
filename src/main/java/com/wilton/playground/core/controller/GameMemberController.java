@@ -3,8 +3,6 @@ package com.wilton.playground.core.controller;
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityConstants;
-import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.core.controller.dto.AddGameEditorInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.AddGameEditorResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
@@ -14,21 +12,13 @@ import com.wilton.playground.core.controller.dto.RemoveGameEditorResponseGraphQL
 import com.wilton.playground.core.controller.dto.TransferGameOwnershipInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.TransferGameOwnershipResponseGraphQLDto;
 import com.wilton.playground.core.domain.GameMember;
-import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.service.GameMemberService;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.data.method.annotation.Argument;
-import org.springframework.graphql.data.method.annotation.BatchMapping;
-import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.graphql.data.query.ScrollSubrange;
@@ -39,12 +29,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 class GameMemberController {
     private final GameMemberService gameMemberService;
-    private final GameMemberRepository gameMemberRepository;
 
     @Autowired
-    GameMemberController(GameMemberService gameMemberService, GameMemberRepository gameMemberRepository) {
+    GameMemberController(GameMemberService gameMemberService) {
         this.gameMemberService = gameMemberService;
-        this.gameMemberRepository = gameMemberRepository;
     }
 
     @SchemaMapping(typeName = "Game", field = "members")
@@ -55,30 +43,6 @@ class GameMemberController {
 
         Window<GameMember> members = gameMemberService.getMembers(game.getId(), new Scrollable(position, limit, sort));
         return members.map(this::toDto);
-    }
-
-    @BatchMapping(typeName = "Game", field = "viewerGameRole")
-    public Map<GameGraphQLDto, GameRole> viewerGameRole(
-            List<GameGraphQLDto> games, @ContextValue(required = false) PlaygroundPrincipal principal) {
-        Map<GameGraphQLDto, GameRole> out = new HashMap<>();
-        if (principal == null || SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id())) {
-            for (GameGraphQLDto game : games) {
-                out.put(game, null);
-            }
-            return out;
-        }
-        Set<Long> gameIds = new HashSet<>();
-        for (GameGraphQLDto game : games) {
-            gameIds.add(game.getId());
-        }
-        Map<Long, GameRole> roleByGameId = new HashMap<>();
-        for (GameMember member : gameMemberRepository.findByGame_IdInAndUser_Id(gameIds, principal.id())) {
-            roleByGameId.put(member.getGame().getId(), member.getRole());
-        }
-        for (GameGraphQLDto game : games) {
-            out.put(game, roleByGameId.get(game.getId()));
-        }
-        return out;
     }
 
     @PreAuthorize("isAuthenticated()")

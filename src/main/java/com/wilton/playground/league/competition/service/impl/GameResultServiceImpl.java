@@ -2,7 +2,6 @@ package com.wilton.playground.league.competition.service.impl;
 
 import com.wilton.playground.common.exception.GameNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameStatus;
@@ -19,7 +18,6 @@ import com.wilton.playground.league.competition.domain.GameResultAudit;
 import com.wilton.playground.league.competition.domain.GameResultAuditAction;
 import com.wilton.playground.league.competition.domain.League;
 import com.wilton.playground.league.competition.domain.LeagueRole;
-import com.wilton.playground.league.competition.domain.LeagueStatus;
 import com.wilton.playground.league.competition.event.GameResultConfirmedEvent;
 import com.wilton.playground.league.competition.event.GameResultDisputedEvent;
 import com.wilton.playground.league.competition.event.GameResultReportedEvent;
@@ -30,9 +28,7 @@ import com.wilton.playground.league.competition.repository.LeagueAuthRow;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
 import com.wilton.playground.league.competition.service.GameResultService;
 import com.wilton.playground.league.competition.service.GameResultStateRules;
-import com.wilton.playground.league.competition.service.LeagueService;
 import com.wilton.playground.league.competition.service.dto.ConfirmedGameResult;
-import com.wilton.playground.league.competition.service.dto.LeagueGameCapabilities;
 import com.wilton.playground.league.competition.service.dto.ReportWithScoreInput;
 import com.wilton.playground.league.exception.GameNotReportableException;
 import com.wilton.playground.league.exception.GameResultAlreadyConfirmedException;
@@ -52,18 +48,11 @@ import com.wilton.playground.league.shared.security.LeagueRateLimiter;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate.GameLeagueLock;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -93,7 +82,6 @@ class GameResultServiceImpl implements GameResultService {
     private final GameLifecycleService gameLifecycleService;
     private final GameResultAuditRepository gameResultAuditRepository;
     private final GameEventPublisher gameEventPublisher;
-    private final LeagueService leagueService;
     private final OwnerArchiveGate ownerArchiveGate;
 
     @Autowired
@@ -112,7 +100,6 @@ class GameResultServiceImpl implements GameResultService {
             GameLifecycleService gameLifecycleService,
             GameResultAuditRepository gameResultAuditRepository,
             GameEventPublisher gameEventPublisher,
-            LeagueService leagueService,
             OwnerArchiveGate ownerArchiveGate) {
         this.gameRepository = gameRepository;
         this.gameResultRepository = gameResultRepository;
@@ -128,7 +115,6 @@ class GameResultServiceImpl implements GameResultService {
         this.gameLifecycleService = gameLifecycleService;
         this.gameResultAuditRepository = gameResultAuditRepository;
         this.gameEventPublisher = gameEventPublisher;
-        this.leagueService = leagueService;
         this.ownerArchiveGate = ownerArchiveGate;
     }
 
@@ -438,174 +424,6 @@ class GameResultServiceImpl implements GameResultService {
             throw new GameNotReportableException(game.getId(), status);
         }
         return existing;
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Map<Long, LeagueGameCapabilities> leagueGameCapabilities(Set<Long> gameIds, PlaygroundPrincipal principal) {
-        Map<Long, LeagueGameCapabilities> out = new HashMap<>();
-        if (principal == null) {
-            for (Long gameId : gameIds) {
-                out.put(gameId, LeagueGameCapabilities.NONE);
-            }
-            return out;
-        }
-        ConcurrentMap<Long, CompletableFuture<LeagueGameCapabilities>> memo =
-                principal.getAttribute(LeaguePrincipalAttributes.ATTR_LEAGUE_GAME_CAPABILITIES, ConcurrentHashMap::new);
-        Map<Long, CompletableFuture<LeagueGameCapabilities>> owned = new HashMap<>();
-        Map<Long, CompletableFuture<LeagueGameCapabilities>> awaited = new HashMap<>();
-        for (Long gameId : gameIds) {
-            CompletableFuture<LeagueGameCapabilities> mine = new CompletableFuture<>();
-            CompletableFuture<LeagueGameCapabilities> existing = memo.putIfAbsent(gameId, mine);
-            if (existing == null) {
-                owned.put(gameId, mine);
-            } else {
-                awaited.put(gameId, existing);
-            }
-        }
-        if (!owned.isEmpty()) {
-            try {
-                Map<Long, LeagueGameCapabilities> computed = computeLeagueGameCapabilities(owned.keySet(), principal);
-                for (Map.Entry<Long, CompletableFuture<LeagueGameCapabilities>> entry : owned.entrySet()) {
-                    LeagueGameCapabilities capabilities =
-                            computed.getOrDefault(entry.getKey(), LeagueGameCapabilities.NONE);
-                    entry.getValue().complete(capabilities);
-                    out.put(entry.getKey(), capabilities);
-                }
-            } catch (Throwable e) {
-                for (Map.Entry<Long, CompletableFuture<LeagueGameCapabilities>> entry : owned.entrySet()) {
-                    memo.remove(entry.getKey(), entry.getValue());
-                    entry.getValue().completeExceptionally(e);
-                }
-                throw e;
-            }
-        }
-        for (Map.Entry<Long, CompletableFuture<LeagueGameCapabilities>> entry : awaited.entrySet()) {
-            try {
-                out.put(entry.getKey(), entry.getValue().join());
-            } catch (CompletionException e) {
-                if (e.getCause() instanceof RuntimeException cause) {
-                    throw cause;
-                }
-                if (e.getCause() instanceof Error cause) {
-                    throw cause;
-                }
-                throw e;
-            }
-        }
-        return out;
-    }
-
-    private Map<Long, LeagueGameCapabilities> computeLeagueGameCapabilities(
-            Set<Long> gameIds, PlaygroundPrincipal principal) {
-        Map<Long, LeagueGameCapabilities> out = new HashMap<>();
-        Map<Long, Game> leagueGames = new HashMap<>();
-        Set<Long> leagueIds = new HashSet<>();
-        for (Game game : gameRepository.findAllById(gameIds)) {
-            if (game.getLeagueId() == null) {
-                out.put(game.getId(), LeagueGameCapabilities.NONE);
-            } else {
-                leagueGames.put(game.getId(), game);
-                leagueIds.add(game.getLeagueId());
-            }
-        }
-        if (leagueGames.isEmpty()) {
-            return out;
-        }
-
-        Set<Long> readableLeagueIds = leagueService.readableLeagueIds(leagueIds, principal);
-        Map<Long, League> leaguesById = new HashMap<>();
-        for (League league : leagueRepository.findAllById(readableLeagueIds)) {
-            leaguesById.put(league.getId(), league);
-        }
-        Map<Long, Game> readableGames = new HashMap<>();
-        for (Game game : leagueGames.values()) {
-            League league = leaguesById.get(game.getLeagueId());
-            if (league != null && league.getStatus() != LeagueStatus.ARCHIVED) {
-                readableGames.put(game.getId(), game);
-            } else {
-                out.put(game.getId(), LeagueGameCapabilities.NONE);
-            }
-        }
-        if (readableGames.isEmpty()) {
-            return out;
-        }
-
-        Map<Long, GameResult> rowsByGameId = new HashMap<>();
-        for (GameResult row : gameResultRepository.findAllByIdIn(readableGames.keySet())) {
-            rowsByGameId.put(row.getId(), row);
-        }
-        Map<Long, List<Long>> sourceTeamIdsByGameId = new HashMap<>();
-        for (TeamInstance teamInstance : teamInstanceRepository.findByGame_IdIn(readableGames.keySet())) {
-            if (teamInstance.getSourceTeamId() != null) {
-                sourceTeamIdsByGameId
-                        .computeIfAbsent(teamInstance.getGame().getId(), _ -> new ArrayList<>())
-                        .add(teamInstance.getSourceTeamId());
-            }
-        }
-
-        List<PermissionActionsOnResource> requests = new ArrayList<>();
-        Map<Long, PermissionResource> gameResourcesById = new HashMap<>();
-        Map<Long, PermissionResource> leagueResourcesById = new HashMap<>();
-        for (Game game : readableGames.values()) {
-            League league = leaguesById.get(game.getLeagueId());
-            PermissionResource gameResource = permissionContext.gameResultResource(
-                    game.getId(), league, sourceTeamIdsByGameId.getOrDefault(game.getId(), List.of()));
-            gameResourcesById.put(game.getId(), gameResource);
-            requests.add(new PermissionActionsOnResource(
-                    gameResource,
-                    PlaygroundResourceAction.REPORT,
-                    PlaygroundResourceAction.CONFIRM,
-                    PlaygroundResourceAction.DISPUTE,
-                    PlaygroundResourceAction.VOID));
-            if (!leagueResourcesById.containsKey(league.getId())) {
-                PermissionResource leagueResource = permissionContext.leagueResource(league);
-                leagueResourcesById.put(league.getId(), leagueResource);
-                requests.add(new PermissionActionsOnResource(leagueResource, PlaygroundResourceAction.UPDATE));
-            }
-        }
-        Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> allowed =
-                permissionContext.isAllowedMany(principal, requests);
-
-        Set<Long> confirmCandidateIds = new HashSet<>();
-        for (Game game : readableGames.values()) {
-            if (GameResultStateRules.canConfirm(game.getGameStatus(), rowsByGameId.get(game.getId()))) {
-                confirmCandidateIds.add(game.getId());
-            }
-        }
-        Map<Long, Optional<Long>> winnersByGameId =
-                confirmCandidateIds.isEmpty() ? Map.of() : gameOutcomeService.getGameWinners(confirmCandidateIds);
-
-        for (Game game : readableGames.values()) {
-            Long gameId = game.getId();
-            League league = leaguesById.get(game.getLeagueId());
-            GameStatus status = game.getGameStatus();
-            GameResult row = rowsByGameId.get(gameId);
-            Map<PlaygroundResourceAction, Boolean> gameVerdicts =
-                    allowed.getOrDefault(gameResourcesById.get(gameId), Map.of());
-            boolean leagueUpdate =
-                    Boolean.TRUE.equals(allowed.getOrDefault(leagueResourcesById.get(league.getId()), Map.of())
-                            .get(PlaygroundResourceAction.UPDATE));
-
-            boolean report = isAllowed(gameVerdicts, PlaygroundResourceAction.REPORT)
-                    && GameResultStateRules.canReport(status, row);
-            boolean confirm = isAllowed(gameVerdicts, PlaygroundResourceAction.CONFIRM)
-                    && GameResultStateRules.canConfirm(status, row)
-                    && (!Objects.equals(row.getReportedById(), principal.id()) || isLeagueAdmin(principal, league))
-                    && winnersByGameId.getOrDefault(gameId, Optional.empty()).isPresent();
-            boolean dispute = isAllowed(gameVerdicts, PlaygroundResourceAction.DISPUTE)
-                    && GameResultStateRules.canDispute(status, row);
-            boolean voided =
-                    isAllowed(gameVerdicts, PlaygroundResourceAction.VOID) && GameResultStateRules.canVoid(status, row);
-            boolean reschedule = leagueUpdate && GameResultStateRules.canReschedule(status);
-            boolean forfeit = leagueUpdate && GameResultStateRules.canForfeit(status, row);
-            out.put(gameId, new LeagueGameCapabilities(report, confirm, dispute, voided, reschedule, forfeit));
-        }
-        return out;
-    }
-
-    private static boolean isAllowed(Map<PlaygroundResourceAction, Boolean> verdicts, PlaygroundResourceAction action) {
-        return Boolean.TRUE.equals(verdicts.get(action));
     }
 
     private void assertGameResultAllowed(

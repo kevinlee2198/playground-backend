@@ -196,6 +196,36 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void reportWithScore_onOwnerFinalizedGame_returnsGameNotReportable() {
+        Seeded seeded = seed(BASKETBALL, "PUBLIC");
+        driveTo("COMPLETE", seeded.gameId());
+        owner.document("""
+                        mutation { finalizeGameResults(input: { id: %s }) { __typename } }
+                        """.formatted(seeded.gameId()))
+                .execute()
+                .path("finalizeGameResults.__typename")
+                .entity(String.class)
+                .isEqualTo("FinalizeGameResultsResponse");
+
+        owner.document("""
+                        mutation { reportGameResultWithScore(input: {
+                          gameId: "%s",
+                          scores: { basketball: { teamScores: [
+                            { teamInstanceId: "%s", value: 3 },
+                            { teamInstanceId: "%s", value: 1 }
+                          ] } }
+                        }) { __typename ... on GameNotReportableError { gameStatus } } }
+                        """.formatted(seeded.gameId(), seeded.homeTi(), seeded.awayTi()))
+                .execute()
+                .path("reportGameResultWithScore.__typename")
+                .entity(String.class)
+                .isEqualTo("GameNotReportableError")
+                .path("reportGameResultWithScore.gameStatus")
+                .entity(String.class)
+                .isEqualTo("FINALIZED");
+    }
+
+    @Test
     void confirm_tiedScores_returnsScoreNotEntered() {
         Seeded seeded = seed(BASKETBALL, "PUBLIC");
         fixtures.reportWithScore(owner, seeded.gameId(), seeded.homeTi(), 2, seeded.awayTi(), 1);

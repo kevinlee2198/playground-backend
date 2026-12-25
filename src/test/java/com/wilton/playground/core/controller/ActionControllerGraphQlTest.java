@@ -26,7 +26,6 @@ import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
 import com.wilton.playground.core.service.GameActions;
-import com.wilton.playground.core.service.GameCapabilityService;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameParticipantService;
@@ -95,10 +94,6 @@ class ActionControllerGraphQlTest extends AbstractGraphQlTest {
     @MockitoBean
     @SuppressWarnings("unused")
     private GameLifecycleService gameLifecycleService;
-
-    @MockitoBean
-    @SuppressWarnings("unused")
-    private GameCapabilityService gameCapabilityService;
 
     @MockitoBean
     @SuppressWarnings("unused")

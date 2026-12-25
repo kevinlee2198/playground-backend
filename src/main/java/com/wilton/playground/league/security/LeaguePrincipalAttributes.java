@@ -17,8 +17,6 @@ public interface LeaguePrincipalAttributes {
 
     String ATTR_DEPARTED_VISIBLE_LEAGUES = "league.departedVisibleLeagues";
 
-    String ATTR_LEAGUE_GAME_CAPABILITIES = "league.gameCapabilities";
-
     Set<Long> loadOrgAdminIds(Long userId);
 
     Map<Long, LeagueRole> loadLeagueRoles(Long userId);
