@@ -83,8 +83,9 @@ class UserPreferencesServiceTest {
             when(userPreferencesRepository.findByPlaygroundUser_Id(USER_ID)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> userPreferencesService.getByUserId(USER_ID))
-                    .isInstanceOf(ResourceNotFoundException.class)
-                    .hasMessageContaining(String.valueOf(USER_ID));
+                    .isInstanceOfSatisfying(
+                            ResourceNotFoundException.class,
+                            e -> assertThat(e.getResourceName()).isEqualTo("UserPreferences"));
         }
     }
 
@@ -116,8 +117,9 @@ class UserPreferencesServiceTest {
 
             assertThatThrownBy(
                             () -> userPreferencesService.updatePreferences(USER_ID, new UpdateUserPreferencesRequest()))
-                    .isInstanceOf(ResourceNotFoundException.class)
-                    .hasMessageContaining(String.valueOf(USER_ID));
+                    .isInstanceOfSatisfying(
+                            ResourceNotFoundException.class,
+                            e -> assertThat(e.getResourceName()).isEqualTo("UserPreferences"));
         }
 
         @Test

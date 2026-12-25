@@ -12,8 +12,6 @@ import com.wilton.playground.core.controller.dto.DeclineGameInvitationInputGraph
 import com.wilton.playground.core.controller.dto.DeclineGameInvitationResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameInvitationGraphQLDto;
-import com.wilton.playground.core.controller.dto.SendGameInvitationInputGraphQLDto;
-import com.wilton.playground.core.controller.dto.SendGameInvitationResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.SendGameInvitationsInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.SendGameInvitationsResponseGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
@@ -73,14 +71,6 @@ class GameInvitationController {
         this.conversionService = conversionService;
         this.playgroundUserService = playgroundUserService;
         this.gameGraphQLDtoFactory = gameGraphQLDtoFactory;
-    }
-
-    @PreAuthorize("isAuthenticated()")
-    @MutationMapping
-    public Object sendGameInvitation(
-            @Argument SendGameInvitationInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        GameInvitation invitation = gameInvitationService.sendInvitation(input.gameId(), input.userId(), principal);
-        return new SendGameInvitationResponseGraphQLDto(toDto(invitation));
     }
 
     @PreAuthorize("isAuthenticated()")

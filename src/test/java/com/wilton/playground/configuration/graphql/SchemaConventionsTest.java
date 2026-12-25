@@ -1438,37 +1438,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             }
         }
 
-        @Test
-        void gameReadOnlyError_namesOnlyTheGame() {
-            GraphQLObjectType error = graphQlSource.schema().getObjectType("GameReadOnlyError");
-
-            assertThat(error).isNotNull();
-            assertThat(error.getFieldDefinitions().stream().map(GraphQLFieldDefinition::getName))
-                    .containsExactlyInAnyOrder("message", "gameId");
-            assertThat(error.getDescription()).startsWith("This Game is read-only");
-        }
-
-        @Test
-        void openGameWriteUnions_stayWithoutGameReadOnlyError() {
-            List<String> unions = List.of(
-                    "CreateGameResult",
-                    "AddGameEditorResult",
-                    "RemoveGameEditorResult",
-                    "TransferGameOwnershipResult",
-                    "AcceptGameInvitationResult",
-                    "DeclineGameInvitationResult",
-                    "CancelGameInvitationResult",
-                    "AddGameMediaLinkResult",
-                    "DeleteGameMediaResult",
-                    "ConfirmGameMediaUploadResult",
-                    "ReportGameIssueResult");
-
-            unions.forEach(unionName -> assertThat(memberNames(unionName))
-                    .as(unionName)
-                    .isNotEmpty()
-                    .doesNotContain("GameReadOnlyError"));
-        }
-
         private List<String> memberNames(String unionName) {
             GraphQLUnionType union = (GraphQLUnionType) graphQlSource.schema().getType(unionName);
             assertThat(union).as(unionName).isNotNull();

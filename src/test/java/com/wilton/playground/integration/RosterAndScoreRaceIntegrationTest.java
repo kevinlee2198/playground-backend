@@ -395,37 +395,36 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"LEAGUE,userId: %d", "LEAGUE,userIds: [%d]", "GROUP,userId: %d", "GROUP,userIds: [%d]"})
-    void addingAMemberWhoBlockedTheCallerAndIsLeavingTheTeam_isRefused(Parent parent, String added) throws Exception {
+    @EnumSource
+    void addingAMemberWhoBlockedTheCallerAndIsLeavingTheTeam_isRefused(Parent parent) throws Exception {
         Team team = teamWithTheMember(parent);
         assertThat(typename(member, "blockUser(input: { userId: %d })".formatted(admin.id())))
                 .isEqualTo("BlockUserResponse");
-        String field = added.startsWith("userIds") ? "addUsersToTeamInstance" : "addUserToTeamInstance";
 
         List<String> answers = inOrder(
                 team.gameId(),
                 () -> takenOffTheTeam(member, team.id()),
                 () -> answer(
                         admin,
-                        "%s(input: { teamInstanceId: %d, %s })"
-                                .formatted(field, team.id(), added.formatted(member.id()))));
+                        "addUserToTeamInstance(input: { teamInstanceId: %d, userId: %d })"
+                                .formatted(team.id(), member.id())));
 
         assertThat(answers).containsExactly("RemoveUserFromTeamInstanceResponse", REFUSED);
         assertThat(roster(team.id())).isEmpty();
     }
 
     @ParameterizedTest
-    @CsvSource({"LEAGUE,userId: %d", "LEAGUE,userIds: [%d]", "GROUP,userId: %d", "GROUP,userIds: [%d]"})
-    void addingToATeam_waitsForTheGame_beforeItLocksTheTeam(Parent parent, String added) throws Exception {
+    @EnumSource
+    void addingToATeam_waitsForTheGame_beforeItLocksTheTeam(Parent parent) throws Exception {
         Team team = teamWithTheMember(parent);
-        String field = added.startsWith("userIds") ? "addUsersToTeamInstance" : "addUserToTeamInstance";
 
         try (ExecutorService pool = Executors.newSingleThreadExecutor();
                 GameRowLockGate gate = holdingTheGame(team.gameId())) {
             gate.hold();
             Future<String> add = pool.submit(() -> answer(
                     admin,
-                    "%s(input: { teamInstanceId: %d, %s })".formatted(field, team.id(), added.formatted(admin.id()))));
+                    "addUserToTeamInstance(input: { teamInstanceId: %d, userId: %d })"
+                            .formatted(team.id(), admin.id())));
             gate.awaitWaiterOn(GameLockSql.SINGLE_GAME);
             assertThat(jdbc.queryForList(
                             "SELECT id FROM team_instance WHERE id = ? FOR UPDATE SKIP LOCKED", Long.class, team.id()))

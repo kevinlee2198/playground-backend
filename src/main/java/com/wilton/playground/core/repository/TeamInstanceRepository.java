@@ -29,9 +29,6 @@ public interface TeamInstanceRepository extends JpaRepository<TeamInstance, Long
     @EntityGraph(attributePaths = "guests")
     List<TeamInstance> findWithGuestsByIdIn(Set<Long> ids);
 
-    @EntityGraph(attributePaths = "game")
-    List<TeamInstance> findWithGameByIdInOrderByIdAsc(Collection<Long> ids);
-
     @Query("""
                         SELECT DISTINCT u.id
                         FROM TeamInstance ti
@@ -91,13 +88,6 @@ public interface TeamInstanceRepository extends JpaRepository<TeamInstance, Long
                     "INSERT INTO team_instance_members (team_instance_id, user_id) SELECT :teamId, :userId ON CONFLICT DO NOTHING",
             nativeQuery = true)
     void addUserToTeamInstance(@Param("teamId") Long teamId, @Param("userId") Long userId);
-
-    @Modifying
-    @Query(
-            value =
-                    "INSERT INTO team_instance_members (team_instance_id, user_id) SELECT :teamId, u.id FROM playground_user u WHERE u.id IN :userIds ON CONFLICT DO NOTHING",
-            nativeQuery = true)
-    void addUsersToTeamInstance(@Param("teamId") Long teamId, @Param("userIds") Set<Long> userIds);
 
     @Modifying
     @Query(

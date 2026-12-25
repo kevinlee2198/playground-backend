@@ -357,16 +357,18 @@ class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegration
                         .formatted(sport, UUID.randomUUID(), metadata),
                 "... on CreateGameResponse { game { id } }");
         String gameId = (String) map(created.get("game")).get("id");
-        String userIds = Arrays.stream(players)
-                .map(player -> player.id().toString())
-                .collect(Collectors.joining(", ", "userIds: [", "]"));
         if (metadata.contains("SINGLES")) {
-            assertThat(mutationTypename(
-                            owner,
-                            "addGameParticipants(input: { individuals: { gameId: %s, %s } })"
-                                    .formatted(gameId, userIds)))
-                    .isEqualTo("AddGameParticipantsResponse");
+            for (Account player : players) {
+                assertThat(mutationTypename(
+                                owner,
+                                "addGameParticipant(input: { individual: { gameId: %s, userId: %s } })"
+                                        .formatted(gameId, player.id())))
+                        .isEqualTo("AddGameParticipantResponse");
+            }
         } else {
+            String userIds = Arrays.stream(players)
+                    .map(player -> player.id().toString())
+                    .collect(Collectors.joining(", ", "userIds: [", "]"));
             assertThat(mutationTypename(
                             owner,
                             "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"Home\", %s } })"

@@ -12,8 +12,6 @@ import org.springframework.data.domain.Window;
 
 public interface GameInvitationService {
 
-    GameInvitation sendInvitation(Long gameId, Long inviteeUserId, PlaygroundPrincipal principal);
-
     SentGameInvitations sendInvitations(Long gameId, List<Long> inviteeUserIds, PlaygroundPrincipal principal);
 
     GameInvitation acceptInvitation(Long invitationId, PlaygroundPrincipal principal);

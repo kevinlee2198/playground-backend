@@ -19,8 +19,6 @@ import org.springframework.data.repository.query.Param;
 public interface IndividualParticipantRepository extends JpaRepository<IndividualParticipant, Long> {
     Optional<IndividualParticipant> findByGame_IdAndUserId(Long gameId, Long userId);
 
-    List<IndividualParticipant> findByGame_IdAndUserIdIn(Long gameId, Collection<Long> userIds);
-
     long countByGame_Id(Long gameId);
 
     @EntityGraph(attributePaths = "game")
@@ -32,10 +30,6 @@ public interface IndividualParticipantRepository extends JpaRepository<Individua
     /** Locks the participant until the transaction ends. Empty when the row was deleted while the lock waited. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<IndividualParticipant> findWithLockById(Long id);
-
-    /** Locks several participants in ascending id order. Pass a non-empty collection. */
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    List<IndividualParticipant> findWithLockByIdInOrderByIdAsc(Collection<Long> ids);
 
     /** Locks all individual participants of a game in ascending id order. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

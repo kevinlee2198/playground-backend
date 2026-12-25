@@ -251,18 +251,6 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
     }
 
     @Test
-    void sendGameInvitation_onALoggedGame_refusedError() {
-        String gameId = logTennisSingles(owner, me(), guest("Dave"), false);
-
-        assertThat(mutationTypename(
-                        owner, "sendGameInvitation(input: { gameId: %s, userId: %s })".formatted(gameId, other.id())))
-                .isEqualTo("RefusedError");
-        assertThat(jdbcTemplate.queryForObject(
-                        "SELECT count(*) FROM game_invitation WHERE game_id = ?", Long.class, Long.parseLong(gameId)))
-                .isZero();
-    }
-
-    @Test
     void sendGameInvitations_onALoggedGame_refusedError() {
         String gameId = logTennisSingles(owner, me(), guest("Dave"), false);
 

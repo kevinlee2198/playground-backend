@@ -546,13 +546,13 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
             String invitationId = ownerHttp
                     .document("""
                             mutation {
-                              sendGameInvitation(input: { gameId: %s, userId: %d }) {
-                                ... on SendGameInvitationResponse { invitation { id } }
+                              sendGameInvitations(input: { gameId: %s, userIds: [%d] }) {
+                                ... on SendGameInvitationsResponse { invitations { id } }
                               }
                             }
                             """.formatted(gameId, inviteeId))
                     .execute()
-                    .path("sendGameInvitation.invitation.id")
+                    .path("sendGameInvitations.invitations[0].id")
                     .entity(String.class)
                     .get();
             Awaitility.await().atMost(VERIFY_TIMEOUT).until(() -> !events.isEmpty() || ended.get() != null);

@@ -138,7 +138,7 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void resourceNotFoundError_messageCarriesResourceId_notRoomId() {
+    void resourceNotFoundError_messageNamesTheFile_notTheRoom_andNoId() {
         String resourceId = fixtures.requestUpload(sender, chatMedia(roomA), MIME);
 
         String message = sender.document("""
@@ -155,7 +155,7 @@ class ChatMediaUploadIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .get();
 
-        assertThat(message).isEqualTo("resource_metadata not found with id : '%s'".formatted(resourceId));
+        assertThat(message).isEqualTo("resource_metadata not found");
     }
 
     @Test

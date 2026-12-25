@@ -36,7 +36,7 @@ class GameInvitationTransitionRaceIntegrationTest extends AbstractIntegrationTes
         owner = caller("transition-race-owner");
         invitee = caller("transition-race-invitee");
         gameId = createPublicBasketballGameAndGetId(owner.tester());
-        assertThat(invite()).isEqualTo("SendGameInvitationResponse");
+        assertThat(invite()).isEqualTo("SendGameInvitationsResponse");
         invitationId = jdbc.queryForObject("SELECT id FROM game_invitation", Long.class);
     }
 
@@ -67,7 +67,7 @@ class GameInvitationTransitionRaceIntegrationTest extends AbstractIntegrationTes
 
         List<String> answers = behindTheInvitation(this::invite, () -> run(transition));
 
-        assertThat(answers).containsExactly("SendGameInvitationResponse", transition.success);
+        assertThat(answers).containsExactly("SendGameInvitationsResponse", transition.success);
         assertThat(jdbc.queryForList("SELECT status FROM game_invitation", String.class))
                 .isEqualTo(transition.statusesLeft);
         assertThat(gameRevision(owner.tester(), gameId)).isEqualTo(before + 2);
@@ -85,7 +85,8 @@ class GameInvitationTransitionRaceIntegrationTest extends AbstractIntegrationTes
     }
 
     private String invite() {
-        return typename(owner, "sendGameInvitation(input: { gameId: %s, userId: %d })".formatted(gameId, invitee.id()));
+        return typename(
+                owner, "sendGameInvitations(input: { gameId: %s, userIds: [%d] })".formatted(gameId, invitee.id()));
     }
 
     private String run(Transition transition) {

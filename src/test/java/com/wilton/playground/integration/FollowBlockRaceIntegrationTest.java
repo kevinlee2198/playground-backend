@@ -2,7 +2,6 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.user.domain.ProfileVisibility;
 import com.wilton.playground.user.repository.UserPreferencesRepository;
 import com.wilton.playground.user.service.FollowRequestService;
@@ -141,7 +140,7 @@ class FollowBlockRaceIntegrationTest extends AbstractFollowIntegrationTest {
         Map<String, Object> answer = waiterBehind(
                 "block", () -> followService.blockUser(owner.id(), other.principal()), () -> approve(owner, requestId));
 
-        assertUnknownRequest(answer, requestId);
+        assertUnknownRequest(answer);
         assertThat(follows(other.id(), owner.id())).isZero();
     }
 
@@ -217,7 +216,7 @@ class FollowBlockRaceIntegrationTest extends AbstractFollowIntegrationTest {
                 () -> followRequestService.approve(requestId, owner.principal()),
                 () -> decline(owner, requestId));
 
-        assertUnknownRequest(answer, requestId);
+        assertUnknownRequest(answer);
         assertThat(follows(other.id(), owner.id())).isOne();
     }
 
@@ -230,7 +229,7 @@ class FollowBlockRaceIntegrationTest extends AbstractFollowIntegrationTest {
                 () -> followRequestService.decline(requestId, owner.principal()),
                 () -> approve(owner, requestId));
 
-        assertUnknownRequest(answer, requestId);
+        assertUnknownRequest(answer);
         assertThat(follows(other.id(), owner.id())).isZero();
         assertThat(requests(other.id(), owner.id())).isZero();
     }
@@ -244,7 +243,7 @@ class FollowBlockRaceIntegrationTest extends AbstractFollowIntegrationTest {
                 () -> followRequestService.cancel(requestId, other.principal()),
                 () -> approve(owner, requestId));
 
-        assertUnknownRequest(answer, requestId);
+        assertUnknownRequest(answer);
         assertThat(follows(other.id(), owner.id())).isZero();
         assertThat(requests(other.id(), owner.id())).isZero();
     }
@@ -504,12 +503,8 @@ class FollowBlockRaceIntegrationTest extends AbstractFollowIntegrationTest {
                 account.id());
     }
 
-    private static void assertUnknownRequest(Map<String, Object> answer, Long requestId) {
-        assertThat(answer.equals(Map.of(
-                        "__typename",
-                        NOT_FOUND,
-                        "message",
-                        ResourceNotFoundException.getErrorMessage("FollowRequest", "id", requestId))))
+    private static void assertUnknownRequest(Map<String, Object> answer) {
+        assertThat(answer.equals(Map.of("__typename", NOT_FOUND, "message", "FollowRequest not found")))
                 .as("the answer is the unknown-request answer, word for word")
                 .isTrue();
     }

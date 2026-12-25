@@ -4,7 +4,6 @@ import com.wilton.playground.common.api.geo.converter.LocationInputGraphQlDtoToL
 import com.wilton.playground.common.api.geo.converter.LocationToLocationGraphQLDto;
 import com.wilton.playground.configuration.properties.PlaygroundConfigurationProperties;
 import com.wilton.playground.core.controller.converter.AddIndividualParticipantInputGraphQLDtoToCreateIndividualParticipantRequest;
-import com.wilton.playground.core.controller.converter.AddTeamInstanceDataGraphQLDtoToCreateTeamInstanceRequest;
 import com.wilton.playground.core.controller.converter.AddTeamInstanceInputGraphQLDtoToCreateTeamInstanceRequest;
 import com.wilton.playground.core.controller.converter.CreateGameInputGraphQLDtoToCreateGameRequest;
 import com.wilton.playground.core.controller.converter.GameCapabilitiesToGameViewerCanGraphQLDto;
@@ -130,7 +129,6 @@ class WebConfiguration implements WebMvcConfigurer {
     public void addFormatters(FormatterRegistry registry) {
         registry.addConverter(new AbstractChatEventToChatEventGraphQLDto());
         registry.addConverter(new AddIndividualParticipantInputGraphQLDtoToCreateIndividualParticipantRequest());
-        registry.addConverter(new AddTeamInstanceDataGraphQLDtoToCreateTeamInstanceRequest());
         registry.addConverter(new AddTeamInstanceInputGraphQLDtoToCreateTeamInstanceRequest());
         registry.addConverter(new BaseballBattingStatsToBaseballBattingStatsGraphQLDto());
         registry.addConverter(new BaseballFieldingStatsToBaseballFieldingStatsGraphQLDto());

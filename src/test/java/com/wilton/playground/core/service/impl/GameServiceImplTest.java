@@ -1359,10 +1359,7 @@ class GameServiceImplTest {
     }
 
     private static void assertReadOnly(ThrowingCallable call) {
-        assertThatThrownBy(call)
-                .isInstanceOf(GameReadOnlyException.class)
-                .extracting(e -> ((GameReadOnlyException) e).getGameId())
-                .isEqualTo(1L);
+        assertThatThrownBy(call).isInstanceOf(GameReadOnlyException.class);
     }
 
     private CreateGameRequest createGameRequest() {

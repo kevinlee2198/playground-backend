@@ -232,13 +232,13 @@ class GameUpdatedEventIntegrationTest extends AbstractIntegrationTest {
     private String sendInvitation(String gameId) {
         return owner.document("""
                         mutation {
-                          sendGameInvitation(input: { gameId: %s, userId: %d }) {
-                            ... on SendGameInvitationResponse { invitation { id } }
+                          sendGameInvitations(input: { gameId: %s, userIds: [%d] }) {
+                            ... on SendGameInvitationsResponse { invitations { id } }
                           }
                         }
                         """.formatted(gameId, guestId))
                 .execute()
-                .path("sendGameInvitation.invitation.id")
+                .path("sendGameInvitations.invitations[0].id")
                 .entity(String.class)
                 .get();
     }

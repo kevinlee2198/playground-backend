@@ -468,7 +468,8 @@ class GameParticipantIntegrationTest extends AbstractGameRecordingIntegrationTes
             owner = account("integ-places-owner");
             partner = account("integ-places-partner");
             late = account("integ-places-late");
-            teamId = addTeamInstanceAndGetId(owner.tester(), createGameAndGetId(owner, "tennis", "DOUBLES"), "Aces");
+            teamId = addTeamInstanceAndGetId(
+                    owner.tester(), createGameAndGetId(owner, "tennis", "format: DOUBLES"), "Aces");
             addUserToTeamInstance(owner.tester(), teamId, owner.id().toString());
         }
 
@@ -477,20 +478,6 @@ class GameParticipantIntegrationTest extends AbstractGameRecordingIntegrationTes
             assertThat(mutationTypename(partner, addUser(partner))).isEqualTo("AddUserToTeamInstanceResponse");
 
             assertRefused(late, addUser(late));
-
-            assertThat(rosterOf(teamId)).containsExactlyInAnyOrder(owner.id(), partner.id());
-        }
-
-        @Test
-        void addingMoreThanFit_addsNobody() {
-            assertRefused(owner, addUsers(partner, late));
-
-            assertThat(rosterOf(teamId)).containsExactly(owner.id());
-        }
-
-        @Test
-        void addingSomeoneAlreadyThereAndOneWhoFits_works() {
-            assertThat(mutationTypename(owner, addUsers(owner, partner))).isEqualTo("AddUsersToTeamInstanceResponse");
 
             assertThat(rosterOf(teamId)).containsExactlyInAnyOrder(owner.id(), partner.id());
         }
@@ -506,11 +493,6 @@ class GameParticipantIntegrationTest extends AbstractGameRecordingIntegrationTes
 
         private String addUser(Account account) {
             return "addUserToTeamInstance(input: { teamInstanceId: %s, userId: %s })".formatted(teamId, account.id());
-        }
-
-        private String addUsers(Account first, Account second) {
-            return "addUsersToTeamInstance(input: { teamInstanceId: %s, userIds: [%s, %s] })"
-                    .formatted(teamId, first.id(), second.id());
         }
     }
 
@@ -557,6 +539,10 @@ class GameParticipantIntegrationTest extends AbstractGameRecordingIntegrationTes
                     TENNIS            | { tennis: { setsWon: 1, sets: [{ gamesWon: 6 }] } } | { basketball: { score: 21 } }
                     TENNIS_SINGLES    | { tennis: { setsWon: 1, sets: [{ gamesWon: 6 }] } } | { pickleball: { gamesWon: 2, games: [] } }
                     PICKLEBALL_SINGLES | { pickleball: { gamesWon: 1, games: [] } } | { tennis: { setsWon: 2, sets: [] } }
+                    PICKLEBALL        | { pickleball: { gamesWon: 1, games: [] } } | { tennis: { setsWon: 2, sets: [] } }
+                    BASEBALL          | { baseball: { score: 4 } } | { football: { score: 7 } }
+                    FOOTBALL          | { football: { score: 7 } } | { baseball: { score: 4 } }
+                    VOLLEYBALL        | { volleyball: { setsWon: 1, sets: [] } } | { pickleball: { gamesWon: 2, games: [] } }
                     """)
     void aScoreOfAnotherSport_isRefused(String kind, String score, String scoreOfAnotherSport) {
         Account owner = account("integ-other-score-owner");
@@ -585,30 +571,35 @@ class GameParticipantIntegrationTest extends AbstractGameRecordingIntegrationTes
 
     private ScoredSide scoredSide(Account owner, String kind) {
         return switch (kind) {
-            case "BASKETBALL" -> teamSide(owner, "basketball", "FIVE_ON_FIVE");
-            case "TENNIS" -> teamSide(owner, "tennis", "DOUBLES");
+            case "BASEBALL" -> teamSide(owner, "baseball", "innings: 9");
+            case "BASKETBALL" -> teamSide(owner, "basketball", "format: FIVE_ON_FIVE");
+            case "FOOTBALL" -> teamSide(owner, "football", "format: FLAG_FOOTBALL");
+            case "PICKLEBALL" -> teamSide(owner, "pickleball", "format: DOUBLES");
+            case "TENNIS" -> teamSide(owner, "tennis", "format: DOUBLES");
+            case "VOLLEYBALL" -> teamSide(owner, "volleyball", "format: INDOOR");
             case "TENNIS_SINGLES" -> singlesSide(owner, "tennis");
-            default -> singlesSide(owner, "pickleball");
+            case "PICKLEBALL_SINGLES" -> singlesSide(owner, "pickleball");
+            default -> throw new IllegalArgumentException(kind);
         };
     }
 
-    private ScoredSide teamSide(Account owner, String sport, String format) {
-        String teamId = addTeamInstanceAndGetId(owner.tester(), createGameAndGetId(owner, sport, format), "Aces");
+    private ScoredSide teamSide(Account owner, String sport, String metadata) {
+        String teamId = addTeamInstanceAndGetId(owner.tester(), createGameAndGetId(owner, sport, metadata), "Aces");
         return new ScoredSide("teamInstance", teamId, sport + "_team_metadata");
     }
 
     private ScoredSide singlesSide(Account owner, String sport) {
-        String gameId = createGameAndGetId(owner, sport, "SINGLES");
+        String gameId = createGameAndGetId(owner, sport, "format: SINGLES");
         String participantId = addIndividualParticipantAndGetId(
                 owner.tester(), gameId, owner.id().toString());
         return new ScoredSide("individual", participantId, sport + "_individual_metadata");
     }
 
-    private static String createGameAndGetId(Account owner, String sport, String format) {
+    private static String createGameAndGetId(Account owner, String sport, String metadata) {
         Map<String, Object> created = mutation(
                 owner,
-                "createGame(input: { %s: { requestId: \"%s\", startDate: \"2026-04-01T18:00:00Z\", metadata: { format: %s }, visibility: PUBLIC } })"
-                        .formatted(sport, UUID.randomUUID(), format),
+                "createGame(input: { %s: { requestId: \"%s\", startDate: \"2026-04-01T18:00:00Z\", metadata: { %s }, visibility: PUBLIC } })"
+                        .formatted(sport, UUID.randomUUID(), metadata),
                 "... on CreateGameResponse { game { id } }");
         assertThat(created).containsEntry("__typename", "CreateGameResponse");
         return (String) map(created.get("game")).get("id");

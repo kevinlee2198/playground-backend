@@ -99,9 +99,9 @@ class GameActionsRefusalIntegrationTest extends AbstractGameRecordingIntegration
         String gameId = createPublicBasketballGameAndGetId(owner.tester());
         Account invitee = account("game-refusal-invitee");
         change(
-                "sendGameInvitation(input: { gameId: %s, userId: " + invitee.id() + " })",
+                "sendGameInvitations(input: { gameId: %s, userIds: [" + invitee.id() + "] })",
                 gameId,
-                "SendGameInvitationResponse");
+                "SendGameInvitationsResponse");
         List<Map<String, Object>> before = savedPeople(gameId);
         Long invitationId = jdbcTemplate.queryForObject("SELECT id FROM game_invitation", Long.class);
 
@@ -173,10 +173,7 @@ class GameActionsRefusalIntegrationTest extends AbstractGameRecordingIntegration
 
     private static Stream<String> callsAboutAPerson() {
         return Stream.concat(
-                Stream.of(
-                        "sendGameInvitation(input: { gameId: %s, userId: %d })",
-                        "sendGameInvitations(input: { gameId: %s, userIds: [%d] })"),
-                callsAboutAnEditor());
+                Stream.of("sendGameInvitations(input: { gameId: %s, userIds: [%d] })"), callsAboutAnEditor());
     }
 
     private static Stream<String> callsAboutAnEditor() {

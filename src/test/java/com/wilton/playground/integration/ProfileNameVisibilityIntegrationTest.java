@@ -399,17 +399,13 @@ class ProfileNameVisibilityIntegrationTest extends AbstractIntegrationTest {
 
     private String tennisGame(Account owner, Account... players) {
         String gameId = createTennisSinglesGameAndGetId(owner.tester());
-        if (players.length == 0) {
-            return gameId;
-        }
-        StringBuilder userIds = new StringBuilder();
         for (Account player : players) {
-            userIds.append(player.id()).append(' ');
+            assertTypename(
+                    owner,
+                    "addGameParticipant(input: { individual: { gameId: %s, userId: %s } })"
+                            .formatted(gameId, player.id()),
+                    "AddGameParticipantResponse");
         }
-        assertTypename(
-                owner,
-                "addGameParticipants(input: { individuals: { gameId: %s, userIds: [%s] } })".formatted(gameId, userIds),
-                "AddGameParticipantsResponse");
         return gameId;
     }
 
@@ -456,8 +452,8 @@ class ProfileNameVisibilityIntegrationTest extends AbstractIntegrationTest {
     private static void invite(Account owner, String gameId, Account invitee) {
         assertTypename(
                 owner,
-                "sendGameInvitation(input: { gameId: %s, userId: %d })".formatted(gameId, invitee.id()),
-                "SendGameInvitationResponse");
+                "sendGameInvitations(input: { gameId: %s, userIds: [%d] })".formatted(gameId, invitee.id()),
+                "SendGameInvitationsResponse");
     }
 
     private static void assertTypename(Account account, String mutation, String typename) {

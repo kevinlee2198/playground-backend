@@ -410,9 +410,7 @@ class LeagueScheduleServiceImplTest {
             Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED);
             when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
             stubArchivedLeagueOfGame();
-            doThrow(new GameNotFoundException(GAME_ID))
-                    .when(leagueGameReadGate)
-                    .requireReadableLeagueGame(any(), any());
+            doThrow(new GameNotFoundException()).when(leagueGameReadGate).requireReadableLeagueGame(any(), any());
 
             assertThatThrownBy(() -> service.rescheduleGame(GAME_ID, NEW_START_DATE, principal()))
                     .isInstanceOf(GameNotFoundException.class);
@@ -434,9 +432,7 @@ class LeagueScheduleServiceImplTest {
             Game g = game(GAME_ID, null, null, GameStatus.SCHEDULED);
             when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
             when(ownerArchiveGate.lockLeagueOfGame(GAME_ID)).thenReturn(GameLeagueLock.NONE);
-            doThrow(new GameNotFoundException(GAME_ID))
-                    .when(leagueGameReadGate)
-                    .requireReadableLeagueGame(any(), any());
+            doThrow(new GameNotFoundException()).when(leagueGameReadGate).requireReadableLeagueGame(any(), any());
 
             assertThatThrownBy(() -> service.rescheduleGame(GAME_ID, NEW_START_DATE, principal()))
                     .isInstanceOf(GameNotFoundException.class);
@@ -536,9 +532,7 @@ class LeagueScheduleServiceImplTest {
             Game g = game(GAME_ID, LEAGUE_ID, SEASON_ID, GameStatus.SCHEDULED);
             when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
             stubArchivedLeagueOfGame();
-            doThrow(new GameNotFoundException(GAME_ID))
-                    .when(leagueGameReadGate)
-                    .requireReadableLeagueGame(any(), any());
+            doThrow(new GameNotFoundException()).when(leagueGameReadGate).requireReadableLeagueGame(any(), any());
 
             assertThatThrownBy(() -> service.forfeitGame(GAME_ID, HOME_TI_ID, principal()))
                     .isInstanceOf(GameNotFoundException.class);
@@ -673,9 +667,7 @@ class LeagueScheduleServiceImplTest {
             Game g = game(GAME_ID, null, null, GameStatus.SCHEDULED);
             when(gameRepository.findWithLockById(GAME_ID)).thenReturn(Optional.of(g));
             when(ownerArchiveGate.lockLeagueOfGame(GAME_ID)).thenReturn(GameLeagueLock.NONE);
-            doThrow(new GameNotFoundException(GAME_ID))
-                    .when(leagueGameReadGate)
-                    .requireReadableLeagueGame(any(), any());
+            doThrow(new GameNotFoundException()).when(leagueGameReadGate).requireReadableLeagueGame(any(), any());
 
             assertThatThrownBy(() -> service.forfeitGame(GAME_ID, HOME_TI_ID, principal()))
                     .isInstanceOf(GameNotFoundException.class);

@@ -8,10 +8,8 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -102,45 +100,6 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
             assertRefusedError(response);
             assertThat(elapsed).isLessThan(AT_ONCE);
         }
-
-        @Test
-        void stranger_batchAddsSelfAndAnother_individuals_isRefused_selfNotAdded() {
-            String gameId = createTennisSinglesGameAndGetId(owner.tester());
-
-            assertRefusedError(addIndividuals(stranger, gameId, stranger.id(), other.id()));
-            assertThat(individuals(gameId)).isEmpty();
-        }
-
-        @Test
-        void owner_addGameParticipants_individuals_withAnUnknownUser_savesNothing() {
-            String gameId = createTennisSinglesGameAndGetId(owner.tester());
-
-            assertRefusedError(addIndividuals(owner, gameId, other.id(), "999999"));
-            assertThat(individuals(gameId)).isEmpty();
-        }
-
-        @Test
-        void owner_addGameParticipants_individuals_threeOthers_allAdded() {
-            String gameId = createTennisSinglesGameAndGetId(owner.tester());
-            Account third = account("daa-third");
-
-            addIndividuals(owner, gameId, stranger.id(), other.id(), third.id())
-                    .path("addGameParticipants.__typename")
-                    .entity(String.class)
-                    .isEqualTo("AddGameParticipantsResponse");
-            assertThat(individuals(gameId)).containsExactlyInAnyOrder(stranger.id(), other.id(), third.id());
-        }
-
-        @Test
-        void owner_batchListsTheSameUserTwice_addsThemOnce() {
-            String gameId = createTennisSinglesGameAndGetId(owner.tester());
-
-            addIndividuals(owner, gameId, other.id(), other.id())
-                    .path("addGameParticipants.__typename")
-                    .entity(String.class)
-                    .isEqualTo("AddGameParticipantsResponse");
-            assertThat(individuals(gameId)).containsExactly(other.id());
-        }
     }
 
     @Nested
@@ -230,31 +189,6 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void owner_addUsers_twoBlockedOneFine_isRefused_nothingAdded() throws SQLException {
-            String teamId = createTeam(createBasketballGame());
-            Account third = account("daa-third");
-            block(third, owner);
-            block(owner, stranger);
-
-            assertRefused(owner, addUsersCall(teamId, third, other, stranger));
-            assertThat(roster(teamId)).isEmpty();
-        }
-
-        @Test
-        void owner_addGameParticipants_individuals_someBlocked_isRefused_nothingSaved() throws SQLException {
-            String gameId = createTennisSinglesGameAndGetId(owner.tester());
-            Account third = account("daa-third");
-            block(stranger, owner);
-            block(owner, third);
-
-            assertRefused(
-                    owner,
-                    "addGameParticipants(input: { individuals: { gameId: %s, userIds: [%s, %s, %s] } })"
-                            .formatted(gameId, third.id(), other.id(), stranger.id()));
-            assertThat(individualRows(gameId)).isEmpty();
-        }
-
-        @Test
         void owner_addGameParticipant_teamWithABlockedAccount_noTeamCreated() throws SQLException {
             String gameId = createBasketballGame();
             block(other, owner);
@@ -323,11 +257,10 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
             String teamId = createTeam(createBasketballGame());
             block(stranger, other);
 
-            assertTypename(
-                    owner,
-                    addUsersCall(teamId, stranger, other),
-                    "addUsersToTeamInstance",
-                    "AddUsersToTeamInstanceResponse");
+            for (Account player : List.of(stranger, other)) {
+                assertTypename(
+                        owner, addUserCall(teamId, player), "addUserToTeamInstance", "AddUserToTeamInstanceResponse");
+            }
             assertThat(roster(teamId)).containsExactlyInAnyOrder(stranger.id(), other.id());
         }
 
@@ -361,10 +294,13 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
     class UnknownAccounts {
 
         @Test
-        void owner_addUsers_oneUnknownAmongExisting_isRefused_nothingSaved() throws SQLException {
+        void owner_replacesRoster_oneUnknownAmongExisting_isRefused_nothingSaved() throws SQLException {
             String teamId = createTeam(createBasketballGame());
 
-            assertRefused(owner, addUsersCall(teamId, other, unknownAccount(), stranger));
+            assertRefused(
+                    owner,
+                    "updateGameParticipant(input: { teamInstance: { id: %s, userIds: [%s, %s, %s] } })"
+                            .formatted(teamId, other.id(), unknownAccount().id(), stranger.id()));
             assertThat(roster(teamId)).isEmpty();
             awaitEventPublicationsDrained();
             awaitNotificationCount(other.tester(), 0);
@@ -372,22 +308,11 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void stranger_addUsers_isRefusedWhetherOrNotTheAccountsExist() throws SQLException {
+        void stranger_addUser_isRefusedWhetherOrNotTheAccountExists() throws SQLException {
             String teamId = createTeam(createBasketballGame());
-            Account unknown = unknownAccount();
 
-            assertRefused(stranger, addUsersCall(teamId, other));
-            assertRefused(stranger, addUsersCall(teamId, unknown));
-            assertRefused(stranger, addUsersCall(teamId, other, unknown));
-            assertThat(roster(teamId)).isEmpty();
-        }
-
-        @Test
-        void owner_addUsers_unknownAndAnAccountThatBlockedTheOwner_isRefused_nothingSaved() throws SQLException {
-            String teamId = createTeam(createBasketballGame());
-            block(other, owner);
-
-            assertRefused(owner, addUsersCall(teamId, other, unknownAccount()));
+            assertRefused(stranger, addUserCall(teamId, other));
+            assertRefused(stranger, addUserCall(teamId, unknownAccount()));
             assertThat(roster(teamId)).isEmpty();
         }
 
@@ -413,11 +338,6 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
 
     private static String addUserCall(String teamId, Account account) {
         return "addUserToTeamInstance(input: { teamInstanceId: %s, userId: %s })".formatted(teamId, account.id());
-    }
-
-    private static String addUsersCall(String teamId, Account... accounts) {
-        String userIds = Arrays.stream(accounts).map(Account::id).collect(Collectors.joining(", "));
-        return "addUsersToTeamInstance(input: { teamInstanceId: %s, userIds: [%s] })".formatted(teamId, userIds);
     }
 
     private static String addIndividualCall(String gameId, Account account) {
@@ -514,33 +434,6 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
                 .execute()
                 .path("addGameParticipant.participant.id")
                 .entity(String.class)
-                .get();
-    }
-
-    private static GraphQlTester.Response addIndividuals(Account caller, String gameId, String... userIds) {
-        return caller.tester()
-                .document("""
-                        mutation {
-                          addGameParticipants(input: { individuals: { gameId: %s, userIds: [%s] } }) { __typename }
-                        }
-                        """.formatted(gameId, String.join(", ", userIds)))
-                .execute();
-    }
-
-    private List<String> individuals(String gameId) {
-        return owner.tester()
-                .document("""
-                        query {
-                          game(id: %s) {
-                            participants(first: 10) {
-                              edges { node { ... on IndividualParticipant { participant { ... on User { id } } } } }
-                            }
-                          }
-                        }
-                        """.formatted(gameId))
-                .execute()
-                .path("game.participants.edges[*].node.participant.id")
-                .entityList(String.class)
                 .get();
     }
 }

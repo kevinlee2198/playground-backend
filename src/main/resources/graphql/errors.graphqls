@@ -4,9 +4,9 @@ Clients can use `... on Error { message }` as a catch-all.
 
 Conventions:
 - Unauthenticated callers always fail with a top-level UNAUTHORIZED error.
-- Legacy core mutations keep a top-level FORBIDDEN error when the caller lacks permission.
-- League, group, invite and organization mutations, and new core mutations, return a typed
-  `AuthorizationError` instead.
+- Game media mutations, and chat and user mutations whose union has no error for it, keep a top-level FORBIDDEN error
+  when the caller lacks permission.
+- League, group, invite and organization mutations return a typed `AuthorizationError` instead.
 - Authorize before revealing: a caller who may not see a resource is told it does not exist or is
   denied, never which of the two.
 - `InvalidInputError` reports server-only input and target-state rules (for example clearing a non-nullable field).
@@ -169,10 +169,6 @@ type GameNotFoundError implements Error {
   gameId: ID!
 }
 
-type InvalidSportConfigError implements Error {
-  message: String!
-}
-
 type InvalidDateRangeError implements Error {
   message: String!
 }
@@ -182,45 +178,9 @@ type InvalidGameStatusTransitionError implements Error {
   currentStatus: GameStatus!
 }
 
-type ParticipantNotFoundError implements Error {
-  message: String!
-  participantId: ID!
-}
-
 type TeamInstanceNotFoundError implements Error {
   message: String!
   teamInstanceId: ID!
-}
-
-"""
-No one on this team matches that HiddenUser.id for you: they already left or are on another team, or the handle is
-from another game, another viewer, or malformed.
-"""
-type HiddenUserNotFoundError implements Error {
-  message: String!
-}
-
-type InvalidParticipantTypeError implements Error {
-  message: String!
-}
-
-"""
-The caller may not add these accounts to this Game. Deliberately gives no reason. userIds lists every refused account
-in the request, ascending by numeric id; nothing in the request was saved. Only a caller who may make the add
-receives it; any other caller gets the top-level FORBIDDEN error.
-"""
-type PlayerNotAddableError implements Error {
-  message: String!
-  userIds: [ID!]!
-}
-
-"""
-These accounts removed themselves from this game and cannot be added back. userIds lists every such account in the
-request, ascending by numeric id; nothing in the request was saved. Only a caller who may make the add receives it.
-"""
-type PlayerLeftGameError implements Error {
-  message: String!
-  userIds: [ID!]!
 }
 
 type UserNotFoundError implements Error {
@@ -250,15 +210,6 @@ type ChatRoomReadOnlyError implements Error {
   chatRoomId: ID!
 }
 
-"""
-This Game is read-only because its League or Group is archived. The error names the League or Group nowhere: read
-Game.league or Game.group, which are null for a viewer who cannot read them.
-"""
-type GameReadOnlyError implements Error {
-  message: String!
-  gameId: ID!
-}
-
 type ChatMessageNotFoundError implements Error {
   message: String!
 }
@@ -285,11 +236,6 @@ type CannotRemoveOwnerError implements Error {
 
 type InsufficientRoleError implements Error & AuthorizationError {
   message: String!
-}
-
-type InsufficientGameRoleError implements Error & AuthorizationError {
-  message: String!
-  gameId: ID!
 }
 
 type InvalidRoleTransitionError implements Error {

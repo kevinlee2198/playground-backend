@@ -16,13 +16,11 @@ import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
@@ -115,30 +113,26 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
         assertThat(gameRows(game.id())).isZero();
     }
 
-    @ParameterizedTest
-    @EnumSource
-    void deletingAPlayerWhileTheirGameIsDeleted_findsNothingToDelete(PlayerDelete playerDelete) throws Exception {
+    @Test
+    void deletingAPlayerWhileTheirGameIsDeleted_findsNothingToDelete() throws Exception {
         SinglesGame game = groupSinglesGame();
         Long invitationId = invitation(game.id());
 
         try (GameRowLockGate gate = holding("game_invitation", invitationId)) {
             assertThat(gate.runSecondWhileFirstWaits(
-                            () -> outcome(() -> gameService.deleteGame(game.id(), admin)),
-                            () -> deletedPlayers(playerDelete, game)))
-                    .containsExactly(DONE, playerDelete.answerWhenGone);
+                            () -> outcome(() -> gameService.deleteGame(game.id(), admin)), () -> deletedPlayers(game)))
+                    .containsExactly(DONE, "0");
         }
         assertThat(gameRows(game.id())).isZero();
     }
 
-    @ParameterizedTest
-    @EnumSource
-    void deletingAGameWhileItsPlayerIsDeleted_doesNotDeadlock(PlayerDelete playerDelete) throws Exception {
+    @Test
+    void deletingAGameWhileItsPlayerIsDeleted_doesNotDeadlock() throws Exception {
         SinglesGame game = groupSinglesGame();
 
         try (GameRowLockGate gate = holding("individual_participant", game.participantId())) {
             assertThat(gate.runInQueueOrder(
-                            () -> deletedPlayers(playerDelete, game),
-                            () -> outcome(() -> gameService.deleteGame(game.id(), admin))))
+                            () -> deletedPlayers(game), () -> outcome(() -> gameService.deleteGame(game.id(), admin))))
                     .containsExactly("1", DONE);
         }
         assertThat(gameRows(game.id())).isZero();
@@ -170,28 +164,24 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"WITHDRAW,SINGLE", "WITHDRAW,BATCH", "LEAVE_GROUP,SINGLE", "LEAVE_GROUP,BATCH"})
-    void deletingAGuestWhileTheirHostGoes_findsThemGone(Departure departure, PlayerDelete playerDelete)
-            throws Exception {
+    @EnumSource
+    void deletingAGuestWhileTheirHostGoes_findsThemGone(Departure departure) throws Exception {
         HostedGame game = hostedGame();
 
         try (GameRowLockGate gate = holding("individual_participant", game.hostId())) {
-            assertThat(gate.runInQueueOrder(
-                            () -> departed(departure, game), () -> deletedPlayers(playerDelete, game.guest())))
-                    .containsExactly(DONE, playerDelete.answerWhenGone);
+            assertThat(gate.runInQueueOrder(() -> departed(departure, game), () -> deletedPlayers(game.guest())))
+                    .containsExactly(DONE, "0");
         }
         assertHostAndGuestAreGone(game);
     }
 
     @ParameterizedTest
-    @CsvSource({"WITHDRAW,SINGLE", "WITHDRAW,BATCH", "LEAVE_GROUP,SINGLE", "LEAVE_GROUP,BATCH"})
-    void goingWhileTheirGuestIsDeleted_leavesNoTraceOfTheGuest(Departure departure, PlayerDelete playerDelete)
-            throws Exception {
+    @EnumSource
+    void goingWhileTheirGuestIsDeleted_leavesNoTraceOfTheGuest(Departure departure) throws Exception {
         HostedGame game = hostedGame();
 
         try (GameRowLockGate gate = holding("individual_participant", game.guestId())) {
-            assertThat(gate.runInQueueOrder(
-                            () -> deletedPlayers(playerDelete, game.guest()), () -> departed(departure, game)))
+            assertThat(gate.runInQueueOrder(() -> deletedPlayers(game.guest()), () -> departed(departure, game)))
                     .containsExactly("1", DONE);
         }
         assertHostAndGuestAreGone(game);
@@ -241,18 +231,11 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
                 gameId);
     }
 
-    private String deletedPlayers(PlayerDelete playerDelete, SinglesGame game) {
+    private String deletedPlayers(SinglesGame game) {
         AtomicLong deleted = new AtomicLong();
-        String outcome = outcome(() -> deleted.set(
-                switch (playerDelete) {
-                    case SINGLE ->
-                        gameParticipantService.deleteIndividualParticipant(game.participantId(), admin).stream()
-                                .count();
-                    case BATCH ->
-                        gameParticipantService
-                                .deleteIndividualParticipants(Set.of(game.participantId()), admin)
-                                .size();
-                }));
+        String outcome = outcome(() ->
+                deleted.set(gameParticipantService.deleteIndividualParticipant(game.participantId(), admin).stream()
+                        .count()));
         return DONE.equals(outcome) ? String.valueOf(deleted.get()) : outcome;
     }
 
@@ -409,17 +392,6 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
     private enum Parent {
         LEAGUE,
         GROUP
-    }
-
-    private enum PlayerDelete {
-        SINGLE("0"),
-        BATCH("ResourceNotFoundException");
-
-        private final String answerWhenGone;
-
-        PlayerDelete(String answerWhenGone) {
-            this.answerWhenGone = answerWhenGone;
-        }
     }
 
     private enum Departure {

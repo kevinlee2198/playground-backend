@@ -48,9 +48,8 @@ When a game's visibility is changed after creation:
 - Invitations target **the game itself**, not a specific team. For team sports, the invitee picks a team after accepting.
 - A follow relationship is **not required** to invite someone. Any non-blocked user can be invited.
 - **No expiry mechanism** -- invitations persist until acted upon or the game is deleted/completed.
-- **Self-invitation is silently skipped.** If a manager includes themselves in a bulk invite, they are filtered out (they already have full access). No error is returned.
-- **Manager invitation is silently skipped.** If the invitee is already a manager (owner or editor) of the game, the invitation is silently skipped in bulk invites (they already have full access). No error is returned.
-- **Participant check is comprehensive.** `AlreadyParticipantError` checks ALL participation types: team player AND individual participant. If the invitee is already participating in any capacity, the error is returned (single invite) or included in the per-item result (bulk invite).
+- **Nobody is left out silently.** Everyone asked who has no open invitation afterwards is in `notInvited`, without a reason: the sender, an owner or editor (they already have full access), a participant, someone in a block with the sender, or someone who does not exist.
+- **Participant check is comprehensive.** It covers ALL participation types: team player AND individual participant.
 
 ### Statuses
 
@@ -99,7 +98,7 @@ After accepting, the invitee uses the normal self-join flow (join a team or add 
 
 ### Game Status Check
 
-Invitations cannot be sent to games in `COMPLETE` status. The mutation returns `InvalidGameStatusError` (reusing the existing error type). This applies to both single and bulk send mutations.
+Invitations cannot be sent to games in `COMPLETE` or `FINALIZED` status. The mutation returns `RefusedError` and sends nothing.
 
 ### Blocked User Checks
 
@@ -123,7 +122,7 @@ A user can be re-invited after:
 
 ### Bulk Invite
 
-Managers can invite multiple users in a single request. The operation uses **partial-failure semantics**: valid invitations succeed, and per-invitee results are returned with individual success/error status. This matches the existing bulk participant patterns (`addGameParticipants`, `addPlayersToTeamInstance`).
+Managers invite one or more users in a single request. Everyone who can be invited is, and the answer names those who were not, in `notInvited`.
 
 ---
 
@@ -430,50 +429,24 @@ input GameFilterInput {
 
 ### 7.5 Mutations
 
-**Error pattern note:** Single mutations use union types (e.g., `SendGameInvitationResult`) where each error is a distinct type in the union. Bulk mutations use per-item result objects (e.g., `SendGameInvitationItemResult`) with an `error: Error` field, since individual items can fail independently. Game-level errors (e.g., `GameNotFoundError`, `InvalidGameStatusError`) are still in the outer union for bulk mutations since they apply to the entire operation.
+**Error pattern note:** Every refusal is a `RefusedError`, whatever the reason: the person's next step is the same, to read again what is shown. Someone who cannot be invited does not refuse the others; their id is in `notInvited`.
 
 ```graphql
-# --- Send (single) ---
-
-input SendGameInvitationInput {
-  gameId: ID!
-  userId: ID!
-}
-
-type SendGameInvitationResponse {
-  invitation: GameInvitation!
-}
-
-union SendGameInvitationResult =
-    SendGameInvitationResponse
-  | GameNotFoundError
-  | UserNotFoundError
-  | AlreadyInvitedError
-  | AlreadyParticipantError
-  | UserBlockedError
-  | InvalidGameStatusError
-
-# --- Send (bulk) ---
+# --- Send ---
 
 input SendGameInvitationsInput {
   gameId: ID!
   userIds: [ID!]!
 }
 
-type SendGameInvitationItemResult {
-  userId: ID!
-  invitation: GameInvitation
-  error: Error
-}
-
 type SendGameInvitationsResponse {
-  results: [SendGameInvitationItemResult!]!
+  """The open invitation of everyone asked who has one now, whether it was sent now or before."""
+  invitations: [GameInvitation!]!
+  """The people asked who have no open invitation now. Why is never said."""
+  notInvited: [ID!]!
 }
 
-union SendGameInvitationsResult =
-    SendGameInvitationsResponse
-  | GameNotFoundError
-  | InvalidGameStatusError
+union SendGameInvitationsResult = SendGameInvitationsResponse | RefusedError
 
 # --- Accept ---
 
@@ -485,10 +458,7 @@ type AcceptGameInvitationResponse {
   invitation: GameInvitation!
 }
 
-union AcceptGameInvitationResult =
-    AcceptGameInvitationResponse
-  | InvitationNotFoundError
-  | InvalidInvitationStatusError
+union AcceptGameInvitationResult = AcceptGameInvitationResponse | RefusedError
 
 # --- Decline ---
 
@@ -501,10 +471,7 @@ type DeclineGameInvitationResponse {
   id: ID!
 }
 
-union DeclineGameInvitationResult =
-    DeclineGameInvitationResponse
-  | InvitationNotFoundError
-  | InvalidInvitationStatusError
+union DeclineGameInvitationResult = DeclineGameInvitationResponse | RefusedError
 
 # --- Cancel ---
 
@@ -516,39 +483,12 @@ type CancelGameInvitationResponse {
   invitation: GameInvitation!
 }
 
-union CancelGameInvitationResult =
-    CancelGameInvitationResponse
-  | InvitationNotFoundError
-  | InvalidInvitationStatusError
+union CancelGameInvitationResult = CancelGameInvitationResponse | RefusedError
 ```
 
-### 7.6 New Error Types
+### 7.6 Error Types
 
-```graphql
-type AlreadyInvitedError implements Error {
-  message: String!
-  userId: ID!
-  gameId: ID!
-}
-
-type InvitationNotFoundError implements Error {
-  message: String!
-  invitationId: ID!
-}
-
-type InvalidInvitationStatusError implements Error {
-  message: String!
-  currentStatus: GameInvitationStatus!
-}
-
-type AlreadyParticipantError implements Error {
-  message: String!
-  userId: ID!
-  gameId: ID!
-}
-
-"""Reuse the existing UserBlockedError type (no new type needed)."""
-```
+None of its own: the invitation mutations use the shared `RefusedError`.
 
 ### 7.7 Notification Type
 
@@ -572,10 +512,7 @@ type GameInvitationReceivedNotification implements Notification & Node {
 type Mutation {
   # ... existing mutations ...
 
-  """Send a game invitation to a user. Only managers (owner/editor) can send."""
-  sendGameInvitation(input: SendGameInvitationInput!): SendGameInvitationResult!
-
-  """Send game invitations to multiple users. Partial-failure semantics."""
+  """Invite people to a game. Only managers (owner/editor) can send."""
   sendGameInvitations(input: SendGameInvitationsInput!): SendGameInvitationsResult!
 
   """Accept a game invitation. Only the invitee can accept."""
@@ -663,7 +600,7 @@ When a game is deleted via `deleteGame`, invitations are cascade-deleted. When a
 
 **Rationale:** Users are already familiar with this interaction from the editor management flow. Reusing the pattern reduces cognitive load and development effort.
 
-**Bulk flow:** Search -> add to a staging list (shown as chips) -> repeat -> click "Send Invitations" to bulk-send all at once. Per-user results (success/error) are shown inline after sending.
+**Bulk flow:** Search -> add to a staging list (shown as chips) -> repeat -> click "Send Invitations" to bulk-send all at once. The people in `notInvited` are shown inline after sending.
 
 ---
 

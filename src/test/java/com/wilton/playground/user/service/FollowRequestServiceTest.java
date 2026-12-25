@@ -189,7 +189,7 @@ class FollowRequestServiceTest {
 
             assertThatThrownBy(() -> followRequestService.approve(10L, TestConstants.principal(TARGET_ID)))
                     .isInstanceOf(ResourceNotFoundException.class)
-                    .hasMessage(ResourceNotFoundException.getErrorMessage("FollowRequest", "id", 10L));
+                    .hasMessage("FollowRequest not found");
 
             InOrder order = inOrder(userPairLock, followRequestRepository);
             order.verify(userPairLock).lock(REQUESTER_ID, TARGET_ID);

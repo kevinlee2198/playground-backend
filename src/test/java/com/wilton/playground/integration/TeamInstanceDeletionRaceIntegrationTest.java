@@ -11,7 +11,6 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
 import java.util.List;
-import java.util.Set;
 import java.util.concurrent.Callable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.RepeatedTest;
@@ -63,11 +62,6 @@ class TeamInstanceDeletionRaceIntegrationTest extends AbstractIntegrationTest {
     @RepeatedTest(ROUNDS)
     void deletingATeamWhileItsMemberIsRemoved_doesNotDeadlock() throws Exception {
         assertNoDeadlock(() -> gameParticipantService.deleteTeamInstance(homeId, admin));
-    }
-
-    @RepeatedTest(ROUNDS)
-    void deletingSeveralTeamsWhileAMemberIsRemoved_doesNotDeadlock() throws Exception {
-        assertNoDeadlock(() -> gameParticipantService.deleteTeamInstances(Set.of(homeId, awayId), admin));
     }
 
     @ParameterizedTest
@@ -133,8 +127,7 @@ class TeamInstanceDeletionRaceIntegrationTest extends AbstractIntegrationTest {
             strings = {
                 "updateGameParticipant(input: { teamInstance: { id: %d, userIds: [%d] } })",
                 "updateGameParticipants(input: { teamInstances: { teamInstances: [{ id: %d, userIds: [%d] }] } })",
-                "addUserToTeamInstance(input: { teamInstanceId: %d, userId: %d })",
-                "addUsersToTeamInstance(input: { teamInstanceId: %d, userIds: [%d] })"
+                "addUserToTeamInstance(input: { teamInstanceId: %d, userId: %d })"
             })
     void changingARosterWhileAMemberWhoBlockedTheCallerIsRemoved_doesNotAddThemAgain(String change) throws Exception {
         assertThat(typename(player, "blockUser(input: { userId: %d })".formatted(admin.id())))

@@ -126,7 +126,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
     @Transactional
     public Game rescheduleGame(Long gameId, Instant newStartDate, PlaygroundPrincipal principal) {
         GameLeagueLock leagueLock = ownerArchiveGate.lockLeagueOfGame(gameId);
-        Game game = gameRepository.findWithLockById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
+        Game game = gameRepository.findWithLockById(gameId).orElseThrow(GameNotFoundException::new);
         leagueLock.requireLockedFor(game);
         leagueGameReadGate.requireReadableLeagueGame(gameId, principal);
         League league = leagueRepository
@@ -158,7 +158,7 @@ class LeagueScheduleServiceImpl implements LeagueScheduleService {
     @Transactional
     public Game forfeitGame(Long gameId, Long winnerTeamInstanceId, PlaygroundPrincipal principal) {
         GameLeagueLock leagueLock = ownerArchiveGate.lockLeagueOfGame(gameId);
-        Game game = gameRepository.findWithLockById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
+        Game game = gameRepository.findWithLockById(gameId).orElseThrow(GameNotFoundException::new);
         leagueLock.requireLockedFor(game);
         leagueGameReadGate.requireReadableLeagueGame(gameId, principal);
         League league = leagueRepository

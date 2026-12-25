@@ -142,19 +142,15 @@ public class GameWriteGate {
         /** Call after the permission check (not found → permission → read-only → state). */
         public void requireWritable(Long gameId, GameWriteKind... kinds) {
             if (isRefused(gameId, Arrays.asList(kinds))) {
-                throw new GameReadOnlyException(gameId);
+                throw new GameReadOnlyException();
             }
         }
 
-        /** The batch form: throws for the lowest read-only game id whose kinds are refused. */
+        /** The batch form: throws when one of the games is read-only and its kinds are refused. */
         public void requireWritable(Map<Long, Set<GameWriteKind>> kindsByGameId) {
-            kindsByGameId.entrySet().stream()
-                    .filter(entry -> isRefused(entry.getKey(), entry.getValue()))
-                    .map(Map.Entry::getKey)
-                    .min(Long::compare)
-                    .ifPresent(gameId -> {
-                        throw new GameReadOnlyException(gameId);
-                    });
+            if (kindsByGameId.entrySet().stream().anyMatch(entry -> isRefused(entry.getKey(), entry.getValue()))) {
+                throw new GameReadOnlyException();
+            }
         }
 
         private boolean isRefused(Long gameId, Collection<GameWriteKind> kinds) {

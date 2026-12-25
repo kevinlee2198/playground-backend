@@ -592,7 +592,7 @@ input GameSortInput {
 """
 Add a team instance to a game.
 Use for team sports (5v5 basketball, doubles tennis, football).
-Someone who is already on another team of the game, or more people than the team size, is an InputError.
+It takes nobody who is already on another team of the game, and no more people than the team size.
 """
 input AddTeamInstanceInput {
   """Made by the app when the form opens. Sending it again returns the team that was created the first time."""
@@ -630,50 +630,6 @@ type AddGameParticipantResponse {
 }
 
 """
-Team instance data for bulk add (gameId is at parent level).
-"""
-input AddTeamInstanceData {
-  name: String!
-  description: String
-  """At most 100 ids; more is rejected with a BAD_REQUEST error."""
-  userIds: [ID!]
-}
-
-"""
-Add multiple team instances to a game.
-Someone on two teams of the game, or more people than the team size, is an InputError.
-"""
-input AddTeamInstancesInput {
-  gameId: ID!
-  """At most 20 entries; more is rejected with a BAD_REQUEST error."""
-  teamInstances: [AddTeamInstanceData!]!
-}
-
-"""
-Add multiple individual participants to a game.
-Those who are already in the game are returned as they are; only the others are added.
-"""
-input AddIndividualParticipantsInput {
-  gameId: ID!
-  """At most 100 ids; more is rejected with a BAD_REQUEST error."""
-  userIds: [ID!]!
-}
-
-"""
-Add multiple participants to a game.
-The participant type must match the game's format.
-Schema enforces that all participants in a batch are the same type.
-"""
-input AddGameParticipantsInput @oneOf {
-  teamInstances: AddTeamInstancesInput
-  individuals: AddIndividualParticipantsInput
-}
-
-type AddGameParticipantsResponse {
-  participants: [GameParticipant!]!
-}
-
-"""
 Update a team instance.
 Fields not specified will not be updated.
 """
@@ -686,7 +642,7 @@ input UpdateTeamInstanceInput {
   description: String
   """
   Replaces the roster. At most 100 ids; more is rejected with a BAD_REQUEST error.
-  Adding someone who is on another team of the game, or adding people beyond the team size, is an InputError.
+  Nobody who is on another team of the game can be added, and nobody beyond the team size.
   """
   userIds: [ID!]
   """
@@ -775,36 +731,8 @@ type RemoveGameParticipantResponse {
 }
 
 """
-Remove multiple team instances from a game.
-"""
-input RemoveTeamInstancesInput {
-  ids: [ID!]!
-}
-
-"""
-Remove multiple individual participants from a game.
-"""
-input RemoveIndividualParticipantsInput {
-  ids: [ID!]!
-}
-
-"""
-Remove multiple participants from a game.
-Schema enforces that all participants in a batch are the same type.
-Refused, with nothing removed, unless every id is found.
-"""
-input RemoveGameParticipantsInput @oneOf {
-  teamInstances: RemoveTeamInstancesInput
-  individuals: RemoveIndividualParticipantsInput
-}
-
-type RemoveGameParticipantsResponse {
-  ids: [ID!]!
-}
-
-"""
 Add a user to an existing team instance.
-Refused when the team is full. Someone who is on another team of the game is an InputError.
+Refused when the team is full. Nobody who is on another team of the game can be added.
 """
 input AddUserToTeamInstanceInput {
   teamInstanceId: ID!
@@ -812,20 +740,6 @@ input AddUserToTeamInstanceInput {
 }
 
 type AddUserToTeamInstanceResponse {
-  teamInstance: TeamInstance!
-}
-
-"""
-Add multiple users to an existing team instance.
-Refused when they do not all fit. Someone who is on another team of the game is an InputError.
-"""
-input AddUsersToTeamInstanceInput {
-  teamInstanceId: ID!
-  """At most 100 ids; more is rejected with a BAD_REQUEST error."""
-  userIds: [ID!]!
-}
-
-type AddUsersToTeamInstanceResponse {
   teamInstance: TeamInstance!
 }
 
@@ -1148,11 +1062,11 @@ input GameStartInput {
 
 """One person on a side. Exactly one field."""
 input GamePlayerInput @oneOf {
-  """An account: you or someone else. Each account at most once in the whole game (InvalidInputError DUPLICATE_PLAYER); an unknown id returns UserNotFoundError; an account you cannot add returns PlayerNotAddableError. Accounts other than you are told they were added."""
+  """An account: you or someone else. Each account at most once in the whole game. Refused for an unknown id and for an account you cannot add. Accounts other than you are told they were added."""
   userId: ID
-  """An existing guest, by id. Each guest at most once in the whole game (InvalidInputError DUPLICATE_PLAYER). In logGame it must be one of your guests (CurrentUser.guests); any other id returns InvalidInputError GUEST_NOT_FOUND."""
+  """An existing guest, by id. Each guest at most once in the whole game. In logGame it must be one of your guests (CurrentUser.guests); any other id is refused."""
   guestId: ID
-  """A new guest, by name: at most 50 characters, stored trimmed; a name of only spaces returns InvalidInputError NAME_BLANK. Anyone who can see the game sees it."""
+  """A new guest, by name: at most 50 characters, stored trimmed and not only spaces. Anyone who can see the game sees it."""
   newGuestName: String
 }
 
@@ -1169,8 +1083,8 @@ input LogGameSportInput @oneOf {
 """One side of a logged game."""
 input LogGameSideInput {
   """
-  Team formats only: at most 50 characters, stored trimmed; only spaces returns InvalidInputError NAME_BLANK. A team side needs a name or at least one player.
-  A singles side takes no name (InvalidInputError NAME_NOT_ALLOWED).
+  Team formats only: at most 50 characters, stored trimmed and not only spaces. A team side needs a name or at least one player.
+  Refused on a singles side.
   """
   name: String
   """Singles: exactly 1. Doubles: 1 or 2, guests included. Other team sports: 0 to 50."""
@@ -1189,7 +1103,7 @@ input LogGameInput {
   """Caption, at most 1,000 characters."""
   description: String
   location: LocationInput
-  """PUBLIC ("Anyone with the link") or PRIVATE ("Only people in this game"). PROTECTED returns InvalidInputError VISIBILITY_NOT_ALLOWED."""
+  """PUBLIC ("Anyone with the link") or PRIVATE ("Only people in this game"). PROTECTED is refused."""
   visibility: GameVisibility!
 }
 
@@ -1315,13 +1229,10 @@ union FinalizeGameResultsResult = FinalizeGameResultsResponse | RefusedError
 union UnfinalizeGameResultsResult = UnfinalizeGameResultsResponse | RefusedError
 union CancelGameResult = CancelGameResponse | RefusedError
 union AddGameParticipantResult = AddGameParticipantResponse | RefusedError | InputError
-union AddGameParticipantsResult = AddGameParticipantsResponse | RefusedError | InputError
 union UpdateGameParticipantResult = UpdateGameParticipantResponse | RefusedError | InputError
 union UpdateGameParticipantsResult = UpdateGameParticipantsResponse | RefusedError | InputError
 union RemoveGameParticipantResult = RemoveGameParticipantResponse | RefusedError
-union RemoveGameParticipantsResult = RemoveGameParticipantsResponse | RefusedError
 union AddUserToTeamInstanceResult = AddUserToTeamInstanceResponse | RefusedError | InputError
-union AddUsersToTeamInstanceResult = AddUsersToTeamInstanceResponse | RefusedError | InputError
 union AddGuestToTeamInstanceResult = AddGuestToTeamInstanceResponse | RefusedError | InputError
 union RemoveUserFromTeamInstanceResult = RemoveUserFromTeamInstanceResponse | RefusedError
 union RemoveUsersFromTeamInstanceResult = RemoveUsersFromTeamInstanceResponse | RefusedError
@@ -1493,11 +1404,6 @@ type GameInvitationConnection implements Connection {
   pageInfo: PageInfo!
 }
 
-input SendGameInvitationInput {
-  gameId: ID!
-  userId: ID!
-}
-
 input SendGameInvitationsInput {
   gameId: ID!
   """The people to invite, 1 to 100; any other number is rejected with a BAD_REQUEST error."""
@@ -1514,11 +1420,6 @@ input DeclineGameInvitationInput {
 
 input CancelGameInvitationInput {
   invitationId: ID!
-}
-
-type SendGameInvitationResponse {
-  """The person's open invitation, whether it was sent now or before."""
-  invitation: GameInvitation!
 }
 
 type SendGameInvitationsResponse {
@@ -1541,27 +1442,10 @@ type CancelGameInvitationResponse {
   invitation: GameInvitation!
 }
 
-type AlreadyInvitedError implements Error {
-  message: String!
-}
-
-type AlreadyParticipantError implements Error {
-  message: String!
-}
-
 type InvitationNotFoundError implements Error {
   message: String!
 }
 
-type InvalidInvitationStatusError implements Error {
-  message: String!
-}
-
-type GameCompleteError implements Error {
-  message: String!
-}
-
-union SendGameInvitationResult = SendGameInvitationResponse | RefusedError
 union SendGameInvitationsResult = SendGameInvitationsResponse | RefusedError
 union AcceptGameInvitationResult = AcceptGameInvitationResponse | RefusedError
 union DeclineGameInvitationResult = DeclineGameInvitationResponse | RefusedError

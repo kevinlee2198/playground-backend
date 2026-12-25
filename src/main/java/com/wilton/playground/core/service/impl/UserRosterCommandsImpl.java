@@ -40,7 +40,6 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -139,49 +138,22 @@ class UserRosterCommandsImpl implements UserRosterCommands {
     @Transactional
     public IndividualParticipant addIndividualParticipant(
             CreateIndividualParticipantRequest request, PlaygroundPrincipal principal) {
-        return addIndividuals(request.getGameId(), List.of(request.getUserId()), principal)
-                .getFirst();
-    }
-
-    @Override
-    @Transactional
-    public List<IndividualParticipant> addIndividualParticipants(
-            Long gameId, Set<Long> userIds, PlaygroundPrincipal principal) {
-        if (userIds.isEmpty()) {
-            return List.of();
-        }
-        return addIndividuals(gameId, List.copyOf(userIds), principal);
-    }
-
-    private List<IndividualParticipant> addIndividuals(Long gameId, List<Long> userIds, PlaygroundPrincipal principal) {
+        Long gameId = request.getGameId();
+        Long userId = request.getUserId();
         GameAccess game = gameAccess(gameId);
-        assertMayAddIndividuals(game, userIds, principal);
-        refuseSelfJoinAcrossABlock(game, userIds, principal);
+        assertMayAddIndividual(game, userId, principal);
+        refuseSelfJoinAcrossABlock(game, userId, principal);
         Game locked = lockedGame(gameId);
-        refuseMissingOrBlocked(userIds, principal);
-        Map<Long, IndividualParticipant> participants = new HashMap<>();
-        for (IndividualParticipant there : individualParticipantRepository.findByGame_IdAndUserIdIn(gameId, userIds)) {
-            participants.put(there.getUserId(), there);
+        refuseMissingOrBlocked(List.of(userId), principal);
+        Optional<IndividualParticipant> there = individualParticipantRepository.findByGame_IdAndUserId(gameId, userId);
+        if (there.isPresent()) {
+            return there.get();
         }
-        Set<Long> missing = new LinkedHashSet<>(userIds);
-        missing.removeAll(participants.keySet());
-        if (!missing.isEmpty()) {
-            admitIndividuals(locked, missing, principal);
-            joining(
-                    locked.isRecorded() ? Set.of(gameId) : Set.of(),
-                    () -> {
-                        for (Long userId : missing) {
-                            CreateIndividualParticipantRequest request = new CreateIndividualParticipantRequest();
-                            request.setGameId(gameId);
-                            request.setUserId(userId);
-                            participants.put(
-                                    userId, gameParticipantService.createIndividualParticipant(request, principal));
-                        }
-                        return participants;
-                    },
-                    principal);
-        }
-        return userIds.stream().map(participants::get).toList();
+        admitIndividual(locked, userId, principal);
+        return joining(
+                locked.isRecorded() ? Set.of(gameId) : Set.of(),
+                () -> gameParticipantService.createIndividualParticipant(request, principal),
+                principal);
     }
 
     @Override
@@ -200,28 +172,6 @@ class UserRosterCommandsImpl implements UserRosterCommands {
         admitToTeams(adds, principal);
         return joining(
                 recordedGameIds(adds), () -> gameParticipantService.createTeamInstance(request, principal), principal);
-    }
-
-    @Override
-    @Transactional
-    public List<TeamInstance> createTeamInstances(
-            List<CreateTeamInstanceRequest> requests, PlaygroundPrincipal principal) {
-        if (requests.isEmpty()) {
-            return gameParticipantService.createTeamInstances(requests, principal);
-        }
-        Long gameId = requests.getFirst().getGameId();
-        if (!requests.stream().allMatch(r -> gameId.equals(r.getGameId()))) {
-            throw new ParticipantBatchException();
-        }
-        GameAccess game = gameAccess(gameId);
-        assertMayCreateTeam(game, principal);
-        Game locked = lockedGame(gameId);
-        List<TeamAdd> adds = requests.stream().map(r -> createdTeam(locked, r)).toList();
-        admitToTeams(adds, principal);
-        return joining(
-                recordedGameIds(adds),
-                () -> gameParticipantService.createTeamInstances(requests, principal),
-                principal);
     }
 
     @Override
@@ -310,26 +260,12 @@ class UserRosterCommandsImpl implements UserRosterCommands {
     @Transactional
     public TeamInstance addUserToTeamInstance(Long teamInstanceId, Long userId, PlaygroundPrincipal principal) {
         TeamAccess team = teamAccess(teamInstanceId);
-        assertMayAddUsers(teamInstanceId, team, List.of(userId), principal);
-        List<TeamAdd> adds = List.of(lockedTeamAdd(teamInstanceId, team, List.of(userId)));
+        assertMayAddUser(teamInstanceId, team, userId, principal);
+        List<TeamAdd> adds = List.of(lockedTeamAdd(teamInstanceId, team, userId));
         admitToTeams(adds, principal);
         return joining(
                 recordedGameIds(adds),
                 () -> gameParticipantService.addUserToTeamInstance(teamInstanceId, userId, principal),
-                principal);
-    }
-
-    @Override
-    @Transactional
-    public TeamInstance addUsersToTeamInstance(Long teamInstanceId, Set<Long> userIds, PlaygroundPrincipal principal) {
-        TeamAccess team = teamAccess(teamInstanceId);
-        assertMayAddUsers(teamInstanceId, team, userIds, principal);
-        List<TeamAdd> adds = List.of(
-                lockedTeamAdd(teamInstanceId, team, Objects.requireNonNullElse(userIds, Collections.emptySet())));
-        admitToTeams(adds, principal);
-        return joining(
-                recordedGameIds(adds),
-                () -> gameParticipantService.addUsersToTeamInstance(teamInstanceId, userIds, principal),
                 principal);
     }
 
@@ -371,14 +307,14 @@ class UserRosterCommandsImpl implements UserRosterCommands {
         return lockedGame(gameId, () -> new ResourceNotFoundException("game", "id", gameId));
     }
 
-    private TeamAdd lockedTeamAdd(Long teamInstanceId, TeamAccess team, Collection<Long> userIds) {
+    private TeamAdd lockedTeamAdd(Long teamInstanceId, TeamAccess team, Long userId) {
         Game game = lockedGame(team.game().scope().gameId(), () -> teamNotFound(teamInstanceId));
         teamInstanceRepository.findWithLockById(teamInstanceId);
         List<Long> roster = rostersByTeamId(List.of(teamInstanceId)).get(teamInstanceId);
         if (roster == null) {
             throw teamNotFound(teamInstanceId);
         }
-        return new TeamAdd(game, teamInstanceId, false, userIds, roster);
+        return new TeamAdd(game, teamInstanceId, false, List.of(userId), roster);
     }
 
     private Game lockedGame(Long gameId, Supplier<ResourceNotFoundException> notFound) {
@@ -401,12 +337,12 @@ class UserRosterCommandsImpl implements UserRosterCommands {
         return rosters;
     }
 
-    private void admitIndividuals(Game game, Set<Long> newcomers, PlaygroundPrincipal principal) {
+    private void admitIndividual(Game game, Long newcomer, PlaygroundPrincipal principal) {
         if (game.isRecorded()) {
-            if (individualParticipantRepository.countByGame_Id(game.getId()) + newcomers.size() > SINGLES_SIDES) {
+            if (individualParticipantRepository.countByGame_Id(game.getId()) >= SINGLES_SIDES) {
                 throw new FullException();
             }
-            refuseSelfRemoved(game.getId(), newcomers, principal);
+            refuseSelfRemoved(game.getId(), Set.of(newcomer), principal);
         }
     }
 
@@ -488,16 +424,19 @@ class UserRosterCommandsImpl implements UserRosterCommands {
         return others;
     }
 
-    private void assertMayAddIndividuals(GameAccess game, Collection<Long> userIds, PlaygroundPrincipal principal) {
+    private void assertMayAddIndividual(GameAccess game, Long userId, PlaygroundPrincipal principal) {
         authorize(
                 INDIVIDUAL_PARTICIPANT,
                 PlaygroundResourceAction.CREATE,
-                RosterResources.individualPerUser(game.scope(), game.ownership(), game.invitees(), userIds),
+                List.of(new RosterCheck(
+                        null,
+                        RosterResources.individualParticipant(
+                                game.scope(), game.ownership(), game.invitees(), userId))),
                 principal);
     }
 
-    private void refuseSelfJoinAcrossABlock(GameAccess game, Collection<Long> userIds, PlaygroundPrincipal principal) {
-        if (userIds.contains(principal.id())) {
+    private void refuseSelfJoinAcrossABlock(GameAccess game, Long userId, PlaygroundPrincipal principal) {
+        if (userId.equals(principal.id())) {
             selfJoinAcrossABlock.refuse(
                     game.scope(),
                     game.ownership(),
@@ -511,14 +450,18 @@ class UserRosterCommandsImpl implements UserRosterCommands {
                 TEAM_INSTANCE, PlaygroundResourceAction.CREATE, List.of(teamCheckWithoutRoster(null, game)), principal);
     }
 
-    private void assertMayAddUsers(
-            Long teamInstanceId, TeamAccess team, Collection<Long> userIds, PlaygroundPrincipal principal) {
+    private void assertMayAddUser(Long teamInstanceId, TeamAccess team, Long userId, PlaygroundPrincipal principal) {
         GameAccess game = team.game();
         authorize(
                 TEAM_INSTANCE,
                 PlaygroundResourceAction.ADD_USER,
                 RosterResources.teamInstancePerTarget(
-                        teamInstanceId, game.scope(), game.ownership(), game.invitees(), team.rosterUserIds(), userIds),
+                        teamInstanceId,
+                        game.scope(),
+                        game.ownership(),
+                        game.invitees(),
+                        team.rosterUserIds(),
+                        List.of(userId)),
                 principal);
     }
 

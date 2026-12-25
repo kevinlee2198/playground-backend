@@ -313,8 +313,8 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
 
         assertTypename(
                 owner,
-                "sendGameInvitation(input: { gameId: %s, userId: %d })".formatted(gameId, strangerId),
-                "SendGameInvitationResponse");
+                "sendGameInvitations(input: { gameId: %s, userIds: [%d] })".formatted(gameId, strangerId),
+                "SendGameInvitationsResponse");
     }
 
     @Test

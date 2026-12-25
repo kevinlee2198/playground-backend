@@ -51,18 +51,6 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void stranger_addUsersSelfAndAnother_isRefused_nothingAdded() {
-            assertRefusedError(addUsers(stranger, teamId, stranger.id(), other.id()));
-            assertThat(roster(gameId)).isEmpty();
-        }
-
-        @Test
-        void stranger_addUsersWithEmptyList_isRefused() {
-            assertRefusedError(addUsers(stranger, teamId));
-            assertThat(roster(gameId)).isEmpty();
-        }
-
-        @Test
         void acceptedInvitee_addsSelf_privateGame_succeeds() {
             String privateGameId = createBasketballGame("PRIVATE");
             String privateTeamId = createTeam(privateGameId);
@@ -103,14 +91,12 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void editor_addUsersTwoOthers_succeeds() {
+        void editor_addsAnotherAccount_succeeds() {
             Account editor = editor("rtb-editor", gameId);
 
             assertTypename(
-                    addUsers(editor, teamId, stranger.id(), other.id()),
-                    "addUsersToTeamInstance",
-                    "AddUsersToTeamInstanceResponse");
-            assertThat(roster(gameId)).containsExactlyInAnyOrder(stranger.id(), other.id());
+                    addUser(editor, teamId, other.id()), "addUserToTeamInstance", "AddUserToTeamInstanceResponse");
+            assertThat(roster(gameId)).containsExactly(other.id());
         }
     }
 
@@ -134,12 +120,6 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
         @Test
         void stranger_addsAnotherAccount_publicGame_isRefused_noRow() {
             assertRefusedError(addIndividual(stranger, gameId, other.id()));
-            assertThat(individuals(gameId)).isEmpty();
-        }
-
-        @Test
-        void stranger_addGameParticipantsAnother_isRefused_noRow() {
-            assertRefusedError(addIndividuals(stranger, gameId, other.id()));
             assertThat(individuals(gameId)).isEmpty();
         }
 
@@ -187,10 +167,10 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
             teamId = createTeam(gameId);
             member = account("rtb-member");
             teammate = account("rtb-teammate");
-            assertTypename(
-                    addUsers(owner, teamId, member.id(), teammate.id()),
-                    "addUsersToTeamInstance",
-                    "AddUsersToTeamInstanceResponse");
+            for (Account player : List.of(member, teammate)) {
+                assertTypename(
+                        addUser(owner, teamId, player.id()), "addUserToTeamInstance", "AddUserToTeamInstanceResponse");
+            }
         }
 
         @Test
@@ -278,13 +258,13 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
         String invitationId = owner.tester()
                 .document("""
                         mutation {
-                          sendGameInvitation(input: { gameId: %s, userId: %s }) {
-                            ... on SendGameInvitationResponse { invitation { id } }
+                          sendGameInvitations(input: { gameId: %s, userIds: [%s] }) {
+                            ... on SendGameInvitationsResponse { invitations { id } }
                           }
                         }
                         """.formatted(gameId, invitee.id()))
                 .execute()
-                .path("sendGameInvitation.invitation.id")
+                .path("sendGameInvitations.invitations[0].id")
                 .entity(String.class)
                 .get();
         invitee.tester()
@@ -365,16 +345,6 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
                         """.formatted(teamId, userId)).execute();
     }
 
-    private static GraphQlTester.Response addUsers(Account caller, String teamId, String... userIds) {
-        return caller.tester()
-                .document("""
-                        mutation {
-                          addUsersToTeamInstance(input: { teamInstanceId: %s, userIds: [%s] }) { __typename }
-                        }
-                        """.formatted(teamId, String.join(", ", userIds)))
-                .execute();
-    }
-
     private static GraphQlTester.Response removeUser(Account caller, String teamId, String userId) {
         return caller.tester().document("""
                         mutation {
@@ -399,16 +369,6 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
                           addGameParticipant(input: { individual: { gameId: %s, userId: %s } }) { __typename }
                         }
                         """.formatted(gameId, userId)).execute();
-    }
-
-    private static GraphQlTester.Response addIndividuals(Account caller, String gameId, String... userIds) {
-        return caller.tester()
-                .document("""
-                        mutation {
-                          addGameParticipants(input: { individuals: { gameId: %s, userIds: [%s] } }) { __typename }
-                        }
-                        """.formatted(gameId, String.join(", ", userIds)))
-                .execute();
     }
 
     private static GraphQlTester.Response viewerCan(Account viewer, String gameId) {

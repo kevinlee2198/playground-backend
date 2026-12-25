@@ -91,41 +91,6 @@ class GameInvitationServiceImpl implements GameInvitationService {
 
     @Override
     @Transactional
-    public GameInvitation sendInvitation(Long gameId, Long inviteeUserId, PlaygroundPrincipal principal) {
-        GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(gameId));
-        Game game = gameRepository
-                .findWithLockById(gameId)
-                .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
-        parentLock.requireCovers(game);
-
-        var ownership = gameOwnershipResolver.resolve(gameId);
-        canUserPerformActionStrict(
-                permissionService,
-                principal,
-                GAME_RESOURCE_NAME,
-                game,
-                PlaygroundResourceAction.SEND_INVITATION,
-                ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()));
-        parentLock.requireWritable(gameId, GameWriteKind.INVITE);
-
-        if (INVITATION_BLOCKED_STATUSES.contains(game.getGameStatus())) {
-            throw new GameCompleteException();
-        }
-
-        GameInvitation existing = gameInvitationRepository
-                .findByGame_IdAndInvitee_Id(gameId, inviteeUserId)
-                .orElse(null);
-        if (existing != null && isOpen(existing)) {
-            return existing;
-        }
-        Set<Long> participantUserIds = gameParticipantUserIdResolver.resolveParticipantUserIds(gameId);
-        GameInvitation invitation = invite(game, inviteeUserId, existing, principal, ownership, participantUserIds);
-        gameEventPublisher.pushGameUpdated(gameId);
-        return invitation;
-    }
-
-    @Override
-    @Transactional
     public SentGameInvitations sendInvitations(Long gameId, List<Long> inviteeUserIds, PlaygroundPrincipal principal) {
         GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(gameId));
         Game game = gameRepository

@@ -10,7 +10,7 @@ public class ResourceNotFoundException extends RefusedException {
     private final Object fieldValue;
 
     public ResourceNotFoundException(String resourceName, String fieldName, Object fieldValue) {
-        super(getErrorMessage(resourceName, fieldName, fieldValue));
+        super(resourceName + " not found");
         this.resourceName = resourceName;
         this.fieldName = fieldName;
         this.fieldValue = fieldValue;
@@ -26,9 +26,5 @@ public class ResourceNotFoundException extends RefusedException {
 
     public Object getFieldValue() {
         return fieldValue;
-    }
-
-    public static String getErrorMessage(String resourceName, String fieldName, Object fieldValue) {
-        return String.format("%s not found with %s : '%s'", resourceName, fieldName, fieldValue);
     }
 }

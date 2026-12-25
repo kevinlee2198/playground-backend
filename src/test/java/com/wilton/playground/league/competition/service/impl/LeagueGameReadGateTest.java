@@ -104,7 +104,7 @@ class LeagueGameReadGateTest {
             when(leagueRepository.findById(LEAGUE_ID)).thenReturn(Optional.of(new League()));
             when(teamInstanceRepository.findByGame_IdIn(List.of(GAME_ID))).thenReturn(List.of());
             when(permissionContext.gameResultResource(any(), any(), any())).thenReturn(mock(PermissionResource.class));
-            doThrow(new GameNotFoundException(GAME_ID)).when(permissionContext).requireReadable(any(), any(), any());
+            doThrow(new GameNotFoundException()).when(permissionContext).requireReadable(any(), any(), any());
 
             assertThatThrownBy(() -> gate.requireReadableLeagueGame(GAME_ID, principal))
                     .isInstanceOf(GameNotFoundException.class);

@@ -327,10 +327,7 @@ class StatisticSaverTest {
         archived();
         BasketballStats stored = storedRow(3);
 
-        assertThatThrownBy(() -> save(assists(10L, 5)))
-                .isInstanceOfSatisfying(
-                        GameReadOnlyException.class,
-                        refusal -> assertThat(refusal.getGameId()).isEqualTo(GAME_ID));
+        assertThatThrownBy(() -> save(assists(10L, 5))).isInstanceOf(GameReadOnlyException.class);
         assertThat(stored.getAssists()).isEqualTo(3);
         verify(repository, never()).saveAll(any());
     }

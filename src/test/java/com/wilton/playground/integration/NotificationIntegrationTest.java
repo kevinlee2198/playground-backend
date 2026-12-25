@@ -247,13 +247,13 @@ class NotificationIntegrationTest extends AbstractIntegrationTest {
         private String invite(String gameId) {
             return owner.document("""
                             mutation {
-                              sendGameInvitation(input: { gameId: %s, userId: %d }) {
-                                ... on SendGameInvitationResponse { invitation { id } }
+                              sendGameInvitations(input: { gameId: %s, userIds: [%d] }) {
+                                ... on SendGameInvitationsResponse { invitations { id } }
                               }
                             }
                             """.formatted(gameId, playerId))
                     .execute()
-                    .path("sendGameInvitation.invitation.id")
+                    .path("sendGameInvitations.invitations[0].id")
                     .entity(String.class)
                     .get();
         }

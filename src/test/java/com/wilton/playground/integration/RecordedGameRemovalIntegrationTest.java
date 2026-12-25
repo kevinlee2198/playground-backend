@@ -73,31 +73,6 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
     }
 
     @Test
-    void singlesLogger_removesThemselvesInABatch_sideAndScoreStay_statsGone_recorded() {
-        String gameId = logTennisSingles(owner, me(), guest("Cy"), true);
-        saveOwnStats(owner, StatsMutation.TENNIS, gameId, "aces: 3");
-        Long rowId = singlesRowOf(gameId, owner);
-        List<Map<String, Object>> setsBefore = setScores(rowId);
-
-        Map<String, Object> removed = mutation(
-                owner,
-                "removeGameParticipants(input: { individuals: { ids: [%s] } })".formatted(rowId),
-                "... on RemoveGameParticipantsResponse { ids }");
-
-        assertThat(removed)
-                .containsEntry("__typename", "RemoveGameParticipantsResponse")
-                .containsEntry("ids", List.of(String.valueOf(rowId)));
-        assertThat(countFor("individual_participant", gameId)).isEqualTo(2);
-        Map<String, Object> row =
-                jdbcTemplate.queryForMap("SELECT user_id, vacated_at FROM individual_participant WHERE id = ?", rowId);
-        assertThat(row.get("user_id")).isNull();
-        assertThat(row.get("vacated_at")).isNotNull();
-        assertThat(setScores(rowId)).isNotEmpty().isEqualTo(setsBefore);
-        assertThat(statsCount(TENNIS_STATS, owner, gameId)).isZero();
-        assertThat(selfRemovals(gameId)).containsExactly(owner.id());
-    }
-
-    @Test
     void owner_deletesTheFormerPlayerSide_removesItAndItsScore() {
         String gameId = logTennisSingles(owner, me(), guest("Cy"), true);
         Long rowId = singlesRowOf(gameId, owner);
@@ -151,18 +126,18 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
     }
 
     @Test
-    void deleteTeamInstances_ownerDeletesBothTeams_everyonesStatsGone_ownerRecorded() {
+    void ownerDeletesBothTeams_everyonesStatsGone_onlyTheOwnerRecorded() {
         String gameId = scoredBasketball();
         Map<String, String> teams = teams(gameId);
         Account editor = editorOn(gameId, teams.get("B"));
         saveOwnStats(owner, StatsMutation.BASKETBALL, gameId, "assists: 2");
         saveOwnStats(editor, StatsMutation.BASKETBALL, gameId, "assists: 4");
 
-        assertThat(mutationTypename(
-                        owner,
-                        "removeGameParticipants(input: { teamInstances: { ids: [%s, %s] } })"
-                                .formatted(teams.get("A"), teams.get("B"))))
-                .isEqualTo("RemoveGameParticipantsResponse");
+        for (String teamId : teams.values()) {
+            assertThat(mutationTypename(
+                            owner, "removeGameParticipant(input: { teamInstance: { id: %s } })".formatted(teamId)))
+                    .isEqualTo("RemoveGameParticipantResponse");
+        }
 
         assertThat(countFor("team_instance", gameId)).isZero();
         assertThat(statsCount(BASKETBALL_STATS, owner, gameId)).isZero();

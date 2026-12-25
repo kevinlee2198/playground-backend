@@ -294,7 +294,7 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
                                 "reason",
                                 "ROLE_REQUIRED")),
                 arguments(
-                        new GameReadOnlyException(99L),
+                        new GameReadOnlyException(),
                         Map.of(
                                 "__typename",
                                 "ReadOnlyError",

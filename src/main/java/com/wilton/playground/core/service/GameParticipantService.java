@@ -48,8 +48,6 @@ public interface GameParticipantService {
 
     TeamInstance createTeamInstance(CreateTeamInstanceRequest request, PlaygroundPrincipal principal);
 
-    List<TeamInstance> createTeamInstances(List<CreateTeamInstanceRequest> requests, PlaygroundPrincipal principal);
-
     TeamInstance updateTeamInstance(UpdateTeamInstanceRequest request, PlaygroundPrincipal principal);
 
     List<TeamInstance> updateTeamInstances(List<UpdateTeamInstanceRequest> request, PlaygroundPrincipal principal);
@@ -62,11 +60,7 @@ public interface GameParticipantService {
 
     Optional<IndividualParticipant> deleteIndividualParticipant(Long id, PlaygroundPrincipal principal);
 
-    List<IndividualParticipant> deleteIndividualParticipants(Set<Long> ids, PlaygroundPrincipal principal);
-
     Optional<TeamInstance> deleteTeamInstance(Long id, PlaygroundPrincipal principal);
-
-    List<TeamInstance> deleteTeamInstances(Set<Long> ids, PlaygroundPrincipal principal);
 
     Window<TeamInstance> getTeamInstancesByGameId(Long gameId, Scrollable scrollable, PlaygroundPrincipal principal);
 
@@ -76,9 +70,6 @@ public interface GameParticipantService {
     Map<Long, List<PlaygroundUser>> getRosterInTeamInstances(Set<Long> teamIds, PlaygroundPrincipal principal);
 
     TeamInstance addUserToTeamInstance(Long teamInstanceId, Long userId, PlaygroundPrincipal principal)
-            throws ResourceNotFoundException;
-
-    TeamInstance addUsersToTeamInstance(Long teamInstanceId, Set<Long> userIds, PlaygroundPrincipal principal)
             throws ResourceNotFoundException;
 
     /**

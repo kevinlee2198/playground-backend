@@ -10,7 +10,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
 
 class GameParticipantRefusalIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
@@ -29,27 +28,6 @@ class GameParticipantRefusalIntegrationTest extends AbstractGameRecordingIntegra
         Places nowhere = new Places(MISSING, MISSING, MISSING, MISSING);
 
         assertRefused(owner, nowhere.in(call, owner.id()));
-    }
-
-    @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "removeGameParticipants(input: { teamInstances: { ids: [$team, %s] } })",
-                "removeGameParticipants(input: { individuals: { ids: [$participant, %s] } })"
-            })
-    void removingOnesOwnNextToAMissingOrAHiddenOne_isRefusedTheSameWay_andNothingIsRemoved(String call) {
-        Places own = places("PUBLIC");
-        Account stranger = account("participant-refusal-stranger");
-        Places hidden = places(stranger, "PRIVATE");
-        String hiddenId = call.contains("$team") ? hidden.team() : hidden.participant();
-        List<Map<String, Object>> before = savedPlayers();
-
-        Map<String, Object> missing = refusalWithoutReference(owner, own.in(call.formatted(MISSING), owner.id()));
-
-        assertThat(missing).containsEntry("__typename", "RefusedError");
-        assertThat(refusalWithoutReference(owner, own.in(call.formatted(hiddenId), owner.id())))
-                .isEqualTo(missing);
-        assertThat(savedPlayers()).isEqualTo(before);
     }
 
     @ParameterizedTest
@@ -108,12 +86,9 @@ class GameParticipantRefusalIntegrationTest extends AbstractGameRecordingIntegra
         return Stream.of(
                 "addGameParticipant(input: { teamInstance: { requestId: \"$request\", gameId: $game, name: \"New\", userIds: [$user] } })",
                 "addGameParticipant(input: { individual: { gameId: $singles, userId: $user } })",
-                "addGameParticipants(input: { teamInstances: { gameId: $game, teamInstances: [{ name: \"New\", userIds: [$user] }] } })",
-                "addGameParticipants(input: { individuals: { gameId: $singles, userIds: [$user] } })",
                 "updateGameParticipant(input: { teamInstance: { id: $team, userIds: [$user] } })",
                 "updateGameParticipants(input: { teamInstances: { teamInstances: [{ id: $team, userIds: [$user] }] } })",
-                "addUserToTeamInstance(input: { teamInstanceId: $team, userId: $user })",
-                "addUsersToTeamInstance(input: { teamInstanceId: $team, userIds: [$user] })");
+                "addUserToTeamInstance(input: { teamInstanceId: $team, userId: $user })");
     }
 
     private static Stream<String> otherCalls() {
@@ -123,8 +98,6 @@ class GameParticipantRefusalIntegrationTest extends AbstractGameRecordingIntegra
                 "updateGameParticipants(input: { individuals: { individuals: [{ id: $participant, metadata: { tennis: { setsWon: 1, sets: [] } } }] } })",
                 "removeGameParticipant(input: { teamInstance: { id: $team } })",
                 "removeGameParticipant(input: { individual: { id: $participant } })",
-                "removeGameParticipants(input: { teamInstances: { ids: [$team] } })",
-                "removeGameParticipants(input: { individuals: { ids: [$participant] } })",
                 "addGuestToTeamInstance(input: { teamInstanceId: $team, displayName: \"Dave\" })",
                 "removeUserFromTeamInstance(input: { teamInstanceId: $team, userId: $user })",
                 "removeUsersFromTeamInstance(input: { teamInstanceId: $team, userIds: [$user] })",

@@ -2,7 +2,6 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.wilton.playground.common.exception.ResourceNotFoundException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -240,7 +239,7 @@ class FollowRequestIntegrationTest extends AbstractIntegrationTest {
                     "__typename",
                     "FollowRequestNotFoundError",
                     "message",
-                    ResourceNotFoundException.getErrorMessage("FollowRequest", "id", Long.parseLong(requestId)),
+                    "FollowRequest not found",
                     "requestId",
                     requestId);
         }

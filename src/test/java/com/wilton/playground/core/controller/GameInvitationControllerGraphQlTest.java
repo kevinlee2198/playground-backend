@@ -147,43 +147,6 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void sendGameInvitation_success_returnsSendGameInvitationResponse() {
-        var principal = TestConstants.principal(1L);
-        setAuthentication(principal);
-        stubNoBlockedUsers(principal.id());
-        stubConversionService();
-
-        GameInvitation invitation = buildInvitation(10L, 1L, 1L, 2L);
-        when(gameInvitationService.sendInvitation(eq(1L), eq(2L), eq(principal)))
-                .thenReturn(invitation);
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          sendGameInvitation(input: { gameId: 1, userId: 2 }) {
-                            __typename
-                            ... on SendGameInvitationResponse {
-                              invitation {
-                                id
-                                status
-                              }
-                            }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("sendGameInvitation.__typename")
-                .entity(String.class)
-                .isEqualTo("SendGameInvitationResponse")
-                .path("sendGameInvitation.invitation.id")
-                .entity(String.class)
-                .isEqualTo("10")
-                .path("sendGameInvitation.invitation.status")
-                .entity(String.class)
-                .isEqualTo("PENDING");
-    }
-
-    @Test
     void sendGameInvitations_100People_isNotRefusedByValidation() {
         var principal = TestConstants.principal(1L);
         setAuthentication(principal);

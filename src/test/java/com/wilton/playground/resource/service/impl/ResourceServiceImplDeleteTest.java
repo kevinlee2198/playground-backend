@@ -35,6 +35,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -122,6 +123,13 @@ class ResourceServiceImplDeleteTest {
         when(guard.check(any(), any(), any())).thenReturn(decision);
     }
 
+    private static void assertResourceNotFound(ThrowingCallable call) {
+        assertThatThrownBy(call)
+                .isInstanceOfSatisfying(
+                        ResourceNotFoundException.class,
+                        e -> assertThat(e.getResourceName()).isEqualTo("resource_metadata"));
+    }
+
     private void assertNothingDeleted() {
         verify(resourceMetadataRepository, never()).delete(any(ResourceMetadata.class));
         verify(s3StorageClient, never()).deleteObject(any());
@@ -156,9 +164,7 @@ class ResourceServiceImplDeleteTest {
     void deleteResource_gameOrChatRow_throwsNotFound_beforeGuard_keepsRow(UploadPurpose purpose) {
         row.setPurpose(purpose);
 
-        assertThatThrownBy(() -> service.deleteResource(RESOURCE_ID, principal))
-                .isInstanceOf(ResourceNotFoundException.class)
-                .hasMessageContaining(RESOURCE_ID.toString());
+        assertResourceNotFound(() -> service.deleteResource(RESOURCE_ID, principal));
 
         verifyNoInteractions(guard);
         assertNothingDeleted();
@@ -169,9 +175,7 @@ class ResourceServiceImplDeleteTest {
         when(resourceMetadataRepository.findByIdAndResourceStatus(RESOURCE_ID, ResourceStatus.PERMANENT))
                 .thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.deleteResource(RESOURCE_ID, principal))
-                .isInstanceOf(ResourceNotFoundException.class)
-                .hasMessageContaining(RESOURCE_ID.toString());
+        assertResourceNotFound(() -> service.deleteResource(RESOURCE_ID, principal));
 
         verifyNoInteractions(guard);
         verifyNoInteractions(advisoryLock);
@@ -191,9 +195,7 @@ class ResourceServiceImplDeleteTest {
     void guardNotFound_isResourceNotFound_deletesNothing_noSlot() {
         guardDecides(new UploadTargetDecision.NotFound());
 
-        assertThatThrownBy(() -> service.deleteResource(RESOURCE_ID, principal))
-                .isInstanceOf(ResourceNotFoundException.class)
-                .hasMessageContaining(RESOURCE_ID.toString());
+        assertResourceNotFound(() -> service.deleteResource(RESOURCE_ID, principal));
 
         verifyNoInteractions(advisoryLock);
         assertNothingDeleted();
@@ -241,9 +243,7 @@ class ResourceServiceImplDeleteTest {
     void rowReplacedWhileWaitingOnTheSlot_isResourceNotFound_deletesNothing() {
         when(resourceMetadataRepository.existsById(RESOURCE_ID)).thenReturn(false);
 
-        assertThatThrownBy(() -> service.deleteResource(RESOURCE_ID, principal))
-                .isInstanceOf(ResourceNotFoundException.class)
-                .hasMessageContaining(RESOURCE_ID.toString());
+        assertResourceNotFound(() -> service.deleteResource(RESOURCE_ID, principal));
 
         verify(advisoryLock).lock(List.of("USER_PROFILE_PICTURE:" + OWNER));
         assertNothingDeleted();
@@ -311,9 +311,7 @@ class ResourceServiceImplDeleteTest {
     void deleteForOwningModule_missingRow_throwsNotFound() {
         when(resourceMetadataRepository.findById(99L)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.deleteForOwningModule(99L))
-                .isInstanceOf(ResourceNotFoundException.class)
-                .hasMessageContaining("99");
+        assertResourceNotFound(() -> service.deleteForOwningModule(99L));
         verify(s3StorageClient, never()).deleteObject(any());
     }
 

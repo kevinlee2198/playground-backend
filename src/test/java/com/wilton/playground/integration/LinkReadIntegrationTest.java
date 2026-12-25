@@ -403,9 +403,9 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 """.formatted(UUID.randomUUID()));
         assertThat(mutationTypename(
                         player,
-                        "addGameParticipants(input: { individuals: { gameId: %s, userIds: [%d] } })"
+                        "addGameParticipant(input: { individual: { gameId: %s, userId: %d } })"
                                 .formatted(gameId, player.id())))
-                .isEqualTo("AddGameParticipantsResponse");
+                .isEqualTo("AddGameParticipantResponse");
         return gameId;
     }
 

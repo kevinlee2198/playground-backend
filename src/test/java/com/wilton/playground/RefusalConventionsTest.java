@@ -1,5 +1,6 @@
 package com.wilton.playground;
 
+import static java.util.Map.entry;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaAccess;
@@ -21,6 +22,7 @@ import com.wilton.playground.core.exception.PlayerNotAddableException;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.user.exception.UserBlockedException;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -32,38 +34,49 @@ class RefusalConventionsTest {
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
             .importPackages("com.wilton.playground");
 
-    private static final Set<String> CONVERTED = Set.of(
-            "com.wilton.playground.core.controller.GameController",
-            "com.wilton.playground.core.controller.GameInvitationController",
-            "com.wilton.playground.core.controller.GameMemberController",
-            "com.wilton.playground.core.controller.GameParticipantController",
-            "com.wilton.playground.core.controller.GameRecordingController",
-            "com.wilton.playground.core.service.impl.GameInvitationServiceImpl",
-            "com.wilton.playground.core.service.impl.GameLifecycleServiceImpl",
-            "com.wilton.playground.core.service.impl.GameMemberServiceImpl",
-            "com.wilton.playground.core.service.impl.GameMetadataServiceImpl",
-            "com.wilton.playground.core.service.impl.GameParticipantServiceImpl",
-            "com.wilton.playground.core.service.impl.GameRecordingServiceImpl",
-            "com.wilton.playground.core.service.impl.GameServiceImpl",
-            "com.wilton.playground.core.service.impl.GameStartResolver",
-            "com.wilton.playground.core.service.impl.ParticipantMetadataServiceImpl",
-            "com.wilton.playground.core.service.impl.RosterResources",
-            "com.wilton.playground.core.service.impl.UserRosterCommandsImpl",
-            GameWriteGate.class.getName(),
-            GameStatus.class.getName());
+    private static final String CONVERTED_PACKAGE = "com.wilton.playground.core";
 
-    private static final Set<String> REPORTS_OF_OUR_OWN_BUGS = Set.of(
-            "GameController.games creates IllegalArgumentException",
-            "GuestController.guests creates IllegalArgumentException",
-            "GuestController.decode creates IllegalArgumentException",
-            "UpdateGameInputGraphQLDtoToUpdateGameRequest.convertMetadataInput creates IllegalArgumentException",
-            "GameVisibilityAttributeMaps.requireEqTrue creates IllegalArgumentException",
-            "GameMemberServiceImpl.transferOwnership creates IllegalStateException",
-            "GameRecordingServiceImpl.requireStoredRule creates IllegalStateException",
-            "GuestServiceImpl.fetch creates IllegalArgumentException",
-            "ParticipantMetadataServiceImpl.createIndividualMetadata creates UnsupportedOperationException",
-            "ParticipantMetadataServiceImpl.updateIndividualMetadata creates UnsupportedOperationException",
-            "RosterResources.assertAllPermitted creates IllegalArgumentException");
+    private static final Set<String> NOT_YET_CONVERTED = Set.of(
+            "com.wilton.playground.core.controller.GameMediaController",
+            "com.wilton.playground.core.service.impl.GameMediaServiceImpl",
+            "com.wilton.playground.core.service.impl.LinkSubmissionRateLimiterImpl",
+            "com.wilton.playground.core.service.impl.ResolveUrlRateLimiterImpl",
+            "com.wilton.playground.core.service.impl.UrlResolutionServiceImpl");
+
+    private static final Map<String, String> REPORTS_OF_OUR_OWN_BUGS = Map.ofEntries(
+            entry(
+                    "GameController.games creates IllegalArgumentException",
+                    "a query: the app asked for the distance order without a place"),
+            entry(
+                    "GuestController.guests creates IllegalArgumentException",
+                    "a query: the app asked for a page size or a search text outside the limits"),
+            entry(
+                    "GuestController.decode creates IllegalArgumentException",
+                    "a query: the app sent a cursor this server did not make"),
+            entry(
+                    "GuestServiceImpl.fetch creates IllegalArgumentException",
+                    "a query: the app sent a cursor of another list"),
+            entry(
+                    "UpdateGameInputGraphQLDtoToUpdateGameRequest.convertMetadataInput creates IllegalArgumentException",
+                    "@oneOf lets no other input through: a sport is missing in the converter"),
+            entry(
+                    "GameVisibilityAttributeMaps.requireEqTrue creates IllegalArgumentException",
+                    "the policy compares link_access in a way this map does not know"),
+            entry(
+                    "GameMemberServiceImpl.transferOwnership creates IllegalStateException",
+                    "every game has an owner row"),
+            entry(
+                    "GameRecordingServiceImpl.requireStoredRule creates IllegalStateException",
+                    "the settings just saved have another format than the ones asked for"),
+            entry(
+                    "ParticipantMetadataServiceImpl.createIndividualMetadata creates UnsupportedOperationException",
+                    "a player on their own in a sport that is played in teams only"),
+            entry(
+                    "ParticipantMetadataServiceImpl.updateIndividualMetadata creates UnsupportedOperationException",
+                    "a player on their own in a sport that is played in teams only"),
+            entry(
+                    "RosterResources.assertAllPermitted creates IllegalArgumentException",
+                    "a caller that checks nothing would pass as permitted"));
 
     private static final Set<Class<?>> INTERNAL_FAULTS = Set.of(GameParentLockMismatchException.class);
 
@@ -71,8 +84,11 @@ class RefusalConventionsTest {
             Set.of(RefusedException.class, InputException.class, RateLimitedException.class);
 
     @Test
-    void theScopeHoldsEveryConvertedClass_andTheBodiesOfItsConstants() {
-        assertThat(convertedClasses().map(JavaClass::getName)).containsAll(CONVERTED);
+    void theScopeIsThePackage_withoutTheClassesNotYetConverted_andHoldsTheBodiesOfTheStatuses() {
+        assertThat(MAIN.stream().map(JavaClass::getName)).containsAll(NOT_YET_CONVERTED);
+        assertThat(convertedClasses().map(JavaClass::getName))
+                .contains(GameWriteGate.class.getName())
+                .doesNotContainAnyElementsOf(NOT_YET_CONVERTED);
         assertThat(convertedClasses()
                         .filter(type ->
                                 type.isAssignableTo(GameStatus.class) && !type.isEquivalentTo(GameStatus.class)))
@@ -86,7 +102,7 @@ class RefusalConventionsTest {
                         .filter(creation -> !creation.getTargetOwner().isEquivalentTo(MatchException.class))
                         .filter(creation -> !creation.getTargetOwner().isAssignableTo(AccessDeniedException.class))
                         .map(RefusalConventionsTest::describe)
-                        .filter(creation -> !REPORTS_OF_OUR_OWN_BUGS.contains(creation)))
+                        .filter(creation -> !REPORTS_OF_OUR_OWN_BUGS.containsKey(creation)))
                 .as("The person is told to try again for these: throw a named refusal or input error")
                 .isEmpty();
     }
@@ -118,9 +134,13 @@ class RefusalConventionsTest {
 
     private static Stream<JavaClass> convertedClasses() {
         return MAIN.stream()
-                .filter(type -> CONVERTED.stream()
-                        .anyMatch(name ->
-                                type.getName().equals(name) || type.getName().startsWith(name + "$")));
+                .filter(type -> type.getName().startsWith(CONVERTED_PACKAGE + ".")
+                        || isOrIsInside(type, GameStatus.class.getName()))
+                .filter(type -> NOT_YET_CONVERTED.stream().noneMatch(name -> isOrIsInside(type, name)));
+    }
+
+    private static boolean isOrIsInside(JavaClass type, String name) {
+        return type.getName().equals(name) || type.getName().startsWith(name + "$");
     }
 
     private static Stream<JavaAccess<?>> createdExceptions() {
@@ -128,7 +148,16 @@ class RefusalConventionsTest {
                 .<JavaAccess<?>>flatMap(type -> Stream.concat(
                         type.getConstructorCallsFromSelf().stream(), type.getConstructorReferencesFromSelf().stream()))
                 .filter(creation -> creation.getTargetOwner().isAssignableTo(Throwable.class))
+                .filter(creation -> !isCallToSuper(creation))
                 .filter(creation -> !creation.getOrigin().getName().equals("$deserializeLambda$"));
+    }
+
+    private static boolean isCallToSuper(JavaAccess<?> creation) {
+        return creation.getOrigin().isConstructor()
+                && creation.getOriginOwner()
+                        .getRawSuperclass()
+                        .filter(creation.getTargetOwner()::equals)
+                        .isPresent();
     }
 
     private static boolean isOurs(JavaAccess<?> creation) {

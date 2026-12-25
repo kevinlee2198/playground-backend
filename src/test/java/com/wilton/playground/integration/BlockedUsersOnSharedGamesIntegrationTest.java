@@ -435,15 +435,15 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
     }
 
     @Test
-    void addUsersToTeamInstance_responseRosterHidesTheBlocked() {
+    void addUserToTeamInstance_responseRosterHidesTheBlocked() {
         Account added = account("bur-added");
         String homeId = addTeam(createPublicBasketballGameAndGetId(owner.tester()), "Home", member);
         block(member, owner);
 
         List<Map<String, Object>> roster = teamInstanceResponseRoster(
                 owner,
-                "addUsersToTeamInstance(input: { teamInstanceId: %s, userIds: [%s] })".formatted(homeId, added.id()),
-                "AddUsersToTeamInstanceResponse");
+                "addUserToTeamInstance(input: { teamInstanceId: %s, userId: %s })".formatted(homeId, added.id()),
+                "AddUserToTeamInstanceResponse");
 
         assertVisibleThenHidden(roster, added, member);
     }
@@ -668,11 +668,13 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
 
     private String singlesGame() {
         String gameId = createTennisSinglesGameAndGetId(owner.tester());
-        assertThat(mutationTypename(
-                        owner,
-                        "addGameParticipants(input: { individuals: { gameId: %s, userIds: [%s, %s] } })"
-                                .formatted(gameId, viewer.id(), member.id())))
-                .isEqualTo("AddGameParticipantsResponse");
+        for (Account player : List.of(viewer, member)) {
+            assertThat(mutationTypename(
+                            owner,
+                            "addGameParticipant(input: { individual: { gameId: %s, userId: %s } })"
+                                    .formatted(gameId, player.id())))
+                    .isEqualTo("AddGameParticipantResponse");
+        }
         return gameId;
     }
 

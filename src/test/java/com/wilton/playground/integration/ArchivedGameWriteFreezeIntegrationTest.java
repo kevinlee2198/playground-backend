@@ -629,12 +629,12 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
 
     private Long invite(Competition competition, Long inviteeId) {
         return Long.parseLong(admin.document("""
-                        mutation { sendGameInvitation(input: { gameId: "%d", userId: "%d" }) {
-                          ... on SendGameInvitationResponse { invitation { id } }
+                        mutation { sendGameInvitations(input: { gameId: "%d", userIds: ["%d"] }) {
+                          ... on SendGameInvitationsResponse { invitations { id } }
                         } }
                         """.formatted(competition.gameId(), inviteeId))
                 .execute()
-                .path("sendGameInvitation.invitation.id")
+                .path("sendGameInvitations.invitations[0].id")
                 .entity(String.class)
                 .get());
     }

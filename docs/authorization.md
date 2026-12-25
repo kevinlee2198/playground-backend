@@ -167,18 +167,19 @@ games(filter: { organizedByMe: true }) { ... }
 
 ### Editor Management Mutations
 
-| Mutation                       | Who Can Call | Success Response                               | Error Responses                          |
-| ------------------------------ | ------------ | ---------------------------------------------- | ---------------------------------------- |
-| `addGameEditor(input)`         | Owner only   | `AddGameEditorResponse { gameMember }`         | `GameNotFoundError`, `UserNotFoundError` |
-| `removeGameEditor(input)`      | Owner only   | `RemoveGameEditorResponse { id }`              | `GameNotFoundError`, `UserNotFoundError` |
-| `transferGameOwnership(input)` | Owner only   | `TransferGameOwnershipResponse { gameMember }` | `GameNotFoundError`, `UserNotFoundError` |
+| Mutation                       | Who Can Call | Success Response                               | Error Response |
+| ------------------------------ | ------------ | ---------------------------------------------- | -------------- |
+| `addGameEditor(input)`         | Owner only   | `AddGameEditorResponse { gameMember }`         | `RefusedError` |
+| `removeGameEditor(input)`      | Owner only   | `RemoveGameEditorResponse { id }`              | `RefusedError` |
+| `transferGameOwnership(input)` | Owner only   | `TransferGameOwnershipResponse { gameMember }` | `RefusedError` |
 
 **Transfer behavior:** The current owner becomes an EDITOR, and the target user becomes the new OWNER. If the target was already an EDITOR, they are promoted. If they had no role, a new OWNER membership is created.
 
 **Service-layer restrictions** (not expressible in Cerbos policy alone):
 
-- **Cannot add duplicate member:** If the user already has a role (OWNER or EDITOR), `addGameEditor` throws `IllegalStateException`.
-- **Cannot remove the owner:** `removeGameEditor` rejects attempts to remove the OWNER. Use `transferGameOwnership` first.
+- **Adding someone who has a role:** If the user is already OWNER or EDITOR, `addGameEditor` succeeds and returns their membership unchanged.
+- **New member must exist and not be blocked:** `addGameEditor` and `transferGameOwnership` refuse someone without a role who does not exist or is in a block with the caller, in either direction. The answer is the same for all of them.
+- **Cannot remove the owner:** `removeGameEditor` refuses to remove the OWNER. Use `transferGameOwnership` first.
 
 ### Game Properties Relevant to Authorization
 
@@ -209,24 +210,24 @@ Game participants are either **TeamInstance** (team sports) or **IndividualParti
 | Operation                  | Who Can Do It         | GraphQL                                           |
 | -------------------------- | --------------------- | ------------------------------------------------- |
 | Read                       | Any user or anonymous | via `game.participants`                           |
-| Create                     | Game owner or editor  | `addGameParticipant`, `addGameParticipants`       |
+| Create                     | Game owner or editor  | `addGameParticipant`                              |
 | Update (name, description) | Game owner or editor  | `updateGameParticipant`, `updateGameParticipants` |
-| Delete                     | Game owner or editor  | `removeGameParticipant`, `removeGameParticipants` |
+| Delete                     | Game owner or editor  | `removeGameParticipant`                           |
 
 **Score updates** on team instances follow the [Scores](#scores-participant-metadata) rules below.
 
 ### Individual Participant
 
-| Operation            | Who Can Do It              | Condition                                   | GraphQL                                     |
-| -------------------- | -------------------------- | ------------------------------------------- | ------------------------------------------- |
-| Read                 | Any user or anonymous      |                                             | via `game.participants`                     |
-| Create (join)        | Game owner or editor       | Always                                      | `addGameParticipant`, `addGameParticipants` |
-| Create (self-join)   | Any authenticated user     | Game visibility is `PUBLIC`                 | `addGameParticipant`                        |
-| Create (self-join)   | Accepted invitee           | Game visibility is `PROTECTED` or `PRIVATE` | `addGameParticipant`                        |
-| Update               | Game owner or editor       | Always                                      | `updateGameParticipant`                     |
-| Update (own)         | The participant themselves | Always                                      | `updateGameParticipant`                     |
-| Delete (remove)      | Game owner or editor       | Always                                      | `removeGameParticipant`                     |
-| Delete (self-remove) | The participant themselves | Always                                      | `removeGameParticipant`                     |
+| Operation            | Who Can Do It              | Condition                                   | GraphQL                 |
+| -------------------- | -------------------------- | ------------------------------------------- | ----------------------- |
+| Read                 | Any user or anonymous      |                                             | via `game.participants` |
+| Create (join)        | Game owner or editor       | Always                                      | `addGameParticipant`    |
+| Create (self-join)   | Any authenticated user     | Game visibility is `PUBLIC`                 | `addGameParticipant`    |
+| Create (self-join)   | Accepted invitee           | Game visibility is `PROTECTED` or `PRIVATE` | `addGameParticipant`    |
+| Update               | Game owner or editor       | Always                                      | `updateGameParticipant` |
+| Update (own)         | The participant themselves | Always                                      | `updateGameParticipant` |
+| Delete (remove)      | Game owner or editor       | Always                                      | `removeGameParticipant` |
+| Delete (self-remove) | The participant themselves | Always                                      | `removeGameParticipant` |
 
 ### Players on a Team
 
@@ -714,7 +715,7 @@ This section documents the **exact behavior** for every query and nested field w
 
 **`notifications`** — User notifications
 
-- **Behavior:** **Unaffected** — all notifications are returned. Blocking is enforced at creation time: mutations that trigger notifications (`followUser`, `sendGameInvitation`) already reject blocked users, so notifications from blocked users cannot be created.
+- **Behavior:** **Unaffected** — all notifications are returned. Blocking is enforced at creation time: mutations that trigger notifications (`followUser`, `sendGameInvitations`) already leave out or refuse blocked users, so notifications from blocked users cannot be created.
 
 **`chatEvents` subscription** — Chat event stream
 
@@ -775,7 +776,7 @@ The `id` is always preserved so the frontend can still reference the player stru
 | `addChatRoomMember`             | **Mutual follow required** — returns `MutualFollowRequiredError`; implicitly prevents blocked users since blocking destroys follows                                                                                |
 | `followers(...)`                | **Filtered** — blocked users excluded from results                                                                                                                                                                 |
 | `following(...)`                | **Filtered** — blocked users excluded from results                                                                                                                                                                 |
-| `sendGameInvitation`            | **Blocked** — returns `UserBlockedError` via result union (bidirectional)                                                                                                                                          |
+| `sendGameInvitations`           | **Filtered** — someone blocked in either direction gets no new invitation and is in `notInvited`, without a reason                                                                                                 |
 | `notifications`                 | **Unaffected** — blocking enforced at creation time (mutations reject blocked users)                                                                                                                               |
 | `followUser`                    | **Blocked** — returns `UserBlockedError` via result union                                                                                                                                                          |
 | `blockUser`                     | **Restricted** — returns `SelfActionError` if self, `UserNotFoundError` if target doesn't exist                                                                                                                    |
@@ -832,23 +833,20 @@ There is no `DECLINED` status — declining deletes the invitation row entirely 
 
 ### Invitation Operations
 
-| Operation               | Who Can Do It                | GraphQL                                     |
-| ----------------------- | ---------------------------- | ------------------------------------------- |
-| Send invitation         | Game owner or editor         | `sendGameInvitation`, `sendGameInvitations` |
-| Cancel invitation       | Game owner or editor         | `cancelGameInvitation`                      |
-| Accept invitation       | The invitee only             | `acceptGameInvitation`                      |
-| Decline invitation      | The invitee only             | `declineGameInvitation`                     |
-| View game's invitations | Game owner or editor         | `Game.invitations(...)`                     |
-| View own invitation     | The invitee (via game field) | `Game.viewerInvitation`                     |
+| Operation               | Who Can Do It                | GraphQL                 |
+| ----------------------- | ---------------------------- | ----------------------- |
+| Send invitations        | Game owner or editor         | `sendGameInvitations`   |
+| Cancel invitation       | Game owner or editor         | `cancelGameInvitation`  |
+| Accept invitation       | The invitee only             | `acceptGameInvitation`  |
+| Decline invitation      | The invitee only             | `declineGameInvitation` |
+| View game's invitations | Game owner or editor         | `Game.invitations(...)` |
+| View own invitation     | The invitee (via game field) | `Game.viewerInvitation` |
 
 ### Send Restrictions
 
-- **Game must not be COMPLETE** — returns `GameCompleteError`
-- **Bidirectional block check** — returns `UserBlockedError` if either party has blocked the other
-- **No duplicate PENDING invitations** — returns `AlreadyInvitedError`
-- **Already a participant** — returns `AlreadyParticipantError` (checks both team players and individual participants)
-- **Self-invitation silently skipped** — manager already has access
-- **Manager invitation silently skipped** — already has full access
+- **The game must still be open** — a game that is `COMPLETE` or `FINALIZED`, or whose league or group is archived, refuses the whole call with `RefusedError`
+- **Already has a PENDING invitation** — a success: the open invitation is returned again and nobody is notified twice
+- **Not invited** — someone who does not exist, is blocked in either direction, already plays in the game (on a team or individually), or is the owner, an editor or the sender gets no invitation and is in `notInvited`
 
 ### Re-Inviting
 
@@ -858,9 +856,9 @@ A user can be re-invited after:
 - **Cancellation** — the old `CANCELLED` row is reused and reset to `PENDING`
 - **Departure after accept** — the old `ACCEPTED` row is reused and reset to `PENDING`
 
-### Bulk Invitations
+### Several People at Once
 
-`sendGameInvitations` uses partial-failure semantics: valid invitations succeed, per-invitee results are returned with individual success/error status. Game-level errors (`GameNotFoundError`, `GameCompleteError`) fail the entire operation.
+`sendGameInvitations` invites everyone it can. `invitations` holds the open invitation of everyone asked who has one now, and `notInvited` the ids of the others; why is never said. A refusal about the game or the caller is a `RefusedError`, and nothing is sent.
 
 ### Frontend Fields for Invitations
 
@@ -931,7 +929,7 @@ The backend uses two error channels:
 
 1. **Result unions (domain errors):** Every mutation returns a union type (e.g., `CreateDirectMessageResult = CreateDirectMessageResponse | UserBlockedError`). Domain errors like "not found", "invalid state", or "blocked" are returned as typed error objects in the response `data`, not in the GraphQL `errors` array. Clients should use `... on Error { message }` as a catch-all or match specific error types.
 
-2. **GraphQL errors array (infrastructure errors):** Authentication failures (`UNAUTHORIZED`) and authorization failures (`FORBIDDEN`) from Spring Security's `@PreAuthorize` checks are returned in the standard GraphQL `errors` array, with two exceptions: a signed-in caller who may not save statistics gets `NotAllowedError` in the result union, and a converted mutation (one that is not in `UnconvertedMutations`, so far `endGame`) answers `RefusedError`. A caller who is not signed in still gets `UNAUTHORIZED` in the `errors` array. These indicate the user lacks the role or permission to call the mutation at all.
+2. **GraphQL errors array (infrastructure errors):** Authentication failures (`UNAUTHORIZED`) and authorization failures (`FORBIDDEN`) from Spring Security's `@PreAuthorize` checks are returned in the standard GraphQL `errors` array, with two exceptions: a signed-in caller who may not save statistics gets `NotAllowedError` in the result union, and a converted mutation (one that is not in `UnconvertedMutations`; every mutation on a game, its editors, players and invitations is converted) answers `RefusedError`. A caller who is not signed in still gets `UNAUTHORIZED` in the `errors` array. These indicate the user lacks the role or permission to call the mutation at all.
 
 The frontend should:
 
@@ -941,16 +939,16 @@ The frontend should:
 
 Common error scenarios:
 
-- Attempting to modify a game you don't own or edit -> `FORBIDDEN` in GraphQL errors array (Cerbos authorization); ending it -> `RefusedError` via result union
-- Attempting to delete a game as an editor (not owner) -> `FORBIDDEN` in GraphQL errors array (Cerbos authorization)
-- Attempting to modify finalized results as a participant -> `FORBIDDEN` in GraphQL errors array (Cerbos authorization) for scores; a statistics save returns `NotAllowedError` with reason `ROLE_REQUIRED`
-- Attempting to finalize a game that is not `COMPLETE` -> `InvalidGameStatusTransitionError` via result union
-- Attempting to unfinalize a game that is not `FINALIZED` -> `InvalidGameStatusTransitionError` via result union
-- Attempting to invite a user to a completed game -> `GameCompleteError` via result union
-- Attempting to invite an already-invited user -> `AlreadyInvitedError` via result union
-- Attempting to invite an already-participating user -> `AlreadyParticipantError` via result union
-- Attempting to invite a blocked user -> `UserBlockedError` via result union
-- Attempting to accept/decline a non-PENDING invitation -> `InvalidInvitationStatusError` via result union
+- Attempting to modify a game you don't own or edit -> `RefusedError` via result union
+- Attempting to delete a game as an editor (not owner) -> `RefusedError` via result union
+- Attempting to modify finalized results as a participant -> `RefusedError` via result union for scores; a statistics save returns `NotAllowedError` with reason `ROLE_REQUIRED`
+- Attempting to finalize a game that is not `COMPLETE` -> `RefusedError` via result union
+- Attempting to unfinalize a game that is not `FINALIZED` -> `RefusedError` via result union
+- Attempting to invite a user to a completed game -> `RefusedError` via result union
+- Attempting to invite an already-invited user -> success with the open invitation
+- Attempting to invite an already-participating or blocked user -> success with the user's id in `notInvited`
+- Attempting to accept an invitation you already accepted -> success
+- Attempting to accept a cancelled invitation, or to decline one that is not PENDING -> `RefusedError` via result union
 - Attempting to create a DM with a blocked user -> `UserBlockedError` via result union
 - Attempting to follow a blocked user -> `UserBlockedError` via result union
 - Attempting to remove an admin as another admin -> `InsufficientRoleError` via result union

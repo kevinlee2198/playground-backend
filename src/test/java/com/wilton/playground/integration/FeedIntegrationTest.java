@@ -566,16 +566,13 @@ class FeedIntegrationTest extends AbstractGameRecordingIntegrationTest {
         String gameId = createGame(owner, """
                 tennis: { requestId: "%s", startDate: "%s", metadata: { format: SINGLES }, visibility: %s }
                 """.formatted(UUID.randomUUID(), startIso, visibility));
-        owner.tester()
-                .document("""
-                        mutation {
-                          addGameParticipants(input: { individuals: { gameId: %s, userIds: [%s] } }) { __typename }
-                        }
-                        """.formatted(gameId, userIds(players)))
-                .execute()
-                .path("addGameParticipants.__typename")
-                .entity(String.class)
-                .isEqualTo("AddGameParticipantsResponse");
+        for (Account player : players) {
+            assertThat(mutationTypename(
+                            owner,
+                            "addGameParticipant(input: { individual: { gameId: %s, userId: %s } })"
+                                    .formatted(gameId, player.id())))
+                    .isEqualTo("AddGameParticipantResponse");
+        }
         return gameId;
     }
 
@@ -631,13 +628,13 @@ class FeedIntegrationTest extends AbstractGameRecordingIntegrationTest {
         return owner.tester()
                 .document("""
                         mutation {
-                          sendGameInvitation(input: { gameId: %s, userId: %d }) {
-                            ... on SendGameInvitationResponse { invitation { id } }
+                          sendGameInvitations(input: { gameId: %s, userIds: [%d] }) {
+                            ... on SendGameInvitationsResponse { invitations { id } }
                           }
                         }
                         """.formatted(gameId, invitee.id()))
                 .execute()
-                .path("sendGameInvitation.invitation.id")
+                .path("sendGameInvitations.invitations[0].id")
                 .entity(String.class)
                 .get();
     }

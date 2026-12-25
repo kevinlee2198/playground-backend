@@ -409,37 +409,6 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void groupAdminWhoDidNotMaterialize_removesTeamsInBatch() {
-        String seriesId = createBasketballSeries(admin, "CreateGameSeriesResponse");
-        String gameId = materialize(member, seriesId, today, true);
-        List<String> teamInstanceIds = List.of("Shirts", "Skins").stream()
-                .map(name -> admin.document("""
-                                mutation {
-                                  addGameParticipant(input: { teamInstance: { requestId: "%s", gameId: %s, name: "%s" } }) {
-                                    ... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }
-                                  }
-                                }
-                                """.formatted(UUID.randomUUID(), gameId, name))
-                        .execute()
-                        .path("addGameParticipant.participant.id")
-                        .entity(String.class)
-                        .get())
-                .toList();
-
-        admin.document("""
-                        mutation {
-                          removeGameParticipants(input: { teamInstances: { ids: [%s] } }) {
-                            ... on RemoveGameParticipantsResponse { ids }
-                          }
-                        }
-                        """.formatted(String.join(", ", teamInstanceIds)))
-                .execute()
-                .path("removeGameParticipants.ids")
-                .entityList(String.class)
-                .containsExactly(teamInstanceIds.toArray(String[]::new));
-    }
-
-    @Test
     void groupMemberWhoIsNotAParticipant_seesStatsOfTheGroupGame() {
         String seriesId = createBasketballSeries(admin, "CreateGameSeriesResponse");
         String gameId = materialize(member, seriesId, today, true);

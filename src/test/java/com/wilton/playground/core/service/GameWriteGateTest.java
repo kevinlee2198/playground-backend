@@ -128,35 +128,24 @@ class GameWriteGateTest {
         }
 
         @Test
-        void parentLock_requireWritable_readOnlyAndRefusedKind_throwsGameReadOnlyWithItsId_writablePasses() {
+        void parentLock_requireWritable_readOnlyAndRefusedKind_throwsGameReadOnly_writablePasses() {
             GameParentLock lock = new GameParentLock(
                     Map.of(1L, new GameParent(10L, null), 2L, new GameParent(11L, null)), Set.of(1L));
 
             assertThatThrownBy(() -> lock.requireWritable(1L, GameWriteKind.START))
                     .isInstanceOf(GameReadOnlyException.class)
-                    .hasMessage("This game is read-only: its league or group is archived")
-                    .extracting(e -> ((GameReadOnlyException) e).getGameId())
-                    .isEqualTo(1L);
+                    .hasMessage("This game is read-only: its league or group is archived");
             assertThatCode(() -> lock.requireWritable(2L, GameWriteKind.START)).doesNotThrowAnyException();
         }
 
         @Test
-        void parentLock_requireWritable_batch_namesTheLowestReadOnlyGame() {
+        void parentLock_requireWritable_batch_oneReadOnlyGame_throwsGameReadOnly() {
             GameParentLock lock = new GameParentLock(
-                    Map.of(
-                            7L, new GameParent(10L, null),
-                            3L, new GameParent(11L, null),
-                            5L, new GameParent(11L, null)),
-                    Set.of(3L, 5L));
-            Map<Long, Set<GameWriteKind>> kindsByGameId = Map.of(
-                    7L, Set.of(GameWriteKind.SCORES),
-                    3L, Set.of(GameWriteKind.SCORES),
-                    5L, Set.of(GameWriteKind.ROSTER));
+                    Map.of(7L, new GameParent(10L, null), 3L, new GameParent(11L, null)), Set.of(3L));
+            Map<Long, Set<GameWriteKind>> kindsByGameId =
+                    Map.of(7L, Set.of(GameWriteKind.SCORES), 3L, Set.of(GameWriteKind.SCORES));
 
-            assertThatThrownBy(() -> lock.requireWritable(kindsByGameId))
-                    .isInstanceOf(GameReadOnlyException.class)
-                    .extracting(e -> ((GameReadOnlyException) e).getGameId())
-                    .isEqualTo(3L);
+            assertThatThrownBy(() -> lock.requireWritable(kindsByGameId)).isInstanceOf(GameReadOnlyException.class);
         }
     }
 

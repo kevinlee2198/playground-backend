@@ -174,13 +174,13 @@ class RosterRemovalNonReaderIntegrationTest extends AbstractIntegrationTest {
     private String sendGameInvitation(String gameId, HttpGraphQlTester invitee) {
         return owner.document("""
                         mutation {
-                          sendGameInvitation(input: { gameId: %s, userId: %d }) {
-                            ... on SendGameInvitationResponse { invitation { id } }
+                          sendGameInvitations(input: { gameId: %s, userIds: [%d] }) {
+                            ... on SendGameInvitationsResponse { invitations { id } }
                           }
                         }
                         """.formatted(gameId, getCurrentUserId(invitee)))
                 .execute()
-                .path("sendGameInvitation.invitation.id")
+                .path("sendGameInvitations.invitations[0].id")
                 .entity(String.class)
                 .get();
     }

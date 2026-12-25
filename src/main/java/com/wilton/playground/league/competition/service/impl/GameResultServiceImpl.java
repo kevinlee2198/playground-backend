@@ -137,7 +137,7 @@ class GameResultServiceImpl implements GameResultService {
     public GameResult report(Long gameId, PlaygroundPrincipal principal) {
         requireReporterBeforeTheLock(gameId, principal);
         GameLeagueLock leagueLock = ownerArchiveGate.lockLeagueOfGame(gameId);
-        Game locked = gameRepository.findWithLockById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
+        Game locked = gameRepository.findWithLockById(gameId).orElseThrow(GameNotFoundException::new);
         leagueLock.requireLockedFor(locked);
         Game game = leagueGameReadGate.requireReadableLeagueGame(gameId, principal);
         League league = requireLeague(game.getLeagueId());
@@ -160,7 +160,7 @@ class GameResultServiceImpl implements GameResultService {
     public GameResult reportWithScore(Long gameId, ReportWithScoreInput scores, PlaygroundPrincipal principal) {
         requireReporterBeforeTheLock(gameId, principal);
         GameLeagueLock leagueLock = ownerArchiveGate.lockLeagueOfGame(gameId);
-        Game locked = gameRepository.findWithLockById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
+        Game locked = gameRepository.findWithLockById(gameId).orElseThrow(GameNotFoundException::new);
         leagueLock.requireLockedFor(locked);
         Game game = leagueGameReadGate.requireReadableLeagueGame(gameId, principal);
         League league = requireLeague(game.getLeagueId());
@@ -223,7 +223,7 @@ class GameResultServiceImpl implements GameResultService {
         LeagueAuthRow league = gameRepository
                 .findLeagueIdById(gameId)
                 .flatMap(leagueRepository::findAuthRowById)
-                .orElseThrow(() -> new GameNotFoundException(gameId));
+                .orElseThrow(GameNotFoundException::new);
         try {
             assertGameResultAllowed(
                     principal,
@@ -271,7 +271,7 @@ class GameResultServiceImpl implements GameResultService {
     @Transactional
     public ConfirmedGameResult confirm(Long gameId, PlaygroundPrincipal principal) {
         GameLeagueLock leagueLock = ownerArchiveGate.lockLeagueOfGame(gameId);
-        Game game = gameRepository.findWithLockById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
+        Game game = gameRepository.findWithLockById(gameId).orElseThrow(GameNotFoundException::new);
         leagueLock.requireLockedFor(game);
         leagueGameReadGate.requireReadableLeagueGame(gameId, principal);
         League league = requireLeague(game.getLeagueId());
@@ -321,7 +321,7 @@ class GameResultServiceImpl implements GameResultService {
     @Transactional
     public Game dispute(Long gameId, String note, PlaygroundPrincipal principal) {
         GameLeagueLock leagueLock = ownerArchiveGate.lockLeagueOfGame(gameId);
-        Game game = gameRepository.findWithLockById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
+        Game game = gameRepository.findWithLockById(gameId).orElseThrow(GameNotFoundException::new);
         leagueLock.requireLockedFor(game);
         leagueGameReadGate.requireReadableLeagueGame(gameId, principal);
         League league = requireLeague(game.getLeagueId());
@@ -373,7 +373,7 @@ class GameResultServiceImpl implements GameResultService {
     @Transactional
     public Game voidResult(Long gameId, String reason, PlaygroundPrincipal principal) {
         GameLeagueLock leagueLock = ownerArchiveGate.lockLeagueOfGame(gameId);
-        Game game = gameRepository.findWithLockById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
+        Game game = gameRepository.findWithLockById(gameId).orElseThrow(GameNotFoundException::new);
         leagueLock.requireLockedFor(game);
         leagueGameReadGate.requireReadableLeagueGame(gameId, principal);
         League league = requireLeague(game.getLeagueId());

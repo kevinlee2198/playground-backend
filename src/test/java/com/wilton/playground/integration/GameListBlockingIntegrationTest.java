@@ -2,10 +2,8 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.GraphQlTester;
@@ -154,18 +152,18 @@ class GameListBlockingIntegrationTest extends AbstractIntegrationTest {
 
     private String tennisGameWith(Account... players) {
         String gameId = createTennisSinglesGameAndGetId(owner.tester());
-        String userIds =
-                Arrays.stream(players).map(player -> player.id().toString()).collect(Collectors.joining(", "));
-        owner.tester()
-                .document("""
-                        mutation {
-                          addGameParticipants(input: { individuals: { gameId: %s, userIds: [%s] } }) { __typename }
-                        }
-                        """.formatted(gameId, userIds))
-                .execute()
-                .path("addGameParticipants.__typename")
-                .entity(String.class)
-                .isEqualTo("AddGameParticipantsResponse");
+        for (Account player : players) {
+            owner.tester()
+                    .document("""
+                            mutation {
+                              addGameParticipant(input: { individual: { gameId: %s, userId: %s } }) { __typename }
+                            }
+                            """.formatted(gameId, player.id()))
+                    .execute()
+                    .path("addGameParticipant.__typename")
+                    .entity(String.class)
+                    .isEqualTo("AddGameParticipantResponse");
+        }
         return gameId;
     }
 

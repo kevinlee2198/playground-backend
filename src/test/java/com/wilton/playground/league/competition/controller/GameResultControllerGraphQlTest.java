@@ -108,7 +108,7 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
         when(gameResultService.report(eq(GAME_ID), any(PlaygroundPrincipal.class)))
-                .thenThrow(new GameNotFoundException(GAME_ID));
+                .thenThrow(new GameNotFoundException());
 
         graphQlTester
                 .document("""
@@ -691,7 +691,7 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
         when(gameResultService.confirm(eq(GAME_ID), any(PlaygroundPrincipal.class)))
-                .thenThrow(new GameNotFoundException(GAME_ID));
+                .thenThrow(new GameNotFoundException());
 
         graphQlTester
                 .document("""
@@ -991,7 +991,7 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
         PlaygroundPrincipal p = TestConstants.principal1();
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
-        doThrow(new GameNotFoundException(GAME_ID))
+        doThrow(new GameNotFoundException())
                 .when(gameResultService)
                 .dispute(eq(GAME_ID), any(), any(PlaygroundPrincipal.class));
 
@@ -1212,7 +1212,7 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
         PlaygroundPrincipal p = TestConstants.principal1();
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
-        doThrow(new GameNotFoundException(GAME_ID))
+        doThrow(new GameNotFoundException())
                 .when(gameResultService)
                 .voidResult(eq(GAME_ID), any(), any(PlaygroundPrincipal.class));
 

@@ -20,7 +20,6 @@ import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.converter.IndividualParticipantToIndividualParticipantGraphQLDto;
-import com.wilton.playground.core.controller.dto.AddTeamInstanceDataGraphQLDto;
 import com.wilton.playground.core.controller.dto.AddTeamInstanceInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameRecordingGraphQLDto;
@@ -380,83 +379,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void addGameParticipants_returnsResponse() {
-        var principal = TestConstants.principal(6L);
-        setAuthentication(principal);
-
-        Game game = new Game();
-        game.setId(1L);
-        game.setSportType(SportType.BASKETBALL);
-
-        TeamInstance teamInstance1 = new TeamInstance();
-        teamInstance1.setId(10L);
-        teamInstance1.setName("Team A");
-        teamInstance1.setGame(game);
-
-        TeamInstance teamInstance2 = new TeamInstance();
-        teamInstance2.setId(11L);
-        teamInstance2.setName("Team B");
-        teamInstance2.setGame(game);
-
-        TeamInstanceGraphQLDto dto1 = new TeamInstanceGraphQLDto();
-        dto1.setId(10L);
-        dto1.setName("Team A");
-        dto1.setSportType(SportType.BASKETBALL);
-
-        TeamInstanceGraphQLDto dto2 = new TeamInstanceGraphQLDto();
-        dto2.setId(11L);
-        dto2.setName("Team B");
-        dto2.setSportType(SportType.BASKETBALL);
-
-        Window<Game> gameWindow = Window.from(List.of(game), ScrollPosition::offset, false);
-
-        when(conversionService.convert(any(), eq(CreateTeamInstanceRequest.class)))
-                .thenReturn(new CreateTeamInstanceRequest());
-        when(userRosterCommands.createTeamInstances(any(), eq(principal)))
-                .thenReturn(List.of(teamInstance1, teamInstance2));
-        when(conversionService.convert(teamInstance1, TeamInstanceGraphQLDto.class))
-                .thenReturn(dto1);
-        when(conversionService.convert(teamInstance2, TeamInstanceGraphQLDto.class))
-                .thenReturn(dto2);
-        when(gameService.getGames(any(Set.class), any(Scrollable.class), eq(principal), any()))
-                .thenReturn(gameWindow);
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          addGameParticipants(input: {
-                            teamInstances: {
-                              gameId: 1,
-                              teamInstances: [
-                                { name: "Team A" },
-                                { name: "Team B" }
-                              ]
-                            }
-                          }) {
-                            ... on AddGameParticipantsResponse {
-                              participants {
-                                ... on TeamInstance {
-                                  id
-                                  name
-                                }
-                              }
-                            }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("addGameParticipants.participants[0].id")
-                .entity(String.class)
-                .isEqualTo("10")
-                .path("addGameParticipants.participants[0].name")
-                .entity(String.class)
-                .isEqualTo("Team A")
-                .path("addGameParticipants.participants[1].id")
-                .entity(String.class)
-                .isEqualTo("11");
-    }
-
-    @Test
     void updateGameParticipant_returnsResponse() {
         var principal = TestConstants.principal(7L);
         setAuthentication(principal);
@@ -544,53 +466,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void addUsersToTeamInstance_101Users_isTopLevelBadRequest() {
-        setAuthentication(TestConstants.principal(7L));
-
-        assertTopLevelBadRequest(
-                "addUsersToTeamInstance(input: { teamInstanceId: 10, userIds: [ %s ] })".formatted(userIds(101)),
-                "addUsersToTeamInstance");
-        verifyNoInteractions(gameParticipantService, userRosterCommands);
-    }
-
-    @Test
-    void addUsersToTeamInstance_100Users_isNotRefusedByValidation() {
-        var principal = TestConstants.principal(7L);
-        setAuthentication(principal);
-        when(userRosterCommands.addUsersToTeamInstance(eq(10L), any(), eq(principal)))
-                .thenThrow(new GameReadOnlyException(7L));
-
-        assertStoppedByTheService(
-                "addUsersToTeamInstance(input: { teamInstanceId: 10, userIds: [ %s ] })".formatted(userIds(100)),
-                "addUsersToTeamInstance");
-        verify(userRosterCommands).addUsersToTeamInstance(eq(10L), argThat(ids -> ids.size() == 100), eq(principal));
-    }
-
-    @Test
-    void addGameParticipants_101Individuals_isTopLevelBadRequest() {
-        setAuthentication(TestConstants.principal(7L));
-
-        assertTopLevelBadRequest(
-                "addGameParticipants(input: { individuals: { gameId: 7, userIds: [ %s ] } })".formatted(userIds(101)),
-                "addGameParticipants");
-        verifyNoInteractions(gameParticipantService, userRosterCommands);
-    }
-
-    @Test
-    void addGameParticipants_100Individuals_isNotRefusedByValidation() {
-        var principal = TestConstants.principal(7L);
-        setAuthentication(principal);
-        stubSportTypeLookup(principal);
-        when(userRosterCommands.addIndividualParticipants(eq(7L), any(), eq(principal)))
-                .thenThrow(new GameReadOnlyException(7L));
-
-        assertStoppedByTheService(
-                "addGameParticipants(input: { individuals: { gameId: 7, userIds: [ %s ] } })".formatted(userIds(100)),
-                "addGameParticipants");
-        verify(userRosterCommands).addIndividualParticipants(eq(7L), argThat(ids -> ids.size() == 100), eq(principal));
-    }
-
-    @Test
     void addGameParticipant_teamWith101Users_isTopLevelBadRequest() {
         setAuthentication(TestConstants.principal(7L));
 
@@ -608,7 +483,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         when(conversionService.convert(any(), eq(CreateTeamInstanceRequest.class)))
                 .thenReturn(new CreateTeamInstanceRequest());
         when(userRosterCommands.createTeamInstance(any(CreateTeamInstanceRequest.class), eq(principal)))
-                .thenThrow(new GameReadOnlyException(7L));
+                .thenThrow(new GameReadOnlyException());
 
         assertStoppedByTheService(
                 "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: 7, name: \"Team\", userIds: [ %s ] } })"
@@ -619,68 +494,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                         argThat((Object dto) -> dto instanceof AddTeamInstanceInputGraphQLDto team
                                 && team.userIds().size() == 100),
                         eq(CreateTeamInstanceRequest.class));
-    }
-
-    @Test
-    void addGameParticipants_aTeamWith101Users_isTopLevelBadRequest() {
-        setAuthentication(TestConstants.principal(7L));
-
-        assertTopLevelBadRequest(
-                ("addGameParticipants(input: { teamInstances: { gameId: 7, teamInstances: ["
-                                + " { name: \"A\" }, { name: \"B\", userIds: [ %s ] } ] } })")
-                        .formatted(userIds(101)),
-                "addGameParticipants");
-        verifyNoInteractions(gameParticipantService, userRosterCommands);
-    }
-
-    @Test
-    void addGameParticipants_aTeamWith100Users_isNotRefusedByValidation() {
-        var principal = TestConstants.principal(7L);
-        setAuthentication(principal);
-        stubSportTypeLookup(principal);
-        when(conversionService.convert(any(), eq(CreateTeamInstanceRequest.class)))
-                .thenReturn(new CreateTeamInstanceRequest());
-        when(userRosterCommands.createTeamInstances(anyList(), eq(principal))).thenThrow(new GameReadOnlyException(7L));
-
-        assertStoppedByTheService(
-                ("addGameParticipants(input: { teamInstances: { gameId: 7, teamInstances: ["
-                                + " { name: \"A\" }, { name: \"B\", userIds: [ %s ] } ] } })")
-                        .formatted(userIds(100)),
-                "addGameParticipants");
-        verify(conversionService)
-                .convert(
-                        argThat((Object dto) -> dto instanceof AddTeamInstanceDataGraphQLDto data
-                                && data.userIds() != null
-                                && data.userIds().size() == 100),
-                        eq(CreateTeamInstanceRequest.class));
-    }
-
-    @Test
-    void addGameParticipants_21Teams_isTopLevelBadRequest() {
-        setAuthentication(TestConstants.principal(7L));
-
-        assertTopLevelBadRequest(addTeamsCall(21), "addGameParticipants");
-        verifyNoInteractions(gameParticipantService, userRosterCommands);
-    }
-
-    @Test
-    void addGameParticipants_20Teams_isNotRefusedByValidation() {
-        var principal = TestConstants.principal(7L);
-        setAuthentication(principal);
-        stubSportTypeLookup(principal);
-        when(conversionService.convert(any(), eq(CreateTeamInstanceRequest.class)))
-                .thenReturn(new CreateTeamInstanceRequest());
-        when(userRosterCommands.createTeamInstances(anyList(), eq(principal))).thenThrow(new GameReadOnlyException(7L));
-
-        assertStoppedByTheService(addTeamsCall(20), "addGameParticipants");
-        verify(userRosterCommands).createTeamInstances(argThat(requests -> requests.size() == 20), eq(principal));
-    }
-
-    private static String addTeamsCall(int count) {
-        String teams = IntStream.rangeClosed(1, count)
-                .mapToObj("{ name: \"T%d\" }"::formatted)
-                .collect(Collectors.joining(", "));
-        return "addGameParticipants(input: { teamInstances: { gameId: 7, teamInstances: [ %s ] } })".formatted(teams);
     }
 
     @Test
@@ -700,7 +513,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         when(conversionService.convert(any(), eq(UpdateTeamInstanceRequest.class)))
                 .thenReturn(new UpdateTeamInstanceRequest());
         when(userRosterCommands.updateTeamInstance(any(UpdateTeamInstanceRequest.class), eq(principal)))
-                .thenThrow(new GameReadOnlyException(7L));
+                .thenThrow(new GameReadOnlyException());
 
         assertStoppedByTheService(
                 "updateGameParticipant(input: { teamInstance: { id: 10, userIds: [ %s ] } })".formatted(userIds(100)),
@@ -727,7 +540,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
     void updateGameParticipants_aRosterOf100Users_isNotRefusedByValidation() {
         var principal = TestConstants.principal(7L);
         setAuthentication(principal);
-        when(userRosterCommands.updateTeamInstances(anyList(), eq(principal))).thenThrow(new GameReadOnlyException(7L));
+        when(userRosterCommands.updateTeamInstances(anyList(), eq(principal))).thenThrow(new GameReadOnlyException());
 
         assertStoppedByTheService(
                 "updateGameParticipants(input: { teamInstances: { teamInstances: [ { id: 10 }, { id: 11, userIds: [ %s ] } ] } })"
@@ -764,7 +577,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         var principal = TestConstants.principal(7L);
         setAuthentication(principal);
         when(gameParticipantService.removeUsersFromTeamInstance(eq(10L), any(), eq(principal)))
-                .thenThrow(new GameReadOnlyException(7L));
+                .thenThrow(new GameReadOnlyException());
 
         assertStoppedByTheService(
                 "removeUsersFromTeamInstance(input: { teamInstanceId: 10, userIds: [ %s ] })".formatted(userIds(100)),
@@ -1490,42 +1303,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("addGuestToTeamInstance.teamInstance.id")
                 .entity(String.class)
                 .isEqualTo("10");
-    }
-
-    @Test
-    void addGameParticipants_individuals_callsAddIndividualParticipantsOnce() {
-        var principal = TestConstants.principal(4L);
-        setAuthentication(principal);
-        stubSportTypeLookup(principal);
-        IndividualParticipant first = new IndividualParticipant();
-        IndividualParticipant second = new IndividualParticipant();
-        IndividualParticipantGraphQLDto firstDto = new IndividualParticipantGraphQLDto();
-        firstDto.setId(20L);
-        IndividualParticipantGraphQLDto secondDto = new IndividualParticipantGraphQLDto();
-        secondDto.setId(21L);
-        when(userRosterCommands.addIndividualParticipants(eq(7L), eq(Set.of(100L, 101L)), eq(principal)))
-                .thenReturn(List.of(first, second));
-        when(conversionService.convert(first, IndividualParticipantGraphQLDto.class))
-                .thenReturn(firstDto);
-        when(conversionService.convert(second, IndividualParticipantGraphQLDto.class))
-                .thenReturn(secondDto);
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          addGameParticipants(input: { individuals: { gameId: 7, userIds: [100, 101] } }) {
-                            ... on AddGameParticipantsResponse {
-                              participants { ... on IndividualParticipant { id } }
-                            }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("addGameParticipants.participants[*].id")
-                .entityList(String.class)
-                .containsExactly("20", "21");
-        verify(userRosterCommands).addIndividualParticipants(eq(7L), eq(Set.of(100L, 101L)), eq(principal));
-        verifyNoInteractions(gameParticipantService);
     }
 
     @Test

@@ -435,7 +435,7 @@ extend type Mutation {
   Afterwards league competition writes return LeagueArchivedError: result
   reports, confirmations, disputes and voids, scheduling, rescheduling,
   forfeits, team-instance refreshes, and every season, team and player write.
-  Afterwards the core game mutations return GameReadOnlyError on its games:
+  Afterwards changes to its games are refused:
   editing, deleting, starting, ending, cancelling, finalizing and reopening
   them, score and stat edits, roster changes and new game invitations. Adding
   and removing game media, answering a game invitation and managing a game's

@@ -57,21 +57,6 @@ class TeamInstanceRepositoryTest extends AbstractDataJpaTest {
     }
 
     @Nested
-    class AddUsersToTeamInstance {
-
-        @Test
-        void someoneAlreadyOnTheTeam_addsTheOthers() {
-            insertTeamMember(teamId, user1Id);
-
-            teamInstanceRepository.addUsersToTeamInstance(teamId, Set.of(user1Id, user2Id, user3Id));
-
-            assertThat(teamInstanceRepository.findRosterRowsByIdIn(List.of(teamId)))
-                    .extracting(TeamRosterRow::getUserId)
-                    .containsExactlyInAnyOrder(user1Id, user2Id, user3Id);
-        }
-    }
-
-    @Nested
     class RemoveUserFromTeamInstance {
 
         @BeforeEach

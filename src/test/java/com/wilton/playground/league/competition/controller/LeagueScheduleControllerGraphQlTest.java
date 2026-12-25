@@ -532,7 +532,7 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
         when(scheduleService.rescheduleGame(eq(GAME_ID), any(Instant.class), any(PlaygroundPrincipal.class)))
-                .thenThrow(new GameNotFoundException(GAME_ID));
+                .thenThrow(new GameNotFoundException());
 
         graphQlTester
                 .document("""
@@ -637,7 +637,7 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
         when(scheduleService.forfeitGame(eq(GAME_ID), eq(TEAM_INSTANCE_ID), any(PlaygroundPrincipal.class)))
-                .thenThrow(new GameNotFoundException(GAME_ID));
+                .thenThrow(new GameNotFoundException());
 
         graphQlTester
                 .document("""

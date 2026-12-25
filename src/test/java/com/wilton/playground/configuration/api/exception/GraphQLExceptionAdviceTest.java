@@ -6,8 +6,8 @@ import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
-import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.exception.InvalidInputException;
+import com.wilton.playground.common.exception.RefusedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.test.TestConstants;
 import graphql.GraphQLContext;
@@ -53,7 +53,6 @@ class GraphQLExceptionAdviceTest {
     private static final Logger ADVICE_LOGGER = (Logger) LoggerFactory.getLogger(GraphQLExceptionAdvice.class);
     private static final String MARKER = "leaked-marker";
     private static final String ALIAS = "caller-alias";
-    private static final long GAME_ID = 987654321L;
     private static final SourceLocation LOCATION = new SourceLocation(3, 7);
 
     private final GraphQLExceptionAdvice advice = new GraphQLExceptionAdvice();
@@ -159,12 +158,19 @@ class GraphQLExceptionAdviceTest {
 
     @Test
     void aRefusal_isABadRequest_andLogsItsClassOnly(CapturedOutput output) {
-        assertOnlyTheClassification(resolved(new GameReadOnlyException(GAME_ID)), ErrorType.BAD_REQUEST);
+        assertOnlyTheClassification(resolved(new MarkedRefusal()), ErrorType.BAD_REQUEST);
 
         assertThat(output.getAll())
-                .contains("Mutation.updateGame: GameReadOnlyException")
-                .doesNotContain(String.valueOf(GAME_ID))
+                .contains("Mutation.updateGame: MarkedRefusal")
+                .doesNotContain(MARKER)
                 .doesNotContain(ALIAS);
+    }
+
+    private static class MarkedRefusal extends RefusedException {
+
+        private MarkedRefusal() {
+            super(MARKER);
+        }
     }
 
     @Test

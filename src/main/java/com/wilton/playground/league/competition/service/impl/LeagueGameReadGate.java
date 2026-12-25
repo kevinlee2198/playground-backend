@@ -43,12 +43,11 @@ class LeagueGameReadGate {
     }
 
     public Game requireReadableLeagueGame(Long gameId, PlaygroundPrincipal principal) {
-        Game game = readableGame(gameId, principal).orElseThrow(() -> new GameNotFoundException(gameId));
+        Game game = readableGame(gameId, principal).orElseThrow(GameNotFoundException::new);
         if (game.getLeagueId() == null) {
-            throw new GameNotFoundException(gameId);
+            throw new GameNotFoundException();
         }
-        League league =
-                leagueRepository.findById(game.getLeagueId()).orElseThrow(() -> new GameNotFoundException(gameId));
+        League league = leagueRepository.findById(game.getLeagueId()).orElseThrow(GameNotFoundException::new);
         List<Long> sourceTeamIds = teamInstanceRepository.findByGame_IdIn(List.of(gameId)).stream()
                 .map(TeamInstance::getSourceTeamId)
                 .filter(Objects::nonNull)
@@ -56,7 +55,7 @@ class LeagueGameReadGate {
         permissionContext.requireReadable(
                 principal,
                 permissionContext.gameResultResource(gameId, league, sourceTeamIds),
-                () -> new GameNotFoundException(gameId));
+                GameNotFoundException::new);
         return game;
     }
 

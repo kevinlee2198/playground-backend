@@ -172,15 +172,15 @@ class GameInvitationIntegrationTest extends AbstractGameRecordingIntegrationTest
     private String sendInvitation(HttpGraphQlTester tester, String gameId, Long userId) {
         return tester.document("""
                         mutation {
-                          sendGameInvitation(input: { gameId: %s, userId: %d }) {
-                            ... on SendGameInvitationResponse {
-                              invitation { id }
+                          sendGameInvitations(input: { gameId: %s, userIds: [%d] }) {
+                            ... on SendGameInvitationsResponse {
+                              invitations { id }
                             }
                           }
                         }
                         """.formatted(gameId, userId))
                 .execute()
-                .path("sendGameInvitation.invitation.id")
+                .path("sendGameInvitations.invitations[0].id")
                 .entity(String.class)
                 .get();
     }
@@ -274,62 +274,6 @@ class GameInvitationIntegrationTest extends AbstractGameRecordingIntegrationTest
         private static final String INVITEE_SUB = "inv-send-invitee";
 
         @Test
-        void ownerSendsInvitation_returnsPendingInvitation() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB);
-            HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB);
-            provisionUser(inviteeTester);
-            Long inviteeId = getCurrentUserId(inviteeTester);
-
-            String gameId = createTennisSinglesGameAndGetId(ownerTester);
-
-            ownerTester
-                    .document("""
-                            mutation {
-                              sendGameInvitation(input: { gameId: %s, userId: %d }) {
-                                __typename
-                                ... on SendGameInvitationResponse {
-                                  invitation {
-                                    id
-                                    status
-                                    invitee { id }
-                                  }
-                                }
-                              }
-                            }
-                            """.formatted(gameId, inviteeId))
-                    .execute()
-                    .path("sendGameInvitation.__typename")
-                    .entity(String.class)
-                    .isEqualTo("SendGameInvitationResponse")
-                    .path("sendGameInvitation.invitation.status")
-                    .entity(String.class)
-                    .isEqualTo("PENDING")
-                    .path("sendGameInvitation.invitation.invitee.id")
-                    .entity(String.class)
-                    .isEqualTo(String.valueOf(inviteeId));
-        }
-
-        @Test
-        void sendInvitationToNonExistentUser_isRefused() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-nf");
-
-            String gameId = createTennisSinglesGameAndGetId(ownerTester);
-
-            ownerTester
-                    .document("""
-                            mutation {
-                              sendGameInvitation(input: { gameId: %s, userId: 999999 }) {
-                                __typename
-                              }
-                            }
-                            """.formatted(gameId))
-                    .execute()
-                    .path("sendGameInvitation.__typename")
-                    .entity(String.class)
-                    .isEqualTo("RefusedError");
-        }
-
-        @Test
         void sendInvitationToCompleteGame_isRefused() {
             HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-cmp");
             HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB + "-cmp");
@@ -342,13 +286,13 @@ class GameInvitationIntegrationTest extends AbstractGameRecordingIntegrationTest
             ownerTester
                     .document("""
                             mutation {
-                              sendGameInvitation(input: { gameId: %s, userId: %d }) {
+                              sendGameInvitations(input: { gameId: %s, userIds: [%d] }) {
                                 __typename
                               }
                             }
                             """.formatted(gameId, inviteeId))
                     .execute()
-                    .path("sendGameInvitation.__typename")
+                    .path("sendGameInvitations.__typename")
                     .entity(String.class)
                     .isEqualTo("RefusedError");
         }
@@ -367,13 +311,13 @@ class GameInvitationIntegrationTest extends AbstractGameRecordingIntegrationTest
             ownerTester
                     .document("""
                             mutation {
-                              sendGameInvitation(input: { gameId: %s, userId: %d }) {
+                              sendGameInvitations(input: { gameId: %s, userIds: [%d] }) {
                                 __typename
                               }
                             }
                             """.formatted(gameId, inviteeId))
                     .execute()
-                    .path("sendGameInvitation.__typename")
+                    .path("sendGameInvitations.__typename")
                     .entity(String.class)
                     .isEqualTo("RefusedError");
         }
@@ -505,10 +449,10 @@ class GameInvitationIntegrationTest extends AbstractGameRecordingIntegrationTest
             ownerTester
                     .document("""
                             mutation {
-                              sendGameInvitation(input: { gameId: %s, userId: %d }) {
+                              sendGameInvitations(input: { gameId: %s, userIds: [%d] }) {
                                 __typename
-                                ... on SendGameInvitationResponse {
-                                  invitation {
+                                ... on SendGameInvitationsResponse {
+                                  invitations {
                                     id
                                     status
                                   }
@@ -517,10 +461,10 @@ class GameInvitationIntegrationTest extends AbstractGameRecordingIntegrationTest
                             }
                             """.formatted(gameId, inviteeId))
                     .execute()
-                    .path("sendGameInvitation.__typename")
+                    .path("sendGameInvitations.__typename")
                     .entity(String.class)
-                    .isEqualTo("SendGameInvitationResponse")
-                    .path("sendGameInvitation.invitation.status")
+                    .isEqualTo("SendGameInvitationsResponse")
+                    .path("sendGameInvitations.invitations[0].status")
                     .entity(String.class)
                     .isEqualTo("PENDING");
         }
@@ -576,20 +520,7 @@ class GameInvitationIntegrationTest extends AbstractGameRecordingIntegrationTest
             String firstInvitationId = sendInvitation(ownerTester, gameId, inviteeId);
             cancelInvitation(ownerTester, firstInvitationId);
 
-            String secondInvitationId = ownerTester
-                    .document("""
-                            mutation {
-                              sendGameInvitation(input: { gameId: %s, userId: %d }) {
-                                ... on SendGameInvitationResponse {
-                                  invitation { id status }
-                                }
-                              }
-                            }
-                            """.formatted(gameId, inviteeId))
-                    .execute()
-                    .path("sendGameInvitation.invitation.id")
-                    .entity(String.class)
-                    .get();
+            String secondInvitationId = sendInvitation(ownerTester, gameId, inviteeId);
 
             ownerTester
                     .document("""
@@ -957,51 +888,6 @@ class GameInvitationIntegrationTest extends AbstractGameRecordingIntegrationTest
                     .execute()
                     .path("game.viewerInvitation")
                     .valueIsNull();
-        }
-    }
-
-    @Nested
-    class BlockedUser {
-
-        private static final String OWNER_SUB = "inv-blocked-owner";
-        private static final String BLOCKED_SUB = "inv-blocked-user";
-
-        @Test
-        void invitingABlockedUser_isRefused() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB);
-            HttpGraphQlTester blockedTester = authenticatedTester(BLOCKED_SUB);
-            provisionUser(blockedTester);
-            Long blockedId = getCurrentUserId(blockedTester);
-
-            String gameId = createTennisSinglesGameAndGetId(ownerTester);
-
-            ownerTester
-                    .document("""
-                            mutation {
-                              blockUser(input: { userId: %d }) {
-                                ... on BlockUserResponse {
-                                  userId
-                                }
-                              }
-                            }
-                            """.formatted(blockedId))
-                    .execute()
-                    .path("blockUser.userId")
-                    .entity(String.class)
-                    .isEqualTo(String.valueOf(blockedId));
-
-            ownerTester
-                    .document("""
-                            mutation {
-                              sendGameInvitation(input: { gameId: %s, userId: %d }) {
-                                __typename
-                              }
-                            }
-                            """.formatted(gameId, blockedId))
-                    .execute()
-                    .path("sendGameInvitation.__typename")
-                    .entity(String.class)
-                    .isEqualTo("RefusedError");
         }
     }
 }

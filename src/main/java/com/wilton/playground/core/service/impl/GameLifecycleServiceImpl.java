@@ -115,7 +115,7 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
         game.setGameStatus(nextState);
 
         if (eventTime.isBefore(game.getStartDate())) {
-            throw new GameEndBeforeStartException(id);
+            throw new GameEndBeforeStartException();
         }
 
         game.setEndDate(eventTime);
@@ -197,11 +197,11 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
     @Transactional
     public Game cancelGame(Long gameId, String reason, PlaygroundPrincipal principal) {
         GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(gameId));
-        Game game = gameRepository.findWithLockById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
+        Game game = gameRepository.findWithLockById(gameId).orElseThrow(GameNotFoundException::new);
         parentLock.requireCovers(game);
         if (!gameService.isReadable(game, principal)) {
             logDenied(principal, gameId, PlaygroundResourceAction.READ, "NOT_FOUND");
-            throw new GameNotFoundException(gameId);
+            throw new GameNotFoundException();
         }
         if (!canUserPerformAction(
                 permissionService,

@@ -67,14 +67,12 @@ class RosterResourcesTest {
     }
 
     @Test
-    void severalChecksWithNullEntityIds_areOneBatch_withNewHashIndexIds() {
+    void severalChecks_areOneBatch_withTheEntityIdAndTheIndex() {
         List<PermissionActionsOnResource> sent = stubBatch(-1);
 
-        assertAllPermitted(List.of(check(null), check(null), check(null)));
+        assertAllPermitted(List.of(check(10L), check(10L), check(11L)));
 
-        assertThat(sent)
-                .extracting(request -> request.getResource().getId())
-                .containsExactly("new#0", "new#1", "new#2");
+        assertThat(sent).extracting(request -> request.getResource().getId()).containsExactly("10#0", "10#1", "11#2");
     }
 
     @Test

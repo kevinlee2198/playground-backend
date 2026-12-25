@@ -68,18 +68,6 @@ class ScoredSideDeleteIntegrationTest extends AbstractIntegrationTest {
 
             assertThat(individualScoreRows(sport, participantId)).isZero();
         }
-
-        @ParameterizedTest
-        @EnumSource(Sport.class)
-        void removeGameParticipants_deletesTheParticipantsAndTheirScores(Sport sport) {
-            String participantId = scoredSinglesParticipant(sport);
-
-            assertTypename(
-                    "removeGameParticipants(input: { individuals: { ids: [%s] } })".formatted(participantId),
-                    "RemoveGameParticipantsResponse");
-
-            assertThat(individualScoreRows(sport, participantId)).isZero();
-        }
     }
 
     @Nested
@@ -93,18 +81,6 @@ class ScoredSideDeleteIntegrationTest extends AbstractIntegrationTest {
             assertTypename(
                     "removeGameParticipant(input: { teamInstance: { id: %s } })".formatted(teamId),
                     "RemoveGameParticipantResponse");
-
-            assertThat(teamScoreRows(sport, teamId)).isZero();
-        }
-
-        @ParameterizedTest
-        @EnumSource(Sport.class)
-        void removeGameParticipants_deletesTheTeamsAndTheirScores(Sport sport) {
-            String teamId = scoredDoublesTeam(sport);
-
-            assertTypename(
-                    "removeGameParticipants(input: { teamInstances: { ids: [%s] } })".formatted(teamId),
-                    "RemoveGameParticipantsResponse");
 
             assertThat(teamScoreRows(sport, teamId)).isZero();
         }

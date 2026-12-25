@@ -30,9 +30,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static final String ADD_USER = "addUserToTeamInstance";
-    private static final String ADD_USERS = "addUsersToTeamInstance";
     private static final String ADD_PARTICIPANT = "addGameParticipant";
-    private static final String ADD_PARTICIPANTS = "addGameParticipants";
     private static final Pattern LOG_LINE_PREFIX = Pattern.compile("^.*?\\[uid:[^\\]]*\\] \\S+ - ");
     private static final Pattern REFUSED_LINE =
             Pattern.compile(": AccessDeniedException at [A-Za-z]+\\.[A-Za-z]+, reference \\S+$");
@@ -348,19 +346,6 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
     }
 
     @Test
-    void batchSinglesSelfAdd_inABlockWithTheOwner_sameAnswerAsAPolicyRefusal_nothingWritten() {
-        String singlesId = plannedGame("tennis", "SINGLES", "PUBLIC");
-        block(joiner, owner);
-
-        assertRefused(selfJoinSinglesMany(joiner, singlesId), ADD_PARTICIPANTS);
-
-        Account stranger = account("sjb-batch-stranger");
-        String loggedSinglesId = loggedPublic(owner, TENNIS_SINGLES, me(), guest("Dave"));
-        assertRefused(selfJoinSinglesMany(stranger, loggedSinglesId), ADD_PARTICIPANTS);
-        assertThat(sidesOf(singlesId, joiner)).as("nothing written").isZero();
-    }
-
-    @Test
     void blockAfterJoining_playerStays_hiddenFromThatOrganizer() {
         String gameId = plannedGame("basketball", "FIVE_ON_FIVE", "PUBLIC");
         String teamId = addTeam(gameId, "Away");
@@ -381,7 +366,6 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
         block(joiner, owner);
 
         assertJoined(joiner, teamId);
-        assertThat(typename(selfJoinMany(joiner, teamId), ADD_USERS)).isEqualTo("AddUsersToTeamInstanceResponse");
         assertThat(rosterOf(teamId).equals(List.of(joiner.id())))
                 .as("on the roster once")
                 .isTrue();
@@ -458,7 +442,6 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
                 .isEqualTo("RemoveHiddenUserFromTeamInstanceResponse");
 
         assertRefused(selfJoin(joiner, teamId), ADD_USER);
-        assertRefused(selfJoinMany(joiner, teamId), ADD_USERS);
         assertThat(rosterOf(teamId).isEmpty()).as("nothing written").isTrue();
     }
 
@@ -525,10 +508,10 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
     private String sendInvitation(String gameId, Account invitee) {
         Map<String, Object> sent = mutation(
                 owner,
-                "sendGameInvitation(input: { gameId: %s, userId: %s })".formatted(gameId, invitee.id()),
-                "... on SendGameInvitationResponse { invitation { id } }");
-        assertThat(sent.get("__typename")).isEqualTo("SendGameInvitationResponse");
-        return (String) map(sent.get("invitation")).get("id");
+                "sendGameInvitations(input: { gameId: %s, userIds: [%s] })".formatted(gameId, invitee.id()),
+                "... on SendGameInvitationsResponse { invitations { id } }");
+        assertThat(sent.get("__typename")).isEqualTo("SendGameInvitationsResponse");
+        return (String) map(((List<?>) sent.get("invitations")).getFirst()).get("id");
     }
 
     private static void acceptInvitation(Account invitee, String invitationId) {
@@ -590,24 +573,10 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
                         .formatted(teamId, caller.id()));
     }
 
-    private static Map<String, Object> selfJoinMany(Account caller, String teamId) {
-        return body(
-                caller,
-                "mutation { addUsersToTeamInstance(input: { teamInstanceId: %s, userIds: [%s] }) { __typename } }"
-                        .formatted(teamId, caller.id()));
-    }
-
     private static Map<String, Object> selfJoinSingles(Account caller, String gameId) {
         return body(
                 caller,
                 "mutation { addGameParticipant(input: { individual: { gameId: %s, userId: %s } }) { __typename } }"
-                        .formatted(gameId, caller.id()));
-    }
-
-    private static Map<String, Object> selfJoinSinglesMany(Account caller, String gameId) {
-        return body(
-                caller,
-                "mutation { addGameParticipants(input: { individuals: { gameId: %s, userIds: [%s] } }) { __typename } }"
                         .formatted(gameId, caller.id()));
     }
 }

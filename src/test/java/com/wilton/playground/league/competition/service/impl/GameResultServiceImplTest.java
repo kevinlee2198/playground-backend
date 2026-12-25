@@ -179,7 +179,7 @@ class GameResultServiceImplTest {
         when(leagueRepository.findAuthRowById(LEAGUE_ID)).thenReturn(Optional.of(leagueRow));
         when(leagueGameReadGate.requireReadableLeagueGame(any(), any())).thenAnswer(inv -> {
             Long gameId = inv.getArgument(0);
-            return gameRepository.findById(gameId).orElseThrow(() -> new GameNotFoundException(gameId));
+            return gameRepository.findById(gameId).orElseThrow(GameNotFoundException::new);
         });
         doNothing().when(permissionContext).assertAllowed(any(), any(), any());
         when(gameResultRepository.save(any(GameResult.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -341,9 +341,7 @@ class GameResultServiceImplTest {
         void archived_unreadableGame_throwsGameNotFound_notArchived() {
             stubLeagueGame();
             stubArchivedLeagueOfGame();
-            doThrow(new GameNotFoundException(GAME_ID))
-                    .when(leagueGameReadGate)
-                    .requireReadableLeagueGame(any(), any());
+            doThrow(new GameNotFoundException()).when(leagueGameReadGate).requireReadableLeagueGame(any(), any());
 
             assertThatThrownBy(() -> service.report(GAME_ID, principal())).isInstanceOf(GameNotFoundException.class);
 
@@ -366,9 +364,7 @@ class GameResultServiceImplTest {
         void roleDenied_onAnUnreadableGame_throwsGameNotFound() {
             stubLeagueGame();
             doThrow(new AccessDeniedException("denied")).when(permissionContext).assertAllowed(any(), any(), any());
-            doThrow(new GameNotFoundException(GAME_ID))
-                    .when(leagueGameReadGate)
-                    .requireReadableLeagueGame(any(), any());
+            doThrow(new GameNotFoundException()).when(leagueGameReadGate).requireReadableLeagueGame(any(), any());
 
             assertThatThrownBy(() -> service.report(GAME_ID, principal())).isInstanceOf(GameNotFoundException.class);
         }
@@ -858,9 +854,7 @@ class GameResultServiceImplTest {
         void archived_unreadableGame_throwsGameNotFound_notArchived() {
             stubLeagueGame();
             stubArchivedLeagueOfGame();
-            doThrow(new GameNotFoundException(GAME_ID))
-                    .when(leagueGameReadGate)
-                    .requireReadableLeagueGame(any(), any());
+            doThrow(new GameNotFoundException()).when(leagueGameReadGate).requireReadableLeagueGame(any(), any());
 
             assertThatThrownBy(() -> service.confirm(GAME_ID, principal())).isInstanceOf(GameNotFoundException.class);
 
@@ -880,9 +874,7 @@ class GameResultServiceImplTest {
         @Test
         void readDenied_throwsGameNotFound_beforeConfirmCheck() {
             stubLeagueGame();
-            doThrow(new GameNotFoundException(GAME_ID))
-                    .when(leagueGameReadGate)
-                    .requireReadableLeagueGame(any(), any());
+            doThrow(new GameNotFoundException()).when(leagueGameReadGate).requireReadableLeagueGame(any(), any());
 
             assertThatThrownBy(() -> service.confirm(GAME_ID, principal())).isInstanceOf(GameNotFoundException.class);
 
@@ -1219,9 +1211,7 @@ class GameResultServiceImplTest {
         void archived_unreadableGame_throwsGameNotFound_notArchived() {
             stubLeagueGame();
             stubArchivedLeagueOfGame();
-            doThrow(new GameNotFoundException(GAME_ID))
-                    .when(leagueGameReadGate)
-                    .requireReadableLeagueGame(any(), any());
+            doThrow(new GameNotFoundException()).when(leagueGameReadGate).requireReadableLeagueGame(any(), any());
 
             assertThatThrownBy(() -> service.dispute(GAME_ID, null, principal()))
                     .isInstanceOf(GameNotFoundException.class);
@@ -1243,9 +1233,7 @@ class GameResultServiceImplTest {
         @Test
         void readDenied_throwsGameNotFound_beforeDisputeCheck() {
             stubLeagueGame();
-            doThrow(new GameNotFoundException(GAME_ID))
-                    .when(leagueGameReadGate)
-                    .requireReadableLeagueGame(any(), any());
+            doThrow(new GameNotFoundException()).when(leagueGameReadGate).requireReadableLeagueGame(any(), any());
 
             assertThatThrownBy(() -> service.dispute(GAME_ID, null, principal()))
                     .isInstanceOf(GameNotFoundException.class);
@@ -1397,9 +1385,7 @@ class GameResultServiceImplTest {
         void archived_unreadableGame_throwsGameNotFound_notArchived() {
             stubConfirmedFinalizedGame();
             stubArchivedLeagueOfGame();
-            doThrow(new GameNotFoundException(GAME_ID))
-                    .when(leagueGameReadGate)
-                    .requireReadableLeagueGame(any(), any());
+            doThrow(new GameNotFoundException()).when(leagueGameReadGate).requireReadableLeagueGame(any(), any());
 
             assertThatThrownBy(() -> service.voidResult(GAME_ID, "Wrong scorer", principal()))
                     .isInstanceOf(GameNotFoundException.class);

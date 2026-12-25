@@ -75,13 +75,6 @@ final class RosterResources {
                 scope.leagueId());
     }
 
-    static List<RosterCheck> individualPerUser(
-            GameAuthScope scope, GameOwnership ownership, GameInvitees invitees, Collection<Long> userIds) {
-        return userIds.stream()
-                .map(userId -> new RosterCheck(null, individualParticipant(scope, ownership, invitees, userId)))
-                .toList();
-    }
-
     static void assertAllPermitted(
             PermissionService permissionService,
             PermissionPrincipal principal,
@@ -105,7 +98,7 @@ final class RosterResources {
         List<PermissionActionsOnResource> requests = new ArrayList<>();
         for (int index = 0; index < checks.size(); index++) {
             RosterCheck check = checks.get(index);
-            String id = (check.entityId() == null ? "new" : check.entityId().toString()) + "#" + index;
+            String id = check.entityId() + "#" + index;
             requests.add(actionOn(kind, id, check, action));
         }
         Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> results =
