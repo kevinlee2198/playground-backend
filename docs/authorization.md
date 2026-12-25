@@ -277,7 +277,7 @@ Who may create or update statistics, and when:
 
 A result counts as reported from the moment it is reported, confirmed or not. Disputing it takes the report away: a `SCHEDULED` game closes for entry again, and the statistics already saved stay. The status conditions are defined once, in `cerbos/policies/stat_entry_variables.yaml`, and every `*_stats.yaml` policy imports them. `Game.viewerCan.enterStats` and `enterOwnStats` answer from the same policies. Nobody can enter statistics when the game's league or group is archived.
 
-Nobody can enter statistics for someone they are in a block with, in either direction. The save is refused with the same `NOT_PART_OF_TARGET` violation as for a person who is not in the game, so the answer does not tell the two apart. One such row refuses the whole save.
+Nobody can enter statistics for someone they are in a block with, in either direction. The save is refused with the same answer as for a person who is not in the game, so the answer does not tell the two apart. One such row refuses the whole save.
 
 #### Statistics by Sport
 
@@ -415,7 +415,7 @@ User preferences are **auto-created** when a user is first provisioned — there
 
 Preferences are strictly self-owned — a user can only read and update their own preferences. There is no way to query another user's preferences. Authorization is enforced via `@PreAuthorize("isAuthenticated()")` and `principal.id()` scoping in the controller.
 
-`updateUserPreferences` uses partial update semantics — only fields included in the input are changed. Omitted fields retain their current values. Sending `null` for any field is rejected (`IllegalArgumentException`).
+`updateUserPreferences` uses partial update semantics — only fields included in the input are changed. Omitted fields retain their current values. Sending `null` for any field is refused with `RefusedError`, and then no setting is changed.
 
 ### Profile Visibility
 
@@ -929,7 +929,7 @@ The backend uses two error channels:
 
 1. **Result unions (domain errors):** Every mutation returns a union type (e.g., `CreateDirectMessageResult = CreateDirectMessageResponse | UserBlockedError`). Domain errors like "not found", "invalid state", or "blocked" are returned as typed error objects in the response `data`, not in the GraphQL `errors` array. Clients should use `... on Error { message }` as a catch-all or match specific error types.
 
-2. **GraphQL errors array (infrastructure errors):** Authentication failures (`UNAUTHORIZED`) and authorization failures (`FORBIDDEN`) from Spring Security's `@PreAuthorize` checks are returned in the standard GraphQL `errors` array, with two exceptions: a signed-in caller who may not save statistics gets `NotAllowedError` in the result union, and a converted mutation (one that is not in `UnconvertedMutations`; the game mutations in `core`, except media, are converted) answers `RefusedError`. A caller who is not signed in still gets `UNAUTHORIZED` in the `errors` array. These indicate the user lacks the role or permission to call the mutation at all.
+2. **GraphQL errors array (infrastructure errors):** Authentication failures (`UNAUTHORIZED`) and authorization failures (`FORBIDDEN`) from Spring Security's `@PreAuthorize` checks are returned in the standard GraphQL `errors` array, with one exception: a converted mutation (one that is not in `UnconvertedMutations`) answers `RefusedError` in the result union when a signed-in caller may not do it. A caller who is not signed in still gets `UNAUTHORIZED` in the `errors` array. These indicate the user lacks the role or permission to call the mutation at all.
 
 The frontend should:
 
@@ -941,7 +941,7 @@ Common error scenarios:
 
 - Attempting to modify a game you don't own or edit -> `RefusedError` via result union
 - Attempting to delete a game as an editor (not owner) -> `RefusedError` via result union
-- Attempting to modify finalized results as a participant -> `RefusedError` via result union for scores; a statistics save returns `NotAllowedError` with reason `ROLE_REQUIRED`
+- Attempting to modify finalized results as a participant -> `RefusedError` via result union, for scores and for statistics
 - Attempting to finalize a game that is not `COMPLETE` -> `RefusedError` via result union
 - Attempting to unfinalize a game that is not `FINALIZED` -> `RefusedError` via result union
 - Attempting to invite a user to a completed game -> `RefusedError` via result union

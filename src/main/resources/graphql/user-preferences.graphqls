@@ -22,13 +22,16 @@ type UpdateUserPreferencesResponse {
     preferences: UserPreferences!
 }
 
-union UpdateUserPreferencesResult = UpdateUserPreferencesResponse | InvalidInputError
+union UpdateUserPreferencesResult = UpdateUserPreferencesResponse | RefusedError
 
 extend type CurrentUser {
     preferences: UserPreferences!
 }
 
 extend type Mutation {
-    """Update the current user's account preferences. Only provided fields are changed."""
+    """
+    Update the current user's account preferences. Only provided fields are changed.
+    Refused, and nothing is changed, when a provided field is null.
+    """
     updateUserPreferences(input: UpdateUserPreferencesInput!): UpdateUserPreferencesResult!
 }

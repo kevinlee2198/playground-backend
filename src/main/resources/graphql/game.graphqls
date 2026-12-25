@@ -52,18 +52,15 @@ Entry is open while the Game is IN_PROGRESS or COMPLETE, and while it is SCHEDUL
 or not. While it is FINALIZED, only the people who run it can enter statistics. Nobody can while it is SCHEDULED without
 a result, CANCELLED or FORFEITED.
 
-A save is checked in this order, and the first check that fails gives the answer:
-1. The rules on the input alone: InputViolationsError.
-2. A Game that does not exist or that the caller cannot see, two cases with the same answer: NotFoundError with
-   subject GAME.
-3. A request id used by someone else or for another Game or category: InputViolationsError with code REQUEST_ID_REUSED.
-   A repeat of a save that was applied is answered here, so nothing below can refuse it.
-4. A save this mode does not allow: NotAllowedError with reason ROLE_REQUIRED, also when the Game's League or Group is
-   archived.
-5. An archived League or Group: ReadOnlyError with subject GAME.
-6. The Game's sport, its players and the values together: InputViolationsError with every violation. A player who is not
-   in the Game, or not available to the caller, is NOT_PART_OF_TARGET, which does not say which of the two.
-Each of these answers leaves every value as it was.
+A save is checked in this order. It is refused at the first check that fails, with the same answer for each of them:
+1. The rules on the input alone.
+2. The Game exists and the caller can see it.
+3. The request id was not used by someone else or for another Game or category. A repeat of a save that was applied is
+   answered here, so nothing below can refuse it.
+4. This mode allows the save.
+5. The Game's League or Group is not archived.
+6. The Game's sport, its players and the values together. Every player is in the Game and available to the caller.
+A refused save leaves every value as it was.
 
 Game.viewerCan.enterStats and Game.viewerCan.enterOwnStats give the outcome for the viewer.
 """

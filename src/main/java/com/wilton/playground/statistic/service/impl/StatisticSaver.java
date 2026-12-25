@@ -3,8 +3,7 @@ package com.wilton.playground.statistic.service.impl;
 import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
 
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.exception.InputViolation;
-import com.wilton.playground.common.exception.InputViolationsException;
+import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.common.security.BlockedUserContext;
@@ -14,7 +13,6 @@ import com.wilton.playground.common.security.ResourceAttributeEnrichers;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.common.shared.ViolationCode;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameOwnershipResolver;
@@ -172,32 +170,24 @@ class StatisticSaver {
             Map<Long, T> storedRows,
             PlaygroundPrincipal principal,
             BlockedUserContext blocked) {
-        List<InputViolation> violations = new ArrayList<>();
+        if (game.getSportType() != category.sportType()) {
+            throw new InvalidRequestException();
+        }
         List<RefusedStatChange> refused = new ArrayList<>();
         List<T> rows = new ArrayList<>();
-        if (game.getSportType() != category.sportType()) {
-            violations.add(new InputViolation(StatsInputPaths.GAME_ID, ViolationCode.WRONG_SPORT));
-        }
         Set<Long> userIds = changes.stream().map(StatsChange::userId).collect(Collectors.toSet());
         Map<Long, Boolean> inGame = gameParticipantService.areUsersInGame(userIds, game.getId(), principal);
-        for (int index = 0; index < changes.size(); index++) {
-            StatsChange change = changes.get(index);
+        for (StatsChange change : changes) {
             Long userId = change.userId();
             if (!inGame.getOrDefault(userId, false) || blocked.isBlocked(userId)) {
-                violations.add(new InputViolation(StatsInputPaths.row(index), ViolationCode.NOT_PART_OF_TARGET));
-                continue;
+                throw new InvalidRequestException();
             }
             boolean isStored = storedRows.containsKey(userId);
             T row = isStored ? storedRows.get(userId) : newRow(category, game, userId);
-            StatRowEdit<T> edit = StatRowEdit.apply(category.sheet(), row, change, index);
-            refused.addAll(edit.refused());
-            violations.addAll(edit.violations());
+            refused.addAll(StatRowEdit.apply(category.sheet(), row, change));
             if (isStored || category.sheet().holdsAValue(row)) {
                 rows.add(row);
             }
-        }
-        if (!violations.isEmpty()) {
-            throw new InputViolationsException(violations);
         }
         rows.sort(Comparator.comparing(row -> row.getUser().getId()));
         rows.forEach(StatisticSaver::raiseVersionEvenIfNothingChanged);
@@ -214,8 +204,7 @@ class StatisticSaver {
         if (!applied.gameId().equals(gameId)
                 || !applied.saverId().equals(principal.id())
                 || !applied.category().equals(category.resourceName())) {
-            throw new InputViolationsException(
-                    List.of(new InputViolation(StatsInputPaths.REQUEST_ID, ViolationCode.REQUEST_ID_REUSED)));
+            throw new InvalidRequestException();
         }
         List<Long> visibleUserIds =
                 userIds.stream().filter(userId -> !blocked.isBlocked(userId)).toList();

@@ -2,7 +2,6 @@ package com.wilton.playground.statistic.domain.volleyball;
 
 import static com.wilton.playground.statistic.domain.StatField.count;
 
-import com.wilton.playground.common.shared.ViolationCode;
 import com.wilton.playground.statistic.domain.AbstractStatistic;
 import com.wilton.playground.statistic.domain.StatRule;
 import com.wilton.playground.statistic.domain.StatSheet;
@@ -32,8 +31,7 @@ public class VolleyballStats extends AbstractStatistic {
                     count("digs", VolleyballStats::getDigs, VolleyballStats::setDigs),
                     count("receptionErrors", VolleyballStats::getReceptionErrors, VolleyballStats::setReceptionErrors),
                     count("assists", VolleyballStats::getAssists, VolleyballStats::setAssists)),
-            List.of(new StatRule.NotMore(
-                    ViolationCode.ATTACKS_EXCEED_ATTEMPTS, List.of("kills", "attackErrors"), "attackAttempts")));
+            List.of(new StatRule.NotMore(List.of("kills", "attackErrors"), "attackAttempts")));
 
     @Column(name = "kills")
     private Integer kills;

@@ -1,7 +1,6 @@
 package com.wilton.playground.integration;
 
 import static com.wilton.playground.integration.StatsTestClient.assertAssistsSaved;
-import static com.wilton.playground.integration.StatsTestClient.assertRefused;
 import static com.wilton.playground.integration.StatsTestClient.row;
 import static com.wilton.playground.integration.StatsTestClient.save;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -867,7 +866,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
             ManagerOnlyGameSetup setup = setupManagerOnlyGameWithParticipant("blocks");
             HttpGraphQlTester participantTester = authenticatedTester(PARTICIPANT_ID + "-blocks");
 
-            assertRefused(save(
+            assertRefusedError(save(
                     participantTester,
                     StatsMutation.BASKETBALL,
                     setup.gameId(),

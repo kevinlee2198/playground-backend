@@ -86,11 +86,12 @@ class ConvertedMutationsTest extends AbstractIntegrationTest {
                         .importPackages("com.wilton.playground")
                         .stream()
                         .flatMap(type -> type.getMethods().stream())
-                        .filter(method -> isConvertedMutation(method) || isResolveUrl(method))
+                        .filter(method -> isConvertedMutation(method) || isResolveUrl(method) || isSaveStats(method))
                         .toList();
 
         assertThat(converted).filteredOn(this::isConvertedMutation).isNotEmpty();
         assertThat(converted).filteredOn(this::isResolveUrl).hasSize(1);
+        assertThat(converted).filteredOn(ConvertedMutationsTest::isSaveStats).hasSize(1);
         assertThat(converted)
                 .filteredOn(ConvertedMutationsTest::catchesAnything)
                 .extracting(JavaMethod::getName)
@@ -110,6 +111,11 @@ class ConvertedMutationsTest extends AbstractIntegrationTest {
 
     private boolean isResolveUrl(JavaMethod method) {
         return method.isAnnotatedWith(QueryMapping.class) && method.getName().equals("resolveUrl");
+    }
+
+    private static boolean isSaveStats(JavaMethod method) {
+        return method.getOwner().getSimpleName().equals("AbstractStatisticController")
+                && method.getName().equals("saveStats");
     }
 
     private List<GraphQLFieldDefinition> mutations() {

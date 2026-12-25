@@ -1,17 +1,11 @@
 package com.wilton.playground.statistic.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.common.exception.GameReadOnlyException;
-import com.wilton.playground.common.exception.InputViolation;
-import com.wilton.playground.common.exception.InputViolationsException;
-import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
-import com.wilton.playground.common.shared.ViolationCode;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
@@ -33,18 +27,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.test.tester.GraphQlTester;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @GraphQlTest(BasketballStatsController.class)
@@ -269,83 +258,5 @@ class BasketballStatsControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("saveBasketballStats.stats[1].points")
                 .entity(Integer.class)
                 .isEqualTo(30);
-    }
-
-    static Stream<Arguments> refusals() {
-        return Stream.of(
-                arguments(
-                        new ResourceNotFoundException("game", "id", 99L),
-                        Map.of(
-                                "__typename",
-                                "NotFoundError",
-                                "message",
-                                "Not found, or not visible to the caller.",
-                                "notFound",
-                                "GAME",
-                                "ids",
-                                List.of("99"))),
-                arguments(
-                        new AccessDeniedException("Access Denied"),
-                        Map.of(
-                                "__typename",
-                                "NotAllowedError",
-                                "message",
-                                "The caller may not do this.",
-                                "reason",
-                                "ROLE_REQUIRED")),
-                arguments(
-                        new GameReadOnlyException(),
-                        Map.of(
-                                "__typename",
-                                "ReadOnlyError",
-                                "message",
-                                "Read-only: the target, or something it belongs to, is archived or closed.",
-                                "readOnly",
-                                "GAME")),
-                arguments(
-                        new InputViolationsException(List.of(InputViolation.between(
-                                List.of("stats", "0", "set", "assists"), ViolationCode.OUT_OF_RANGE, 0, 999))),
-                        Map.of(
-                                "__typename",
-                                "InputViolationsError",
-                                "message",
-                                "The input breaks one or more rules. Nothing was saved.",
-                                "violations",
-                                List.of(Map.of(
-                                        "path",
-                                        List.of("stats", "0", "set", "assists"),
-                                        "code",
-                                        "OUT_OF_RANGE",
-                                        "min",
-                                        0.0,
-                                        "max",
-                                        999.0)))));
-    }
-
-    @ParameterizedTest
-    @MethodSource("refusals")
-    void saveBasketballStats_answersARefusalWithItsUnionMember(RuntimeException refusal, Map<String, Object> answer) {
-        setAuthentication(TestConstants.principal(5L));
-        when(basketballStatsService.saveStats(any(), any(), any())).thenThrow(refusal);
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          saveBasketballStats(input: {
-                            gameId: 99, requestId: "%s", stats: [{ userId: 1, set: { assists: 5 } }]
-                          }) {
-                            __typename
-                            ... on Error { message }
-                            ... on NotFoundError { notFound: subject ids }
-                            ... on NotAllowedError { reason }
-                            ... on ReadOnlyError { readOnly: subject }
-                            ... on InputViolationsError { violations { path code min max } }
-                          }
-                        }
-                        """.formatted(UUID.randomUUID()))
-                .execute()
-                .path("saveBasketballStats")
-                .entity(Object.class)
-                .isEqualTo(answer);
     }
 }

@@ -1,22 +1,14 @@
 package com.wilton.playground.integration;
 
-import static com.wilton.playground.common.shared.ViolationCode.OUT_OF_RANGE;
-import static com.wilton.playground.common.shared.ViolationCode.REQUEST_ID_REUSED;
 import static com.wilton.playground.integration.ArchiveRaceSupport.principal;
 import static com.wilton.playground.integration.ArchiveRaceSupport.waiterBehind;
-import static com.wilton.playground.integration.StatsTestClient.GAME_NOT_ALLOWED;
-import static com.wilton.playground.integration.StatsTestClient.GAME_READ_ONLY;
 import static com.wilton.playground.integration.StatsTestClient.answer;
-import static com.wilton.playground.integration.StatsTestClient.assertViolations;
 import static com.wilton.playground.integration.StatsTestClient.expecting;
-import static com.wilton.playground.integration.StatsTestClient.gameNotFound;
 import static com.wilton.playground.integration.StatsTestClient.incremented;
 import static com.wilton.playground.integration.StatsTestClient.row;
 import static com.wilton.playground.integration.StatsTestClient.saveAgain;
-import static com.wilton.playground.integration.StatsTestClient.violation;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.wilton.playground.common.exception.InputViolation;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
 import com.wilton.playground.statistic.service.BasketballStatsService;
@@ -116,8 +108,7 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
         assertThat(assistsAfter(friend, row(friend.id(), "assists: 2"))).containsExactly(2);
         jdbcTemplate.update("update game set game_status = 'FINALIZED' where id = ?", Long.valueOf(gameId));
 
-        assertThat(answer(save(friend, UUID.randomUUID(), row(friend.id(), "assists: 5")), StatsMutation.BASKETBALL))
-                .isEqualTo(GAME_NOT_ALLOWED);
+        assertRefusedError(save(friend, UUID.randomUUID(), row(friend.id(), "assists: 5")));
         assertThat(assistsAfter(friend, row(friend.id(), "assists: 2"))).containsExactly(2);
     }
 
@@ -126,8 +117,7 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
         assertThat(assistsAfter(owner, row(owner.id(), "assists: 2"))).containsExactly(2);
         moveToArchivedLeague();
 
-        assertThat(answer(save(owner, UUID.randomUUID(), row(owner.id(), "assists: 5")), StatsMutation.BASKETBALL))
-                .isEqualTo(GAME_READ_ONLY);
+        assertRefusedError(save(owner, UUID.randomUUID(), row(owner.id(), "assists: 5")));
         assertThat(assistsAfter(owner, row(owner.id(), "assists: 2"))).containsExactly(2);
     }
 
@@ -144,24 +134,18 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
     }
 
     @Test
-    void idOfAnotherSaverOrAnotherGame_isRefused_beforeRightsStateAndRules() {
+    void idOfAnotherSaverOrAnotherGame_isRefused() {
         assertThat(assistsAfter(owner, row(owner.id(), "assists: 2"))).containsExactly(2);
         String otherGame = gameOfBoth();
-        Account stranger = account("ssr-stranger");
-        InputViolation reused = violation(REQUEST_ID_REUSED, "requestId");
 
-        assertViolations(save(friend, requestId, row(friend.id(), "assists: -1")), StatsMutation.BASKETBALL, reused);
-        assertViolations(save(stranger, requestId, row(owner.id(), "assists: 1")), StatsMutation.BASKETBALL, reused);
-        assertViolations(
-                saveAgain(
-                        owner.tester(),
-                        StatsMutation.BASKETBALL,
-                        requestId,
-                        otherGame,
-                        "assists",
-                        row(owner.id(), "assists: 1")),
+        assertRefusedError(save(friend, requestId, row(friend.id(), "assists: 1")));
+        assertRefusedError(saveAgain(
+                owner.tester(),
                 StatsMutation.BASKETBALL,
-                reused);
+                requestId,
+                otherGame,
+                "assists",
+                row(owner.id(), "assists: 1")));
 
         assertThat(storedRows()).containsExactly(Map.of("user_id", owner.id(), "assists", 2, "version", 0L));
     }
@@ -177,10 +161,7 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
                 .containsEntry("stats", List.of(Map.of("hits", 2)))
                 .containsEntry("refused", List.of(Map.of("userId", owner.id().toString(), "field", "walks")));
 
-        assertViolations(
-                savePitching(requestId, baseball, strikeouts),
-                StatsMutation.BASEBALL_PITCHING,
-                violation(REQUEST_ID_REUSED, "requestId"));
+        assertRefusedError(savePitching(requestId, baseball, strikeouts));
         assertThat(jdbcTemplate.queryForObject("select count(*) from baseball_pitching_stats", Long.class))
                 .isZero();
 
@@ -191,34 +172,26 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
     }
 
     @Test
-    void idThatIsTaken_isNotMentionedForAGameTheSaverCannotSee() {
+    void idThatIsTaken_isRefusedForAGameTheSaverCannotSee() {
         assertThat(assistsAfter(owner, row(owner.id(), "assists: 2"))).containsExactly(2);
         jdbcTemplate.update("update game set visibility = 'PRIVATE' where id = ?", Long.valueOf(gameId));
         Account stranger = account("ssr-hidden-stranger");
 
-        assertThat(answer(save(stranger, requestId, row(owner.id(), "assists: 1")), StatsMutation.BASKETBALL))
-                .isEqualTo(gameNotFound(gameId));
+        assertRefusedError(save(stranger, requestId, row(owner.id(), "assists: 1")));
     }
 
     @Test
     void refusedRequest_leavesNoRecord_soItsIdCanStillBeUsed() {
         Account stranger = account("ssr-refused-stranger");
-        assertViolations(
-                save(owner, requestId, row(owner.id(), "assists: -1")),
+        assertRefusedError(save(owner, requestId, row(owner.id(), "assists: -1")));
+        assertRefusedError(save(stranger, requestId, row(owner.id(), "assists: 1")));
+        assertRefusedError(saveAgain(
+                owner.tester(),
                 StatsMutation.BASKETBALL,
-                InputViolation.between(List.of("stats", "0", "set", "assists"), OUT_OF_RANGE, 0, 999));
-        assertThat(answer(save(stranger, requestId, row(owner.id(), "assists: 1")), StatsMutation.BASKETBALL))
-                .isEqualTo(GAME_NOT_ALLOWED);
-        assertThat(answer(
-                        saveAgain(
-                                owner.tester(),
-                                StatsMutation.BASKETBALL,
-                                requestId,
-                                "999999999",
-                                "assists",
-                                row(owner.id(), "assists: 1")),
-                        StatsMutation.BASKETBALL))
-                .isEqualTo(gameNotFound("999999999"));
+                requestId,
+                "999999999",
+                "assists",
+                row(owner.id(), "assists: 1")));
         assertThat(records()).isZero();
 
         assertThat(assistsAfter(owner, row(owner.id(), "assists: 1"))).containsExactly(1);
@@ -250,10 +223,7 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
     @Test
     void sameIdOfAnotherSaverAtTheSameTime_isRefused() throws Exception {
         behindTheFirstTry(REQUEST_INSERT, () -> {
-            assertViolations(
-                    save(friend, requestId, incremented(friend.id(), "ASSISTS", 2)),
-                    StatsMutation.BASKETBALL,
-                    violation(REQUEST_ID_REUSED, "requestId"));
+            assertRefusedError(save(friend, requestId, incremented(friend.id(), "ASSISTS", 2)));
             return "refused";
         });
 

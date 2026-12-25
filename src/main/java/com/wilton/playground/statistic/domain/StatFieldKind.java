@@ -30,7 +30,7 @@ public enum StatFieldKind {
         return max;
     }
 
-    public boolean accepts(int stored) {
+    public boolean accepts(long stored) {
         return stored >= min * storedPerUnit && stored <= max * storedPerUnit;
     }
 

@@ -1,16 +1,12 @@
 package com.wilton.playground.integration;
 
-import static com.wilton.playground.integration.StatsTestClient.GAME_NOT_ALLOWED;
+import static com.wilton.playground.integration.StatsTestClient.REFUSAL;
 import static com.wilton.playground.integration.StatsTestClient.answer;
 import static com.wilton.playground.integration.StatsTestClient.row;
 import static com.wilton.playground.integration.StatsTestClient.save;
-import static com.wilton.playground.integration.StatsTestClient.violation;
-import static com.wilton.playground.integration.StatsTestClient.violations;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
-import com.wilton.playground.common.exception.InputViolation;
-import com.wilton.playground.common.shared.ViolationCode;
 import com.wilton.playground.statistic.domain.AbstractStatistic;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.metamodel.EntityType;
@@ -255,7 +251,7 @@ class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegration
     }
 
     @Test
-    void saverWithoutEntryRights_isNotAllowed_whoeverThePlayerIs() {
+    void saverWithoutEntryRights_isRefused_whoeverThePlayerIs() {
         Account outsider = account("shp-outsider");
         Account stranger = account("shp-stranger");
         Account blockedStranger = account("shp-blocked-stranger");
@@ -265,7 +261,7 @@ class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegration
 
         for (Account player : List.of(viewer, member, stranger, blockedStranger)) {
             assertThat(saveAnswer(outsider, StatsMutation.BASKETBALL, gameId, "assists: 2", player))
-                    .isEqualTo(GAME_NOT_ALLOWED);
+                    .isEqualTo(REFUSAL);
         }
     }
 
@@ -275,9 +271,9 @@ class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegration
         block(member, owner);
 
         assertThat(saveAnswer(owner, StatsMutation.BASKETBALL, gameId, "assists: 9", member))
-                .isEqualTo(notInGame(0));
+                .isEqualTo(REFUSAL);
         assertThat(saveAnswer(owner, StatsMutation.BASKETBALL, gameId, "assists: 9", viewer, member))
-                .isEqualTo(notInGame(1));
+                .isEqualTo(REFUSAL);
 
         graphQlTester
                 .document(
@@ -287,17 +283,6 @@ class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegration
                 .path("basketballStats.edges[*].node.assists")
                 .entityList(Integer.class)
                 .containsExactly(2, 2);
-    }
-
-    @Test
-    void save_namesEveryRefusedRow_withoutSayingWhichReason() {
-        Account stranger = account("shp-stranger");
-        String gameId = startedGame("basketball", FIVE_ON_FIVE, viewer, member);
-        block(owner, member);
-
-        assertThat(saveAnswer(owner, StatsMutation.BASKETBALL, gameId, "assists: 2", viewer, member, stranger))
-                .isEqualTo(saveAnswer(owner, StatsMutation.BASKETBALL, gameId, "assists: 2", viewer, stranger, member))
-                .isEqualTo(notInGame(1, 2));
     }
 
     @Test
@@ -392,17 +377,11 @@ class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegration
             Account saver, StatsMutation statistic, String gameId, String values, Account blocked, Account stranger) {
         assertThat(saveAnswer(saver, statistic, gameId, values, blocked))
                 .isEqualTo(saveAnswer(saver, statistic, gameId, values, stranger))
-                .isEqualTo(notInGame(0));
+                .isEqualTo(REFUSAL);
         assertThat(saveAnswer(saver, statistic, gameId, values, viewer, blocked))
                 .isEqualTo(saveAnswer(saver, statistic, gameId, values, viewer, stranger))
-                .isEqualTo(notInGame(1));
+                .isEqualTo(REFUSAL);
         assertThat(playersOf(viewer.tester(), statistic, ofGame(gameId))).isEmpty();
-    }
-
-    private static Map<String, Object> notInGame(int... rows) {
-        return violations(Arrays.stream(rows)
-                .mapToObj(row -> violation(ViolationCode.NOT_PART_OF_TARGET, "stats", String.valueOf(row)))
-                .toArray(InputViolation[]::new));
     }
 
     private static String ofGame(String gameId) {

@@ -1,7 +1,6 @@
 package com.wilton.playground.integration;
 
 import static com.wilton.playground.integration.StatsTestClient.assertAssistsSaved;
-import static com.wilton.playground.integration.StatsTestClient.assertRefused;
 import static com.wilton.playground.integration.StatsTestClient.saveAssists;
 
 import java.time.LocalDate;
@@ -75,7 +74,7 @@ class AdminStatEntryIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo("UpdateGameResponse");
 
-        assertRefused(saveAssists(player, otherPlayerId, gameId, 5));
+        assertRefusedError(saveAssists(player, otherPlayerId, gameId, 5));
         assertAssistsSaved(saveAssists(orgAdmin, otherPlayerId, gameId, 5), 5);
     }
 
@@ -83,7 +82,7 @@ class AdminStatEntryIntegrationTest extends AbstractIntegrationTest {
     void plainLeagueMember_denied() {
         String gameId = startedLeagueGame();
 
-        assertRefused(saveAssists(plainMember, playerId, gameId, 2));
+        assertRefusedError(saveAssists(plainMember, playerId, gameId, 2));
     }
 
     @Test

@@ -1,7 +1,5 @@
 package com.wilton.playground.user.controller;
 
-import com.wilton.playground.common.controller.dto.error.InvalidInputError;
-import com.wilton.playground.common.exception.NullNotAllowedException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.user.controller.dto.CurrentUserGraphQLDto;
 import com.wilton.playground.user.controller.dto.UpdateUserPreferencesInputGraphQLDto;
@@ -109,15 +107,10 @@ class UserPreferencesController {
     public Object updateUserPreferences(
             @Argument UpdateUserPreferencesInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            UpdateUserPreferencesRequest request = conversionService.convert(input, UpdateUserPreferencesRequest.class);
-            UserPreferences updated = userPreferencesService.updatePreferences(principal.id(), request);
-            UserPreferencesGraphQLDto dto = conversionService.convert(updated, UserPreferencesGraphQLDto.class);
-            return new UpdateUserPreferencesResponseGraphQLDto(dto);
-        } catch (NullNotAllowedException e) {
-            return new InvalidInputError(
-                    InvalidInputError.messageFor("NULL_NOT_ALLOWED"), e.getField(), "NULL_NOT_ALLOWED");
-        }
+        UpdateUserPreferencesRequest request = conversionService.convert(input, UpdateUserPreferencesRequest.class);
+        UserPreferences updated = userPreferencesService.updatePreferences(principal.id(), request);
+        UserPreferencesGraphQLDto dto = conversionService.convert(updated, UserPreferencesGraphQLDto.class);
+        return new UpdateUserPreferencesResponseGraphQLDto(dto);
     }
 
     @BatchMapping(typeName = "User", field = "profileVisibility")
