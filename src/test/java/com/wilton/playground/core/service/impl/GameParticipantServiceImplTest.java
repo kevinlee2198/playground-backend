@@ -613,6 +613,21 @@ class GameParticipantServiceImplTest {
         }
 
         @Test
+        void deniedOnlyBehindTheLock_throwsAndSavesNothing() {
+            lockedTeam();
+            when(permissionService.hasPermission(
+                            any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
+                    .thenReturn(
+                            Map.of(PlaygroundResourceAction.UPDATE, true),
+                            Map.of(PlaygroundResourceAction.UPDATE, false));
+
+            assertThrows(
+                    AccessDeniedException.class,
+                    () -> service.addGuestToTeamInstance(10L, "Dave", TestConstants.principal(2L)));
+            verify(guestParticipantRepository, never()).save(any());
+        }
+
+        @Test
         void unknownTeamInstance_throwsResourceNotFound() {
             when(teamInstanceRepository.findGameIdById(10L)).thenReturn(Optional.empty());
 
