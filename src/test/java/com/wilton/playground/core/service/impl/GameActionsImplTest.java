@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.google.protobuf.Value;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
@@ -25,6 +26,8 @@ import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.domain.sport.BasketballGameMetadata;
+import com.wilton.playground.core.domain.sport.TennisFormat;
+import com.wilton.playground.core.domain.sport.TennisGameMetadata;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.IndividualParticipantRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
@@ -38,6 +41,7 @@ import com.wilton.playground.core.service.GameOwnershipResolver.GameOwnership;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameResultPresence;
 import com.wilton.playground.core.service.GameWriteGate;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -301,6 +305,88 @@ class GameActionsImplTest {
                         .toValue()
                         .getBoolValue())
                 .containsExactly(false, true);
+    }
+
+    @Test
+    void whatIsStoredAboutTheGame_decidesWhatIsPossible() {
+        game(GAME_ID, GameStatus.COMPLETE, row(TEAM_ID, 8L), row(TEAM_ID, 9L), row(OTHER_TEAM_ID, 12L));
+        TennisGameMetadata doubles = new TennisGameMetadata();
+        doubles.setFormat(TennisFormat.DOUBLES);
+        when(gameMetadataService.getGameMetadata(gamesById.get(GAME_ID))).thenReturn(doubles);
+        game(OTHER_GAME_ID, GameStatus.COMPLETE);
+        gamesById.get(OTHER_GAME_ID).setResultRecordedAt(Instant.EPOCH);
+        when(individualParticipantRepository.findUserIdsByGameId(OTHER_GAME_ID)).thenReturn(Set.of(VIEWER_ID));
+        GameQuestion finalizeLogged = GameQuestion.ofGame(OTHER_GAME_ID, Action.FINALIZE_RESULTS);
+        GameQuestion leaveAsSinglesPlayer = GameQuestion.ofGame(OTHER_GAME_ID, Action.LEAVE);
+
+        assertThat(gameActions.can(
+                        Set.of(joinTeam(TEAM_ID), joinTeam(OTHER_TEAM_ID), finalizeLogged, leaveAsSinglesPlayer),
+                        viewer))
+                .containsExactlyInAnyOrderEntriesOf(Map.of(
+                        joinTeam(TEAM_ID),
+                        false,
+                        joinTeam(OTHER_TEAM_ID),
+                        true,
+                        finalizeLogged,
+                        false,
+                        leaveAsSinglesPlayer,
+                        true));
+    }
+
+    @Test
+    void thePolicyIsToldWhoRunsTheGame_whoPlays_andWhoIsInvited() {
+        game(GAME_ID, GameStatus.IN_PROGRESS, row(TEAM_ID, 8L));
+        gamesById.get(GAME_ID).setLeagueId(20L);
+        gamesById.get(GAME_ID).setGroupId(21L);
+        when(gameOwnershipResolver.resolve(GAME_ID)).thenReturn(new GameOwnership(OWNER_ID, List.of(2L)));
+        when(gameInviteeResolver.resolve(GAME_ID)).thenReturn(new GameInvitees(List.of(3L), List.of(4L)));
+
+        gameActions.can(
+                Set.of(
+                        GameQuestion.ofGame(GAME_ID, Action.UPDATE),
+                        GameQuestion.ofGame(GAME_ID, Action.ENTER_STATS),
+                        GameQuestion.ofGame(GAME_ID, Action.ADD_MEDIA),
+                        joinTeam(TEAM_ID)),
+                viewer);
+
+        assertThat(told("game"))
+                .containsEntry("game_owner_id", "1")
+                .containsEntry("game_editor_ids", "2")
+                .containsEntry("game_league_id", "20")
+                .containsEntry("game_group_id", "21");
+        assertThat(told("basketball-stats"))
+                .containsEntry("game_owner_id", "1")
+                .containsEntry("game_editor_ids", "2")
+                .containsEntry("game_participant_ids", "8")
+                .containsEntry("game_league_id", "20")
+                .containsEntry("game_group_id", "21");
+        assertThat(told("game_media"))
+                .containsEntry("game_owner_id", "1")
+                .containsEntry("game_editor_ids", "2")
+                .containsEntry("game_participant_ids", "8");
+        assertThat(told("team-instance"))
+                .containsEntry("game_owner_id", "1")
+                .containsEntry("game_editor_ids", "2")
+                .containsEntry("game_pending_invitee_ids", "3")
+                .containsEntry("game_accepted_invitee_ids", "4")
+                .containsEntry("game_league_id", "20")
+                .containsEntry("game_group_id", "21");
+    }
+
+    private Map<String, String> told(String kind) {
+        PermissionResource resource = asked.stream()
+                .map(PermissionActionsOnResource::getResource)
+                .filter(candidate -> candidate.getKind().equals(kind))
+                .findFirst()
+                .orElseThrow();
+        return resource.getAttributes().entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, attribute -> {
+            Value value = attribute.getValue().getAttributeValue().toValue();
+            return value.hasListValue()
+                    ? value.getListValue().getValuesList().stream()
+                            .map(Value::getStringValue)
+                            .collect(Collectors.joining(","))
+                    : value.getStringValue();
+        }));
     }
 
     private Map<Action, Boolean> answers(Action... actions) {
