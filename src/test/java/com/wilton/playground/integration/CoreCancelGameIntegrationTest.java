@@ -13,6 +13,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -315,10 +316,12 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
     private String createTennisGame(HttpGraphQlTester tester, String visibility) {
         return tester.document("""
                         mutation { createGame(input: { tennis: {
-                          startDate: "%s", metadata: { format: SINGLES }, visibility: %s
+                          requestId: "%s", startDate: "%s", metadata: { format: SINGLES }, visibility: %s
                         } }) { ... on CreateGameResponse { game { id } } } }
                         """.formatted(
-                                Instant.now().plus(3, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS), visibility))
+                                UUID.randomUUID(),
+                                Instant.now().plus(3, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS),
+                                visibility))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)

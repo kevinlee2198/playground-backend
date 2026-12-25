@@ -12,6 +12,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -358,8 +359,8 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         assertReadOnly(
                 answer(
                         admin,
-                        "addGameParticipant(input: { teamInstance: { gameId: \"%d\", name: \"Third\" } })"
-                                .formatted(competition.gameId()),
+                        "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: \"%d\", name: \"Third\" } })"
+                                .formatted(UUID.randomUUID(), competition.gameId()),
                         "addGameParticipant"),
                 competition.gameId());
         assertThat(teamInstanceNames(competition.gameId())).containsExactlyInAnyOrder("Home", "Away");
@@ -722,10 +723,10 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
 
     private static Long addTeam(HttpGraphQlTester caller, Long gameId, String name) {
         return Long.parseLong(caller.document("""
-                        mutation { addGameParticipant(input: { teamInstance: { gameId: "%d", name: "%s" } }) {
+                        mutation { addGameParticipant(input: { teamInstance: { requestId: "%s", gameId: "%d", name: "%s" } }) {
                           ... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }
                         } }
-                        """.formatted(gameId, name))
+                        """.formatted(UUID.randomUUID(), gameId, name))
                 .execute()
                 .path("addGameParticipant.participant.id")
                 .entity(String.class)

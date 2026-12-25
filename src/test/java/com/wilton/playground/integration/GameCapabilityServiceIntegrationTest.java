@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -66,13 +67,14 @@ class GameCapabilityServiceIntegrationTest extends AbstractIntegrationTest {
         return tester.document("""
                         mutation {
                           createGame(input: { basketball: {
+                            requestId: "%s",
                             startDate: "2026-04-01T18:00:00Z",
                             metadata: { format: FIVE_ON_FIVE },
                             visibility: PUBLIC,
                             statEntryMode: OPEN
                           }}) { ... on CreateGameResponse { game { id } } }
                         }
-                        """)
+                        """.formatted(UUID.randomUUID()))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)

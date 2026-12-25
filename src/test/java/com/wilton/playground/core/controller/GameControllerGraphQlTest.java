@@ -50,6 +50,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -751,6 +752,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                         mutation {
                           createGame(input: {
                             basketball: {
+                              requestId: "%s"
                               startDate: "2026-03-09T10:00:00Z"
                               metadata: { format: FIVE_ON_FIVE }
                             }
@@ -764,7 +766,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                             }
                           }
                         }
-                        """)
+                        """.formatted(UUID.randomUUID()))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)
@@ -791,6 +793,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                         mutation {
                           createGame(input: {
                             basketball: {
+                              requestId: "%s"
                               startDate: "2026-03-09T10:00:00Z"
                               metadata: { format: FIVE_ON_FIVE }
                             }
@@ -800,7 +803,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                             }
                           }
                         }
-                        """)
+                        """.formatted(UUID.randomUUID()))
                 .execute()
                 .path("createGame.message")
                 .entity(String.class)

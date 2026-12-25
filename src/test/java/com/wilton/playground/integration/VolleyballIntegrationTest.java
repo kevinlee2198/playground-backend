@@ -3,6 +3,7 @@ package com.wilton.playground.integration;
 import static com.wilton.playground.integration.StatsTestClient.row;
 import static com.wilton.playground.integration.StatsTestClient.save;
 
+import java.util.UUID;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
@@ -13,6 +14,7 @@ class VolleyballIntegrationTest extends AbstractGameRecordingIntegrationTest {
         return tester.document("""
                         mutation {
                           createGame(input: { volleyball: {
+                            requestId: "%s",
                             startDate: "2026-04-01T18:00:00Z",
                             description: "Indoor volleyball game",
                             metadata: {
@@ -28,7 +30,7 @@ class VolleyballIntegrationTest extends AbstractGameRecordingIntegrationTest {
                             }
                           }
                         }
-                        """)
+                        """.formatted(UUID.randomUUID()))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)
@@ -39,6 +41,7 @@ class VolleyballIntegrationTest extends AbstractGameRecordingIntegrationTest {
         return tester.document("""
                         mutation {
                           createGame(input: { volleyball: {
+                            requestId: "%s",
                             startDate: "2026-05-01T10:00:00Z",
                             description: "Beach volleyball game",
                             metadata: {
@@ -54,7 +57,7 @@ class VolleyballIntegrationTest extends AbstractGameRecordingIntegrationTest {
                             }
                           }
                         }
-                        """)
+                        """.formatted(UUID.randomUUID()))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)
@@ -65,6 +68,7 @@ class VolleyballIntegrationTest extends AbstractGameRecordingIntegrationTest {
         return tester.document("""
                         mutation {
                           addGameParticipant(input: { teamInstance: {
+                            requestId: "%s",
                             gameId: %s,
                             name: "%s"
                           }}) {
@@ -75,7 +79,7 @@ class VolleyballIntegrationTest extends AbstractGameRecordingIntegrationTest {
                             }
                           }
                         }
-                        """.formatted(gameId, name))
+                        """.formatted(UUID.randomUUID(), gameId, name))
                 .execute()
                 .path("addGameParticipant.participant.id")
                 .entity(String.class)
@@ -128,6 +132,7 @@ class VolleyballIntegrationTest extends AbstractGameRecordingIntegrationTest {
             tester.document("""
                             mutation {
                               createGame(input: { volleyball: {
+                                requestId: "%s",
                                 startDate: "2026-04-01T18:00:00Z",
                                 description: "Indoor volleyball game",
                                 metadata: {
@@ -156,7 +161,7 @@ class VolleyballIntegrationTest extends AbstractGameRecordingIntegrationTest {
                                 }
                               }
                             }
-                            """)
+                            """.formatted(UUID.randomUUID()))
                     .execute()
                     .path("createGame.__typename")
                     .entity(String.class)
@@ -188,6 +193,7 @@ class VolleyballIntegrationTest extends AbstractGameRecordingIntegrationTest {
             tester.document("""
                             mutation {
                               createGame(input: { volleyball: {
+                                requestId: "%s",
                                 startDate: "2026-05-01T10:00:00Z",
                                 description: "Beach volleyball game",
                                 metadata: {
@@ -216,7 +222,7 @@ class VolleyballIntegrationTest extends AbstractGameRecordingIntegrationTest {
                                 }
                               }
                             }
-                            """)
+                            """.formatted(UUID.randomUUID()))
                     .execute()
                     .path("createGame.__typename")
                     .entity(String.class)

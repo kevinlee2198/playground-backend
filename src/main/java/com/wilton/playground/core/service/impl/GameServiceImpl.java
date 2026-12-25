@@ -452,6 +452,14 @@ class GameServiceImpl implements GameService {
         canUserPerformActionStrict(
                 permissionService, principal, GAME_RESOURCE_NAME, null, PlaygroundResourceAction.CREATE, Map::of);
 
+        if (request.getRequestId() != null) {
+            Optional<Game> created =
+                    gameRepository.findByCreatedByAndCreateRequestId(principal.id(), request.getRequestId());
+            if (created.isPresent()) {
+                return getGameStrict(created.get().getId(), principal);
+            }
+        }
+
         if (request.getEndDate() != null
                 && request.getStartDate() != null
                 && request.getEndDate().isBefore(request.getStartDate())) {
@@ -470,6 +478,7 @@ class GameServiceImpl implements GameService {
         gameToSave.setGroupId(request.getGroupId());
         gameToSave.setSourceSeriesId(request.getSourceSeriesId());
         gameToSave.setSourceOccurrenceDate(request.getSourceOccurrenceDate());
+        gameToSave.setCreateRequestId(request.getRequestId());
 
         if (request.getLocation() != null) {
             gameToSave.setLocation(locationService.saveLocation(request.getLocation()));

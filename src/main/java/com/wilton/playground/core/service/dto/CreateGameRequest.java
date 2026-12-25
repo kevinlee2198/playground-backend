@@ -7,8 +7,10 @@ import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.UUID;
 
 public class CreateGameRequest {
+    private UUID requestId;
     private Instant startDate;
     private Instant endDate;
     private SportType sportType;
@@ -22,6 +24,14 @@ public class CreateGameRequest {
     private Long groupId;
     private Long sourceSeriesId;
     private LocalDate sourceOccurrenceDate;
+
+    public UUID getRequestId() {
+        return requestId;
+    }
+
+    public void setRequestId(UUID requestId) {
+        this.requestId = requestId;
+    }
 
     public Instant getStartDate() {
         return startDate;

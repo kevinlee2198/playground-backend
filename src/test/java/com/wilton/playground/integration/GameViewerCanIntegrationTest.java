@@ -12,6 +12,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -381,7 +382,8 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
 
         assertTypename(
                 owner,
-                "addGameParticipant(input: { teamInstance: { gameId: %s, name: \"Team B\" } })".formatted(gameId),
+                "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"Team B\" } })"
+                        .formatted(UUID.randomUUID(), gameId),
                 "AddGameParticipantResponse");
     }
 
@@ -611,13 +613,14 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
         return tester.document("""
                         mutation {
                           createGame(input: { basketball: {
+                            requestId: "%s",
                             startDate: "2026-04-01T18:00:00Z",
                             metadata: { format: FIVE_ON_FIVE },
                             visibility: %s,
                             statEntryMode: %s
                           }}) { ... on CreateGameResponse { game { id } } }
                         }
-                        """.formatted(visibility, statEntryMode))
+                        """.formatted(UUID.randomUUID(), visibility, statEntryMode))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)
@@ -627,11 +630,11 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
     private String addTeam(HttpGraphQlTester tester, String gameId, String name) {
         return tester.document("""
                         mutation {
-                          addGameParticipant(input: { teamInstance: { gameId: %s, name: "%s" } }) {
+                          addGameParticipant(input: { teamInstance: { requestId: "%s", gameId: %s, name: "%s" } }) {
                             ... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }
                           }
                         }
-                        """.formatted(gameId, name))
+                        """.formatted(UUID.randomUUID(), gameId, name))
                 .execute()
                 .path("addGameParticipant.participant.id")
                 .entity(String.class)

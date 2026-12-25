@@ -9,6 +9,7 @@ import com.wilton.playground.core.service.UrlResolutionService;
 import com.wilton.playground.core.service.dto.UrlResolutionResult;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -66,6 +67,7 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
         return tester.document("""
                         mutation {
                           createGame(input: { basketball: {
+                            requestId: "%s",
                             startDate: "2026-04-01T18:00:00Z",
                             metadata: { format: FIVE_ON_FIVE }
                           }}) {
@@ -74,7 +76,7 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
                             }
                           }
                         }
-                        """)
+                        """.formatted(UUID.randomUUID()))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)
@@ -452,6 +454,7 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
             String gameId = owner.document("""
                             mutation {
                               createGame(input: { basketball: {
+                                requestId: "%s",
                                 startDate: "2026-04-01T18:00:00Z",
                                 metadata: { format: FIVE_ON_FIVE },
                                 visibility: PRIVATE
@@ -459,7 +462,7 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
                                 ... on CreateGameResponse { game { id } }
                               }
                             }
-                            """)
+                            """.formatted(UUID.randomUUID()))
                     .execute()
                     .path("createGame.game.id")
                     .entity(String.class)

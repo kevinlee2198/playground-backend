@@ -21,6 +21,7 @@ public class CreateGameInputGraphQLDtoToCreateGameRequest
         CreateGameRequest destination = new CreateGameRequest();
         LocationInputGraphQlDtoToLocation locationConverter = new LocationInputGraphQlDtoToLocation();
         if (source.baseball() != null) {
+            destination.setRequestId(source.baseball().requestId());
             destination.setSportType(SportType.BASEBALL);
             destination.setStartDate(source.baseball().startDate());
             destination.setDescription(source.baseball().description());
@@ -35,6 +36,7 @@ public class CreateGameInputGraphQLDtoToCreateGameRequest
                     source.baseball().visibility(),
                     source.baseball().statEntryMode());
         } else if (source.basketball() != null) {
+            destination.setRequestId(source.basketball().requestId());
             destination.setSportType(SportType.BASKETBALL);
             destination.setStartDate(source.basketball().startDate());
             destination.setDescription(source.basketball().description());
@@ -50,6 +52,7 @@ public class CreateGameInputGraphQLDtoToCreateGameRequest
                     source.basketball().visibility(),
                     source.basketball().statEntryMode());
         } else if (source.football() != null) {
+            destination.setRequestId(source.football().requestId());
             destination.setSportType(SportType.FOOTBALL);
             destination.setStartDate(source.football().startDate());
             destination.setDescription(source.football().description());
@@ -65,6 +68,7 @@ public class CreateGameInputGraphQLDtoToCreateGameRequest
                     source.football().visibility(),
                     source.football().statEntryMode());
         } else if (source.tennis() != null) {
+            destination.setRequestId(source.tennis().requestId());
             destination.setSportType(SportType.TENNIS);
             destination.setStartDate(source.tennis().startDate());
             destination.setDescription(source.tennis().description());
@@ -79,6 +83,7 @@ public class CreateGameInputGraphQLDtoToCreateGameRequest
             applyGameSettings(
                     destination, source.tennis().visibility(), source.tennis().statEntryMode());
         } else if (source.pickleball() != null) {
+            destination.setRequestId(source.pickleball().requestId());
             destination.setSportType(SportType.PICKLEBALL);
             destination.setStartDate(source.pickleball().startDate());
             destination.setDescription(source.pickleball().description());
@@ -97,6 +102,7 @@ public class CreateGameInputGraphQLDtoToCreateGameRequest
                     source.pickleball().visibility(),
                     source.pickleball().statEntryMode());
         } else if (source.volleyball() != null) {
+            destination.setRequestId(source.volleyball().requestId());
             destination.setSportType(SportType.VOLLEYBALL);
             destination.setStartDate(source.volleyball().startDate());
             destination.setDescription(source.volleyball().description());

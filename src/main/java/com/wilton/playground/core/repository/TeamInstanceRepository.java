@@ -6,6 +6,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
@@ -19,6 +20,8 @@ import org.springframework.data.repository.query.Param;
 
 public interface TeamInstanceRepository extends JpaRepository<TeamInstance, Long> {
     Window<TeamInstance> findByGame_Id(Long gameId, ScrollPosition position, Limit limit, Sort sort);
+
+    Optional<TeamInstance> findByGame_IdAndRequestId(Long gameId, UUID requestId);
 
     @EntityGraph(attributePaths = "roster")
     Window<TeamInstance> findAllByIdIn(Set<Long> ids, ScrollPosition position, Limit limit, Sort sort);

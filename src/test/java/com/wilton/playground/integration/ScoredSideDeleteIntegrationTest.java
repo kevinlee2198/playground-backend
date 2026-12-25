@@ -2,6 +2,7 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -147,13 +148,14 @@ class ScoredSideDeleteIntegrationTest extends AbstractIntegrationTest {
         return owner.document("""
                         mutation {
                           createGame(input: { %s: {
+                            requestId: "%s",
                             startDate: "2026-04-01T18:00:00Z",
                             metadata: { format: %s }
                           }}) {
                             ... on CreateGameResponse { game { id } }
                           }
                         }
-                        """.formatted(sport.field, format))
+                        """.formatted(sport.field, UUID.randomUUID(), format))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)
@@ -185,13 +187,13 @@ class ScoredSideDeleteIntegrationTest extends AbstractIntegrationTest {
     private String addScoredTeam(Sport sport, String gameId) {
         String teamId = owner.document("""
                         mutation {
-                          addGameParticipant(input: { teamInstance: { gameId: %s, name: "Scored Team" } }) {
+                          addGameParticipant(input: { teamInstance: { requestId: "%s", gameId: %s, name: "Scored Team" } }) {
                             ... on AddGameParticipantResponse {
                               participant { ... on TeamInstance { id } }
                             }
                           }
                         }
-                        """.formatted(gameId))
+                        """.formatted(UUID.randomUUID(), gameId))
                 .execute()
                 .path("addGameParticipant.participant.id")
                 .entity(String.class)

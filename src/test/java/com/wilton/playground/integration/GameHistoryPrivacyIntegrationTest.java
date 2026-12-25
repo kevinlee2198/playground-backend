@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -363,12 +364,13 @@ class GameHistoryPrivacyIntegrationTest extends AbstractIntegrationTest {
                 .document("""
                         mutation {
                           createGame(input: { basketball: {
+                            requestId: "%s",
                             startDate: "2026-04-01T18:00:00Z", metadata: { format: FIVE_ON_FIVE }, visibility: PUBLIC
                           }}) {
                             ... on CreateGameResponse { game { id } }
                           }
                         }
-                        """)
+                        """.formatted(UUID.randomUUID()))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)
@@ -376,11 +378,13 @@ class GameHistoryPrivacyIntegrationTest extends AbstractIntegrationTest {
         player.tester()
                 .document("""
                         mutation {
-                          addGameParticipant(input: { teamInstance: { gameId: %s, name: "Team", userIds: [%d] } }) {
+                          addGameParticipant(input: { teamInstance: {
+                            requestId: "%s", gameId: %s, name: "Team", userIds: [%d]
+                          } }) {
                             __typename
                           }
                         }
-                        """.formatted(gameId, player.id()))
+                        """.formatted(UUID.randomUUID(), gameId, player.id()))
                 .execute()
                 .path("addGameParticipant.__typename")
                 .entity(String.class)

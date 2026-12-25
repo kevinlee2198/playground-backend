@@ -172,7 +172,13 @@ class UserRosterCommandsImpl implements UserRosterCommands {
         Long gameId = request.getGameId();
         GameAccess game = gameAccess(gameId);
         assertMayCreateTeam(game, principal);
-        List<TeamAdd> adds = List.of(createdTeam(lockedGame(gameId), request));
+        Game locked = lockedGame(gameId);
+        Optional<TeamInstance> created =
+                teamInstanceRepository.findByGame_IdAndRequestId(gameId, request.getRequestId());
+        if (created.isPresent()) {
+            return created.get();
+        }
+        List<TeamAdd> adds = List.of(createdTeam(locked, request));
         admitToTeams(adds, USER_IDS, principal);
         return joining(
                 recordedGameIds(adds), () -> gameParticipantService.createTeamInstance(request, principal), principal);

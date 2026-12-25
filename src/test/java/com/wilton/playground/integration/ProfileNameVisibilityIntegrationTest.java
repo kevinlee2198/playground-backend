@@ -11,6 +11,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -417,10 +418,11 @@ class ProfileNameVisibilityIntegrationTest extends AbstractIntegrationTest {
                 .document("""
                         mutation {
                           createGame(input: { basketball: {
+                            requestId: "%s",
                             startDate: "2026-04-01T18:00:00Z", metadata: { format: FIVE_ON_FIVE }, visibility: PUBLIC
                           }}) { ... on CreateGameResponse { game { id } } }
                         }
-                        """)
+                        """.formatted(UUID.randomUUID()))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)
@@ -431,11 +433,13 @@ class ProfileNameVisibilityIntegrationTest extends AbstractIntegrationTest {
         return owner.tester()
                 .document("""
                         mutation {
-                          addGameParticipant(input: { teamInstance: { gameId: %s, name: "Team", userIds: [%d] } }) {
+                          addGameParticipant(input: { teamInstance: {
+                            requestId: "%s", gameId: %s, name: "Team", userIds: [%d]
+                          } }) {
                             ... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }
                           }
                         }
-                        """.formatted(gameId, player.id()))
+                        """.formatted(UUID.randomUUID(), gameId, player.id()))
                 .execute()
                 .path("addGameParticipant.participant.id")
                 .entity(String.class)

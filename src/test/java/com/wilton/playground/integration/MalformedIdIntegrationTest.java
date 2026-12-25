@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Named.named;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.assertj.core.api.SoftAssertions;
@@ -217,11 +218,13 @@ class MalformedIdIntegrationTest extends AbstractIntegrationTest {
         String userId = String.valueOf(getCurrentUserId(user));
         String teamId = user.document("""
                         mutation {
-                          addGameParticipant(input: { teamInstance: { gameId: %s, name: "Home", userIds: [%s] } }) {
+                          addGameParticipant(input: { teamInstance: {
+                            requestId: "%s", gameId: %s, name: "Home", userIds: [%s]
+                          } }) {
                             ... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }
                           }
                         }
-                        """.formatted(gameId, userId))
+                        """.formatted(UUID.randomUUID(), gameId, userId))
                 .execute()
                 .path("addGameParticipant.participant.id")
                 .entity(String.class)

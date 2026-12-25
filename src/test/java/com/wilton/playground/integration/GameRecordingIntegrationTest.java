@@ -357,6 +357,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
                 .document("""
                         mutation {
                           createGame(input: { tennis: {
+                            requestId: "%s"
                             startDate: "2026-04-01T18:00:00Z"
                             metadata: { format: SINGLES }
                             visibility: PRIVATE
@@ -364,7 +365,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
                             ... on CreateGameResponse { game { id } }
                           }
                         }
-                        """)
+                        """.formatted(UUID.randomUUID()))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)
@@ -406,7 +407,8 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
 
         String answer = mutationTypename(
                 logger,
-                "addGameParticipant(input: { teamInstance: { gameId: %s, name: \"Third\" } })".formatted(gameId));
+                "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"Third\" } })"
+                        .formatted(UUID.randomUUID(), gameId));
 
         assertThat(answer).isEqualTo("AddGameParticipantResponse");
         assertThat(scoreRecordedColumn(gameId)).isFalse();

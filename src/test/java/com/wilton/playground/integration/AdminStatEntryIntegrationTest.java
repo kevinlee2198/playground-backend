@@ -8,6 +8,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
@@ -148,11 +149,11 @@ class AdminStatEntryIntegrationTest extends AbstractIntegrationTest {
         String teamInstanceId = groupOwner
                 .document("""
                         mutation {
-                          addGameParticipant(input: { teamInstance: { gameId: %s, name: "Team A" }}) {
+                          addGameParticipant(input: { teamInstance: { requestId: "%s", gameId: %s, name: "Team A" }}) {
                             ... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }
                           }
                         }
-                        """.formatted(gameId))
+                        """.formatted(UUID.randomUUID(), gameId))
                 .execute()
                 .path("addGameParticipant.participant.id")
                 .entity(String.class)

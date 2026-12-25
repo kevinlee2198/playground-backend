@@ -65,6 +65,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -317,7 +318,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         graphQlTester
                 .document("""
                         mutation {
-                          addGameParticipant(input: { teamInstance: { gameId: 1, name: "Team A" } }) {
+                          addGameParticipant(input: { teamInstance: { requestId: "%s", gameId: 1, name: "Team A" } }) {
                             ... on AddGameParticipantResponse {
                               participant {
                                 ... on TeamInstance {
@@ -328,7 +329,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                             }
                           }
                         }
-                        """)
+                        """.formatted(UUID.randomUUID()))
                 .execute()
                 .path("addGameParticipant.participant.id")
                 .entity(String.class)
@@ -400,14 +401,14 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         graphQlTester
                 .document("""
                         mutation {
-                          addGameParticipant(input: { teamInstance: { gameId: 99, name: "Team X" } }) {
+                          addGameParticipant(input: { teamInstance: { requestId: "%s", gameId: 99, name: "Team X" } }) {
                             ... on GameNotFoundError {
                               message
                               gameId
                             }
                           }
                         }
-                        """)
+                        """.formatted(UUID.randomUUID()))
                 .execute()
                 .path("addGameParticipant.message")
                 .entity(String.class)
@@ -633,8 +634,8 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         setAuthentication(TestConstants.principal(7L));
 
         assertTopLevelBadRequest(
-                "addGameParticipant(input: { teamInstance: { gameId: 7, name: \"Team\", userIds: [ %s ] } })"
-                        .formatted(userIds(101)),
+                "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: 7, name: \"Team\", userIds: [ %s ] } })"
+                        .formatted(UUID.randomUUID(), userIds(101)),
                 "addGameParticipant");
         verifyNoInteractions(gameParticipantService, userRosterCommands);
     }
@@ -649,8 +650,8 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenThrow(new GameReadOnlyException(7L));
 
         assertGameReadOnlyError(
-                "addGameParticipant(input: { teamInstance: { gameId: 7, name: \"Team\", userIds: [ %s ] } })"
-                        .formatted(userIds(100)),
+                "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: 7, name: \"Team\", userIds: [ %s ] } })"
+                        .formatted(UUID.randomUUID(), userIds(100)),
                 "addGameParticipant");
         verify(conversionService)
                 .convert(
@@ -862,7 +863,9 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenThrow(new GameReadOnlyException(7L));
 
         assertGameReadOnlyError(
-                "addGameParticipant(input: { teamInstance: { gameId: 7, name: \"Team A\" } })", "addGameParticipant");
+                "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: 7, name: \"Team A\" } })"
+                        .formatted(UUID.randomUUID()),
+                "addGameParticipant");
     }
 
     @Test
@@ -1203,7 +1206,8 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
 
     private static final List<String> ADD_CALLS = List.of(
             "addGameParticipant(input: { individual: { gameId: 7, userId: 31 } })",
-            "addGameParticipant(input: { teamInstance: { gameId: 7, name: \"Team A\", userIds: [31, 33] } })",
+            "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: 7, name: \"Team A\", userIds: [31, 33] } })"
+                    .formatted(UUID.randomUUID()),
             "addGameParticipants(input: { individuals: { gameId: 7, userIds: [31, 33] } })",
             "addGameParticipants(input: { teamInstances: { gameId: 7, teamInstances: [ { name: \"A\", userIds: [31] } ] } })");
 

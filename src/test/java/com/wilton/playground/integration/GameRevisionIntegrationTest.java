@@ -13,6 +13,7 @@ import com.wilton.playground.integration.StatementCounter.Statement;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -376,11 +377,13 @@ class GameRevisionIntegrationTest extends AbstractIntegrationTest {
     private void addTeam(String gameId, Long userId) {
         owner.document("""
                         mutation {
-                          addGameParticipant(input: { teamInstance: { gameId: %s, name: "Home", userIds: [%d] } }) {
+                          addGameParticipant(input: { teamInstance: {
+                            requestId: "%s", gameId: %s, name: "Home", userIds: [%d]
+                          } }) {
                             __typename
                           }
                         }
-                        """.formatted(gameId, userId))
+                        """.formatted(UUID.randomUUID(), gameId, userId))
                 .execute()
                 .path("addGameParticipant.__typename")
                 .entity(String.class)

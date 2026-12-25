@@ -16,6 +16,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -399,8 +400,8 @@ class RemoveHiddenUserFromTeamInstanceIntegrationTest extends AbstractGameRecord
     private String addTeam(String gameId, String name, Account player) {
         Map<String, Object> payload = mutation(
                 owner,
-                "addGameParticipant(input: { teamInstance: { gameId: %s, name: \"%s\", userIds: [%s] } })"
-                        .formatted(gameId, name, player.id()),
+                "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"%s\", userIds: [%s] } })"
+                        .formatted(UUID.randomUUID(), gameId, name, player.id()),
                 "... on AddGameParticipantResponse { participant { id } }");
         assertThat(payload.get("__typename")).isEqualTo("AddGameParticipantResponse");
         return (String) map(payload.get("participant")).get("id");

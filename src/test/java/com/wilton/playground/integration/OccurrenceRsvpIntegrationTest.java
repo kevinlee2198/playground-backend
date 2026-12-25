@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -122,11 +123,11 @@ class OccurrenceRsvpIntegrationTest extends AbstractIntegrationTest {
 
         String teamInstanceId = admin.document("""
                         mutation {
-                          addGameParticipant(input: { teamInstance: { gameId: %s, name: "Shirts" } }) {
+                          addGameParticipant(input: { teamInstance: { requestId: "%s", gameId: %s, name: "Shirts" } }) {
                             ... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }
                           }
                         }
-                        """.formatted(gameId))
+                        """.formatted(UUID.randomUUID(), gameId))
                 .execute()
                 .path("addGameParticipant.participant.id")
                 .entity(String.class)

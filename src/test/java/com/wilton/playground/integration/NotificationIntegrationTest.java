@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -230,12 +231,13 @@ class NotificationIntegrationTest extends AbstractIntegrationTest {
             return owner.document("""
                             mutation {
                               createGame(input: { tennis: {
+                                requestId: "%s",
                                 startDate: "2026-04-01T18:00:00Z", metadata: { format: SINGLES }, visibility: PRIVATE
                               } }) {
                                 ... on CreateGameResponse { game { id } }
                               }
                             }
-                            """)
+                            """.formatted(UUID.randomUUID()))
                     .execute()
                     .path("createGame.game.id")
                     .entity(String.class)

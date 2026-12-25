@@ -3,6 +3,7 @@ package com.wilton.playground.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.ParameterizedTypeReference;
@@ -50,10 +51,10 @@ class LeagueScheduleReadFirstIntegrationTest extends AbstractIntegrationTest {
 
         casualGameId = admin.document("""
                         mutation { createGame(input: { basketball: {
-                          startDate: "2030-01-01T18:00:00Z", visibility: PRIVATE,
+                          requestId: "%s", startDate: "2030-01-01T18:00:00Z", visibility: PRIVATE,
                           metadata: { format: FIVE_ON_FIVE }
                         }}) { ... on CreateGameResponse { game { id } } } }
-                        """)
+                        """.formatted(UUID.randomUUID()))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)

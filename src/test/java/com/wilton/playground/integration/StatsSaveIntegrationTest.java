@@ -49,6 +49,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
@@ -692,7 +693,8 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 "createGame(input: %s)"
                         .formatted(sport.replaceFirst(
                                 "^\\{ (\\w+): (\\{.*}) }$",
-                                "{ $1: { startDate: \"2026-04-01T18:00:00Z\", visibility: PUBLIC, metadata: $2 } }")),
+                                "{ $1: { requestId: \"%s\", startDate: \"2026-04-01T18:00:00Z\", visibility: PUBLIC, metadata: $2 } }"
+                                        .formatted(UUID.randomUUID()))),
                 "... on CreateGameResponse { game { id } }");
         String gameId = (String) map(created.get("game")).get("id");
         assertThat(mutationTypename(owner, "startGame(input: { id: %s })".formatted(gameId)))

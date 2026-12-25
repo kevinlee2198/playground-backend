@@ -352,8 +352,8 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
         String id = createPublicBasketballGameAndGetId(owner.tester());
         assertThat(mutationTypename(
                         owner,
-                        "addGameParticipant(input: { teamInstance: { gameId: %s, name: \"Reds\", userIds: [%s, %s] } })"
-                                .formatted(id, owner.id(), friend.id())))
+                        "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"Reds\", userIds: [%s, %s] } })"
+                                .formatted(UUID.randomUUID(), id, owner.id(), friend.id())))
                 .isEqualTo("AddGameParticipantResponse");
         assertThat(mutationTypename(owner, "startGame(input: { id: %s })".formatted(id)))
                 .isEqualTo("StartGameResponse");

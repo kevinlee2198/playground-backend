@@ -5,8 +5,10 @@ import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.domain.StatEntryMode;
 import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
+import java.util.UUID;
 
 public record CreateTennisGameInputGraphQLDto(
+        @NotNull UUID requestId,
         @NotNull Instant startDate,
         String description,
         @NotNull CreateTennisGameMetadataInputGraphQLDto metadata,

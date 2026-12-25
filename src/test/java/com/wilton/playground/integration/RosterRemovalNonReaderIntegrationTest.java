@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -171,12 +172,12 @@ class RosterRemovalNonReaderIntegrationTest extends AbstractIntegrationTest {
         String teamId = owner.document("""
                         mutation {
                           addGameParticipant(input: { teamInstance: {
-                            gameId: %s, name: "%s", description: "%s", userIds: [%s]
+                            requestId: "%s", gameId: %s, name: "%s", description: "%s", userIds: [%s]
                           } }) {
                             ... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }
                           }
                         }
-                        """.formatted(gameId, TEAM_NAME, TEAM_DESCRIPTION, playerId))
+                        """.formatted(UUID.randomUUID(), gameId, TEAM_NAME, TEAM_DESCRIPTION, playerId))
                 .execute()
                 .path("addGameParticipant.participant.id")
                 .entity(String.class)
@@ -197,6 +198,7 @@ class RosterRemovalNonReaderIntegrationTest extends AbstractIntegrationTest {
         return owner.document("""
                         mutation {
                           createGame(input: { basketball: {
+                            requestId: "%s",
                             startDate: "2026-04-01T18:00:00Z",
                             metadata: { format: FIVE_ON_FIVE },
                             visibility: %s
@@ -204,7 +206,7 @@ class RosterRemovalNonReaderIntegrationTest extends AbstractIntegrationTest {
                             ... on CreateGameResponse { game { id } }
                           }
                         }
-                        """.formatted(visibility))
+                        """.formatted(UUID.randomUUID(), visibility))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)

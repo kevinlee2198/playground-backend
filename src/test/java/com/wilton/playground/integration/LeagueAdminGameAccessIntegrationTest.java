@@ -14,6 +14,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -216,12 +217,13 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String createPrivateTennisGame(HttpGraphQlTester creator) {
-        return creator.document(
-                        """
+        return creator.document("""
                         mutation { createGame(input: { tennis: {
-                          startDate: "%s", metadata: { format: SINGLES }, visibility: PRIVATE
+                          requestId: "%s", startDate: "%s", metadata: { format: SINGLES }, visibility: PRIVATE
                         } }) { ... on CreateGameResponse { game { id } } } }
-                        """.formatted(Instant.now().plus(3, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS)))
+                        """.formatted(
+                                UUID.randomUUID(),
+                                Instant.now().plus(3, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS)))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)

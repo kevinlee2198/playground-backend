@@ -12,6 +12,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -514,8 +515,8 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
     private String plannedGame(String sport, String format, String visibility) {
         Map<String, Object> created = mutation(
                 owner,
-                "createGame(input: { %s: { startDate: \"2026-04-01T18:00:00Z\", metadata: { format: %s }, visibility: %s } })"
-                        .formatted(sport, format, visibility),
+                "createGame(input: { %s: { requestId: \"%s\", startDate: \"2026-04-01T18:00:00Z\", metadata: { format: %s }, visibility: %s } })"
+                        .formatted(sport, UUID.randomUUID(), format, visibility),
                 "... on CreateGameResponse { game { id } }");
         assertThat(created.get("__typename")).isEqualTo("CreateGameResponse");
         return (String) map(created.get("game")).get("id");
@@ -524,7 +525,8 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
     private String addTeam(String gameId, String name) {
         Map<String, Object> payload = mutation(
                 owner,
-                "addGameParticipant(input: { teamInstance: { gameId: %s, name: \"%s\" } })".formatted(gameId, name),
+                "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"%s\" } })"
+                        .formatted(UUID.randomUUID(), gameId, name),
                 "... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }");
         assertThat(payload.get("__typename")).isEqualTo("AddGameParticipantResponse");
         return (String) map(payload.get("participant")).get("id");

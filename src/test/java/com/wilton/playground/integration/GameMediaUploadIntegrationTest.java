@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.resource.service.impl.SniffFixtures;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -346,11 +347,11 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
         String gameId = createBasketballGame(owner, "PUBLIC");
         String teamId = owner.document("""
                         mutation {
-                          addGameParticipant(input: { teamInstance: { gameId: %s, name: "Team A" } }) {
+                          addGameParticipant(input: { teamInstance: { requestId: "%s", gameId: %s, name: "Team A" } }) {
                             ... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }
                           }
                         }
-                        """.formatted(gameId))
+                        """.formatted(UUID.randomUUID(), gameId))
                 .execute()
                 .path("addGameParticipant.participant.id")
                 .entity(String.class)
@@ -367,13 +368,14 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
         return tester.document("""
                         mutation {
                           createGame(input: { basketball: {
+                            requestId: "%s",
                             startDate: "2026-04-01T18:00:00Z",
                             metadata: { format: FIVE_ON_FIVE },
                             visibility: %s,
                             statEntryMode: OPEN
                           }}) { ... on CreateGameResponse { game { id } } }
                         }
-                        """.formatted(visibility))
+                        """.formatted(UUID.randomUUID(), visibility))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)

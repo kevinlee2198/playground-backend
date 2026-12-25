@@ -17,6 +17,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -339,10 +340,10 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
         Long gameId = gameWithTheAdminsYes(groups.createGameSeries(groups.createGroup("Delete Group")));
         Long teamInstanceId = adminTester
                 .document("""
-                        mutation { addGameParticipant(input: { teamInstance: { gameId: %d, name: "Home" } }) {
+                        mutation { addGameParticipant(input: { teamInstance: { requestId: "%s", gameId: %d, name: "Home" } }) {
                           ... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }
                         } }
-                        """.formatted(gameId))
+                        """.formatted(UUID.randomUUID(), gameId))
                 .execute()
                 .path("addGameParticipant.participant.id")
                 .entity(Long.class)

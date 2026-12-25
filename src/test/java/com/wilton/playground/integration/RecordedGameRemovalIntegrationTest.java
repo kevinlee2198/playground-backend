@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -257,8 +258,8 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
         String gameId = plannedBasketball();
         String teamId = (String) map(mutation(
                                 owner,
-                                "addGameParticipant(input: { teamInstance: { gameId: %s, name: \"Team\" } })"
-                                        .formatted(gameId),
+                                "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"Team\" } })"
+                                        .formatted(UUID.randomUUID(), gameId),
                                 "... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }")
                         .get("participant"))
                 .get("id");
@@ -298,6 +299,7 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
                 .document("""
                         mutation {
                           createGame(input: { basketball: {
+                            requestId: "%s",
                             startDate: "2026-04-01T18:00:00Z",
                             metadata: { format: FIVE_ON_FIVE },
                             visibility: PUBLIC
@@ -305,7 +307,7 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
                             ... on CreateGameResponse { game { id } }
                           }
                         }
-                        """)
+                        """.formatted(UUID.randomUUID()))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)

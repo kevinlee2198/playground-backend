@@ -33,6 +33,7 @@ import com.wilton.playground.core.controller.dto.sport.ParticipantMetadataInputG
 import com.wilton.playground.core.controller.dto.sport.basketball.BasketballParticipantMetadataInputGraphQLDto;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.IndividualParticipant;
+import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.domain.sport.BasketballGameMetadata;
 import com.wilton.playground.core.domain.sport.GameMetadataEntity;
@@ -260,6 +261,8 @@ class UserRosterCommandsImplTest {
         @Test
         void denied_createTeamInstance_throwsAccessDenied_andTouchesNoLockOrWriter() {
             stubPermission(PlaygroundResourceAction.CREATE, false);
+            when(teamInstanceRepository.findByGame_IdAndRequestId(any(), any()))
+                    .thenReturn(Optional.of(new TeamInstance()));
 
             assertDenied(
                     () -> commands.createTeamInstance(teamRequest(GAME_ID, Set.of(60L)), principal),

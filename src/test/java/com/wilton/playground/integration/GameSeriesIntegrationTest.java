@@ -11,6 +11,7 @@ import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.GraphQlTester;
@@ -261,12 +262,12 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
 
         String teamInstanceId = admin.document("""
                         mutation {
-                          addGameParticipant(input: { teamInstance: { gameId: %s, name: "Shirts" } }) {
+                          addGameParticipant(input: { teamInstance: { requestId: "%s", gameId: %s, name: "Shirts" } }) {
                             __typename
                             ... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }
                           }
                         }
-                        """.formatted(gameId))
+                        """.formatted(UUID.randomUUID(), gameId))
                 .execute()
                 .path("addGameParticipant.participant.id")
                 .entity(String.class)
@@ -318,11 +319,11 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
         otherMember
                 .document("""
                         mutation {
-                          addGameParticipant(input: { teamInstance: { gameId: %s, name: "Skins" } }) {
+                          addGameParticipant(input: { teamInstance: { requestId: "%s", gameId: %s, name: "Skins" } }) {
                             __typename
                           }
                         }
-                        """.formatted(gameId))
+                        """.formatted(UUID.randomUUID(), gameId))
                 .execute()
                 .errors()
                 .expect(error -> true)
@@ -378,11 +379,11 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
         String gameId = materialize(member, seriesId, today, true);
         String teamInstanceId = admin.document("""
                         mutation {
-                          addGameParticipant(input: { teamInstance: { gameId: %s, name: "Shirts" } }) {
+                          addGameParticipant(input: { teamInstance: { requestId: "%s", gameId: %s, name: "Shirts" } }) {
                             ... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }
                           }
                         }
-                        """.formatted(gameId))
+                        """.formatted(UUID.randomUUID(), gameId))
                 .execute()
                 .path("addGameParticipant.participant.id")
                 .entity(String.class)
@@ -418,11 +419,11 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
         List<String> teamInstanceIds = List.of("Shirts", "Skins").stream()
                 .map(name -> admin.document("""
                                 mutation {
-                                  addGameParticipant(input: { teamInstance: { gameId: %s, name: "%s" } }) {
+                                  addGameParticipant(input: { teamInstance: { requestId: "%s", gameId: %s, name: "%s" } }) {
                                     ... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }
                                   }
                                 }
-                                """.formatted(gameId, name))
+                                """.formatted(UUID.randomUUID(), gameId, name))
                         .execute()
                         .path("addGameParticipant.participant.id")
                         .entity(String.class)
@@ -448,11 +449,11 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
         String gameId = materialize(member, seriesId, today, true);
         String teamInstanceId = admin.document("""
                         mutation {
-                          addGameParticipant(input: { teamInstance: { gameId: %s, name: "Shirts" } }) {
+                          addGameParticipant(input: { teamInstance: { requestId: "%s", gameId: %s, name: "Shirts" } }) {
                             ... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }
                           }
                         }
-                        """.formatted(gameId))
+                        """.formatted(UUID.randomUUID(), gameId))
                 .execute()
                 .path("addGameParticipant.participant.id")
                 .entity(String.class)

@@ -9,6 +9,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
@@ -439,11 +440,13 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
         private String addTeam(HttpGraphQlTester owner, String gameId, String name, Long playerId) {
             return owner.document("""
                             mutation {
-                              addGameParticipant(input: { teamInstance: { gameId: %s, name: "%s", userIds: [%d] } }) {
+                              addGameParticipant(input: { teamInstance: {
+                                requestId: "%s", gameId: %s, name: "%s", userIds: [%d]
+                              } }) {
                                 ... on AddGameParticipantResponse { participant { id } }
                               }
                             }
-                            """.formatted(gameId, name, playerId))
+                            """.formatted(UUID.randomUUID(), gameId, name, playerId))
                     .execute()
                     .path("addGameParticipant.participant.id")
                     .entity(String.class)
@@ -507,12 +510,13 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
                     .document("""
                             mutation {
                               createGame(input: { tennis: {
+                                requestId: "%s",
                                 startDate: "2026-04-01T18:00:00Z", metadata: { format: SINGLES }, visibility: PRIVATE
                               } }) {
                                 ... on CreateGameResponse { game { id } }
                               }
                             }
-                            """)
+                            """.formatted(UUID.randomUUID()))
                     .execute()
                     .path("createGame.game.id")
                     .entity(String.class)

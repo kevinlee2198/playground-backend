@@ -1,5 +1,6 @@
 package com.wilton.playground.integration;
 
+import java.util.UUID;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
@@ -10,6 +11,7 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
         return tester.document("""
                         mutation {
                           createGame(input: { tennis: {
+                            requestId: "%s",
                             startDate: "2026-04-01T18:00:00Z",
                             metadata: { format: SINGLES },
                             visibility: PRIVATE
@@ -19,7 +21,7 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
                             }
                           }
                         }
-                        """)
+                        """.formatted(UUID.randomUUID()))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)

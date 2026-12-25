@@ -208,6 +208,8 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
     List<Game> findWithLocationByGroupIdAndStartDateBetweenOrderByStartDateAscIdAsc(
             Long groupId, Instant from, Instant to);
 
+    Optional<Game> findByCreatedByAndCreateRequestId(Long createdBy, UUID createRequestId);
+
     Optional<Game> findByResultRecordedByIdAndRecordRequestId(Long resultRecordedById, UUID recordRequestId);
 
     @Query("select count(*) from Game g where g.resultRecordedById = :resultRecordedById and g.origin = :origin"

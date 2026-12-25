@@ -3,6 +3,7 @@ package com.wilton.playground.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import jakarta.persistence.EntityManagerFactory;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.hibernate.SessionFactory;
 import org.hibernate.StatelessSession;
@@ -120,9 +121,9 @@ class LeagueRuleZeroIntegrationTest extends AbstractIntegrationTest {
     void report_casualGameId_getsGameNotFound() {
         String casualGameId = admin.document("""
                         mutation { createGame(input: { basketball: {
-                          startDate: "2026-04-01T18:00:00Z", metadata: { format: FIVE_ON_FIVE }
+                          requestId: "%s", startDate: "2026-04-01T18:00:00Z", metadata: { format: FIVE_ON_FIVE }
                         }}) { ... on CreateGameResponse { game { id } } } }
-                        """)
+                        """.formatted(UUID.randomUUID()))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)

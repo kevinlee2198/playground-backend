@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class GuestReuseIntegrationTest extends AbstractGameRecordingIntegrationTest {
@@ -75,10 +76,11 @@ class GuestReuseIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 .document("""
                         mutation {
                           createGame(input: { basketball: {
+                            requestId: "%s",
                             startDate: "%s", metadata: { format: FIVE_ON_FIVE }, visibility: PRIVATE
                           }}) { ... on CreateGameResponse { game { id } } }
                         }
-                        """.formatted(start))
+                        """.formatted(UUID.randomUUID(), start))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)
@@ -89,11 +91,13 @@ class GuestReuseIntegrationTest extends AbstractGameRecordingIntegrationTest {
         return owner.tester()
                 .document("""
                         mutation {
-                          addGameParticipant(input: { teamInstance: { gameId: %s, name: "Team", userIds: [%d] } }) {
+                          addGameParticipant(input: { teamInstance: {
+                            requestId: "%s", gameId: %s, name: "Team", userIds: [%d]
+                          } }) {
                             ... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }
                           }
                         }
-                        """.formatted(gameId, owner.id()))
+                        """.formatted(UUID.randomUUID(), gameId, owner.id()))
                 .execute()
                 .path("addGameParticipant.participant.id")
                 .entity(String.class)

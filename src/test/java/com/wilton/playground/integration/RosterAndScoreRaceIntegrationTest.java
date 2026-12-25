@@ -15,6 +15,7 @@ import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -584,9 +585,9 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
         return admin.tester()
                 .document("""
                         mutation { addGameParticipant(input: {
-                          teamInstance: { gameId: %d, name: "Home", userIds: [%d] }
+                          teamInstance: { requestId: "%s", gameId: %d, name: "Home", userIds: [%d] }
                         }) { ... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } } } }
-                        """.formatted(game.id(), member.id()))
+                        """.formatted(UUID.randomUUID(), game.id(), member.id()))
                 .execute()
                 .path("addGameParticipant.participant.id")
                 .entity(Long.class)

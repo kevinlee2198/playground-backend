@@ -112,6 +112,9 @@ public class Game extends AbstractAuditingEntity<Long> {
     @Column(name = "record_request_id")
     private UUID recordRequestId;
 
+    @Column(name = "create_request_id", updatable = false)
+    private UUID createRequestId;
+
     @Column(name = "score_recorded")
     private boolean scoreRecorded = true;
 
@@ -337,6 +340,14 @@ public class Game extends AbstractAuditingEntity<Long> {
 
     public void setRecordRequestId(UUID recordRequestId) {
         this.recordRequestId = recordRequestId;
+    }
+
+    public UUID getCreateRequestId() {
+        return createRequestId;
+    }
+
+    public void setCreateRequestId(UUID createRequestId) {
+        this.createRequestId = createRequestId;
     }
 
     public boolean isScoreRecorded() {

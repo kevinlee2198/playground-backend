@@ -560,6 +560,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
         teamInstance.setGame(game);
         teamInstance.setSourceTeamId(request.getSourceTeamId());
         teamInstance.setColor(request.getColor());
+        teamInstance.setRequestId(request.getRequestId());
         return teamInstance;
     }
 

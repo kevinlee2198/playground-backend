@@ -16,6 +16,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -527,6 +528,7 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
         String basketballGameId = owner.document("""
                         mutation {
                           createGame(input: { basketball: {
+                            requestId: "%s",
                             startDate: "2026-04-01T18:00:00Z",
                             metadata: { format: FIVE_ON_FIVE },
                             visibility: PUBLIC
@@ -534,18 +536,18 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
                             ... on CreateGameResponse { game { id } }
                           }
                         }
-                        """)
+                        """.formatted(UUID.randomUUID()))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)
                 .get();
         return Long.valueOf(owner.document("""
                         mutation {
-                          addGameParticipant(input: { teamInstance: { gameId: %s, name: "Team" } }) {
+                          addGameParticipant(input: { teamInstance: { requestId: "%s", gameId: %s, name: "Team" } }) {
                             ... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }
                           }
                         }
-                        """.formatted(basketballGameId))
+                        """.formatted(UUID.randomUUID(), basketballGameId))
                 .execute()
                 .path("addGameParticipant.participant.id")
                 .entity(String.class)

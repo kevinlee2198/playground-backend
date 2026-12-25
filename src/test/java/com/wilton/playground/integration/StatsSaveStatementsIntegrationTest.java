@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.integration.StatementCounter.Statements;
 import java.util.List;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
@@ -56,8 +57,8 @@ class StatsSaveStatementsIntegrationTest extends AbstractGameRecordingIntegratio
         String userIds = players.stream().map(player -> player.id().toString()).collect(Collectors.joining(", "));
         assertThat(mutationTypename(
                         owner,
-                        "addGameParticipant(input: { teamInstance: { gameId: %s, name: \"Home\", userIds: [%s] } })"
-                                .formatted(gameId, userIds)))
+                        "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"Home\", userIds: [%s] } })"
+                                .formatted(UUID.randomUUID(), gameId, userIds)))
                 .isEqualTo("AddGameParticipantResponse");
         assertThat(mutationTypename(owner, "startGame(input: { id: %s })".formatted(gameId)))
                 .isEqualTo("StartGameResponse");

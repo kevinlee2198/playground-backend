@@ -20,6 +20,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -352,8 +353,8 @@ class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegration
     private String startedGame(String sport, String metadata, Account... players) {
         Map<String, Object> created = mutation(
                 owner,
-                "createGame(input: { %s: { startDate: \"2026-04-01T18:00:00Z\", metadata: { %s }, visibility: PUBLIC } })"
-                        .formatted(sport, metadata),
+                "createGame(input: { %s: { requestId: \"%s\", startDate: \"2026-04-01T18:00:00Z\", metadata: { %s }, visibility: PUBLIC } })"
+                        .formatted(sport, UUID.randomUUID(), metadata),
                 "... on CreateGameResponse { game { id } }");
         String gameId = (String) map(created.get("game")).get("id");
         String userIds = Arrays.stream(players)
@@ -368,8 +369,8 @@ class StatsHiddenPlayersIntegrationTest extends AbstractGameRecordingIntegration
         } else {
             assertThat(mutationTypename(
                             owner,
-                            "addGameParticipant(input: { teamInstance: { gameId: %s, name: \"Home\", %s } })"
-                                    .formatted(gameId, userIds)))
+                            "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"Home\", %s } })"
+                                    .formatted(UUID.randomUUID(), gameId, userIds)))
                     .isEqualTo("AddGameParticipantResponse");
         }
         assertThat(mutationTypename(owner, "startGame(input: { id: %s })".formatted(gameId)))

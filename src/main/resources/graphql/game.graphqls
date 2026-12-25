@@ -594,6 +594,8 @@ Add a team instance to a game.
 Use for team sports (5v5 basketball, doubles tennis, football).
 """
 input AddTeamInstanceInput {
+  """Made by the app when the form opens. Sending it again returns the team that was created the first time."""
+  requestId: ID!
   gameId: ID!
   name: String!
   description: String
@@ -1011,6 +1013,8 @@ input CreateGameInput @oneOf {
 Create a baseball game
 """
 input CreateBaseballGameInput {
+  """Made by the app when the form opens. Sending it again returns the game that was created the first time."""
+  requestId: ID!
   startDate: DateTime!
   description: String
   location: LocationInput
@@ -1029,6 +1033,8 @@ input CreateBaseballGameInput {
 Create a basketball game
 """
 input CreateBasketballGameInput {
+  """Made by the app when the form opens. Sending it again returns the game that was created the first time."""
+  requestId: ID!
   startDate: DateTime!
   description: String
   location: LocationInput
@@ -1047,6 +1053,8 @@ input CreateBasketballGameInput {
 Create a football game
 """
 input CreateFootballGameInput {
+  """Made by the app when the form opens. Sending it again returns the game that was created the first time."""
+  requestId: ID!
   startDate: DateTime!
   description: String
   location: LocationInput
@@ -1065,6 +1073,8 @@ input CreateFootballGameInput {
 Create a tennis game
 """
 input CreateTennisGameInput {
+  """Made by the app when the form opens. Sending it again returns the game that was created the first time."""
+  requestId: ID!
   startDate: DateTime!
   description: String
   location: LocationInput
@@ -1083,6 +1093,8 @@ input CreateTennisGameInput {
 Create a pickleball game
 """
 input CreatePickleballGameInput {
+  """Made by the app when the form opens. Sending it again returns the game that was created the first time."""
+  requestId: ID!
   startDate: DateTime!
   description: String
   location: LocationInput
@@ -1098,6 +1110,8 @@ input CreatePickleballGameInput {
 }
 
 input CreateVolleyballGameInput {
+  """Made by the app when the form opens. Sending it again returns the game that was created the first time."""
+  requestId: ID!
   startDate: DateTime!
   description: String
   location: LocationInput

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.wilton.playground.core.security.ShareTokens;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
@@ -20,6 +21,7 @@ class StatisticGameVisibilityIntegrationTest extends AbstractGameRecordingIntegr
         return tester.document("""
                         mutation {
                           createGame(input: { basketball: {
+                            requestId: "%s",
                             startDate: "2026-04-01T18:00:00Z",
                             metadata: { format: FIVE_ON_FIVE }%s
                           }}) {
@@ -28,7 +30,7 @@ class StatisticGameVisibilityIntegrationTest extends AbstractGameRecordingIntegr
                             }
                           }
                         }
-                        """.formatted(visibilityClause))
+                        """.formatted(UUID.randomUUID(), visibilityClause))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)
@@ -39,6 +41,7 @@ class StatisticGameVisibilityIntegrationTest extends AbstractGameRecordingIntegr
         return tester.document("""
                         mutation {
                           addGameParticipant(input: { teamInstance: {
+                            requestId: "%s",
                             gameId: %s,
                             name: "%s"
                           }}) {
@@ -49,7 +52,7 @@ class StatisticGameVisibilityIntegrationTest extends AbstractGameRecordingIntegr
                             }
                           }
                         }
-                        """.formatted(gameId, name))
+                        """.formatted(UUID.randomUUID(), gameId, name))
                 .execute()
                 .path("addGameParticipant.participant.id")
                 .entity(String.class)

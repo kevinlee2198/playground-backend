@@ -9,6 +9,7 @@ public class AddTeamInstanceInputGraphQLDtoToCreateTeamInstanceRequest
     @Override
     public CreateTeamInstanceRequest convert(AddTeamInstanceInputGraphQLDto source) {
         CreateTeamInstanceRequest destination = new CreateTeamInstanceRequest();
+        destination.setRequestId(source.requestId());
         destination.setGameId(source.gameId());
         destination.setName(source.name());
         destination.setDescription(source.description());

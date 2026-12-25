@@ -4,6 +4,7 @@ import static com.wilton.playground.integration.StatsMutation.FOOTBALL_DEFENSIVE
 import static com.wilton.playground.integration.StatsTestClient.row;
 import static com.wilton.playground.integration.StatsTestClient.save;
 
+import java.util.UUID;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
@@ -14,6 +15,7 @@ class FootballDefensiveStatsIntegrationTest extends AbstractGameRecordingIntegra
         return tester.document("""
                         mutation {
                           createGame(input: { football: {
+                            requestId: "%s",
                             startDate: "2026-04-01T18:00:00Z",
                             description: "Flag football game",
                             metadata: { format: FLAG_FOOTBALL }
@@ -23,7 +25,7 @@ class FootballDefensiveStatsIntegrationTest extends AbstractGameRecordingIntegra
                             }
                           }
                         }
-                        """)
+                        """.formatted(UUID.randomUUID()))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)
@@ -34,6 +36,7 @@ class FootballDefensiveStatsIntegrationTest extends AbstractGameRecordingIntegra
         return tester.document("""
                         mutation {
                           addGameParticipant(input: { teamInstance: {
+                            requestId: "%s",
                             gameId: %s,
                             name: "%s"
                           }}) {
@@ -44,7 +47,7 @@ class FootballDefensiveStatsIntegrationTest extends AbstractGameRecordingIntegra
                             }
                           }
                         }
-                        """.formatted(gameId, name))
+                        """.formatted(UUID.randomUUID(), gameId, name))
                 .execute()
                 .path("addGameParticipant.participant.id")
                 .entity(String.class)

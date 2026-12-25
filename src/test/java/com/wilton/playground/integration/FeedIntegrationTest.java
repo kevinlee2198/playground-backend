@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Nested;
@@ -559,8 +560,8 @@ class FeedIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static String tennisGame(Account owner, String startIso, String visibility, Account... players) {
         String gameId = createGame(owner, """
-                tennis: { startDate: "%s", metadata: { format: SINGLES }, visibility: %s }
-                """.formatted(startIso, visibility));
+                tennis: { requestId: "%s", startDate: "%s", metadata: { format: SINGLES }, visibility: %s }
+                """.formatted(UUID.randomUUID(), startIso, visibility));
         owner.tester()
                 .document("""
                         mutation {
@@ -580,8 +581,8 @@ class FeedIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static String basketballGame(Account owner, String startIso, String visibility, Account... teamMembers) {
         String gameId = createGame(owner, """
-                basketball: { startDate: "%s", metadata: { format: FIVE_ON_FIVE }, visibility: %s }
-                """.formatted(startIso, visibility));
+                basketball: { requestId: "%s", startDate: "%s", metadata: { format: FIVE_ON_FIVE }, visibility: %s }
+                """.formatted(UUID.randomUUID(), startIso, visibility));
         addTeam(owner, gameId, "Team", teamMembers);
         return gameId;
     }
@@ -590,11 +591,13 @@ class FeedIntegrationTest extends AbstractGameRecordingIntegrationTest {
         owner.tester()
                 .document("""
                         mutation {
-                          addGameParticipant(input: { teamInstance: { gameId: %s, name: "%s", userIds: [%s] } }) {
+                          addGameParticipant(input: { teamInstance: {
+                            requestId: "%s", gameId: %s, name: "%s", userIds: [%s]
+                          } }) {
                             __typename
                           }
                         }
-                        """.formatted(gameId, name, userIds(members)))
+                        """.formatted(UUID.randomUUID(), gameId, name, userIds(members)))
                 .execute()
                 .path("addGameParticipant.__typename")
                 .entity(String.class)

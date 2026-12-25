@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -129,16 +130,21 @@ class GameListBlockingIntegrationTest extends AbstractIntegrationTest {
 
     private String basketballGameWithTeam(Account player) {
         String gameId = createGame("""
-                basketball: { startDate: "2026-04-01T18:00:00Z", metadata: { format: FIVE_ON_FIVE }, visibility: PUBLIC }
-                """);
+                basketball: {
+                  requestId: "%s",
+                  startDate: "2026-04-01T18:00:00Z", metadata: { format: FIVE_ON_FIVE }, visibility: PUBLIC
+                }
+                """.formatted(UUID.randomUUID()));
         owner.tester()
                 .document("""
                         mutation {
-                          addGameParticipant(input: { teamInstance: { gameId: %s, name: "Team", userIds: [%d] } }) {
+                          addGameParticipant(input: { teamInstance: {
+                            requestId: "%s", gameId: %s, name: "Team", userIds: [%d]
+                          } }) {
                             __typename
                           }
                         }
-                        """.formatted(gameId, player.id()))
+                        """.formatted(UUID.randomUUID(), gameId, player.id()))
                 .execute()
                 .path("addGameParticipant.__typename")
                 .entity(String.class)

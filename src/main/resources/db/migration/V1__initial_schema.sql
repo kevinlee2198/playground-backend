@@ -1870,6 +1870,7 @@ ALTER TABLE game ADD COLUMN group_id               BIGINT REFERENCES casual_grou
 ALTER TABLE game ADD COLUMN season_id              BIGINT REFERENCES season(id)       ON DELETE SET NULL;
 ALTER TABLE game ADD COLUMN source_series_id       BIGINT REFERENCES game_series(id)  ON DELETE RESTRICT;
 ALTER TABLE game ADD COLUMN source_occurrence_date DATE;
+ALTER TABLE game ADD COLUMN create_request_id      UUID;
 ALTER TABLE game ADD CONSTRAINT game_source_series_atomic
     CHECK ((source_series_id IS NULL AND source_occurrence_date IS NULL)
         OR (source_series_id IS NOT NULL AND source_occurrence_date IS NOT NULL));
@@ -1886,11 +1887,16 @@ CREATE INDEX game_group_start_idx ON game(group_id, start_date) WHERE group_id I
 CREATE UNIQUE INDEX game_series_occurrence_uidx
     ON game(source_series_id, source_occurrence_date)
     WHERE source_series_id IS NOT NULL;
+CREATE UNIQUE INDEX game_create_request_uidx ON game (created_by, create_request_id)
+    WHERE create_request_id IS NOT NULL;
 
 ALTER TABLE team_instance ADD COLUMN source_team_id BIGINT;
 ALTER TABLE team_instance ADD COLUMN color          TEXT;
+ALTER TABLE team_instance ADD COLUMN request_id     UUID;
 CREATE INDEX team_instance_source_team_idx
     ON team_instance(source_team_id) WHERE source_team_id IS NOT NULL;
+CREATE UNIQUE INDEX team_instance_request_uidx ON team_instance (game_id, request_id)
+    WHERE request_id IS NOT NULL;
 
 ALTER TABLE location ADD COLUMN timezone TEXT;
 

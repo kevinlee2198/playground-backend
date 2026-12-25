@@ -2,6 +2,7 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -23,6 +24,7 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
         return tester.document("""
                         mutation {
                           createGame(input: { basketball: {
+                            requestId: "%s",
                             startDate: "2026-04-01T18:00:00Z",
                             metadata: { format: FIVE_ON_FIVE },
                             location: {
@@ -34,7 +36,7 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
                             ... on CreateGameResponse { game { id } }
                           }
                         }
-                        """.formatted(seq, seq, lat, lng))
+                        """.formatted(UUID.randomUUID(), seq, seq, lat, lng))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)
@@ -45,6 +47,7 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
         return tester.document("""
                         mutation {
                           createGame(input: { basketball: {
+                            requestId: "%s",
                             startDate: "2026-04-01T18:00:00Z",
                             metadata: { format: FIVE_ON_FIVE },
                             location: {
@@ -55,7 +58,7 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
                             ... on CreateGameResponse { game { id } }
                           }
                         }
-                        """)
+                        """.formatted(UUID.randomUUID()))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)
@@ -66,13 +69,14 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
         return tester.document("""
                         mutation {
                           createGame(input: { basketball: {
+                            requestId: "%s",
                             startDate: "2026-04-01T18:00:00Z",
                             metadata: { format: FIVE_ON_FIVE }
                           }}) {
                             ... on CreateGameResponse { game { id } }
                           }
                         }
-                        """)
+                        """.formatted(UUID.randomUUID()))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)
@@ -84,6 +88,7 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
         return tester.document("""
                         mutation {
                           createGame(input: { tennis: {
+                            requestId: "%s",
                             startDate: "2026-04-01T18:00:00Z",
                             metadata: { format: SINGLES },
                             location: {
@@ -95,7 +100,7 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
                             ... on CreateGameResponse { game { id } }
                           }
                         }
-                        """.formatted(seq, seq, lat, lng))
+                        """.formatted(UUID.randomUUID(), seq, seq, lat, lng))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)
@@ -107,6 +112,7 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
         return tester.document("""
                         mutation {
                           createGame(input: { basketball: {
+                            requestId: "%s",
                             startDate: "2026-04-01T18:00:00Z",
                             metadata: { format: FIVE_ON_FIVE },
                             visibility: PRIVATE,
@@ -119,7 +125,7 @@ class GameLocationSearchIntegrationTest extends AbstractIntegrationTest {
                             ... on CreateGameResponse { game { id } }
                           }
                         }
-                        """.formatted(seq, seq, lat, lng))
+                        """.formatted(UUID.randomUUID(), seq, seq, lat, lng))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)

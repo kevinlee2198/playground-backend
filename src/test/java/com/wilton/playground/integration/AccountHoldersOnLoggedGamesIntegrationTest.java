@@ -9,6 +9,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -387,8 +388,8 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
 
         assertThat(mutationTypename(
                         owner,
-                        "addGameParticipant(input: { teamInstance: { gameId: %s, name: \"Third\", userIds: [%s] } })"
-                                .formatted(gameId, friend.id())))
+                        "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"Third\", userIds: [%s] } })"
+                                .formatted(UUID.randomUUID(), gameId, friend.id())))
                 .isEqualTo("AddGameParticipantResponse");
 
         assertThat(roster(teams(gameId).get("Third"))).containsExactly(friend.id());
@@ -436,8 +437,8 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
 
         assertThat(refusedIds(
                         owner,
-                        "addGameParticipant(input: { teamInstance: { gameId: %s, name: \"Third\", userIds: [%s, %s] } })"
-                                .formatted(gameId, owner.id(), unknownId),
+                        "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"Third\", userIds: [%s, %s] } })"
+                                .formatted(UUID.randomUUID(), gameId, owner.id(), unknownId),
                         "PlayerNotAddableError"))
                 .containsExactly(String.valueOf(unknownId));
 

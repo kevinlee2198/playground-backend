@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -142,11 +143,12 @@ class ScoreEditAuditIntegrationTest extends AbstractIntegrationTest {
         String casualGameId = owner.document("""
                         mutation {
                           createGame(input: { basketball: {
+                            requestId: "%s",
                             startDate: "2026-04-01T18:00:00Z",
                             metadata: { format: FIVE_ON_FIVE }
                           }}) { ... on CreateGameResponse { game { id } } }
                         }
-                        """)
+                        """.formatted(UUID.randomUUID()))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)
@@ -171,11 +173,11 @@ class ScoreEditAuditIntegrationTest extends AbstractIntegrationTest {
     private String addTeam(String forGameId, String name) {
         return owner.document("""
                         mutation {
-                          addGameParticipant(input: { teamInstance: { gameId: %s, name: "%s" }}) {
+                          addGameParticipant(input: { teamInstance: { requestId: "%s", gameId: %s, name: "%s" }}) {
                             ... on AddGameParticipantResponse { participant { ... on TeamInstance { id } } }
                           }
                         }
-                        """.formatted(forGameId, name))
+                        """.formatted(UUID.randomUUID(), forGameId, name))
                 .execute()
                 .path("addGameParticipant.participant.id")
                 .entity(String.class)

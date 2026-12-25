@@ -7,6 +7,7 @@ import static com.wilton.playground.integration.StatsTestClient.save;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -21,6 +22,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
         return tester.document("""
                         mutation {
                           createGame(input: { basketball: {
+                            requestId: "%s",
                             startDate: "2026-04-01T18:00:00Z",
                             description: "Pickup game",
                             metadata: { format: FIVE_ON_FIVE }
@@ -32,7 +34,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                             }
                           }
                         }
-                        """)
+                        """.formatted(UUID.randomUUID()))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)
@@ -103,6 +105,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
             tester.document("""
                             mutation {
                               createGame(input: { basketball: {
+                                requestId: "%s",
                                 startDate: "2026-04-01T18:00:00Z",
                                 description: "Pickup game",
                                 metadata: { format: FIVE_ON_FIVE }
@@ -123,7 +126,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                                 }
                               }
                             }
-                            """)
+                            """.formatted(UUID.randomUUID()))
                     .execute()
                     .path("createGame.game.id")
                     .hasValue()
@@ -151,6 +154,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
             tester.document("""
                             mutation {
                               createGame(input: { tennis: {
+                                requestId: "%s",
                                 startDate: "2026-04-01T18:00:00Z",
                                 metadata: { format: SINGLES, bestOf: 3 }
                               }}) {
@@ -169,7 +173,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                                 }
                               }
                             }
-                            """)
+                            """.formatted(UUID.randomUUID()))
                     .execute()
                     .path("createGame.game.id")
                     .hasValue()
@@ -194,6 +198,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
             tester.document("""
                             mutation {
                               createGame(input: { football: {
+                                requestId: "%s",
                                 startDate: "2026-04-01T18:00:00Z",
                                 metadata: { format: FLAG_FOOTBALL }
                               }}) {
@@ -211,7 +216,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                                 }
                               }
                             }
-                            """)
+                            """.formatted(UUID.randomUUID()))
                     .execute()
                     .path("createGame.game.id")
                     .hasValue()
@@ -782,6 +787,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
             return tester.document("""
                             mutation {
                               createGame(input: { basketball: {
+                                requestId: "%s",
                                 startDate: "2026-04-01T18:00:00Z",
                                 metadata: { format: FIVE_ON_FIVE },
                                 statEntryMode: MANAGER_ONLY
@@ -791,7 +797,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                                 }
                               }
                             }
-                            """)
+                            """.formatted(UUID.randomUUID()))
                     .execute()
                     .path("createGame.game.id")
                     .entity(String.class)
@@ -811,6 +817,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                     .document("""
                             mutation {
                               addGameParticipant(input: { teamInstance: {
+                                requestId: "%s",
                                 gameId: %s,
                                 name: "Team A"
                               }}) {
@@ -821,7 +828,7 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                                 }
                               }
                             }
-                            """.formatted(gameId))
+                            """.formatted(UUID.randomUUID(), gameId))
                     .execute()
                     .path("addGameParticipant.participant.id")
                     .entity(String.class)

@@ -3,6 +3,7 @@ package com.wilton.playground.integration;
 import static com.wilton.playground.integration.StatsTestClient.row;
 import static com.wilton.playground.integration.StatsTestClient.save;
 
+import java.util.UUID;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
@@ -13,6 +14,7 @@ class BasketballStatsIntegrationTest extends AbstractIntegrationTest {
         return tester.document("""
                         mutation {
                           createGame(input: { basketball: {
+                            requestId: "%s",
                             startDate: "2026-04-01T18:00:00Z",
                             description: "Pickup game",
                             metadata: { format: FIVE_ON_FIVE }
@@ -22,7 +24,7 @@ class BasketballStatsIntegrationTest extends AbstractIntegrationTest {
                             }
                           }
                         }
-                        """)
+                        """.formatted(UUID.randomUUID()))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)
@@ -33,6 +35,7 @@ class BasketballStatsIntegrationTest extends AbstractIntegrationTest {
         return tester.document("""
                         mutation {
                           addGameParticipant(input: { teamInstance: {
+                            requestId: "%s",
                             gameId: %s,
                             name: "%s"
                           }}) {
@@ -43,7 +46,7 @@ class BasketballStatsIntegrationTest extends AbstractIntegrationTest {
                             }
                           }
                         }
-                        """.formatted(gameId, name))
+                        """.formatted(UUID.randomUUID(), gameId, name))
                 .execute()
                 .path("addGameParticipant.participant.id")
                 .entity(String.class)

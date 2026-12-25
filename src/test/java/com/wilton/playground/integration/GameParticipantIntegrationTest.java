@@ -1,7 +1,11 @@
 package com.wilton.playground.integration;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.UUID;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
 class GameParticipantIntegrationTest extends AbstractIntegrationTest {
@@ -10,6 +14,7 @@ class GameParticipantIntegrationTest extends AbstractIntegrationTest {
         return tester.document("""
                         mutation {
                           createGame(input: { basketball: {
+                            requestId: "%s",
                             startDate: "2026-04-01T18:00:00Z",
                             metadata: { format: FIVE_ON_FIVE }
                           }}) {
@@ -20,7 +25,7 @@ class GameParticipantIntegrationTest extends AbstractIntegrationTest {
                             }
                           }
                         }
-                        """)
+                        """.formatted(UUID.randomUUID()))
                 .execute()
                 .path("createGame.game.id")
                 .entity(String.class)
@@ -28,9 +33,14 @@ class GameParticipantIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String addTeamInstanceAndGetId(HttpGraphQlTester tester, String gameId, String name) {
+        return addTeamInstanceAndGetId(tester, gameId, name, UUID.randomUUID());
+    }
+
+    private String addTeamInstanceAndGetId(HttpGraphQlTester tester, String gameId, String name, UUID requestId) {
         return tester.document("""
                         mutation {
                           addGameParticipant(input: { teamInstance: {
+                            requestId: "%s",
                             gameId: %s,
                             name: "%s"
                           }}) {
@@ -43,7 +53,7 @@ class GameParticipantIntegrationTest extends AbstractIntegrationTest {
                             }
                           }
                         }
-                        """.formatted(gameId, name))
+                        """.formatted(requestId, gameId, name))
                 .execute()
                 .path("addGameParticipant.participant.id")
                 .entity(String.class)
@@ -105,6 +115,7 @@ class GameParticipantIntegrationTest extends AbstractIntegrationTest {
             tester.document("""
                             mutation {
                               addGameParticipant(input: { teamInstance: {
+                                requestId: "%s",
                                 gameId: %s,
                                 name: "Team Alpha"
                               }}) {
@@ -119,7 +130,7 @@ class GameParticipantIntegrationTest extends AbstractIntegrationTest {
                                 }
                               }
                             }
-                            """.formatted(gameId))
+                            """.formatted(UUID.randomUUID(), gameId))
                     .execute()
                     .path("addGameParticipant.__typename")
                     .entity(String.class)
@@ -150,6 +161,46 @@ class GameParticipantIntegrationTest extends AbstractIntegrationTest {
                     .path("game.participants.edges[0].node.name")
                     .entity(String.class)
                     .isEqualTo("Team Alpha");
+        }
+
+        @Test
+        void theSameRequestIdTwice_returnsTheFirstTeam() {
+            HttpGraphQlTester tester = authenticatedTester(USER_ID + "-same-request");
+            String userId = getCurrentUserId(tester).toString();
+            String gameId = createBasketball5v5GameAndGetId(tester);
+            UUID requestId = UUID.randomUUID();
+
+            String first = addTeamInstanceAndGetId(tester, gameId, "Team Alpha", requestId);
+            addUserToTeamInstance(tester, first, userId);
+            String second = addTeamInstanceAndGetId(tester, gameId, "Team Omega", requestId);
+
+            assertThat(second).isEqualTo(first);
+            GraphQlTester.Response participants =
+                    tester.document("""
+                            query {
+                              game(id: %s) {
+                                participants(first: 10) {
+                                  edges {
+                                    node {
+                                      ... on TeamInstance {
+                                        id
+                                        name
+                                        roster { ... on User { id } }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                            """.formatted(gameId)).execute();
+            participants
+                    .path("game.participants.edges[*].node.name")
+                    .entityList(String.class)
+                    .containsExactly("Team Alpha");
+            participants
+                    .path("game.participants.edges[*].node.roster[*].id")
+                    .entityList(String.class)
+                    .containsExactly(userId);
         }
 
         @Test
@@ -412,6 +463,7 @@ class GameParticipantIntegrationTest extends AbstractIntegrationTest {
             tester.document("""
                             mutation {
                               addGameParticipant(input: { teamInstance: {
+                                requestId: "%s",
                                 gameId: %s,
                                 name: "Team X"
                               }}) {
@@ -421,7 +473,7 @@ class GameParticipantIntegrationTest extends AbstractIntegrationTest {
                                 }
                               }
                             }
-                            """.formatted(gameId))
+                            """.formatted(UUID.randomUUID(), gameId))
                     .execute()
                     .path("addGameParticipant.__typename")
                     .entity(String.class)

@@ -18,6 +18,7 @@ import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.UUID;
 
 @Entity
 @Table(
@@ -46,6 +47,9 @@ public class TeamInstance extends AbstractAuditingEntity<Long> {
 
     @Column(name = "color")
     private String color;
+
+    @Column(name = "request_id", updatable = false)
+    private UUID requestId;
 
     @ManyToMany
     @JoinTable(
@@ -107,6 +111,14 @@ public class TeamInstance extends AbstractAuditingEntity<Long> {
 
     public void setColor(String color) {
         this.color = color;
+    }
+
+    public UUID getRequestId() {
+        return requestId;
+    }
+
+    public void setRequestId(UUID requestId) {
+        this.requestId = requestId;
     }
 
     public Set<PlaygroundUser> getRoster() {

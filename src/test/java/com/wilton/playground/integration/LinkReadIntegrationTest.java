@@ -386,18 +386,21 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
     private String plannedAtTheCourt(Account owner) {
         return createdGameId(owner, """
                 tennis: {
+                  requestId: "%s",
                   startDate: "2026-04-01T18:00:00Z",
                   metadata: { format: SINGLES },
                   visibility: PUBLIC,
                   location: %s
                 }
-                """.formatted(courtLocation("2 Planned Pl")));
+                """.formatted(UUID.randomUUID(), courtLocation("2 Planned Pl")));
     }
 
     private String plannedGameWith(Account player) {
         String gameId = createdGameId(player, """
-                tennis: { startDate: "2026-04-01T18:00:00Z", metadata: { format: SINGLES }, visibility: PUBLIC }
-                """);
+                tennis: {
+                  requestId: "%s", startDate: "2026-04-01T18:00:00Z", metadata: { format: SINGLES }, visibility: PUBLIC
+                }
+                """.formatted(UUID.randomUUID()));
         assertThat(mutationTypename(
                         player,
                         "addGameParticipants(input: { individuals: { gameId: %s, userIds: [%d] } })"
@@ -534,8 +537,10 @@ class LinkReadIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static String plannedPrivateGame(Account owner) {
         return createdGameId(owner, """
-                tennis: { startDate: "2026-04-01T18:00:00Z", metadata: { format: SINGLES }, visibility: PRIVATE }
-                """);
+                tennis: {
+                  requestId: "%s", startDate: "2026-04-01T18:00:00Z", metadata: { format: SINGLES }, visibility: PRIVATE
+                }
+                """.formatted(UUID.randomUUID()));
     }
 
     private static List<Map<String, Object>> participants(Map<String, Object> game) {
