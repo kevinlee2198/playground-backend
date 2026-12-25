@@ -2,7 +2,7 @@
 
 This document covers the phased implementation of three-tier game privacy and game invitations. Each phase lists new files first, then modified files, with brief descriptions of what changes. Dependencies between phases are called out at the top of each section.
 
-This is the plan as it was built. The answers have changed since: `sendGameInvitation` and the error types this plan adds for the invitation mutations are gone, every refusal is a `RefusedError`, and `sendGameInvitations` names the people it did not invite in `notInvited`. Section 7.5 of `game-invitations-and-privacy-design.md` has the present contract.
+This is the plan as it was built. The answers have changed since: `sendGameInvitation` and the error types this plan adds for the invitation mutations are gone, every refusal is a `RefusedError`, and `sendGameInvitations` names the people it did not invite in `notInvited`. Section 7.5 of `game-invitations-and-privacy-design.md` has the present contract. `Game.viewerGameRole` is gone too: the app shows a button when `Game.can` or `TeamInstance.can` says so, never by a role as in 7.4.
 
 ---
 
