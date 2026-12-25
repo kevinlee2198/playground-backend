@@ -9,9 +9,7 @@ import com.wilton.playground.league.competition.domain.GameResultAuditAction;
 import com.wilton.playground.league.competition.repository.GameResultAuditRepository;
 import com.wilton.playground.league.competition.repository.GameResultRepository;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -35,10 +33,8 @@ class GameResultScoreEditAuditHook implements GameScoreEditHook {
         if (row == null || row.getConfirmedAt() == null || row.getForfeitWinnerTeamInstanceId() != null) {
             return;
         }
-        Set<Long> teamIds = new HashSet<>(scoresBefore.keySet());
-        teamIds.addAll(scoresAfter.keySet());
-        Long winnerBefore = winnerIdOf(GameScoreResult.between(teamIds, scoresBefore));
-        Long winnerAfter = winnerIdOf(GameScoreResult.between(teamIds, scoresAfter));
+        Long winnerBefore = winnerIdOf(scoresBefore);
+        Long winnerAfter = winnerIdOf(scoresAfter);
         Map<String, Object> snapshot = new HashMap<>();
         snapshot.put("scoresBefore", byStringKey(scoresBefore));
         snapshot.put("scoresAfter", byStringKey(scoresAfter));
@@ -52,8 +48,8 @@ class GameResultScoreEditAuditHook implements GameScoreEditHook {
                 GameResultAudit.of(gameId, GameResultAuditAction.SCORE_EDIT, actorId, null, winnerAfter, snapshot));
     }
 
-    private static Long winnerIdOf(GameScoreResult result) {
-        return result instanceof Winner(Long teamId) ? teamId : null;
+    private static Long winnerIdOf(Map<Long, Integer> scores) {
+        return GameScoreResult.between(scores.keySet(), scores) instanceof Winner(Long teamId) ? teamId : null;
     }
 
     private static Map<String, Integer> byStringKey(Map<Long, Integer> scores) {
