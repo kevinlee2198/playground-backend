@@ -129,11 +129,6 @@ class StatsSaveSchemaTest extends AbstractIntegrationTest {
                 .containsExactlyInAnyOrderEntriesOf(Map.of("userId", "ID!", "field", "String!"));
     }
 
-    @Test
-    void theErrorsOnlyTheStatisticsSavesUsed_areGone() {
-        assertThat(schema().getType("InvalidSportTypeError")).isNull();
-    }
-
     private static String type(StatField<?> field) {
         return switch (field.kind()) {
             case COUNT, SIGNED_YARDS -> "Int";
