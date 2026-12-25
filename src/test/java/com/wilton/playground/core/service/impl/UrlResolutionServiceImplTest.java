@@ -13,8 +13,9 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import com.wilton.playground.common.exception.InputNotAcceptedException;
+import com.wilton.playground.common.exception.SizeException;
 import com.wilton.playground.core.domain.MediaSource;
-import com.wilton.playground.core.service.exception.UrlResolutionException;
 import java.io.IOException;
 import java.net.URI;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,13 +47,13 @@ class UrlResolutionServiceImplTest {
         @Test
         void rejects_httpUrls() {
             assertThatThrownBy(() -> service.validateScheme("http://example.com"))
-                    .isInstanceOf(UrlResolutionException.class);
+                    .isInstanceOf(InputNotAcceptedException.class);
         }
 
         @Test
         void rejects_ftpUrls() {
             assertThatThrownBy(() -> service.validateScheme("ftp://example.com"))
-                    .isInstanceOf(UrlResolutionException.class);
+                    .isInstanceOf(InputNotAcceptedException.class);
         }
 
         @Test
@@ -67,60 +68,60 @@ class UrlResolutionServiceImplTest {
         @Test
         void rejects_loopbackAddress() {
             assertThatThrownBy(() -> service.resolveAndValidateIp("127.0.0.1"))
-                    .isInstanceOf(UrlResolutionException.class);
+                    .isInstanceOf(InputNotAcceptedException.class);
         }
 
         @Test
         void rejects_privateClassA() {
             assertThatThrownBy(() -> service.resolveAndValidateIp("10.0.0.1"))
-                    .isInstanceOf(UrlResolutionException.class);
+                    .isInstanceOf(InputNotAcceptedException.class);
         }
 
         @Test
         void rejects_privateClassC() {
             assertThatThrownBy(() -> service.resolveAndValidateIp("192.168.1.1"))
-                    .isInstanceOf(UrlResolutionException.class);
+                    .isInstanceOf(InputNotAcceptedException.class);
         }
 
         @Test
         void rejects_privateClassB() {
             assertThatThrownBy(() -> service.resolveAndValidateIp("172.16.0.1"))
-                    .isInstanceOf(UrlResolutionException.class);
+                    .isInstanceOf(InputNotAcceptedException.class);
         }
 
         @Test
         void rejects_linkLocalAddress() {
             assertThatThrownBy(() -> service.resolveAndValidateIp("169.254.1.1"))
-                    .isInstanceOf(UrlResolutionException.class);
+                    .isInstanceOf(InputNotAcceptedException.class);
         }
 
         @Test
         void rejects_ipv6Loopback() {
-            assertThatThrownBy(() -> service.resolveAndValidateIp("::1")).isInstanceOf(UrlResolutionException.class);
+            assertThatThrownBy(() -> service.resolveAndValidateIp("::1")).isInstanceOf(InputNotAcceptedException.class);
         }
 
         @Test
         void rejects_carrierGradeNat() {
             assertThatThrownBy(() -> service.resolveAndValidateIp("100.64.0.1"))
-                    .isInstanceOf(UrlResolutionException.class);
+                    .isInstanceOf(InputNotAcceptedException.class);
         }
 
         @Test
         void rejects_benchmarkRange() {
             assertThatThrownBy(() -> service.resolveAndValidateIp("198.18.0.1"))
-                    .isInstanceOf(UrlResolutionException.class);
+                    .isInstanceOf(InputNotAcceptedException.class);
         }
 
         @Test
         void rejects_reservedRange() {
             assertThatThrownBy(() -> service.resolveAndValidateIp("240.0.0.1"))
-                    .isInstanceOf(UrlResolutionException.class);
+                    .isInstanceOf(InputNotAcceptedException.class);
         }
 
         @Test
         void rejects_testNet1() {
             assertThatThrownBy(() -> service.resolveAndValidateIp("192.0.2.1"))
-                    .isInstanceOf(UrlResolutionException.class);
+                    .isInstanceOf(InputNotAcceptedException.class);
         }
     }
 
@@ -209,7 +210,7 @@ class UrlResolutionServiceImplTest {
         @Test
         void rejects_urlsLongerThan2048Characters() {
             String longUrl = "https://example.com/" + "a".repeat(2040);
-            assertThatThrownBy(() -> service.validateUrlLength(longUrl)).isInstanceOf(UrlResolutionException.class);
+            assertThatThrownBy(() -> service.validateUrlLength(longUrl)).isInstanceOf(SizeException.class);
         }
 
         @Test
@@ -304,26 +305,22 @@ class UrlResolutionServiceImplTest {
         }
 
         @Test
-        void failedRedirect_throwsAFixedMessage() {
+        void failedRedirect_isNotAccepted() {
             server.expect(method(HttpMethod.HEAD)).andRespond(withException(new IOException(MARKER)));
 
-            assertThatThrownBy(() -> service.resolve(PASTED_URL))
-                    .isInstanceOf(UrlResolutionException.class)
-                    .hasMessage("Failed to follow redirect");
+            assertThatThrownBy(() -> service.resolve(PASTED_URL)).isInstanceOf(InputNotAcceptedException.class);
         }
 
         @Test
-        void malformedUrl_throwsAFixedMessage() {
+        void malformedUrl_isNotAccepted() {
             assertThatThrownBy(() -> service.validateScheme("https://example.test/" + MARKER + " a"))
-                    .isInstanceOf(UrlResolutionException.class)
-                    .hasMessage("Invalid URL format");
+                    .isInstanceOf(InputNotAcceptedException.class);
         }
 
         @Test
-        void unknownHost_throwsAFixedMessage() {
+        void unknownHost_isNotAccepted() {
             assertThatThrownBy(() -> service.resolveAndValidateIp(MARKER + ".invalid"))
-                    .isInstanceOf(UrlResolutionException.class)
-                    .hasMessage("DNS resolution failed");
+                    .isInstanceOf(InputNotAcceptedException.class);
         }
 
         private void expectRedirectTo(String url) {

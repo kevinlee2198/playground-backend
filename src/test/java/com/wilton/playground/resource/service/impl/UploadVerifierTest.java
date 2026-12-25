@@ -14,11 +14,11 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import com.wilton.playground.common.exception.InputNotAcceptedException;
 import com.wilton.playground.resource.domain.FileFormat;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.S3StorageClient;
-import com.wilton.playground.resource.service.UploadFileNotAcceptedException;
 import com.wilton.playground.resource.service.UploadNotArrivedException;
 import com.wilton.playground.resource.service.dto.StoredObject;
 import java.util.List;
@@ -275,7 +275,7 @@ class UploadVerifierTest {
         logger.addAppender(appender);
         try {
             assertThatThrownBy(action::run)
-                    .isInstanceOfAny(UploadFileNotAcceptedException.class, UploadNotArrivedException.class);
+                    .isInstanceOfAny(InputNotAcceptedException.class, UploadNotArrivedException.class);
         } finally {
             logger.detachAppender(appender);
         }
@@ -291,6 +291,6 @@ class UploadVerifierTest {
     }
 
     private void assertContentMismatch(ResourceMetadata pending) {
-        assertThatThrownBy(() -> verifier.verify(pending)).isInstanceOf(UploadFileNotAcceptedException.class);
+        assertThatThrownBy(() -> verifier.verify(pending)).isInstanceOf(InputNotAcceptedException.class);
     }
 }

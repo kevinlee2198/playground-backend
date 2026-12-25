@@ -4,6 +4,7 @@ import static com.wilton.playground.common.security.SecurityUtil.canUserPerformA
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
@@ -29,7 +30,6 @@ import com.wilton.playground.core.service.LinkSubmissionRateLimiter;
 import com.wilton.playground.core.service.ResolveUrlRateLimiter;
 import com.wilton.playground.core.service.UrlResolutionService;
 import com.wilton.playground.core.service.dto.UrlResolutionResult;
-import com.wilton.playground.core.service.exception.GameNotInProgressException;
 import com.wilton.playground.resource.domain.FileFormat;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.UploadPurpose;
@@ -258,7 +258,7 @@ class GameMediaServiceImpl implements GameMediaService {
 
     private void validateGameStatusForMedia(Game game) {
         if (!MEDIA_ADD_STATUSES.contains(game.getGameStatus())) {
-            throw new GameNotInProgressException();
+            throw new WrongStateException();
         }
     }
 

@@ -658,26 +658,24 @@ type Mutation {
   cancelGameInvitation(input: CancelGameInvitationInput!): CancelGameInvitationResult!
   """
   Request a presigned upload URL. Phase 1 of the upload flow.
-  Checks the target first: RefusedError when it is missing, not visible, archived, read-only or not taking media, or
-  when the caller may not upload to it.
-  Then checks the declared file: InputError when it is empty, or when its type or size is not accepted.
+  Refused when the target is gone, archived, read-only or not taking media, or the caller may not upload to it. An empty
+  file, or one whose type or size is not accepted, is something to fix in the input.
   mimeType is matched case-insensitively and without parameters; image/jpg and video/x-m4v are accepted as JPEG and
   MP4. A long or blank filename is shortened or replaced. The PUT must send uploadHeaders verbatim and exactly size
   bytes.
-  Rate limited (RateLimitedError): bursts of 30, then 30 per minute; bursts of 200, then 200 per hour; refused requests do not count.
+  Rate limited: bursts of 30, then 30 per minute; bursts of 200, then 200 per hour; refused requests do not count.
   """
   requestUpload(input: RequestUploadInput!): RequestUploadResult!
   """
   Confirm that an upload is complete. Phase 2 of the upload flow.
-  Only the uploader may confirm (anyone else gets RefusedError).
-  Re-checks the target as requestUpload does, before reading the stored bytes (RefusedError).
-  Verifies the stored bytes, then transitions the resource from REQUESTED to PERMANENT. InputError when the bytes are
-  not an allowed format of the declared kind: the stored file is deleted, so request a new upload. When nothing is
-  stored yet, the answer is a top-level error: PUT the file and confirm again.
+  Refused when the upload is gone, is not the caller's or was requested for game or chat media, or when requestUpload
+  would refuse the target now.
+  Verifies the stored bytes, then transitions the resource from REQUESTED to PERMANENT. Bytes that are not an allowed
+  format of the declared kind are something to fix in the input: the stored file is deleted, so request a new upload.
+  When nothing is stored yet, the answer is a top-level error: PUT the file and confirm again.
   Not needed for chat media — sendChatMessage confirms chat resources automatically.
   Not needed for game media — use confirmGameMediaUpload instead.
-  For userProfilePicture, leagueLogo, groupLogo and organizationLogo uploads. A resourceId requested for game or
-  chat media returns RefusedError.
+  For userProfilePicture, leagueLogo, groupLogo and organizationLogo uploads.
   Replaces the target's current file (the caller's profile picture, or the logo); the previous file is deleted
   after commit. Do not deleteResource the old one.
   """
@@ -685,17 +683,17 @@ type Mutation {
   """
   Confirm a game media upload. Creates the GameMedia record.
   Phase 2 of the upload flow for game media specifically.
-  RefusedError when the game is missing or not visible, when the caller may not add media to it, when it is not
-  IN_PROGRESS, COMPLETE or FINALIZED, and for a resourceId not requested for game media or requested by another user.
+  Refused when the game is gone or is not IN_PROGRESS, COMPLETE or FINALIZED, the caller may not add media to it, or the
+  upload is gone, is not the caller's or was not requested for game media.
   The stored bytes are verified as for confirmUpload.
   """
   confirmGameMediaUpload(input: ConfirmGameMediaUploadInput!): ConfirmGameMediaUploadResult!
   """
   Delete a confirmed file and its backing object. For profile pictures and logos; game and chat media are
-  removed through deleteGameMedia and deleteChatMessage, and their ids return RefusedError. An
-  unconfirmed upload cannot be deleted (RefusedError); it expires on its own. Authorized like an upload
-  to the file's target: a profile picture by its owner, a logo by an admin of its league, group or organization,
-  even an archived one. Anyone else gets RefusedError.
+  removed through deleteGameMedia and deleteChatMessage. An unconfirmed upload expires on its own. Authorized like an
+  upload to the file's target: a profile picture by its owner, a logo by an admin of its league, group or organization,
+  even an archived one.
+  Refused when the file is gone, unconfirmed, or game or chat media, or the caller may not delete it.
   """
   deleteResource(input: DeleteResourceInput!): DeleteResourceResult!
 }

@@ -2,6 +2,7 @@ package com.wilton.playground.notification.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.InputNotAcceptedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -33,7 +34,6 @@ import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.domain.UploadRejectionReason;
 import com.wilton.playground.resource.service.ResourceService;
-import com.wilton.playground.resource.service.UploadFileNotAcceptedException;
 import com.wilton.playground.resource.service.UploadNotArrivedException;
 import com.wilton.playground.user.controller.dto.error.MutualFollowRequiredError;
 import com.wilton.playground.user.exception.MutualFollowRequiredException;
@@ -176,8 +176,8 @@ class ChatMessageController {
             return new MutualFollowRequiredError(e.getMessage());
         } catch (ChatRoomReadOnlyException e) {
             return new ChatRoomReadOnlyError(e.getMessage(), e.getChatRoomId());
-        } catch (UploadFileNotAcceptedException e) {
-            return new UploadRejectedError(e.getMessage(), UploadRejectionReason.CONTENT_MISMATCH);
+        } catch (InputNotAcceptedException _) {
+            return new UploadRejectedError("This file can't be uploaded here.", UploadRejectionReason.CONTENT_MISMATCH);
         } catch (UploadNotArrivedException e) {
             return new UploadRejectedError(e.getMessage(), UploadRejectionReason.NOT_UPLOADED);
         }

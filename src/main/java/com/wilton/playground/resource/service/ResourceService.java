@@ -1,6 +1,7 @@
 package com.wilton.playground.resource.service;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.InputNotAcceptedException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.UploadPurpose;
@@ -55,7 +56,7 @@ public interface ResourceService {
      * @param linkOwnerEntityId the new owner entity ID (e.g. a chat message ID), or {@code null} to keep it
      * @return the promoted resource metadata
      * @throws UploadNotArrivedException if nothing is stored yet
-     * @throws UploadFileNotAcceptedException if the stored bytes are not an allowed format of the declared kind
+     * @throws InputNotAcceptedException if the stored bytes are not an allowed format of the declared kind
      *         (the object is deleted)
      */
     ResourceMetadata verifyAndPromote(ResourceMetadata pending, Long linkOwnerEntityId);

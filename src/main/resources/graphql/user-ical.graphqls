@@ -10,7 +10,7 @@ extend type Mutation {
     Rotates your calendar-feed secret. Every personal `calendarFeed` URL issued to you (groups,
     UNLISTED leagues) stops working: those subscriptions return an empty calendar on their next
     refresh. Re-fetch `calendarFeed` for new URLs and re-subscribe. PUBLIC league feeds are
-    tokenless and keep working. Limited to 5 rotations per hour (`RateLimitedError`).
+    tokenless and keep working. Limited to 5 rotations per hour.
     """
     rotateIcalToken: RotateIcalTokenResult!
 }

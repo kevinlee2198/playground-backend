@@ -1,7 +1,9 @@
 package com.wilton.playground.resource.service.impl;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.InputNotAcceptedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.exception.SizeException;
 import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.ResourceAttributeEnricher;
@@ -19,13 +21,11 @@ import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.repository.ResourceMetadataRepository;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.resource.service.S3StorageClient;
-import com.wilton.playground.resource.service.UploadFileNotAcceptedException;
 import com.wilton.playground.resource.service.UploadTargetDecision;
 import com.wilton.playground.resource.service.dto.DeleteOutcome;
 import com.wilton.playground.resource.service.dto.PresignedUpload;
 import com.wilton.playground.resource.service.dto.PresignedUrlResponse;
 import com.wilton.playground.resource.service.dto.RequestUploadRequest;
-import com.wilton.playground.resource.service.exception.UploadTargetUnavailableException;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.time.Instant;
 import java.util.Collection;
@@ -108,9 +108,12 @@ class ResourceServiceImpl implements ResourceService {
         UploadPurpose purpose = request.purpose();
         FileFormat format = FileFormat.fromMime(request.mimeType())
                 .filter(purpose::allows)
-                .orElseThrow(UploadFileNotAcceptedException::new);
-        if (request.size() < 1 || request.size() > purpose.maxBytes(format)) {
-            throw new UploadFileNotAcceptedException();
+                .orElseThrow(InputNotAcceptedException::new);
+        if (request.size() < 1) {
+            throw new InputNotAcceptedException();
+        }
+        if (request.size() > purpose.maxBytes(format)) {
+            throw new SizeException();
         }
         return format;
     }
@@ -128,7 +131,7 @@ class ResourceServiceImpl implements ResourceService {
         switch (uploadTargetGuards.forPurpose(purpose).check(purpose, targetId, principal)) {
             case UploadTargetDecision.Allowed _ -> {}
             case UploadTargetDecision.NotFound _, UploadTargetDecision.Denied _, UploadTargetDecision.Unavailable _ ->
-                throw new UploadTargetUnavailableException();
+                throw new ResourceNotFoundException("upload target", "id", targetId);
         }
     }
 
@@ -242,9 +245,8 @@ class ResourceServiceImpl implements ResourceService {
         Long owner = resourceMetadata.getOwnerEntityId();
         switch (uploadTargetGuards.forPurpose(purpose).check(purpose, owner, principal)) {
             case UploadTargetDecision.Allowed _, UploadTargetDecision.Unavailable _ -> {}
-            case UploadTargetDecision.NotFound _ ->
+            case UploadTargetDecision.NotFound _, UploadTargetDecision.Denied _ ->
                 throw new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId);
-            case UploadTargetDecision.Denied _ -> throw new UploadTargetUnavailableException();
         }
 
         if (purpose.single()) {

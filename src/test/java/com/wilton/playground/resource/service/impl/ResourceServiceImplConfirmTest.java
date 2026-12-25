@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.wilton.playground.common.exception.InputNotAcceptedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -26,10 +27,8 @@ import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.repository.ResourceMetadataRepository;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.resource.service.S3StorageClient;
-import com.wilton.playground.resource.service.UploadFileNotAcceptedException;
 import com.wilton.playground.resource.service.UploadTargetDecision;
 import com.wilton.playground.resource.service.UploadTargetGuard;
-import com.wilton.playground.resource.service.exception.UploadTargetUnavailableException;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.util.ArrayList;
 import java.util.List;
@@ -209,11 +208,11 @@ class ResourceServiceImplConfirmTest {
         @Test
         void rejected_propagates_rowStaysRequested_nothingSaved() {
             ResourceMetadata row = requestedRow(UploadPurpose.USER_PROFILE_PICTURE, principal.id());
-            when(uploadVerifier.verify(row)).thenThrow(new UploadFileNotAcceptedException());
+            when(uploadVerifier.verify(row)).thenThrow(new InputNotAcceptedException());
 
             Throwable thrown = catchThrowable(() -> service.verifyAndPromote(row, null));
 
-            assertThat(thrown).isInstanceOf(UploadFileNotAcceptedException.class);
+            assertThat(thrown).isInstanceOf(InputNotAcceptedException.class);
             assertThat(row.getResourceStatus()).isEqualTo(ResourceStatus.REQUESTED);
             assertThat(row.getMimeType()).isEqualTo("image/jpeg");
             assertThat(row.getFilename()).isEqualTo("photo.jpg");
@@ -373,11 +372,11 @@ class ResourceServiceImplConfirmTest {
         @Test
         void rejected_takesNoSlotLock_deletesNothing() {
             ResourceMetadata pending = requestedRow(UploadPurpose.USER_PROFILE_PICTURE, 7L);
-            when(uploadVerifier.verify(pending)).thenThrow(new UploadFileNotAcceptedException());
+            when(uploadVerifier.verify(pending)).thenThrow(new InputNotAcceptedException());
 
             Throwable thrown = catchThrowable(() -> service.verifyAndPromote(pending, null));
 
-            assertThat(thrown).isInstanceOf(UploadFileNotAcceptedException.class);
+            assertThat(thrown).isInstanceOf(InputNotAcceptedException.class);
             verifyNoInteractions(advisoryLock);
             verify(resourceMetadataRepository, never()).deleteAllInBatch(anyIterable());
             assertThat(TransactionSynchronizationManager.getSynchronizations()).isEmpty();
@@ -494,13 +493,13 @@ class ResourceServiceImplConfirmTest {
 
         @ParameterizedTest
         @MethodSource("refusals")
-        void guardRefusal_throwsUploadTargetUnavailable_nothingVerified(UploadTargetDecision refusal) {
+        void guardRefusal_throwsTargetNotFound_nothingVerified(UploadTargetDecision refusal) {
             ResourceMetadata row = requestedRow(UploadPurpose.LEAGUE_LOGO, 9L);
             guardDecides(refusal);
 
             Throwable thrown = catchThrowable(() -> service.confirmUpload(RESOURCE_ID, principal));
 
-            assertThat(thrown).isInstanceOf(UploadTargetUnavailableException.class);
+            assertThat(thrown).isInstanceOf(ResourceNotFoundException.class).hasMessage("upload target not found");
             assertThat(row.getResourceStatus()).isEqualTo(ResourceStatus.REQUESTED);
             assertNothingVerifiedOrSaved();
         }

@@ -1,10 +1,11 @@
 package com.wilton.playground.core.service.impl;
 
+import com.wilton.playground.common.exception.InputNotAcceptedException;
+import com.wilton.playground.common.exception.SizeException;
 import com.wilton.playground.core.domain.MediaSource;
 import com.wilton.playground.core.domain.MediaType;
 import com.wilton.playground.core.service.UrlResolutionService;
 import com.wilton.playground.core.service.dto.UrlResolutionResult;
-import com.wilton.playground.core.service.exception.UrlResolutionException;
 import java.io.IOException;
 import java.net.Inet6Address;
 import java.net.InetAddress;
@@ -194,14 +195,14 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
 
     void validateUrlLength(String url) {
         if (url.length() > MAX_URL_LENGTH) {
-            throw new UrlResolutionException("URL exceeds maximum length of " + MAX_URL_LENGTH + " characters");
+            throw new SizeException();
         }
     }
 
     void validateScheme(String url) {
         URI uri = parseUri(url);
         if (!"https".equalsIgnoreCase(uri.getScheme())) {
-            throw new UrlResolutionException("Only HTTPS URLs are allowed");
+            throw new InputNotAcceptedException();
         }
     }
 
@@ -209,7 +210,7 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
         URI uri = parseUri(url);
         String host = uri.getHost();
         if (host == null || host.isEmpty()) {
-            throw new UrlResolutionException("URL has no hostname");
+            throw new InputNotAcceptedException();
         }
         String path = uri.getPath() != null ? uri.getPath() : "";
 
@@ -284,13 +285,13 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
         try {
             return new URI(url);
         } catch (URISyntaxException _) {
-            throw new UrlResolutionException("Invalid URL format");
+            throw new InputNotAcceptedException();
         }
     }
 
     void resolveAndValidateIp(String hostname) {
         if (hostname == null || hostname.isEmpty()) {
-            throw new UrlResolutionException("URL has no hostname");
+            throw new InputNotAcceptedException();
         }
 
         try {
@@ -299,7 +300,7 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
                 validateNotPrivateIp(address);
             }
         } catch (UnknownHostException _) {
-            throw new UrlResolutionException("DNS resolution failed");
+            throw new InputNotAcceptedException();
         }
     }
 
@@ -311,7 +312,7 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
                 || address.isMulticastAddress()
                 || isCarrierGradeNat(address)
                 || isBenchmarkOrReserved(address)) {
-            throw new UrlResolutionException("URL resolves to a private/reserved IP address");
+            throw new InputNotAcceptedException();
         }
 
         if (address instanceof Inet6Address inet6) {
@@ -403,10 +404,10 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
                 validateScheme(newUrl);
                 parseUri(newUrl);
                 currentUrl = newUrl;
-            } catch (UrlResolutionException e) {
+            } catch (InputNotAcceptedException e) {
                 throw e;
             } catch (Exception e) {
-                throw new UrlResolutionException("Failed to follow redirect");
+                throw new InputNotAcceptedException();
             }
         }
 
@@ -538,7 +539,7 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
             }
 
             return new OEmbedData(ogTitle, ogDescription, ogImage, null);
-        } catch (UrlResolutionException e) {
+        } catch (InputNotAcceptedException e) {
             throw e;
         } catch (Exception e) {
             log.warn("OpenGraph extraction failed: {}", e.getClass().getSimpleName());

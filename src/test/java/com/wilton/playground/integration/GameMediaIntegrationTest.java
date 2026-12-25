@@ -4,12 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
+import com.wilton.playground.common.exception.InputNotAcceptedException;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.domain.MediaSource;
 import com.wilton.playground.core.domain.MediaType;
 import com.wilton.playground.core.service.UrlResolutionService;
 import com.wilton.playground.core.service.dto.UrlResolutionResult;
-import com.wilton.playground.core.service.exception.UrlResolutionException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -282,8 +282,7 @@ class GameMediaIntegrationTest extends AbstractIntegrationTest {
             HttpGraphQlTester tester = authenticatedTester(USER_ID + "-closed");
             String gameId = createBasketballGameAndGetId(tester);
             startGame(tester, gameId);
-            when(urlResolutionService.resolve(UNREACHABLE_URL))
-                    .thenThrow(new UrlResolutionException("DNS resolution failed"));
+            when(urlResolutionService.resolve(UNREACHABLE_URL)).thenThrow(new InputNotAcceptedException());
 
             assertThat(answer(tester, call, gameId, UNREACHABLE_URL))
                     .containsExactlyInAnyOrderEntriesOf(
