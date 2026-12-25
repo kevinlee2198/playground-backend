@@ -145,10 +145,9 @@ class StatisticSaverTest {
     }
 
     @Test
-    void theRule_isAskedOncePerKindOfRow_howeverManyRowsThereAre() {
+    void theRule_isAskedOnce_aboutEveryRow_whenTheOwnRowIsNotAlone() {
         save(rowsForPlayers(200));
 
-        verify(gameActions).require(Set.of(OWN_ROW, ANY_ROW), game, parentLock, SAVER);
         verify(gameActions).require(Set.of(ANY_ROW), game, parentLock, SAVER);
         verifyNoMoreInteractions(gameActions);
     }

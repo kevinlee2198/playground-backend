@@ -211,10 +211,8 @@ class StatisticSaver {
             List<Long> userIds, Game game, GameParentLock parentLock, PlaygroundPrincipal principal) {
         GameQuestion anyRow = GameQuestion.ofGame(game.getId(), Action.ENTER_STATS);
         GameQuestion ownRow = GameQuestion.ofGame(game.getId(), Action.ENTER_OWN_STATS);
-        userIds.stream()
-                .map(userId -> userId.equals(principal.id()) ? Set.of(ownRow, anyRow) : Set.of(anyRow))
-                .distinct()
-                .forEach(anyOf -> gameActions.require(anyOf, game, parentLock, principal));
+        boolean onlyTheOwnRow = userIds.equals(List.of(principal.id()));
+        gameActions.require(onlyTheOwnRow ? Set.of(ownRow, anyRow) : Set.of(anyRow), game, parentLock, principal);
     }
 
     private <T extends AbstractStatistic> T newRow(StatisticCategory<T> category, Game game, Long userId) {
