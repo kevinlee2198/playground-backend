@@ -24,16 +24,7 @@ public class UpdateGameInputGraphQLDtoToUpdateGameRequest
         destination.setLocation(convertLocation(source.location()));
         destination.setVisibility(source.visibility());
         destination.setStatEntryMode(source.statEntryMode());
-
-        if (source.metadata() != null && source.metadata().isPresent()) {
-            destination.setMetadata(ArgumentValue.ofNullable(
-                    convertMetadataInput(source.metadata().value())));
-        } else if (source.metadata() != null && source.metadata().isEmpty()) {
-            destination.setMetadata(ArgumentValue.ofNullable(null));
-        } else {
-            destination.setMetadata(ArgumentValue.omitted());
-        }
-
+        destination.setMetadata(convertMetadata(source.metadata()));
         return destination;
     }
 
@@ -46,6 +37,16 @@ public class UpdateGameInputGraphQLDtoToUpdateGameRequest
             return ArgumentValue.ofNullable(null);
         } else {
             return ArgumentValue.omitted();
+        }
+    }
+
+    private ArgumentValue<GameMetadataUpdate> convertMetadata(ArgumentValue<GameMetadataInputGraphQLDto> source) {
+        if (source == null || source.isOmitted()) {
+            return ArgumentValue.omitted();
+        } else if (source.isEmpty()) {
+            return ArgumentValue.ofNullable(null);
+        } else {
+            return ArgumentValue.ofNullable(convertMetadataInput(source.value()));
         }
     }
 
