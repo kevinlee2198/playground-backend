@@ -173,14 +173,13 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
         @Test
         void aGuestTakesNoPlace() {
-            assertThat(mutationTypename(
-                            owner,
-                            teams.in(
-                                    "addGuestToTeamInstance(input: { teamInstanceId: $away, displayName: \"Dave\" })")))
-                    .isEqualTo("AddGuestToTeamInstanceResponse");
+            String addGuest =
+                    teams.in("addGuestToTeamInstance(input: { teamInstanceId: $away, displayName: \"Dave\" })");
+            assertThat(mutationTypename(owner, addGuest)).isEqualTo("AddGuestToTeamInstanceResponse");
 
             assertThat(mutationTypename(owner, teams.in(UPDATE, owner, other)))
                     .isEqualTo("UpdateGameParticipantResponse");
+            assertThat(mutationTypename(owner, addGuest)).isEqualTo("AddGuestToTeamInstanceResponse");
 
             assertThat(rosterOf(teams.away())).containsExactlyInAnyOrder(owner.id(), other.id());
         }

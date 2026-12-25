@@ -5,6 +5,7 @@ import static com.wilton.playground.core.security.GameVisibilityAttributeMaps.GA
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
 import com.wilton.playground.common.security.service.PermissionService;
@@ -12,7 +13,6 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMember;
-import com.wilton.playground.core.exception.OwnerNotRemovableException;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameEventPublisher;
@@ -106,7 +106,7 @@ class GameMemberServiceImpl implements GameMemberService {
                 .orElseThrow(() -> new ResourceNotFoundException("game_member", "userId", userId));
 
         if (member.getRole() == GameRole.OWNER) {
-            throw new OwnerNotRemovableException();
+            throw new WrongStateException();
         }
 
         gameMemberRepository.delete(member);

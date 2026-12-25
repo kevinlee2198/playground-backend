@@ -15,6 +15,8 @@ import jakarta.persistence.Table;
 @Table(name = "guest_participant")
 public class GuestParticipant extends AbstractAuditingEntity<Long> {
 
+    public static final int MAX_DISPLAY_NAME_LENGTH = 50;
+
     @Id
     @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "guest_participant_seq_gen")
     @SequenceGenerator(name = "guest_participant_seq_gen", sequenceName = "guest_participant_seq", allocationSize = 50)

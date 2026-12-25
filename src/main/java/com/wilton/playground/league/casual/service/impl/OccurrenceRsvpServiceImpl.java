@@ -7,6 +7,7 @@ import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.GuestParticipant;
 import com.wilton.playground.core.domain.GuestSource;
 import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.TeamInstance;
@@ -66,8 +67,6 @@ import org.springframework.transaction.annotation.Transactional;
 class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
 
     private static final Logger log = LoggerFactory.getLogger(OccurrenceRsvpServiceImpl.class);
-
-    static final int MAX_GUEST_NAME_LENGTH = 100;
 
     private static final Comparator<OccurrenceRsvp> DISPLAY_ORDER = Comparator.comparing(
                     OccurrenceRsvp::getWaitlistedAt, Comparator.nullsFirst(Comparator.naturalOrder()))
@@ -504,8 +503,9 @@ class OccurrenceRsvpServiceImpl implements OccurrenceRsvpService {
             return null;
         }
         String stripped = guestName.strip();
-        if (stripped.isEmpty() || stripped.length() > MAX_GUEST_NAME_LENGTH) {
-            throw new IllegalArgumentException("guestName must be 1-" + MAX_GUEST_NAME_LENGTH + " characters");
+        if (stripped.isEmpty() || stripped.length() > GuestParticipant.MAX_DISPLAY_NAME_LENGTH) {
+            throw new IllegalArgumentException(
+                    "guestName must be 1-" + GuestParticipant.MAX_DISPLAY_NAME_LENGTH + " characters");
         }
         if (answer != RsvpStatus.YES) {
             throw new IllegalArgumentException("guestName is only allowed with a YES answer");

@@ -87,7 +87,7 @@ input UpsertOccurrenceRsvpInput {
   occurrenceDate: Date!
   answer: RsvpAnswer!
   """
-  Optional "+1" name (1-100 characters), only with `answer: YES`. Replaces the
+  Optional "+1" name (1-50 characters), only with `answer: YES`. Replaces the
   stored guest: a YES without it drops the guest.
   """
   guestName: String

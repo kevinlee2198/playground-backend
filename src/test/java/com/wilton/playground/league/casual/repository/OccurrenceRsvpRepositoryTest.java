@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 
 class OccurrenceRsvpRepositoryTest extends AbstractDataJpaTest {
 
@@ -413,6 +414,22 @@ class OccurrenceRsvpRepositoryTest extends AbstractDataJpaTest {
                             .orElseThrow()
                             .getPromotedGuestParticipantId())
                     .isNull();
+        }
+    }
+
+    @Nested
+    class GuestName {
+
+        @Test
+        void takes50Characters_andNot51() {
+            OccurrenceRsvp rsvp = buildRsvp(USER_A_ID, RsvpStatus.YES, RsvpSource.EXPLICIT);
+            rsvp.setGuestName("é".repeat(50));
+            occurrenceRsvpRepository.saveAndFlush(rsvp);
+
+            rsvp.setGuestName("é".repeat(51));
+            assertThatThrownBy(() -> occurrenceRsvpRepository.saveAndFlush(rsvp))
+                    .isInstanceOf(DataIntegrityViolationException.class)
+                    .hasMessageContaining("occurrence_rsvp_guest_name_len");
         }
     }
 

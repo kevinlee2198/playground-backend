@@ -14,9 +14,12 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.geo.Location;
+import com.wilton.playground.common.exception.DuplicateException;
+import com.wilton.playground.common.exception.InputNotAcceptedException;
+import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.exception.RateLimitedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
-import com.wilton.playground.common.exception.SizeExceededException;
+import com.wilton.playground.common.exception.SizeException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.PermissionService;
@@ -45,11 +48,6 @@ import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.domain.sport.BasketballGameMetadata;
 import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.core.domain.sport.TennisGameMetadata;
-import com.wilton.playground.core.exception.GameSettingNotAllowedException;
-import com.wilton.playground.core.exception.LoggedGameInputException;
-import com.wilton.playground.core.exception.NameBlankException;
-import com.wilton.playground.core.exception.PlayerAlreadyInGameException;
-import com.wilton.playground.core.exception.PlayerNotAddableException;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GuestParticipantRepository;
@@ -410,15 +408,15 @@ class GameRecordingServiceImplTest {
         void scoreOnOneSideOnly_isInput() {
             assertRefused(
                     request(FIVE_ON_FIVE, scored(side(null, me()), basketballScore(21)), side(null, guest("Ann"))),
-                    LoggedGameInputException.class);
+                    InputNotAcceptedException.class);
             assertRefused(
                     request(FIVE_ON_FIVE, side(null, me()), scored(side(null, guest("Ann")), basketballScore(17))),
-                    LoggedGameInputException.class);
+                    InputNotAcceptedException.class);
         }
 
         @Test
         void logGame_public_isAccepted_protected_isRefused() {
-            assertRefused(singles(null, GameVisibility.PROTECTED), GameSettingNotAllowedException.class);
+            assertRefused(singles(null, GameVisibility.PROTECTED), InvalidRequestException.class);
 
             Game game = service.logGame(singles(null, GameVisibility.PUBLIC), caller);
 
@@ -428,7 +426,7 @@ class GameRecordingServiceImplTest {
 
         @Test
         void caption_atTheLimit_isAccepted_oneOver_isTooLong() {
-            assertRefused(singles("c".repeat(1001), GameVisibility.PRIVATE), SizeExceededException.class);
+            assertRefused(singles("c".repeat(1001), GameVisibility.PRIVATE), SizeException.class);
 
             Game game = service.logGame(singles("c".repeat(1000), GameVisibility.PRIVATE), caller);
 
@@ -450,15 +448,13 @@ class GameRecordingServiceImplTest {
         @Test
         void twoPeopleOnOneSideOfSingles_areTooMany() {
             assertRefused(
-                    request(SINGLES, side(null, me(), guest("Dave")), side(null, guest("Ann"))),
-                    SizeExceededException.class);
+                    request(SINGLES, side(null, me(), guest("Dave")), side(null, guest("Ann"))), SizeException.class);
         }
 
         @Test
         void singlesSideWithAName_isRefused() {
             assertRefused(
-                    request(SINGLES, side(null, me()), side("The Ann", guest("Ann"))),
-                    GameSettingNotAllowedException.class);
+                    request(SINGLES, side(null, me()), side("The Ann", guest("Ann"))), InvalidRequestException.class);
         }
 
         @Test
@@ -468,20 +464,19 @@ class GameRecordingServiceImplTest {
                             DOUBLES,
                             side(null, me(), guest("Dave")),
                             side(null, guest("Ann"), guest("Bo"), guest("Cy"))),
-                    SizeExceededException.class);
+                    SizeException.class);
         }
 
         @Test
         void sideWithNobody_isInput() {
-            assertRefused(request(FIVE_ON_FIVE, side(null, me()), side(null)), LoggedGameInputException.class);
-            assertRefused(request(SINGLES, side(null, me()), side(null)), LoggedGameInputException.class);
+            assertRefused(request(FIVE_ON_FIVE, side(null, me()), side(null)), InputNotAcceptedException.class);
+            assertRefused(request(SINGLES, side(null, me()), side(null)), InputNotAcceptedException.class);
         }
 
         @Test
         void formatRefusal_happensBeforeAnyInsert() {
             assertRefused(
-                    request(SINGLES, side(null, me()), side("Named", guest("Ann"))),
-                    GameSettingNotAllowedException.class);
+                    request(SINGLES, side(null, me()), side("Named", guest("Ann"))), InvalidRequestException.class);
 
             verifyNoInteractions(
                     gameMemberRepository,
@@ -526,7 +521,7 @@ class GameRecordingServiceImplTest {
                             DOUBLES,
                             side(null, me(), account(FRIEND_ID)),
                             side(null, account(FRIEND_ID), guest("Ann"))),
-                    PlayerAlreadyInGameException.class);
+                    DuplicateException.class);
 
             verify(gameRepository).findByResultRecordedByIdAndRecordRequestId(CALLER_ID, REQUEST_ID);
             verifyNoMoreInteractions(gameRepository);
@@ -542,7 +537,7 @@ class GameRecordingServiceImplTest {
         void callerTwice_stillDuplicate() {
             assertRefused(
                     request(FIVE_ON_FIVE, side(null, guest("Ann"), me()), side(null, guest("Bo"), me())),
-                    PlayerAlreadyInGameException.class);
+                    DuplicateException.class);
         }
 
         @Test
@@ -563,13 +558,15 @@ class GameRecordingServiceImplTest {
         }
 
         @Test
-        void blockedAccount_playerNotAddable_nothingSaved() {
+        void blockedAccount_userNotFound_nothingSaved() {
             when(followService.blockedAmong(Set.of(FRIEND_ID), Set.of(CALLER_ID)))
                     .thenReturn(Set.of(FRIEND_ID));
 
             assertThatThrownBy(() ->
                             service.logGame(request(SINGLES, side(null, me()), side(null, account(FRIEND_ID))), caller))
-                    .isInstanceOf(PlayerNotAddableException.class);
+                    .isInstanceOfSatisfying(
+                            ResourceNotFoundException.class,
+                            e -> assertThat(e.getResourceName()).isEqualTo("user"));
 
             verify(gameRepository, never()).saveAndFlush(any());
             verifyNoInteractions(
@@ -626,7 +623,7 @@ class GameRecordingServiceImplTest {
         void sameGuestTwice_duplicate_beforeAnyLookup() {
             assertRefused(
                     request(DOUBLES, side(null, me(), ownGuest(3L)), side(null, ownGuest(3L), guest("Ann"))),
-                    PlayerAlreadyInGameException.class);
+                    DuplicateException.class);
 
             verify(gameRepository).findByResultRecordedByIdAndRecordRequestId(CALLER_ID, REQUEST_ID);
             verifyNoMoreInteractions(gameRepository);
@@ -643,7 +640,7 @@ class GameRecordingServiceImplTest {
         void sameGuestTwiceInOneSide_duplicate() {
             assertRefused(
                     request(DOUBLES, side(null, me()), side(null, ownGuest(3L), ownGuest(3L))),
-                    PlayerAlreadyInGameException.class);
+                    DuplicateException.class);
 
             verifyNoInteractions(guestParticipantRepository);
         }
@@ -812,7 +809,8 @@ class GameRecordingServiceImplTest {
         @Test
         void guestNameOfIdeographicSpaces_isNameBlank_nothingSaved() {
             for (String blank : List.of("　　", "\u001C")) {
-                assertRefused(request(SINGLES, side(null, me()), side(null, guest(blank))), NameBlankException.class);
+                assertRefused(
+                        request(SINGLES, side(null, me()), side(null, guest(blank))), InputNotAcceptedException.class);
             }
 
             verifyNoInteractions(guestParticipantRepository, individualParticipantRepository, gameMemberRepository);
@@ -820,7 +818,8 @@ class GameRecordingServiceImplTest {
 
         @Test
         void sideNameOfIdeographicSpaces_isNameBlank() {
-            assertRefused(request(FIVE_ON_FIVE, side(null, me()), side("　", guest("Ann"))), NameBlankException.class);
+            assertRefused(
+                    request(FIVE_ON_FIVE, side(null, me()), side("　", guest("Ann"))), InputNotAcceptedException.class);
         }
 
         @Test
@@ -832,14 +831,12 @@ class GameRecordingServiceImplTest {
 
         @Test
         void guestName_over50_isTooLong() {
-            assertRefused(
-                    request(SINGLES, side(null, me()), side(null, guest("g".repeat(51)))), SizeExceededException.class);
+            assertRefused(request(SINGLES, side(null, me()), side(null, guest("g".repeat(51)))), SizeException.class);
         }
 
         @Test
         void sideName_over50_isTooLong() {
-            assertRefused(
-                    request(FIVE_ON_FIVE, side("s".repeat(51), me()), side("Rivals")), SizeExceededException.class);
+            assertRefused(request(FIVE_ON_FIVE, side("s".repeat(51), me()), side("Rivals")), SizeException.class);
         }
 
         @Test

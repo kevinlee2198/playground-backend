@@ -339,7 +339,8 @@ type Mutation {
   logGame(input: LogGameInput!): LogGameResult!
   """
   Update a game.
-  Refused when the caller may not edit the game, its League or Group is archived, or the game does not take the setting.
+  Refused when the game is gone, the caller may not edit it, its League or Group is archived, or the game
+  does not take the setting.
   """
   updateGame(input: UpdateGameInput!): UpdateGameResult!
   """
@@ -353,8 +354,9 @@ type Mutation {
   individual: a caller who is not the Game's owner, an editor, or an admin of its League or Group may add only themselves, where the Game lets them join.
   Each account added by someone else to a game whose result was entered after it was played is told with an
   AddedToGameNotification the first time it is added to that game.
-  Refused when the caller may not add one of the accounts, one of them took itself off a game whose result was entered
-  after it was played, both singles sides of such a game are taken, or the Game's League or Group is archived.
+  Refused when the game is gone or takes the other kind of participant, the caller may not add one of the accounts, one
+  of them took itself off a game whose result was entered after it was played, both singles sides of such a game are
+  taken, or the Game's League or Group is archived.
   """
   addGameParticipant(input: AddGameParticipantInput!): AddGameParticipantResult!
   """
@@ -394,7 +396,8 @@ type Mutation {
   addUserToTeamInstance(input: AddUserToTeamInstanceInput!): AddUserToTeamInstanceResult!
   """
   Add a named guest (no account) to an existing team instance.
-  Refused when the team is gone, the caller does not manage the Game, or its League or Group is archived.
+  Refused when the team is gone, the caller does not manage the Game, its League or Group is archived, or the team is
+  full on a game whose result was entered after it was played.
   """
   addGuestToTeamInstance(input: AddGuestToTeamInstanceInput!): AddGuestToTeamInstanceResult!
   """

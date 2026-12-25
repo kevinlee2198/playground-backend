@@ -4,7 +4,9 @@ import static com.wilton.playground.common.security.SecurityUtil.canUserPerformA
 import static com.wilton.playground.core.security.GameVisibilityAttributeMaps.GAME_RESOURCE_NAME;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.DuplicateException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
 import com.wilton.playground.common.security.service.PermissionService;
@@ -13,9 +15,6 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameInvitation;
 import com.wilton.playground.core.domain.GameInvitationStatus;
-import com.wilton.playground.core.exception.AlreadyParticipantException;
-import com.wilton.playground.core.exception.GameCompleteException;
-import com.wilton.playground.core.exception.InvalidInvitationStatusException;
 import com.wilton.playground.core.repository.GameInvitationRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameEventPublisher;
@@ -27,7 +26,6 @@ import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
 import com.wilton.playground.core.service.GameWriteKind;
 import com.wilton.playground.core.service.dto.SentGameInvitations;
 import com.wilton.playground.core.service.dto.event.GameInvitationNotificationEvent;
-import com.wilton.playground.user.exception.UserBlockedException;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
 import java.time.Instant;
@@ -109,7 +107,7 @@ class GameInvitationServiceImpl implements GameInvitationService {
         parentLock.requireWritable(gameId, GameWriteKind.INVITE);
 
         if (INVITATION_BLOCKED_STATUSES.contains(game.getGameStatus())) {
-            throw new GameCompleteException();
+            throw new WrongStateException();
         }
 
         Set<Long> participantUserIds = gameParticipantUserIdResolver.resolveParticipantUserIds(gameId);
@@ -128,7 +126,7 @@ class GameInvitationServiceImpl implements GameInvitationService {
             try {
                 invitations.add(invite(game, inviteeUserId, existing, principal, ownership, participantUserIds));
                 sent = true;
-            } catch (ResourceNotFoundException | UserBlockedException | AlreadyParticipantException _) {
+            } catch (ResourceNotFoundException | DuplicateException _) {
                 notInvited.add(inviteeUserId);
             }
         }
@@ -153,7 +151,7 @@ class GameInvitationServiceImpl implements GameInvitationService {
                 || inviteeUserId.equals(ownership.ownerId())
                 || ownership.editorIds().contains(inviteeUserId)
                 || participantUserIds.contains(inviteeUserId)) {
-            throw new AlreadyParticipantException();
+            throw new DuplicateException();
         }
 
         checkBlocked(principal.id(), inviteeUserId);
@@ -210,7 +208,7 @@ class GameInvitationServiceImpl implements GameInvitationService {
 
     private static void requireOpen(GameInvitation invitation) {
         if (!isOpen(invitation)) {
-            throw new InvalidInvitationStatusException();
+            throw new WrongStateException();
         }
     }
 
@@ -297,7 +295,7 @@ class GameInvitationServiceImpl implements GameInvitationService {
 
     private void checkBlocked(Long principalId, Long inviteeUserId) {
         if (followService.isEitherUserBlocked(principalId, inviteeUserId)) {
-            throw new UserBlockedException();
+            throw new ResourceNotFoundException("user", "id", inviteeUserId);
         }
     }
 }

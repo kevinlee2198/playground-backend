@@ -501,7 +501,7 @@ class GameParticipantIntegrationTest extends AbstractGameRecordingIntegrationTes
         Account owner = account("integ-guest-name-owner");
         String teamId =
                 addTeamInstanceAndGetId(owner.tester(), createBasketball5v5GameAndGetId(owner.tester()), "Aces");
-        String longest = "a".repeat(100);
+        String longest = "a".repeat(50);
 
         assertThat(mutationTypename(owner, addGuest(teamId, "  "))).isEqualTo("InputError");
         assertThat(mutationTypename(owner, addGuest(teamId, longest + "a"))).isEqualTo("InputError");

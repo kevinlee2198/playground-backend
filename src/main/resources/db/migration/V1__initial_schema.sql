@@ -65,7 +65,7 @@ CREATE TABLE guest_participant (
     CONSTRAINT fk_guest_participant_added_by FOREIGN KEY (added_by_user_id)
         REFERENCES playground_user (id) ON DELETE CASCADE,
     CONSTRAINT guest_participant_source_chk CHECK (source IN ('ORGANIZER', 'RSVP')),
-    CONSTRAINT guest_participant_display_name_len CHECK (char_length(display_name) BETWEEN 1 AND 100)
+    CONSTRAINT guest_participant_display_name_len CHECK (char_length(display_name) BETWEEN 1 AND 50)
 );
 CREATE INDEX guest_participant_owner_name_idx ON guest_participant (added_by_user_id, source, lower(display_name), id);
 
@@ -1721,7 +1721,8 @@ CREATE TABLE occurrence_rsvp (
     created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT occurrence_rsvp_waitlisted_at_iff_waitlist
-        CHECK ((status = 'WAITLIST') = (waitlisted_at IS NOT NULL))
+        CHECK ((status = 'WAITLIST') = (waitlisted_at IS NOT NULL)),
+    CONSTRAINT occurrence_rsvp_guest_name_len CHECK (char_length(guest_name) BETWEEN 1 AND 50)
 );
 CREATE UNIQUE INDEX occurrence_rsvp_identity_uidx
     ON occurrence_rsvp(series_id, local_occurrence_date, user_id);

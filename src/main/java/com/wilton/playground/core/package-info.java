@@ -5,7 +5,6 @@
             "user :: service",
             "user :: repository",
             "user :: dto",
-            "user :: exception",
             "user :: service.dto.event",
             "resource :: domain",
             "resource :: service",

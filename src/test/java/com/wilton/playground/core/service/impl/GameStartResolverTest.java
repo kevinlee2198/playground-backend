@@ -3,8 +3,8 @@ package com.wilton.playground.core.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.wilton.playground.core.exception.GameSettingNotAllowedException;
-import com.wilton.playground.core.exception.LoggedGameInputException;
+import com.wilton.playground.common.exception.InputNotAcceptedException;
+import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.core.service.dto.GameStart;
 import com.wilton.playground.core.service.impl.GameStartResolver.ResolvedStart;
 import java.time.Clock;
@@ -32,11 +32,11 @@ class GameStartResolverTest {
     }
 
     private static void assertInvalid(ThrowingCallable call) {
-        assertThatThrownBy(call).isInstanceOf(LoggedGameInputException.class);
+        assertThatThrownBy(call).isInstanceOf(InputNotAcceptedException.class);
     }
 
     private static void assertTimeZoneRefused(ThrowingCallable call) {
-        assertThatThrownBy(call).isInstanceOf(GameSettingNotAllowedException.class);
+        assertThatThrownBy(call).isInstanceOf(InvalidRequestException.class);
     }
 
     @Nested

@@ -4,9 +4,8 @@ import static com.wilton.playground.common.security.SecurityUtil.canUserPerformA
 import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
 import static com.wilton.playground.core.security.GameVisibilityAttributeMaps.GAME_RESOURCE_NAME;
 
-import com.wilton.playground.common.exception.GameNotFoundException;
-import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.ResourceAttributeEnricher;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
@@ -15,8 +14,6 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.common.shared.GameLifecycleEvent;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.exception.GameEndBeforeStartException;
-import com.wilton.playground.core.exception.InsufficientGameRoleException;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameEventPublisher;
@@ -39,6 +36,7 @@ import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -115,7 +113,7 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
         game.setGameStatus(nextState);
 
         if (eventTime.isBefore(game.getStartDate())) {
-            throw new GameEndBeforeStartException();
+            throw new WrongStateException();
         }
 
         game.setEndDate(eventTime);
@@ -139,7 +137,7 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
         assertCanPerform(game, principal, PlaygroundResourceAction.UPDATE);
         parentLock.requireWritable(game.getId(), GameWriteKind.FINALIZE);
         if (game.isRecorded()) {
-            throw new InvalidGameStatusTransitionException(game.getGameStatus());
+            throw new WrongStateException();
         }
         game.setGameStatus(game.getGameStatus().next(GameLifecycleEvent.FINALIZE));
         Game saved = gameRepository.save(game);
@@ -197,11 +195,13 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
     @Transactional
     public Game cancelGame(Long gameId, String reason, PlaygroundPrincipal principal) {
         GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(gameId));
-        Game game = gameRepository.findWithLockById(gameId).orElseThrow(GameNotFoundException::new);
+        Game game = gameRepository
+                .findWithLockById(gameId)
+                .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
         parentLock.requireCovers(game);
         if (!gameService.isReadable(game, principal)) {
             logDenied(principal, gameId, PlaygroundResourceAction.READ, "NOT_FOUND");
-            throw new GameNotFoundException();
+            throw new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId);
         }
         if (!canUserPerformAction(
                 permissionService,
@@ -211,7 +211,8 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
                 PlaygroundResourceAction.CANCEL,
                 managerEnricher(game))) {
             logDenied(principal, gameId, PlaygroundResourceAction.CANCEL, "DENIED");
-            throw new InsufficientGameRoleException();
+            throw new AccessDeniedException(
+                    "User cannot " + PlaygroundResourceAction.CANCEL + " on " + GAME_RESOURCE_NAME);
         }
         parentLock.requireWritable(game.getId(), GameWriteKind.CANCEL);
 

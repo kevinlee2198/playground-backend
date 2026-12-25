@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
@@ -29,9 +30,7 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameInvitation;
 import com.wilton.playground.core.domain.GameInvitationStatus;
 import com.wilton.playground.core.domain.StatEntryMode;
-import com.wilton.playground.core.exception.GameCompleteException;
 import com.wilton.playground.core.exception.GameParentLockMismatchException;
-import com.wilton.playground.core.exception.InvalidInvitationStatusException;
 import com.wilton.playground.core.repository.GameInvitationRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameEventPublisher;
@@ -159,7 +158,7 @@ class GameInvitationServiceImplTest {
         }
 
         @Test
-        void gameIsComplete_throwsGameCompleteException() {
+        void gameIsComplete_throwsWrongStateException() {
             Long gameId = 1L;
             Long ownerId = 1L;
             Game game = createGame(gameId);
@@ -171,7 +170,7 @@ class GameInvitationServiceImplTest {
 
             assertThatThrownBy(() -> gameInvitationService.sendInvitations(
                             gameId, List.of(2L), TestConstants.principal(ownerId)))
-                    .isInstanceOf(GameCompleteException.class);
+                    .isInstanceOf(WrongStateException.class);
 
             verify(gameInvitationRepository, never()).save(any());
         }
@@ -568,7 +567,7 @@ class GameInvitationServiceImplTest {
 
             gameInvitationService.cancelInvitation(10L, owner);
             assertThatThrownBy(() -> gameInvitationService.cancelInvitation(10L, owner))
-                    .isInstanceOf(InvalidInvitationStatusException.class);
+                    .isInstanceOf(WrongStateException.class);
 
             verify(gameEventPublisher).pushGameUpdated(1L);
         }
@@ -656,7 +655,7 @@ class GameInvitationServiceImplTest {
         }
 
         @Test
-        void notPendingCancelled_throwsInvalidInvitationStatusException() {
+        void notPendingCancelled_throwsWrongStateException() {
             Long invitationId = 10L;
             Long inviteeId = 2L;
             Game game = createGame(1L);
@@ -666,7 +665,7 @@ class GameInvitationServiceImplTest {
 
             assertThatThrownBy(() ->
                             gameInvitationService.acceptInvitation(invitationId, TestConstants.principal(inviteeId)))
-                    .isInstanceOf(InvalidInvitationStatusException.class);
+                    .isInstanceOf(WrongStateException.class);
 
             verify(gameInvitationRepository, never()).save(any());
         }
@@ -717,7 +716,7 @@ class GameInvitationServiceImplTest {
         }
 
         @Test
-        void notPending_throwsInvalidInvitationStatusException() {
+        void notPending_throwsWrongStateException() {
             Long invitationId = 10L;
             Long inviteeId = 2L;
             Game game = createGame(1L);
@@ -727,7 +726,7 @@ class GameInvitationServiceImplTest {
 
             assertThatThrownBy(() ->
                             gameInvitationService.declineInvitation(invitationId, TestConstants.principal(inviteeId)))
-                    .isInstanceOf(InvalidInvitationStatusException.class);
+                    .isInstanceOf(WrongStateException.class);
 
             verify(gameInvitationRepository, never()).delete(any());
         }
@@ -766,7 +765,7 @@ class GameInvitationServiceImplTest {
         }
 
         @Test
-        void notPending_throwsInvalidInvitationStatusException() {
+        void notPending_throwsWrongStateException() {
             Long invitationId = 10L;
             Long ownerId = 1L;
             Long gameId = 1L;
@@ -780,7 +779,7 @@ class GameInvitationServiceImplTest {
 
             assertThatThrownBy(() ->
                             gameInvitationService.cancelInvitation(invitationId, TestConstants.principal(ownerId)))
-                    .isInstanceOf(InvalidInvitationStatusException.class);
+                    .isInstanceOf(WrongStateException.class);
 
             verify(gameInvitationRepository, never()).save(any());
         }

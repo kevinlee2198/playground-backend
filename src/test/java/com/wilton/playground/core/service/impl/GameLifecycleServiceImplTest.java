@@ -19,10 +19,10 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.common.exception.GameNotFoundException;
 import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
@@ -34,9 +34,7 @@ import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.StatEntryMode;
-import com.wilton.playground.core.exception.GameEndBeforeStartException;
 import com.wilton.playground.core.exception.GameParentLockMismatchException;
-import com.wilton.playground.core.exception.InsufficientGameRoleException;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.service.GameEventPublisher;
@@ -518,7 +516,7 @@ class GameLifecycleServiceImplTest {
         }
 
         @Test
-        void endDateBeforeStartDate_throwsGameEndBeforeStart() {
+        void endDateBeforeStartDate_throwsWrongState() {
             Game game = createGame(1L, 1L, GameStatus.IN_PROGRESS);
             game.setStartDate(Instant.parse("2025-06-01T12:00:00Z"));
             when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
@@ -528,7 +526,7 @@ class GameLifecycleServiceImplTest {
             Instant endBeforeStart = Instant.parse("2025-05-01T00:00:00Z");
 
             assertThrows(
-                    GameEndBeforeStartException.class,
+                    WrongStateException.class,
                     () -> lifecycleService.endGame(1L, endBeforeStart, TestConstants.principal(1L)));
         }
 
@@ -710,7 +708,7 @@ class GameLifecycleServiceImplTest {
         }
 
         @Test
-        void finalize_recordedGame_invalidTransition_nothingSaved() {
+        void finalize_recordedGame_wrongState_nothingSaved() {
             Game game = createGame(1L, 1L, GameStatus.COMPLETE);
             game.setResultRecordedAt(Instant.parse("2025-06-01T14:00:00Z"));
             when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
@@ -718,9 +716,7 @@ class GameLifecycleServiceImplTest {
             stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
 
             assertThatThrownBy(() -> lifecycleService.finalizeGameResults(1L, TestConstants.principal(1L)))
-                    .isInstanceOf(InvalidGameStatusTransitionException.class)
-                    .extracting(e -> ((InvalidGameStatusTransitionException) e).getCurrentStatus())
-                    .isEqualTo(GameStatus.COMPLETE);
+                    .isInstanceOf(WrongStateException.class);
             assertThat(game.getGameStatus()).isEqualTo(GameStatus.COMPLETE);
             verify(gameRepository, never()).save(any());
             verifyNoInteractions(gameEventPublisher);
@@ -929,7 +925,7 @@ class GameLifecycleServiceImplTest {
             when(gameRepository.findWithLockById(999L)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> lifecycleService.cancelGame(999L, null, TestConstants.principal(1L)))
-                    .isInstanceOf(GameNotFoundException.class);
+                    .isInstanceOf(ResourceNotFoundException.class);
             verifyNoInteractions(permissionService, gameEventPublisher);
         }
 
@@ -940,13 +936,13 @@ class GameLifecycleServiceImplTest {
             when(gameService.isReadable(eq(game), any())).thenReturn(false);
 
             assertThatThrownBy(() -> lifecycleService.cancelGame(1L, null, TestConstants.principal(3L)))
-                    .isInstanceOf(GameNotFoundException.class);
+                    .isInstanceOf(ResourceNotFoundException.class);
             verifyNoInteractions(permissionService, gameEventPublisher);
             verify(gameRepository, never()).save(any());
         }
 
         @Test
-        void cancelDenied_throwsInsufficientGameRole() {
+        void cancelDenied_throwsAccessDenied() {
             Game game = createGame(1L, 1L, GameStatus.SCHEDULED);
             when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
             when(gameService.isReadable(eq(game), any())).thenReturn(true);
@@ -954,7 +950,7 @@ class GameLifecycleServiceImplTest {
             stubPermissionDenied(PlaygroundResourceAction.CANCEL);
 
             assertThatThrownBy(() -> lifecycleService.cancelGame(1L, null, TestConstants.principal(3L)))
-                    .isInstanceOf(InsufficientGameRoleException.class);
+                    .isInstanceOf(AccessDeniedException.class);
             verifyNoInteractions(gameEventPublisher);
             verify(gameRepository, never()).save(any());
         }
@@ -1005,7 +1001,7 @@ class GameLifecycleServiceImplTest {
             when(gameService.isReadable(eq(game), any())).thenReturn(false);
 
             assertThatThrownBy(() -> lifecycleService.cancelGame(1L, null, TestConstants.principal(3L)))
-                    .isInstanceOf(GameNotFoundException.class);
+                    .isInstanceOf(ResourceNotFoundException.class);
             verifyNoInteractions(permissionService, gameEventPublisher);
             verify(gameRepository, never()).save(any());
         }

@@ -1,7 +1,7 @@
 package com.wilton.playground.core.service.impl;
 
-import com.wilton.playground.core.exception.GameSettingNotAllowedException;
-import com.wilton.playground.core.exception.LoggedGameInputException;
+import com.wilton.playground.common.exception.InputNotAcceptedException;
+import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.core.service.dto.GameStart;
 import java.time.Clock;
 import java.time.Duration;
@@ -21,13 +21,13 @@ final class GameStartResolver {
 
     static ResolvedStart resolve(GameStart start, Clock clock) {
         if (!ZoneId.getAvailableZoneIds().contains(start.timeZone())) {
-            throw new GameSettingNotAllowedException();
+            throw new InvalidRequestException();
         }
         ZoneId zone = ZoneId.of(start.timeZone());
         LocalDate today = LocalDate.now(clock.withZone(zone));
         LocalDate date = start.date();
         if (date.isAfter(today) || date.isBefore(today.minusYears(MAX_AGE_YEARS))) {
-            throw new LoggedGameInputException();
+            throw new InputNotAcceptedException();
         }
 
         Instant at = start.at();
@@ -35,7 +35,7 @@ final class GameStartResolver {
             return new ResolvedStart(date.atStartOfDay(zone).toInstant(), date);
         }
         if (!isOnDate(at, date, zone) || at.isAfter(clock.instant().plus(CLOCK_SKEW_ALLOWANCE))) {
-            throw new LoggedGameInputException();
+            throw new InputNotAcceptedException();
         }
         return new ResolvedStart(at, null);
     }

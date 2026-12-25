@@ -7,8 +7,11 @@ import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitt
 import static com.wilton.playground.core.security.GameVisibilityAttributeMaps.GAME_RESOURCE_NAME;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.FullException;
+import com.wilton.playground.common.exception.InputNotAcceptedException;
+import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
-import com.wilton.playground.common.exception.SizeExceededException;
+import com.wilton.playground.common.exception.SizeException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.ResourceAttributeEnricher;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
@@ -23,10 +26,6 @@ import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.domain.sport.GameMetadataEntity;
-import com.wilton.playground.core.exception.HiddenUserNotFoundException;
-import com.wilton.playground.core.exception.NameBlankException;
-import com.wilton.playground.core.exception.ParticipantBatchException;
-import com.wilton.playground.core.exception.ParticipantTypeNotSupportedException;
 import com.wilton.playground.core.repository.GameAuthRow;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GuestParticipantRepository;
@@ -85,7 +84,6 @@ import org.springframework.util.CollectionUtils;
 @Service
 class GameParticipantServiceImpl implements GameParticipantService {
 
-    private static final int MAX_GUEST_NAME_LENGTH = 100;
     private static final String TEAM_INSTANCE_RESOURCE_NAME = "team-instance";
     private static final String INDIVIDUAL_PARTICIPANT_RESOURCE_NAME = "individual-participant";
     private static final String BATCH_UPDATE_PARTICIPANTS_DENIED =
@@ -235,7 +233,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
                 gameRepository.findById(gameId).orElseThrow(() -> new ResourceNotFoundException("game", "id", gameId));
         if (ParticipationType.INDIVIDUAL
                 != gameMetadataService.getGameMetadata(game).getParticipationType()) {
-            throw new ParticipantTypeNotSupportedException();
+            throw new InvalidRequestException();
         }
         return game;
     }
@@ -269,6 +267,9 @@ class GameParticipantServiceImpl implements GameParticipantService {
         parentLock.requireCovers(game);
         assertCanManageGuests(GameAuthScope.of(game), gameOwnershipResolver.resolve(gameId), principal);
         parentLock.requireWritable(game.getId(), GameWriteKind.ROSTER);
+        if (game.isRecorded()) {
+            requirePlaceForOneMore(teamInstance);
+        }
 
         GuestParticipant guest =
                 guestParticipantRepository.save(newGuest(displayName, principal.id(), GuestSource.ORGANIZER));
@@ -295,6 +296,14 @@ class GameParticipantServiceImpl implements GameParticipantService {
         return guestParticipantRepository.findAllById(guestParticipantIds);
     }
 
+    private void requirePlaceForOneMore(TeamInstance team) {
+        int players = team.getRoster().size() + team.getGuests().size();
+        if (!ParticipationRule.of(gameMetadataService.getGameMetadata(team.getGame()))
+                .allowsTeamOf(players + 1)) {
+            throw new FullException();
+        }
+    }
+
     private void assertCanManageGuests(
             GameAuthScope game, GameOwnershipResolver.GameOwnership ownership, PlaygroundPrincipal principal) {
         RosterCheck check = new RosterCheck(
@@ -313,11 +322,11 @@ class GameParticipantServiceImpl implements GameParticipantService {
 
     private static GuestParticipant newGuest(String displayName, Long addedByUserId, GuestSource source) {
         if (displayName == null || displayName.isBlank()) {
-            throw new NameBlankException();
+            throw new InputNotAcceptedException();
         }
         String name = displayName.strip();
-        if (name.length() > MAX_GUEST_NAME_LENGTH) {
-            throw new SizeExceededException();
+        if (name.length() > GuestParticipant.MAX_DISPLAY_NAME_LENGTH) {
+            throw new SizeException();
         }
         GuestParticipant guest = new GuestParticipant();
         guest.setDisplayName(name);
@@ -507,7 +516,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
     private TeamInstance createTeamInstanceFromRequest(CreateTeamInstanceRequest request, Game game) {
         GameMetadataEntity metadata = gameMetadataService.getGameMetadata(game);
         if (ParticipationType.TEAM != metadata.getParticipationType()) {
-            throw new ParticipantTypeNotSupportedException();
+            throw new InvalidRequestException();
         }
 
         Set<Long> rosterUserIds = Objects.requireNonNullElse(request.getUserIds(), Collections.emptySet());
@@ -630,7 +639,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
         Set<Long> ids =
                 requests.stream().map(UpdateIndividualParticipantRequest::getId).collect(Collectors.toSet());
         if (ids.size() < requests.size()) {
-            throw new ParticipantBatchException();
+            throw new InvalidRequestException();
         }
         if (requests.isEmpty()) {
             return List.of();
@@ -872,7 +881,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
                 teamInstanceId, principal, PlaygroundResourceAction.REMOVE_USER, List.of());
         Long userId = hiddenUsers
                 .accountFor(hiddenUserId, teamInstance.getGame().getId(), savedRosterUserIds(teamInstanceId), principal)
-                .orElseThrow(HiddenUserNotFoundException::new);
+                .orElseThrow(() -> new ResourceNotFoundException("user", "id", hiddenUserId));
         return removeLocked(teamInstance, userId, principal);
     }
 

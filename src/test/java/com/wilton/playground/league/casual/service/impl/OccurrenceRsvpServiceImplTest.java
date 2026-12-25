@@ -264,7 +264,7 @@ class OccurrenceRsvpServiceImplTest {
                     .isInstanceOf(IllegalArgumentException.class);
             assertThatThrownBy(() -> service.upsertOccurrenceRsvp(answer(RsvpStatus.YES, "   "), caller()))
                     .isInstanceOf(IllegalArgumentException.class);
-            assertThatThrownBy(() -> service.upsertOccurrenceRsvp(answer(RsvpStatus.YES, "x".repeat(101)), caller()))
+            assertThatThrownBy(() -> service.upsertOccurrenceRsvp(answer(RsvpStatus.YES, "x".repeat(51)), caller()))
                     .isInstanceOf(IllegalArgumentException.class);
             assertThatThrownBy(() -> service.upsertOccurrenceRsvp(answer(RsvpStatus.WAITLIST, null), caller()))
                     .isInstanceOf(IllegalArgumentException.class);

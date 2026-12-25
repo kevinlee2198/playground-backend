@@ -59,7 +59,7 @@ Steps 1-6 are foundational. Steps 7-8 can be done in parallel. Steps 9-10 depend
 
 **`GameGraphQLDto` carrier field**: The `participationType` field on `GameGraphQLDto` is an internal carrier (not in the GraphQL schema) so downstream resolvers can determine team vs individual routing without re-querying metadata. `GameGraphQLDtoFactory` sets it from the game's metadata; a new sport needs no change there.
 
-**Optional team size enforcement**: When `getMaxTeamSize()` returns `null`, the uncapped repository methods (`addUserToTeamInstanceUncapped`, `addUsersToTeamInstanceUncapped`) are used — no `COUNT(*)` check. When present, the capped methods enforce the limit.
+**Optional team size enforcement**: When `getMaxTeamSize()` returns `null`, a team has no size limit. When present, `UserRosterCommandsImpl` refuses a roster beyond it and `GameRecordingServiceImpl` checks each side of a logged game against it. Neither names a sport, so a new sport needs no change there.
 
 **Statistics naming convention**: All sports use "Stats" terminology (e.g., `BasketballStats`, `VolleyballStats`, `TennisStats`, `FootballOffensiveStats`). New sports must use the `{Sport}Stats` (or `{Sport}{Category}Stats` for sports with multiple stat categories like football/baseball) naming pattern. Use the Volleyball implementation as the primary reference — it is the plainest complete example, with one stats category and one derived value.
 

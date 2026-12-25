@@ -254,20 +254,20 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
     }
 
     @Test
-    void guestName_101CodePoints_violates_guest_participant_display_name_len() {
+    void guestName_51CodePoints_violates_guest_participant_display_name_len() {
         assertThatThrownBy(() -> jdbc.update(
                         "INSERT INTO guest_participant (display_name, added_by_user_id) VALUES (?, ?)",
-                        "a".repeat(101),
+                        "a".repeat(51),
                         recorderId))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("guest_participant_display_name_len");
     }
 
     @Test
-    void guestName_100MultiByteCodePoints_accepted() {
+    void guestName_50MultiByteCodePoints_accepted() {
         assertThat(jdbc.update(
                         "INSERT INTO guest_participant (display_name, added_by_user_id) VALUES (?, ?)",
-                        "é".repeat(100),
+                        "é".repeat(50),
                         recorderId))
                 .isEqualTo(1);
     }

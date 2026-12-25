@@ -13,6 +13,7 @@ import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,6 +27,8 @@ import org.springframework.util.ClassUtils;
 class ConvertedMutationsTest extends AbstractIntegrationTest {
 
     private static final Set<String> REFUSALS = Set.of("RefusedError", "InputError", "RateLimitedError");
+
+    private static final Pattern ERROR_TYPE_NAME = Pattern.compile("\\w+Error\\b");
 
     @Autowired
     private GraphQlSource graphQlSource;
@@ -53,6 +56,17 @@ class ConvertedMutationsTest extends AbstractIntegrationTest {
                         .map(GraphQLFieldDefinition::getName)
                         .filter(name -> !returningObject.contains(name)))
                 .as("The interceptor skips a method that does not return Object")
+                .isEmpty();
+    }
+
+    @Test
+    void noConvertedMutation_namesAnErrorTypeInItsDescription() {
+        assertThat(convertedMutations().stream()
+                        .filter(mutation -> ERROR_TYPE_NAME
+                                .matcher(mutation.getDescription())
+                                .find())
+                        .map(GraphQLFieldDefinition::getName))
+                .as("Say in words what is refused: the union names the types")
                 .isEmpty();
     }
 

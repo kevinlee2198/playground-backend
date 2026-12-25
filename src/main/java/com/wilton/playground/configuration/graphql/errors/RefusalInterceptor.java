@@ -8,6 +8,7 @@ import com.wilton.playground.common.exception.RateLimitedException;
 import com.wilton.playground.common.exception.RefusedException;
 import com.wilton.playground.common.reference.RequestReference;
 import java.lang.reflect.Method;
+import java.util.Arrays;
 import org.aopalliance.intercept.MethodInterceptor;
 import org.aopalliance.intercept.MethodInvocation;
 import org.slf4j.Logger;
@@ -17,6 +18,8 @@ import org.springframework.security.access.AccessDeniedException;
 class RefusalInterceptor implements MethodInterceptor {
 
     private static final Logger log = LoggerFactory.getLogger(RefusalInterceptor.class);
+
+    private static final String OUR_PACKAGE = "com.wilton.playground.";
 
     private static final int RETRY_AFTER_SECONDS = 60;
 
@@ -39,7 +42,7 @@ class RefusalInterceptor implements MethodInterceptor {
 
     private static String logged(Method mutation, RuntimeException refusal) {
         String reference = RequestReference.current();
-        StackTraceElement origin = refusal.getStackTrace()[0];
+        StackTraceElement origin = originOf(refusal);
         String className = origin.getClassName();
         log.info(
                 "Refused Mutation.{}: {} at {}.{}, reference {}",
@@ -49,5 +52,13 @@ class RefusalInterceptor implements MethodInterceptor {
                 origin.getMethodName(),
                 reference);
         return reference;
+    }
+
+    private static StackTraceElement originOf(RuntimeException refusal) {
+        StackTraceElement[] frames = refusal.getStackTrace();
+        return Arrays.stream(frames)
+                .filter(frame -> frame.getClassName().startsWith(OUR_PACKAGE))
+                .findFirst()
+                .orElse(frames[0]);
     }
 }

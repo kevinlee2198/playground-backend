@@ -1,18 +1,17 @@
 package com.wilton.playground.core.service.impl;
 
+import com.wilton.playground.common.exception.DuplicateException;
 import com.wilton.playground.common.exception.FullException;
+import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
-import com.wilton.playground.common.exception.SizeExceededException;
+import com.wilton.playground.common.exception.SizeException;
+import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.TeamInstance;
-import com.wilton.playground.core.exception.ParticipantBatchException;
-import com.wilton.playground.core.exception.PlayerAlreadyInGameException;
-import com.wilton.playground.core.exception.PlayerLeftGameException;
-import com.wilton.playground.core.exception.PlayerNotAddableException;
 import com.wilton.playground.core.repository.GameAuthRow;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.IndividualParticipantRepository;
@@ -197,7 +196,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
     public List<TeamInstance> updateTeamInstances(
             List<UpdateTeamInstanceRequest> requests, PlaygroundPrincipal principal) {
         if (requests.stream().map(UpdateTeamInstanceRequest::getId).distinct().count() < requests.size()) {
-            throw new ParticipantBatchException();
+            throw new InvalidRequestException();
         }
         if (requests.isEmpty()) {
             return gameParticipantService.updateTeamInstances(requests, principal);
@@ -376,16 +375,16 @@ class UserRosterCommandsImpl implements UserRosterCommands {
         Set<Long> onIndividualRows = individualParticipantRepository.findUserIdsByGameId(gameId);
         if (newcomersOf(gameAdds).stream()
                 .anyMatch(userId -> sidesPerAccount.get(userId) > 1 || onIndividualRows.contains(userId))) {
-            throw new PlayerAlreadyInGameException();
+            throw new DuplicateException();
         }
 
-        Integer maxTeamSize = gameMetadataService.getGameMetadata(game).getMaxTeamSize();
-        if (maxTeamSize != null) {
+        ParticipationRule rule = ParticipationRule.of(gameMetadataService.getGameMetadata(game));
+        if (rule.maxTeamSize() != null) {
             Map<Long, Long> guestCounts = game.isRecorded() ? guestCountsOf(gameId) : new HashMap<>();
             for (TeamAdd add : gameAdds) {
                 long size = add.rosterAfter().size() + guestCounts.getOrDefault(add.teamInstanceId(), 0L);
-                if (size > maxTeamSize && !add.newcomers().isEmpty()) {
-                    throw add.replacesRoster() ? new SizeExceededException() : new FullException();
+                if (!rule.allowsTeamOf(size) && !add.newcomers().isEmpty()) {
+                    throw add.replacesRoster() ? new SizeException() : new FullException();
                 }
             }
         }
@@ -403,7 +402,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
         if (!recordedGamePlayers
                 .selfRemoved(gameId, withoutCaller(newcomers, principal))
                 .isEmpty()) {
-            throw new PlayerLeftGameException();
+            throw new WrongStateException();
         }
     }
 
@@ -414,7 +413,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
         }
         if (!playgroundUserRepository.findIdsByIdIn(others).containsAll(others)
                 || !followService.blockedAmong(others, Set.of(principal.id())).isEmpty()) {
-            throw new PlayerNotAddableException();
+            throw new ResourceNotFoundException("user", "id", others);
         }
     }
 

@@ -8,19 +8,20 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
+import com.wilton.playground.common.exception.DuplicateException;
+import com.wilton.playground.common.exception.FullException;
+import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.exception.InputException;
+import com.wilton.playground.common.exception.InputNotAcceptedException;
+import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.exception.RateLimitedException;
 import com.wilton.playground.common.exception.RefusedException;
+import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.exception.SizeException;
+import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.shared.GameStatus;
-import com.wilton.playground.core.exception.AlreadyParticipantException;
-import com.wilton.playground.core.exception.GameCompleteException;
 import com.wilton.playground.core.exception.GameParentLockMismatchException;
-import com.wilton.playground.core.exception.HiddenUserNotFoundException;
-import com.wilton.playground.core.exception.InvalidInvitationStatusException;
-import com.wilton.playground.core.exception.PlayerLeftGameException;
-import com.wilton.playground.core.exception.PlayerNotAddableException;
 import com.wilton.playground.core.service.GameWriteGate;
-import com.wilton.playground.user.exception.UserBlockedException;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -123,13 +124,13 @@ class RefusalConventionsTest {
                 .isEmpty();
         assertThat(RefusedException.class)
                 .isAssignableFrom(
-                        AlreadyParticipantException.class,
-                        InvalidInvitationStatusException.class,
-                        GameCompleteException.class,
-                        PlayerLeftGameException.class,
-                        PlayerNotAddableException.class,
-                        HiddenUserNotFoundException.class,
-                        UserBlockedException.class);
+                        ResourceNotFoundException.class,
+                        WrongStateException.class,
+                        InvalidRequestException.class,
+                        FullException.class,
+                        GameReadOnlyException.class);
+        assertThat(InputException.class)
+                .isAssignableFrom(DuplicateException.class, SizeException.class, InputNotAcceptedException.class);
     }
 
     private static Stream<JavaClass> convertedClasses() {

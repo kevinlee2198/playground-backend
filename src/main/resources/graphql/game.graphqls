@@ -745,11 +745,12 @@ type AddUserToTeamInstanceResponse {
 
 """
 Add a named guest (someone without an account) to an existing team instance.
-Guests do not count toward the team-size cap.
+On a game whose result was entered after it was played, guests count toward the team size and a full team takes no
+guest. On any other game guests do not count, and a full team still takes one.
 """
 input AddGuestToTeamInstanceInput {
   teamInstanceId: ID!
-  """1 to 100 characters, not only spaces."""
+  """1 to 50 characters, not only spaces."""
   displayName: String!
 }
 

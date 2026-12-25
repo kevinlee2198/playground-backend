@@ -6,8 +6,10 @@ import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitt
 import static com.wilton.playground.core.security.GameVisibilityAttributeMaps.GAME_RESOURCE_NAME;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.InputNotAcceptedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
-import com.wilton.playground.common.exception.SizeExceededException;
+import com.wilton.playground.common.exception.SizeException;
+import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.repository.keyset.KeysetConfig;
 import com.wilton.playground.common.repository.keyset.KeysetQueryBuilder;
 import com.wilton.playground.common.repository.keyset.KeysetWindows;
@@ -35,8 +37,6 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.domain.GameOrigin;
 import com.wilton.playground.core.domain.StatEntryMode;
-import com.wilton.playground.core.exception.GameDatesOutOfOrderException;
-import com.wilton.playground.core.exception.GameSettingNotAllowedException;
 import com.wilton.playground.core.repository.GameInvitationRepository;
 import com.wilton.playground.core.repository.GameMediaRepository;
 import com.wilton.playground.core.repository.GameMemberRepository;
@@ -524,7 +524,7 @@ class GameServiceImpl implements GameService {
                 request.getStartDate(),
                 startDate -> {
                     if (game.getEndDate() != null && startDate.isAfter(game.getEndDate())) {
-                        throw new GameDatesOutOfOrderException();
+                        throw new InputNotAcceptedException();
                     }
                     game.setStartDate(startDate);
                 },
@@ -575,20 +575,20 @@ class GameServiceImpl implements GameService {
 
     private static void requireRecordedGameEditable(Game game, UpdateGameRequest request) {
         if (request.getStartDate().isPresent()) {
-            throw new GameSettingNotAllowedException();
+            throw new WrongStateException();
         }
         if (request.getStatEntryMode().isPresent() && request.getStatEntryMode().value() != StatEntryMode.SELF_REPORT) {
-            throw new GameSettingNotAllowedException();
+            throw new WrongStateException();
         }
         if (game.getOrigin() == GameOrigin.LOGGED
                 && request.getVisibility().isPresent()
                 && !LoggedGameRules.ALLOWED_VISIBILITIES.contains(
                         request.getVisibility().value())) {
-            throw new GameSettingNotAllowedException();
+            throw new WrongStateException();
         }
         if (request.getDescription().isPresent()
                 && request.getDescription().value().length() > LoggedGameRules.MAX_DESCRIPTION_LENGTH) {
-            throw new SizeExceededException();
+            throw new SizeException();
         }
     }
 

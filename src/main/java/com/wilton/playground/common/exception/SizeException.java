@@ -1,8 +1,8 @@
 package com.wilton.playground.common.exception;
 
-public class SizeExceededException extends InputException {
+public class SizeException extends InputException {
 
-    public SizeExceededException() {
+    public SizeException() {
         super("Too many or too long");
     }
 }

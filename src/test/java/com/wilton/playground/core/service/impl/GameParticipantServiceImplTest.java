@@ -23,7 +23,10 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import com.wilton.playground.common.exception.FullException;
 import com.wilton.playground.common.exception.GameReadOnlyException;
+import com.wilton.playground.common.exception.InputNotAcceptedException;
+import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
@@ -50,11 +53,6 @@ import com.wilton.playground.core.domain.sport.BasketballGameMetadata;
 import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.core.domain.sport.TennisGameMetadata;
 import com.wilton.playground.core.exception.GameParentLockMismatchException;
-import com.wilton.playground.core.exception.HiddenUserNotFoundException;
-import com.wilton.playground.core.exception.NameBlankException;
-import com.wilton.playground.core.exception.ParticipantBatchException;
-import com.wilton.playground.core.exception.ParticipantTypeNotSupportedException;
-import com.wilton.playground.core.exception.ScoreOfAnotherSportException;
 import com.wilton.playground.core.repository.GameAuthRow;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GuestParticipantRepository;
@@ -383,7 +381,7 @@ class GameParticipantServiceImplTest {
             request.setUserId(10L);
 
             assertThrows(
-                    ParticipantTypeNotSupportedException.class,
+                    InvalidRequestException.class,
                     () -> service.createIndividualParticipant(request, TestConstants.principal(1L)));
         }
 
@@ -565,7 +563,7 @@ class GameParticipantServiceImplTest {
             when(gameMetadataService.getGameMetadata(game)).thenReturn(metadata);
 
             assertThrows(
-                    ParticipantTypeNotSupportedException.class,
+                    InvalidRequestException.class,
                     () -> service.createGuestParticipant(
                             1L, "Dave", 1L, GuestSource.RSVP, TestConstants.principal(1L)));
             verify(guestParticipantRepository, never()).save(any());
@@ -577,7 +575,7 @@ class GameParticipantServiceImplTest {
             stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
 
             assertThrows(
-                    NameBlankException.class,
+                    InputNotAcceptedException.class,
                     () -> service.createGuestParticipant(1L, "  ", 1L, GuestSource.RSVP, TestConstants.principal(1L)));
             verify(guestParticipantRepository, never()).save(any());
         }
@@ -691,8 +689,29 @@ class GameParticipantServiceImplTest {
             stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
 
             assertThrows(
-                    NameBlankException.class,
+                    InputNotAcceptedException.class,
                     () -> service.addGuestToTeamInstance(10L, "", TestConstants.principal(1L)));
+        }
+
+        @Test
+        void recordedGame_takesGuestsUntilAccountsAndGuestsFillTheTeam() {
+            TeamInstance ti = lockedTeam();
+            ti.getGame().setResultRecordedAt(Instant.parse("2025-06-01T14:00:00Z"));
+            ti.setRoster(new HashSet<>(Set.of(createUser(20L))));
+            TennisGameMetadata doubles = new TennisGameMetadata();
+            doubles.setFormat(TennisFormat.DOUBLES);
+            when(gameMetadataService.getGameMetadata(ti.getGame())).thenReturn(doubles);
+            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
+            when(guestParticipantRepository.save(any(GuestParticipant.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            service.addGuestToTeamInstance(10L, "Ann", TestConstants.principal(1L));
+            assertThrows(
+                    FullException.class, () -> service.addGuestToTeamInstance(10L, "Bo", TestConstants.principal(1L)));
+
+            assertThat(ti.getGuests())
+                    .extracting(GuestParticipant::getDisplayName)
+                    .containsExactly("Ann");
+            verify(guestParticipantRepository).save(any());
         }
 
         @Test
@@ -1629,7 +1648,7 @@ class GameParticipantServiceImplTest {
             assertThatThrownBy(() -> service.updateIndividualParticipants(
                             List.of(individualScoreRequest(100L), individualScoreRequest(100L)),
                             TestConstants.principal(1L)))
-                    .isInstanceOf(ParticipantBatchException.class);
+                    .isInstanceOf(InvalidRequestException.class);
             verifyNoInteractions(
                     individualParticipantRepository, permissionService, gameWriteGate, participantMetadataService);
         }
@@ -1835,7 +1854,7 @@ class GameParticipantServiceImplTest {
 
         @Test
         void wrongSportArm_flagStaysFalse() {
-            ScoreOfAnotherSportException wrongArm = new ScoreOfAnotherSportException();
+            InvalidRequestException wrongArm = new InvalidRequestException();
             doThrow(wrongArm).when(participantMetadataService).updateTeamMetadata(any(), any(), any());
             doThrow(wrongArm).when(participantMetadataService).updateIndividualMetadata(any(), any(), any());
             Game team = unscoredRecorded();
@@ -2386,7 +2405,6 @@ class GameParticipantServiceImplTest {
     class RemoveHiddenUserFromTeamInstance {
 
         private static final String HANDLE = "hiddenUserHandle-0123x";
-        private static final String NOT_FOUND_MESSAGE = "No one on this team matches that hidden player.";
         private static final Long GAME_ID = 1L;
         private static final Long OWNER_ID = 1L;
         private static final Long HIDDEN_ID = 20L;
@@ -2429,14 +2447,14 @@ class GameParticipantServiceImplTest {
         }
 
         @Test
-        void noMatch_hiddenUserNotFound_fixedMessage_nothingRemoved() {
+        void noMatch_userNotFound_fixedMessage_nothingRemoved() {
             Game game = createGame(GAME_ID, OWNER_ID);
             stubFreshRoster(game, OWNER_ID, HIDDEN_ID);
             when(hiddenUsers.accountFor(any(), any(), any(), any())).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service.removeHiddenUserFromTeamInstance(10L, HANDLE, OWNER))
-                    .isInstanceOf(HiddenUserNotFoundException.class)
-                    .hasMessage(NOT_FOUND_MESSAGE)
+                    .isInstanceOf(ResourceNotFoundException.class)
+                    .hasMessage("user not found")
                     .hasNoCause();
             verify(teamInstanceRepository, never()).removeUserFromTeamInstance(any(), any());
             verifyNoInteractions(gameEventPublisher);

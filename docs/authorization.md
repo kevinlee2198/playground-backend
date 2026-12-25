@@ -231,13 +231,13 @@ Game participants are either **TeamInstance** (team sports) or **IndividualParti
 
 ### Players on a Team
 
-| Operation              | Who Can Do It          | Condition                                   | GraphQL                                                         |
-| ---------------------- | ---------------------- | ------------------------------------------- | --------------------------------------------------------------- |
-| Add player             | Game owner or editor   | Always                                      | `addPlayerToTeamInstance`, `addPlayersToTeamInstance`           |
-| Add player (self-join) | Any authenticated user | Game visibility is `PUBLIC`                 | `addPlayerToTeamInstance`                                       |
-| Add player (self-join) | Accepted invitee       | Game visibility is `PROTECTED` or `PRIVATE` | `addPlayerToTeamInstance`                                       |
-| Remove player          | Game owner or editor   | Always                                      | `removePlayerFromTeamInstance`, `removePlayersFromTeamInstance` |
-| Remove player (self)   | The player themselves  | Always (team member)                        | `removePlayerFromTeamInstance`                                  |
+| Operation              | Who Can Do It          | Condition                                   | GraphQL                                                     |
+| ---------------------- | ---------------------- | ------------------------------------------- | ----------------------------------------------------------- |
+| Add player             | Game owner or editor   | Always                                      | `addUserToTeamInstance`                                     |
+| Add player (self-join) | Any authenticated user | Game visibility is `PUBLIC`                 | `addUserToTeamInstance`                                     |
+| Add player (self-join) | Accepted invitee       | Game visibility is `PROTECTED` or `PRIVATE` | `addUserToTeamInstance`                                     |
+| Remove player          | Game owner or editor   | Always                                      | `removeUserFromTeamInstance`, `removeUsersFromTeamInstance` |
+| Remove player (self)   | The player themselves  | Always (team member)                        | `removeUserFromTeamInstance`                                |
 
 ---
 
@@ -306,7 +306,7 @@ Finalization is a game status transition, not a boolean toggle. The game must be
 | Finalize   | Game owner or editor | `COMPLETE` → `FINALIZED` | `finalizeGameResults`   |
 | Unfinalize | Game owner or editor | `FINALIZED` → `COMPLETE` | `unfinalizeGameResults` |
 
-Attempting to finalize a game that is not `COMPLETE` (or unfinalize a game that is not `FINALIZED`) returns `InvalidGameStatusTransitionError`.
+Attempting to finalize a game that is not `COMPLETE` (or unfinalize a game that is not `FINALIZED`) is refused.
 
 When results are finalized (`gameStatus == FINALIZED`), the game record is frozen:
 
@@ -573,7 +573,7 @@ Any authenticated user can block any other user regardless of current relationsh
 2. **Pending follow requests** in both directions are deleted
 3. **DM creation** with the blocked user is **rejected** (bidirectional — neither party can create a DM)
 4. **Follow attempts** between blocked users are rejected — returns `UserBlockedError`
-5. **Game invitations** to/from blocked users are rejected (bidirectional — returns `UserBlockedError`)
+5. **Game invitations** to/from blocked users are not sent (bidirectional — the person is in `notInvited`, without a reason)
 6. **Content visibility** changes immediately (see below)
 
 ### Blocking Behavior by Query
@@ -929,7 +929,7 @@ The backend uses two error channels:
 
 1. **Result unions (domain errors):** Every mutation returns a union type (e.g., `CreateDirectMessageResult = CreateDirectMessageResponse | UserBlockedError`). Domain errors like "not found", "invalid state", or "blocked" are returned as typed error objects in the response `data`, not in the GraphQL `errors` array. Clients should use `... on Error { message }` as a catch-all or match specific error types.
 
-2. **GraphQL errors array (infrastructure errors):** Authentication failures (`UNAUTHORIZED`) and authorization failures (`FORBIDDEN`) from Spring Security's `@PreAuthorize` checks are returned in the standard GraphQL `errors` array, with two exceptions: a signed-in caller who may not save statistics gets `NotAllowedError` in the result union, and a converted mutation (one that is not in `UnconvertedMutations`; every mutation on a game, its editors, players and invitations is converted) answers `RefusedError`. A caller who is not signed in still gets `UNAUTHORIZED` in the `errors` array. These indicate the user lacks the role or permission to call the mutation at all.
+2. **GraphQL errors array (infrastructure errors):** Authentication failures (`UNAUTHORIZED`) and authorization failures (`FORBIDDEN`) from Spring Security's `@PreAuthorize` checks are returned in the standard GraphQL `errors` array, with two exceptions: a signed-in caller who may not save statistics gets `NotAllowedError` in the result union, and a converted mutation (one that is not in `UnconvertedMutations`; the game mutations in `core`, except media, are converted) answers `RefusedError`. A caller who is not signed in still gets `UNAUTHORIZED` in the `errors` array. These indicate the user lacks the role or permission to call the mutation at all.
 
 The frontend should:
 

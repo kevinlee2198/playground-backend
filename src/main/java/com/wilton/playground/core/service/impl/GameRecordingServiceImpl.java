@@ -3,9 +3,12 @@ package com.wilton.playground.core.service.impl;
 import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
 import static com.wilton.playground.core.security.GameVisibilityAttributeMaps.GAME_RESOURCE_NAME;
 
+import com.wilton.playground.common.exception.DuplicateException;
+import com.wilton.playground.common.exception.InputNotAcceptedException;
+import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.exception.RateLimitedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
-import com.wilton.playground.common.exception.SizeExceededException;
+import com.wilton.playground.common.exception.SizeException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
@@ -24,11 +27,6 @@ import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.domain.sport.GameMetadataEntity;
-import com.wilton.playground.core.exception.GameSettingNotAllowedException;
-import com.wilton.playground.core.exception.LoggedGameInputException;
-import com.wilton.playground.core.exception.NameBlankException;
-import com.wilton.playground.core.exception.PlayerAlreadyInGameException;
-import com.wilton.playground.core.exception.PlayerNotAddableException;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GuestParticipantRepository;
@@ -71,7 +69,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
     private static final Logger log = LoggerFactory.getLogger(GameRecordingServiceImpl.class);
 
     private static final int MAX_LOGGED_PER_HOUR = 20;
-    private static final int MAX_NAME_LENGTH = 50;
+    private static final int MAX_SIDE_NAME_LENGTH = 50;
 
     private final PermissionService permissionService;
     private final GameRepository gameRepository;
@@ -163,10 +161,10 @@ class GameRecordingServiceImpl implements GameRecordingService {
 
         ResolvedStart start = GameStartResolver.resolve(request.start(), clock);
         if (!LoggedGameRules.ALLOWED_VISIBILITIES.contains(request.visibility())) {
-            throw new GameSettingNotAllowedException();
+            throw new InvalidRequestException();
         }
         if (request.description() != null && request.description().length() > LoggedGameRules.MAX_DESCRIPTION_LENGTH) {
-            throw new SizeExceededException();
+            throw new SizeException();
         }
         Set<Long> others = requireEachPlayerAtMostOnce(request.sides());
         others.remove(principal.id());
@@ -232,7 +230,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
             }
         }
         if (!followService.blockedAmong(others, Set.of(callerId)).isEmpty()) {
-            throw new PlayerNotAddableException();
+            throw new ResourceNotFoundException("user", "id", others);
         }
     }
 
@@ -264,10 +262,10 @@ class GameRecordingServiceImpl implements GameRecordingService {
         for (LogGameSideRequest side : sides) {
             for (GamePlayerRequest player : side.players()) {
                 if (player.userId() != null && !accounts.add(player.userId())) {
-                    throw new PlayerAlreadyInGameException();
+                    throw new DuplicateException();
                 }
                 if (player.guestId() != null && !guests.add(player.guestId())) {
-                    throw new PlayerAlreadyInGameException();
+                    throw new DuplicateException();
                 }
             }
         }
@@ -277,27 +275,29 @@ class GameRecordingServiceImpl implements GameRecordingService {
     private static List<LogGameSideRequest> stripNames(List<LogGameSideRequest> sides) {
         List<LogGameSideRequest> stripped = new ArrayList<>();
         for (LogGameSideRequest side : sides) {
-            String name = side.name() == null ? null : stripName(side.name());
+            String name = side.name() == null ? null : stripName(side.name(), MAX_SIDE_NAME_LENGTH);
             List<GamePlayerRequest> players = new ArrayList<>();
             for (GamePlayerRequest player : side.players()) {
                 players.add(
                         player.newGuestName() == null
                                 ? player
                                 : new GamePlayerRequest(
-                                        player.userId(), player.guestId(), stripName(player.newGuestName())));
+                                        player.userId(),
+                                        player.guestId(),
+                                        stripName(player.newGuestName(), GuestParticipant.MAX_DISPLAY_NAME_LENGTH)));
             }
             stripped.add(new LogGameSideRequest(name, players, side.score()));
         }
         return stripped;
     }
 
-    private static String stripName(String name) {
+    private static String stripName(String name, int maxLength) {
         String stripped = name.strip();
         if (stripped.isEmpty()) {
-            throw new NameBlankException();
+            throw new InputNotAcceptedException();
         }
-        if (stripped.length() > MAX_NAME_LENGTH) {
-            throw new SizeExceededException();
+        if (stripped.length() > maxLength) {
+            throw new SizeException();
         }
         return stripped;
     }
@@ -307,21 +307,21 @@ class GameRecordingServiceImpl implements GameRecordingService {
         if (rule.type() == ParticipationType.INDIVIDUAL) {
             requireSize(players, 1);
             if (side.name() != null) {
-                throw new GameSettingNotAllowedException();
+                throw new InvalidRequestException();
             }
         } else if (rule.maxTeamSize() != null) {
             requireSize(players, rule.maxTeamSize());
         } else if (players == 0 && side.name() == null) {
-            throw new LoggedGameInputException();
+            throw new InputNotAcceptedException();
         }
     }
 
     private static void requireSize(int players, int max) {
         if (players == 0) {
-            throw new LoggedGameInputException();
+            throw new InputNotAcceptedException();
         }
         if (players > max) {
-            throw new SizeExceededException();
+            throw new SizeException();
         }
     }
 
@@ -329,7 +329,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
         boolean first = sides.get(0).score() != null;
         boolean second = sides.get(1).score() != null;
         if (first != second) {
-            throw new LoggedGameInputException();
+            throw new InputNotAcceptedException();
         }
         return first;
     }
@@ -361,7 +361,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
     }
 
     private static void requireStoredRule(ParticipationRule rule, GameMetadataEntity stored) {
-        if (!rule.equals(new ParticipationRule(stored.getParticipationType(), stored.getMaxTeamSize()))) {
+        if (!rule.equals(ParticipationRule.of(stored))) {
             throw new IllegalStateException("Stored game metadata does not match the logged format");
         }
     }

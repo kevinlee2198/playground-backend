@@ -11,6 +11,7 @@ import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.repository.geo.LocationRepository;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestComponent;
 import org.springframework.graphql.data.method.annotation.Argument;
@@ -161,7 +162,7 @@ class ProbeController {
             case INPUT -> throw new ProbeInputException();
             case NOT_FOUND -> throw new ResourceNotFoundException("probe", "name", MARKER);
             case RATE_LIMITED -> throw new RateLimitedException(MARKER);
-            case REFUSED -> throw new ProbeRefusedException();
+            case REFUSED -> Optional.empty().orElseThrow(ProbeRefusedException::new);
             case REFUSED_AFTER_A_WRITE -> transaction.run(this::writeAndRefuse);
         }
     }
