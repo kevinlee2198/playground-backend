@@ -3,10 +3,8 @@ package com.wilton.playground.core.controller;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.GameStatus;
@@ -21,7 +19,6 @@ import com.wilton.playground.core.domain.GameMedia;
 import com.wilton.playground.core.domain.MediaSource;
 import com.wilton.playground.core.domain.MediaType;
 import com.wilton.playground.core.domain.StatEntryMode;
-import com.wilton.playground.core.domain.UrlResolutionErrorCode;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
 import com.wilton.playground.core.service.GameCapabilityService;
@@ -30,13 +27,7 @@ import com.wilton.playground.core.service.GameMediaService;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.dto.UrlResolutionResult;
-import com.wilton.playground.core.service.exception.DuplicateMediaException;
-import com.wilton.playground.core.service.exception.GameNotInProgressException;
-import com.wilton.playground.core.service.exception.RateLimitExceededException;
-import com.wilton.playground.core.service.exception.UrlResolutionException;
-import com.wilton.playground.resource.domain.UploadRejectionReason;
 import com.wilton.playground.resource.service.ResourceService;
-import com.wilton.playground.resource.service.UploadRejectedException;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.time.Instant;
 import java.util.List;
@@ -46,7 +37,6 @@ import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @GraphQlTest({GameMediaController.class, GameController.class})
@@ -138,143 +128,6 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
                     .entity(String.class)
                     .isEqualTo("https://www.youtube.com/embed/abc123");
         }
-
-        @Test
-        void duplicateUrl_returnsDuplicateMediaError() {
-            PlaygroundPrincipal principal = TestConstants.principal(2L);
-            setAuthentication(principal);
-
-            when(gameMediaService.resolveUrl(eq("https://example.com/video"), eq(1L), eq(principal)))
-                    .thenThrow(new DuplicateMediaException("URL already exists in this game", 42L));
-
-            graphQlTester
-                    .document("""
-                            query {
-                              resolveUrl(input: { url: "https://example.com/video", gameId: "1" }) {
-                                ... on DuplicateMediaError {
-                                  message
-                                  existingGameMediaId
-                                }
-                              }
-                            }
-                            """)
-                    .execute()
-                    .path("resolveUrl.message")
-                    .entity(String.class)
-                    .isEqualTo("URL already exists in this game")
-                    .path("resolveUrl.existingGameMediaId")
-                    .entity(String.class)
-                    .isEqualTo("42");
-        }
-
-        @Test
-        void rateLimited_returnsRateLimitedError() {
-            PlaygroundPrincipal principal = TestConstants.principal(3L);
-            setAuthentication(principal);
-
-            when(gameMediaService.resolveUrl(eq("https://example.com/video"), eq(1L), eq(principal)))
-                    .thenThrow(new RateLimitExceededException("Rate limit exceeded", 30));
-
-            graphQlTester
-                    .document("""
-                            query {
-                              resolveUrl(input: { url: "https://example.com/video", gameId: "1" }) {
-                                ... on RateLimitedError {
-                                  message
-                                  retryAfterSeconds
-                                }
-                              }
-                            }
-                            """)
-                    .execute()
-                    .path("resolveUrl.message")
-                    .entity(String.class)
-                    .isEqualTo("Rate limit exceeded")
-                    .path("resolveUrl.retryAfterSeconds")
-                    .entity(Integer.class)
-                    .isEqualTo(30);
-        }
-
-        @Test
-        void ssrfBlocked_returnsUrlResolutionError() {
-            PlaygroundPrincipal principal = TestConstants.principal(4L);
-            setAuthentication(principal);
-
-            when(gameMediaService.resolveUrl(eq("https://192.168.1.1/resource"), eq(1L), eq(principal)))
-                    .thenThrow(new UrlResolutionException(
-                            "SSRF blocked: private IP address", UrlResolutionErrorCode.SSRF_BLOCKED));
-
-            graphQlTester
-                    .document("""
-                            query {
-                              resolveUrl(input: { url: "https://192.168.1.1/resource", gameId: "1" }) {
-                                ... on UrlResolutionError {
-                                  message
-                                  errorCode
-                                }
-                              }
-                            }
-                            """)
-                    .execute()
-                    .path("resolveUrl.message")
-                    .entity(String.class)
-                    .isEqualTo("SSRF blocked: private IP address")
-                    .path("resolveUrl.errorCode")
-                    .entity(String.class)
-                    .isEqualTo("SSRF_BLOCKED");
-        }
-
-        @Test
-        void gameNotInProgress_returnsGameNotInProgressError() {
-            PlaygroundPrincipal principal = TestConstants.principal(5L);
-            setAuthentication(principal);
-
-            when(gameMediaService.resolveUrl(eq("https://example.com/video"), eq(1L), eq(principal)))
-                    .thenThrow(new GameNotInProgressException("Game is not in progress"));
-
-            graphQlTester
-                    .document("""
-                            query {
-                              resolveUrl(input: { url: "https://example.com/video", gameId: "1" }) {
-                                ... on GameNotInProgressError {
-                                  message
-                                }
-                              }
-                            }
-                            """)
-                    .execute()
-                    .path("resolveUrl.message")
-                    .entity(String.class)
-                    .isEqualTo("Game is not in progress");
-        }
-
-        @Test
-        void gameNotFound_returnsGameNotFoundError() {
-            PlaygroundPrincipal principal = TestConstants.principal(6L);
-            setAuthentication(principal);
-
-            when(gameMediaService.resolveUrl(eq("https://example.com/video"), eq(99L), eq(principal)))
-                    .thenThrow(new ResourceNotFoundException("game", "id", 99L));
-
-            graphQlTester
-                    .document("""
-                            query {
-                              resolveUrl(input: { url: "https://example.com/video", gameId: "99" }) {
-                                ... on GameNotFoundError {
-                                  message
-                                  gameId
-                                }
-                              }
-                            }
-                            """)
-                    .execute()
-                    .path("resolveUrl.message")
-                    .entity(String.class)
-                    .matches(msg -> msg.contains("game"))
-                    .path("resolveUrl.gameId")
-                    .entity(String.class)
-                    .isEqualTo("99");
-        }
     }
 
     @Nested
@@ -329,173 +182,6 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
                     .entity(String.class)
                     .isEqualTo("YOUTUBE");
         }
-
-        @Test
-        void duplicateUrl_returnsDuplicateMediaError() {
-            PlaygroundPrincipal principal = TestConstants.principal(11L);
-            setAuthentication(principal);
-
-            when(gameMediaService.resolveUrl(eq("https://example.com/video"), eq(1L), eq(principal)))
-                    .thenThrow(new DuplicateMediaException("URL already exists in this game", 55L));
-
-            graphQlTester
-                    .document("""
-                            mutation {
-                              addGameMediaLink(input: { gameId: "1", url: "https://example.com/video" }) {
-                                ... on DuplicateMediaError {
-                                  message
-                                  existingGameMediaId
-                                }
-                              }
-                            }
-                            """)
-                    .execute()
-                    .path("addGameMediaLink.message")
-                    .entity(String.class)
-                    .isEqualTo("URL already exists in this game")
-                    .path("addGameMediaLink.existingGameMediaId")
-                    .entity(String.class)
-                    .isEqualTo("55");
-        }
-
-        @Test
-        void rateLimited_returnsRateLimitedError() {
-            PlaygroundPrincipal principal = TestConstants.principal(12L);
-            setAuthentication(principal);
-
-            when(gameMediaService.resolveUrl(eq("https://example.com/video"), eq(1L), eq(principal)))
-                    .thenThrow(new RateLimitExceededException("Too many requests", 60));
-
-            graphQlTester
-                    .document("""
-                            mutation {
-                              addGameMediaLink(input: { gameId: "1", url: "https://example.com/video" }) {
-                                ... on RateLimitedError {
-                                  message
-                                  retryAfterSeconds
-                                }
-                              }
-                            }
-                            """)
-                    .execute()
-                    .path("addGameMediaLink.message")
-                    .entity(String.class)
-                    .isEqualTo("Too many requests")
-                    .path("addGameMediaLink.retryAfterSeconds")
-                    .entity(Integer.class)
-                    .isEqualTo(60);
-        }
-
-        @Test
-        void gameNotInProgress_returnsGameNotInProgressError() {
-            PlaygroundPrincipal principal = TestConstants.principal(13L);
-            setAuthentication(principal);
-
-            when(gameMediaService.resolveUrl(eq("https://example.com/video"), eq(1L), eq(principal)))
-                    .thenThrow(new GameNotInProgressException("Game is not in progress"));
-
-            graphQlTester
-                    .document("""
-                            mutation {
-                              addGameMediaLink(input: { gameId: "1", url: "https://example.com/video" }) {
-                                ... on GameNotInProgressError {
-                                  message
-                                }
-                              }
-                            }
-                            """)
-                    .execute()
-                    .path("addGameMediaLink.message")
-                    .entity(String.class)
-                    .isEqualTo("Game is not in progress");
-        }
-
-        @Test
-        void gameNotFound_returnsGameNotFoundError() {
-            PlaygroundPrincipal principal = TestConstants.principal(14L);
-            setAuthentication(principal);
-
-            when(gameMediaService.resolveUrl(eq("https://example.com/video"), eq(99L), eq(principal)))
-                    .thenThrow(new ResourceNotFoundException("game", "id", 99L));
-
-            graphQlTester
-                    .document("""
-                            mutation {
-                              addGameMediaLink(input: { gameId: "99", url: "https://example.com/video" }) {
-                                ... on GameNotFoundError {
-                                  message
-                                  gameId
-                                }
-                              }
-                            }
-                            """)
-                    .execute()
-                    .path("addGameMediaLink.message")
-                    .entity(String.class)
-                    .matches(msg -> msg.contains("game"))
-                    .path("addGameMediaLink.gameId")
-                    .entity(String.class)
-                    .isEqualTo("99");
-        }
-
-        @Test
-        void urlResolutionFailed_returnsUrlResolutionError() {
-            PlaygroundPrincipal principal = TestConstants.principal(15L);
-            setAuthentication(principal);
-
-            when(gameMediaService.resolveUrl(eq("https://192.168.1.1/resource"), eq(1L), eq(principal)))
-                    .thenThrow(new UrlResolutionException(
-                            "SSRF blocked: private IP address", UrlResolutionErrorCode.SSRF_BLOCKED));
-
-            graphQlTester
-                    .document("""
-                            mutation {
-                              addGameMediaLink(input: { gameId: "1", url: "https://192.168.1.1/resource" }) {
-                                ... on UrlResolutionError {
-                                  message
-                                  errorCode
-                                }
-                              }
-                            }
-                            """)
-                    .execute()
-                    .path("addGameMediaLink.message")
-                    .entity(String.class)
-                    .isEqualTo("SSRF blocked: private IP address")
-                    .path("addGameMediaLink.errorCode")
-                    .entity(String.class)
-                    .isEqualTo("SSRF_BLOCKED");
-        }
-
-        @Test
-        void phase2DuplicateUrl_returnsDuplicateMediaError() {
-            PlaygroundPrincipal principal = TestConstants.principal(16L);
-            setAuthentication(principal);
-
-            when(gameMediaService.resolveUrl(eq("https://www.youtube.com/watch?v=abc123"), eq(1L), eq(principal)))
-                    .thenReturn(dummyResolution);
-            when(gameMediaService.addGameMediaLink(eq(dummyResolution), eq(1L), eq(principal)))
-                    .thenThrow(new DuplicateMediaException("URL already exists in this game", 77L));
-
-            graphQlTester
-                    .document("""
-                            mutation {
-                              addGameMediaLink(input: { gameId: "1", url: "https://www.youtube.com/watch?v=abc123" }) {
-                                ... on DuplicateMediaError {
-                                  message
-                                  existingGameMediaId
-                                }
-                              }
-                            }
-                            """)
-                    .execute()
-                    .path("addGameMediaLink.message")
-                    .entity(String.class)
-                    .isEqualTo("URL already exists in this game")
-                    .path("addGameMediaLink.existingGameMediaId")
-                    .entity(String.class)
-                    .isEqualTo("77");
-        }
     }
 
     @Nested
@@ -520,31 +206,6 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
                     .path("deleteGameMedia.id")
                     .entity(String.class)
                     .isEqualTo("200");
-        }
-
-        @Test
-        void notFound_returnsGameMediaNotFoundError() {
-            PlaygroundPrincipal principal = TestConstants.principal(21L);
-            setAuthentication(principal);
-
-            doThrow(new ResourceNotFoundException("gameMedia", "id", 999L))
-                    .when(gameMediaService)
-                    .deleteGameMedia(eq(999L), eq(principal));
-
-            graphQlTester
-                    .document("""
-                            mutation {
-                              deleteGameMedia(input: { id: "999" }) {
-                                ... on GameMediaNotFoundError {
-                                  message
-                                }
-                              }
-                            }
-                            """)
-                    .execute()
-                    .path("deleteGameMedia.message")
-                    .entity(String.class)
-                    .matches(msg -> msg.contains("gameMedia"));
         }
     }
 
@@ -754,17 +415,6 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
     @Nested
     class ConfirmGameMediaUpload {
 
-        private static final String CONFIRM = """
-                mutation {
-                  confirmGameMediaUpload(input: { resourceId: "%s" }) {
-                    __typename
-                    ... on ConfirmGameMediaUploadResponse { gameMedia { __typename id } }
-                    ... on GameNotFoundError { message gameId }
-                    ... on Error { message }
-                  }
-                }
-                """;
-
         @Test
         void success_returnsResponse() {
             PlaygroundPrincipal principal = TestConstants.principal(40L);
@@ -777,7 +427,14 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
                     .thenReturn(dto);
 
             graphQlTester
-                    .document(CONFIRM.formatted("10"))
+                    .document("""
+                            mutation {
+                              confirmGameMediaUpload(input: { resourceId: "10" }) {
+                                __typename
+                                ... on ConfirmGameMediaUploadResponse { gameMedia { __typename id } }
+                              }
+                            }
+                            """)
                     .execute()
                     .path("confirmGameMediaUpload.__typename")
                     .entity(String.class)
@@ -788,102 +445,6 @@ class GameMediaControllerGraphQlTest extends AbstractGraphQlTest {
                     .path("confirmGameMediaUpload.gameMedia.id")
                     .entity(String.class)
                     .isEqualTo("400");
-        }
-
-        @Test
-        void resourceMissing_returnsResourceNotFoundError() {
-            PlaygroundPrincipal principal = TestConstants.principal(41L);
-            setAuthentication(principal);
-
-            when(gameMediaService.confirmUploadedMedia(eq(99L), eq(principal)))
-                    .thenThrow(new ResourceNotFoundException("resource_metadata", "id", 99L));
-
-            graphQlTester
-                    .document(CONFIRM.formatted("99"))
-                    .execute()
-                    .path("confirmGameMediaUpload.__typename")
-                    .entity(String.class)
-                    .isEqualTo("ResourceNotFoundError");
-        }
-
-        @Test
-        void confirm_rejected_returnsUploadRejectedErrorWithReason() {
-            PlaygroundPrincipal principal = TestConstants.principal(44L);
-            setAuthentication(principal);
-
-            when(gameMediaService.confirmUploadedMedia(eq(11L), eq(principal)))
-                    .thenThrow(new UploadRejectedException(UploadRejectionReason.CONTENT_MISMATCH));
-
-            graphQlTester
-                    .document("""
-                            mutation {
-                              confirmGameMediaUpload(input: { resourceId: "11" }) {
-                                __typename
-                                ... on UploadRejectedError { reason }
-                              }
-                            }
-                            """)
-                    .execute()
-                    .path("confirmGameMediaUpload.__typename")
-                    .entity(String.class)
-                    .isEqualTo("UploadRejectedError")
-                    .path("confirmGameMediaUpload.reason")
-                    .entity(String.class)
-                    .isEqualTo("CONTENT_MISMATCH");
-        }
-
-        @Test
-        void gameMissing_returnsGameNotFoundError_withGameId() {
-            PlaygroundPrincipal principal = TestConstants.principal(42L);
-            setAuthentication(principal);
-
-            when(gameMediaService.confirmUploadedMedia(eq(10L), eq(principal)))
-                    .thenThrow(new ResourceNotFoundException("game", "id", 5L));
-
-            graphQlTester
-                    .document(CONFIRM.formatted("10"))
-                    .execute()
-                    .path("confirmGameMediaUpload.__typename")
-                    .entity(String.class)
-                    .isEqualTo("GameNotFoundError")
-                    .path("confirmGameMediaUpload.gameId")
-                    .entity(String.class)
-                    .isEqualTo("5");
-        }
-
-        @Test
-        void notInProgress_returnsGameNotInProgressError() {
-            PlaygroundPrincipal principal = TestConstants.principal(43L);
-            setAuthentication(principal);
-
-            when(gameMediaService.confirmUploadedMedia(eq(10L), eq(principal)))
-                    .thenThrow(new GameNotInProgressException("Current status: SCHEDULED"));
-
-            graphQlTester
-                    .document(CONFIRM.formatted("10"))
-                    .execute()
-                    .path("confirmGameMediaUpload.__typename")
-                    .entity(String.class)
-                    .isEqualTo("GameNotInProgressError")
-                    .path("confirmGameMediaUpload.message")
-                    .entity(String.class)
-                    .isEqualTo("Current status: SCHEDULED");
-        }
-
-        @Test
-        void accessDenied_isTopLevelForbidden() {
-            PlaygroundPrincipal principal = TestConstants.principal(44L);
-            setAuthentication(principal);
-
-            when(gameMediaService.confirmUploadedMedia(eq(10L), eq(principal)))
-                    .thenThrow(new AccessDeniedException("User cannot CREATE on game_media"));
-
-            graphQlTester
-                    .document(CONFIRM.formatted("10"))
-                    .execute()
-                    .errors()
-                    .expect(error -> error.getErrorType() != null
-                            && "FORBIDDEN".equals(error.getErrorType().toString()));
         }
     }
 

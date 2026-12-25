@@ -32,8 +32,6 @@ import org.springframework.stereotype.Component;
 class LogoUploadGuard implements UploadTargetGuard {
     private static final Logger log = LoggerFactory.getLogger(LogoUploadGuard.class);
 
-    public static final String TARGET_ARCHIVED = "TARGET_ARCHIVED";
-
     private final LeagueRepository leagueRepository;
     private final GroupRepository groupRepository;
     private final OrganizationRepository organizationRepository;
@@ -115,7 +113,7 @@ class LogoUploadGuard implements UploadTargetGuard {
             return new UploadTargetDecision.Denied();
         }
         if (archived) {
-            return new UploadTargetDecision.Unavailable(TARGET_ARCHIVED);
+            return new UploadTargetDecision.Unavailable();
         }
         return new UploadTargetDecision.Allowed();
     }

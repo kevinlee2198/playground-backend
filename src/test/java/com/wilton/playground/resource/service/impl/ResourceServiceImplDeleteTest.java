@@ -28,19 +28,20 @@ import com.wilton.playground.resource.service.S3StorageClient;
 import com.wilton.playground.resource.service.UploadTargetDecision;
 import com.wilton.playground.resource.service.UploadTargetGuard;
 import com.wilton.playground.resource.service.dto.DeleteOutcome;
-import com.wilton.playground.resource.service.exception.UploadNotPermittedException;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
@@ -191,22 +192,16 @@ class ResourceServiceImplDeleteTest {
         verifyNoInteractions(permissionService);
     }
 
-    @Test
-    void guardNotFound_isResourceNotFound_deletesNothing_noSlot() {
-        guardDecides(new UploadTargetDecision.NotFound());
-
-        assertResourceNotFound(() -> service.deleteResource(RESOURCE_ID, principal));
-
-        verifyNoInteractions(advisoryLock);
-        assertNothingDeleted();
+    static Stream<UploadTargetDecision> refusals() {
+        return Stream.of(new UploadTargetDecision.NotFound(), new UploadTargetDecision.Denied());
     }
 
-    @Test
-    void guardDenied_isUploadNotPermitted_deletesNothing_noSlot() {
-        guardDecides(new UploadTargetDecision.Denied());
+    @ParameterizedTest
+    @MethodSource("refusals")
+    void guardRefusal_isResourceNotFound_deletesNothing_noSlot(UploadTargetDecision refusal) {
+        guardDecides(refusal);
 
-        assertThatThrownBy(() -> service.deleteResource(RESOURCE_ID, principal))
-                .isInstanceOf(UploadNotPermittedException.class);
+        assertResourceNotFound(() -> service.deleteResource(RESOURCE_ID, principal));
 
         verifyNoInteractions(advisoryLock);
         assertNothingDeleted();
@@ -217,7 +212,7 @@ class ResourceServiceImplDeleteTest {
         Long leagueId = 7L;
         row.setPurpose(UploadPurpose.LEAGUE_LOGO);
         row.setOwnerEntityId(leagueId);
-        guardDecides(new UploadTargetDecision.Unavailable("TARGET_ARCHIVED"));
+        guardDecides(new UploadTargetDecision.Unavailable());
 
         service.deleteResource(RESOURCE_ID, principal);
 
@@ -288,10 +283,7 @@ class ResourceServiceImplDeleteTest {
         assertThat(appender.list).hasSize(1);
         ILoggingEvent event = appender.list.getFirst();
         assertThat(event.getLevel()).isEqualTo(Level.WARN);
-        assertThat(event.getFormattedMessage())
-                .contains("orphaned_object")
-                .contains("resourceId=" + RESOURCE_ID)
-                .doesNotContain(KEY);
+        assertThat(event.getFormattedMessage()).isEqualTo("orphaned_object reason=SdkClientException");
     }
 
     @Test

@@ -2,7 +2,6 @@ package com.wilton.playground.resource.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -13,7 +12,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.common.exception.InvalidInputException;
+import com.wilton.playground.common.exception.InputException;
+import com.wilton.playground.common.exception.InputNotAcceptedException;
+import com.wilton.playground.common.exception.RateLimitedException;
+import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.exception.SizeException;
 import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
@@ -27,17 +30,16 @@ import com.wilton.playground.resource.service.UploadTargetGuard;
 import com.wilton.playground.resource.service.dto.PresignedUpload;
 import com.wilton.playground.resource.service.dto.PresignedUrlResponse;
 import com.wilton.playground.resource.service.dto.RequestUploadRequest;
-import com.wilton.playground.resource.service.exception.UploadNotPermittedException;
-import com.wilton.playground.resource.service.exception.UploadRateLimitException;
-import com.wilton.playground.resource.service.exception.UploadTargetNotFoundException;
-import com.wilton.playground.resource.service.exception.UploadTargetUnavailableException;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
@@ -126,38 +128,22 @@ class ResourceServiceImplRequestUploadTest {
             inOrder.verify(s3StorageClient).presignUpload(anyString(), eq(MIME), eq(1024L));
         }
 
-        @Test
-        void notFound_throwsTargetNotFound_noWrite() {
-            guardDecides(new UploadTargetDecision.NotFound());
-
-            UploadTargetNotFoundException thrown = catchThrowableOfType(
-                    UploadTargetNotFoundException.class, () -> service.requestUpload(request, principal));
-
-            assertThat(thrown).hasMessage("Upload target not found");
-            assertThat(thrown.getTargetId()).isEqualTo(TARGET_ID);
-            assertNothingWritten();
+        static Stream<UploadTargetDecision> refusals() {
+            return Stream.of(
+                    new UploadTargetDecision.NotFound(),
+                    new UploadTargetDecision.Denied(),
+                    new UploadTargetDecision.Unavailable());
         }
 
-        @Test
-        void denied_throwsNotPermitted_noWrite() {
-            guardDecides(new UploadTargetDecision.Denied());
+        @ParameterizedTest
+        @MethodSource("refusals")
+        void refusal_throwsTargetNotFound_noWrite(UploadTargetDecision refusal) {
+            guardDecides(refusal);
 
             assertThatThrownBy(() -> service.requestUpload(request, principal))
-                    .isInstanceOf(UploadNotPermittedException.class)
-                    .hasMessage("You don't have permission to change this.");
+                    .isInstanceOf(ResourceNotFoundException.class)
+                    .hasMessage("upload target not found");
 
-            assertNothingWritten();
-        }
-
-        @Test
-        void unavailable_throwsUploadTargetUnavailable_withCode() {
-            guardDecides(new UploadTargetDecision.Unavailable("TARGET_READ_ONLY"));
-
-            UploadTargetUnavailableException thrown = catchThrowableOfType(
-                    UploadTargetUnavailableException.class, () -> service.requestUpload(request, principal));
-
-            assertThat(thrown).isNotNull();
-            assertThat(thrown.getCode()).isEqualTo("TARGET_READ_ONLY");
             assertNothingWritten();
         }
     }
@@ -186,7 +172,7 @@ class ResourceServiceImplRequestUploadTest {
             guardDecides(new UploadTargetDecision.Denied());
 
             assertThatThrownBy(() -> service.requestUpload(request, principal))
-                    .isInstanceOf(UploadNotPermittedException.class);
+                    .isInstanceOf(ResourceNotFoundException.class);
 
             verifyNoInteractions(uploadRateLimiter);
         }
@@ -197,7 +183,8 @@ class ResourceServiceImplRequestUploadTest {
             RequestUploadRequest pdf =
                     new RequestUploadRequest(UploadPurpose.GAME_MEDIA, TARGET_ID, "f.pdf", "application/pdf", 1L);
 
-            assertThatThrownBy(() -> service.requestUpload(pdf, principal)).isInstanceOf(InvalidInputException.class);
+            assertThatThrownBy(() -> service.requestUpload(pdf, principal))
+                    .isInstanceOf(InputNotAcceptedException.class);
 
             verifyNoInteractions(uploadRateLimiter);
         }
@@ -205,10 +192,10 @@ class ResourceServiceImplRequestUploadTest {
         @Test
         void limitExceeded_writesNothing() {
             guardDecides(new UploadTargetDecision.Allowed());
-            doThrow(new UploadRateLimitException(12)).when(uploadRateLimiter).consume(principal.id());
+            doThrow(new RateLimitedException("limited")).when(uploadRateLimiter).consume(principal.id());
 
             assertThatThrownBy(() -> service.requestUpload(request, principal))
-                    .isInstanceOf(UploadRateLimitException.class);
+                    .isInstanceOf(RateLimitedException.class);
 
             assertNothingWritten();
         }
@@ -223,12 +210,9 @@ class ResourceServiceImplRequestUploadTest {
             return new RequestUploadRequest(purpose, TARGET_ID, "f.bin", mime, size);
         }
 
-        private InvalidInputException rejected(RequestUploadRequest declared) {
-            InvalidInputException thrown =
-                    catchThrowableOfType(InvalidInputException.class, () -> service.requestUpload(declared, principal));
-            assertThat(thrown).isNotNull();
+        private void assertRefused(RequestUploadRequest declared, Class<? extends InputException> expected) {
+            assertThatThrownBy(() -> service.requestUpload(declared, principal)).isInstanceOf(expected);
             assertNothingWritten();
-            return thrown;
         }
 
         private void assertAccepted(RequestUploadRequest declared) {
@@ -258,27 +242,25 @@ class ResourceServiceImplRequestUploadTest {
             "GAME_MEDIA, image/png, 10485761",
             "CHAT_MEDIA, video/mp4, 104857601"
         })
-        void oneByteOverTheLimit_isFileTooLarge(UploadPurpose purpose, String mime, long size) {
-            InvalidInputException thrown = rejected(declared(purpose, mime, size));
-
-            assertThat(thrown.getField()).isEqualTo("size");
-            assertThat(thrown.getCode()).isEqualTo("FILE_TOO_LARGE");
+        void oneByteOverTheLimit_isTooLarge(UploadPurpose purpose, String mime, long size) {
+            assertRefused(declared(purpose, mime, size), SizeException.class);
         }
 
-        @Test
-        void videoAsProfilePicture_isUnsupported_notTooLarge() {
-            InvalidInputException thrown = rejected(declared(UploadPurpose.USER_PROFILE_PICTURE, "video/mp4", 1L));
-
-            assertThat(thrown.getField()).isEqualTo("mimeType");
-            assertThat(thrown.getCode()).isEqualTo("UNSUPPORTED_FILE_TYPE");
+        @ParameterizedTest
+        @ValueSource(longs = {0, -1})
+        void sizeBelowOneByte_isNotAccepted(long size) {
+            assertRefused(declared(UploadPurpose.GAME_MEDIA, MIME, size), InputNotAcceptedException.class);
         }
 
-        @Test
-        void gifAsProfilePicture_isUnsupported() {
-            InvalidInputException thrown = rejected(declared(UploadPurpose.USER_PROFILE_PICTURE, "image/gif", 1L));
-
-            assertThat(thrown.getField()).isEqualTo("mimeType");
-            assertThat(thrown.getCode()).isEqualTo("UNSUPPORTED_FILE_TYPE");
+        @ParameterizedTest
+        @CsvSource({
+            "USER_PROFILE_PICTURE, video/mp4",
+            "USER_PROFILE_PICTURE, image/gif",
+            "GAME_MEDIA, application/pdf",
+            "GAME_MEDIA, ' '"
+        })
+        void typeNotAllowedForThePurpose_isNotAccepted(UploadPurpose purpose, String mime) {
+            assertRefused(declared(purpose, mime, 1L), InputNotAcceptedException.class);
         }
 
         @Test
@@ -293,16 +275,8 @@ class ResourceServiceImplRequestUploadTest {
                     new RequestUploadRequest(UploadPurpose.GAME_MEDIA, TARGET_ID, "f.pdf", "application/pdf", 1L);
 
             assertThatThrownBy(() -> service.requestUpload(pdf, principal))
-                    .isInstanceOf(UploadTargetNotFoundException.class);
+                    .isInstanceOf(ResourceNotFoundException.class);
             assertNothingWritten();
-        }
-
-        @Test
-        void badFile_writesNothing() {
-            InvalidInputException thrown = rejected(declared(UploadPurpose.GAME_MEDIA, "application/pdf", 1L));
-
-            assertThat(thrown.getField()).isEqualTo("mimeType");
-            assertThat(thrown.getCode()).isEqualTo("UNSUPPORTED_FILE_TYPE");
         }
     }
 

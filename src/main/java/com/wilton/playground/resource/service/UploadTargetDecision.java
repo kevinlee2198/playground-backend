@@ -14,5 +14,5 @@ public sealed interface UploadTargetDecision {
     record Denied() implements UploadTargetDecision {}
 
     /** The target is in a lifecycle state that does not accept uploads. */
-    record Unavailable(String code) implements UploadTargetDecision {}
+    record Unavailable() implements UploadTargetDecision {}
 }

@@ -1,26 +1,34 @@
 package com.wilton.playground.core.service.impl;
 
+import com.wilton.playground.common.exception.RateLimitedException;
 import com.wilton.playground.core.service.ResolveUrlRateLimiter;
-import com.wilton.playground.core.service.exception.RateLimitExceededException;
 import io.github.bucket4j.Bandwidth;
 import io.github.bucket4j.Bucket;
+import io.github.bucket4j.TimeMeter;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 @Service
 class ResolveUrlRateLimiterImpl implements ResolveUrlRateLimiter {
-    private static final Logger log = LoggerFactory.getLogger(ResolveUrlRateLimiterImpl.class);
-
     private static final int PER_MINUTE_LIMIT = 20;
     private static final int PER_HOUR_LIMIT = 100;
     private static final Duration EVICTION_THRESHOLD = Duration.ofHours(1);
 
+    private final TimeMeter timeMeter;
     private final ConcurrentHashMap<Long, BucketEntry> buckets = new ConcurrentHashMap<>();
+
+    @Autowired
+    ResolveUrlRateLimiterImpl() {
+        this(TimeMeter.SYSTEM_MILLISECONDS);
+    }
+
+    ResolveUrlRateLimiterImpl(TimeMeter timeMeter) {
+        this.timeMeter = timeMeter;
+    }
 
     @Override
     public void checkRateLimit(Long userId) {
@@ -30,13 +38,13 @@ class ResolveUrlRateLimiterImpl implements ResolveUrlRateLimiter {
         entry.lastAccessedAt = Instant.now();
 
         if (!entry.bucket.tryConsume(1)) {
-            log.warn("User {} exceeded URL resolution rate limit", userId);
-            throw new RateLimitExceededException("You are resolving URLs too frequently. Please slow down.", 60);
+            throw new RateLimitedException("Too many URLs resolved in a short time");
         }
     }
 
     private BucketEntry createBucketEntry(Long userId) {
         Bucket bucket = Bucket.builder()
+                .withCustomTimePrecision(timeMeter)
                 .addLimit(Bandwidth.builder()
                         .capacity(PER_MINUTE_LIMIT)
                         .refillGreedy(PER_MINUTE_LIMIT, Duration.ofMinutes(1))

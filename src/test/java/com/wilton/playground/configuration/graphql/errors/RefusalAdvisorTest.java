@@ -32,13 +32,13 @@ class RefusalAdvisorTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void nothingButAMutation_isAdvised() {
+    void nothingElse_isAdvised_exceptResolveUrl() {
         List<Handler> others = handlers(handler -> !handler.isAMutation());
 
-        assertThat(others).isNotEmpty();
         assertThat(others.stream().filter(Handler::isAdvised))
                 .as("methods that would answer a type their field does not have")
-                .isEmpty();
+                .extracting(Handler::toString)
+                .containsExactly("GameMediaController.resolveUrl");
     }
 
     private List<Handler> handlers(Predicate<Handler> kind) {

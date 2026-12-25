@@ -419,7 +419,7 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
         assertTypename(
                 owner,
                 "addGameMediaLink(input: { gameId: %s, url: \"%s\" })".formatted(gameId, YOUTUBE_URL),
-                "GameNotInProgressError");
+                "RefusedError");
     }
 
     @Test

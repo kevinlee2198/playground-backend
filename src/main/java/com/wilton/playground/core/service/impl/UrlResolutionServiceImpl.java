@@ -1,15 +1,14 @@
 package com.wilton.playground.core.service.impl;
 
+import com.wilton.playground.common.exception.InputNotAcceptedException;
+import com.wilton.playground.common.exception.SizeException;
 import com.wilton.playground.core.domain.MediaSource;
 import com.wilton.playground.core.domain.MediaType;
-import com.wilton.playground.core.domain.UrlResolutionErrorCode;
 import com.wilton.playground.core.service.UrlResolutionService;
 import com.wilton.playground.core.service.dto.UrlResolutionResult;
-import com.wilton.playground.core.service.exception.UrlResolutionException;
 import java.io.IOException;
 import java.net.Inet6Address;
 import java.net.InetAddress;
-import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URLEncoder;
@@ -27,7 +26,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.net.ssl.SSLContext;
-import org.apache.hc.client5.http.ConnectTimeoutException;
 import org.apache.hc.client5.http.DnsResolver;
 import org.apache.hc.client5.http.config.ConnectionConfig;
 import org.apache.hc.client5.http.impl.classic.HttpClients;
@@ -170,10 +168,10 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
 
     @Override
     public UrlResolutionResult resolve(String rawUrl) {
-        validateUrlLength(rawUrl);
         validateScheme(rawUrl);
 
         String normalizedUrl = normalizeUrl(rawUrl);
+        validateUrlLength(normalizedUrl);
 
         resolveAndValidateIp(parseUri(normalizedUrl).getHost());
 
@@ -195,18 +193,16 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
                 type, source, finalUrl, oEmbed.title, oEmbed.description, oEmbed.thumbnailUrl, oEmbed.embedUrl);
     }
 
-    void validateUrlLength(String url) {
+    private void validateUrlLength(String url) {
         if (url.length() > MAX_URL_LENGTH) {
-            throw new UrlResolutionException(
-                    "URL exceeds maximum length of " + MAX_URL_LENGTH + " characters",
-                    UrlResolutionErrorCode.UNSUPPORTED_FORMAT);
+            throw new SizeException();
         }
     }
 
-    void validateScheme(String url) {
+    private void validateScheme(String url) {
         URI uri = parseUri(url);
         if (!"https".equalsIgnoreCase(uri.getScheme())) {
-            throw new UrlResolutionException("Only HTTPS URLs are allowed", UrlResolutionErrorCode.INVALID_SCHEME);
+            throw new InputNotAcceptedException();
         }
     }
 
@@ -214,7 +210,7 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
         URI uri = parseUri(url);
         String host = uri.getHost();
         if (host == null || host.isEmpty()) {
-            throw new UrlResolutionException("URL has no hostname", UrlResolutionErrorCode.UNSUPPORTED_FORMAT);
+            throw new InputNotAcceptedException();
         }
         String path = uri.getPath() != null ? uri.getPath() : "";
 
@@ -258,7 +254,7 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
                         || host.equals("m.youtube.com"));
     }
 
-    String extractYouTubeVideoId(String url) {
+    private String extractYouTubeVideoId(String url) {
         Matcher matcher = YOUTUBE_VIDEO_ID_PATTERN.matcher(url);
         if (matcher.find()) {
             return matcher.group(1);
@@ -289,13 +285,13 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
         try {
             return new URI(url);
         } catch (URISyntaxException _) {
-            throw new UrlResolutionException("Invalid URL format", UrlResolutionErrorCode.UNSUPPORTED_FORMAT);
+            throw new InputNotAcceptedException();
         }
     }
 
-    void resolveAndValidateIp(String hostname) {
+    private void resolveAndValidateIp(String hostname) {
         if (hostname == null || hostname.isEmpty()) {
-            throw new UrlResolutionException("URL has no hostname", UrlResolutionErrorCode.UNREACHABLE);
+            throw new InputNotAcceptedException();
         }
 
         try {
@@ -304,11 +300,11 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
                 validateNotPrivateIp(address);
             }
         } catch (UnknownHostException _) {
-            throw new UrlResolutionException("DNS resolution failed", UrlResolutionErrorCode.UNREACHABLE);
+            throw new InputNotAcceptedException();
         }
     }
 
-    void validateNotPrivateIp(InetAddress address) {
+    private void validateNotPrivateIp(InetAddress address) {
         if (address.isLoopbackAddress()
                 || address.isSiteLocalAddress()
                 || address.isLinkLocalAddress()
@@ -316,8 +312,7 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
                 || address.isMulticastAddress()
                 || isCarrierGradeNat(address)
                 || isBenchmarkOrReserved(address)) {
-            throw new UrlResolutionException(
-                    "URL resolves to a private/reserved IP address", UrlResolutionErrorCode.SSRF_BLOCKED);
+            throw new InputNotAcceptedException();
         }
 
         if (address instanceof Inet6Address inet6) {
@@ -406,16 +401,14 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
                     newUrl = URI.create(currentUrl).resolve(newUrl).toString();
                 }
 
+                validateUrlLength(newUrl);
                 validateScheme(newUrl);
                 parseUri(newUrl);
                 currentUrl = newUrl;
-            } catch (UrlResolutionException e) {
+            } catch (InputNotAcceptedException e) {
                 throw e;
             } catch (Exception e) {
-                if (e.getCause() instanceof SocketTimeoutException || e.getCause() instanceof ConnectTimeoutException) {
-                    throw new UrlResolutionException("Request timed out", UrlResolutionErrorCode.TIMEOUT);
-                }
-                throw new UrlResolutionException("Failed to follow redirect", UrlResolutionErrorCode.UNREACHABLE);
+                throw new InputNotAcceptedException();
             }
         }
 
@@ -547,7 +540,7 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
             }
 
             return new OEmbedData(ogTitle, ogDescription, ogImage, null);
-        } catch (UrlResolutionException e) {
+        } catch (InputNotAcceptedException e) {
             throw e;
         } catch (Exception e) {
             log.warn("OpenGraph extraction failed: {}", e.getClass().getSimpleName());

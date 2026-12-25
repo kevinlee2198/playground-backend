@@ -1,10 +1,9 @@
 package com.wilton.playground.resource.service.impl;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.wilton.playground.resource.service.exception.UploadRateLimitException;
+import com.wilton.playground.common.exception.RateLimitedException;
 import org.junit.jupiter.api.Test;
 
 class UploadRateLimiterTest {
@@ -23,28 +22,19 @@ class UploadRateLimiterTest {
     }
 
     @Test
-    void overTheMinuteLimit_throwsWithRetryAfterAtLeastOneSecond() {
+    void overTheMinuteLimit_isRateLimited() {
         UploadRateLimiter limiter = new UploadRateLimiter(3, 100);
         consume(limiter, 1L, 3);
 
-        UploadRateLimitException thrown =
-                catchThrowableOfType(UploadRateLimitException.class, () -> limiter.consume(1L));
-
-        assertThat(thrown).isNotNull();
-        assertThat(thrown.getRetryAfterSeconds()).isGreaterThanOrEqualTo(1);
-        assertThat(thrown).hasMessage("You are requesting uploads too quickly. Please try again shortly.");
+        assertThatThrownBy(() -> limiter.consume(1L)).isInstanceOf(RateLimitedException.class);
     }
 
     @Test
-    void overTheHourLimit_throwsWithRetryAfterFromTheHourBand() {
+    void overTheHourLimit_isRateLimited() {
         UploadRateLimiter limiter = new UploadRateLimiter(100, 3);
         consume(limiter, 1L, 3);
 
-        UploadRateLimitException thrown =
-                catchThrowableOfType(UploadRateLimitException.class, () -> limiter.consume(1L));
-
-        assertThat(thrown).isNotNull();
-        assertThat(thrown.getRetryAfterSeconds()).isBetween(1_000, 1_200);
+        assertThatThrownBy(() -> limiter.consume(1L)).isInstanceOf(RateLimitedException.class);
     }
 
     @Test
@@ -60,7 +50,6 @@ class UploadRateLimiterTest {
         UploadRateLimiter limiter = new UploadRateLimiter();
 
         assertThatCode(() -> consume(limiter, 1L, 30)).doesNotThrowAnyException();
-        assertThat(catchThrowableOfType(UploadRateLimitException.class, () -> limiter.consume(1L)))
-                .isNotNull();
+        assertThatThrownBy(() -> limiter.consume(1L)).isInstanceOf(RateLimitedException.class);
     }
 }

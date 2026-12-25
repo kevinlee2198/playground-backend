@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.wilton.playground.common.exception.InputNotAcceptedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -23,27 +24,24 @@ import com.wilton.playground.resource.domain.FileFormat;
 import com.wilton.playground.resource.domain.ResourceMetadata;
 import com.wilton.playground.resource.domain.ResourceStatus;
 import com.wilton.playground.resource.domain.UploadPurpose;
-import com.wilton.playground.resource.domain.UploadRejectionReason;
 import com.wilton.playground.resource.repository.ResourceMetadataRepository;
 import com.wilton.playground.resource.service.ResourceService;
 import com.wilton.playground.resource.service.S3StorageClient;
-import com.wilton.playground.resource.service.UploadRejectedException;
 import com.wilton.playground.resource.service.UploadTargetDecision;
 import com.wilton.playground.resource.service.UploadTargetGuard;
-import com.wilton.playground.resource.service.exception.UploadNotPermittedException;
-import com.wilton.playground.resource.service.exception.UploadTargetNotFoundException;
-import com.wilton.playground.resource.service.exception.UploadTargetUnavailableException;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
@@ -210,14 +208,11 @@ class ResourceServiceImplConfirmTest {
         @Test
         void rejected_propagates_rowStaysRequested_nothingSaved() {
             ResourceMetadata row = requestedRow(UploadPurpose.USER_PROFILE_PICTURE, principal.id());
-            when(uploadVerifier.verify(row))
-                    .thenThrow(new UploadRejectedException(UploadRejectionReason.CONTENT_MISMATCH));
+            when(uploadVerifier.verify(row)).thenThrow(new InputNotAcceptedException());
 
             Throwable thrown = catchThrowable(() -> service.verifyAndPromote(row, null));
 
-            assertThat(thrown).isInstanceOf(UploadRejectedException.class);
-            assertThat(((UploadRejectedException) thrown).getReason())
-                    .isEqualTo(UploadRejectionReason.CONTENT_MISMATCH);
+            assertThat(thrown).isInstanceOf(InputNotAcceptedException.class);
             assertThat(row.getResourceStatus()).isEqualTo(ResourceStatus.REQUESTED);
             assertThat(row.getMimeType()).isEqualTo("image/jpeg");
             assertThat(row.getFilename()).isEqualTo("photo.jpg");
@@ -377,12 +372,11 @@ class ResourceServiceImplConfirmTest {
         @Test
         void rejected_takesNoSlotLock_deletesNothing() {
             ResourceMetadata pending = requestedRow(UploadPurpose.USER_PROFILE_PICTURE, 7L);
-            when(uploadVerifier.verify(pending))
-                    .thenThrow(new UploadRejectedException(UploadRejectionReason.CONTENT_MISMATCH));
+            when(uploadVerifier.verify(pending)).thenThrow(new InputNotAcceptedException());
 
             Throwable thrown = catchThrowable(() -> service.verifyAndPromote(pending, null));
 
-            assertThat(thrown).isInstanceOf(UploadRejectedException.class);
+            assertThat(thrown).isInstanceOf(InputNotAcceptedException.class);
             verifyNoInteractions(advisoryLock);
             verify(resourceMetadataRepository, never()).deleteAllInBatch(anyIterable());
             assertThat(TransactionSynchronizationManager.getSynchronizations()).isEmpty();
@@ -490,40 +484,22 @@ class ResourceServiceImplConfirmTest {
             assertNothingVerifiedOrSaved();
         }
 
-        @Test
-        void guardNotFound_throwsUploadTargetNotFound_withRowOwner_nothingVerified() {
-            ResourceMetadata row = requestedRow(UploadPurpose.LEAGUE_LOGO, 9L);
-            guardDecides(new UploadTargetDecision.NotFound());
-
-            Throwable thrown = catchThrowable(() -> service.confirmUpload(RESOURCE_ID, principal));
-
-            assertThat(thrown).isInstanceOf(UploadTargetNotFoundException.class);
-            assertThat(((UploadTargetNotFoundException) thrown).getTargetId()).isEqualTo(9L);
-            assertThat(row.getResourceStatus()).isEqualTo(ResourceStatus.REQUESTED);
-            assertNothingVerifiedOrSaved();
+        static Stream<UploadTargetDecision> refusals() {
+            return Stream.of(
+                    new UploadTargetDecision.NotFound(),
+                    new UploadTargetDecision.Denied(),
+                    new UploadTargetDecision.Unavailable());
         }
 
-        @Test
-        void guardDenied_throwsUploadNotPermitted_nothingVerified() {
+        @ParameterizedTest
+        @MethodSource("refusals")
+        void guardRefusal_throwsTargetNotFound_nothingVerified(UploadTargetDecision refusal) {
             ResourceMetadata row = requestedRow(UploadPurpose.LEAGUE_LOGO, 9L);
-            guardDecides(new UploadTargetDecision.Denied());
+            guardDecides(refusal);
 
             Throwable thrown = catchThrowable(() -> service.confirmUpload(RESOURCE_ID, principal));
 
-            assertThat(thrown).isInstanceOf(UploadNotPermittedException.class);
-            assertThat(row.getResourceStatus()).isEqualTo(ResourceStatus.REQUESTED);
-            assertNothingVerifiedOrSaved();
-        }
-
-        @Test
-        void guardUnavailable_throwsUploadTargetUnavailable_withCode_nothingVerified() {
-            ResourceMetadata row = requestedRow(UploadPurpose.LEAGUE_LOGO, 9L);
-            guardDecides(new UploadTargetDecision.Unavailable("TARGET_ARCHIVED"));
-
-            Throwable thrown = catchThrowable(() -> service.confirmUpload(RESOURCE_ID, principal));
-
-            assertThat(thrown).isInstanceOf(UploadTargetUnavailableException.class);
-            assertThat(((UploadTargetUnavailableException) thrown).getCode()).isEqualTo("TARGET_ARCHIVED");
+            assertThat(thrown).isInstanceOf(ResourceNotFoundException.class).hasMessage("upload target not found");
             assertThat(row.getResourceStatus()).isEqualTo(ResourceStatus.REQUESTED);
             assertNothingVerifiedOrSaved();
         }

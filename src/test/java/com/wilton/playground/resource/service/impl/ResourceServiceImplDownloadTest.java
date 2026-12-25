@@ -97,13 +97,11 @@ class ResourceServiceImplDownloadTest {
     }
 
     @Test
-    void generateDownloadUrl_unparseableStoredType_throwsIllegalState_namingOnlyTheId() {
+    void generateDownloadUrl_unparseableStoredType_throwsIllegalState_namingNothingStored() {
         row.setMimeType("image/svg+xml");
 
         assertThatThrownBy(() -> service.generateDownloadUrl(RESOURCE_ID))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining(String.valueOf(RESOURCE_ID))
-                .hasMessageNotContaining(KEY)
-                .hasMessageNotContaining("résumé");
+                .hasMessage("Stored resource has a non-canonical MIME type");
     }
 }

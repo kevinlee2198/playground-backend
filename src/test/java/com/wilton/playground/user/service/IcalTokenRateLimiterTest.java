@@ -1,10 +1,9 @@
 package com.wilton.playground.user.service;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.wilton.playground.user.exception.IcalTokenRateLimitException;
+import com.wilton.playground.common.exception.RateLimitedException;
 import org.junit.jupiter.api.Test;
 
 class IcalTokenRateLimiterTest {
@@ -17,10 +16,7 @@ class IcalTokenRateLimiterTest {
             limiter.tryConsumeOrThrow(1L);
         }
 
-        assertThatThrownBy(() -> limiter.tryConsumeOrThrow(1L))
-                .isInstanceOfSatisfying(
-                        IcalTokenRateLimitException.class,
-                        e -> assertThat(e.getRetryAfterNanos()).isPositive());
+        assertThatThrownBy(() -> limiter.tryConsumeOrThrow(1L)).isInstanceOf(RateLimitedException.class);
         assertThatCode(() -> limiter.tryConsumeOrThrow(2L)).doesNotThrowAnyException();
     }
 }

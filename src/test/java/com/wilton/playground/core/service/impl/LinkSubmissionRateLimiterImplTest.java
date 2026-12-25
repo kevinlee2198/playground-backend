@@ -6,9 +6,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
+import com.wilton.playground.common.exception.RateLimitedException;
 import com.wilton.playground.core.repository.GameMediaRepository;
 import com.wilton.playground.core.service.LinkSubmissionRateLimiter;
-import com.wilton.playground.core.service.exception.RateLimitExceededException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -41,11 +41,11 @@ class LinkSubmissionRateLimiterImplTest {
         }
 
         @Test
-        void atLimit_throwsRateLimitExceededException() {
+        void atLimit_throwsRateLimitedException() {
             when(gameMediaRepository.countLinksPerGamePerUserSince(eq(1L), eq(1L), any()))
                     .thenReturn(10L);
 
-            assertThatThrownBy(() -> rateLimiter.checkRateLimit(1L, 1L)).isInstanceOf(RateLimitExceededException.class);
+            assertThatThrownBy(() -> rateLimiter.checkRateLimit(1L, 1L)).isInstanceOf(RateLimitedException.class);
         }
     }
 
@@ -62,12 +62,12 @@ class LinkSubmissionRateLimiterImplTest {
         }
 
         @Test
-        void atLimit_throwsRateLimitExceededException() {
+        void atLimit_throwsRateLimitedException() {
             when(gameMediaRepository.countLinksPerGamePerUserSince(eq(1L), eq(1L), any()))
                     .thenReturn(0L);
             when(gameMediaRepository.countLinksPerUserSince(eq(1L), any())).thenReturn(30L);
 
-            assertThatThrownBy(() -> rateLimiter.checkRateLimit(1L, 1L)).isInstanceOf(RateLimitExceededException.class);
+            assertThatThrownBy(() -> rateLimiter.checkRateLimit(1L, 1L)).isInstanceOf(RateLimitedException.class);
         }
     }
 }

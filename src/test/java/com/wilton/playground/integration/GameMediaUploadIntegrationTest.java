@@ -75,16 +75,11 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void nonParticipant_publicGame_forbidden_noGameMediaRow_resourceStaysRequested() {
+    void nonParticipant_publicGame_isRefused_noGameMediaRow_resourceStaysRequested() {
         String gameId = startedGameWithPlayer();
         String resourceId = seedGameUpload(stranger, gameId);
 
-        stranger.document("mutation { confirmGameMediaUpload(input: { resourceId: %s }) { __typename } }"
-                        .formatted(resourceId))
-                .execute()
-                .errors()
-                .expect(error -> "FORBIDDEN".equals(error.getExtensions().get("classification")))
-                .verify();
+        assertThat(confirm(stranger, resourceId)).isEqualTo("RefusedError");
 
         verify(s3Client, never()).headObject(any(HeadObjectRequest.class));
         assertThat(gameMediaRows(gameId)).isZero();
@@ -92,27 +87,15 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void nonUploader_confirmsOthersGameUpload_returnsResourceNotFoundError_noRow_staysRequested() {
+    void nonUploader_confirmsOthersGameUpload_returnsRefusedError_noRow_staysRequested() {
         String gameId = startedGameWithPlayer();
         String resourceId = requestGameUpload(player, gameId);
 
-        assertThat(fixtures.typename(stranger, "confirmGameMediaUpload", "resourceId: %s".formatted(resourceId)))
-                .isEqualTo("ResourceNotFoundError");
+        assertThat(fixtures.typename(owner, "confirmGameMediaUpload", "resourceId: %s".formatted(resourceId)))
+                .isEqualTo("RefusedError");
 
         assertThat(gameMediaRows(gameId)).isZero();
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
-    }
-
-    @Test
-    void nonUploader_andUnknownId_getTheSameErrorMessage() {
-        String gameId = startedGameWithPlayer();
-        String resourceId = requestGameUpload(player, gameId);
-        String unknownId = "999999999";
-
-        String strangerMessage = fixtures.errorMessage(stranger, "confirmGameMediaUpload", "resourceId: " + resourceId);
-        String unknownMessage = fixtures.errorMessage(stranger, "confirmGameMediaUpload", "resourceId: " + unknownId);
-
-        assertThat(strangerMessage.replace(resourceId, "<id>")).isEqualTo(unknownMessage.replace(unknownId, "<id>"));
     }
 
     @Test
@@ -130,12 +113,12 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void stranger_privateGame_returnsGameNotFoundError() {
+    void stranger_privateGame_returnsRefusedError() {
         String gameId = createBasketballGame(owner, "PRIVATE");
         startGame(owner, gameId);
         String resourceId = seedGameUpload(stranger, gameId);
 
-        assertThat(confirm(stranger, resourceId)).isEqualTo("GameNotFoundError");
+        assertThat(confirm(stranger, resourceId)).isEqualTo("RefusedError");
         assertThat(gameMediaRows(gameId)).isZero();
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
     }
@@ -145,7 +128,7 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
         String gameId = createBasketballGame(owner, "PUBLIC");
         String resourceId = seedGameUpload(owner, gameId);
 
-        assertThat(confirm(owner, resourceId)).isEqualTo("GameNotInProgressError");
+        assertThat(confirm(owner, resourceId)).isEqualTo("RefusedError");
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
 
         startGame(owner, gameId);
@@ -155,38 +138,38 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void cancelledGame_returnsGameNotInProgressError() {
+    void cancelledGame_returnsRefusedError() {
         String gameId = createBasketballGame(owner, "PUBLIC");
         assertTypename(owner, "cancelGame(input: { gameId: %s })".formatted(gameId), "CancelGameResponse");
         String resourceId = seedGameUpload(owner, gameId);
 
-        assertThat(confirm(owner, resourceId)).isEqualTo("GameNotInProgressError");
+        assertThat(confirm(owner, resourceId)).isEqualTo("RefusedError");
         verify(s3Client, never()).headObject(any(HeadObjectRequest.class));
         assertThat(gameMediaRows(gameId)).isZero();
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
     }
 
     @Test
-    void confirmGameMediaUpload_gameDeletedAfterRequest_returnsGameNotFoundError() {
+    void confirmGameMediaUpload_gameDeletedAfterRequest_returnsRefusedError() {
         String gameId = createBasketballGame(owner, "PUBLIC");
         String resourceId = seedGameUpload(owner, gameId);
         assertTypename(owner, "deleteGame(input: { id: %s })".formatted(gameId), "DeleteGameResponse");
 
-        assertThat(confirm(owner, resourceId)).isEqualTo("GameNotFoundError");
+        assertThat(confirm(owner, resourceId)).isEqualTo("RefusedError");
         assertThat(gameMediaRows(gameId)).isZero();
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
     }
 
     @Test
-    void profilePictureResource_returnsResourceNotFoundError() {
+    void profilePictureResource_returnsRefusedError() {
         String resourceId = fixtures.requestUpload(player, "userProfilePicture: { placeholder: false }", MIME);
 
-        assertThat(confirm(player, resourceId)).isEqualTo("ResourceNotFoundError");
+        assertThat(confirm(player, resourceId)).isEqualTo("RefusedError");
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
     }
 
     @Test
-    void chatMediaResource_returnsResourceNotFoundError() {
+    void chatMediaResource_returnsRefusedError() {
         String roomId = player.document("""
                         mutation {
                           createGroupChat(input: { name: "Cross", userIds: [%d] }) {
@@ -200,24 +183,23 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
                 .get();
         String resourceId = fixtures.requestUpload(player, "chatMedia: { chatRoomId: %s }".formatted(roomId), MIME);
 
-        assertThat(confirm(player, resourceId)).isEqualTo("ResourceNotFoundError");
+        assertThat(confirm(player, resourceId)).isEqualTo("RefusedError");
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
         assertThat(fixtures.purpose(resourceId)).isEqualTo("CHAT_MEDIA");
     }
 
     @Test
-    void unknownResourceId_returnsResourceNotFoundError() {
-        assertThat(confirm(owner, "999999999")).isEqualTo("ResourceNotFoundError");
+    void unknownResourceId_returnsRefusedError() {
+        assertThat(confirm(owner, "999999999")).isEqualTo("RefusedError");
     }
 
     @Test
-    void objectMissing_returnsNotUploaded_rowStaysRequested() {
+    void aFileThatNeverArrived_isATopLevelError_rowStaysRequested() {
         String gameId = startedGameWithPlayer();
         String resourceId = requestGameUpload(player, gameId);
         fixtures.stubObjectMissing();
 
-        assertThat(fixtures.rejectionReason(player, "confirmGameMediaUpload", "resourceId: " + resourceId))
-                .isEqualTo("NOT_UPLOADED");
+        fixtures.assertInternalError(player, "confirmGameMediaUpload", "resourceId: " + resourceId);
         assertThat(gameMediaRows(gameId)).isZero();
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
     }
@@ -237,14 +219,13 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void videoBytesDeclaredImage_returnsContentMismatch_noGameMedia() {
+    void videoBytesDeclaredImage_isInput_noGameMedia() {
         String gameId = startedGameWithPlayer();
         String resourceId = requestGameUpload(player, gameId);
         String key = fixtures.key(resourceId);
         fixtures.stubStoredObject(SniffFixtures.ftyp("isom", "isom"), 1024);
 
-        assertThat(fixtures.rejectionReason(player, "confirmGameMediaUpload", "resourceId: " + resourceId))
-                .isEqualTo("CONTENT_MISMATCH");
+        assertThat(confirm(player, resourceId)).isEqualTo("InputError");
 
         verify(s3Client).deleteObject(argThat((DeleteObjectRequest r) -> key.equals(r.key())));
         assertThat(gameMediaRows(gameId)).isZero();
@@ -252,12 +233,12 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void confirmGameMediaUpload_twice_secondReturnsResourceNotFound_oneGameMediaRow() {
+    void confirmGameMediaUpload_twice_secondIsRefused_oneGameMediaRow() {
         String gameId = startedGameWithPlayer();
         String resourceId = requestGameUpload(player, gameId);
 
         assertThat(confirm(player, resourceId)).isEqualTo("ConfirmGameMediaUploadResponse");
-        assertThat(confirm(player, resourceId)).isEqualTo("ResourceNotFoundError");
+        assertThat(confirm(player, resourceId)).isEqualTo("RefusedError");
         assertThat(gameMediaRows(gameId)).isEqualTo(1);
     }
 
@@ -276,13 +257,13 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void uploaderDeleteResource_onOwnConfirmedGameMedia_returnsResourceNotFoundError_mediaIntact() {
+    void uploaderDeleteResource_onOwnConfirmedGameMedia_returnsRefusedError_mediaIntact() {
         String gameId = startedGameWithPlayer();
         String resourceId = requestGameUpload(player, gameId);
         assertThat(confirm(player, resourceId)).isEqualTo("ConfirmGameMediaUploadResponse");
 
         assertThat(fixtures.typename(player, "deleteResource", "resourceId: " + resourceId))
-                .isEqualTo("ResourceNotFoundError");
+                .isEqualTo("RefusedError");
 
         assertThat(gameMediaRows(gameId)).isEqualTo(1);
         assertThat(resourceRows(resourceId)).isEqualTo(1);

@@ -1,9 +1,7 @@
 package com.wilton.playground.user.controller;
 
-import com.wilton.playground.common.controller.dto.error.RateLimitedError;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.user.controller.dto.RotateIcalTokenResponseGraphQLDto;
-import com.wilton.playground.user.exception.IcalTokenRateLimitException;
 import com.wilton.playground.user.service.IcalTokenRateLimiter;
 import com.wilton.playground.user.service.UserIcalTokenService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,12 +26,7 @@ class UserIcalTokenController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object rotateIcalToken(@AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            icalTokenRateLimiter.tryConsumeOrThrow(principal.id());
-        } catch (IcalTokenRateLimitException e) {
-            int retryAfterSeconds = (int) Math.max(1, Math.ceil(e.getRetryAfterNanos() / 1_000_000_000.0));
-            return new RateLimitedError(e.getMessage(), retryAfterSeconds);
-        }
+        icalTokenRateLimiter.tryConsumeOrThrow(principal.id());
         return new RotateIcalTokenResponseGraphQLDto(userIcalTokenService.rotateIcalToken(principal.id()));
     }
 }

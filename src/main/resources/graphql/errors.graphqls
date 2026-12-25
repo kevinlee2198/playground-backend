@@ -4,8 +4,8 @@ Clients can use `... on Error { message }` as a catch-all.
 
 Conventions:
 - Unauthenticated callers always fail with a top-level UNAUTHORIZED error.
-- Game media mutations, and chat and user mutations whose union has no error for it, keep a top-level FORBIDDEN error
-  when the caller lacks permission.
+- Chat and user mutations whose union has no error for it keep a top-level FORBIDDEN error when the caller lacks
+  permission.
 - League, group, invite and organization mutations return a typed `AuthorizationError` instead.
 - Authorize before revealing: a caller who may not see a resource is told it does not exist or is
   denied, never which of the two.
@@ -155,11 +155,9 @@ enum ReadOnlySubject {
   GAME
 }
 
-"""Rate limit exceeded. Retry after retryAfterSeconds."""
+"""Too many in a short time."""
 type RateLimitedError implements Error {
   message: String!
-  """Seconds until the caller can try again."""
-  retryAfterSeconds: Int!
   """Finds the server's log line."""
   reference: String!
 }
@@ -261,26 +259,8 @@ type ResourceNotFoundError implements Error {
 }
 
 """
-The upload target does not exist or is not visible to the caller. One generic type because the resource
-module cannot build per-domain not-found errors. Echoes only the id the caller supplied; at confirmUpload, the
-target the upload was requested for.
-"""
-type UploadTargetNotFoundError implements Error {
-  message: String!
-  targetId: ID!
-}
-
-"""
-The caller can see the upload target but may not change its file (upload, confirm or remove). Named for the
-target rather than a role domain because it spans games, chat rooms and logo owners.
-"""
-type UploadNotPermittedError implements Error & AuthorizationError {
-  message: String!
-}
-
-"""
-The stored bytes failed verification at confirm. The upload stays pending. After NOT_UPLOADED, PUT the file and
-confirm again while the upload URL is valid, or request a new upload once it has expired. After
+The stored bytes failed verification at sendChatMessage. The upload stays pending. After NOT_UPLOADED, PUT the file and
+send the message again while the upload URL is valid, or request a new upload once it has expired. After
 CONTENT_MISMATCH the stored file has been deleted, so request a new upload.
 """
 type UploadRejectedError implements Error {

@@ -95,7 +95,7 @@ type GameMediaConnection implements Connection {
 input ResolveUrlInput {
   """The URL pasted by the user."""
   url: String!
-  """The game this link will be added to (for duplicate checking and authorization)."""
+  """The game this link will be added to (for authorization)."""
   gameId: ID!
 }
 
@@ -126,10 +126,8 @@ type ResolveUrlResponse {
 
 union ResolveUrlResult =
     ResolveUrlResponse
-  | GameNotFoundError
-  | GameNotInProgressError
-  | DuplicateMediaError
-  | UrlResolutionError
+  | RefusedError
+  | InputError
   | RateLimitedError
 
 input AddGameMediaLinkInput {
@@ -144,10 +142,8 @@ type AddGameMediaLinkResponse {
 
 union AddGameMediaLinkResult =
     AddGameMediaLinkResponse
-  | GameNotFoundError
-  | GameNotInProgressError
-  | DuplicateMediaError
-  | UrlResolutionError
+  | RefusedError
+  | InputError
   | RateLimitedError
 
 input DeleteGameMediaInput {
@@ -160,7 +156,7 @@ type DeleteGameMediaResponse implements DeleteResponse {
 
 union DeleteGameMediaResult =
     DeleteGameMediaResponse
-  | GameMediaNotFoundError
+  | RefusedError
 
 input ConfirmGameMediaUploadInput {
   resourceId: ID!
@@ -170,52 +166,7 @@ type ConfirmGameMediaUploadResponse {
   gameMedia: GameMedia!
 }
 
-union ConfirmGameMediaUploadResult = ConfirmGameMediaUploadResponse | ResourceNotFoundError | GameNotFoundError | GameNotInProgressError | UploadRejectedError
-
-"""
-The resolved URL already exists as a GameMedia item in this game.
-"""
-type DuplicateMediaError implements Error {
-  message: String!
-  """Reference to the existing GameMedia item with this URL."""
-  existingGameMediaId: ID!
-}
-
-"""
-The URL could not be resolved -- invalid scheme, SSRF blocked, timeout,
-unreachable, or unsupported format.
-"""
-type UrlResolutionError implements Error {
-  message: String!
-  """
-  Machine-readable error code for client-side handling.
-  """
-  errorCode: UrlResolutionErrorCode!
-}
-
-"""
-Granular error codes for URL resolution failures.
-"""
-enum UrlResolutionErrorCode {
-  """URL scheme is not https."""
-  INVALID_SCHEME
-  """Resolved IP is in a private/reserved range (SSRF protection)."""
-  SSRF_BLOCKED
-  """URL resolution timed out."""
-  TIMEOUT
-  """Host is unreachable or DNS resolution failed."""
-  UNREACHABLE
-  """Response format is not supported (e.g., binary content)."""
-  UNSUPPORTED_FORMAT
-}
-
-type GameMediaNotFoundError implements Error {
-  message: String!
-}
-
-"""
-The game is not in a valid status for this operation (must be IN_PROGRESS or COMPLETE).
-"""
-type GameNotInProgressError implements Error {
-  message: String!
-}
+union ConfirmGameMediaUploadResult =
+    ConfirmGameMediaUploadResponse
+  | RefusedError
+  | InputError

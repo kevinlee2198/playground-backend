@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.client.ExpectedCount.never;
 import static org.springframework.test.web.client.ExpectedCount.times;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.anything;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withNoContent;
@@ -13,16 +15,18 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import com.wilton.playground.common.exception.InputException;
+import com.wilton.playground.common.exception.InputNotAcceptedException;
+import com.wilton.playground.common.exception.SizeException;
 import com.wilton.playground.core.domain.MediaSource;
-import com.wilton.playground.core.domain.UrlResolutionErrorCode;
-import com.wilton.playground.core.service.exception.UrlResolutionException;
 import java.io.IOException;
-import java.net.SocketTimeoutException;
 import java.net.URI;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockitoAnnotations;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -40,115 +44,6 @@ class UrlResolutionServiceImplTest {
     void setUp() {
         MockitoAnnotations.openMocks(this);
         service = new UrlResolutionServiceImpl(RestClient.builder(), "");
-    }
-
-    @Nested
-    class SchemeValidation {
-
-        @Test
-        void rejects_httpUrls() {
-            assertThatThrownBy(() -> service.validateScheme("http://example.com"))
-                    .isInstanceOf(UrlResolutionException.class)
-                    .satisfies(ex -> assertThat(((UrlResolutionException) ex).getErrorCode())
-                            .isEqualTo(UrlResolutionErrorCode.INVALID_SCHEME));
-        }
-
-        @Test
-        void rejects_ftpUrls() {
-            assertThatThrownBy(() -> service.validateScheme("ftp://example.com"))
-                    .isInstanceOf(UrlResolutionException.class)
-                    .satisfies(ex -> assertThat(((UrlResolutionException) ex).getErrorCode())
-                            .isEqualTo(UrlResolutionErrorCode.INVALID_SCHEME));
-        }
-
-        @Test
-        void accepts_httpsUrls() {
-            service.validateScheme("https://example.com");
-        }
-    }
-
-    @Nested
-    class SsrfPrevention {
-
-        @Test
-        void rejects_loopbackAddress() {
-            assertThatThrownBy(() -> service.resolveAndValidateIp("127.0.0.1"))
-                    .isInstanceOf(UrlResolutionException.class)
-                    .satisfies(ex -> assertThat(((UrlResolutionException) ex).getErrorCode())
-                            .isEqualTo(UrlResolutionErrorCode.SSRF_BLOCKED));
-        }
-
-        @Test
-        void rejects_privateClassA() {
-            assertThatThrownBy(() -> service.resolveAndValidateIp("10.0.0.1"))
-                    .isInstanceOf(UrlResolutionException.class)
-                    .satisfies(ex -> assertThat(((UrlResolutionException) ex).getErrorCode())
-                            .isEqualTo(UrlResolutionErrorCode.SSRF_BLOCKED));
-        }
-
-        @Test
-        void rejects_privateClassC() {
-            assertThatThrownBy(() -> service.resolveAndValidateIp("192.168.1.1"))
-                    .isInstanceOf(UrlResolutionException.class)
-                    .satisfies(ex -> assertThat(((UrlResolutionException) ex).getErrorCode())
-                            .isEqualTo(UrlResolutionErrorCode.SSRF_BLOCKED));
-        }
-
-        @Test
-        void rejects_privateClassB() {
-            assertThatThrownBy(() -> service.resolveAndValidateIp("172.16.0.1"))
-                    .isInstanceOf(UrlResolutionException.class)
-                    .satisfies(ex -> assertThat(((UrlResolutionException) ex).getErrorCode())
-                            .isEqualTo(UrlResolutionErrorCode.SSRF_BLOCKED));
-        }
-
-        @Test
-        void rejects_linkLocalAddress() {
-            assertThatThrownBy(() -> service.resolveAndValidateIp("169.254.1.1"))
-                    .isInstanceOf(UrlResolutionException.class)
-                    .satisfies(ex -> assertThat(((UrlResolutionException) ex).getErrorCode())
-                            .isEqualTo(UrlResolutionErrorCode.SSRF_BLOCKED));
-        }
-
-        @Test
-        void rejects_ipv6Loopback() {
-            assertThatThrownBy(() -> service.resolveAndValidateIp("::1"))
-                    .isInstanceOf(UrlResolutionException.class)
-                    .satisfies(ex -> assertThat(((UrlResolutionException) ex).getErrorCode())
-                            .isEqualTo(UrlResolutionErrorCode.SSRF_BLOCKED));
-        }
-
-        @Test
-        void rejects_carrierGradeNat() {
-            assertThatThrownBy(() -> service.resolveAndValidateIp("100.64.0.1"))
-                    .isInstanceOf(UrlResolutionException.class)
-                    .satisfies(ex -> assertThat(((UrlResolutionException) ex).getErrorCode())
-                            .isEqualTo(UrlResolutionErrorCode.SSRF_BLOCKED));
-        }
-
-        @Test
-        void rejects_benchmarkRange() {
-            assertThatThrownBy(() -> service.resolveAndValidateIp("198.18.0.1"))
-                    .isInstanceOf(UrlResolutionException.class)
-                    .satisfies(ex -> assertThat(((UrlResolutionException) ex).getErrorCode())
-                            .isEqualTo(UrlResolutionErrorCode.SSRF_BLOCKED));
-        }
-
-        @Test
-        void rejects_reservedRange() {
-            assertThatThrownBy(() -> service.resolveAndValidateIp("240.0.0.1"))
-                    .isInstanceOf(UrlResolutionException.class)
-                    .satisfies(ex -> assertThat(((UrlResolutionException) ex).getErrorCode())
-                            .isEqualTo(UrlResolutionErrorCode.SSRF_BLOCKED));
-        }
-
-        @Test
-        void rejects_testNet1() {
-            assertThatThrownBy(() -> service.resolveAndValidateIp("192.0.2.1"))
-                    .isInstanceOf(UrlResolutionException.class)
-                    .satisfies(ex -> assertThat(((UrlResolutionException) ex).getErrorCode())
-                            .isEqualTo(UrlResolutionErrorCode.SSRF_BLOCKED));
-        }
     }
 
     @Nested
@@ -227,23 +122,6 @@ class UrlResolutionServiceImplTest {
         void normalizes_youtubeShortUrl() {
             String result = service.normalizeUrl("https://youtu.be/dQw4w9WgXcQ");
             assertThat(result).isEqualTo("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
-        }
-    }
-
-    @Nested
-    class UrlLengthValidation {
-
-        @Test
-        void rejects_urlsLongerThan2048Characters() {
-            String longUrl = "https://example.com/" + "a".repeat(2040);
-            assertThatThrownBy(() -> service.validateUrlLength(longUrl)).isInstanceOf(UrlResolutionException.class);
-        }
-
-        @Test
-        void accepts_urlsAtExactly2048Characters() {
-            String exactUrl = "https://ex.com/" + "a".repeat(2033);
-            assertThat(exactUrl.length()).isEqualTo(2048);
-            service.validateUrlLength(exactUrl);
         }
     }
 
@@ -331,35 +209,81 @@ class UrlResolutionServiceImplTest {
         }
 
         @Test
-        void failedRedirect_throwsAFixedMessage() {
+        void failedRedirect_isNotAccepted() {
             server.expect(method(HttpMethod.HEAD)).andRespond(withException(new IOException(MARKER)));
 
-            assertThatThrownBy(() -> service.resolve(PASTED_URL))
-                    .isInstanceOf(UrlResolutionException.class)
-                    .hasMessage("Failed to follow redirect");
+            assertThatThrownBy(() -> service.resolve(PASTED_URL)).isInstanceOf(InputNotAcceptedException.class);
         }
 
         @Test
-        void timedOutRequest_throwsAFixedMessage() {
-            server.expect(method(HttpMethod.HEAD)).andRespond(withException(new SocketTimeoutException(MARKER)));
-
-            assertThatThrownBy(() -> service.resolve(PASTED_URL))
-                    .isInstanceOf(UrlResolutionException.class)
-                    .hasMessage("Request timed out");
+        void overLongAddress_isRefusedBeforeAnyRequest() {
+            assertRefusedBeforeAnyRequest(addressOfLength(2049), SizeException.class);
         }
 
         @Test
-        void malformedUrl_throwsAFixedMessage() {
-            assertThatThrownBy(() -> service.validateScheme("https://example.test/" + MARKER + " a"))
-                    .isInstanceOf(UrlResolutionException.class)
-                    .hasMessage("Invalid URL format");
+        void addressThatGrowsPastTheLimitWhenNormalized_isRefusedBeforeAnyRequest() {
+            assertRefusedBeforeAnyRequest("https://youtube.com/" + "a".repeat(2028), SizeException.class);
         }
 
         @Test
-        void unknownHost_throwsAFixedMessage() {
-            assertThatThrownBy(() -> service.resolveAndValidateIp(MARKER + ".invalid"))
-                    .isInstanceOf(UrlResolutionException.class)
-                    .hasMessage("DNS resolution failed");
+        void addressAtTheLimit_isAccepted() {
+            String url = addressOfLength(2048);
+            server.expect(method(HttpMethod.HEAD)).andRespond(withSuccess());
+            server.expect(method(HttpMethod.GET)).andRespond(withResourceNotFound());
+
+            assertThat(service.resolve(url).resolvedUrl()).isEqualTo(url);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"http://8.8.8.8", "ftp://8.8.8.8", "https://8.8.8.8/a b"})
+        void addressThatIsNotHttpsOrIsMalformed_isRefusedBeforeAnyRequest(String url) {
+            assertRefusedBeforeAnyRequest(url, InputNotAcceptedException.class);
+        }
+
+        @ParameterizedTest
+        @ValueSource(
+                strings = {
+                    "127.0.0.1",
+                    "10.0.0.1",
+                    "172.16.0.1",
+                    "192.168.1.1",
+                    "169.254.1.1",
+                    "[::1]",
+                    "100.64.0.1",
+                    "198.18.0.1",
+                    "240.0.0.1",
+                    "192.0.2.1",
+                    "unknown.invalid"
+                })
+        void privateOrUnknownHost_isRefusedBeforeAnyRequest(String host) {
+            assertRefusedBeforeAnyRequest("https://" + host, InputNotAcceptedException.class);
+        }
+
+        @Test
+        void redirectToHttp_isNotAccepted() {
+            expectRedirectTo("http://8.8.8.8");
+
+            assertThatThrownBy(() -> service.resolve(PASTED_URL)).isInstanceOf(InputNotAcceptedException.class);
+        }
+
+        @Test
+        void redirectToAnOverLongAddress_isNotAccepted() {
+            expectRedirectTo(addressOfLength(2049));
+
+            assertThatThrownBy(() -> service.resolve(PASTED_URL)).isInstanceOf(InputNotAcceptedException.class);
+        }
+
+        private void assertRefusedBeforeAnyRequest(String url, Class<? extends InputException> refusal) {
+            server.expect(never(), anything());
+
+            assertThatThrownBy(() -> service.resolve(url)).isInstanceOf(refusal);
+
+            server.verify();
+        }
+
+        private String addressOfLength(int length) {
+            String start = "https://8.8.8.8/";
+            return start + "a".repeat(length - start.length());
         }
 
         private void expectRedirectTo(String url) {

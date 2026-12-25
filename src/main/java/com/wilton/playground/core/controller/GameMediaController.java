@@ -1,10 +1,7 @@
 package com.wilton.playground.core.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
-import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
-import com.wilton.playground.common.controller.dto.error.RateLimitedError;
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.AddGameMediaLinkInputGraphQLDto;
@@ -17,21 +14,10 @@ import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameMediaGraphQLDto;
 import com.wilton.playground.core.controller.dto.ResolveUrlInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.ResolveUrlResponseGraphQLDto;
-import com.wilton.playground.core.controller.dto.error.DuplicateMediaError;
-import com.wilton.playground.core.controller.dto.error.GameMediaNotFoundError;
-import com.wilton.playground.core.controller.dto.error.GameNotInProgressError;
-import com.wilton.playground.core.controller.dto.error.UrlResolutionError;
 import com.wilton.playground.core.domain.GameMedia;
 import com.wilton.playground.core.domain.MediaSource;
 import com.wilton.playground.core.service.GameMediaService;
-import com.wilton.playground.core.service.exception.DuplicateMediaException;
-import com.wilton.playground.core.service.exception.GameNotInProgressException;
-import com.wilton.playground.core.service.exception.RateLimitExceededException;
-import com.wilton.playground.core.service.exception.UrlResolutionException;
-import com.wilton.playground.resource.controller.dto.error.ResourceNotFoundError;
-import com.wilton.playground.resource.controller.dto.error.UploadRejectedError;
 import com.wilton.playground.resource.service.ResourceService;
-import com.wilton.playground.resource.service.UploadRejectedException;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.service.PlaygroundUserService;
@@ -145,60 +131,25 @@ class GameMediaController {
     @QueryMapping
     public Object resolveUrl(
             @Argument ResolveUrlInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            var result = gameMediaService.resolveUrl(input.url(), input.gameId(), principal);
-            return ResolveUrlResponseGraphQLDto.from(result);
-        } catch (ResourceNotFoundException e) {
-            if ("game".equals(e.getResourceName())) {
-                return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
-            }
-            throw e;
-        } catch (GameNotInProgressException e) {
-            return new GameNotInProgressError(e.getMessage());
-        } catch (DuplicateMediaException e) {
-            return new DuplicateMediaError(e.getMessage(), e.getExistingGameMediaId());
-        } catch (UrlResolutionException e) {
-            return new UrlResolutionError(e.getMessage(), e.getErrorCode());
-        } catch (RateLimitExceededException e) {
-            return new RateLimitedError(e.getMessage(), e.getRetryAfterSeconds());
-        }
+        var result = gameMediaService.resolveUrl(input.url(), input.gameId(), principal);
+        return ResolveUrlResponseGraphQLDto.from(result);
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object addGameMediaLink(
             @Argument AddGameMediaLinkInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            var resolution = gameMediaService.resolveUrl(input.url(), input.gameId(), principal);
-            GameMedia gameMedia = gameMediaService.addGameMediaLink(resolution, input.gameId(), principal);
-            return new AddGameMediaLinkResponseGraphQLDto(
-                    conversionService.convert(gameMedia, GameMediaGraphQLDto.class));
-        } catch (ResourceNotFoundException e) {
-            if ("game".equals(e.getResourceName())) {
-                return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
-            }
-            throw e;
-        } catch (GameNotInProgressException e) {
-            return new GameNotInProgressError(e.getMessage());
-        } catch (DuplicateMediaException e) {
-            return new DuplicateMediaError(e.getMessage(), e.getExistingGameMediaId());
-        } catch (UrlResolutionException e) {
-            return new UrlResolutionError(e.getMessage(), e.getErrorCode());
-        } catch (RateLimitExceededException e) {
-            return new RateLimitedError(e.getMessage(), e.getRetryAfterSeconds());
-        }
+        var resolution = gameMediaService.resolveUrl(input.url(), input.gameId(), principal);
+        GameMedia gameMedia = gameMediaService.addGameMediaLink(resolution, input.gameId(), principal);
+        return new AddGameMediaLinkResponseGraphQLDto(conversionService.convert(gameMedia, GameMediaGraphQLDto.class));
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object deleteGameMedia(
             @Argument DeleteGameMediaInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            gameMediaService.deleteGameMedia(input.id(), principal);
-            return new DeleteGameMediaResponseGraphQLDto(input.id());
-        } catch (ResourceNotFoundException e) {
-            return new GameMediaNotFoundError(e.getMessage());
-        }
+        gameMediaService.deleteGameMedia(input.id(), principal);
+        return new DeleteGameMediaResponseGraphQLDto(input.id());
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -206,20 +157,9 @@ class GameMediaController {
     public Object confirmGameMediaUpload(
             @Argument ConfirmGameMediaUploadInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            GameMedia gameMedia = gameMediaService.confirmUploadedMedia(input.resourceId(), principal);
-            return new ConfirmGameMediaUploadResponseGraphQLDto(
-                    conversionService.convert(gameMedia, GameMediaGraphQLDto.class));
-        } catch (ResourceNotFoundException e) {
-            if ("game".equals(e.getResourceName())) {
-                return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
-            }
-            return new ResourceNotFoundError(e.getMessage());
-        } catch (GameNotInProgressException e) {
-            return new GameNotInProgressError(e.getMessage());
-        } catch (UploadRejectedException e) {
-            return new UploadRejectedError(e.getMessage(), e.getReason());
-        }
+        GameMedia gameMedia = gameMediaService.confirmUploadedMedia(input.resourceId(), principal);
+        return new ConfirmGameMediaUploadResponseGraphQLDto(
+                conversionService.convert(gameMedia, GameMediaGraphQLDto.class));
     }
 
     private Map<GameMediaGraphQLDto, UserGraphQLDto> resolveAddedBy(

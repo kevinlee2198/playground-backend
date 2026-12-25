@@ -930,11 +930,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
 
             assertThat(union.getTypes().stream().map(GraphQLNamedType::getName))
                     .containsExactlyInAnyOrder(
-                            "RequestUploadResponse",
-                            "InvalidInputError",
-                            "UploadTargetNotFoundError",
-                            "UploadNotPermittedError",
-                            "RateLimitedError");
+                            "RequestUploadResponse", "RefusedError", "InputError", "RateLimitedError");
         }
 
         @Test
@@ -942,13 +938,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             GraphQLUnionType union = (GraphQLUnionType) graphQlSource.schema().getType("ConfirmUploadResult");
 
             assertThat(union.getTypes().stream().map(GraphQLNamedType::getName))
-                    .containsExactlyInAnyOrder(
-                            "ConfirmUploadResponse",
-                            "ResourceNotFoundError",
-                            "UploadRejectedError",
-                            "UploadTargetNotFoundError",
-                            "UploadNotPermittedError",
-                            "InvalidInputError");
+                    .containsExactlyInAnyOrder("ConfirmUploadResponse", "RefusedError", "InputError");
         }
 
         @Test
@@ -956,8 +946,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             GraphQLUnionType union = (GraphQLUnionType) graphQlSource.schema().getType("DeleteResourceResult");
 
             assertThat(union.getTypes().stream().map(GraphQLNamedType::getName))
-                    .containsExactlyInAnyOrder(
-                            "DeleteResourceResponse", "ResourceNotFoundError", "UploadNotPermittedError");
+                    .containsExactlyInAnyOrder("DeleteResourceResponse", "RefusedError");
         }
 
         @Test
@@ -1002,25 +991,10 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void uploadNotPermittedError_isAnAuthorizationError() {
-            GraphQLSchema schema = graphQlSource.schema();
-            GraphQLInterfaceType authorizationError = (GraphQLInterfaceType) schema.getType("AuthorizationError");
+        void sendChatMessageResult_carriesUploadRejectedError() {
+            GraphQLUnionType union = (GraphQLUnionType) graphQlSource.schema().getType("SendChatMessageResult");
 
-            assertThat(schema.getImplementations(authorizationError).stream().map(GraphQLObjectType::getName))
-                    .contains("UploadNotPermittedError");
-        }
-
-        @Test
-        void confirmUnions_carryUploadRejectedError() {
-            GraphQLSchema schema = graphQlSource.schema();
-
-            for (String unionName :
-                    List.of("ConfirmUploadResult", "ConfirmGameMediaUploadResult", "SendChatMessageResult")) {
-                GraphQLUnionType union = (GraphQLUnionType) schema.getType(unionName);
-                assertThat(union.getTypes().stream().map(GraphQLNamedType::getName))
-                        .as(unionName)
-                        .contains("UploadRejectedError");
-            }
+            assertThat(union.getTypes().stream().map(GraphQLNamedType::getName)).contains("UploadRejectedError");
         }
 
         @Test

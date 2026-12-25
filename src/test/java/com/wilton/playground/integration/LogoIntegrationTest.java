@@ -1,5 +1,7 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.UploadTestFixtures.INPUT;
+import static com.wilton.playground.integration.UploadTestFixtures.REFUSED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -102,67 +104,59 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
 
         String resourceId = requestedLogo(orgAdmin, leagueLogo(setup.leagueId()));
 
-        assertThat(confirm(orgAdmin, resourceId)).containsEntry("__typename", "ConfirmUploadResponse");
+        assertThat(confirm(orgAdmin, resourceId)).isEqualTo("ConfirmUploadResponse");
         assertThat(permanentLogoIds(UploadPurpose.LEAGUE_LOGO, setup.leagueId()))
                 .containsExactly(resourceId);
     }
 
     @Test
-    void leagueMember_notAdmin_returnsUploadNotPermittedError_noRow() {
+    void leagueMember_notAdmin_returnsRefusedError_noRow() {
         LeagueSetup setup = leagueSetup("lg-req-member", "PUBLIC");
         HttpGraphQlTester member = leagueMember(setup, "lg-req-member-m");
 
         Map<String, Object> result = requestLogo(member, leagueLogo(setup.leagueId()), PNG, SIZE);
 
-        assertThat(result).containsEntry("__typename", "UploadNotPermittedError");
+        assertThat(result).containsEntry("__typename", "RefusedError");
         assertThat(resourceRows()).isZero();
     }
 
     @Test
-    void unknownAndUnreadableTargets_returnIdenticalErrors() {
+    void unreadableTargets_areRefusedLikeUnknownOnes() {
         LeagueSetup setup = leagueSetup("lg-req-oracle", "UNLISTED");
         GroupSetup group = groupSetup("lg-req-oracle-g");
         HttpGraphQlTester stranger = provisioned("lg-req-oracle-s");
 
-        Map<String, Object> unknownLeague = requestLogo(stranger, leagueLogo(UNKNOWN_ID), PNG, SIZE);
-        Map<String, Object> unlistedLeague = requestLogo(stranger, leagueLogo(setup.leagueId()), PNG, SIZE);
-        Map<String, Object> unknownGroup = requestLogo(stranger, groupLogo(UNKNOWN_ID), PNG, SIZE);
-        Map<String, Object> foreignGroup = requestLogo(stranger, groupLogo(group.groupId()), PNG, SIZE);
-
-        assertThat(unknownLeague)
-                .containsEntry("__typename", "UploadTargetNotFoundError")
-                .containsEntry("targetId", UNKNOWN_ID);
-        assertThat(unlistedLeague).containsEntry("targetId", setup.leagueId());
-        assertThat(withoutTargetId(unlistedLeague)).isEqualTo(withoutTargetId(unknownLeague));
-        assertThat(unknownGroup)
-                .containsEntry("__typename", "UploadTargetNotFoundError")
-                .containsEntry("targetId", UNKNOWN_ID);
-        assertThat(foreignGroup).containsEntry("targetId", group.groupId());
-        assertThat(withoutTargetId(foreignGroup)).isEqualTo(withoutTargetId(unknownGroup));
+        for (String target : List.of(
+                leagueLogo(UNKNOWN_ID),
+                leagueLogo(setup.leagueId()),
+                groupLogo(UNKNOWN_ID),
+                groupLogo(group.groupId()))) {
+            assertThat(requestLogo(stranger, target, PNG, SIZE)).as(target).isEqualTo(REFUSED);
+        }
         assertThat(resourceRows()).isZero();
     }
 
     @Test
-    void groupMember_notAdmin_returnsUploadNotPermittedError() {
+    void groupMember_notAdmin_returnsRefusedError() {
         GroupSetup group = groupSetup("lg-req-gmember");
         HttpGraphQlTester member = groupMember(group, "lg-req-gmember-m");
 
         Map<String, Object> result = requestLogo(member, groupLogo(group.groupId()), PNG, SIZE);
 
-        assertThat(result).containsEntry("__typename", "UploadNotPermittedError");
+        assertThat(result).containsEntry("__typename", "RefusedError");
         assertThat(resourceRows()).isZero();
     }
 
     @Test
-    void nonOrgAdmin_organizationLogo_returnsUploadNotPermittedError_noRow() {
+    void nonOrgAdmin_organizationLogo_returnsRefusedError_noRow() {
         LeagueSetup setup = leagueSetup("lg-req-org-nonadmin", "PUBLIC");
         HttpGraphQlTester leagueAdmin = leagueAdmin(setup, "lg-req-org-nonadmin-a");
         HttpGraphQlTester stranger = provisioned("lg-req-org-nonadmin-s");
 
         assertThat(requestLogo(leagueAdmin, organizationLogo(setup.orgId()), PNG, SIZE))
-                .containsEntry("__typename", "UploadNotPermittedError");
+                .containsEntry("__typename", "RefusedError");
         assertThat(requestLogo(stranger, organizationLogo(setup.orgId()), PNG, SIZE))
-                .containsEntry("__typename", "UploadNotPermittedError");
+                .containsEntry("__typename", "RefusedError");
         assertThat(resourceRows()).isZero();
     }
 
@@ -182,7 +176,7 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void archivedLeague_group_and_organization_returnTargetArchived() {
+    void archivedLeague_group_and_organization_areRefused() {
         LeagueSetup setup = leagueSetup("lg-req-archived", "PUBLIC");
         GroupSetup group = groupSetup("lg-req-archived-g");
         HttpGraphQlTester creator = setup.creator();
@@ -198,39 +192,28 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
                 requestLogo(creator, organizationLogo(setup.orgId()), PNG, SIZE),
                 requestLogo(group.creator(), groupLogo(group.groupId()), PNG, SIZE));
 
-        assertThat(results)
-                .allSatisfy(result -> assertThat(result)
-                        .containsEntry("__typename", "InvalidInputError")
-                        .containsEntry("field", null)
-                        .containsEntry("code", "TARGET_ARCHIVED"));
+        assertThat(results).containsOnly(REFUSED);
         assertThat(resourceRows()).isZero();
     }
 
     @Test
-    void pdf_and_gif_returnUnsupportedFileType() {
+    void pdf_and_gif_areInput() {
         LeagueSetup setup = leagueSetup("lg-req-type", "PUBLIC");
 
         for (String mimeType : List.of("application/pdf", "image/gif")) {
             assertThat(requestLogo(setup.creator(), leagueLogo(setup.leagueId()), mimeType, SIZE))
                     .as(mimeType)
-                    .containsEntry("__typename", "InvalidInputError")
-                    .containsEntry("field", "mimeType")
-                    .containsEntry("code", "UNSUPPORTED_FILE_TYPE");
+                    .isEqualTo(INPUT);
         }
         assertThat(resourceRows()).isZero();
     }
 
     @Test
-    void over2MiB_returnsFileTooLarge() {
+    void over2MiB_isInput() {
         LeagueSetup setup = leagueSetup("lg-req-size", "PUBLIC");
 
-        Map<String, Object> result =
-                requestLogo(setup.creator(), leagueLogo(setup.leagueId()), PNG, 2 * 1024 * 1024 + 1);
-
-        assertThat(result)
-                .containsEntry("__typename", "InvalidInputError")
-                .containsEntry("field", "size")
-                .containsEntry("code", "FILE_TOO_LARGE");
+        assertThat(requestLogo(setup.creator(), leagueLogo(setup.leagueId()), PNG, 2 * 1024 * 1024 + 1))
+                .isEqualTo(INPUT);
         assertThat(resourceRows()).isZero();
     }
 
@@ -242,8 +225,7 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         Map<String, Object> result = requestLogo(setup.creator(), leagueLogo(setup.leagueId()), PNG, 2L * 1024 * 1024);
 
         assertThat(result).containsEntry("__typename", "RequestUploadResponse");
-        assertThat(confirm(setup.creator(), (String) result.get("resourceId")))
-                .containsEntry("__typename", "ConfirmUploadResponse");
+        assertThat(confirm(setup.creator(), (String) result.get("resourceId"))).isEqualTo("ConfirmUploadResponse");
     }
 
     @Test
@@ -252,11 +234,11 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
 
         fixtures.stubStoredObject(SniffFixtures.jpeg(), SIZE);
         String jpeg = requestLogoOfType(setup.creator(), leagueLogo(setup.leagueId()), "image/jpeg");
-        assertThat(confirm(setup.creator(), jpeg)).containsEntry("__typename", "ConfirmUploadResponse");
+        assertThat(confirm(setup.creator(), jpeg)).isEqualTo("ConfirmUploadResponse");
 
         fixtures.stubStoredObject(SniffFixtures.webp(), SIZE);
         String webp = requestLogoOfType(setup.creator(), leagueLogo(setup.leagueId()), "image/webp");
-        assertThat(confirm(setup.creator(), webp)).containsEntry("__typename", "ConfirmUploadResponse");
+        assertThat(confirm(setup.creator(), webp)).isEqualTo("ConfirmUploadResponse");
 
         assertThat(permanentLogoIds(UploadPurpose.LEAGUE_LOGO, setup.leagueId()))
                 .containsExactly(webp);
@@ -267,7 +249,7 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         LeagueSetup setup = leagueSetup("lg-conf-admin", "PUBLIC");
         String resourceId = requestedLogo(setup.creator(), leagueLogo(setup.leagueId()));
 
-        assertThat(confirm(setup.creator(), resourceId)).containsEntry("__typename", "ConfirmUploadResponse");
+        assertThat(confirm(setup.creator(), resourceId)).isEqualTo("ConfirmUploadResponse");
 
         assertThat(fixtures.status(resourceId)).isEqualTo("PERMANENT");
         assertThat(permanentLogoIds(UploadPurpose.LEAGUE_LOGO, setup.leagueId()))
@@ -275,7 +257,7 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void adminDemotedAfterRequest_confirm_returnsUploadNotPermittedError_nothingVerified() {
+    void adminDemotedAfterRequest_confirm_returnsRefusedError_nothingVerified() {
         LeagueSetup setup = leagueSetup("lg-conf-demoted", "PUBLIC");
         HttpGraphQlTester admin = leagueAdmin(setup, "lg-conf-demoted-a");
         String resourceId = requestedLogo(admin, leagueLogo(setup.leagueId()));
@@ -285,29 +267,27 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
                         .formatted(setup.leagueId(), getCurrentUserId(admin)),
                 "DemoteFromLeagueAdminResponse");
 
-        assertThat(confirm(admin, resourceId)).containsEntry("__typename", "UploadNotPermittedError");
+        assertThat(confirm(admin, resourceId)).isEqualTo("RefusedError");
 
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
         verify(s3Client, never()).headObject(any(HeadObjectRequest.class));
     }
 
     @Test
-    void adminLeftGroupAfterRequest_confirm_returnsUploadTargetNotFoundError() {
+    void adminLeftGroupAfterRequest_confirm_returnsRefusedError() {
         GroupSetup group = groupSetup("lg-conf-left");
         HttpGraphQlTester admin = groupAdmin(group, "lg-conf-left-a");
         String resourceId = requestedLogo(admin, groupLogo(group.groupId()));
         assertMutation(admin, "leaveGroup(groupId: %s)".formatted(group.groupId()), "LeaveGroupResponse");
 
-        assertThat(confirm(admin, resourceId))
-                .containsEntry("__typename", "UploadTargetNotFoundError")
-                .containsEntry("targetId", group.groupId());
+        assertThat(confirm(admin, resourceId)).isEqualTo("RefusedError");
 
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
         verify(s3Client, never()).headObject(any(HeadObjectRequest.class));
     }
 
     @Test
-    void groupAdminDemotedAfterRequest_confirm_returnsUploadNotPermittedError_nothingVerified() {
+    void groupAdminDemotedAfterRequest_confirm_returnsRefusedError_nothingVerified() {
         GroupSetup group = groupSetup("lg-conf-gdemoted");
         HttpGraphQlTester admin = groupAdmin(group, "lg-conf-gdemoted-a");
         String resourceId = requestedLogo(admin, groupLogo(group.groupId()));
@@ -317,76 +297,68 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
                         .formatted(group.groupId(), getCurrentUserId(admin)),
                 "DemoteFromGroupAdminResponse");
 
-        assertThat(confirm(admin, resourceId)).containsEntry("__typename", "UploadNotPermittedError");
+        assertThat(confirm(admin, resourceId)).isEqualTo("RefusedError");
 
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
         verify(s3Client, never()).headObject(any(HeadObjectRequest.class));
     }
 
     @Test
-    void groupArchivedAfterRequest_confirm_returnsTargetArchived_rowStaysRequested() {
+    void groupArchivedAfterRequest_confirm_isRefused_rowStaysRequested() {
         GroupSetup group = groupSetup("lg-conf-garchived");
         String resourceId = requestedLogo(group.creator(), groupLogo(group.groupId()));
         assertMutation(group.creator(), "archiveGroup(groupId: %s)".formatted(group.groupId()), "ArchiveGroupResponse");
 
-        assertThat(confirm(group.creator(), resourceId))
-                .containsEntry("__typename", "InvalidInputError")
-                .containsEntry("field", null)
-                .containsEntry("code", "TARGET_ARCHIVED");
+        assertThat(confirm(group.creator(), resourceId)).isEqualTo("RefusedError");
 
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
         verify(s3Client, never()).headObject(any(HeadObjectRequest.class));
     }
 
     @Test
-    void nonAdminsPendingRow_confirm_returnsUploadNotPermittedError() {
+    void nonAdminsPendingRow_confirm_returnsRefusedError() {
         LeagueSetup setup = leagueSetup("lg-conf-seeded-member", "PUBLIC");
         HttpGraphQlTester member = leagueMember(setup, "lg-conf-seeded-member-m");
         String resourceId = fixtures.seedPendingUpload(
                 "LEAGUE_LOGO", Long.valueOf(setup.leagueId()), getCurrentUserId(member), PNG);
 
-        assertThat(confirm(member, resourceId)).containsEntry("__typename", "UploadNotPermittedError");
+        assertThat(confirm(member, resourceId)).isEqualTo("RefusedError");
 
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
     }
 
     @Test
-    void nonMembersPendingRow_confirm_returnsUploadTargetNotFoundError() {
+    void nonMembersPendingRow_confirm_returnsRefusedError() {
         GroupSetup group = groupSetup("lg-conf-seeded-stranger");
         HttpGraphQlTester stranger = provisioned("lg-conf-seeded-stranger-s");
         String resourceId = fixtures.seedPendingUpload(
                 "GROUP_LOGO", Long.valueOf(group.groupId()), getCurrentUserId(stranger), PNG);
 
-        assertThat(confirm(stranger, resourceId))
-                .containsEntry("__typename", "UploadTargetNotFoundError")
-                .containsEntry("targetId", group.groupId());
+        assertThat(confirm(stranger, resourceId)).isEqualTo("RefusedError");
 
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
     }
 
     @Test
-    void leagueArchivedAfterRequest_confirm_returnsTargetArchived_rowStaysRequested() {
+    void leagueArchivedAfterRequest_confirm_isRefused_rowStaysRequested() {
         LeagueSetup setup = leagueSetup("lg-conf-archived", "PUBLIC");
         String resourceId = requestedLogo(setup.creator(), leagueLogo(setup.leagueId()));
         assertMutation(
                 setup.creator(), "archiveLeague(leagueId: %s)".formatted(setup.leagueId()), "ArchiveLeagueResponse");
 
-        assertThat(confirm(setup.creator(), resourceId))
-                .containsEntry("__typename", "InvalidInputError")
-                .containsEntry("field", null)
-                .containsEntry("code", "TARGET_ARCHIVED");
+        assertThat(confirm(setup.creator(), resourceId)).isEqualTo("RefusedError");
 
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
         verify(s3Client, never()).headObject(any(HeadObjectRequest.class));
     }
 
     @Test
-    void otherAdmin_confirmsSomeoneElsesPendingLogo_returnsResourceNotFoundError() {
+    void otherAdmin_confirmsSomeoneElsesPendingLogo_returnsRefusedError() {
         LeagueSetup setup = leagueSetup("lg-conf-other", "PUBLIC");
         HttpGraphQlTester admin = leagueAdmin(setup, "lg-conf-other-a");
         String resourceId = requestedLogo(admin, leagueLogo(setup.leagueId()));
 
-        assertThat(confirm(setup.creator(), resourceId)).containsEntry("__typename", "ResourceNotFoundError");
+        assertThat(confirm(setup.creator(), resourceId)).isEqualTo("RefusedError");
 
         assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
     }
@@ -407,7 +379,7 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
                 jdbcTemplate,
                 UploadPurpose.LEAGUE_LOGO,
                 Long.valueOf(setup.leagueId()))) {
-            typenames = gate.runInQueueOrder(() -> confirmTypename(admin1, a), () -> confirmTypename(admin2, b));
+            typenames = gate.runInQueueOrder(() -> confirm(admin1, a), () -> confirm(admin2, b));
         }
 
         assertThat(typenames).containsExactly("ConfirmUploadResponse", "ConfirmUploadResponse");
@@ -441,42 +413,36 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void nonAdminMember_deleteLogo_returnsUploadNotPermittedError_rowStays() {
+    void nonAdminMember_deleteLogo_returnsRefusedError_rowStays() {
         LeagueSetup setup = leagueSetup("lg-del-member", "PUBLIC");
         HttpGraphQlTester member = leagueMember(setup, "lg-del-member-m");
         String resourceId = confirmedLogo(setup.creator(), leagueLogo(setup.leagueId()));
 
-        assertThat(remove(member, resourceId)).isEqualTo("UploadNotPermittedError");
+        assertThat(remove(member, resourceId)).isEqualTo("RefusedError");
 
         assertThat(fixtures.status(resourceId)).isEqualTo("PERMANENT");
         verify(s3Client, never()).deleteObject(any(DeleteObjectRequest.class));
     }
 
     @Test
-    void unknownAndUnreadableLogoDeletes_returnIdenticalErrors() {
+    void unreadableLogoDelete_isRefusedLikeAnUnknownOne() {
         GroupSetup group = groupSetup("lg-del-oracle");
         HttpGraphQlTester stranger = provisioned("lg-del-oracle-s");
         String resourceId = confirmedLogo(group.creator(), groupLogo(group.groupId()));
 
-        String foreignTypename = remove(stranger, resourceId);
-        String unknownTypename = remove(stranger, UNKNOWN_ID);
-        String foreignMessage = fixtures.errorMessage(stranger, "deleteResource", "resourceId: " + resourceId);
-        String unknownMessage = fixtures.errorMessage(stranger, "deleteResource", "resourceId: " + UNKNOWN_ID);
-
-        assertThat(unknownTypename).isEqualTo("ResourceNotFoundError");
-        assertThat(foreignTypename).isEqualTo(unknownTypename);
-        assertThat(foreignMessage.replace(resourceId, "<id>")).isEqualTo(unknownMessage.replace(UNKNOWN_ID, "<id>"));
+        assertThat(remove(stranger, resourceId)).isEqualTo("RefusedError");
+        assertThat(remove(stranger, UNKNOWN_ID)).isEqualTo("RefusedError");
         assertThat(fixtures.status(resourceId)).isEqualTo("PERMANENT");
         verify(s3Client, never()).deleteObject(any(DeleteObjectRequest.class));
     }
 
     @Test
-    void stranger_deletesUnlistedLeaguesLogo_returnsResourceNotFoundError_rowStays() {
+    void stranger_deletesUnlistedLeaguesLogo_returnsRefusedError_rowStays() {
         LeagueSetup setup = leagueSetup("lg-del-unlisted", "UNLISTED");
         HttpGraphQlTester stranger = provisioned("lg-del-unlisted-s");
         String resourceId = confirmedLogo(setup.creator(), leagueLogo(setup.leagueId()));
 
-        assertThat(remove(stranger, resourceId)).isEqualTo("ResourceNotFoundError");
+        assertThat(remove(stranger, resourceId)).isEqualTo("RefusedError");
 
         assertThat(fixtures.status(resourceId)).isEqualTo("PERMANENT");
         verify(s3Client, never()).deleteObject(any(DeleteObjectRequest.class));
@@ -644,16 +610,16 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void logoReplaceQueuedFirst_removeIsResourceNotFound_newIsCurrent() throws Exception {
+    void logoReplaceQueuedFirst_removeIsRefused_newIsCurrent() throws Exception {
         LeagueSetup setup = leagueSetup("lg-race-replace", "PUBLIC");
         HttpGraphQlTester admin1 = leagueAdmin(setup, "lg-race-replace-a1");
         HttpGraphQlTester admin2 = leagueAdmin(setup, "lg-race-replace-a2");
         String p = confirmedLogo(admin1, leagueLogo(setup.leagueId()));
         String a = requestedLogo(admin2, leagueLogo(setup.leagueId()));
 
-        List<String> typenames = raceOnLeagueSlot(setup, () -> confirmTypename(admin2, a), () -> remove(admin1, p));
+        List<String> typenames = raceOnLeagueSlot(setup, () -> confirm(admin2, a), () -> remove(admin1, p));
 
-        assertThat(typenames).containsExactly("ConfirmUploadResponse", "ResourceNotFoundError");
+        assertThat(typenames).containsExactly("ConfirmUploadResponse", "RefusedError");
         assertThat(leagueLogoOf(admin1, setup.leagueId())).containsEntry("id", a);
     }
 
@@ -665,7 +631,7 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
         String p = confirmedLogo(admin1, leagueLogo(setup.leagueId()));
         String a = requestedLogo(admin2, leagueLogo(setup.leagueId()));
 
-        List<String> typenames = raceOnLeagueSlot(setup, () -> remove(admin1, p), () -> confirmTypename(admin2, a));
+        List<String> typenames = raceOnLeagueSlot(setup, () -> remove(admin1, p), () -> confirm(admin2, a));
 
         assertThat(typenames).containsExactly("DeleteResourceResponse", "ConfirmUploadResponse");
         assertThat(leagueLogoOf(admin1, setup.leagueId())).containsEntry("id", a);
@@ -830,8 +796,6 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
                             __typename
                             ... on RequestUploadResponse { resourceId }
                             ... on Error { message }
-                            ... on InvalidInputError { field code }
-                            ... on UploadTargetNotFoundError { targetId }
                           }
                         }
                         """.formatted(contextLiteral))
@@ -859,30 +823,11 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
 
     private String confirmedLogo(HttpGraphQlTester t, String contextLiteral) {
         String resourceId = requestedLogo(t, contextLiteral);
-        assertThat(confirmTypename(t, resourceId)).isEqualTo("ConfirmUploadResponse");
+        assertThat(confirm(t, resourceId)).isEqualTo("ConfirmUploadResponse");
         return resourceId;
     }
 
-    @SuppressWarnings("unchecked")
-    private static Map<String, Object> confirm(HttpGraphQlTester t, String resourceId) {
-        return t.document("""
-                        mutation {
-                          confirmUpload(input: { resourceId: %s }) {
-                            __typename
-                            ... on InvalidInputError { field code }
-                            ... on UploadTargetNotFoundError { targetId }
-                          }
-                        }
-                        """.formatted(resourceId))
-                .execute()
-                .errors()
-                .verify()
-                .path("confirmUpload")
-                .entity(Map.class)
-                .get();
-    }
-
-    private String confirmTypename(HttpGraphQlTester t, String resourceId) {
+    private String confirm(HttpGraphQlTester t, String resourceId) {
         return fixtures.typename(t, "confirmUpload", "resourceId: " + resourceId);
     }
 
@@ -898,12 +843,6 @@ class LogoIntegrationTest extends AbstractIntegrationTest {
                 .path("result.__typename")
                 .entity(String.class)
                 .isEqualTo(expectedTypename);
-    }
-
-    private static Map<String, Object> withoutTargetId(Map<String, Object> result) {
-        Map<String, Object> copy = new HashMap<>(result);
-        copy.remove("targetId");
-        return copy;
     }
 
     private List<String> permanentLogoIds(UploadPurpose purpose, String ownerId) {

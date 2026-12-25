@@ -309,9 +309,9 @@ type Query {
     before: String
   ): VolleyballStatsConnection!
   """
-  Resolve a URL to detect its media type, fetch oEmbed/OpenGraph metadata,
-  and check for duplicates. Phase 1 of the Add Link flow.
-  The caller must have a role on the game (participant, editor, or owner).
+  Resolve a URL to detect its media type and fetch oEmbed/OpenGraph metadata. Phase 1 of the Add Link flow.
+  Refused when the caller has no role on the game (participant, editor, or owner) or the game has not started or is
+  cancelled. A URL that cannot be opened, whatever the reason, is something to fix in the input.
   """
   resolveUrl(input: ResolveUrlInput!): ResolveUrlResult!
 }
@@ -477,10 +477,13 @@ type Mutation {
   """
   Add an external link (URL) as a GameMedia item to a game.
   Phase 2 of the Add Link flow -- call resolveUrl first to obtain the preview.
+  Refused for the same reasons as resolveUrl, and the URL is checked again. A URL that is already in the game returns
+  its existing item.
   """
   addGameMediaLink(input: AddGameMediaLinkInput!): AddGameMediaLinkResult!
   """
   Delete a GameMedia item. For uploads, also deletes the backing Resource and S3 object.
+  Refused when the item is gone, or the caller may not delete it.
   """
   deleteGameMedia(input: DeleteGameMediaInput!): DeleteGameMediaResult!
   """
@@ -551,7 +554,7 @@ type Mutation {
   """
   leaveChatRoom(input: LeaveChatRoomInput!): LeaveChatRoomResult!
   """
-  Send a chat message. A media message verifies its upload first (UploadRejectedError, as for confirmUpload).
+  Send a chat message. A media message verifies its upload first, as confirmUpload does (UploadRejectedError).
   """
   sendChatMessage(input: SendChatMessageInput!): SendChatMessageResult!
   """
@@ -656,26 +659,24 @@ type Mutation {
   cancelGameInvitation(input: CancelGameInvitationInput!): CancelGameInvitationResult!
   """
   Request a presigned upload URL. Phase 1 of the upload flow.
-  Checks the target first: UploadTargetNotFoundError when it is missing or not visible, UploadNotPermittedError
-  when the caller may not upload to it, or InvalidInputError with a null field and code
-  TARGET_NOT_ACCEPTING_MEDIA, TARGET_READ_ONLY or TARGET_ARCHIVED.
-  Then checks the declared file: InvalidInputError on mimeType
-  (UNSUPPORTED_FILE_TYPE) or size (FILE_TOO_LARGE). mimeType is matched case-insensitively and without parameters; image/jpg and video/x-m4v are accepted as JPEG and
-  MP4. The PUT must send uploadHeaders verbatim and exactly size bytes.
-  Rate limited (RateLimitedError): bursts of 30, then 30 per minute; bursts of 200, then 200 per hour; refused requests do not count.
+  Refused when the target is gone, archived, read-only or not taking media, or the caller may not upload to it. An empty
+  file, or one whose type or size is not accepted, is something to fix in the input.
+  mimeType is matched case-insensitively and without parameters; image/jpg and video/x-m4v are accepted as JPEG and
+  MP4. A long or blank filename is shortened or replaced. The PUT must send uploadHeaders verbatim and exactly size
+  bytes.
+  Rate limited: bursts of 30, then 30 per minute; bursts of 200, then 200 per hour; refused requests do not count.
   """
   requestUpload(input: RequestUploadInput!): RequestUploadResult!
   """
   Confirm that an upload is complete. Phase 2 of the upload flow.
-  Only the uploader may confirm (anyone else gets ResourceNotFoundError).
-  Re-checks the target as requestUpload does, before reading the stored bytes:
-  UploadTargetNotFoundError, UploadNotPermittedError, or InvalidInputError with a null field (for example
-  TARGET_ARCHIVED).
-  Verifies the stored bytes, then transitions the resource from REQUESTED to PERMANENT. UploadRejectedError when nothing is stored yet or the bytes are not an allowed format of the declared kind.
+  Refused when the upload is gone, is not the caller's or was requested for game or chat media, or when requestUpload
+  would refuse the target now.
+  Verifies the stored bytes, then transitions the resource from REQUESTED to PERMANENT. Bytes that are not an allowed
+  format of the declared kind are something to fix in the input: the stored file is deleted, so request a new upload.
+  When nothing is stored yet, the answer is a top-level error: PUT the file and confirm again.
   Not needed for chat media — sendChatMessage confirms chat resources automatically.
   Not needed for game media — use confirmGameMediaUpload instead.
-  For userProfilePicture, leagueLogo, groupLogo and organizationLogo uploads. A resourceId requested for game or
-  chat media returns ResourceNotFoundError.
+  For userProfilePicture, leagueLogo, groupLogo and organizationLogo uploads.
   Replaces the target's current file (the caller's profile picture, or the logo); the previous file is deleted
   after commit. Do not deleteResource the old one.
   """
@@ -683,17 +684,17 @@ type Mutation {
   """
   Confirm a game media upload. Creates the GameMedia record.
   Phase 2 of the upload flow for game media specifically.
-  An unreadable or missing game returns GameNotFoundError; lacking game_media:create is top-level FORBIDDEN. The game must be IN_PROGRESS, COMPLETE or FINALIZED (GameNotInProgressError). A resourceId not requested for game media, or requested by another user, returns ResourceNotFoundError.
-  The stored bytes are verified as for confirmUpload (UploadRejectedError).
+  Refused when the game is gone or is not IN_PROGRESS, COMPLETE or FINALIZED, the caller may not add media to it, or the
+  upload is gone, is not the caller's or was not requested for game media.
+  The stored bytes are verified as for confirmUpload.
   """
   confirmGameMediaUpload(input: ConfirmGameMediaUploadInput!): ConfirmGameMediaUploadResult!
   """
   Delete a confirmed file and its backing object. For profile pictures and logos; game and chat media are
-  removed through deleteGameMedia and deleteChatMessage, and their ids return ResourceNotFoundError. An
-  unconfirmed upload cannot be deleted (ResourceNotFoundError); it expires on its own. Authorized like an upload
-  to the file's target: a profile picture by its owner, a logo by an admin of its league, group or organization,
-  even an archived one. A target the caller cannot see returns ResourceNotFoundError; a refusal returns
-  UploadNotPermittedError.
+  removed through deleteGameMedia and deleteChatMessage. An unconfirmed upload expires on its own. Authorized like an
+  upload to the file's target: a profile picture by its owner, a logo by an admin of its league, group or organization,
+  even an archived one.
+  Refused when the file is gone, unconfirmed, or game or chat media, or the caller may not delete it.
   """
   deleteResource(input: DeleteResourceInput!): DeleteResourceResult!
 }

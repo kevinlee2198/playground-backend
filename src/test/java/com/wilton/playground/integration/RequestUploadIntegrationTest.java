@@ -1,5 +1,7 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.UploadTestFixtures.INPUT;
+import static com.wilton.playground.integration.UploadTestFixtures.REFUSED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -23,6 +25,7 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
 
     private static final String UPLOAD_URL = "https://bucket.test/put";
     private static final String UNKNOWN_ID = "999999999";
+    private static final String PROFILE_PICTURE = "userProfilePicture: { placeholder: true }";
 
     @Autowired
     private S3Client s3Client;
@@ -104,107 +107,53 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void stranger_publicGame_returnsUploadNotPermittedError_noRow() {
+    void stranger_publicGame_isRefused_noRow_noUrl() {
         String gameId = gameWithPlayer();
         startGame(owner, gameId);
 
-        Map<String, Object> result = requestUpload(stranger, gameMedia(gameId));
+        assertThat(requestUpload(stranger, gameMedia(gameId))).isEqualTo(REFUSED);
 
-        assertThat(result)
-                .containsEntry("__typename", "UploadNotPermittedError")
-                .containsEntry("message", "You don't have permission to change this.");
         assertThat(resourceRows()).isZero();
+        verify(s3Presigner, never()).presignPutObject(any(PutObjectPresignRequest.class));
     }
 
     @Test
-    void unknownGame_andUnreadablePrivateGame_returnIdenticalErrors() {
+    void unreadablePrivateGame_isRefusedLikeAnUnknownOne() {
         String privateGameId = createBasketballGame(owner, "PRIVATE");
         startGame(owner, privateGameId);
 
-        Map<String, Object> unknown = requestUpload(stranger, gameMedia(UNKNOWN_ID));
-        Map<String, Object> unreadable = requestUpload(stranger, gameMedia(privateGameId));
+        assertThat(requestUpload(stranger, gameMedia(privateGameId))).isEqualTo(REFUSED);
+        assertThat(requestUpload(stranger, gameMedia(UNKNOWN_ID))).isEqualTo(REFUSED);
 
-        assertThat(unknown).containsEntry("__typename", "UploadTargetNotFoundError");
-        assertThat(unreadable.get("__typename")).isEqualTo(unknown.get("__typename"));
-        assertThat(unreadable.get("message")).isEqualTo(unknown.get("message"));
-        assertThat(unknown).containsEntry("targetId", UNKNOWN_ID);
-        assertThat(unreadable).containsEntry("targetId", privateGameId);
         assertThat(resourceRows()).isZero();
     }
 
     @Test
-    void participant_scheduledGame_returnsInvalidInputError() {
+    void participant_scheduledGame_isRefused() {
         String gameId = gameWithPlayer();
 
-        Map<String, Object> result = requestUpload(player, gameMedia(gameId));
+        assertThat(requestUpload(player, gameMedia(gameId))).isEqualTo(REFUSED);
 
-        assertThat(result)
-                .containsEntry("__typename", "InvalidInputError")
-                .containsEntry("message", "Media can't be added to this game right now.")
-                .containsEntry("field", null)
-                .containsEntry("code", "TARGET_NOT_ACCEPTING_MEDIA");
         assertThat(resourceRows()).isZero();
     }
 
     @Test
-    void nonMember_chatMedia_returnsUploadTargetNotFoundError() {
+    void roomOfWhichCallerIsNotAMember_isRefusedLikeAnUnknownOne() {
         String roomId = createGroupChat(owner, playerId);
 
-        Map<String, Object> result = requestUpload(stranger, chatMedia(roomId));
+        assertThat(requestUpload(stranger, chatMedia(roomId))).isEqualTo(REFUSED);
+        assertThat(requestUpload(stranger, chatMedia(UNKNOWN_ID))).isEqualTo(REFUSED);
 
-        assertThat(result)
-                .containsEntry("__typename", "UploadTargetNotFoundError")
-                .containsEntry("targetId", roomId);
         assertThat(resourceRows()).isZero();
     }
 
     @Test
-    void unknownRoom_andRoomOfWhichCallerIsNotAMember_returnIdenticalErrors() {
-        String roomId = createGroupChat(owner, playerId);
-
-        Map<String, Object> unknown = requestUpload(stranger, chatMedia(UNKNOWN_ID));
-        Map<String, Object> notMember = requestUpload(stranger, chatMedia(roomId));
-
-        assertThat(unknown).containsEntry("__typename", "UploadTargetNotFoundError");
-        assertThat(notMember.get("__typename")).isEqualTo(unknown.get("__typename"));
-        assertThat(notMember.get("message")).isEqualTo(unknown.get("message"));
-        assertThat(resourceRows()).isZero();
-    }
-
-    @Test
-    void member_readOnlyRoom_returnsInvalidInputError() {
+    void readOnlyRoom_isRefused() {
         String roomId = readOnlyGroupRoom(owner);
 
-        Map<String, Object> result = requestUpload(owner, chatMedia(roomId));
+        assertThat(requestUpload(owner, chatMedia(roomId))).isEqualTo(REFUSED);
 
-        assertThat(result)
-                .containsEntry("__typename", "InvalidInputError")
-                .containsEntry("message", "This conversation is read-only.")
-                .containsEntry("field", null)
-                .containsEntry("code", "TARGET_READ_ONLY");
         assertThat(resourceRows()).isZero();
-    }
-
-    @Test
-    void nonMember_readOnlyRoom_returnsUploadTargetNotFoundError() {
-        String roomId = readOnlyGroupRoom(owner);
-
-        Map<String, Object> result = requestUpload(stranger, chatMedia(roomId));
-
-        assertThat(result)
-                .containsEntry("__typename", "UploadTargetNotFoundError")
-                .containsEntry("targetId", roomId);
-    }
-
-    @Test
-    void refusedRequest_presignsNothing() {
-        String gameId = gameWithPlayer();
-        startGame(owner, gameId);
-
-        Map<String, Object> result = requestUpload(stranger, gameMedia(gameId));
-
-        assertThat(result).containsEntry("__typename", "UploadNotPermittedError");
-        verify(s3Presigner, never()).presignPutObject(any(PutObjectPresignRequest.class));
     }
 
     @Test
@@ -226,8 +175,6 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(succeeded).isGreaterThanOrEqualTo(30);
         assertThat(limited).isNotNull();
-        assertThat(limited.get("retryAfterSeconds")).isInstanceOf(Integer.class);
-        assertThat((Integer) limited.get("retryAfterSeconds")).isGreaterThanOrEqualTo(1);
         assertThat((String) limited.get("reference")).hasSize(36);
     }
 
@@ -239,59 +186,60 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
         for (int i = 0; i < 31; i++) {
             Map<String, Object> rejected =
                     request(player, gameMedia(gameId), "f.png", "image/png", 10L * 1024 * 1024 + 1);
-            assertThat(rejected).containsEntry("__typename", "InvalidInputError");
+            assertThat(rejected).isEqualTo(INPUT);
         }
 
         assertThat(requestUpload(player, gameMedia(gameId))).containsEntry("__typename", "RequestUploadResponse");
     }
 
     @Test
-    void pdfAsProfilePicture_returnsUnsupportedFileType() {
-        Map<String, Object> result =
-                request(player, "userProfilePicture: { placeholder: true }", "f.pdf", "application/pdf", 1024L);
+    void pdfAsProfilePicture_isInput() {
+        assertThat(request(player, PROFILE_PICTURE, "f.pdf", "application/pdf", 1024L))
+                .isEqualTo(INPUT);
 
-        assertFileRejected(result, "mimeType", "UNSUPPORTED_FILE_TYPE", "This file type can't be uploaded here.");
+        assertThat(resourceRows()).isZero();
     }
 
     @Test
-    void svgOnChat_returnsUnsupportedFileType() {
+    void svgOnChat_isInput() {
         String roomId = createGroupChat(owner, playerId);
 
-        Map<String, Object> result = request(owner, chatMedia(roomId), "f.svg", "image/svg+xml", 1024L);
+        assertThat(request(owner, chatMedia(roomId), "f.svg", "image/svg+xml", 1024L))
+                .isEqualTo(INPUT);
 
-        assertFileRejected(result, "mimeType", "UNSUPPORTED_FILE_TYPE", "This file type can't be uploaded here.");
+        assertThat(resourceRows()).isZero();
     }
 
     @Test
-    void heicOnGame_returnsUnsupportedFileType() {
+    void heicOnGame_isInput() {
         String gameId = gameWithPlayer();
         startGame(owner, gameId);
 
-        Map<String, Object> result = request(player, gameMedia(gameId), "f.heic", "image/heic", 1024L);
+        assertThat(request(player, gameMedia(gameId), "f.heic", "image/heic", 1024L))
+                .isEqualTo(INPUT);
 
-        assertFileRejected(result, "mimeType", "UNSUPPORTED_FILE_TYPE", "This file type can't be uploaded here.");
+        assertThat(resourceRows()).isZero();
     }
 
     @Test
-    void oversizeImageOnGame_returnsFileTooLarge() {
+    void oversizeImageOnGame_isInput() {
         String gameId = gameWithPlayer();
         startGame(owner, gameId);
 
-        Map<String, Object> result = request(player, gameMedia(gameId), "f.png", "image/png", 10L * 1024 * 1024 + 1);
+        assertThat(request(player, gameMedia(gameId), "f.png", "image/png", 10L * 1024 * 1024 + 1))
+                .isEqualTo(INPUT);
 
-        assertFileRejected(result, "size", "FILE_TOO_LARGE", "This file is too large.");
+        assertThat(resourceRows()).isZero();
     }
 
     @Test
-    void strangerWithPdf_privateGame_getsTargetNotFound_notFileError() {
+    void strangerWithPdf_privateGame_isRefused_notInput() {
         String gameId = createBasketballGame(owner, "PRIVATE");
         startGame(owner, gameId);
 
-        Map<String, Object> result = request(stranger, gameMedia(gameId), "f.pdf", "application/pdf", 1024L);
+        assertThat(request(stranger, gameMedia(gameId), "f.pdf", "application/pdf", 1024L))
+                .isEqualTo(REFUSED);
 
-        assertThat(result)
-                .containsEntry("__typename", "UploadTargetNotFoundError")
-                .containsEntry("targetId", gameId);
         assertThat(resourceRows()).isZero();
     }
 
@@ -304,6 +252,36 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(result).containsEntry("__typename", "RequestUploadResponse");
         assertThat(fixtures.filename((String) result.get("resourceId"))).isEqualTo("ab.png");
+    }
+
+    @Test
+    void emptyFile_isInput_noRow() {
+        assertThat(request(player, PROFILE_PICTURE, "f.png", "image/png", 0L)).isEqualTo(INPUT);
+
+        assertThat(resourceRows()).isZero();
+    }
+
+    @Test
+    void blankType_isInput_noRow() {
+        assertThat(request(player, PROFILE_PICTURE, "f.png", " ", 1024L)).isEqualTo(INPUT);
+
+        assertThat(resourceRows()).isZero();
+    }
+
+    @Test
+    void overLongFilename_isStoredShortened() {
+        Map<String, Object> result = request(player, PROFILE_PICTURE, "a".repeat(300) + ".png", "image/png", 1024L);
+
+        assertThat(result).containsEntry("__typename", "RequestUploadResponse");
+        assertThat(fixtures.filename((String) result.get("resourceId"))).isEqualTo("a".repeat(255));
+    }
+
+    @Test
+    void blankFilename_isStoredAsUpload() {
+        Map<String, Object> result = request(player, PROFILE_PICTURE, " ", "image/png", 1024L);
+
+        assertThat(result).containsEntry("__typename", "RequestUploadResponse");
+        assertThat(fixtures.filename((String) result.get("resourceId"))).isEqualTo("upload.png");
     }
 
     @Test
@@ -332,9 +310,7 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
                             __typename
                             ... on RequestUploadResponse { uploadUrl uploadHeaders { name value } resourceId }
                             ... on Error { message }
-                            ... on InvalidInputError { field code }
-                            ... on UploadTargetNotFoundError { targetId }
-                            ... on RateLimitedError { retryAfterSeconds reference }
+                            ... on RateLimitedError { reference }
                           }
                         }
                         """.formatted(contextLiteral))
@@ -347,15 +323,6 @@ class RequestUploadIntegrationTest extends AbstractIntegrationTest {
                 .path("requestUpload")
                 .entity(Map.class)
                 .get();
-    }
-
-    private void assertFileRejected(Map<String, Object> result, String field, String code, String message) {
-        assertThat(result)
-                .containsEntry("__typename", "InvalidInputError")
-                .containsEntry("field", field)
-                .containsEntry("code", code)
-                .containsEntry("message", message);
-        assertThat(resourceRows()).isZero();
     }
 
     private static String gameMedia(String gameId) {

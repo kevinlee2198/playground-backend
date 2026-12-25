@@ -1,8 +1,9 @@
 package com.wilton.playground.resource.service.impl;
 
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.exception.InvalidInputException;
+import com.wilton.playground.common.exception.InputNotAcceptedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.exception.SizeException;
 import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.ResourceAttributeEnricher;
@@ -25,9 +26,6 @@ import com.wilton.playground.resource.service.dto.DeleteOutcome;
 import com.wilton.playground.resource.service.dto.PresignedUpload;
 import com.wilton.playground.resource.service.dto.PresignedUrlResponse;
 import com.wilton.playground.resource.service.dto.RequestUploadRequest;
-import com.wilton.playground.resource.service.exception.UploadNotPermittedException;
-import com.wilton.playground.resource.service.exception.UploadTargetNotFoundException;
-import com.wilton.playground.resource.service.exception.UploadTargetUnavailableException;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.time.Instant;
 import java.util.Collection;
@@ -36,7 +34,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
-import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -86,11 +83,7 @@ class ResourceServiceImpl implements ResourceService {
     @Override
     @Transactional
     public PresignedUrlResponse requestUpload(RequestUploadRequest request, PlaygroundPrincipal principal) {
-        authorizeTarget(
-                request.purpose(),
-                request.targetId(),
-                principal,
-                () -> new UploadTargetNotFoundException(request.targetId()));
+        authorizeTarget(request.purpose(), request.targetId(), principal);
         FileFormat format = acceptedFormat(request);
         uploadRateLimiter.consume(principal.id());
 
@@ -108,8 +101,6 @@ class ResourceServiceImpl implements ResourceService {
         resourceMetadata = resourceMetadataRepository.save(resourceMetadata);
 
         PresignedUpload upload = s3StorageClient.presignUpload(key, format.mimeType(), request.size());
-
-        log.debug("Upload requested for resource {}", resourceMetadata.getId());
         return new PresignedUrlResponse(upload.url(), upload.headers(), key, resourceMetadata.getId());
     }
 
@@ -117,9 +108,12 @@ class ResourceServiceImpl implements ResourceService {
         UploadPurpose purpose = request.purpose();
         FileFormat format = FileFormat.fromMime(request.mimeType())
                 .filter(purpose::allows)
-                .orElseThrow(() -> new InvalidInputException("mimeType", "UNSUPPORTED_FILE_TYPE"));
+                .orElseThrow(InputNotAcceptedException::new);
+        if (request.size() < 1) {
+            throw new InputNotAcceptedException();
+        }
         if (request.size() > purpose.maxBytes(format)) {
-            throw new InvalidInputException("size", "FILE_TOO_LARGE");
+            throw new SizeException();
         }
         return format;
     }
@@ -129,27 +123,15 @@ class ResourceServiceImpl implements ResourceService {
     public ResourceMetadata confirmUpload(Long resourceId, PlaygroundPrincipal principal) {
         ResourceMetadata pending =
                 lockPending(resourceId, row -> row.getPurpose().confirmedGenerically(), principal);
-        authorizeTarget(
-                pending.getPurpose(),
-                pending.getOwnerEntityId(),
-                principal,
-                () -> new UploadTargetNotFoundException(pending.getOwnerEntityId()));
-        ResourceMetadata saved = verifyAndPromote(pending, null);
-        log.debug("Upload confirmed for resource {}", resourceId);
-        return saved;
+        authorizeTarget(pending.getPurpose(), pending.getOwnerEntityId(), principal);
+        return verifyAndPromote(pending, null);
     }
 
-    private void authorizeTarget(
-            UploadPurpose purpose,
-            Long targetId,
-            PlaygroundPrincipal principal,
-            Supplier<? extends RuntimeException> notFound) {
+    private void authorizeTarget(UploadPurpose purpose, Long targetId, PlaygroundPrincipal principal) {
         switch (uploadTargetGuards.forPurpose(purpose).check(purpose, targetId, principal)) {
             case UploadTargetDecision.Allowed _ -> {}
-            case UploadTargetDecision.NotFound _ -> throw notFound.get();
-            case UploadTargetDecision.Denied _ -> throw new UploadNotPermittedException();
-            case UploadTargetDecision.Unavailable unavailable ->
-                throw new UploadTargetUnavailableException(unavailable.code());
+            case UploadTargetDecision.NotFound _, UploadTargetDecision.Denied _, UploadTargetDecision.Unavailable _ ->
+                throw new ResourceNotFoundException("upload target", "id", targetId);
         }
     }
 
@@ -242,8 +224,7 @@ class ResourceServiceImpl implements ResourceService {
                 .orElseThrow(() -> new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId));
 
         FileFormat format = FileFormat.fromMime(resourceMetadata.getMimeType())
-                .orElseThrow(() ->
-                        new IllegalStateException("Stored resource " + resourceId + " has a non-canonical MIME type"));
+                .orElseThrow(() -> new IllegalStateException("Stored resource has a non-canonical MIME type"));
         return s3StorageClient.generatePresignedDownloadUrl(
                 resourceMetadata.getKey(),
                 format.mimeType(),
@@ -264,9 +245,8 @@ class ResourceServiceImpl implements ResourceService {
         Long owner = resourceMetadata.getOwnerEntityId();
         switch (uploadTargetGuards.forPurpose(purpose).check(purpose, owner, principal)) {
             case UploadTargetDecision.Allowed _, UploadTargetDecision.Unavailable _ -> {}
-            case UploadTargetDecision.NotFound _ ->
+            case UploadTargetDecision.NotFound _, UploadTargetDecision.Denied _ ->
                 throw new ResourceNotFoundException(RESOURCE_NAME, "id", resourceId);
-            case UploadTargetDecision.Denied _ -> throw new UploadNotPermittedException();
         }
 
         if (purpose.single()) {
@@ -280,7 +260,6 @@ class ResourceServiceImpl implements ResourceService {
 
         resourceMetadataRepository.delete(resourceMetadata);
         deleteBackingFileAfterCommit(resourceMetadata);
-        log.debug("Resource {} deleted", resourceId);
     }
 
     @Override
@@ -292,11 +271,9 @@ class ResourceServiceImpl implements ResourceService {
 
         resourceMetadataRepository.delete(resourceMetadata);
         deleteBackingFileAfterCommit(resourceMetadata);
-        log.debug("Resource {} deleted by owning module", resourceId);
     }
 
     private void deleteBackingFileAfterCommit(ResourceMetadata resource) {
-        Long id = resource.getId();
         String key = resource.getKey();
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
@@ -304,10 +281,7 @@ class ResourceServiceImpl implements ResourceService {
                 try {
                     s3StorageClient.deleteObject(key);
                 } catch (RuntimeException e) {
-                    log.warn(
-                            "orphaned_object resourceId={} reason={}",
-                            id,
-                            e.getClass().getSimpleName());
+                    log.warn("orphaned_object reason={}", e.getClass().getSimpleName());
                 }
             }
         });

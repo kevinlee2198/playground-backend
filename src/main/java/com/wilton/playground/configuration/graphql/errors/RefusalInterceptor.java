@@ -13,6 +13,7 @@ import org.aopalliance.intercept.MethodInterceptor;
 import org.aopalliance.intercept.MethodInvocation;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.security.access.AccessDeniedException;
 
 class RefusalInterceptor implements MethodInterceptor {
@@ -21,32 +22,30 @@ class RefusalInterceptor implements MethodInterceptor {
 
     private static final String OUR_PACKAGE = "com.wilton.playground.";
 
-    private static final int RETRY_AFTER_SECONDS = 60;
-
     @Override
     public Object invoke(MethodInvocation invocation) throws Throwable {
-        Method mutation = invocation.getMethod();
-        if (mutation.getReturnType() != Object.class || UnconvertedMutations.NAMES.contains(mutation.getName())) {
+        Method handler = invocation.getMethod();
+        if (handler.getReturnType() != Object.class || UnconvertedMutations.NAMES.contains(handler.getName())) {
             return invocation.proceed();
         }
         try {
             return invocation.proceed();
         } catch (RefusedException | AccessDeniedException refusal) {
-            return new RefusedError(logged(mutation, refusal));
+            return new RefusedError(logged(handler, refusal));
         } catch (InputException refusal) {
-            return new InputError(logged(mutation, refusal));
+            return new InputError(logged(handler, refusal));
         } catch (RateLimitedException refusal) {
-            return new RateLimitedError("Too many in a short time", RETRY_AFTER_SECONDS, logged(mutation, refusal));
+            return new RateLimitedError(logged(handler, refusal));
         }
     }
 
-    private static String logged(Method mutation, RuntimeException refusal) {
+    private static String logged(Method handler, RuntimeException refusal) {
         String reference = RequestReference.current();
         StackTraceElement origin = originOf(refusal);
         String className = origin.getClassName();
         log.info(
-                "Refused Mutation.{}: {} at {}.{}, reference {}",
-                mutation.getName(),
+                "Refused {}: {} at {}.{}, reference {}",
+                (handler.isAnnotationPresent(MutationMapping.class) ? "Mutation." : "Query.") + handler.getName(),
                 refusal.getClass().getSimpleName(),
                 className.substring(className.lastIndexOf('.') + 1),
                 origin.getMethodName(),

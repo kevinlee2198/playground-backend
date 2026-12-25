@@ -188,7 +188,7 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
         assertThat(mutationTypename(
                         stranger,
                         "addGameMediaLink(input: { gameId: %s, url: \"%s\" })".formatted(gameId, YOUTUBE_URL)))
-                .isEqualTo("GameNotFoundError");
+                .isEqualTo("RefusedError");
         assertThat(mutationTypename(
                         stranger,
                         StatsTestClient.call(
