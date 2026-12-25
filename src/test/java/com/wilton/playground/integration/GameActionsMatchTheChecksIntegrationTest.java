@@ -595,6 +595,11 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
         switch (row.mutation()) {
             case SAVE_ANOTHERS_STATS, SAVE_OWN_AND_ANOTHERS_STATS ->
                 change(owner, addTo(otherTeamOf(gameId), otherEditor));
+            case SAVE_SETS -> {
+                if (row.place() == SINGLES) {
+                    change(owner, JOIN_SINGLES.formatted(gameId, null, null, null, otherEditor.id()));
+                }
+            }
             case CONFIRM_UPLOAD ->
                 uploads.seedPendingUpload(
                         "GAME_MEDIA",
