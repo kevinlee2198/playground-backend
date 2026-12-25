@@ -226,19 +226,29 @@ class GameScoreServiceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void singles_haveAWinner() {
-        Sides sides = twoPlayers(SportType.TENNIS);
+    void severalGames_haveEachTheirOwnResult() {
+        Sides teams = twoTeams(SportType.BASKETBALL);
+        Sides players = twoPlayers(SportType.TENNIS);
+        Game withoutSides = saveGame(SportType.VOLLEYBALL);
+        save(teams, new Points(3), new Points(2));
+        save(players, new Tennis(List.of(new TennisSet(4, null))), new Tennis(List.of(new TennisSet(6, null))));
 
-        save(sides, new Tennis(List.of(new TennisSet(4, null))), new Tennis(List.of(new TennisSet(6, null))));
-
-        assertThat(resultOf(sides)).isEqualTo(new Winner(sides.second()));
+        assertThat(gameScoreService.resultsOf(
+                        List.of(teams.game().getId(), players.game().getId(), withoutSides.getId())))
+                .isEqualTo(Map.of(
+                        teams.game().getId(),
+                        new Winner(teams.first()),
+                        players.game().getId(),
+                        new Winner(players.second()),
+                        withoutSides.getId(),
+                        new NotEntered()));
     }
 
     @Test
     void threeTeams_haveNoResult() {
         Sides sides = twoTeams(SportType.BASKETBALL);
         save(sides, new Points(3), new Points(2));
-        saveTeam(sides.game());
+        jdbc.update("INSERT INTO points_score (team_instance_id, points) VALUES (?, 1)", saveTeam(sides.game()));
 
         assertThat(resultOf(sides)).isEqualTo(new NotEntered());
     }
