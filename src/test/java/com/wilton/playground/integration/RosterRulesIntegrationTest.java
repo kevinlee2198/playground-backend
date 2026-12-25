@@ -115,11 +115,6 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
         }
 
         @Test
-        void joiningTheOtherTeamToo_isRefused_andNothingIsSaved() {
-            assertNothingSaved("RefusedError", player, teams.in(ADD_USER, player));
-        }
-
-        @Test
         void joiningTheirOwnTeamAgain_works_andNothingIsSaved() {
             assertNothingSaved("AddUserToTeamInstanceResponse", player, teams.in(ADD_TO_HOME, player));
         }

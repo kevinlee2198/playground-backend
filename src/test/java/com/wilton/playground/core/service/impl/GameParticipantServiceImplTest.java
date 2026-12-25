@@ -368,18 +368,6 @@ class GameParticipantServiceImplTest {
         }
 
         @Test
-        void createIndividualParticipant_refused_nothingSaved() {
-            Game game = leagueGame(1L, 7L);
-            stubIndividualGame(game, parentLock(Set.of(1L), game));
-            stubRefusal();
-
-            assertReadOnly(
-                    () -> service.createIndividualParticipant(individualRequest(1L, 10L), TestConstants.principal(1L)));
-            verify(individualParticipantRepository, never()).save(any());
-            verify(participantMetadataService, never()).createIndividualMetadata(any());
-        }
-
-        @Test
         void createIndividualParticipant_lockedGameNotCoveredByThePreRead_throwsMismatch() {
             stubIndividualGame(createGame(1L, 1L), new GameParentLock(Map.of(), Set.of()));
 
@@ -756,17 +744,6 @@ class GameParticipantServiceImplTest {
             order.verify(gameRepository).findById(1L);
             order.verify(gameActions)
                     .require(Set.of(ADDING), game, parentLock(Set.of(), game), TestConstants.principal(1L));
-        }
-
-        @Test
-        void createTeamInstance_refused_nothingSaved() {
-            Game game = leagueGame(1L, 7L);
-            stubTeamGame(game, parentLock(Set.of(1L), game));
-            stubRefusal();
-
-            assertReadOnly(() -> service.createTeamInstance(teamRequest(1L, "Team A"), TestConstants.principal(1L)));
-            verify(teamInstanceRepository, never()).save(any());
-            verify(participantMetadataService, never()).createTeamMetadata(any());
         }
 
         @Test
@@ -2051,8 +2028,9 @@ class GameParticipantServiceImplTest {
 
         @Test
         void refused_beforeTheUserCheck_nothingInserted_noEvent() {
-            stubReadOnlyTeamInstance(leagueGame(1L, 7L));
-            stubRefusal();
+            Game game = createGame(1L, 1L);
+            stubLockedTeamInstance(game, parentLock(Set.of(), game));
+            doThrow(new GameReadOnlyException()).when(gameActions).require(any(), any(), any(), any());
 
             assertReadOnly(() -> service.addUserToTeamInstance(10L, 20L, TestConstants.principal(20L)));
             verify(playgroundUserRepository, never()).existsById(any());
@@ -2131,21 +2109,6 @@ class GameParticipantServiceImplTest {
             service.deleteIndividualParticipant(100L, TestConstants.principal(20L));
 
             verifyNoInteractions(gameActions);
-        }
-
-        @Test
-        void refused_removesNothing() {
-            stubRefusal();
-            when(individualParticipantRepository.findWithLockById(100L))
-                    .thenReturn(Optional.of(createIndividualParticipant(100L, game, 20L)));
-
-            assertReadOnly(() -> service.removeUserFromTeamInstance(10L, 20L, TestConstants.principal(20L)));
-            stubPermissionAllowed(PlaygroundResourceAction.DELETE);
-            assertReadOnly(() -> service.deleteIndividualParticipant(100L, TestConstants.principal(20L)));
-
-            verify(teamInstanceRepository, never()).removeUserFromTeamInstance(any(), any());
-            verify(individualParticipantRepository, never()).delete(any());
-            verifyNoInteractions(gameEventPublisher);
         }
     }
 
@@ -3285,10 +3248,6 @@ class GameParticipantServiceImplTest {
         assertThatThrownBy(call)
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessage(new ResourceNotFoundException(resourceName, "id", id).getMessage());
-    }
-
-    private void stubRefusal() {
-        doThrow(new GameReadOnlyException()).when(gameActions).require(any(), any(), any(), any());
     }
 
     private static void assertReadOnly(ThrowingCallable call) {

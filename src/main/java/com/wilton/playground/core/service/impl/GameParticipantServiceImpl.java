@@ -202,11 +202,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
             throw new ResourceNotFoundException("user", "id", userId);
         }
 
-        gameActions.require(
-                ownOrOrganizers(userId.equals(principal.id()), GameQuestion.ofGame(game.getId(), Action.JOIN)),
-                game,
-                parentLock,
-                principal);
+        requireMayAdd(userId, GameQuestion.ofGame(game.getId(), Action.JOIN), game, parentLock, principal);
 
         IndividualParticipant individualParticipant = new IndividualParticipant();
         individualParticipant.setUserId(userId);
@@ -851,9 +847,9 @@ class GameParticipantServiceImpl implements GameParticipantService {
             return locked.team();
         }
         Game game = locked.team().getGame();
-        gameActions.require(
-                ownOrOrganizers(
-                        userId.equals(principal.id()), GameQuestion.ofTeam(game.getId(), teamInstanceId, Action.JOIN)),
+        requireMayAdd(
+                userId,
+                GameQuestion.ofTeam(game.getId(), teamInstanceId, Action.JOIN),
                 game,
                 locked.parentLock(),
                 principal);
@@ -981,14 +977,18 @@ class GameParticipantServiceImpl implements GameParticipantService {
         return teamInstance;
     }
 
-    private void requireMayLeave(Game game, GameParentLock parentLock, PlaygroundPrincipal principal) {
-        gameActions.require(
-                ownOrOrganizers(true, GameQuestion.ofGame(game.getId(), Action.LEAVE)), game, parentLock, principal);
+    private void requireMayAdd(
+            Long userId, GameQuestion joining, Game game, GameParentLock parentLock, PlaygroundPrincipal principal) {
+        GameQuestion adding = GameQuestion.ofGame(game.getId(), Action.ADD_PARTICIPANTS);
+        Set<GameQuestion> anyOf = userId.equals(principal.id()) ? Set.of(joining, adding) : Set.of(adding);
+        gameActions.require(anyOf, game, parentLock, principal);
     }
 
-    private static Set<GameQuestion> ownOrOrganizers(boolean forThemself, GameQuestion own) {
-        GameQuestion organizers = GameQuestion.ofGame(own.gameId(), Action.ADD_PARTICIPANTS);
-        return forThemself ? Set.of(own, organizers) : Set.of(organizers);
+    private void requireMayLeave(Game game, GameParentLock parentLock, PlaygroundPrincipal principal) {
+        Set<GameQuestion> anyOf = Set.of(
+                GameQuestion.ofGame(game.getId(), Action.LEAVE),
+                GameQuestion.ofGame(game.getId(), Action.ADD_PARTICIPANTS));
+        gameActions.require(anyOf, game, parentLock, principal);
     }
 
     private void lockGames(GameParentLock parentLock) {

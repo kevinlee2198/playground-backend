@@ -471,11 +471,7 @@ class UserRosterCommandsImpl implements UserRosterCommands {
 
     private void authorize(
             String kind, PlaygroundResourceAction action, List<RosterCheck> checks, PlaygroundPrincipal principal) {
-        authorize(kind, action, checks, denied(action, kind), principal);
-    }
-
-    private static String denied(PlaygroundResourceAction action, String kind) {
-        return "User cannot " + action + " on " + kind;
+        authorize(kind, action, checks, "User cannot " + action + " on " + kind, principal);
     }
 
     private void authorize(
