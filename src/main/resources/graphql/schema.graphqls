@@ -393,7 +393,7 @@ type Mutation {
   Each account added by someone else to a game whose result was entered after it was played is told with an
   AddedToGameNotification the first time it is added to that game.
   Refused when the team is full or gone, the Game is cancelled or forfeited, the caller may not add the account, the
-  caller already plays on another team of the Game, the account took itself off a game whose result was entered after it
+  caller joins while on another team of the Game, the account took itself off a game whose result was entered after it
   was played, or the Game's League or Group is archived.
   Someone who is on the team already counts as added.
   """
