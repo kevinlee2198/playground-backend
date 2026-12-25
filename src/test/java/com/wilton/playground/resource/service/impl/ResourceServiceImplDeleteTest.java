@@ -34,12 +34,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
@@ -190,19 +192,14 @@ class ResourceServiceImplDeleteTest {
         verifyNoInteractions(permissionService);
     }
 
-    @Test
-    void guardNotFound_isResourceNotFound_deletesNothing_noSlot() {
-        guardDecides(new UploadTargetDecision.NotFound());
-
-        assertResourceNotFound(() -> service.deleteResource(RESOURCE_ID, principal));
-
-        verifyNoInteractions(advisoryLock);
-        assertNothingDeleted();
+    static Stream<UploadTargetDecision> refusals() {
+        return Stream.of(new UploadTargetDecision.NotFound(), new UploadTargetDecision.Denied());
     }
 
-    @Test
-    void guardDenied_isResourceNotFound_deletesNothing_noSlot() {
-        guardDecides(new UploadTargetDecision.Denied());
+    @ParameterizedTest
+    @MethodSource("refusals")
+    void guardRefusal_isResourceNotFound_deletesNothing_noSlot(UploadTargetDecision refusal) {
+        guardDecides(refusal);
 
         assertResourceNotFound(() -> service.deleteResource(RESOURCE_ID, principal));
 

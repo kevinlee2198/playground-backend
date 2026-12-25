@@ -57,6 +57,12 @@ class UrlResolutionServiceImplTest {
         }
 
         @Test
+        void rejects_malformedUrls() {
+            assertThatThrownBy(() -> service.validateScheme("https://example.com/a b"))
+                    .isInstanceOf(InputNotAcceptedException.class);
+        }
+
+        @Test
         void accepts_httpsUrls() {
             service.validateScheme("https://example.com");
         }
@@ -121,6 +127,12 @@ class UrlResolutionServiceImplTest {
         @Test
         void rejects_testNet1() {
             assertThatThrownBy(() -> service.resolveAndValidateIp("192.0.2.1"))
+                    .isInstanceOf(InputNotAcceptedException.class);
+        }
+
+        @Test
+        void rejects_unknownHost() {
+            assertThatThrownBy(() -> service.resolveAndValidateIp("unknown.invalid"))
                     .isInstanceOf(InputNotAcceptedException.class);
         }
     }
@@ -309,18 +321,6 @@ class UrlResolutionServiceImplTest {
             server.expect(method(HttpMethod.HEAD)).andRespond(withException(new IOException(MARKER)));
 
             assertThatThrownBy(() -> service.resolve(PASTED_URL)).isInstanceOf(InputNotAcceptedException.class);
-        }
-
-        @Test
-        void malformedUrl_isNotAccepted() {
-            assertThatThrownBy(() -> service.validateScheme("https://example.test/" + MARKER + " a"))
-                    .isInstanceOf(InputNotAcceptedException.class);
-        }
-
-        @Test
-        void unknownHost_isNotAccepted() {
-            assertThatThrownBy(() -> service.resolveAndValidateIp(MARKER + ".invalid"))
-                    .isInstanceOf(InputNotAcceptedException.class);
         }
 
         private void expectRedirectTo(String url) {
