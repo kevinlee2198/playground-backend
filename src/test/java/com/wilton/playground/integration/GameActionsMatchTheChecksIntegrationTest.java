@@ -93,6 +93,8 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
             "saveBasketballStats(input: { gameId: %1$s, requestId: \"%7$s\", stats: [{ userId: %5$d, set: { assists: 2 } }] })";
     private static final String SAVE_ANOTHERS_STATS =
             "saveBasketballStats(input: { gameId: %1$s, requestId: \"%7$s\", stats: [{ userId: %3$d, set: { assists: 2 } }] })";
+    private static final String SAVE_OWN_AND_ANOTHERS_STATS =
+            "saveBasketballStats(input: { gameId: %1$s, requestId: \"%7$s\", stats: [{ userId: %5$d, set: { assists: 2 } }, { userId: %3$d, set: { assists: 2 } }] })";
     private static final String SAVE_OWN_DEFENSIVE_STATS =
             "saveFootballDefensiveStats(input: { gameId: %1$s, requestId: \"%7$s\", stats: [{ userId: %5$d, set: { soloTackles: 2 } }] })";
 
@@ -372,6 +374,8 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 row(SAVE_ANOTHERS_STATS, Action.ENTER_STATS, LEAGUE_ADMIN, LEAGUE, IN_PROGRESS, ALLOWED),
                 row(SAVE_ANOTHERS_STATS, Action.ENTER_STATS, PLAYER, PICKUP, IN_PROGRESS, ALLOWED),
                 row(SAVE_ANOTHERS_STATS, Action.ENTER_STATS, PLAYER, SELF_REPORT, IN_PROGRESS, REFUSED),
+                row(SAVE_OWN_AND_ANOTHERS_STATS, Action.ENTER_STATS, PLAYER, PICKUP, IN_PROGRESS, ALLOWED),
+                row(SAVE_OWN_AND_ANOTHERS_STATS, Action.ENTER_STATS, PLAYER, SELF_REPORT, IN_PROGRESS, REFUSED),
                 row(SAVE_ANOTHERS_STATS, Action.ENTER_STATS, STRANGER, PICKUP, IN_PROGRESS, REFUSED),
                 row(SAVE_ANOTHERS_STATS, Action.ENTER_STATS, OWNER, ARCHIVED_LEAGUE, IN_PROGRESS, REFUSED));
     }
@@ -536,7 +540,8 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
             people.put(row.person(), arrived(row.person(), gameId, people));
         }
         switch (row.mutation()) {
-            case SAVE_ANOTHERS_STATS -> change(owner, addTo(otherTeamOf(gameId), otherEditor));
+            case SAVE_ANOTHERS_STATS, SAVE_OWN_AND_ANOTHERS_STATS ->
+                change(owner, addTo(otherTeamOf(gameId), otherEditor));
             case CONFIRM_UPLOAD ->
                 uploads.seedPendingUpload(
                         "GAME_MEDIA",
