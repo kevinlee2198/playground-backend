@@ -11,12 +11,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.exception.GameNotFoundException;
-import com.wilton.playground.common.exception.GameReadOnlyException;
-import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
-import com.wilton.playground.common.exception.InvalidInputException;
-import com.wilton.playground.common.exception.NullNotAllowedException;
-import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityUtil;
@@ -30,7 +24,6 @@ import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameOrigin;
 import com.wilton.playground.core.domain.StatEntryMode;
-import com.wilton.playground.core.exception.InsufficientGameRoleException;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameShareTokenRow;
 import com.wilton.playground.core.security.ShareTokens;
@@ -780,37 +773,6 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void createGame_returnsError_invalidSportConfig() {
-        var principal = TestConstants.principal(4L);
-        setAuthentication(principal);
-
-        when(conversionService.convert(any(), eq(CreateGameRequest.class))).thenReturn(new CreateGameRequest());
-        when(gameService.createGame(any(CreateGameRequest.class), eq(principal)))
-                .thenThrow(new IllegalArgumentException("Invalid sport configuration"));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          createGame(input: {
-                            basketball: {
-                              requestId: "%s"
-                              startDate: "2026-03-09T10:00:00Z"
-                              metadata: { format: FIVE_ON_FIVE }
-                            }
-                          }) {
-                            ... on InvalidSportConfigError {
-                              message
-                            }
-                          }
-                        }
-                        """.formatted(UUID.randomUUID()))
-                .execute()
-                .path("createGame.message")
-                .entity(String.class)
-                .isEqualTo("Invalid sport configuration");
-    }
-
-    @Test
     void updateGame_returnsResponse() {
         var principal = TestConstants.principal(5L);
         setAuthentication(principal);
@@ -860,103 +822,10 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void updateGame_returnsError_gameNotFound() {
-        var principal = TestConstants.principal(6L);
-        setAuthentication(principal);
-
-        when(conversionService.convert(any(), eq(UpdateGameRequest.class))).thenReturn(new UpdateGameRequest());
-        when(gameService.updateGame(any(UpdateGameRequest.class), eq(principal)))
-                .thenThrow(new ResourceNotFoundException("game", "id", 99L));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          updateGame(input: { id: 99 }) {
-                            ... on GameNotFoundError {
-                              message
-                              gameId
-                            }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("updateGame.message")
-                .entity(String.class)
-                .matches(msg -> msg.contains("game"))
-                .path("updateGame.gameId")
-                .entity(String.class)
-                .isEqualTo("99");
-    }
-
-    @Test
-    void updateGame_readOnly_returnsGameReadOnlyError() {
-        var principal = TestConstants.principal(6L);
-        setAuthentication(principal);
-        when(conversionService.convert(any(), eq(UpdateGameRequest.class))).thenReturn(new UpdateGameRequest());
-        when(gameService.updateGame(any(UpdateGameRequest.class), eq(principal)))
-                .thenThrow(new GameReadOnlyException(7L));
-
-        assertGameReadOnlyError("updateGame(input: { id: 7 })", "updateGame");
-    }
-
-    @Test
-    void updateGame_invalidInput_mapsToInvalidInputError() {
-        var principal = TestConstants.principal(6L);
-        setAuthentication(principal);
-        when(conversionService.convert(any(), eq(UpdateGameRequest.class))).thenReturn(new UpdateGameRequest());
-        when(gameService.updateGame(any(UpdateGameRequest.class), eq(principal)))
-                .thenThrow(new InvalidInputException("startDate", "START_NOT_EDITABLE"));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          updateGame(input: { id: 7, startDate: "2026-01-01T00:00:00Z" }) {
-                            __typename
-                            ... on InvalidInputError { message field code }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("updateGame.__typename")
-                .entity(String.class)
-                .isEqualTo("InvalidInputError")
-                .path("updateGame.field")
-                .entity(String.class)
-                .isEqualTo("startDate")
-                .path("updateGame.code")
-                .entity(String.class)
-                .isEqualTo("START_NOT_EDITABLE")
-                .path("updateGame.message")
-                .entity(String.class)
-                .isEqualTo("The date of this game can't be changed here.");
-    }
-
-    @Test
-    void updateGame_nullNotAllowed_staysATopLevelBadRequest() {
-        var principal = TestConstants.principal(6L);
-        setAuthentication(principal);
-        when(conversionService.convert(any(), eq(UpdateGameRequest.class))).thenReturn(new UpdateGameRequest());
-        when(gameService.updateGame(any(UpdateGameRequest.class), eq(principal)))
-                .thenThrow(new NullNotAllowedException("startDate"));
-
-        var response = graphQlTester.document("""
-                        mutation {
-                          updateGame(input: { id: 7, startDate: null }) {
-                            __typename
-                          }
-                        }
-                        """).execute();
-
-        response.errors()
-                .expect(error -> error.getErrorType() == ErrorType.BAD_REQUEST)
-                .verify();
-        response.path("updateGame").pathDoesNotExist();
-    }
-
-    @Test
     void deleteGame_returnsResponse() {
         var principal = TestConstants.principal(7L);
         setAuthentication(principal);
+        when(gameService.deleteGame(40L, principal)).thenReturn(40L);
 
         graphQlTester
                 .document("""
@@ -972,43 +841,6 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("deleteGame.id")
                 .entity(String.class)
                 .isEqualTo("40");
-    }
-
-    @Test
-    void deleteGame_returnsError_gameNotFound() {
-        var principal = TestConstants.principal(8L);
-        setAuthentication(principal);
-
-        when(gameService.deleteGame(eq(99L), eq(principal)))
-                .thenThrow(new ResourceNotFoundException("game", "id", 99L));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          deleteGame(input: { id: 99 }) {
-                            ... on GameNotFoundError {
-                              message
-                              gameId
-                            }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("deleteGame.message")
-                .entity(String.class)
-                .matches(msg -> msg.contains("game"))
-                .path("deleteGame.gameId")
-                .entity(String.class)
-                .isEqualTo("99");
-    }
-
-    @Test
-    void deleteGame_readOnly_returnsGameReadOnlyError() {
-        var principal = TestConstants.principal(8L);
-        setAuthentication(principal);
-        when(gameService.deleteGame(eq(7L), eq(principal))).thenThrow(new GameReadOnlyException(7L));
-
-        assertGameReadOnlyError("deleteGame(input: { id: 7 })", "deleteGame");
     }
 
     @Test
@@ -1056,34 +888,6 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("startGame.game.gameStatus")
                 .entity(String.class)
                 .isEqualTo("IN_PROGRESS");
-    }
-
-    @Test
-    void startGame_returnsError_invalidTransition() {
-        var principal = TestConstants.principal(10L);
-        setAuthentication(principal);
-
-        when(gameLifecycleService.startGame(eq(60L), any(Instant.class), eq(principal)))
-                .thenThrow(new InvalidGameStatusTransitionException(GameStatus.COMPLETE));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          startGame(input: { id: 60 }) {
-                            ... on InvalidGameStatusTransitionError {
-                              message
-                              currentStatus
-                            }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("startGame.message")
-                .entity(String.class)
-                .matches(msg -> msg.contains("COMPLETE"))
-                .path("startGame.currentStatus")
-                .entity(String.class)
-                .isEqualTo("COMPLETE");
     }
 
     @Test
@@ -1227,54 +1031,6 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("COMPLETE");
     }
 
-    @Test
-    void startGame_readOnly_returnsGameReadOnlyError() {
-        setAuthentication(TestConstants.principal(15L));
-        when(gameLifecycleService.startGame(eq(7L), any(Instant.class), any()))
-                .thenThrow(new GameReadOnlyException(7L));
-
-        assertGameReadOnlyError("startGame(input: { id: 7 })", "startGame");
-    }
-
-    @Test
-    void finalizeGameResults_readOnly_returnsGameReadOnlyError() {
-        setAuthentication(TestConstants.principal(15L));
-        when(gameLifecycleService.finalizeGameResults(eq(7L), any())).thenThrow(new GameReadOnlyException(7L));
-
-        assertGameReadOnlyError("finalizeGameResults(input: { id: 7 })", "finalizeGameResults");
-    }
-
-    @Test
-    void unfinalizeGameResults_readOnly_returnsGameReadOnlyError() {
-        setAuthentication(TestConstants.principal(15L));
-        when(gameLifecycleService.unfinalizeGameResults(eq(7L), any())).thenThrow(new GameReadOnlyException(7L));
-
-        assertGameReadOnlyError("unfinalizeGameResults(input: { id: 7 })", "unfinalizeGameResults");
-    }
-
-    @Test
-    void cancelGame_readOnly_returnsGameReadOnlyError() {
-        setAuthentication(TestConstants.principal(15L));
-        when(gameLifecycleService.cancelGame(eq(7L), any(), any())).thenThrow(new GameReadOnlyException(7L));
-
-        assertGameReadOnlyError("cancelGame(input: { gameId: \"7\" })", "cancelGame");
-    }
-
-    private void assertGameReadOnlyError(String call, String field) {
-        graphQlTester
-                .document("mutation { " + call + " { __typename ... on GameReadOnlyError { message gameId } } }")
-                .execute()
-                .path(field + ".__typename")
-                .entity(String.class)
-                .isEqualTo("GameReadOnlyError")
-                .path(field + ".gameId")
-                .entity(String.class)
-                .isEqualTo("7")
-                .path(field + ".message")
-                .entity(String.class)
-                .isEqualTo("Game 7 is read-only: its league or group is archived");
-    }
-
     @Nested
     class CancelGame {
 
@@ -1283,9 +1039,6 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                   cancelGame(input: { gameId: "5", reason: "rain" }) {
                     __typename
                     ... on CancelGameResponse { game { id gameStatus } }
-                    ... on GameNotFoundError { message gameId }
-                    ... on InsufficientGameRoleError { message gameId }
-                    ... on InvalidGameStatusTransitionError { message currentStatus }
                   }
                 }
                 """;
@@ -1322,56 +1075,6 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                     .path("cancelGame.game.gameStatus")
                     .entity(String.class)
                     .isEqualTo("CANCELLED");
-        }
-
-        @Test
-        void cancelGame_gameNotFound_returnsGameNotFoundError() {
-            setAuthentication(TestConstants.principal(14L));
-            when(gameLifecycleService.cancelGame(eq(5L), any(), any())).thenThrow(new GameNotFoundException(5L));
-
-            graphQlTester
-                    .document(CANCEL_GAME)
-                    .execute()
-                    .path("cancelGame.__typename")
-                    .entity(String.class)
-                    .isEqualTo("GameNotFoundError")
-                    .path("cancelGame.gameId")
-                    .entity(String.class)
-                    .isEqualTo("5");
-        }
-
-        @Test
-        void cancelGame_insufficientRole_returnsInsufficientGameRoleError() {
-            setAuthentication(TestConstants.principal(14L));
-            when(gameLifecycleService.cancelGame(eq(5L), any(), any()))
-                    .thenThrow(new InsufficientGameRoleException(5L));
-
-            graphQlTester
-                    .document(CANCEL_GAME)
-                    .execute()
-                    .path("cancelGame.__typename")
-                    .entity(String.class)
-                    .isEqualTo("InsufficientGameRoleError")
-                    .path("cancelGame.gameId")
-                    .entity(String.class)
-                    .isEqualTo("5");
-        }
-
-        @Test
-        void cancelGame_notScheduled_returnsInvalidGameStatusTransitionError() {
-            setAuthentication(TestConstants.principal(14L));
-            when(gameLifecycleService.cancelGame(eq(5L), any(), any()))
-                    .thenThrow(new InvalidGameStatusTransitionException(GameStatus.IN_PROGRESS));
-
-            graphQlTester
-                    .document(CANCEL_GAME)
-                    .execute()
-                    .path("cancelGame.__typename")
-                    .entity(String.class)
-                    .isEqualTo("InvalidGameStatusTransitionError")
-                    .path("cancelGame.currentStatus")
-                    .entity(String.class)
-                    .isEqualTo("IN_PROGRESS");
         }
 
         @Test

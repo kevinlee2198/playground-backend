@@ -1,14 +1,6 @@
 package com.wilton.playground.core.controller;
 
-import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
-import com.wilton.playground.common.controller.dto.error.GameReadOnlyError;
-import com.wilton.playground.common.controller.dto.error.InvalidInputError;
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.exception.GameNotFoundException;
-import com.wilton.playground.common.exception.GameReadOnlyException;
-import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
-import com.wilton.playground.common.exception.InvalidInputException;
-import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityConstants;
@@ -36,10 +28,6 @@ import com.wilton.playground.core.controller.dto.UnfinalizeGameResultsResponseGr
 import com.wilton.playground.core.controller.dto.UpdateGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.UpdateGameResponseGraphQLDto;
 import com.wilton.playground.core.controller.dto.ViewerFollowingUsersGraphQLDto;
-import com.wilton.playground.core.controller.dto.error.InsufficientGameRoleError;
-import com.wilton.playground.core.controller.dto.error.InvalidDateRangeError;
-import com.wilton.playground.core.controller.dto.error.InvalidGameStatusTransitionError;
-import com.wilton.playground.core.controller.dto.error.InvalidSportConfigError;
 import com.wilton.playground.core.controller.dto.sport.baseball.BaseballGameMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.basketball.BasketballGameMetadataGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.football.FootballGameMetadataGraphQLDto;
@@ -56,7 +44,6 @@ import com.wilton.playground.core.domain.sport.GameMetadataEntity;
 import com.wilton.playground.core.domain.sport.PickleballGameMetadata;
 import com.wilton.playground.core.domain.sport.TennisGameMetadata;
 import com.wilton.playground.core.domain.sport.VolleyballGameMetadata;
-import com.wilton.playground.core.exception.InsufficientGameRoleException;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameShareTokenRow;
 import com.wilton.playground.core.security.ShareTokens;
@@ -83,7 +70,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
-import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
@@ -211,47 +197,24 @@ class GameController {
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object createGame(
-            @Argument CreateGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            Game game = gameService.createGame(conversionService.convert(input, CreateGameRequest.class), principal);
-            return new CreateGameResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
-        } catch (IllegalArgumentException e) {
-            return new InvalidSportConfigError(e.getMessage());
-        }
+            @Argument @Valid CreateGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        Game game = gameService.createGame(conversionService.convert(input, CreateGameRequest.class), principal);
+        return new CreateGameResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object updateGame(
             @Argument UpdateGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            Game game = gameService.updateGame(conversionService.convert(input, UpdateGameRequest.class), principal);
-            return new UpdateGameResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
-        } catch (ResourceNotFoundException e) {
-            return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
-        } catch (GameReadOnlyException e) {
-            return new GameReadOnlyError(e.getMessage(), e.getGameId());
-        } catch (InvalidInputException e) {
-            return InvalidInputError.from(e);
-        } catch (IllegalArgumentException e) {
-            return new InvalidSportConfigError(e.getMessage());
-        } catch (IllegalStateException e) {
-            return new InvalidDateRangeError(e.getMessage());
-        }
+        Game game = gameService.updateGame(conversionService.convert(input, UpdateGameRequest.class), principal);
+        return new UpdateGameResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object deleteGame(
             @Argument DeleteGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            gameService.deleteGame(input.id(), principal);
-            return new DeleteGameResponseGraphQLDto(input.id());
-        } catch (ResourceNotFoundException e) {
-            return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
-        } catch (GameReadOnlyException e) {
-            return new GameReadOnlyError(e.getMessage(), e.getGameId());
-        }
+        return new DeleteGameResponseGraphQLDto(gameService.deleteGame(input.id(), principal));
     }
 
     @BatchMapping(typeName = "Game", field = "metadata")
@@ -368,10 +331,8 @@ class GameController {
     public Object startGame(
             @Argument StartGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
         Instant startDate = Objects.requireNonNullElse(input.startDate(), Instant.now());
-        return handleLifecycleTransition(() -> {
-            Game game = gameLifecycleService.startGame(input.id(), startDate, principal);
-            return new StartGameResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
-        });
+        Game game = gameLifecycleService.startGame(input.id(), startDate, principal);
+        return new StartGameResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -388,10 +349,8 @@ class GameController {
     public Object finalizeGameResults(
             @Argument FinalizeGameResultsInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
-        return handleLifecycleTransition(() -> {
-            Game game = gameLifecycleService.finalizeGameResults(input.id(), playgroundPrincipal);
-            return new FinalizeGameResultsResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
-        });
+        Game game = gameLifecycleService.finalizeGameResults(input.id(), playgroundPrincipal);
+        return new FinalizeGameResultsResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -399,39 +358,15 @@ class GameController {
     public Object unfinalizeGameResults(
             @Argument UnfinalizeGameResultsInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal playgroundPrincipal) {
-        return handleLifecycleTransition(() -> {
-            Game game = gameLifecycleService.unfinalizeGameResults(input.id(), playgroundPrincipal);
-            return new UnfinalizeGameResultsResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
-        });
+        Game game = gameLifecycleService.unfinalizeGameResults(input.id(), playgroundPrincipal);
+        return new UnfinalizeGameResultsResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object cancelGame(
             @Argument @Valid CancelGameInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            Game game = gameLifecycleService.cancelGame(input.gameId(), input.reason(), principal);
-            return new CancelGameResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
-        } catch (GameNotFoundException e) {
-            return new GameNotFoundError(e.getMessage(), input.gameId());
-        } catch (GameReadOnlyException e) {
-            return new GameReadOnlyError(e.getMessage(), e.getGameId());
-        } catch (InsufficientGameRoleException e) {
-            return new InsufficientGameRoleError(e.getMessage(), e.getGameId());
-        } catch (InvalidGameStatusTransitionException e) {
-            return new InvalidGameStatusTransitionError(e.getMessage(), e.getCurrentStatus());
-        }
-    }
-
-    private Object handleLifecycleTransition(Supplier<Object> action) {
-        try {
-            return action.get();
-        } catch (ResourceNotFoundException e) {
-            return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
-        } catch (GameReadOnlyException e) {
-            return new GameReadOnlyError(e.getMessage(), e.getGameId());
-        } catch (InvalidGameStatusTransitionException e) {
-            return new InvalidGameStatusTransitionError(e.getMessage(), e.getCurrentStatus());
-        }
+        Game game = gameLifecycleService.cancelGame(input.gameId(), input.reason(), principal);
+        return new CancelGameResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
     }
 }

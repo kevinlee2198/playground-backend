@@ -134,7 +134,7 @@ class GameWriteGateTest {
 
             assertThatThrownBy(() -> lock.requireWritable(1L, GameWriteKind.START))
                     .isInstanceOf(GameReadOnlyException.class)
-                    .hasMessage("Game 1 is read-only: its league or group is archived")
+                    .hasMessage("This game is read-only: its league or group is archived")
                     .extracting(e -> ((GameReadOnlyException) e).getGameId())
                     .isEqualTo(1L);
             assertThatCode(() -> lock.requireWritable(2L, GameWriteKind.START)).doesNotThrowAnyException();

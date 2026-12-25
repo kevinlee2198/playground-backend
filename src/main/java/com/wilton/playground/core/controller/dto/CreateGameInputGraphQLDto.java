@@ -6,11 +6,12 @@ import com.wilton.playground.core.controller.dto.sport.football.CreateFootballGa
 import com.wilton.playground.core.controller.dto.sport.pickleball.CreatePickleballGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.tennis.CreateTennisGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.volleyball.CreateVolleyballGameInputGraphQLDto;
+import jakarta.validation.Valid;
 
 public record CreateGameInputGraphQLDto(
-        CreateBaseballGameInputGraphQLDto baseball,
-        CreateBasketballGameInputGraphQLDto basketball,
-        CreateFootballGameInputGraphQLDto football,
-        CreateTennisGameInputGraphQLDto tennis,
-        CreatePickleballGameInputGraphQLDto pickleball,
-        CreateVolleyballGameInputGraphQLDto volleyball) {}
+        @Valid CreateBaseballGameInputGraphQLDto baseball,
+        @Valid CreateBasketballGameInputGraphQLDto basketball,
+        @Valid CreateFootballGameInputGraphQLDto football,
+        @Valid CreateTennisGameInputGraphQLDto tennis,
+        @Valid CreatePickleballGameInputGraphQLDto pickleball,
+        @Valid CreateVolleyballGameInputGraphQLDto volleyball) {}

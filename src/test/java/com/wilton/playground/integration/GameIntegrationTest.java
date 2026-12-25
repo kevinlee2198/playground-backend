@@ -460,24 +460,19 @@ class GameIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void updateGame_explicitNullStartDate_isTopLevelBadRequestAndChangesNothing() {
+        void updateGame_explicitNullStartDate_isRefusedAndChangesNothing() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID);
             String gameId = createBasketballGameAndGetId(tester);
 
-            HttpGraphQlTester.Response response =
-                    tester.document("""
+            tester.document("""
                             mutation {
-                              updateGame(input: { id: %s, startDate: null }) {
-                                __typename
-                                ... on UpdateGameResponse { game { id } }
-                              }
+                              updateGame(input: { id: %s, startDate: null }) { __typename }
                             }
-                            """.formatted(gameId)).execute();
-
-            response.errors()
-                    .expect(error -> "BAD_REQUEST".equals(error.getExtensions().get("classification")))
-                    .verify();
-            response.path("updateGame").pathDoesNotExist();
+                            """.formatted(gameId))
+                    .execute()
+                    .path("updateGame.__typename")
+                    .entity(String.class)
+                    .isEqualTo("RefusedError");
 
             tester.document("""
                             query { game(id: %s) { startDate } }
@@ -597,68 +592,48 @@ class GameIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void startGame_whenAlreadyInProgress_returnsInvalidStatusTransitionError() {
+        void startGame_whenAlreadyInProgress_isRefused() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID + "-double-start");
 
             String gameId = createBasketballGameAndGetId(tester);
             startGame(tester, gameId);
 
-            tester.document("""
-                            mutation {
-                              startGame(input: { id: %s }) {
-                                __typename
-                                ... on InvalidGameStatusTransitionError {
-                                  message
-                                  currentStatus
-                                }
-                              }
-                            }
-                            """.formatted(gameId))
-                    .execute()
-                    .path("startGame.__typename")
-                    .entity(String.class)
-                    .isEqualTo("InvalidGameStatusTransitionError")
-                    .path("startGame.currentStatus")
-                    .entity(String.class)
-                    .isEqualTo("IN_PROGRESS");
+            expectRefusedAndStatusKept(tester, "startGame", gameId, "IN_PROGRESS");
         }
 
         @Test
-        void finalizeFromScheduled_returnsInvalidStatusTransitionError() {
+        void finalizeFromScheduled_isRefused() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID + "-finalize-from-scheduled");
 
             String gameId = createBasketballGameAndGetId(tester);
 
-            expectFinalizeRejectedWithStatus(tester, gameId, "SCHEDULED");
+            expectRefusedAndStatusKept(tester, "finalizeGameResults", gameId, "SCHEDULED");
         }
 
         @Test
-        void finalizeFromInProgress_returnsInvalidStatusTransitionError() {
+        void finalizeFromInProgress_isRefused() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID + "-finalize-from-inprogress");
 
             String gameId = createBasketballGameAndGetId(tester);
             startGame(tester, gameId);
 
-            expectFinalizeRejectedWithStatus(tester, gameId, "IN_PROGRESS");
+            expectRefusedAndStatusKept(tester, "finalizeGameResults", gameId, "IN_PROGRESS");
         }
 
-        private void expectFinalizeRejectedWithStatus(HttpGraphQlTester tester, String gameId, String expectedStatus) {
+        private void expectRefusedAndStatusKept(
+                HttpGraphQlTester tester, String mutation, String gameId, String expectedStatus) {
             tester.document("""
-                            mutation {
-                              finalizeGameResults(input: { id: %s }) {
-                                __typename
-                                ... on InvalidGameStatusTransitionError {
-                                  message
-                                  currentStatus
-                                }
-                              }
-                            }
+                            mutation { %s(input: { id: %s }) { __typename } }
+                            """.formatted(mutation, gameId))
+                    .execute()
+                    .path(mutation + ".__typename")
+                    .entity(String.class)
+                    .isEqualTo("RefusedError");
+            tester.document("""
+                            query { game(id: %s) { gameStatus } }
                             """.formatted(gameId))
                     .execute()
-                    .path("finalizeGameResults.__typename")
-                    .entity(String.class)
-                    .isEqualTo("InvalidGameStatusTransitionError")
-                    .path("finalizeGameResults.currentStatus")
+                    .path("game.gameStatus")
                     .entity(String.class)
                     .isEqualTo(expectedStatus);
         }

@@ -298,7 +298,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 () -> typename(admin, startGame(competition.gameId())),
                 () -> assertGameRowFree(transactionManager, gameRepository, jdbcTemplate, competition.gameId()));
 
-        assertThat(answer).isEqualTo("GameReadOnlyError");
+        assertThat(answer).isEqualTo("RefusedError");
         assertThat(gameStatus(competition.gameId())).isEqualTo("SCHEDULED");
         assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
     }
@@ -317,7 +317,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 () -> typename(admin, "unfinalizeGameResults(input: { id: \"%d\" })".formatted(competition.gameId())),
                 () -> assertGameRowFree(transactionManager, gameRepository, jdbcTemplate, competition.gameId()));
 
-        assertThat(answer).isEqualTo("GameReadOnlyError");
+        assertThat(answer).isEqualTo("RefusedError");
         assertThat(gameStatus(competition.gameId())).isEqualTo("FINALIZED");
         assertThat(confirmedAtSet(competition.gameId())).isTrue();
         assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
@@ -629,7 +629,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                 () -> typename(member, startGame(gameId)),
                 () -> assertGameRowFree(transactionManager, gameRepository, jdbcTemplate, gameId));
 
-        assertThat(answer).isEqualTo("GameReadOnlyError");
+        assertThat(answer).isEqualTo("RefusedError");
         assertThat(gameStatus(gameId)).isEqualTo("SCHEDULED");
     }
 

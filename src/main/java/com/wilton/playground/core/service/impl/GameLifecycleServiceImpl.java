@@ -211,7 +211,7 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
                 PlaygroundResourceAction.CANCEL,
                 managerEnricher(game))) {
             logDenied(principal, gameId, PlaygroundResourceAction.CANCEL, "DENIED");
-            throw new InsufficientGameRoleException(gameId);
+            throw new InsufficientGameRoleException();
         }
         parentLock.requireWritable(game.getId(), GameWriteKind.CANCEL);
 

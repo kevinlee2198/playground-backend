@@ -313,7 +313,7 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("7")
                 .path(field + ".message")
                 .entity(String.class)
-                .isEqualTo("Game 7 is read-only: its league or group is archived");
+                .isEqualTo("This game is read-only: its league or group is archived");
     }
 
     @Test

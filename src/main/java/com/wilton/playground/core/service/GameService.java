@@ -64,5 +64,5 @@ public interface GameService {
 
     Game updateGame(UpdateGameRequest request, PlaygroundPrincipal principal);
 
-    Optional<Game> deleteGame(Long id, PlaygroundPrincipal principal);
+    Long deleteGame(Long id, PlaygroundPrincipal principal);
 }

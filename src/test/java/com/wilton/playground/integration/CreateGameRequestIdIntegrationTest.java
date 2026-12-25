@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
@@ -14,8 +15,11 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.GraphQlResponse;
+import org.springframework.graphql.execution.ErrorType;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -71,17 +75,37 @@ class CreateGameRequestIdIntegrationTest extends AbstractIntegrationTest {
         change(newOwner, "removeGameEditor", "gameId: %s, userId: %d".formatted(gameId, creatorId));
         change(newOwner, "updateGame", "id: %s, description: \"Not yours\"".formatted(gameId));
 
-        GraphQlResponse read = creator.document("{ game(id: %s) { id } }".formatted(gameId))
+        create(creator, requestId, "Mine")
+                .path("createGame")
+                .entity(Object.class)
+                .isEqualTo(Map.of("__typename", "RefusedError"));
+        assertThat(gameIds()).containsExactly(gameId);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "baseball, innings: 9",
+        "basketball, format: FIVE_ON_FIVE",
+        "football, format: FLAG_FOOTBALL",
+        "tennis, format: SINGLES",
+        "pickleball, format: SINGLES",
+        "volleyball, format: INDOOR"
+    })
+    void anEmptyRequestId_isBadInput_andNothingIsCreated(String sport, String metadata) {
+        GraphQlResponse answer = authenticatedTester("create-request-empty")
+                .document("""
+                                mutation {
+                                  createGame(input: { %s: {
+                                    requestId: "", startDate: "2026-04-01T18:00:00Z", metadata: { %s }
+                                  } }) { __typename }
+                                }
+                                """.formatted(sport, metadata))
                 .execute()
                 .returnResponse();
-        GraphQlResponse again = create(creator, requestId, "Mine").returnResponse();
 
-        assertThat(gameIdOrNull(again)).isNull();
-        assertThat(again.getErrors()).hasSize(1);
-        assertThat(again.getErrors().getFirst().getErrorType())
-                .isEqualTo(read.getErrors().getFirst().getErrorType());
-        assertThat(again.toMap().toString()).doesNotContain("Not yours");
-        assertThat(gameIds()).containsExactly(gameId);
+        assertThat(answer.getErrors()).hasSize(1);
+        assertThat(answer.getErrors().getFirst().getErrorType()).isEqualTo(ErrorType.BAD_REQUEST);
+        assertThat(gameIds()).isEmpty();
     }
 
     @Test
@@ -146,6 +170,7 @@ class CreateGameRequestIdIntegrationTest extends AbstractIntegrationTest {
                             description: "%s"
                             metadata: { format: FIVE_ON_FIVE }
                           } }) {
+                            __typename
                             ... on CreateGameResponse { game { id } }
                           }
                         }

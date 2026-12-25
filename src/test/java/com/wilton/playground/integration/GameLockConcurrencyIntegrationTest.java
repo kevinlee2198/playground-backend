@@ -88,7 +88,7 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
 
         List<String> outcome = race(() -> confirm(), () -> cancel());
 
-        assertThat(outcome).containsExactly("ConfirmGameResultResponse", "InvalidGameStatusTransitionError");
+        assertThat(outcome).containsExactly("ConfirmGameResultResponse", "RefusedError");
         assertThat(gameStatus()).isEqualTo("FINALIZED");
         assertThat(confirmedAt()).isNotNull();
     }
@@ -108,7 +108,7 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
 
         List<String> outcome = race(() -> voidResult(), () -> unfinalize());
 
-        assertThat(outcome).containsExactly("VoidGameResultResponse", "InvalidGameStatusTransitionError");
+        assertThat(outcome).containsExactly("VoidGameResultResponse", "RefusedError");
         assertThat(gameStatus()).isEqualTo("COMPLETE");
         assertThat(resultRows()).isZero();
         assertThat(auditActions()).containsExactly("VOID");

@@ -33,7 +33,10 @@ class RefusalConventionsTest {
             .importPackages("com.wilton.playground");
 
     private static final Set<String> CONVERTED = Set.of(
+            "com.wilton.playground.core.controller.GameController",
             "com.wilton.playground.core.service.impl.GameLifecycleServiceImpl",
+            "com.wilton.playground.core.service.impl.GameMetadataServiceImpl",
+            "com.wilton.playground.core.service.impl.GameServiceImpl",
             GameWriteGate.class.getName(),
             GameStatus.class.getName());
 
@@ -112,7 +115,8 @@ class RefusalConventionsTest {
         return convertedClasses()
                 .<JavaAccess<?>>flatMap(type -> Stream.concat(
                         type.getConstructorCallsFromSelf().stream(), type.getConstructorReferencesFromSelf().stream()))
-                .filter(creation -> creation.getTargetOwner().isAssignableTo(Throwable.class));
+                .filter(creation -> creation.getTargetOwner().isAssignableTo(Throwable.class))
+                .filter(creation -> !creation.getOrigin().getName().equals("$deserializeLambda$"));
     }
 
     private static boolean isOurs(JavaAccess<?> creation) {

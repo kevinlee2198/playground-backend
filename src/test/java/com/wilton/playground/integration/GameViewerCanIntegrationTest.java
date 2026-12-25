@@ -517,7 +517,7 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void parity_archivedLeague_startFalse_andStartGameReturnsGameReadOnlyError() {
+    void parity_archivedLeague_startFalse_andStartGameIsRefused() {
         LeagueGame league = pastLeagueGame();
         assertThat(viewerCan(league.leagueOwner(), league.gameId()).get("start"))
                 .isTrue();
@@ -526,8 +526,7 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(viewerCan(league.leagueOwner(), league.gameId()).get("start"))
                 .isFalse();
-        assertTypename(
-                league.leagueOwner(), "startGame(input: { id: %s })".formatted(league.gameId()), "GameReadOnlyError");
+        assertTypename(league.leagueOwner(), "startGame(input: { id: %s })".formatted(league.gameId()), "RefusedError");
     }
 
     @Test

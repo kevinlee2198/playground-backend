@@ -1189,11 +1189,11 @@ type LogGameResponse {
 
 input UpdateGameInput {
   id: ID!
-  """On a game whose result was entered after it was played, at most 1,000 characters (InvalidInputError DESCRIPTION_TOO_LONG)."""
+  """On a game whose result was entered after it was played, at most 1,000 characters."""
   description: String
   """
-  Omit to leave the start date unchanged. An explicit null is rejected with a BAD_REQUEST error.
-  Not accepted on a game whose result was entered after it was played (InvalidInputError START_NOT_EDITABLE).
+  Omit to leave the start date unchanged. An explicit null is refused.
+  Refused on a game whose result was entered after it was played.
   """
   startDate: DateTime
   location: LocationInput
@@ -1202,9 +1202,9 @@ input UpdateGameInput {
   If null will not be updated.
   """
   metadata: GameMetadataInput
-  """If null will not be updated. A LOGGED game accepts only PUBLIC or PRIVATE (InvalidInputError VISIBILITY_NOT_ALLOWED); changing a LOGGED game from PUBLIC to PRIVATE replaces its link (Game.shareToken), so links shared before stop working."""
+  """If null will not be updated. A LOGGED game accepts only PUBLIC or PRIVATE; changing a LOGGED game from PUBLIC to PRIVATE replaces its link (Game.shareToken), so links shared before stop working."""
   visibility: GameVisibility
-  """If null will not be updated. Fixed at SELF_REPORT on a game whose result was entered after it was played (InvalidInputError STAT_ENTRY_MODE_FIXED)."""
+  """If null will not be updated. Fixed at SELF_REPORT on a game whose result was entered after it was played."""
   statEntryMode: StatEntryMode
 }
 
@@ -1295,15 +1295,15 @@ type CancelGameResponse {
   game: Game!
 }
 
-union CreateGameResult = CreateGameResponse | InvalidSportConfigError
+union CreateGameResult = CreateGameResponse | RefusedError
 union LogGameResult = LogGameResponse | InvalidInputError | InvalidSportConfigError | UserNotFoundError | PlayerNotAddableError | RateLimitedError
-union UpdateGameResult = UpdateGameResponse | GameNotFoundError | InvalidSportConfigError | InvalidDateRangeError | GameReadOnlyError | InvalidInputError
-union DeleteGameResult = DeleteGameResponse | GameNotFoundError | GameReadOnlyError
-union StartGameResult = StartGameResponse | GameNotFoundError | InvalidGameStatusTransitionError | GameReadOnlyError
+union UpdateGameResult = UpdateGameResponse | RefusedError | InputError
+union DeleteGameResult = DeleteGameResponse | RefusedError
+union StartGameResult = StartGameResponse | RefusedError
 union EndGameResult = EndGameResponse | RefusedError
-union FinalizeGameResultsResult = FinalizeGameResultsResponse | GameNotFoundError | InvalidGameStatusTransitionError | GameReadOnlyError
-union UnfinalizeGameResultsResult = UnfinalizeGameResultsResponse | GameNotFoundError | InvalidGameStatusTransitionError | GameReadOnlyError
-union CancelGameResult = CancelGameResponse | GameNotFoundError | InvalidGameStatusTransitionError | InsufficientGameRoleError | GameReadOnlyError
+union FinalizeGameResultsResult = FinalizeGameResultsResponse | RefusedError
+union UnfinalizeGameResultsResult = UnfinalizeGameResultsResponse | RefusedError
+union CancelGameResult = CancelGameResponse | RefusedError
 union AddGameParticipantResult = AddGameParticipantResponse | GameNotFoundError | UserNotFoundError | InvalidParticipantTypeError | GameReadOnlyError | PlayerNotAddableError | PlayerLeftGameError | InvalidInputError
 union AddGameParticipantsResult = AddGameParticipantsResponse | GameNotFoundError | UserNotFoundError | InvalidParticipantTypeError | GameReadOnlyError | PlayerNotAddableError | PlayerLeftGameError | InvalidInputError
 union UpdateGameParticipantResult = UpdateGameParticipantResponse | GameNotFoundError | ParticipantNotFoundError | GameReadOnlyError | PlayerNotAddableError | PlayerLeftGameError | InvalidInputError

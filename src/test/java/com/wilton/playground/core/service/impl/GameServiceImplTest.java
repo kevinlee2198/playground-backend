@@ -28,7 +28,6 @@ import com.google.protobuf.Value;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.domain.geo.Location;
 import com.wilton.playground.common.exception.GameReadOnlyException;
-import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -51,7 +50,10 @@ import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.domain.GameOrigin;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
+import com.wilton.playground.core.exception.GameDatesOutOfOrderException;
+import com.wilton.playground.core.exception.GameDescriptionTooLongException;
 import com.wilton.playground.core.exception.GameParentLockMismatchException;
+import com.wilton.playground.core.exception.GameSettingNotAllowedException;
 import com.wilton.playground.core.repository.GameInvitationRepository;
 import com.wilton.playground.core.repository.GameMediaRepository;
 import com.wilton.playground.core.repository.GameMemberRepository;
@@ -548,17 +550,6 @@ class GameServiceImplTest {
 
             assertEquals(Instant.parse("2025-06-01T13:30:00Z"), result.getEndDate());
         }
-
-        @Test
-        void endDateBeforeStartDate_throwsAndSkipsSave() {
-            stubPermissionAllowed(PlaygroundResourceAction.CREATE);
-            CreateGameRequest request = createGameRequest();
-            request.setEndDate(Instant.parse("2025-06-01T11:00:00Z"));
-
-            assertThrows(
-                    IllegalStateException.class, () -> gameService.createGame(request, TestConstants.principal(1L)));
-            verify(gameRepository, never()).save(any());
-        }
     }
 
     @Nested
@@ -728,7 +719,6 @@ class GameServiceImplTest {
             UpdateGameRequest request = new UpdateGameRequest();
             request.setId(1L);
             request.setStartDate(ArgumentValue.omitted());
-            request.setEndDate(ArgumentValue.omitted());
             request.setLocation(ArgumentValue.omitted());
             request.setMetadata(ArgumentValue.omitted());
             request.setVisibility(ArgumentValue.ofNullable(GameVisibility.PROTECTED));
@@ -750,7 +740,6 @@ class GameServiceImplTest {
             UpdateGameRequest request = new UpdateGameRequest();
             request.setId(1L);
             request.setStartDate(ArgumentValue.omitted());
-            request.setEndDate(ArgumentValue.omitted());
             request.setLocation(ArgumentValue.omitted());
             request.setMetadata(ArgumentValue.omitted());
             request.setVisibility(ArgumentValue.omitted());
@@ -813,7 +802,7 @@ class GameServiceImplTest {
         }
 
         @Test
-        void startDateAfterEndDate_throwsIllegalState() {
+        void startDateAfterEndDate_throwsGameDatesOutOfOrder() {
             Game game = createGame(1L, 1L);
             game.setEndDate(Instant.parse("2025-01-01T00:00:00Z"));
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
@@ -823,35 +812,14 @@ class GameServiceImplTest {
             UpdateGameRequest request = new UpdateGameRequest();
             request.setId(1L);
             request.setStartDate(ArgumentValue.ofNullable(Instant.parse("2025-06-01T00:00:00Z")));
-            request.setEndDate(ArgumentValue.omitted());
             request.setLocation(ArgumentValue.omitted());
             request.setMetadata(ArgumentValue.omitted());
             request.setVisibility(ArgumentValue.omitted());
             request.setStatEntryMode(ArgumentValue.omitted());
 
             assertThrows(
-                    IllegalStateException.class, () -> gameService.updateGame(request, TestConstants.principal(1L)));
-        }
-
-        @Test
-        void endDateBeforeStartDate_throwsIllegalState() {
-            Game game = createGame(1L, 1L);
-            game.setStartDate(Instant.parse("2025-06-01T00:00:00Z"));
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            stubOwnershipResolve(1L, 1L);
-            stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
-
-            UpdateGameRequest request = new UpdateGameRequest();
-            request.setId(1L);
-            request.setStartDate(ArgumentValue.omitted());
-            request.setEndDate(ArgumentValue.ofNullable(Instant.parse("2025-01-01T00:00:00Z")));
-            request.setLocation(ArgumentValue.omitted());
-            request.setMetadata(ArgumentValue.omitted());
-            request.setVisibility(ArgumentValue.omitted());
-            request.setStatEntryMode(ArgumentValue.omitted());
-
-            assertThrows(
-                    IllegalStateException.class, () -> gameService.updateGame(request, TestConstants.principal(1L)));
+                    GameDatesOutOfOrderException.class,
+                    () -> gameService.updateGame(request, TestConstants.principal(1L)));
         }
 
         @Test
@@ -945,7 +913,7 @@ class GameServiceImplTest {
             request.setLocation(ArgumentValue.ofNullable(new Location()));
             request.setDescription(ArgumentValue.ofNullable("Rematch"));
 
-            assertInvalidInput(request, "startDate", "START_NOT_EDITABLE");
+            assertUpdateThrows(request, GameSettingNotAllowedException.class);
             assertThat(game.getStartDate()).isEqualTo(recordedStart);
             assertThat(game.getDescription()).isNull();
             verifyNoInteractions(locationService);
@@ -961,7 +929,7 @@ class GameServiceImplTest {
                 UpdateGameRequest request = createOmittedUpdateRequest(1L);
                 request.setStatEntryMode(ArgumentValue.ofNullable(mode));
 
-                assertInvalidInput(request, "statEntryMode", "STAT_ENTRY_MODE_FIXED");
+                assertUpdateThrows(request, GameSettingNotAllowedException.class);
             }
             assertThat(game.getStatEntryMode()).isEqualTo(StatEntryMode.SELF_REPORT);
             verify(gameRepository, never()).save(any());
@@ -992,7 +960,7 @@ class GameServiceImplTest {
             Game game = recordedGame(1L);
             stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
 
-            assertInvalidInput(visibilityRequest(1L, GameVisibility.PROTECTED), "visibility", "VISIBILITY_NOT_ALLOWED");
+            assertUpdateThrows(visibilityRequest(1L, GameVisibility.PROTECTED), GameSettingNotAllowedException.class);
             assertThat(game.getVisibility()).isEqualTo(GameVisibility.PRIVATE);
             verify(gameRepository, never()).save(any());
 
@@ -1014,7 +982,7 @@ class GameServiceImplTest {
             UpdateGameRequest refused = visibilityRequest(1L, GameVisibility.PRIVATE);
             refused.setDescription(ArgumentValue.ofNullable("d".repeat(1001)));
 
-            assertInvalidInput(refused, "description", "DESCRIPTION_TOO_LONG");
+            assertUpdateThrows(refused, GameDescriptionTooLongException.class);
             verify(gameRepository, never()).rotateShareToken(any(), any());
 
             Game result =
@@ -1093,7 +1061,7 @@ class GameServiceImplTest {
             UpdateGameRequest tooLong = createOmittedUpdateRequest(1L);
             tooLong.setDescription(ArgumentValue.ofNullable("d".repeat(1001)));
 
-            assertInvalidInput(tooLong, "description", "DESCRIPTION_TOO_LONG");
+            assertUpdateThrows(tooLong, GameDescriptionTooLongException.class);
             assertThat(game.getDescription()).isNull();
             verify(gameRepository, never()).save(any());
 
@@ -1152,7 +1120,6 @@ class GameServiceImplTest {
             var metadata = new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 2);
             Map<String, Consumer<UpdateGameRequest>> changes = Map.of(
                     "startDate", r -> r.setStartDate(ArgumentValue.ofNullable(Instant.parse("2025-06-01T13:00:00Z"))),
-                    "endDate", r -> r.setEndDate(ArgumentValue.ofNullable(Instant.parse("2025-06-01T18:00:00Z"))),
                     "location", r -> r.setLocation(ArgumentValue.ofNullable(new Location())),
                     "metadata", r -> r.setMetadata(ArgumentValue.ofNullable(metadata)),
                     "visibility", r -> r.setVisibility(ArgumentValue.ofNullable(GameVisibility.PRIVATE)),
@@ -1181,7 +1148,6 @@ class GameServiceImplTest {
             stubSavedLocation(9L);
             UpdateGameRequest request = createOmittedUpdateRequest(1L);
             request.setStartDate(ArgumentValue.ofNullable(game.getStartDate()));
-            request.setEndDate(ArgumentValue.ofNullable(null));
             request.setLocation(ArgumentValue.ofNullable(new Location()));
             request.setMetadata(
                     ArgumentValue.ofNullable(new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4)));
@@ -1227,12 +1193,9 @@ class GameServiceImplTest {
             return game;
         }
 
-        private void assertInvalidInput(UpdateGameRequest request, String field, String code) {
+        private void assertUpdateThrows(UpdateGameRequest request, Class<? extends RuntimeException> refusal) {
             assertThatThrownBy(() -> gameService.updateGame(request, TestConstants.principal(1L)))
-                    .isInstanceOfSatisfying(InvalidInputException.class, e -> {
-                        assertThat(e.getField()).isEqualTo(field);
-                        assertThat(e.getCode()).isEqualTo(code);
-                    });
+                    .isInstanceOf(refusal);
         }
     }
 
@@ -1278,9 +1241,7 @@ class GameServiceImplTest {
             stubOwnershipResolve(1L, 1L);
             stubPermissionAllowed(PlaygroundResourceAction.DELETE);
 
-            Optional<Game> result = gameService.deleteGame(1L, TestConstants.principal(1L));
-
-            assertTrue(result.isPresent());
+            assertThat(gameService.deleteGame(1L, TestConstants.principal(1L))).isEqualTo(1L);
             verify(gameRepository).deleteById(1L);
         }
 
@@ -1317,17 +1278,6 @@ class GameServiceImplTest {
         }
 
         @Test
-        void notFound_returnsEmptyOptional() {
-            when(gameRepository.findById(999L)).thenReturn(Optional.empty());
-
-            Optional<Game> result = gameService.deleteGame(999L, TestConstants.principal(1L));
-
-            assertTrue(result.isEmpty());
-            verify(gameRepository).findWithLockById(999L);
-            verify(gameRepository, never()).deleteById(any());
-        }
-
-        @Test
         void delete_locksTheParentBeforeTheGame() {
             Game game = createGame(1L, 1L);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
@@ -1353,13 +1303,12 @@ class GameServiceImplTest {
         }
 
         @Test
-        void delete_missingGame_returnsEmpty() {
+        void delete_missingGame_throwsResourceNotFound() {
             when(gameWriteGate.lockParentsOf(List.of(999L))).thenReturn(new GameParentLock(Map.of(), Set.of()));
             when(gameRepository.findById(999L)).thenReturn(Optional.empty());
 
-            Optional<Game> result = gameService.deleteGame(999L, TestConstants.principal(1L));
-
-            assertThat(result).isEmpty();
+            assertThrows(
+                    ResourceNotFoundException.class, () -> gameService.deleteGame(999L, TestConstants.principal(1L)));
             verifyNoInteractions(permissionService);
             verify(gameRepository, never()).deleteById(any());
         }
@@ -1430,7 +1379,6 @@ class GameServiceImplTest {
         UpdateGameRequest request = new UpdateGameRequest();
         request.setId(id);
         request.setStartDate(ArgumentValue.omitted());
-        request.setEndDate(ArgumentValue.omitted());
         request.setLocation(ArgumentValue.omitted());
         request.setMetadata(ArgumentValue.omitted());
         request.setVisibility(ArgumentValue.omitted());

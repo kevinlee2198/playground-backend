@@ -6,7 +6,6 @@ import static com.wilton.playground.common.util.ArgumentValueUtil.callIfNotOmitt
 import static com.wilton.playground.core.security.GameVisibilityAttributeMaps.GAME_RESOURCE_NAME;
 
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.repository.keyset.KeysetConfig;
 import com.wilton.playground.common.repository.keyset.KeysetQueryBuilder;
@@ -35,6 +34,9 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.domain.GameOrigin;
 import com.wilton.playground.core.domain.StatEntryMode;
+import com.wilton.playground.core.exception.GameDatesOutOfOrderException;
+import com.wilton.playground.core.exception.GameDescriptionTooLongException;
+import com.wilton.playground.core.exception.GameSettingNotAllowedException;
 import com.wilton.playground.core.repository.GameInvitationRepository;
 import com.wilton.playground.core.repository.GameMediaRepository;
 import com.wilton.playground.core.repository.GameMemberRepository;
@@ -460,12 +462,6 @@ class GameServiceImpl implements GameService {
             }
         }
 
-        if (request.getEndDate() != null
-                && request.getStartDate() != null
-                && request.getEndDate().isBefore(request.getStartDate())) {
-            throw new IllegalStateException("end date cannot be before start date");
-        }
-
         Game gameToSave = new Game();
         gameToSave.setStartDate(request.getStartDate());
         gameToSave.setEndDate(request.getEndDate());
@@ -528,18 +524,11 @@ class GameServiceImpl implements GameService {
                 request.getStartDate(),
                 startDate -> {
                     if (game.getEndDate() != null && startDate.isAfter(game.getEndDate())) {
-                        throw new IllegalStateException("start date cannot be after end date");
+                        throw new GameDatesOutOfOrderException();
                     }
                     game.setStartDate(startDate);
                 },
                 "startDate");
-
-        callIfNotOmitted(request.getEndDate(), endDate -> {
-            if (game.getStartDate() != null && endDate != null && endDate.isBefore(game.getStartDate())) {
-                throw new IllegalStateException("end date cannot be before start date");
-            }
-            game.setEndDate(endDate);
-        });
 
         callIfNotOmitted(
                 request.getLocation(),
@@ -569,7 +558,6 @@ class GameServiceImpl implements GameService {
 
     private record GameDetails(
             Instant startDate,
-            Instant endDate,
             Long locationId,
             GameVisibility visibility,
             StatEntryMode statEntryMode,
@@ -578,7 +566,6 @@ class GameServiceImpl implements GameService {
         static GameDetails of(Game game) {
             return new GameDetails(
                     game.getStartDate(),
-                    game.getEndDate(),
                     game.getLocation() == null ? null : game.getLocation().getId(),
                     game.getVisibility(),
                     game.getStatEntryMode(),
@@ -588,49 +575,46 @@ class GameServiceImpl implements GameService {
 
     private static void requireRecordedGameEditable(Game game, UpdateGameRequest request) {
         if (request.getStartDate().isPresent()) {
-            throw new InvalidInputException("startDate", "START_NOT_EDITABLE");
+            throw new GameSettingNotAllowedException();
         }
         if (request.getStatEntryMode().isPresent() && request.getStatEntryMode().value() != StatEntryMode.SELF_REPORT) {
-            throw new InvalidInputException("statEntryMode", "STAT_ENTRY_MODE_FIXED");
+            throw new GameSettingNotAllowedException();
         }
         if (game.getOrigin() == GameOrigin.LOGGED
                 && request.getVisibility().isPresent()
                 && !LoggedGameRules.ALLOWED_VISIBILITIES.contains(
                         request.getVisibility().value())) {
-            throw new InvalidInputException("visibility", "VISIBILITY_NOT_ALLOWED");
+            throw new GameSettingNotAllowedException();
         }
         if (request.getDescription().isPresent()
                 && request.getDescription().value().length() > LoggedGameRules.MAX_DESCRIPTION_LENGTH) {
-            throw new InvalidInputException("description", "DESCRIPTION_TOO_LONG");
+            throw new GameDescriptionTooLongException();
         }
     }
 
     @Override
     @Transactional
-    public Optional<Game> deleteGame(Long id, PlaygroundPrincipal principal) {
+    public Long deleteGame(Long id, PlaygroundPrincipal principal) {
         GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(id));
-        Optional<Game> locked = gameRepository.findWithLockById(id);
-        if (locked.isEmpty()) {
-            return Optional.empty();
-        }
-        parentLock.requireCovers(locked.get());
+        Game locked = gameRepository
+                .findWithLockById(id)
+                .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", id));
+        parentLock.requireCovers(locked);
         teamInstanceRepository.findWithLockByGame_IdOrderByIdAsc(id);
         individualParticipantRepository.findWithLockByGame_IdOrderByIdAsc(id);
         gameInvitationRepository.findWithLockByGame_IdOrderByIdAsc(id);
         gameMediaRepository.findWithLockByGame_IdOrderByIdAsc(id);
-        Optional<Game> game = getGame(id, principal);
-        game.ifPresent(foundGame -> {
-            var ownership = gameOwnershipResolver.resolve(foundGame.getId());
-            canUserPerformActionStrict(
-                    permissionService,
-                    principal,
-                    GAME_RESOURCE_NAME,
-                    foundGame,
-                    PlaygroundResourceAction.DELETE,
-                    ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()));
-            parentLock.requireWritable(foundGame.getId(), GameWriteKind.DELETE);
-            gameRepository.deleteById(id);
-        });
-        return game;
+        Game game = getGameStrict(id, principal);
+        var ownership = gameOwnershipResolver.resolve(id);
+        canUserPerformActionStrict(
+                permissionService,
+                principal,
+                GAME_RESOURCE_NAME,
+                game,
+                PlaygroundResourceAction.DELETE,
+                ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()));
+        parentLock.requireWritable(id, GameWriteKind.DELETE);
+        gameRepository.deleteById(id);
+        return id;
     }
 }

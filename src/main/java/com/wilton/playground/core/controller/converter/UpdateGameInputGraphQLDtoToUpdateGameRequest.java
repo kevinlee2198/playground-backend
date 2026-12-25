@@ -27,7 +27,6 @@ public class UpdateGameInputGraphQLDtoToUpdateGameRequest
         destination.setId(source.id());
         destination.setDescription(source.description());
         destination.setStartDate(source.startDate());
-        destination.setEndDate(ArgumentValue.omitted());
         destination.setLocation(convertLocation(source.location()));
         destination.setVisibility(source.visibility());
         destination.setStatEntryMode(source.statEntryMode());

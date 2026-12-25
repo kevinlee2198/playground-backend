@@ -10,7 +10,6 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -140,7 +139,7 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void inProgressGame_returnsInvalidGameStatusTransition() {
+    void inProgressGame_isRefused() {
         String gameId = createTennisGame(owner, "PUBLIC");
         owner.document("""
                         mutation { startGame(input: { id: %s }) { __typename } }
@@ -150,40 +149,29 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo("StartGameResponse");
 
-        cancel(owner, gameId)
-                .path("cancelGame.__typename")
-                .entity(String.class)
-                .isEqualTo("InvalidGameStatusTransitionError")
-                .path("cancelGame.currentStatus")
-                .entity(String.class)
-                .isEqualTo("IN_PROGRESS");
+        cancel(owner, gameId).path("cancelGame.__typename").entity(String.class).isEqualTo("RefusedError");
+        assertThat(gameStatus(gameId)).isEqualTo("IN_PROGRESS");
     }
 
     @Test
-    void stranger_onReadablePublicGame_getsInsufficientGameRoleError() {
+    void stranger_onReadablePublicGame_isRefused() {
         String gameId = createTennisGame(owner, "PUBLIC");
 
         cancel(stranger, gameId)
                 .path("cancelGame.__typename")
                 .entity(String.class)
-                .isEqualTo("InsufficientGameRoleError")
-                .path("cancelGame.gameId")
-                .entity(String.class)
-                .isEqualTo(gameId);
+                .isEqualTo("RefusedError");
         assertThat(gameStatus(gameId)).isEqualTo("SCHEDULED");
     }
 
     @Test
-    void stranger_onPrivateGame_getsSameGameNotFoundErrorAsNonexistentId() {
+    void stranger_onPrivateGame_getsTheSameAnswerAsForANonexistentId() {
         String privateId = createTennisGame(owner, "PRIVATE");
-        String missingId = String.valueOf(Long.MAX_VALUE);
 
         Map<String, Object> forPrivate = cancelPayload(stranger, privateId);
-        Map<String, Object> forMissing = cancelPayload(stranger, missingId);
+        Map<String, Object> forMissing = cancelPayload(stranger, String.valueOf(Long.MAX_VALUE));
 
-        assertThat(forPrivate).containsEntry("__typename", "GameNotFoundError").containsEntry("gameId", privateId);
-        assertThat(forMissing).containsEntry("gameId", missingId);
-        assertThat(withoutId(forPrivate, privateId)).isEqualTo(withoutId(forMissing, missingId));
+        assertThat(forPrivate).containsEntry("__typename", "RefusedError").isEqualTo(forMissing);
         assertThat(gameStatus(privateId)).isEqualTo("SCHEDULED");
     }
 
@@ -294,9 +282,7 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
                         mutation { cancelGame(input: { gameId: "%s" }) {
                           __typename
                           ... on CancelGameResponse { game { id gameStatus } }
-                          ... on GameNotFoundError { message gameId }
-                          ... on InsufficientGameRoleError { message gameId }
-                          ... on InvalidGameStatusTransitionError { message currentStatus }
+                          ... on RefusedError { message }
                         } }
                         """.formatted(gameId)).execute();
     }
@@ -304,13 +290,6 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
     @SuppressWarnings("unchecked")
     private Map<String, Object> cancelPayload(HttpGraphQlTester tester, String gameId) {
         return cancel(tester, gameId).path("cancelGame").entity(Map.class).get();
-    }
-
-    private static Map<String, Object> withoutId(Map<String, Object> payload, String gameId) {
-        Map<String, Object> normalized = new HashMap<>(payload);
-        normalized.remove("gameId");
-        normalized.put("message", ((String) payload.get("message")).replace(gameId, "<id>"));
-        return normalized;
     }
 
     private String createTennisGame(HttpGraphQlTester tester, String visibility) {

@@ -96,9 +96,9 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
                         mutation { startGame(input: { id: %s }) { __typename } }
                         """.formatted(gameId))
                 .execute()
-                .errors()
-                .expect(error -> "FORBIDDEN".equals(error.getExtensions().get("classification")))
-                .verify();
+                .path("startGame.__typename")
+                .entity(String.class)
+                .isEqualTo("RefusedError");
     }
 
     @Test

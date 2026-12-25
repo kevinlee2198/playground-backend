@@ -11,7 +11,6 @@ public class UpdateGameRequest {
     private Long id;
     private ArgumentValue<String> description = ArgumentValue.omitted();
     private ArgumentValue<Instant> startDate = ArgumentValue.omitted();
-    private ArgumentValue<Instant> endDate = ArgumentValue.omitted();
     private ArgumentValue<Location> location = ArgumentValue.omitted();
     private ArgumentValue<GameMetadataRequest> metadata = ArgumentValue.omitted();
     private ArgumentValue<GameVisibility> visibility = ArgumentValue.omitted();
@@ -39,14 +38,6 @@ public class UpdateGameRequest {
 
     public void setStartDate(ArgumentValue<Instant> startDate) {
         this.startDate = startDate;
-    }
-
-    public ArgumentValue<Instant> getEndDate() {
-        return endDate;
-    }
-
-    public void setEndDate(ArgumentValue<Instant> endDate) {
-        this.endDate = endDate;
     }
 
     public ArgumentValue<Location> getLocation() {

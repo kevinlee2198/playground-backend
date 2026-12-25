@@ -954,9 +954,7 @@ class GameLifecycleServiceImplTest {
             stubPermissionDenied(PlaygroundResourceAction.CANCEL);
 
             assertThatThrownBy(() -> lifecycleService.cancelGame(1L, null, TestConstants.principal(3L)))
-                    .isInstanceOf(InsufficientGameRoleException.class)
-                    .extracting(e -> ((InsufficientGameRoleException) e).getGameId())
-                    .isEqualTo(1L);
+                    .isInstanceOf(InsufficientGameRoleException.class);
             verifyNoInteractions(gameEventPublisher);
             verify(gameRepository, never()).save(any());
         }

@@ -9,7 +9,6 @@ import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -52,11 +51,12 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void startGame_archived_admin_returnsGameReadOnlyError_gameStaysScheduled() {
+    void startGame_archived_admin_returnsRefusedError_gameStaysScheduled() {
         Competition competition = competition("UNLISTED");
         archive(competition.leagueId());
 
-        assertReadOnly(answer(admin, startGame(competition.gameId()), "startGame"), competition.gameId());
+        assertThat(typename(admin, startGame(competition.gameId()), "startGame"))
+                .isEqualTo("RefusedError");
         assertThat(gameStatus(competition.gameId())).isEqualTo("SCHEDULED");
     }
 
@@ -71,37 +71,37 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void finalizeGameResults_archived_completeGame_returnsGameReadOnlyError() {
+    void finalizeGameResults_archived_completeGame_returnsRefusedError() {
         Competition competition = competition("UNLISTED");
         complete(competition);
         archive(competition.leagueId());
 
-        assertReadOnly(
-                answer(admin, finalizeGameResults(competition.gameId()), "finalizeGameResults"), competition.gameId());
+        assertThat(typename(admin, finalizeGameResults(competition.gameId()), "finalizeGameResults"))
+                .isEqualTo("RefusedError");
         assertThat(gameStatus(competition.gameId())).isEqualTo("COMPLETE");
     }
 
     @Test
-    void unfinalizeGameResults_archived_confirmedGame_returnsGameReadOnlyError_confirmationKept() {
+    void unfinalizeGameResults_archived_confirmedGame_returnsRefusedError_confirmationKept() {
         Competition competition = competition("UNLISTED");
         confirmed(competition);
         Map<String, Object> confirmedRow = resultRow(competition.gameId());
         archive(competition.leagueId());
 
-        assertReadOnly(
-                answer(admin, unfinalizeGameResults(competition.gameId()), "unfinalizeGameResults"),
-                competition.gameId());
+        assertThat(typename(admin, unfinalizeGameResults(competition.gameId()), "unfinalizeGameResults"))
+                .isEqualTo("RefusedError");
         assertThat(gameStatus(competition.gameId())).isEqualTo("FINALIZED");
         assertThat(resultRow(competition.gameId())).isEqualTo(confirmedRow);
         assertThat(confirmedRow.get("confirmed_at")).isNotNull();
     }
 
     @Test
-    void cancelGame_archived_pastScheduledGame_returnsGameReadOnlyError_gameStaysScheduled() {
+    void cancelGame_archived_pastScheduledGame_returnsRefusedError_gameStaysScheduled() {
         Competition competition = competition("UNLISTED");
         archive(competition.leagueId());
 
-        assertReadOnly(answer(admin, cancelGame(competition.gameId()), "cancelGame"), competition.gameId());
+        assertThat(typename(admin, cancelGame(competition.gameId()), "cancelGame"))
+                .isEqualTo("RefusedError");
         assertThat(gameStatus(competition.gameId())).isEqualTo("SCHEDULED");
     }
 
@@ -111,11 +111,8 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         Competition active = competition("UNLISTED");
         archive(archived.leagueId());
 
-        List<String> archivedAnswer = topLevelErrors(member, startGame(archived.gameId()), "startGame");
-        List<String> activeAnswer = topLevelErrors(member, startGame(active.gameId()), "startGame");
-
-        assertThat(activeAnswer).containsExactly("FORBIDDEN");
-        assertThat(archivedAnswer).isEqualTo(activeAnswer);
+        assertThat(typename(member, startGame(active.gameId()), "startGame")).isEqualTo("RefusedError");
+        assertThat(typename(member, startGame(archived.gameId()), "startGame")).isEqualTo("RefusedError");
         assertThat(gameStatus(archived.gameId())).isEqualTo("SCHEDULED");
     }
 
@@ -127,11 +124,10 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         makePrivate(active);
         archive(archived.leagueId());
 
-        Map<String, Object> archivedAnswer = answer(stranger, cancelGame(archived.gameId()), "cancelGame");
-        Map<String, Object> activeAnswer = answer(stranger, cancelGame(active.gameId()), "cancelGame");
-
-        assertThat(activeAnswer).containsEntry("__typename", "GameNotFoundError");
-        assertThat(withoutIds(archivedAnswer)).isEqualTo(withoutIds(activeAnswer));
+        assertThat(typename(stranger, cancelGame(active.gameId()), "cancelGame"))
+                .isEqualTo("RefusedError");
+        assertThat(typename(stranger, cancelGame(archived.gameId()), "cancelGame"))
+                .isEqualTo("RefusedError");
         assertThat(gameStatus(archived.gameId())).isEqualTo("SCHEDULED");
     }
 
@@ -139,24 +135,23 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     void startGame_activeLeague_admin_stillStarts() {
         Competition competition = competition("UNLISTED");
 
-        assertThat(answer(admin, startGame(competition.gameId()), "startGame"))
-                .containsEntry("__typename", "StartGameResponse");
+        assertThat(typename(admin, startGame(competition.gameId()), "startGame"))
+                .isEqualTo("StartGameResponse");
         assertThat(gameStatus(competition.gameId())).isEqualTo("IN_PROGRESS");
     }
 
     @Test
-    void updateGame_archived_admin_newStartDate_returnsGameReadOnlyError_startUnchanged() {
+    void updateGame_archived_admin_newStartDate_returnsRefusedError_startUnchanged() {
         Competition competition = competition("UNLISTED");
         Instant start = startDate(competition.gameId());
         archive(competition.leagueId());
 
-        assertReadOnly(
-                answer(
+        assertThat(typename(
                         admin,
                         updateGame(
                                 competition.gameId(), "startDate: \"%s\"".formatted(start.minus(1, ChronoUnit.HOURS))),
-                        "updateGame"),
-                competition.gameId());
+                        "updateGame"))
+                .isEqualTo("RefusedError");
         assertThat(startDate(competition.gameId())).isEqualTo(start);
     }
 
@@ -167,30 +162,30 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         archive(competition.leagueId());
         Instant nextWeek = Instant.now().plus(7, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
 
-        assertReadOnly(
-                answer(admin, updateGame(competition.gameId(), "startDate: \"%s\"".formatted(nextWeek)), "updateGame"),
-                competition.gameId());
+        assertThat(typename(
+                        admin, updateGame(competition.gameId(), "startDate: \"%s\"".formatted(nextWeek)), "updateGame"))
+                .isEqualTo("RefusedError");
         assertThat(startDate(competition.gameId())).isEqualTo(start).isBefore(Instant.now());
         assertThat(gameStatus(competition.gameId())).isEqualTo("SCHEDULED");
     }
 
     @Test
-    void updateGame_archived_descriptionOnly_returnsGameReadOnlyError() {
+    void updateGame_archived_descriptionOnly_returnsRefusedError() {
         Competition competition = competition("UNLISTED");
         archive(competition.leagueId());
 
-        assertReadOnly(
-                answer(admin, updateGame(competition.gameId(), "description: \"Moved indoors\""), "updateGame"),
-                competition.gameId());
+        assertThat(typename(admin, updateGame(competition.gameId(), "description: \"Moved indoors\""), "updateGame"))
+                .isEqualTo("RefusedError");
         assertThat(description(competition.gameId())).isNull();
     }
 
     @Test
-    void deleteGame_archived_owner_returnsGameReadOnlyError_gameStays() {
+    void deleteGame_archived_owner_returnsRefusedError_gameStays() {
         Competition competition = competition("UNLISTED");
         archive(competition.leagueId());
 
-        assertReadOnly(answer(admin, deleteGame(competition.gameId()), "deleteGame"), competition.gameId());
+        assertThat(typename(admin, deleteGame(competition.gameId()), "deleteGame"))
+                .isEqualTo("RefusedError");
         assertThat(gameStatus(competition.gameId())).isEqualTo("SCHEDULED");
     }
 
@@ -198,8 +193,8 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     void updateGame_activeLeague_admin_stillUpdates() {
         Competition competition = competition("UNLISTED");
 
-        assertThat(answer(admin, updateGame(competition.gameId(), "description: \"Moved indoors\""), "updateGame"))
-                .containsEntry("__typename", "UpdateGameResponse");
+        assertThat(typename(admin, updateGame(competition.gameId(), "description: \"Moved indoors\""), "updateGame"))
+                .isEqualTo("UpdateGameResponse");
         assertThat(description(competition.gameId())).isEqualTo("Moved indoors");
     }
 
@@ -209,13 +204,10 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         Competition active = competition("UNLISTED");
         archive(archived.leagueId());
 
-        List<String> archivedAnswer =
-                topLevelErrors(member, updateGame(archived.gameId(), "description: \"Moved indoors\""), "updateGame");
-        List<String> activeAnswer =
-                topLevelErrors(member, updateGame(active.gameId(), "description: \"Moved indoors\""), "updateGame");
-
-        assertThat(activeAnswer).containsExactly("FORBIDDEN");
-        assertThat(archivedAnswer).isEqualTo(activeAnswer);
+        assertThat(typename(member, updateGame(active.gameId(), "description: \"Moved indoors\""), "updateGame"))
+                .isEqualTo("RefusedError");
+        assertThat(typename(member, updateGame(archived.gameId(), "description: \"Moved indoors\""), "updateGame"))
+                .isEqualTo("RefusedError");
         assertThat(description(archived.gameId())).isNull();
     }
 
@@ -506,11 +498,11 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void startGame_groupGame_archivedGroup_returnsGameReadOnlyError() {
+    void startGame_groupGame_archivedGroup_returnsRefusedError() {
         GroupGame groupGame = groupGame();
         archiveGroup(groupGame.groupId());
 
-        assertReadOnly(answer(member, startGame(groupGame.gameId()), "startGame"), groupGame.gameId());
+        assertThat(typename(member, startGame(groupGame.gameId()), "startGame")).isEqualTo("RefusedError");
         assertThat(gameStatus(groupGame.gameId())).isEqualTo("SCHEDULED");
     }
 
@@ -861,17 +853,11 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         return classifications;
     }
 
-    private static Map<String, Object> withoutIds(Map<String, Object> answer) {
-        Map<String, Object> masked = new HashMap<>(answer);
-        masked.computeIfPresent("message", (key, message) -> ((String) message).replaceAll("\\d+", "#"));
-        return masked;
-    }
-
     private static void assertReadOnly(Map<String, Object> answer, Long gameId) {
         assertThat(answer)
                 .containsEntry("__typename", "GameReadOnlyError")
                 .containsEntry("gameId", gameId.toString())
-                .containsEntry("message", "Game " + gameId + " is read-only: its league or group is archived");
+                .containsEntry("message", "This game is read-only: its league or group is archived");
     }
 
     private String gameStatus(Long gameId) {

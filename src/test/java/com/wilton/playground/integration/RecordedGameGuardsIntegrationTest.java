@@ -228,17 +228,11 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
     }
 
     @Test
-    void finalizeGameResults_onALoggedGame_invalidGameStatusTransitionError() {
+    void finalizeGameResults_onALoggedGame_refusedError() {
         String gameId = logTennisSingles(owner, me(), guest("Dave"), true);
 
-        Map<String, Object> result = mutation(
-                owner,
-                "finalizeGameResults(input: { id: %s })".formatted(gameId),
-                "... on InvalidGameStatusTransitionError { currentStatus }");
-
-        assertThat(result)
-                .containsEntry("__typename", "InvalidGameStatusTransitionError")
-                .containsEntry("currentStatus", "COMPLETE");
+        assertThat(mutationTypename(owner, "finalizeGameResults(input: { id: %s })".formatted(gameId)))
+                .isEqualTo("RefusedError");
         Map<String, Object> game = owner.tester()
                 .document("query { game(id: %s) { gameStatus viewerCan { finalizeResults } } }".formatted(gameId))
                 .execute()
@@ -255,15 +249,11 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
 
         for (String call : List.of(
                 "startGame(input: { id: %s })",
-                "cancelGame(input: { gameId: %s })", "unfinalizeGameResults(input: { id: %s })")) {
-            assertThat(mutation(
-                            owner, call.formatted(gameId), "... on InvalidGameStatusTransitionError { currentStatus }"))
-                    .as(call)
-                    .containsEntry("__typename", "InvalidGameStatusTransitionError")
-                    .containsEntry("currentStatus", "COMPLETE");
+                "endGame(input: { id: %s })",
+                "cancelGame(input: { gameId: %s })",
+                "unfinalizeGameResults(input: { id: %s })")) {
+            assertThat(mutationTypename(owner, call.formatted(gameId))).as(call).isEqualTo("RefusedError");
         }
-        assertThat(mutationTypename(owner, "endGame(input: { id: %s })".formatted(gameId)))
-                .isEqualTo("RefusedError");
         assertThat(jdbcTemplate.queryForObject(
                         "SELECT game_status FROM game WHERE id = ?", String.class, Long.parseLong(gameId)))
                 .isEqualTo("COMPLETE");
@@ -298,37 +288,27 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
     }
 
     @Test
-    void updateGame_onALoggedGame_eachRuleReturnsItsCode() {
+    void updateGame_onALoggedGame_fixedSettingsAreRefused_aLongDescriptionIsInput() {
         String gameId = logTennisSingles(owner, me(), guest("Dave"), false);
         String before = gameRow(gameId);
 
         assertThat(updateGame(gameId, "startDate: \"2026-01-01T00:00:00Z\", description: \"x\""))
-                .containsEntry("field", "startDate")
-                .containsEntry("code", "START_NOT_EDITABLE");
-        assertThat(updateGame(gameId, "statEntryMode: OPEN"))
-                .containsEntry("field", "statEntryMode")
-                .containsEntry("code", "STAT_ENTRY_MODE_FIXED");
-        assertThat(updateGame(gameId, "visibility: PROTECTED"))
-                .containsEntry("field", "visibility")
-                .containsEntry("code", "VISIBILITY_NOT_ALLOWED");
+                .isEqualTo("RefusedError");
+        assertThat(updateGame(gameId, "statEntryMode: OPEN")).isEqualTo("RefusedError");
+        assertThat(updateGame(gameId, "visibility: PROTECTED")).isEqualTo("RefusedError");
         assertThat(updateGame(gameId, "description: \"%s\"".formatted("d".repeat(1001))))
-                .containsEntry("field", "description")
-                .containsEntry("code", "DESCRIPTION_TOO_LONG")
-                .containsEntry("message", "Use at most 1,000 characters.");
+                .isEqualTo("InputError");
         assertThat(gameRow(gameId)).isEqualTo(before);
 
         assertThat(updateGame(gameId, "statEntryMode: SELF_REPORT, description: \"%s\"".formatted("d".repeat(1000))))
-                .containsEntry("__typename", "UpdateGameResponse");
+                .isEqualTo("UpdateGameResponse");
         assertThat(jdbcTemplate.queryForObject(
                         "SELECT length(description) FROM game WHERE id = ?", Integer.class, Long.parseLong(gameId)))
                 .isEqualTo(1000);
     }
 
-    private Map<String, Object> updateGame(String gameId, String fields) {
-        return mutation(
-                owner,
-                "updateGame(input: { id: %s, %s })".formatted(gameId, fields),
-                "... on InvalidInputError { message field code }");
+    private String updateGame(String gameId, String fields) {
+        return mutationTypename(owner, "updateGame(input: { id: %s, %s })".formatted(gameId, fields));
     }
 
     private String gameRow(String gameId) {

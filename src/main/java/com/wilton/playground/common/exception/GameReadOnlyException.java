@@ -5,7 +5,7 @@ public class GameReadOnlyException extends RefusedException {
     private final Long gameId;
 
     public GameReadOnlyException(Long gameId) {
-        super("Game " + gameId + " is read-only: its league or group is archived");
+        super("This game is read-only: its league or group is archived");
         this.gameId = gameId;
     }
 
