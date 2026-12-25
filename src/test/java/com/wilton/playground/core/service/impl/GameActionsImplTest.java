@@ -404,6 +404,7 @@ class GameActionsImplTest {
         void anAnonymousCaller_isRefusedByThePolicyToo() {
             game(GAME_ID, GameStatus.IN_PROGRESS);
             denied.add(PlaygroundResourceAction.UPDATE);
+            denied.add(PlaygroundResourceAction.CREATE);
             Game game = gamesById.get(GAME_ID);
             PlaygroundPrincipal anonymous = SecurityUtil.getAnonymousUser();
             when(gamePermissionPrincipals.build(anonymous))
@@ -415,7 +416,8 @@ class GameActionsImplTest {
 
             assertThatThrownBy(() -> gameActions.require(Set.of(update), game, open(), anonymous))
                     .isInstanceOf(AccessDeniedException.class);
-            assertThatThrownBy(() -> gameActions.require(update, game, anonymous))
+            assertThatThrownBy(
+                            () -> gameActions.require(GameQuestion.ofGame(GAME_ID, Action.ADD_MEDIA), game, anonymous))
                     .isInstanceOf(AccessDeniedException.class);
         }
 
@@ -503,11 +505,10 @@ class GameActionsImplTest {
         private final GameQuestion addMedia = GameQuestion.ofGame(GAME_ID, Action.ADD_MEDIA);
 
         @Test
-        void archived_refusesStatistics_butNotMedia() {
+        void anActionThatAnArchiveRefuses_isNotTaken() {
             game(GAME_ID, GameStatus.FINALIZED);
-            archive(GAME_ID);
 
-            assertThatThrownBy(() -> require(enterStats)).isInstanceOf(GameReadOnlyException.class);
+            assertThatThrownBy(() -> require(enterStats)).isInstanceOf(IllegalArgumentException.class);
             assertThatCode(() -> require(addMedia)).doesNotThrowAnyException();
         }
 

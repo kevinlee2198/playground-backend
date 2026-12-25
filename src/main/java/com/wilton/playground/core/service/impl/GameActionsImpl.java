@@ -107,7 +107,10 @@ class GameActionsImpl implements GameActions {
     @Override
     @Transactional(readOnly = true)
     public void require(GameQuestion question, Game game, PlaygroundPrincipal principal) {
-        requireOneOf(Set.of(question), game, gameWriteGate.readOnlyGameIds(List.of(game)), principal);
+        if (GameWriteGate.isRefusedWhenArchived(GameRules.ruleFor(question).write(), game.getGameStatus())) {
+            throw new IllegalArgumentException("An archive refuses this action, so it needs the parent lock");
+        }
+        requireOneOf(Set.of(question), game, Set.of(), principal);
     }
 
     private void requireOneOf(
