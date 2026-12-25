@@ -1,5 +1,6 @@
 package com.wilton.playground.core.repository;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
@@ -76,6 +77,35 @@ class ScoreSchemaTest extends AbstractDataJpaTest {
                         "INSERT INTO %1$s_set (%1$s_id, set_number, %2$s) VALUES (?, 0, 6)".formatted(table, value),
                         scoreId),
                 table + "_set_number");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"points_score, points", "sets_score, sets_won", "tennis_score, sets_won"})
+    void secondScoreOfATeam_violates_unique(String table, String total) {
+        insertScore(table, total, teamId, null, 1);
+
+        assertViolates(() -> insertScore(table, total, teamId, null, 2), table + "_team_instance_id_key");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"points_score, points", "sets_score, sets_won", "tennis_score, sets_won"})
+    void secondScoreOfAPlayer_violates_unique(String table, String total) {
+        insertScore(table, total, null, playerId, 1);
+
+        assertViolates(() -> insertScore(table, total, null, playerId, 2), table + "_individual_participant_id_key");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"points_score, points", "sets_score, sets_won", "tennis_score, sets_won"})
+    void deletedSides_takeTheirScores(String table, String total) {
+        insertScore(table, total, teamId, null, 1);
+        insertScore(table, total, null, playerId, 1);
+
+        jdbc.update("DELETE FROM team_instance WHERE id = ?", teamId);
+        jdbc.update("DELETE FROM individual_participant WHERE id = ?", playerId);
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM " + table, Integer.class))
+                .isZero();
     }
 
     private Long insertScore(String table, String totalColumn, Long team, Long player, int total) {
