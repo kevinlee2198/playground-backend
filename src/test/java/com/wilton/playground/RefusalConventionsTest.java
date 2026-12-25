@@ -54,6 +54,9 @@ class RefusalConventionsTest {
                     "GameController.games creates IllegalArgumentException",
                     "a query: the app asked for the distance order without a place"),
             entry(
+                    "GameQuestion.<init> creates IllegalArgumentException",
+                    "a query: a nonsense question is a bug of ours"),
+            entry(
                     "GuestController.guests creates IllegalArgumentException",
                     "a query: the app asked for a page size or a search text outside the limits"),
             entry(

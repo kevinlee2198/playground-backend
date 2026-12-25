@@ -41,9 +41,6 @@ import com.wilton.playground.core.service.GameWriteKind;
 import com.wilton.playground.core.service.dto.GameCapabilities;
 import com.wilton.playground.core.service.impl.GameCapabilityServiceImpl.GameChecks;
 import com.wilton.playground.user.domain.PlaygroundUser;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -53,8 +50,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -663,28 +658,6 @@ class GameCapabilityServiceImplTest {
                 .map(r -> r.getResource().getKind() + "/" + r.getResource().getId())
                 .toList();
         assertThat(keys).doesNotHaveDuplicates();
-    }
-
-    @Test
-    void everySportWithStatsHasStatResource() {
-        assertThat(GameCapabilityServiceImpl.STAT_RESOURCE_BY_SPORT.keySet())
-                .containsExactlyInAnyOrder(SportType.values());
-    }
-
-    @Test
-    void statResourceNamesExistInCerbosPolicies() throws IOException {
-        Pattern resource = Pattern.compile("^\\s*resource:\\s*\"([^\"]+)\"", Pattern.MULTILINE);
-        Set<String> policyResources = new HashSet<>();
-        try (Stream<Path> files = Files.list(Path.of("cerbos/policies"))) {
-            for (Path file : files.filter(p -> p.toString().endsWith(".yaml")).toList()) {
-                Matcher matcher = resource.matcher(Files.readString(file));
-                while (matcher.find()) {
-                    policyResources.add(matcher.group(1));
-                }
-            }
-        }
-
-        assertThat(policyResources).containsAll(GameCapabilityServiceImpl.STAT_RESOURCE_BY_SPORT.values());
     }
 
     @Nested

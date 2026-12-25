@@ -22,19 +22,23 @@ class SelfJoinAcrossABlock {
     }
 
     void refuse(GameAuthScope scope, GameOwnership ownership, Long callerId, String denyMessage) {
+        if (stops(scope, ownership, callerId)) {
+            throw new AccessDeniedException(denyMessage);
+        }
+    }
+
+    boolean stops(GameAuthScope scope, GameOwnership ownership, Long callerId) {
         if (callerId.equals(ownership.ownerId()) || ownership.editorIds().contains(callerId)) {
-            return;
+            return false;
         }
         Set<Long> organizers = new HashSet<>(gameParentAdmins.adminIds(scope.leagueId(), scope.groupId()));
         if (organizers.contains(callerId)) {
-            return;
+            return false;
         }
         organizers.addAll(ownership.editorIds());
         if (ownership.ownerId() != null) {
             organizers.add(ownership.ownerId());
         }
-        if (!followService.blockedAmong(Set.of(callerId), organizers).isEmpty()) {
-            throw new AccessDeniedException(denyMessage);
-        }
+        return !followService.blockedAmong(Set.of(callerId), organizers).isEmpty();
     }
 }

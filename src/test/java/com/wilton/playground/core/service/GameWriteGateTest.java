@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.exception.GameReadOnlyException;
+import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.exception.GameParentLockMismatchException;
 import com.wilton.playground.core.repository.GameParentRow;
@@ -172,8 +173,19 @@ class GameWriteGateTest {
     }
 
     @Test
-    void refusedWhenParentArchived_holdsEveryKind() {
-        assertThat(GameWriteGate.REFUSED_WHEN_PARENT_ARCHIVED).isEqualTo(EnumSet.allOf(GameWriteKind.class));
+    void refusedWhenParentArchived_holdsEveryKindButEditorsAndMedia() {
+        assertThat(GameWriteGate.REFUSED_WHEN_PARENT_ARCHIVED)
+                .isEqualTo(EnumSet.complementOf(EnumSet.of(GameWriteKind.EDITORS, GameWriteKind.MEDIA)));
+    }
+
+    @Test
+    void aCancelledGame_mayBeDeletedWhenArchived_aForfeitedOneNot() {
+        assertThat(GameWriteGate.isRefusedWhenArchived(GameWriteKind.DELETE, GameStatus.CANCELLED))
+                .isFalse();
+        assertThat(GameWriteGate.isRefusedWhenArchived(GameWriteKind.DELETE, GameStatus.FORFEITED))
+                .isTrue();
+        assertThat(GameWriteGate.isRefusedWhenArchived(GameWriteKind.ROSTER, GameStatus.CANCELLED))
+                .isTrue();
     }
 
     @Nested

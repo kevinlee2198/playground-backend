@@ -8,7 +8,6 @@ import com.wilton.playground.common.security.service.dto.PermissionActionsOnReso
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.GameStatus;
-import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.TeamInstance;
@@ -48,14 +47,6 @@ class GameCapabilityServiceImpl implements GameCapabilityService {
     private static final String TEAM_INSTANCE = "team-instance";
     private static final String INDIVIDUAL_PARTICIPANT = "individual-participant";
     private static final String GAME_MEDIA = "game_media";
-
-    static final Map<SportType, String> STAT_RESOURCE_BY_SPORT = Map.of(
-            SportType.BASKETBALL, "basketball-stats",
-            SportType.FOOTBALL, "football-offensive-stats",
-            SportType.BASEBALL, "baseball-batting-stats",
-            SportType.TENNIS, "tennis-stats",
-            SportType.VOLLEYBALL, "volleyball-stats",
-            SportType.PICKLEBALL, "pickleball-stats");
 
     private static final Set<GameStatus> TERMINAL_STATUSES = EnumSet.of(GameStatus.CANCELLED, GameStatus.FORFEITED);
 
@@ -254,7 +245,7 @@ class GameCapabilityServiceImpl implements GameCapabilityService {
 
         PermissionResource statAnyResource = null;
         PermissionResource statOwnResource = null;
-        String statResource = STAT_RESOURCE_BY_SPORT.get(game.getSportType());
+        String statResource = GameRules.STAT_RESOURCE_BY_SPORT.get(game.getSportType());
         if (statResource != null) {
             statAnyResource = add(
                     out,

@@ -12,5 +12,7 @@ public enum GameWriteKind {
     /** The statistic saves: {@code save<Sport>Stats}. */
     STATS,
     ROSTER,
-    INVITE
+    INVITE,
+    EDITORS,
+    MEDIA
 }
