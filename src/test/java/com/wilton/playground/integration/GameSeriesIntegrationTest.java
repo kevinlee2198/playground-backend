@@ -316,18 +316,14 @@ class GameSeriesIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo(getCurrentUserId(admin).toString());
 
-        otherMember
-                .document("""
+        assertRefusedError(
+                otherMember.document("""
                         mutation {
                           addGameParticipant(input: { teamInstance: { requestId: "%s", gameId: %s, name: "Skins" } }) {
                             __typename
                           }
                         }
-                        """.formatted(UUID.randomUUID(), gameId))
-                .execute()
-                .errors()
-                .expect(error -> true)
-                .verify();
+                        """.formatted(UUID.randomUUID(), gameId)).execute());
     }
 
     @Test

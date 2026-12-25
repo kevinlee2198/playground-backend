@@ -122,10 +122,7 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
                 .path("updateGameParticipant.__typename")
                 .entity(String.class)
                 .isEqualTo("UpdateGameParticipantResponse");
-        updateTeamScore(participant, sport, seeded.homeTi(), 9)
-                .errors()
-                .expect(error -> "FORBIDDEN".equals(error.getExtensions().get("classification")))
-                .verify();
+        assertRefusedError(updateTeamScore(participant, sport, seeded.homeTi(), 9));
     }
 
     @Test

@@ -86,43 +86,18 @@ public interface TeamInstanceRepository extends JpaRepository<TeamInstance, Long
     boolean existsByIdAndRoster_Id(Long id, Long userId);
 
     @Modifying
-    @Query(value = """
-                    INSERT INTO team_instance_members (team_instance_id, user_id)
-                    SELECT :teamId, :userId
-                    WHERE (SELECT COUNT(*) FROM team_instance_members WHERE team_instance_id = :teamId) < :maxTeamSize
-                    ON CONFLICT DO NOTHING
-                    """, nativeQuery = true)
-    int addUserToTeamInstance(
-            @Param("teamId") Long teamId, @Param("userId") Long userId, @Param("maxTeamSize") int maxTeamSize);
-
-    @Modifying
-    @Query(value = """
-                    INSERT INTO team_instance_members (team_instance_id, user_id)
-                    SELECT :teamId, u.id FROM playground_user u
-                    WHERE u.id IN :userIds
-                      AND (SELECT COUNT(*) FROM team_instance_members WHERE team_instance_id = :teamId)
-                          + (SELECT COUNT(*) FROM playground_user u2
-                             WHERE u2.id IN :userIds
-                               AND u2.id NOT IN (SELECT user_id FROM team_instance_members WHERE team_instance_id = :teamId))
-                          <= :maxTeamSize
-                    ON CONFLICT DO NOTHING
-                    """, nativeQuery = true)
-    int addUsersToTeamInstance(
-            @Param("teamId") Long teamId, @Param("userIds") Set<Long> userIds, @Param("maxTeamSize") int maxTeamSize);
-
-    @Modifying
     @Query(
             value =
                     "INSERT INTO team_instance_members (team_instance_id, user_id) SELECT :teamId, :userId ON CONFLICT DO NOTHING",
             nativeQuery = true)
-    int addUserToTeamInstanceUncapped(@Param("teamId") Long teamId, @Param("userId") Long userId);
+    void addUserToTeamInstance(@Param("teamId") Long teamId, @Param("userId") Long userId);
 
     @Modifying
     @Query(
             value =
                     "INSERT INTO team_instance_members (team_instance_id, user_id) SELECT :teamId, u.id FROM playground_user u WHERE u.id IN :userIds ON CONFLICT DO NOTHING",
             nativeQuery = true)
-    int addUsersToTeamInstanceUncapped(@Param("teamId") Long teamId, @Param("userIds") Set<Long> userIds);
+    void addUsersToTeamInstance(@Param("teamId") Long teamId, @Param("userIds") Set<Long> userIds);
 
     @Modifying
     @Query(

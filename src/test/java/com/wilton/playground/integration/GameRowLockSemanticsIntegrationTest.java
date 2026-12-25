@@ -14,7 +14,6 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
@@ -23,12 +22,8 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.PessimisticLockingFailureException;
-import org.springframework.graphql.ResponseError;
-import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -150,7 +145,7 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
     }
 
     @Test
-    void removeUserFromTeamInstance_unauthorized_forbiddenWithoutWaitingOnAHeldTeamRow() throws Exception {
+    void removeUserFromTeamInstance_unauthorized_refusedWithoutWaitingOnAHeldTeamRow() throws Exception {
         HttpGraphQlTester stranger = provisionedTester("grls-stranger");
         Long ownerId = getCurrentUserId(owner);
         Long teamId = basketballTeamWithTheOwner();
@@ -165,49 +160,26 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
             gate.hold();
 
             String answer = withoutWaiting(
-                    pool.submit(() -> removalErrorClassification(stranger, teamId, ownerId)), "the stranger's removal");
+                    pool.submit(() -> typename(
+                            stranger,
+                            "removeUserFromTeamInstance(input: { teamInstanceId: %s, userId: %s })"
+                                    .formatted(teamId, ownerId))),
+                    "the stranger's removal");
 
-            assertThat(answer).isEqualTo("FORBIDDEN");
+            assertThat(answer).isEqualTo("RefusedError");
         }
         assertThat(teamMembers(teamId)).containsExactly(ownerId);
     }
 
     @Test
-    void removeGameParticipant_unauthorized_forbiddenAsToday() {
+    void removeGameParticipant_unauthorized_isRefused() {
         HttpGraphQlTester stranger = provisionedTester("grls-stranger");
         Long participantId = addOwnerAsPlayer(gameId);
 
-        GraphQlTester.Response response =
-                stranger.document("""
-                        mutation {
-                          removeGameParticipant(input: { individual: { id: %s } }) { __typename }
-                        }
-                        """.formatted(participantId)).execute();
-
-        assertThat(firstErrorClassification(response)).isEqualTo("FORBIDDEN");
-        response.path("$.data").valueIsNull();
+        assertThat(typename(
+                        stranger, "removeGameParticipant(input: { individual: { id: %s } })".formatted(participantId)))
+                .isEqualTo("RefusedError");
         assertThat(participantId(gameId, getCurrentUserId(owner))).isEqualTo(participantId);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"individual", "teamInstance"})
-    void removeGameParticipant_missingId_answersNotFound(String kind) {
-        owner.document("""
-                        mutation {
-                          removeGameParticipant(input: { %s: { id: 999999 } }) {
-                            __typename
-                            ... on RemoveGameParticipantResponse { id }
-                            ... on ParticipantNotFoundError { participantId }
-                          }
-                        }
-                        """.formatted(kind))
-                .execute()
-                .path("removeGameParticipant.__typename")
-                .entity(String.class)
-                .isEqualTo("ParticipantNotFoundError")
-                .path("removeGameParticipant.participantId")
-                .entity(Long.class)
-                .isEqualTo(999_999L);
     }
 
     @Test
@@ -303,9 +275,13 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
             gate.hold();
 
             String answer = withoutWaiting(
-                    pool.submit(() -> removalErrorClassification(stranger, teamId, ownerId)), "the stranger's removal");
+                    pool.submit(() -> typename(
+                            stranger,
+                            "removeUserFromTeamInstance(input: { teamInstanceId: %s, userId: %s })"
+                                    .formatted(teamId, ownerId))),
+                    "the stranger's removal");
 
-            assertThat(answer).isEqualTo("FORBIDDEN");
+            assertThat(answer).isEqualTo("RefusedError");
         }
         assertThat(teamMembers(teamId)).containsExactly(ownerId);
     }
@@ -346,7 +322,7 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
             gate.release();
 
             assertThat(removal.get(WAITER_SECONDS, TimeUnit.SECONDS))
-                    .isIn("RemoveUserFromTeamInstanceResponse", "TeamInstanceNotFoundError");
+                    .isIn("RemoveUserFromTeamInstanceResponse", "RefusedError");
             assertThat(deletion.get(WAITER_SECONDS, TimeUnit.SECONDS)).isEqualTo("DeleteGameResponse");
         }
         assertThat(jdbc.queryForObject("select count(*) from game where id = ?", Long.class, teamGameId))
@@ -471,17 +447,6 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
         return outcome(saveAssists(player.tester(), player.id(), savedGameId.toString(), 2));
     }
 
-    private static String removalErrorClassification(HttpGraphQlTester tester, Long teamId, Long userId) {
-        return firstErrorClassification(
-                tester.document("""
-                        mutation {
-                          removeUserFromTeamInstance(input: { teamInstanceId: %s, userId: %s }) {
-                            __typename
-                          }
-                        }
-                        """.formatted(teamId, userId)).execute());
-    }
-
     private static String typename(HttpGraphQlTester tester, String call) {
         String field = call.substring(0, call.indexOf('('));
         return tester.document("mutation { " + call + " { __typename } }")
@@ -504,14 +469,6 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
         HttpGraphQlTester tester = authenticatedTester(sub);
         provisionUser(tester);
         return tester;
-    }
-
-    private static String firstErrorClassification(GraphQlTester.Response response) {
-        List<ResponseError> errors = new ArrayList<>();
-        response.errors().satisfy(errors::addAll);
-        return errors.isEmpty()
-                ? null
-                : String.valueOf(errors.getFirst().getExtensions().get("classification"));
     }
 
     private Long basketballTeamWithTheOwner() {

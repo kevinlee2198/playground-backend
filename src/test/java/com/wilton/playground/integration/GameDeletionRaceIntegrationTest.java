@@ -125,7 +125,7 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
             assertThat(gate.runSecondWhileFirstWaits(
                             () -> outcome(() -> gameService.deleteGame(game.id(), admin)),
                             () -> deletedPlayers(playerDelete, game)))
-                    .containsExactly(DONE, "0");
+                    .containsExactly(DONE, playerDelete.answerWhenGone);
         }
         assertThat(gameRows(game.id())).isZero();
     }
@@ -178,7 +178,7 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
         try (GameRowLockGate gate = holding("individual_participant", game.hostId())) {
             assertThat(gate.runInQueueOrder(
                             () -> departed(departure, game), () -> deletedPlayers(playerDelete, game.guest())))
-                    .containsExactly(DONE, "0");
+                    .containsExactly(DONE, playerDelete.answerWhenGone);
         }
         assertHostAndGuestAreGone(game);
     }
@@ -412,8 +412,14 @@ class GameDeletionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     private enum PlayerDelete {
-        SINGLE,
-        BATCH
+        SINGLE("0"),
+        BATCH("ResourceNotFoundException");
+
+        private final String answerWhenGone;
+
+        PlayerDelete(String answerWhenGone) {
+            this.answerWhenGone = answerWhenGone;
+        }
     }
 
     private enum Departure {

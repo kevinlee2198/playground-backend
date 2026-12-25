@@ -592,6 +592,7 @@ input GameSortInput {
 """
 Add a team instance to a game.
 Use for team sports (5v5 basketball, doubles tennis, football).
+Someone who is already on another team of the game, or more people than the team size, is an InputError.
 """
 input AddTeamInstanceInput {
   """Made by the app when the form opens. Sending it again returns the team that was created the first time."""
@@ -606,6 +607,7 @@ input AddTeamInstanceInput {
 """
 Add an individual participant to a game.
 Use for individual sports (singles tennis, 3v3 basketball).
+Adding someone who is already in the game returns their participant.
 """
 input AddIndividualParticipantInput {
   gameId: ID!
@@ -639,6 +641,7 @@ input AddTeamInstanceData {
 
 """
 Add multiple team instances to a game.
+Someone on two teams of the game, or more people than the team size, is an InputError.
 """
 input AddTeamInstancesInput {
   gameId: ID!
@@ -648,6 +651,7 @@ input AddTeamInstancesInput {
 
 """
 Add multiple individual participants to a game.
+Those who are already in the game are returned as they are; only the others are added.
 """
 input AddIndividualParticipantsInput {
   gameId: ID!
@@ -676,11 +680,14 @@ Fields not specified will not be updated.
 input UpdateTeamInstanceInput {
   id: ID!
   """
-  Omit to leave the name unchanged. An explicit null is rejected with a BAD_REQUEST error.
+  Omit to leave the name unchanged. An explicit null is refused.
   """
   name: String
   description: String
-  """At most 100 ids; more is rejected with a BAD_REQUEST error."""
+  """
+  Replaces the roster. At most 100 ids; more is rejected with a BAD_REQUEST error.
+  Adding someone who is on another team of the game, or adding people beyond the team size, is an InputError.
+  """
   userIds: [ID!]
   """
   Sport-specific participant metadata (e.g. score).
@@ -784,6 +791,7 @@ input RemoveIndividualParticipantsInput {
 """
 Remove multiple participants from a game.
 Schema enforces that all participants in a batch are the same type.
+Refused, with nothing removed, unless every id is found.
 """
 input RemoveGameParticipantsInput @oneOf {
   teamInstances: RemoveTeamInstancesInput
@@ -796,6 +804,7 @@ type RemoveGameParticipantsResponse {
 
 """
 Add a user to an existing team instance.
+Refused when the team is full. Someone who is on another team of the game is an InputError.
 """
 input AddUserToTeamInstanceInput {
   teamInstanceId: ID!
@@ -808,6 +817,7 @@ type AddUserToTeamInstanceResponse {
 
 """
 Add multiple users to an existing team instance.
+Refused when they do not all fit. Someone who is on another team of the game is an InputError.
 """
 input AddUsersToTeamInstanceInput {
   teamInstanceId: ID!
@@ -1304,18 +1314,18 @@ union EndGameResult = EndGameResponse | RefusedError
 union FinalizeGameResultsResult = FinalizeGameResultsResponse | RefusedError
 union UnfinalizeGameResultsResult = UnfinalizeGameResultsResponse | RefusedError
 union CancelGameResult = CancelGameResponse | RefusedError
-union AddGameParticipantResult = AddGameParticipantResponse | GameNotFoundError | UserNotFoundError | InvalidParticipantTypeError | GameReadOnlyError | PlayerNotAddableError | PlayerLeftGameError | InvalidInputError
-union AddGameParticipantsResult = AddGameParticipantsResponse | GameNotFoundError | UserNotFoundError | InvalidParticipantTypeError | GameReadOnlyError | PlayerNotAddableError | PlayerLeftGameError | InvalidInputError
-union UpdateGameParticipantResult = UpdateGameParticipantResponse | GameNotFoundError | ParticipantNotFoundError | GameReadOnlyError | PlayerNotAddableError | PlayerLeftGameError | InvalidInputError
-union UpdateGameParticipantsResult = UpdateGameParticipantsResponse | GameNotFoundError | ParticipantNotFoundError | GameReadOnlyError | PlayerNotAddableError | PlayerLeftGameError | InvalidInputError
-union RemoveGameParticipantResult = RemoveGameParticipantResponse | GameNotFoundError | ParticipantNotFoundError | GameReadOnlyError
-union RemoveGameParticipantsResult = RemoveGameParticipantsResponse | GameNotFoundError | ParticipantNotFoundError | GameReadOnlyError
-union AddUserToTeamInstanceResult = AddUserToTeamInstanceResponse | TeamInstanceNotFoundError | UserNotFoundError | GameReadOnlyError | PlayerNotAddableError | PlayerLeftGameError | InvalidInputError
-union AddUsersToTeamInstanceResult = AddUsersToTeamInstanceResponse | TeamInstanceNotFoundError | UserNotFoundError | GameReadOnlyError | PlayerNotAddableError | PlayerLeftGameError | InvalidInputError
-union AddGuestToTeamInstanceResult = AddGuestToTeamInstanceResponse | TeamInstanceNotFoundError | GameReadOnlyError
-union RemoveUserFromTeamInstanceResult = RemoveUserFromTeamInstanceResponse | TeamInstanceNotFoundError | UserNotFoundError | GameReadOnlyError
-union RemoveUsersFromTeamInstanceResult = RemoveUsersFromTeamInstanceResponse | TeamInstanceNotFoundError | UserNotFoundError | GameReadOnlyError
-union RemoveHiddenUserFromTeamInstanceResult = RemoveHiddenUserFromTeamInstanceResponse | TeamInstanceNotFoundError | HiddenUserNotFoundError | GameReadOnlyError
+union AddGameParticipantResult = AddGameParticipantResponse | RefusedError | InputError
+union AddGameParticipantsResult = AddGameParticipantsResponse | RefusedError | InputError
+union UpdateGameParticipantResult = UpdateGameParticipantResponse | RefusedError | InputError
+union UpdateGameParticipantsResult = UpdateGameParticipantsResponse | RefusedError | InputError
+union RemoveGameParticipantResult = RemoveGameParticipantResponse | RefusedError
+union RemoveGameParticipantsResult = RemoveGameParticipantsResponse | RefusedError
+union AddUserToTeamInstanceResult = AddUserToTeamInstanceResponse | RefusedError | InputError
+union AddUsersToTeamInstanceResult = AddUsersToTeamInstanceResponse | RefusedError | InputError
+union AddGuestToTeamInstanceResult = AddGuestToTeamInstanceResponse | RefusedError | InputError
+union RemoveUserFromTeamInstanceResult = RemoveUserFromTeamInstanceResponse | RefusedError
+union RemoveUsersFromTeamInstanceResult = RemoveUsersFromTeamInstanceResponse | RefusedError
+union RemoveHiddenUserFromTeamInstanceResult = RemoveHiddenUserFromTeamInstanceResponse | RefusedError
 
 """
 Add a user as an editor to a game.

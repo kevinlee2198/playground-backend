@@ -7,6 +7,7 @@ import static com.wilton.playground.core.security.GameVisibilityAttributeMaps.GA
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.exception.SizeExceededException;
 import com.wilton.playground.common.repository.keyset.KeysetConfig;
 import com.wilton.playground.common.repository.keyset.KeysetQueryBuilder;
 import com.wilton.playground.common.repository.keyset.KeysetWindows;
@@ -35,7 +36,6 @@ import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.domain.GameOrigin;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.exception.GameDatesOutOfOrderException;
-import com.wilton.playground.core.exception.GameDescriptionTooLongException;
 import com.wilton.playground.core.exception.GameSettingNotAllowedException;
 import com.wilton.playground.core.repository.GameInvitationRepository;
 import com.wilton.playground.core.repository.GameMediaRepository;
@@ -588,7 +588,7 @@ class GameServiceImpl implements GameService {
         }
         if (request.getDescription().isPresent()
                 && request.getDescription().value().length() > LoggedGameRules.MAX_DESCRIPTION_LENGTH) {
-            throw new GameDescriptionTooLongException();
+            throw new SizeExceededException();
         }
     }
 

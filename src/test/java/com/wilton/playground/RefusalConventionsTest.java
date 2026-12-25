@@ -36,26 +36,31 @@ class RefusalConventionsTest {
             "com.wilton.playground.core.controller.GameController",
             "com.wilton.playground.core.controller.GameInvitationController",
             "com.wilton.playground.core.controller.GameMemberController",
+            "com.wilton.playground.core.controller.GameParticipantController",
             "com.wilton.playground.core.service.impl.GameInvitationServiceImpl",
             "com.wilton.playground.core.service.impl.GameLifecycleServiceImpl",
             "com.wilton.playground.core.service.impl.GameMemberServiceImpl",
             "com.wilton.playground.core.service.impl.GameMetadataServiceImpl",
+            "com.wilton.playground.core.service.impl.GameParticipantServiceImpl",
             "com.wilton.playground.core.service.impl.GameServiceImpl",
+            "com.wilton.playground.core.service.impl.ParticipantMetadataServiceImpl",
+            "com.wilton.playground.core.service.impl.RosterResources",
+            "com.wilton.playground.core.service.impl.UserRosterCommandsImpl",
             GameWriteGate.class.getName(),
             GameStatus.class.getName());
 
-    private static final Set<String> METHODS_THAT_REPORT_OUR_OWN_BUGS = Set.of(
-            "GameController.games",
-            "GuestController.guests",
-            "GuestController.decode",
-            "UpdateGameInputGraphQLDtoToUpdateGameRequest.convertMetadataInput",
-            "GameVisibilityAttributeMaps.requireEqTrue",
-            "GameMemberServiceImpl.transferOwnership",
-            "GameRecordingServiceImpl.requireStoredRule",
-            "GuestServiceImpl.fetch",
-            "ParticipantMetadataServiceImpl.createIndividualMetadata",
-            "ParticipantMetadataServiceImpl.updateIndividualMetadata",
-            "RosterResources.assertAllPermitted");
+    private static final Set<String> REPORTS_OF_OUR_OWN_BUGS = Set.of(
+            "GameController.games creates IllegalArgumentException",
+            "GuestController.guests creates IllegalArgumentException",
+            "GuestController.decode creates IllegalArgumentException",
+            "UpdateGameInputGraphQLDtoToUpdateGameRequest.convertMetadataInput creates IllegalArgumentException",
+            "GameVisibilityAttributeMaps.requireEqTrue creates IllegalArgumentException",
+            "GameMemberServiceImpl.transferOwnership creates IllegalStateException",
+            "GameRecordingServiceImpl.requireStoredRule creates IllegalStateException",
+            "GuestServiceImpl.fetch creates IllegalArgumentException",
+            "ParticipantMetadataServiceImpl.createIndividualMetadata creates UnsupportedOperationException",
+            "ParticipantMetadataServiceImpl.updateIndividualMetadata creates UnsupportedOperationException",
+            "RosterResources.assertAllPermitted creates IllegalArgumentException");
 
     private static final Set<Class<?>> INTERNAL_FAULTS = Set.of(GameParentLockMismatchException.class);
 
@@ -77,8 +82,8 @@ class RefusalConventionsTest {
                         .filter(creation -> !isOurs(creation))
                         .filter(creation -> !creation.getTargetOwner().isEquivalentTo(MatchException.class))
                         .filter(creation -> !creation.getTargetOwner().isAssignableTo(AccessDeniedException.class))
-                        .filter(creation -> !METHODS_THAT_REPORT_OUR_OWN_BUGS.contains(placeOf(creation)))
-                        .map(RefusalConventionsTest::describe))
+                        .map(RefusalConventionsTest::describe)
+                        .filter(creation -> !REPORTS_OF_OUR_OWN_BUGS.contains(creation)))
                 .as("The person is told to try again for these: throw a named refusal or input error")
                 .isEmpty();
     }

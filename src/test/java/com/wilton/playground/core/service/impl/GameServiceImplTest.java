@@ -29,6 +29,7 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.domain.geo.Location;
 import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.exception.SizeExceededException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityUtil;
@@ -51,7 +52,6 @@ import com.wilton.playground.core.domain.GameOrigin;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.exception.GameDatesOutOfOrderException;
-import com.wilton.playground.core.exception.GameDescriptionTooLongException;
 import com.wilton.playground.core.exception.GameParentLockMismatchException;
 import com.wilton.playground.core.exception.GameSettingNotAllowedException;
 import com.wilton.playground.core.repository.GameInvitationRepository;
@@ -982,7 +982,7 @@ class GameServiceImplTest {
             UpdateGameRequest refused = visibilityRequest(1L, GameVisibility.PRIVATE);
             refused.setDescription(ArgumentValue.ofNullable("d".repeat(1001)));
 
-            assertUpdateThrows(refused, GameDescriptionTooLongException.class);
+            assertUpdateThrows(refused, SizeExceededException.class);
             verify(gameRepository, never()).rotateShareToken(any(), any());
 
             Game result =
@@ -1061,7 +1061,7 @@ class GameServiceImplTest {
             UpdateGameRequest tooLong = createOmittedUpdateRequest(1L);
             tooLong.setDescription(ArgumentValue.ofNullable("d".repeat(1001)));
 
-            assertUpdateThrows(tooLong, GameDescriptionTooLongException.class);
+            assertUpdateThrows(tooLong, SizeExceededException.class);
             assertThat(game.getDescription()).isNull();
             verify(gameRepository, never()).save(any());
 

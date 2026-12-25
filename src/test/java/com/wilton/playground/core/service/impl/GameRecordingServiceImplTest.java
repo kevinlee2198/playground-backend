@@ -58,6 +58,7 @@ import com.wilton.playground.core.domain.sport.TennisGameMetadata;
 import com.wilton.playground.core.domain.sport.VolleyballFormat;
 import com.wilton.playground.core.domain.sport.VolleyballGameMetadata;
 import com.wilton.playground.core.exception.PlayerNotAddableException;
+import com.wilton.playground.core.exception.ScoreOfAnotherSportException;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GuestParticipantRepository;
@@ -394,7 +395,7 @@ class GameRecordingServiceImplTest {
         void scoreWriteRefusedByTheMetadataService_isInvalidScore_atThatSide() {
             ParticipantMetadataInputGraphQLDto refused = basketballScore(17);
             when(participantMetadataService.updateTeamMetadata(any(), eq(SportType.BASKETBALL), eq(refused)))
-                    .thenThrow(new IllegalArgumentException("Score refused"));
+                    .thenThrow(new ScoreOfAnotherSportException());
 
             assertThatThrownBy(() -> service.logGame(
                             request(
@@ -406,6 +407,21 @@ class GameRecordingServiceImplTest {
                         assertThat(e.getField()).isEqualTo("sides[1].score");
                         assertThat(e.getCode()).isEqualTo("INVALID_SCORE");
                     });
+        }
+
+        @Test
+        void anyOtherExceptionWhileAScoreIsWritten_isPassedOn() {
+            IllegalArgumentException bug = new IllegalArgumentException("not about the score");
+            when(participantMetadataService.updateTeamMetadata(any(), eq(SportType.BASKETBALL), any()))
+                    .thenThrow(bug);
+
+            assertThatThrownBy(() -> service.logGame(
+                            request(
+                                    FIVE_ON_FIVE,
+                                    scored(side(null, me()), basketballScore(21)),
+                                    scored(side(null, guest("Ann")), basketballScore(17))),
+                            caller))
+                    .isSameAs(bug);
         }
 
         @Test

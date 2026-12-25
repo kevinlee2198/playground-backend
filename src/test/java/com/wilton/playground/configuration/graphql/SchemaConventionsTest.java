@@ -1439,28 +1439,6 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void gameWriteUnions_carryGameReadOnlyError() {
-            List<String> unions = List.of(
-                    "UpdateGameParticipantResult",
-                    "UpdateGameParticipantsResult",
-                    "AddGameParticipantResult",
-                    "AddGameParticipantsResult",
-                    "RemoveGameParticipantResult",
-                    "RemoveGameParticipantsResult",
-                    "AddUserToTeamInstanceResult",
-                    "AddUsersToTeamInstanceResult",
-                    "AddGuestToTeamInstanceResult",
-                    "RemoveUserFromTeamInstanceResult",
-                    "RemoveUsersFromTeamInstanceResult",
-                    "RemoveHiddenUserFromTeamInstanceResult");
-
-            assertThat(unions)
-                    .as("unions without GameReadOnlyError")
-                    .filteredOn(unionName -> !memberNames(unionName).contains("GameReadOnlyError"))
-                    .isEmpty();
-        }
-
-        @Test
         void gameReadOnlyError_namesOnlyTheGame() {
             GraphQLObjectType error = graphQlSource.schema().getObjectType("GameReadOnlyError");
 
@@ -1502,7 +1480,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
     class DirectAddBlocking {
 
         @Test
-        void theSixAddUnionsAndLogGameCarryPlayerNotAddableError_andNoOtherUnionDoes() {
+        void onlyLogGameCarriesPlayerNotAddableError() {
             GraphQLSchema schema = graphQlSource.schema();
             List<String> unionsWithIt = schema.getAllTypesAsList().stream()
                     .filter(type -> type instanceof GraphQLUnionType union
@@ -1511,15 +1489,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     .map(GraphQLNamedType::getName)
                     .toList();
 
-            assertThat(unionsWithIt)
-                    .containsExactlyInAnyOrder(
-                            "AddGameParticipantResult",
-                            "AddGameParticipantsResult",
-                            "UpdateGameParticipantResult",
-                            "UpdateGameParticipantsResult",
-                            "AddUserToTeamInstanceResult",
-                            "AddUsersToTeamInstanceResult",
-                            "LogGameResult");
+            assertThat(unionsWithIt).containsExactly("LogGameResult");
 
             GraphQLObjectType error = schema.getObjectType("PlayerNotAddableError");
             assertThat(error.getInterfaces())

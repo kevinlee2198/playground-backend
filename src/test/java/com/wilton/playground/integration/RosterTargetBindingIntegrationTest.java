@@ -45,20 +45,20 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void stranger_addsAnotherAccount_publicGame_isForbidden() {
-            assertForbidden(addUser(stranger, teamId, other.id()));
+        void stranger_addsAnotherAccount_publicGame_isRefused() {
+            assertRefusedError(addUser(stranger, teamId, other.id()));
             assertThat(roster(gameId)).isEmpty();
         }
 
         @Test
-        void stranger_addUsersSelfAndAnother_isForbidden_nothingAdded() {
-            assertForbidden(addUsers(stranger, teamId, stranger.id(), other.id()));
+        void stranger_addUsersSelfAndAnother_isRefused_nothingAdded() {
+            assertRefusedError(addUsers(stranger, teamId, stranger.id(), other.id()));
             assertThat(roster(gameId)).isEmpty();
         }
 
         @Test
-        void stranger_addUsersWithEmptyList_isForbidden() {
-            assertForbidden(addUsers(stranger, teamId));
+        void stranger_addUsersWithEmptyList_isRefused() {
+            assertRefusedError(addUsers(stranger, teamId));
             assertThat(roster(gameId)).isEmpty();
         }
 
@@ -76,22 +76,22 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void acceptedInvitee_addsAnotherAccount_privateGame_isForbidden() {
+        void acceptedInvitee_addsAnotherAccount_privateGame_isRefused() {
             String privateGameId = createBasketballGame("PRIVATE");
             String privateTeamId = createTeam(privateGameId);
             Account invitee = acceptedInvitee("rtb-invitee", privateGameId);
 
-            assertForbidden(addUser(invitee, privateTeamId, other.id()));
+            assertRefusedError(addUser(invitee, privateTeamId, other.id()));
             assertThat(roster(privateGameId)).isEmpty();
         }
 
         @Test
-        void acceptedInvitee_addsAnotherAccount_protectedGame_isForbidden() {
+        void acceptedInvitee_addsAnotherAccount_protectedGame_isRefused() {
             String protectedGameId = createBasketballGame("PROTECTED");
             String protectedTeamId = createTeam(protectedGameId);
             Account invitee = acceptedInvitee("rtb-invitee", protectedGameId);
 
-            assertForbidden(addUser(invitee, protectedTeamId, other.id()));
+            assertRefusedError(addUser(invitee, protectedTeamId, other.id()));
             assertThat(roster(protectedGameId)).isEmpty();
         }
 
@@ -132,32 +132,32 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void stranger_addsAnotherAccount_publicGame_isForbidden_noRow() {
-            assertForbidden(addIndividual(stranger, gameId, other.id()));
+        void stranger_addsAnotherAccount_publicGame_isRefused_noRow() {
+            assertRefusedError(addIndividual(stranger, gameId, other.id()));
             assertThat(individuals(gameId)).isEmpty();
         }
 
         @Test
-        void stranger_addGameParticipantsAnother_isForbidden_noRow() {
-            assertForbidden(addIndividuals(stranger, gameId, other.id()));
+        void stranger_addGameParticipantsAnother_isRefused_noRow() {
+            assertRefusedError(addIndividuals(stranger, gameId, other.id()));
             assertThat(individuals(gameId)).isEmpty();
         }
 
         @Test
-        void acceptedInvitee_addsAnotherAccount_privateGame_isForbidden() {
+        void acceptedInvitee_addsAnotherAccount_privateGame_isRefused() {
             String privateGameId = createTennisSinglesGame("PRIVATE");
             Account invitee = acceptedInvitee("rtb-invitee", privateGameId);
 
-            assertForbidden(addIndividual(invitee, privateGameId, other.id()));
+            assertRefusedError(addIndividual(invitee, privateGameId, other.id()));
             assertThat(individuals(privateGameId)).isEmpty();
         }
 
         @Test
-        void acceptedInvitee_addsAnotherAccount_protectedGame_isForbidden() {
+        void acceptedInvitee_addsAnotherAccount_protectedGame_isRefused() {
             String protectedGameId = createTennisSinglesGame("PROTECTED");
             Account invitee = acceptedInvitee("rtb-invitee", protectedGameId);
 
-            assertForbidden(addIndividual(invitee, protectedGameId, other.id()));
+            assertRefusedError(addIndividual(invitee, protectedGameId, other.id()));
             assertThat(individuals(protectedGameId)).isEmpty();
         }
 
@@ -203,14 +203,14 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void member_removesTeammate_isForbidden_rosterUnchanged() {
-            assertForbidden(removeUser(member, teamId, teammate.id()));
+        void member_removesTeammate_isRefused_rosterUnchanged() {
+            assertRefusedError(removeUser(member, teamId, teammate.id()));
             assertThat(roster(gameId)).containsExactlyInAnyOrder(member.id(), teammate.id());
         }
 
         @Test
-        void member_removeUsersIncludingTeammate_isForbidden_nobodyRemoved() {
-            assertForbidden(removeUsers(member, teamId, member.id(), teammate.id()));
+        void member_removeUsersIncludingTeammate_isRefused_nobodyRemoved() {
+            assertRefusedError(removeUsers(member, teamId, member.id(), teammate.id()));
             assertThat(roster(gameId)).containsExactlyInAnyOrder(member.id(), teammate.id());
         }
 
@@ -249,14 +249,6 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
                     .entity(Boolean.class)
                     .isEqualTo(true);
         }
-    }
-
-    private static void assertForbidden(GraphQlTester.Response response) {
-        response.errors()
-                .satisfy(errors -> assertThat(errors)
-                        .extracting(error -> error.getExtensions().get("classification"))
-                        .contains("FORBIDDEN"));
-        response.path("$.data").valueIsNull();
     }
 
     private static void assertTypename(GraphQlTester.Response response, String field, String typename) {

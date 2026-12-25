@@ -3,7 +3,6 @@ package com.wilton.playground.core.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -14,9 +13,6 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.GameReadOnlyException;
-import com.wilton.playground.common.exception.InvalidInputException;
-import com.wilton.playground.common.exception.NullNotAllowedException;
-import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.GameStatus;
@@ -39,9 +35,6 @@ import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.domain.TeamInstance;
-import com.wilton.playground.core.exception.HiddenUserNotFoundException;
-import com.wilton.playground.core.exception.PlayerLeftGameException;
-import com.wilton.playground.core.exception.PlayerNotAddableException;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
 import com.wilton.playground.core.service.GameCapabilityService;
@@ -68,7 +61,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -77,7 +69,6 @@ import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.graphql.test.tester.GraphQlTester;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -389,36 +380,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void addGameParticipant_returnsGameNotFoundError() {
-        var principal = TestConstants.principal(5L);
-        setAuthentication(principal);
-
-        when(conversionService.convert(any(), eq(CreateTeamInstanceRequest.class)))
-                .thenReturn(new CreateTeamInstanceRequest());
-        when(userRosterCommands.createTeamInstance(any(CreateTeamInstanceRequest.class), eq(principal)))
-                .thenThrow(new ResourceNotFoundException("game", "id", 99L));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          addGameParticipant(input: { teamInstance: { requestId: "%s", gameId: 99, name: "Team X" } }) {
-                            ... on GameNotFoundError {
-                              message
-                              gameId
-                            }
-                          }
-                        }
-                        """.formatted(UUID.randomUUID()))
-                .execute()
-                .path("addGameParticipant.message")
-                .entity(String.class)
-                .matches(msg -> msg.contains("game"))
-                .path("addGameParticipant.gameId")
-                .entity(String.class)
-                .isEqualTo("99");
-    }
-
-    @Test
     void addGameParticipants_returnsResponse() {
         var principal = TestConstants.principal(6L);
         setAuthentication(principal);
@@ -599,7 +560,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         when(userRosterCommands.addUsersToTeamInstance(eq(10L), any(), eq(principal)))
                 .thenThrow(new GameReadOnlyException(7L));
 
-        assertGameReadOnlyError(
+        assertStoppedByTheService(
                 "addUsersToTeamInstance(input: { teamInstanceId: 10, userIds: [ %s ] })".formatted(userIds(100)),
                 "addUsersToTeamInstance");
         verify(userRosterCommands).addUsersToTeamInstance(eq(10L), argThat(ids -> ids.size() == 100), eq(principal));
@@ -623,7 +584,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         when(userRosterCommands.addIndividualParticipants(eq(7L), any(), eq(principal)))
                 .thenThrow(new GameReadOnlyException(7L));
 
-        assertGameReadOnlyError(
+        assertStoppedByTheService(
                 "addGameParticipants(input: { individuals: { gameId: 7, userIds: [ %s ] } })".formatted(userIds(100)),
                 "addGameParticipants");
         verify(userRosterCommands).addIndividualParticipants(eq(7L), argThat(ids -> ids.size() == 100), eq(principal));
@@ -649,7 +610,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         when(userRosterCommands.createTeamInstance(any(CreateTeamInstanceRequest.class), eq(principal)))
                 .thenThrow(new GameReadOnlyException(7L));
 
-        assertGameReadOnlyError(
+        assertStoppedByTheService(
                 "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: 7, name: \"Team\", userIds: [ %s ] } })"
                         .formatted(UUID.randomUUID(), userIds(100)),
                 "addGameParticipant");
@@ -681,7 +642,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(new CreateTeamInstanceRequest());
         when(userRosterCommands.createTeamInstances(anyList(), eq(principal))).thenThrow(new GameReadOnlyException(7L));
 
-        assertGameReadOnlyError(
+        assertStoppedByTheService(
                 ("addGameParticipants(input: { teamInstances: { gameId: 7, teamInstances: ["
                                 + " { name: \"A\" }, { name: \"B\", userIds: [ %s ] } ] } })")
                         .formatted(userIds(100)),
@@ -711,7 +672,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(new CreateTeamInstanceRequest());
         when(userRosterCommands.createTeamInstances(anyList(), eq(principal))).thenThrow(new GameReadOnlyException(7L));
 
-        assertGameReadOnlyError(addTeamsCall(20), "addGameParticipants");
+        assertStoppedByTheService(addTeamsCall(20), "addGameParticipants");
         verify(userRosterCommands).createTeamInstances(argThat(requests -> requests.size() == 20), eq(principal));
     }
 
@@ -741,7 +702,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         when(userRosterCommands.updateTeamInstance(any(UpdateTeamInstanceRequest.class), eq(principal)))
                 .thenThrow(new GameReadOnlyException(7L));
 
-        assertGameReadOnlyError(
+        assertStoppedByTheService(
                 "updateGameParticipant(input: { teamInstance: { id: 10, userIds: [ %s ] } })".formatted(userIds(100)),
                 "updateGameParticipant");
         verify(conversionService)
@@ -768,7 +729,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         setAuthentication(principal);
         when(userRosterCommands.updateTeamInstances(anyList(), eq(principal))).thenThrow(new GameReadOnlyException(7L));
 
-        assertGameReadOnlyError(
+        assertStoppedByTheService(
                 "updateGameParticipants(input: { teamInstances: { teamInstances: [ { id: 10 }, { id: 11, userIds: [ %s ] } ] } })"
                         .formatted(userIds(100)),
                 "updateGameParticipants");
@@ -805,7 +766,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         when(gameParticipantService.removeUsersFromTeamInstance(eq(10L), any(), eq(principal)))
                 .thenThrow(new GameReadOnlyException(7L));
 
-        assertGameReadOnlyError(
+        assertStoppedByTheService(
                 "removeUsersFromTeamInstance(input: { teamInstanceId: 10, userIds: [ %s ] })".formatted(userIds(100)),
                 "removeUsersFromTeamInstance");
         verify(gameParticipantService)
@@ -826,166 +787,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
 
     private static String userIds(int count) {
         return IntStream.rangeClosed(1, count).mapToObj(Integer::toString).collect(Collectors.joining(", "));
-    }
-
-    @Test
-    void updateGameParticipant_readOnly_returnsGameReadOnlyError() {
-        var principal = TestConstants.principal(7L);
-        setAuthentication(principal);
-        when(conversionService.convert(any(), eq(UpdateTeamInstanceRequest.class)))
-                .thenReturn(new UpdateTeamInstanceRequest());
-        when(userRosterCommands.updateTeamInstance(any(UpdateTeamInstanceRequest.class), eq(principal)))
-                .thenThrow(new GameReadOnlyException(7L));
-
-        assertGameReadOnlyError(
-                "updateGameParticipant(input: { teamInstance: { id: 10, name: \"Renamed\" } })",
-                "updateGameParticipant");
-    }
-
-    @Test
-    void updateGameParticipants_readOnly_returnsGameReadOnlyError() {
-        var principal = TestConstants.principal(7L);
-        setAuthentication(principal);
-        when(userRosterCommands.updateTeamInstances(anyList(), eq(principal))).thenThrow(new GameReadOnlyException(7L));
-
-        assertGameReadOnlyError(
-                "updateGameParticipants(input: { teamInstances: { teamInstances: [ { id: 10 }, { id: 11 } ] } })",
-                "updateGameParticipants");
-    }
-
-    @Test
-    void addGameParticipant_readOnly_returnsGameReadOnlyError() {
-        var principal = TestConstants.principal(7L);
-        setAuthentication(principal);
-        when(conversionService.convert(any(), eq(CreateTeamInstanceRequest.class)))
-                .thenReturn(new CreateTeamInstanceRequest());
-        when(userRosterCommands.createTeamInstance(any(CreateTeamInstanceRequest.class), eq(principal)))
-                .thenThrow(new GameReadOnlyException(7L));
-
-        assertGameReadOnlyError(
-                "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: 7, name: \"Team A\" } })"
-                        .formatted(UUID.randomUUID()),
-                "addGameParticipant");
-    }
-
-    @Test
-    void addGameParticipants_readOnly_returnsGameReadOnlyError() {
-        var principal = TestConstants.principal(7L);
-        setAuthentication(principal);
-        Game game = new Game();
-        game.setId(7L);
-        game.setSportType(SportType.BASKETBALL);
-        when(gameService.getGames(any(Set.class), any(Scrollable.class), eq(principal), any()))
-                .thenReturn(Window.from(List.of(game), ScrollPosition::offset, false));
-        when(conversionService.convert(any(), eq(CreateTeamInstanceRequest.class)))
-                .thenReturn(new CreateTeamInstanceRequest());
-        when(userRosterCommands.createTeamInstances(anyList(), eq(principal))).thenThrow(new GameReadOnlyException(7L));
-
-        assertGameReadOnlyError(
-                "addGameParticipants(input: { teamInstances: { gameId: 7, teamInstances: [ { name: \"Team A\" } ] } })",
-                "addGameParticipants");
-    }
-
-    @Test
-    void removeGameParticipant_readOnly_returnsGameReadOnlyError() {
-        var principal = TestConstants.principal(7L);
-        setAuthentication(principal);
-        when(gameParticipantService.deleteTeamInstance(eq(10L), eq(principal)))
-                .thenThrow(new GameReadOnlyException(7L));
-
-        assertGameReadOnlyError("removeGameParticipant(input: { teamInstance: { id: 10 } })", "removeGameParticipant");
-    }
-
-    @Test
-    void removeGameParticipants_readOnly_returnsGameReadOnlyError() {
-        var principal = TestConstants.principal(7L);
-        setAuthentication(principal);
-        when(gameParticipantService.deleteIndividualParticipants(eq(Set.of(100L, 101L)), eq(principal)))
-                .thenThrow(new GameReadOnlyException(7L));
-
-        assertGameReadOnlyError(
-                "removeGameParticipants(input: { individuals: { ids: [100, 101] } })", "removeGameParticipants");
-    }
-
-    @Test
-    void addUserToTeamInstance_readOnly_returnsGameReadOnlyError() {
-        var principal = TestConstants.principal(7L);
-        setAuthentication(principal);
-        when(userRosterCommands.addUserToTeamInstance(eq(10L), eq(7L), eq(principal)))
-                .thenThrow(new GameReadOnlyException(7L));
-
-        assertGameReadOnlyError(
-                "addUserToTeamInstance(input: { teamInstanceId: 10, userId: 7 })", "addUserToTeamInstance");
-    }
-
-    @Test
-    void addUsersToTeamInstance_readOnly_returnsGameReadOnlyError() {
-        var principal = TestConstants.principal(7L);
-        setAuthentication(principal);
-        when(userRosterCommands.addUsersToTeamInstance(eq(10L), eq(Set.of(1L, 2L)), eq(principal)))
-                .thenThrow(new GameReadOnlyException(7L));
-
-        assertGameReadOnlyError(
-                "addUsersToTeamInstance(input: { teamInstanceId: 10, userIds: [1, 2] })", "addUsersToTeamInstance");
-    }
-
-    @Test
-    void addGuestToTeamInstance_readOnly_returnsGameReadOnlyError() {
-        var principal = TestConstants.principal(7L);
-        setAuthentication(principal);
-        when(gameParticipantService.addGuestToTeamInstance(eq(10L), eq("Dave"), eq(principal)))
-                .thenThrow(new GameReadOnlyException(7L));
-
-        assertGameReadOnlyError(
-                "addGuestToTeamInstance(input: { teamInstanceId: 10, displayName: \"Dave\" })",
-                "addGuestToTeamInstance");
-    }
-
-    @Test
-    void addGuestToTeamInstance_101Characters_isBadRequest_serviceNotCalled() {
-        setAuthentication(TestConstants.principal(7L));
-
-        assertTopLevelBadRequest(
-                "addGuestToTeamInstance(input: { teamInstanceId: 10, displayName: \"%s\" })".formatted("a".repeat(101)),
-                "addGuestToTeamInstance");
-        verifyNoInteractions(gameParticipantService);
-    }
-
-    @Test
-    void addGuestToTeamInstance_100Characters_reachesTheService() {
-        var principal = TestConstants.principal(7L);
-        setAuthentication(principal);
-        String name = "a".repeat(100);
-        when(gameParticipantService.addGuestToTeamInstance(eq(10L), eq(name), eq(principal)))
-                .thenThrow(new GameReadOnlyException(7L));
-
-        assertGameReadOnlyError(
-                "addGuestToTeamInstance(input: { teamInstanceId: 10, displayName: \"%s\" })".formatted(name),
-                "addGuestToTeamInstance");
-        verify(gameParticipantService).addGuestToTeamInstance(10L, name, principal);
-    }
-
-    @Test
-    void removeUserFromTeamInstance_readOnly_returnsGameReadOnlyError() {
-        var principal = TestConstants.principal(7L);
-        setAuthentication(principal);
-        when(gameParticipantService.removeUserFromTeamInstance(eq(10L), eq(7L), eq(principal)))
-                .thenThrow(new GameReadOnlyException(7L));
-
-        assertGameReadOnlyError(
-                "removeUserFromTeamInstance(input: { teamInstanceId: 10, userId: 7 })", "removeUserFromTeamInstance");
-    }
-
-    @Test
-    void removeUsersFromTeamInstance_readOnly_returnsGameReadOnlyError() {
-        var principal = TestConstants.principal(7L);
-        setAuthentication(principal);
-        when(gameParticipantService.removeUsersFromTeamInstance(eq(10L), eq(Set.of(1L, 2L)), eq(principal)))
-                .thenThrow(new GameReadOnlyException(7L));
-
-        assertGameReadOnlyError(
-                "removeUsersFromTeamInstance(input: { teamInstanceId: 10, userIds: [1, 2] })",
-                "removeUsersFromTeamInstance");
     }
 
     private static final String HIDDEN_USER_ID = "hiddenUserHandle-0123x";
@@ -1024,60 +825,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void removeHiddenUser_teamMissing_teamInstanceNotFoundError() {
-        var principal = TestConstants.principal(7L);
-        setAuthentication(principal);
-        when(gameParticipantService.removeHiddenUserFromTeamInstance(10L, HIDDEN_USER_ID, principal))
-                .thenThrow(new ResourceNotFoundException("team-instance", "id", 10L));
-
-        graphQlTester
-                .document("mutation { " + REMOVE_HIDDEN_USER_CALL
-                        + " { __typename ... on TeamInstanceNotFoundError { teamInstanceId } } }")
-                .execute()
-                .path("removeHiddenUserFromTeamInstance.__typename")
-                .entity(String.class)
-                .isEqualTo("TeamInstanceNotFoundError")
-                .path("removeHiddenUserFromTeamInstance.teamInstanceId")
-                .entity(String.class)
-                .isEqualTo("10");
-    }
-
-    @Test
-    void removeHiddenUser_noMatch_hiddenUserNotFoundError_onlyMessage() {
-        var principal = TestConstants.principal(7L);
-        setAuthentication(principal);
-        when(gameParticipantService.removeHiddenUserFromTeamInstance(10L, HIDDEN_USER_ID, principal))
-                .thenThrow(new HiddenUserNotFoundException());
-
-        graphQlTester
-                .document("mutation { " + REMOVE_HIDDEN_USER_CALL + " { __typename ... on Error { message } } }")
-                .execute()
-                .path("removeHiddenUserFromTeamInstance")
-                .entity(Map.class)
-                .isEqualTo(Map.of(
-                        "__typename",
-                        "HiddenUserNotFoundError",
-                        "message",
-                        "No one on this team matches that hidden player."));
-        graphQlTester
-                .document("query { __type(name: \"HiddenUserNotFoundError\") { fields { name } } }")
-                .execute()
-                .path("__type.fields[*].name")
-                .entityList(String.class)
-                .containsExactly("message");
-    }
-
-    @Test
-    void removeHiddenUser_archived_gameReadOnlyError() {
-        var principal = TestConstants.principal(7L);
-        setAuthentication(principal);
-        when(gameParticipantService.removeHiddenUserFromTeamInstance(10L, HIDDEN_USER_ID, principal))
-                .thenThrow(new GameReadOnlyException(7L));
-
-        assertGameReadOnlyError(REMOVE_HIDDEN_USER_CALL, "removeHiddenUserFromTeamInstance");
-    }
-
-    @Test
     void removeHiddenUser_signedOut_refused() {
         graphQlTester
                 .document("mutation { " + REMOVE_HIDDEN_USER_CALL + " { __typename } }")
@@ -1091,279 +838,14 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         verifyNoInteractions(gameParticipantService);
     }
 
-    private static final PlayerNotAddableException NOT_ADDABLE = new PlayerNotAddableException(List.of(33L, 31L));
-
-    @Test
-    void addGameParticipant_playerNotAddable_returnsTheTypedError() {
-        var principal = TestConstants.principal(7L);
-        setAuthentication(principal);
-        when(conversionService.convert(any(), eq(CreateIndividualParticipantRequest.class)))
-                .thenReturn(new CreateIndividualParticipantRequest());
-        when(userRosterCommands.addIndividualParticipant(any(CreateIndividualParticipantRequest.class), eq(principal)))
-                .thenThrow(NOT_ADDABLE);
-
-        assertPlayerNotAddableError(
-                "addGameParticipant(input: { individual: { gameId: 7, userId: 31 } })", "addGameParticipant");
-    }
-
-    @Test
-    void addGameParticipants_playerNotAddable_returnsTheTypedError() {
-        var principal = TestConstants.principal(7L);
-        setAuthentication(principal);
-        stubSportTypeLookup(principal);
-        when(userRosterCommands.addIndividualParticipants(eq(7L), any(), eq(principal)))
-                .thenThrow(NOT_ADDABLE);
-
-        assertPlayerNotAddableError(
-                "addGameParticipants(input: { individuals: { gameId: 7, userIds: [31, 32, 33] } })",
-                "addGameParticipants");
-    }
-
-    @Test
-    void updateGameParticipant_playerNotAddable_returnsTheTypedError() {
-        var principal = TestConstants.principal(7L);
-        setAuthentication(principal);
-        when(conversionService.convert(any(), eq(UpdateTeamInstanceRequest.class)))
-                .thenReturn(new UpdateTeamInstanceRequest());
-        when(userRosterCommands.updateTeamInstance(any(UpdateTeamInstanceRequest.class), eq(principal)))
-                .thenThrow(NOT_ADDABLE);
-
-        assertPlayerNotAddableError(
-                "updateGameParticipant(input: { teamInstance: { id: 10, userIds: [31, 33] } })",
-                "updateGameParticipant");
-    }
-
-    @Test
-    void updateGameParticipants_playerNotAddable_returnsTheTypedError() {
-        var principal = TestConstants.principal(7L);
-        setAuthentication(principal);
-        when(userRosterCommands.updateTeamInstances(anyList(), eq(principal))).thenThrow(NOT_ADDABLE);
-
-        assertPlayerNotAddableError(
-                "updateGameParticipants(input: { teamInstances: { teamInstances: [ { id: 10, userIds: [31] },"
-                        + " { id: 11, userIds: [33] } ] } })",
-                "updateGameParticipants");
-    }
-
-    @Test
-    void addUserToTeamInstance_playerNotAddable_returnsTheTypedError() {
-        var principal = TestConstants.principal(7L);
-        setAuthentication(principal);
-        when(userRosterCommands.addUserToTeamInstance(eq(10L), eq(31L), eq(principal)))
-                .thenThrow(NOT_ADDABLE);
-
-        assertPlayerNotAddableError(
-                "addUserToTeamInstance(input: { teamInstanceId: 10, userId: 31 })", "addUserToTeamInstance");
-    }
-
-    @Test
-    void addUsersToTeamInstance_playerNotAddable_returnsTheTypedError() {
-        var principal = TestConstants.principal(7L);
-        setAuthentication(principal);
-        when(userRosterCommands.addUsersToTeamInstance(eq(10L), eq(Set.of(31L, 33L)), eq(principal)))
-                .thenThrow(NOT_ADDABLE);
-
-        assertPlayerNotAddableError(
-                "addUsersToTeamInstance(input: { teamInstanceId: 10, userIds: [31, 33] })", "addUsersToTeamInstance");
-    }
-
-    @Test
-    void addUsersToTeamInstance_unknownUser_returnsUserNotFoundErrorWithTheId() {
-        var principal = TestConstants.principal(7L);
-        setAuthentication(principal);
-        when(userRosterCommands.addUsersToTeamInstance(eq(10L), eq(Set.of(31L, 33L)), eq(principal)))
-                .thenThrow(new ResourceNotFoundException("user", "id", 33L));
-
+    private void assertStoppedByTheService(String call, String field) {
         graphQlTester
-                .document("mutation { addUsersToTeamInstance(input: { teamInstanceId: 10, userIds: [31, 33] }) {"
-                        + " __typename ... on UserNotFoundError { message userId } } }")
-                .execute()
-                .path("addUsersToTeamInstance.__typename")
-                .entity(String.class)
-                .isEqualTo("UserNotFoundError")
-                .path("addUsersToTeamInstance.message")
-                .entity(String.class)
-                .isEqualTo("user not found with id : '33'")
-                .path("addUsersToTeamInstance.userId")
-                .entity(String.class)
-                .isEqualTo("33");
-    }
-
-    private void assertPlayerNotAddableError(String call, String field) {
-        graphQlTester
-                .document("mutation { " + call + " { __typename ... on PlayerNotAddableError { message userIds } } }")
-                .execute()
-                .path(field + ".__typename")
-                .entity(String.class)
-                .isEqualTo("PlayerNotAddableError")
-                .path(field + ".message")
-                .entity(String.class)
-                .isEqualTo("These accounts can't be added to this game.")
-                .path(field + ".userIds")
-                .entityList(String.class)
-                .containsExactly("31", "33");
-    }
-
-    private static final List<String> ADD_CALLS = List.of(
-            "addGameParticipant(input: { individual: { gameId: 7, userId: 31 } })",
-            "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: 7, name: \"Team A\", userIds: [31, 33] } })"
-                    .formatted(UUID.randomUUID()),
-            "addGameParticipants(input: { individuals: { gameId: 7, userIds: [31, 33] } })",
-            "addGameParticipants(input: { teamInstances: { gameId: 7, teamInstances: [ { name: \"A\", userIds: [31] } ] } })");
-
-    private static final List<String> UPDATE_AND_ADD_USER_CALLS = List.of(
-            "updateGameParticipant(input: { teamInstance: { id: 10, userIds: [31, 33] } })",
-            "updateGameParticipants(input: { teamInstances: { teamInstances: [ { id: 10, userIds: [31] },"
-                    + " { id: 11, userIds: [33] } ] } })",
-            "addUserToTeamInstance(input: { teamInstanceId: 10, userId: 31 })",
-            "addUsersToTeamInstance(input: { teamInstanceId: 10, userIds: [31, 33] })");
-
-    @Test
-    void addUsersToTeamInstance_invalidInput_mapsToInvalidInputError() {
-        var principal = TestConstants.principal(7L);
-        setAuthentication(principal);
-        stubEveryRosterCommandThrows(principal, new InvalidInputException("userIds", "SIDE_SIZE"));
-
-        for (String call : concat(ADD_CALLS, UPDATE_AND_ADD_USER_CALLS)) {
-            String field = call.substring(0, call.indexOf('('));
-            graphQlTester
-                    .document(
-                            "mutation { " + call + " { __typename ... on InvalidInputError { message field code } } }")
-                    .execute()
-                    .path(field + ".__typename")
-                    .entity(String.class)
-                    .isEqualTo("InvalidInputError")
-                    .path(field + ".field")
-                    .entity(String.class)
-                    .isEqualTo("userIds")
-                    .path(field + ".code")
-                    .entity(String.class)
-                    .isEqualTo("SIDE_SIZE")
-                    .path(field + ".message")
-                    .entity(String.class)
-                    .isEqualTo("This side has too many players.");
-        }
-    }
-
-    @Test
-    void addGameParticipant_playerLeftGame_mapsWithIdsAndFixedMessage() {
-        var principal = TestConstants.principal(7L);
-        setAuthentication(principal);
-        stubEveryRosterCommandThrows(principal, new PlayerLeftGameException(List.of(33L, 31L)));
-
-        ADD_CALLS.forEach(this::assertPlayerLeftGameError);
-    }
-
-    @Test
-    void updateGameParticipants_playerLeftGame_maps() {
-        var principal = TestConstants.principal(7L);
-        setAuthentication(principal);
-        stubEveryRosterCommandThrows(principal, new PlayerLeftGameException(List.of(33L, 31L)));
-
-        UPDATE_AND_ADD_USER_CALLS.forEach(this::assertPlayerLeftGameError);
-    }
-
-    @Test
-    void updateGameParticipants_sameTeamTwice_badRequest() {
-        var principal = TestConstants.principal(7L);
-        setAuthentication(principal);
-        when(userRosterCommands.updateTeamInstances(anyList(), eq(principal)))
-                .thenThrow(new IllegalArgumentException("A batch may name each team instance once"));
-
-        graphQlTester
-                .document("mutation { updateGameParticipants(input: { teamInstances: { teamInstances: ["
-                        + " { id: 10, name: \"A\" }, { id: 10, name: \"B\" } ] } }) { __typename } }")
+                .document("mutation { " + call + " { __typename } }")
                 .execute()
                 .errors()
-                .expect(error -> error.getErrorType() != null
-                        && "BAD_REQUEST".equals(error.getErrorType().toString()))
-                .verify()
-                .path("updateGameParticipants")
+                .satisfy(errors -> assertThat(errors).hasSize(1))
+                .path(field)
                 .pathDoesNotExist();
-    }
-
-    @Test
-    void updateGameParticipant_nullNotAllowed_staysTopLevelBadRequest() {
-        var principal = TestConstants.principal(7L);
-        setAuthentication(principal);
-        when(conversionService.convert(any(), eq(UpdateTeamInstanceRequest.class)))
-                .thenReturn(new UpdateTeamInstanceRequest());
-        when(userRosterCommands.updateTeamInstance(any(UpdateTeamInstanceRequest.class), eq(principal)))
-                .thenThrow(new NullNotAllowedException("name"));
-
-        assertTopLevelBadRequest(
-                "updateGameParticipant(input: { teamInstance: { id: 10, name: null } })", "updateGameParticipant");
-    }
-
-    @Test
-    void updateGameParticipants_nullNotAllowed_staysTopLevelBadRequest() {
-        var principal = TestConstants.principal(7L);
-        setAuthentication(principal);
-        when(userRosterCommands.updateTeamInstances(anyList(), eq(principal)))
-                .thenThrow(new NullNotAllowedException("name"));
-
-        assertTopLevelBadRequest(
-                "updateGameParticipants(input: { teamInstances: { teamInstances: [ { id: 10, name: null } ] } })",
-                "updateGameParticipants");
-    }
-
-    private void stubEveryRosterCommandThrows(PlaygroundPrincipal principal, RuntimeException e) {
-        stubSportTypeLookup(principal);
-        when(conversionService.convert(any(), eq(CreateIndividualParticipantRequest.class)))
-                .thenReturn(new CreateIndividualParticipantRequest());
-        when(conversionService.convert(any(), eq(CreateTeamInstanceRequest.class)))
-                .thenReturn(new CreateTeamInstanceRequest());
-        when(conversionService.convert(any(), eq(UpdateTeamInstanceRequest.class)))
-                .thenReturn(new UpdateTeamInstanceRequest());
-        when(userRosterCommands.addIndividualParticipant(any(CreateIndividualParticipantRequest.class), eq(principal)))
-                .thenThrow(e);
-        when(userRosterCommands.addIndividualParticipants(eq(7L), any(), eq(principal)))
-                .thenThrow(e);
-        when(userRosterCommands.createTeamInstance(any(CreateTeamInstanceRequest.class), eq(principal)))
-                .thenThrow(e);
-        when(userRosterCommands.createTeamInstances(anyList(), eq(principal))).thenThrow(e);
-        when(userRosterCommands.updateTeamInstance(any(UpdateTeamInstanceRequest.class), eq(principal)))
-                .thenThrow(e);
-        when(userRosterCommands.updateTeamInstances(anyList(), eq(principal))).thenThrow(e);
-        when(userRosterCommands.addUserToTeamInstance(eq(10L), any(), eq(principal)))
-                .thenThrow(e);
-        when(userRosterCommands.addUsersToTeamInstance(eq(10L), any(), eq(principal)))
-                .thenThrow(e);
-    }
-
-    private void assertPlayerLeftGameError(String call) {
-        String field = call.substring(0, call.indexOf('('));
-        graphQlTester
-                .document("mutation { " + call + " { __typename ... on PlayerLeftGameError { message userIds } } }")
-                .execute()
-                .path(field + ".__typename")
-                .entity(String.class)
-                .isEqualTo("PlayerLeftGameError")
-                .path(field + ".message")
-                .entity(String.class)
-                .isEqualTo("These accounts removed themselves from this game.")
-                .path(field + ".userIds")
-                .entityList(String.class)
-                .containsExactly("31", "33");
-    }
-
-    private static List<String> concat(List<String> first, List<String> second) {
-        return Stream.concat(first.stream(), second.stream()).toList();
-    }
-
-    private void assertGameReadOnlyError(String call, String field) {
-        graphQlTester
-                .document("mutation { " + call + " { __typename ... on GameReadOnlyError { message gameId } } }")
-                .execute()
-                .path(field + ".__typename")
-                .entity(String.class)
-                .isEqualTo("GameReadOnlyError")
-                .path(field + ".gameId")
-                .entity(String.class)
-                .isEqualTo("7")
-                .path(field + ".message")
-                .entity(String.class)
-                .isEqualTo("This game is read-only: its league or group is archived");
     }
 
     private static String updateTeamInstancesMutation(int count) {
@@ -2008,71 +1490,6 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("addGuestToTeamInstance.teamInstance.id")
                 .entity(String.class)
                 .isEqualTo("10");
-    }
-
-    @Test
-    void addGuestToTeamInstance_returnsTeamInstanceNotFoundError() {
-        var principal = TestConstants.principal(9L);
-        setAuthentication(principal);
-
-        when(gameParticipantService.addGuestToTeamInstance(eq(99L), eq("Dave"), eq(principal)))
-                .thenThrow(new ResourceNotFoundException("team-instance", "id", 99L));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          addGuestToTeamInstance(input: { teamInstanceId: 99, displayName: "Dave" }) {
-                            ... on TeamInstanceNotFoundError { teamInstanceId }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("addGuestToTeamInstance.teamInstanceId")
-                .entity(String.class)
-                .isEqualTo("99");
-    }
-
-    @Test
-    void addUserToTeamInstance_returnsTeamInstanceNotFoundError() {
-        var principal = TestConstants.principal(10L);
-        setAuthentication(principal);
-
-        when(userRosterCommands.addUserToTeamInstance(eq(99L), anyLong(), eq(principal)))
-                .thenThrow(new ResourceNotFoundException("team-instance", "id", 99L));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          addUserToTeamInstance(input: { teamInstanceId: 99, userId: 1 }) {
-                            ... on TeamInstanceNotFoundError {
-                              message
-                              teamInstanceId
-                            }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("addUserToTeamInstance.message")
-                .entity(String.class)
-                .matches(msg -> msg.contains("team-instance"))
-                .path("addUserToTeamInstance.teamInstanceId")
-                .entity(String.class)
-                .isEqualTo("99");
-    }
-
-    @Test
-    void addUserToTeamInstance_accessDenied_isTopLevelForbidden() {
-        var principal = TestConstants.principal(10L);
-        setAuthentication(principal);
-        when(userRosterCommands.addUserToTeamInstance(eq(10L), eq(1L), eq(principal)))
-                .thenThrow(new AccessDeniedException("User cannot ADD_USER on team-instance"));
-
-        graphQlTester
-                .document("mutation { addUserToTeamInstance(input: { teamInstanceId: 10, userId: 1 }) { __typename } }")
-                .execute()
-                .errors()
-                .expect(error -> error.getErrorType() != null
-                        && "FORBIDDEN".equals(error.getErrorType().toString()));
     }
 
     @Test

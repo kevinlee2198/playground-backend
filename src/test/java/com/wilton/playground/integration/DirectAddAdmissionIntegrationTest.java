@@ -10,7 +10,6 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import javax.sql.DataSource;
@@ -18,8 +17,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.graphql.ResponseError;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
@@ -47,7 +44,7 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
     class AuthorizeFirst {
 
         @Test
-        void stranger_addUserToTeamInstance_forAnother_whileTheTeamRowIsLocked_isForbiddenAtOnce() throws SQLException {
+        void stranger_addUserToTeamInstance_forAnother_whileTheTeamRowIsLocked_isRefusedAtOnce() throws SQLException {
             String gameId = createBasketballGame();
             String teamId = createTeam(gameId);
 
@@ -71,13 +68,12 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
                 }
             }
 
-            assertForbidden(response);
+            assertRefusedError(response);
             assertThat(elapsed).isLessThan(AT_ONCE);
         }
 
         @Test
-        void stranger_updateGameParticipant_withUserIds_whileTheGameRowIsLocked_isForbiddenAtOnce()
-                throws SQLException {
+        void stranger_updateGameParticipant_withUserIds_whileTheGameRowIsLocked_isRefusedAtOnce() throws SQLException {
             String gameId = createBasketballGame();
             String teamId = createTeam(gameId);
 
@@ -103,15 +99,15 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
                 }
             }
 
-            assertForbidden(response);
+            assertRefusedError(response);
             assertThat(elapsed).isLessThan(AT_ONCE);
         }
 
         @Test
-        void stranger_batchAddsSelfAndAnother_individuals_isForbidden_selfNotAdded() {
+        void stranger_batchAddsSelfAndAnother_individuals_isRefused_selfNotAdded() {
             String gameId = createTennisSinglesGameAndGetId(owner.tester());
 
-            assertForbidden(addIndividuals(stranger, gameId, stranger.id(), other.id()));
+            assertRefusedError(addIndividuals(stranger, gameId, stranger.id(), other.id()));
             assertThat(individuals(gameId)).isEmpty();
         }
 
@@ -119,10 +115,7 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
         void owner_addGameParticipants_individuals_withAnUnknownUser_savesNothing() {
             String gameId = createTennisSinglesGameAndGetId(owner.tester());
 
-            addIndividuals(owner, gameId, other.id(), "999999")
-                    .path("addGameParticipants.__typename")
-                    .entity(String.class)
-                    .isEqualTo("UserNotFoundError");
+            assertRefusedError(addIndividuals(owner, gameId, other.id(), "999999"));
             assertThat(individuals(gameId)).isEmpty();
         }
 
@@ -154,20 +147,20 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
     class BlockedAccounts {
 
         @Test
-        void owner_addUser_accountThatBlockedTheOwner_returnsPlayerNotAddableError() throws SQLException {
+        void owner_addUser_accountThatBlockedTheOwner_isRefused() throws SQLException {
             String teamId = createTeam(createBasketballGame());
             block(other, owner);
 
-            assertNotAddable(owner, addUserCall(teamId, other), "addUserToTeamInstance", other);
+            assertRefused(owner, addUserCall(teamId, other));
             assertThat(roster(teamId)).isEmpty();
         }
 
         @Test
-        void owner_addIndividual_accountTheOwnerBlocked_returnsTheSameErrorAndMessage() throws SQLException {
+        void owner_addIndividual_accountTheOwnerBlocked_isRefused() throws SQLException {
             String gameId = createTennisSinglesGameAndGetId(owner.tester());
             block(owner, other);
 
-            assertNotAddable(owner, addIndividualCall(gameId, other), "addGameParticipant", other);
+            assertRefused(owner, addIndividualCall(gameId, other));
             assertThat(individualRows(gameId)).isEmpty();
         }
 
@@ -215,53 +208,49 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void editor_addsTheOwner_whenTheOwnerBlockedTheEditor_returnsPlayerNotAddableError() throws SQLException {
+        void editor_addsTheOwner_whenTheOwnerBlockedTheEditor_isRefused() throws SQLException {
             String gameId = createBasketballGame();
             String teamId = createTeam(gameId);
             Account editor = editor(gameId);
             block(owner, editor);
 
-            assertNotAddable(editor, addUserCall(teamId, owner), "addUserToTeamInstance", owner);
+            assertRefused(editor, addUserCall(teamId, owner));
             assertThat(roster(teamId)).isEmpty();
         }
 
         @Test
-        void editor_addUser_accountThatBlockedTheEditor_returnsPlayerNotAddableError() throws SQLException {
+        void editor_addUser_accountThatBlockedTheEditor_isRefused() throws SQLException {
             String gameId = createBasketballGame();
             String teamId = createTeam(gameId);
             Account editor = editor(gameId);
             block(other, editor);
 
-            assertNotAddable(editor, addUserCall(teamId, other), "addUserToTeamInstance", other);
+            assertRefused(editor, addUserCall(teamId, other));
             assertThat(roster(teamId)).isEmpty();
         }
 
         @Test
-        void owner_addUsers_twoBlockedOneFine_listsBothIds_nothingAdded() throws SQLException {
+        void owner_addUsers_twoBlockedOneFine_isRefused_nothingAdded() throws SQLException {
             String teamId = createTeam(createBasketballGame());
             Account third = account("daa-third");
             block(third, owner);
             block(owner, stranger);
 
-            assertNotAddable(
-                    owner, addUsersCall(teamId, third, other, stranger), "addUsersToTeamInstance", stranger, third);
+            assertRefused(owner, addUsersCall(teamId, third, other, stranger));
             assertThat(roster(teamId)).isEmpty();
         }
 
         @Test
-        void owner_addGameParticipants_individuals_listsAllBlocked_nothingSaved() throws SQLException {
+        void owner_addGameParticipants_individuals_someBlocked_isRefused_nothingSaved() throws SQLException {
             String gameId = createTennisSinglesGameAndGetId(owner.tester());
             Account third = account("daa-third");
             block(stranger, owner);
             block(owner, third);
 
-            assertNotAddable(
+            assertRefused(
                     owner,
                     "addGameParticipants(input: { individuals: { gameId: %s, userIds: [%s, %s, %s] } })"
-                            .formatted(gameId, third.id(), other.id(), stranger.id()),
-                    "addGameParticipants",
-                    stranger,
-                    third);
+                            .formatted(gameId, third.id(), other.id(), stranger.id()));
             assertThat(individualRows(gameId)).isEmpty();
         }
 
@@ -270,12 +259,10 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
             String gameId = createBasketballGame();
             block(other, owner);
 
-            assertNotAddable(
+            assertRefused(
                     owner,
                     "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"Team\", userIds: [%s, %s] } })"
-                            .formatted(UUID.randomUUID(), gameId, stranger.id(), other.id()),
-                    "addGameParticipant",
-                    other);
+                            .formatted(UUID.randomUUID(), gameId, stranger.id(), other.id()));
             assertThat(ids("select id from team_instance where game_id = ?", gameId))
                     .isEmpty();
         }
@@ -287,12 +274,10 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
                     owner, addUserCall(teamId, stranger), "addUserToTeamInstance", "AddUserToTeamInstanceResponse");
             block(other, owner);
 
-            assertNotAddable(
+            assertRefused(
                     owner,
                     "updateGameParticipant(input: { teamInstance: { id: %s, userIds: [%s, %s] } })"
-                            .formatted(teamId, stranger.id(), other.id()),
-                    "updateGameParticipant",
-                    other);
+                            .formatted(teamId, stranger.id(), other.id()));
             assertThat(roster(teamId)).containsExactly(stranger.id());
         }
 
@@ -309,13 +294,11 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
                     "AddUserToTeamInstanceResponse");
             block(other, owner);
 
-            assertNotAddable(
+            assertRefused(
                     owner,
                     ("updateGameParticipants(input: { teamInstances: { teamInstances: ["
                                     + " { id: %s, userIds: [%s, %s] }, { id: %s, userIds: [%s] } ] } })")
-                            .formatted(firstTeamId, stranger.id(), third.id(), secondTeamId, other.id()),
-                    "updateGameParticipants",
-                    other);
+                            .formatted(firstTeamId, stranger.id(), third.id(), secondTeamId, other.id()));
             assertThat(roster(firstTeamId)).containsExactly(stranger.id());
             assertThat(roster(secondTeamId)).isEmpty();
         }
@@ -353,30 +336,22 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
             String teamId = createTeam(createBasketballGame());
             block(other, owner);
 
-            assertForbidden(other.tester()
-                    .document("mutation { " + addUserCall(teamId, other) + " { __typename } }")
-                    .execute());
+            assertRefused(other, addUserCall(teamId, other));
             assertThat(roster(teamId).isEmpty()).as("nothing written").isTrue();
         }
 
         @Test
-        void stranger_targetingABlockedPair_getsTheSameForbiddenAsForAnUnblockedPair() throws SQLException {
+        void stranger_targetingABlockedPair_isRefusedAsForAnUnblockedPair() throws SQLException {
             String teamId = createTeam(createBasketballGame());
             String singlesId = createTennisSinglesGameAndGetId(owner.tester());
             Account blocked = other;
             Account unblocked = account("daa-unblocked");
             block(blocked, stranger);
 
-            Refusal teamBlocked = refusal(stranger, addUserCall(teamId, blocked));
-            Refusal teamUnblocked = refusal(stranger, addUserCall(teamId, unblocked));
-            Refusal singlesBlocked = refusal(stranger, addIndividualCall(singlesId, blocked));
-            Refusal singlesUnblocked = refusal(stranger, addIndividualCall(singlesId, unblocked));
-
-            assertThat(teamBlocked)
-                    .isEqualTo(teamUnblocked)
-                    .isEqualTo(singlesBlocked)
-                    .isEqualTo(singlesUnblocked);
-            assertThat(teamBlocked.classifications()).containsExactly("FORBIDDEN");
+            assertRefused(stranger, addUserCall(teamId, blocked));
+            assertRefused(stranger, addUserCall(teamId, unblocked));
+            assertRefused(stranger, addIndividualCall(singlesId, blocked));
+            assertRefused(stranger, addIndividualCall(singlesId, unblocked));
             assertThat(roster(teamId)).isEmpty();
             assertThat(individualRows(singlesId)).isEmpty();
         }
@@ -386,14 +361,10 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
     class UnknownAccounts {
 
         @Test
-        void owner_addUsers_oneUnknownAmongExisting_userNotFoundAsForOneAccount_nothingSaved() throws SQLException {
+        void owner_addUsers_oneUnknownAmongExisting_isRefused_nothingSaved() throws SQLException {
             String teamId = createTeam(createBasketballGame());
-            Account unknown = unknownAccount(0);
 
-            assertThat(userNotFound(owner, addUsersCall(teamId, other, unknown, stranger), "addUsersToTeamInstance"))
-                    .isEqualTo(userNotFound(owner, addUserCall(teamId, unknown), "addUserToTeamInstance"))
-                    .containsEntry("__typename", "UserNotFoundError")
-                    .containsEntry("userId", unknown.id());
+            assertRefused(owner, addUsersCall(teamId, other, unknownAccount(), stranger));
             assertThat(roster(teamId)).isEmpty();
             awaitEventPublicationsDrained();
             awaitNotificationCount(other.tester(), 0);
@@ -401,96 +372,34 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void owner_addUsers_severalUnknown_namesTheLowest() throws SQLException {
+        void stranger_addUsers_isRefusedWhetherOrNotTheAccountsExist() throws SQLException {
             String teamId = createTeam(createBasketballGame());
-            Account lower = unknownAccount(1);
-            Account higher = unknownAccount(2);
+            Account unknown = unknownAccount();
 
-            assertThat(userNotFound(owner, addUsersCall(teamId, higher, other, lower), "addUsersToTeamInstance"))
-                    .containsEntry("__typename", "UserNotFoundError")
-                    .containsEntry("userId", lower.id());
+            assertRefused(stranger, addUsersCall(teamId, other));
+            assertRefused(stranger, addUsersCall(teamId, unknown));
+            assertRefused(stranger, addUsersCall(teamId, other, unknown));
             assertThat(roster(teamId)).isEmpty();
         }
 
         @Test
-        void owner_addUsers_allUnknown_namesTheLowest() throws SQLException {
-            String teamId = createTeam(createBasketballGame());
-            Account lower = unknownAccount(1);
-            Account higher = unknownAccount(2);
-
-            assertThat(userNotFound(owner, addUsersCall(teamId, higher, lower), "addUsersToTeamInstance"))
-                    .containsEntry("__typename", "UserNotFoundError")
-                    .containsEntry("userId", lower.id());
-            assertThat(roster(teamId)).isEmpty();
-        }
-
-        @Test
-        void stranger_addUsers_getsTheSameForbiddenWhetherOrNotTheAccountsExist() throws SQLException {
-            String teamId = createTeam(createBasketballGame());
-            Account unknown = unknownAccount(0);
-
-            Refusal existing = refusal(stranger, addUsersCall(teamId, other));
-            Refusal missing = refusal(stranger, addUsersCall(teamId, unknown));
-            Refusal mixed = refusal(stranger, addUsersCall(teamId, other, unknown));
-
-            assertThat(existing).isEqualTo(missing).isEqualTo(mixed);
-            assertThat(existing.classifications()).containsExactly("FORBIDDEN");
-            assertThat(roster(teamId)).isEmpty();
-        }
-
-        @Test
-        void owner_addUsers_unknownAndAnAccountThatBlockedTheOwner_playerNotAddableNamesTheBlocker()
-                throws SQLException {
+        void owner_addUsers_unknownAndAnAccountThatBlockedTheOwner_isRefused_nothingSaved() throws SQLException {
             String teamId = createTeam(createBasketballGame());
             block(other, owner);
 
-            assertNotAddable(owner, addUsersCall(teamId, other, unknownAccount(0)), "addUsersToTeamInstance", other);
+            assertRefused(owner, addUsersCall(teamId, other, unknownAccount()));
             assertThat(roster(teamId)).isEmpty();
         }
 
-        private Account unknownAccount(int offset) {
-            return new Account(null, String.valueOf(Long.parseLong(other.id()) + 1_000_000 + offset));
+        private Account unknownAccount() {
+            return new Account(null, String.valueOf(Long.parseLong(other.id()) + 1_000_000));
         }
     }
 
-    private static Map<String, Object> userNotFound(Account caller, String call, String field) {
-        return caller.tester()
-                .document("mutation { " + call + " { __typename ... on UserNotFoundError { message userId } } }")
-                .execute()
-                .path(field)
-                .entity(new ParameterizedTypeReference<Map<String, Object>>() {})
-                .get();
-    }
-
-    private record Refusal(List<Object> classifications, List<String> messages) {}
-
-    private static Refusal refusal(Account caller, String call) {
-        GraphQlTester.Response response = caller.tester()
+    private static void assertRefused(Account caller, String call) {
+        assertRefusedError(caller.tester()
                 .document("mutation { " + call + " { __typename } }")
-                .execute();
-        List<ResponseError> errors = new ArrayList<>();
-        response.errors().satisfy(errors::addAll);
-        response.path("$.data").valueIsNull();
-        return new Refusal(
-                errors.stream()
-                        .map(error -> error.getExtensions().get("classification"))
-                        .toList(),
-                errors.stream().map(ResponseError::getMessage).toList());
-    }
-
-    private static void assertNotAddable(Account caller, String call, String field, Account... refused) {
-        List<String> expected = Arrays.stream(refused)
-                .map(account -> Long.valueOf(account.id()))
-                .sorted()
-                .map(String::valueOf)
-                .toList();
-        GraphQlTester.Response response = caller.tester()
-                .document("mutation { " + call + " { __typename ... on PlayerNotAddableError { message userIds } } }")
-                .execute();
-        response.path(field + ".__typename").entity(String.class).isEqualTo("PlayerNotAddableError");
-        response.path(field + ".message").entity(String.class).isEqualTo("These accounts can't be added to this game.");
-        assertThat(response.path(field + ".userIds").entityList(String.class).get())
-                .isEqualTo(expected);
+                .execute());
     }
 
     private static void assertTypename(Account caller, String call, String field, String typename) {
@@ -558,14 +467,6 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
             }
         }
         return ids;
-    }
-
-    private static void assertForbidden(GraphQlTester.Response response) {
-        response.errors()
-                .satisfy(errors -> assertThat(errors)
-                        .extracting(error -> error.getExtensions().get("classification"))
-                        .contains("FORBIDDEN"));
-        response.path("$.data").valueIsNull();
     }
 
     private static void lockRow(Connection holder, String sql, String id) throws SQLException {

@@ -24,6 +24,7 @@ import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.domain.sport.GameMetadataEntity;
 import com.wilton.playground.core.exception.PlayerNotAddableException;
+import com.wilton.playground.core.exception.ScoreOfAnotherSportException;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GuestParticipantRepository;
@@ -456,7 +457,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
                 } else {
                     participantMetadataService.updateIndividualMetadata(sideIds.get(i), sportType, score);
                 }
-            } catch (IllegalArgumentException e) {
+            } catch (ScoreOfAnotherSportException e) {
                 throw new InvalidInputException(sideField(i) + ".score", "INVALID_SCORE");
             }
         }

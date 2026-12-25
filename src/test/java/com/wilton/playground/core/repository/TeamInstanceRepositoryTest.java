@@ -46,32 +46,13 @@ class TeamInstanceRepositoryTest extends AbstractDataJpaTest {
     class AddUserToTeamInstance {
 
         @Test
-        void addUserToEmptyTeam_returnsOne() {
-            int result = teamInstanceRepository.addUserToTeamInstance(teamId, user1Id, 5);
+        void addedTwice_isOnTheTeamOnce() {
+            teamInstanceRepository.addUserToTeamInstance(teamId, user1Id);
+            teamInstanceRepository.addUserToTeamInstance(teamId, user1Id);
 
-            assertThat(result).isEqualTo(1);
-        }
-
-        @Test
-        void addUserWhenTeamAtCapacity_returnsZero() {
-            teamInstanceRepository.addUserToTeamInstance(teamId, user1Id, 1);
-            entityManager.flush();
-            entityManager.clear();
-
-            int result = teamInstanceRepository.addUserToTeamInstance(teamId, user2Id, 1);
-
-            assertThat(result).isEqualTo(0);
-        }
-
-        @Test
-        void addDuplicateUser_onConflictReturnsZero() {
-            teamInstanceRepository.addUserToTeamInstance(teamId, user1Id, 5);
-            entityManager.flush();
-            entityManager.clear();
-
-            int result = teamInstanceRepository.addUserToTeamInstance(teamId, user1Id, 5);
-
-            assertThat(result).isEqualTo(0);
+            assertThat(teamInstanceRepository.findRosterRowsByIdIn(List.of(teamId)))
+                    .extracting(TeamRosterRow::getUserId)
+                    .containsExactly(user1Id);
         }
     }
 
@@ -79,33 +60,14 @@ class TeamInstanceRepositoryTest extends AbstractDataJpaTest {
     class AddUsersToTeamInstance {
 
         @Test
-        void addUsersWithinCapacity_addsAll() {
-            Set<Long> userIds = Set.of(user1Id, user2Id, user3Id);
+        void someoneAlreadyOnTheTeam_addsTheOthers() {
+            insertTeamMember(teamId, user1Id);
 
-            int result = teamInstanceRepository.addUsersToTeamInstance(teamId, userIds, 3);
+            teamInstanceRepository.addUsersToTeamInstance(teamId, Set.of(user1Id, user2Id, user3Id));
 
-            assertThat(result).isEqualTo(3);
-
-            Number count = (Number) entityManager
-                    .createNativeQuery("SELECT COUNT(*) FROM team_instance_members WHERE team_instance_id = :teamId")
-                    .setParameter("teamId", teamId)
-                    .getSingleResult();
-            assertThat(count.intValue()).isEqualTo(3);
-        }
-
-        @Test
-        void addUsersExceedingCapacity_addsNone() {
-            Set<Long> userIds = Set.of(user1Id, user2Id, user3Id);
-
-            int result = teamInstanceRepository.addUsersToTeamInstance(teamId, userIds, 2);
-
-            assertThat(result).isEqualTo(0);
-
-            Number count = (Number) entityManager
-                    .createNativeQuery("SELECT COUNT(*) FROM team_instance_members WHERE team_instance_id = :teamId")
-                    .setParameter("teamId", teamId)
-                    .getSingleResult();
-            assertThat(count.intValue()).isEqualTo(0);
+            assertThat(teamInstanceRepository.findRosterRowsByIdIn(List.of(teamId)))
+                    .extracting(TeamRosterRow::getUserId)
+                    .containsExactlyInAnyOrder(user1Id, user2Id, user3Id);
         }
     }
 

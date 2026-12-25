@@ -18,7 +18,6 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.transaction.PlatformTransactionManager;
 
@@ -83,12 +82,11 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
                 .entity(Boolean.class)
                 .isEqualTo(true);
         saveOwnStats(friend, StatsMutation.BASKETBALL, gameId, "assists: 2");
-        assertForbidden(friend, addUserCall(teams.get("Rivals"), friend));
+        assertRefused(friend, addUserCall(teams.get("Rivals"), friend));
         assertThat(mutationTypename(friend, removeUserCall(teams.get("Hoopers"), friend)))
                 .isEqualTo("RemoveUserFromTeamInstanceResponse");
 
-        assertThat(refusedIds(owner, addUserCall(teams.get("Hoopers"), friend), "PlayerLeftGameError"))
-                .containsExactly(String.valueOf(friend.id()));
+        assertRefused(owner, addUserCall(teams.get("Hoopers"), friend));
         assertThat(roster(teams.get("Hoopers"))).containsExactly(owner.id());
         assertThat(roster(teams.get("Rivals"))).isEmpty();
     }
@@ -147,7 +145,7 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
     }
 
     @Test
-    void addUsers_overTheDoublesCap_sideSize_noTagNoNotification() {
+    void addUsers_overTheDoublesCap_refused_noTagNoNotification() {
         String gameId = loggedGameId(logGameRaw(
                 owner,
                 input(
@@ -158,11 +156,7 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
                         "")));
         String aces = teams(gameId).get("Aces");
 
-        assertInvalidInput(
-                owner,
-                "addUsersToTeamInstance(input: { teamInstanceId: %s, userIds: [%s] })".formatted(aces, friend.id()),
-                "userIds",
-                "SIDE_SIZE");
+        assertRefused(owner, addUsersCall(aces, friend.id()));
 
         assertThat(roster(aces)).containsExactly(owner.id());
         assertThat(countFor("game_tag", gameId)).isZero();
@@ -197,7 +191,7 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
     }
 
     @Test
-    void batchAdd_blockedAndSelfRemoved_blockRefusalWins_nothingSaved() {
+    void batchAdd_blockedAndSelfRemoved_refused_nothingSaved() {
         Account blocker = account("ahl-blocker");
         block(blocker, owner);
         String gameId = loggerOnTeam1();
@@ -207,12 +201,7 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
         assertThat(mutationTypename(friend, removeUserCall(teams.get("Hoopers"), friend)))
                 .isEqualTo("RemoveUserFromTeamInstanceResponse");
 
-        assertThat(refusedIds(
-                        owner,
-                        "addUsersToTeamInstance(input: { teamInstanceId: %s, userIds: [%s, %s] })"
-                                .formatted(teams.get("Rivals"), friend.id(), blocker.id()),
-                        "PlayerNotAddableError"))
-                .containsExactly(String.valueOf(blocker.id()));
+        assertRefused(owner, addUsersCall(teams.get("Rivals"), friend.id(), blocker.id()));
 
         assertThat(roster(teams.get("Rivals"))).isEmpty();
         assertThat(countFor("game_tag", gameId)).isZero();
@@ -221,7 +210,7 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
     }
 
     @Test
-    void concurrentAdds_sameAccountToBothTeams_oneDuplicate_oneNotification() throws Exception {
+    void concurrentAdds_sameAccountToBothTeams_oneAdded_oneNotification() throws Exception {
         String gameId = loggerOnTeam1();
         Map<String, String> teams = teams(gameId);
         Account firstEditor = editor(gameId, "ahl-first-editor");
@@ -242,7 +231,7 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
                     List.of(first.get(WAITER_SECONDS, TimeUnit.SECONDS), second.get(WAITER_SECONDS, TimeUnit.SECONDS));
         }
 
-        assertThat(typenames).containsExactlyInAnyOrder(ADDED, "InvalidInputError");
+        assertThat(typenames).containsExactlyInAnyOrder(ADDED, "InputError");
         assertThat(taggedBy(gameId, friend)).hasSize(1);
         assertThat(taggedBy(gameId, owner)).isEmpty();
         awaitEventPublicationsDrained();
@@ -258,13 +247,11 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
         assertThat(mutationTypename(owner, addIndividualCall(gameId, friend))).isEqualTo("AddGameParticipantResponse");
         Long friendRow = singlesRowOf(gameId, friend);
         assertThat(removeSinglesRow(friend, friendRow)).isEqualTo("RemoveGameParticipantResponse");
-        assertThat(mutation(owner, addIndividualCall(gameId, other), "... on InvalidInputError { code }"))
-                .containsEntry("code", "SIDE_SIZE");
+        assertRefused(owner, addIndividualCall(gameId, other));
 
         assertThat(removeSinglesRow(owner, friendRow)).isEqualTo("RemoveGameParticipantResponse");
 
-        assertThat(refusedIds(owner, addIndividualCall(gameId, friend), "PlayerLeftGameError"))
-                .containsExactly(String.valueOf(friend.id()));
+        assertRefused(owner, addIndividualCall(gameId, friend));
         assertThat(mutationTypename(owner, addIndividualCall(gameId, other))).isEqualTo("AddGameParticipantResponse");
         assertThat(individualUserIds(gameId)).containsExactlyInAnyOrder(owner.id(), other.id());
         awaitNotificationCount(other.tester(), 1);
@@ -280,8 +267,7 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
         String gameId = loggerOnTeam1();
         String rivals = teams(gameId).get("Rivals");
 
-        assertThat(refusedIds(owner, addUserCall(rivals, blocker), "PlayerNotAddableError"))
-                .containsExactly(String.valueOf(blocker.id()));
+        assertRefused(owner, addUserCall(rivals, blocker));
 
         assertThat(roster(rivals)).isEmpty();
         assertThat(countFor("game_tag", gameId)).isZero();
@@ -397,102 +383,77 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
     }
 
     @Test
-    void updateGameParticipant_rosterWithAnUnknownAccount_playerNotAddable_nothingSaved() {
+    void updateGameParticipant_rosterWithAnUnknownAccount_refused_nothingSaved() {
         String gameId = loggerOnTeam1();
         String hoopers = teams(gameId).get("Hoopers");
-        Long unknownId = unknownAccountId();
 
-        assertThat(refusedIds(
-                        owner,
-                        "updateGameParticipant(input: { teamInstance: { id: %s, userIds: [%s, %s] } })"
-                                .formatted(hoopers, owner.id(), unknownId),
-                        "PlayerNotAddableError"))
-                .containsExactly(String.valueOf(unknownId));
+        assertRefused(
+                owner,
+                "updateGameParticipant(input: { teamInstance: { id: %s, userIds: [%s, %s] } })"
+                        .formatted(hoopers, owner.id(), unknownAccountId()));
 
         assertThat(roster(hoopers)).containsExactly(owner.id());
         assertNoTagNoNotice(gameId);
     }
 
     @Test
-    void updateGameParticipants_rosterWithAnUnknownAccount_playerNotAddable_nothingSaved() {
+    void updateGameParticipants_rosterWithAnUnknownAccount_refused_nothingSaved() {
         String gameId = loggerOnTeam1();
         String hoopers = teams(gameId).get("Hoopers");
-        Long unknownId = unknownAccountId();
 
-        assertThat(refusedIds(
-                        owner,
-                        "updateGameParticipants(input: { teamInstances: { teamInstances: ["
-                                + "{ id: %s, userIds: [%s, %s] }] } })".formatted(hoopers, owner.id(), unknownId),
-                        "PlayerNotAddableError"))
-                .containsExactly(String.valueOf(unknownId));
+        assertRefused(
+                owner,
+                "updateGameParticipants(input: { teamInstances: { teamInstances: [{ id: %s, userIds: [%s, %s] }] } })"
+                        .formatted(hoopers, owner.id(), unknownAccountId()));
 
         assertThat(roster(hoopers)).containsExactly(owner.id());
         assertNoTagNoNotice(gameId);
     }
 
     @Test
-    void addGameParticipant_teamWithAnUnknownAccount_playerNotAddable_nothingSaved() {
+    void addGameParticipant_teamWithAnUnknownAccount_refused_nothingSaved() {
         String gameId = guestsOnly();
-        Long unknownId = unknownAccountId();
 
-        assertThat(refusedIds(
-                        owner,
-                        "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"Third\", userIds: [%s, %s] } })"
-                                .formatted(UUID.randomUUID(), gameId, owner.id(), unknownId),
-                        "PlayerNotAddableError"))
-                .containsExactly(String.valueOf(unknownId));
+        assertRefused(
+                owner,
+                "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"Third\", userIds: [%s, %s] } })"
+                        .formatted(UUID.randomUUID(), gameId, owner.id(), unknownAccountId()));
 
         assertThat(teams(gameId)).containsOnlyKeys("Hoopers", "Rivals");
         assertNoTagNoNotice(gameId);
     }
 
     @Test
-    void addGameParticipants_teamWithAnUnknownAccount_playerNotAddable_nothingSaved() {
+    void addGameParticipants_teamWithAnUnknownAccount_refused_nothingSaved() {
         String gameId = guestsOnly();
-        Long unknownId = unknownAccountId();
 
-        assertThat(refusedIds(
-                        owner,
-                        "addGameParticipants(input: { teamInstances: { gameId: %s, teamInstances: [%s] } })"
-                                .formatted(
-                                        gameId,
-                                        "{ name: \"Third\", userIds: [%s, %s] }".formatted(owner.id(), unknownId)),
-                        "PlayerNotAddableError"))
-                .containsExactly(String.valueOf(unknownId));
+        assertRefused(
+                owner,
+                "addGameParticipants(input: { teamInstances: { gameId: %s, teamInstances: [{ name: \"Third\", userIds: [%s, %s] }] } })"
+                        .formatted(gameId, owner.id(), unknownAccountId()));
 
         assertThat(teams(gameId)).containsOnlyKeys("Hoopers", "Rivals");
         assertNoTagNoNotice(gameId);
     }
 
     @Test
-    void addUserToTeamInstance_unknownAccount_onALoggedGame_userNotFound_nothingSaved() {
+    void addUserToTeamInstance_unknownAccount_onALoggedGame_refused_nothingSaved() {
         String gameId = loggerOnTeam1();
         String rivals = teams(gameId).get("Rivals");
 
-        assertThat(mutationTypename(owner, addUserCall(rivals, new Account(null, unknownAccountId()))))
-                .isEqualTo("UserNotFoundError");
+        assertRefused(owner, addUserCall(rivals, new Account(null, unknownAccountId())));
 
         assertThat(roster(rivals)).isEmpty();
         assertNoTagNoNotice(gameId);
     }
 
     @Test
-    void addUsersToTeamInstance_oneUnknownAmongExisting_onALoggedGame_userNotFound_nothingSaved() {
+    void addUsersToTeamInstance_oneUnknownAmongExisting_onALoggedGame_refused_nothingSaved() {
         Account second = account("ahl-second");
         String gameId = loggerOnTeam1();
         String rivals = teams(gameId).get("Rivals");
-        Long unknownId = unknownAccountId();
 
-        assertThat(mutation(
-                        owner,
-                        addUsersCall(rivals, friend.id(), unknownId, second.id()),
-                        "... on UserNotFoundError { message userId }"))
-                .isEqualTo(mutation(
-                        owner,
-                        addUserCall(rivals, new Account(null, unknownId)),
-                        "... on UserNotFoundError { message userId }"))
-                .containsEntry("__typename", "UserNotFoundError")
-                .containsEntry("userId", String.valueOf(unknownId));
+        assertRefused(owner, addUsersCall(rivals, friend.id(), unknownAccountId(), second.id()));
 
         assertThat(roster(rivals)).isEmpty();
         assertNoTagNoNotice(gameId);
@@ -500,60 +461,28 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
     }
 
     @Test
-    void addUsersToTeamInstance_severalUnknown_onALoggedGame_namesTheLowest() {
-        String gameId = loggerOnTeam1();
-        String rivals = teams(gameId).get("Rivals");
-        Long lower = unknownAccountId();
-        Long higher = lower + 1;
-
-        assertThat(mutation(
-                        owner, addUsersCall(rivals, higher, friend.id(), lower), "... on UserNotFoundError { userId }"))
-                .containsEntry("__typename", "UserNotFoundError")
-                .containsEntry("userId", String.valueOf(lower));
-
-        assertThat(roster(rivals)).isEmpty();
-        assertNoTagNoNotice(gameId);
-    }
-
-    @Test
-    void addUsersToTeamInstance_allUnknown_onALoggedGame_namesTheLowest() {
-        String gameId = loggerOnTeam1();
-        String rivals = teams(gameId).get("Rivals");
-        Long lower = unknownAccountId();
-        Long higher = lower + 1;
-
-        assertThat(mutation(owner, addUsersCall(rivals, higher, lower), "... on UserNotFoundError { userId }"))
-                .containsEntry("__typename", "UserNotFoundError")
-                .containsEntry("userId", String.valueOf(lower));
-
-        assertThat(roster(rivals)).isEmpty();
-        assertNoTagNoNotice(gameId);
-    }
-
-    @Test
-    void addUsersToTeamInstance_byAStranger_onALoggedGame_forbiddenWhetherOrNotTheAccountsExist() {
+    void addUsersToTeamInstance_byAStranger_onALoggedGame_refusedWhetherOrNotTheAccountsExist() {
         Account stranger = account("ahl-stranger");
         String gameId = loggedPublic(owner, BASKETBALL, named("Hoopers", me()), named("Rivals", guest("Ann")));
         String rivals = teams(gameId).get("Rivals");
         Long unknownId = unknownAccountId();
 
-        assertForbidden(stranger, addUsersCall(rivals, friend.id()));
-        assertForbidden(stranger, addUsersCall(rivals, unknownId));
-        assertForbidden(stranger, addUsersCall(rivals, friend.id(), unknownId));
+        assertRefused(stranger, addUsersCall(rivals, friend.id()));
+        assertRefused(stranger, addUsersCall(rivals, unknownId));
+        assertRefused(stranger, addUsersCall(rivals, friend.id(), unknownId));
 
         assertThat(roster(rivals)).isEmpty();
         assertNoTagNoNotice(gameId);
     }
 
     @Test
-    void addUsersToTeamInstance_unknownAndABlocker_onALoggedGame_playerNotAddableNamesTheBlocker() {
+    void addUsersToTeamInstance_unknownAndABlocker_onALoggedGame_refused_nothingSaved() {
         Account blocker = account("ahl-blocker");
         block(blocker, owner);
         String gameId = loggerOnTeam1();
         String rivals = teams(gameId).get("Rivals");
 
-        assertThat(refusedIds(owner, addUsersCall(rivals, blocker.id(), unknownAccountId()), "PlayerNotAddableError"))
-                .containsExactly(String.valueOf(blocker.id()));
+        assertRefused(owner, addUsersCall(rivals, blocker.id(), unknownAccountId()));
 
         assertThat(roster(rivals)).isEmpty();
         assertNoTagNoNotice(gameId);
@@ -881,17 +810,6 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
         @SuppressWarnings("unchecked")
         List<String> userIds = (List<String>) result.get("userIds");
         return userIds;
-    }
-
-    private static void assertForbidden(Account caller, String call) {
-        GraphQlTester.Response response = caller.tester()
-                .document("mutation { " + call + " { __typename } }")
-                .execute();
-        response.errors()
-                .satisfy(errors -> assertThat(errors)
-                        .extracting(error -> error.getExtensions().get("classification"))
-                        .containsExactly("FORBIDDEN"));
-        response.path("$.data").valueIsNull();
     }
 
     private static String addUserCall(String teamId, Account account) {

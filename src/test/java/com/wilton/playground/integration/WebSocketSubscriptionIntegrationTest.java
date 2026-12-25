@@ -6,6 +6,7 @@ import com.wilton.playground.notification.service.NotificationEventPublisher;
 import com.wilton.playground.notification.service.dto.event.NotificationEvent;
 import graphql.GraphQLContext;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -157,7 +158,7 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
             Long joinerId = getCurrentUserId(joinerHttp);
             Long viewerId = getCurrentUserId(viewerHttp);
             String gameId = createPublicBasketballGameAndGetId(ownerHttp);
-            String awayId = addTeam(ownerHttp, gameId, "Away", ownerId);
+            String awayId = addTeam(ownerHttp, gameId, "Away");
             String homeId = addTeam(ownerHttp, gameId, "Home", ownerId);
             String teamId = homeId.equals(gameId) ? awayId : homeId;
             joinerHttp
@@ -283,7 +284,7 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
             Long memberId = getCurrentUserId(memberHttp);
             Long viewerId = getCurrentUserId(viewerHttp);
             String gameId = createPublicBasketballGameAndGetId(ownerHttp);
-            String awayId = addTeam(ownerHttp, gameId, "Away", ownerId);
+            String awayId = addTeam(ownerHttp, gameId, "Away");
             String homeId = addTeam(ownerHttp, gameId, "Home", ownerId);
             String teamId = homeId.equals(gameId) ? awayId : homeId;
             memberHttp
@@ -437,16 +438,16 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
                     .orElseThrow();
         }
 
-        private String addTeam(HttpGraphQlTester owner, String gameId, String name, Long playerId) {
+        private String addTeam(HttpGraphQlTester owner, String gameId, String name, Long... playerIds) {
             return owner.document("""
                             mutation {
                               addGameParticipant(input: { teamInstance: {
-                                requestId: "%s", gameId: %s, name: "%s", userIds: [%d]
+                                requestId: "%s", gameId: %s, name: "%s", userIds: %s
                               } }) {
                                 ... on AddGameParticipantResponse { participant { id } }
                               }
                             }
-                            """.formatted(UUID.randomUUID(), gameId, name, playerId))
+                            """.formatted(UUID.randomUUID(), gameId, name, Arrays.toString(playerIds)))
                     .execute()
                     .path("addGameParticipant.participant.id")
                     .entity(String.class)

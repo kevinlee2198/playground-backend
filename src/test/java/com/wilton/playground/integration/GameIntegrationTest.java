@@ -513,12 +513,6 @@ class GameIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
-    private void expectForbidden(HttpGraphQlTester.Response response) {
-        response.errors()
-                .expect(error -> "FORBIDDEN".equals(error.getExtensions().get("classification")))
-                .verify();
-    }
-
     @Nested
     class Lifecycle {
 
@@ -689,17 +683,13 @@ class GameIntegrationTest extends AbstractIntegrationTest {
             endGame(ownerTester, gameId);
             finalizeGameResults(ownerTester, gameId);
 
-            expectForbidden(participantTester
+            assertRefusedError(participantTester
                     .document("""
                             mutation {
                               addGameParticipant(input: { individual: {
                                 gameId: %s,
                                 userId: %s
-                              }}) {
-                                ... on AddGameParticipantResponse {
-                                  participant { id }
-                                }
-                              }
+                              }}) { __typename }
                             }
                             """.formatted(gameId, participantUserId))
                     .execute());
@@ -737,14 +727,10 @@ class GameIntegrationTest extends AbstractIntegrationTest {
             endGame(ownerTester, gameId);
             finalizeGameResults(ownerTester, gameId);
 
-            expectForbidden(
+            assertRefusedError(
                     participantTester.document("""
                             mutation {
-                              removeGameParticipant(input: { individual: { id: %s } }) {
-                                ... on RemoveGameParticipantResponse {
-                                  id
-                                }
-                              }
+                              removeGameParticipant(input: { individual: { id: %s } }) { __typename }
                             }
                             """.formatted(participantId)).execute());
         }

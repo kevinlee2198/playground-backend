@@ -58,18 +58,17 @@ class RosterActionRaceIntegrationTest extends AbstractIntegrationTest {
                 "from team_instance",
                 this::leave);
 
-        assertThat(answer).isEqualTo("FORBIDDEN");
+        assertThat(answer).isEqualTo("RefusedError");
         assertThat(gameRevision(member, gameId)).isEqualTo(before);
     }
 
     private String leave() {
-        var response = member.document("""
+        return member.document("""
                         mutation { removeUserFromTeamInstance(input: { teamInstanceId: %d, userId: %d }) { __typename } }
                         """.formatted(teamInstanceId, memberId))
                 .execute()
-                .returnResponse();
-        return response.getErrors().isEmpty()
-                ? response.field("removeUserFromTeamInstance.__typename").getValue()
-                : response.getErrors().getFirst().getErrorType().toString();
+                .path("removeUserFromTeamInstance.__typename")
+                .entity(String.class)
+                .get();
     }
 }

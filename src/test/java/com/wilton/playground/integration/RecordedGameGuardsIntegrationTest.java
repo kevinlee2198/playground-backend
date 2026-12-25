@@ -2,13 +2,11 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.graphql.test.tester.GraphQlTester;
 
 class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
@@ -27,7 +25,8 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
     void ownerOnTeam1_addsThemselvesToTeam2_duplicatePlayer() {
         Map<String, String> teams = teams(loggerOnTeam1());
 
-        assertInvalidInput(owner, addUserCall(teams.get("Rivals"), owner), "userId", "DUPLICATE_PLAYER");
+        assertThat(mutationTypename(owner, addUserCall(teams.get("Rivals"), owner)))
+                .isEqualTo("InputError");
         assertThat(roster(teams.get("Rivals"))).isEmpty();
     }
 
@@ -41,10 +40,10 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
     }
 
     @Test
-    void owner_addsThemselvesAsAThirdSinglesSide_sideSize() {
+    void owner_addsThemselvesAsAThirdSinglesSide_full() {
         String gameId = logTennisSingles(owner, guest("Ann"), guest("Bo"), false);
 
-        assertInvalidInput(owner, selfJoinSinglesCall(gameId, owner), "userId", "SIDE_SIZE");
+        assertRefused(owner, selfJoinSinglesCall(gameId, owner));
         assertThat(individualRowCount(gameId)).isEqualTo(2);
     }
 
@@ -56,7 +55,8 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
         assertThat(mutationTypename(editor, addUserCall(teams.get("Hoopers"), editor)))
                 .isEqualTo("AddUserToTeamInstanceResponse");
 
-        assertInvalidInput(editor, addUserCall(teams.get("Rivals"), editor), "userId", "DUPLICATE_PLAYER");
+        assertThat(mutationTypename(editor, addUserCall(teams.get("Rivals"), editor)))
+                .isEqualTo("InputError");
         assertThat(roster(teams.get("Rivals"))).isEmpty();
     }
 
@@ -67,7 +67,7 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
         Account editor = editor(gameId);
         ownerLeaves(teams.get("Hoopers"));
 
-        assertPlayerLeftGame(editor, addUserCall(teams.get("Hoopers"), owner), owner);
+        assertRefused(editor, addUserCall(teams.get("Hoopers"), owner));
         assertThat(roster(teams.get("Hoopers"))).isEmpty();
         assertThat(selfRemovals(gameId)).containsExactly(owner.id());
     }
@@ -79,17 +79,16 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
         Account editor = editor(gameId);
         ownerLeaves(teams.get("Hoopers"));
 
-        assertPlayerLeftGame(
+        assertRefused(
                 editor,
                 "updateGameParticipant(input: { teamInstance: { id: %s, userIds: [%s] } })"
-                        .formatted(teams.get("Rivals"), owner.id()),
-                owner);
+                        .formatted(teams.get("Rivals"), owner.id()));
         assertThat(roster(teams.get("Rivals"))).isEmpty();
         assertThat(selfRemovals(gameId)).containsExactly(owner.id());
     }
 
     @Test
-    void ownerLeftSingles_addsThemselvesBack_sideSize_whileTheFormerPlayerSideExists() {
+    void ownerLeftSingles_addsThemselvesBack_full_whileTheFormerPlayerSideExists() {
         String gameId = logTennisSingles(owner, me(), guest("Dave"), true);
         Long rowId = jdbcTemplate.queryForObject(
                 "SELECT id FROM individual_participant WHERE game_id = ? AND user_id = ?",
@@ -99,13 +98,13 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
         assertThat(mutationTypename(owner, "removeGameParticipant(input: { individual: { id: %s } })".formatted(rowId)))
                 .isEqualTo("RemoveGameParticipantResponse");
 
-        assertInvalidInput(owner, selfJoinSinglesCall(gameId, owner), "userId", "SIDE_SIZE");
+        assertRefused(owner, selfJoinSinglesCall(gameId, owner));
         assertThat(individualRowCount(gameId)).isEqualTo(2);
         assertThat(selfRemovals(gameId)).containsExactly(owner.id());
     }
 
     @Test
-    void loggedDoublesFull_editorAddsThemselves_sideSize_nothingSaved() {
+    void loggedDoublesFull_editorAddsThemselves_isRefused_nothingSaved() {
         String gameId = loggedGameId(logGameRaw(
                 owner,
                 input(
@@ -117,30 +116,22 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
         Map<String, String> teams = teams(gameId);
         Account editor = editor(gameId);
 
-        assertInvalidInput(editor, addUserCall(teams.get("Aces"), editor), "userId", "SIDE_SIZE");
+        assertRefused(editor, addUserCall(teams.get("Aces"), editor));
         assertThat(roster(teams.get("Aces"))).isEmpty();
         assertThat(countFor("game_tag", gameId)).isZero();
     }
 
     @Test
-    void updateGameParticipants_sameTeamTwice_badRequest_nothingSaved() {
+    void updateGameParticipants_sameTeamTwice_isRefused_nothingSaved() {
         String gameId = loggerOnTeam1();
         String hoopers = teams(gameId).get("Hoopers");
 
-        GraphQlTester.Response response =
-                owner.tester().document("""
-                        mutation {
-                          updateGameParticipants(input: { teamInstances: { teamInstances: [
-                            { id: %s, name: "First", userIds: [] }, { id: %s, name: "Second" }
-                          ] } }) { __typename }
-                        }
-                        """.formatted(hoopers, hoopers)).execute();
+        assertRefused(owner, """
+                updateGameParticipants(input: { teamInstances: { teamInstances: [
+                  { id: %s, name: "First", userIds: [] }, { id: %s, name: "Second" }
+                ] } })
+                """.formatted(hoopers, hoopers));
 
-        response.errors()
-                .satisfy(errors -> assertThat(errors)
-                        .singleElement()
-                        .satisfies(error ->
-                                assertThat(error.getExtensions()).containsEntry("classification", "BAD_REQUEST")));
         assertThat(teams(gameId)).containsOnlyKeys("Hoopers", "Rivals");
         assertThat(roster(hoopers)).containsExactly(owner.id());
     }
@@ -160,13 +151,13 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
     }
 
     @Test
-    void stranger_selfJoin_isForbidden() {
+    void stranger_selfJoin_isRefused() {
         Account stranger = account("rgg-stranger");
         Map<String, String> teams = teams(loggerOnTeam1());
         String singlesId = logTennisSingles(owner, me(), guest("Dave"), false);
 
-        assertForbidden(stranger, addUserCall(teams.get("Rivals"), stranger));
-        assertForbidden(
+        assertRefused(stranger, addUserCall(teams.get("Rivals"), stranger));
+        assertRefused(
                 stranger,
                 "addGameParticipant(input: { individual: { gameId: %s, userId: %s } })"
                         .formatted(singlesId, stranger.id()));
@@ -175,14 +166,14 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
     }
 
     @Test
-    void stranger_selfJoin_onAPublicLoggedGame_isForbidden() {
+    void stranger_selfJoin_onAPublicLoggedGame_isRefused() {
         Account stranger = account("rgg-public-stranger");
         String basketballId = loggedPublic(owner, BASKETBALL, named("Hoopers", me()), named("Rivals", guest("Ann")));
         Map<String, String> teams = teams(basketballId);
         String singlesId = loggedPublic(owner, TENNIS_SINGLES, me(), guest("Dave"));
 
-        assertForbidden(stranger, addUserCall(teams.get("Rivals"), stranger));
-        assertForbidden(stranger, selfJoinSinglesCall(singlesId, stranger));
+        assertRefused(stranger, addUserCall(teams.get("Rivals"), stranger));
+        assertRefused(stranger, selfJoinSinglesCall(singlesId, stranger));
         assertThat(roster(teams.get("Rivals"))).isEmpty();
         assertThat(individualRowCount(singlesId)).isEqualTo(2);
     }
@@ -193,7 +184,7 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
         String gameId = loggedPublic(owner, TENNIS_SINGLES, me(), guest("Dave"));
         assertThat(readsWithToken(stranger, gameId, tokenOf(owner, gameId))).isTrue();
 
-        assertForbidden(stranger, selfJoinSinglesCall(gameId, stranger));
+        assertRefused(stranger, selfJoinSinglesCall(gameId, stranger));
         assertThat(mutationTypename(
                         stranger,
                         "addGameMediaLink(input: { gameId: %s, url: \"%s\" })".formatted(gameId, YOUTUBE_URL)))
@@ -405,28 +396,5 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
 
     private static String selfJoinSinglesCall(String gameId, Account account) {
         return "addGameParticipant(input: { individual: { gameId: %s, userId: %s } })".formatted(gameId, account.id());
-    }
-
-    private static void assertPlayerLeftGame(Account caller, String call, Account... refused) {
-        List<String> expected = Arrays.stream(refused)
-                .map(Account::id)
-                .sorted()
-                .map(String::valueOf)
-                .toList();
-        assertThat(mutation(caller, call, "... on PlayerLeftGameError { message userIds }"))
-                .containsEntry("__typename", "PlayerLeftGameError")
-                .containsEntry("message", "These accounts removed themselves from this game.")
-                .containsEntry("userIds", expected);
-    }
-
-    private static void assertForbidden(Account caller, String call) {
-        GraphQlTester.Response response = caller.tester()
-                .document("mutation { " + call + " { __typename } }")
-                .execute();
-        response.errors()
-                .satisfy(errors -> assertThat(errors)
-                        .extracting(error -> error.getExtensions().get("classification"))
-                        .containsExactly("FORBIDDEN"));
-        response.path("$.data").valueIsNull();
     }
 }

@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -69,11 +68,13 @@ class GameActionsRefusalIntegrationTest extends AbstractGameRecordingIntegration
         List<Map<String, Object>> before = savedPeople(gameId);
         long revision = gameRevision(owner.tester(), gameId);
 
-        Map<String, Object> missing = refusalOf(call.formatted(gameId, 999_999_999));
+        Map<String, Object> missing = refusalWithoutReference(owner, call.formatted(gameId, 999_999_999));
 
         assertThat(missing).containsEntry("__typename", "RefusedError");
-        assertThat(refusalOf(call.formatted(gameId, blockedByOwner.id()))).isEqualTo(missing);
-        assertThat(refusalOf(call.formatted(gameId, blockerOfOwner.id()))).isEqualTo(missing);
+        assertThat(refusalWithoutReference(owner, call.formatted(gameId, blockedByOwner.id())))
+                .isEqualTo(missing);
+        assertThat(refusalWithoutReference(owner, call.formatted(gameId, blockerOfOwner.id())))
+                .isEqualTo(missing);
         assertThat(savedPeople(gameId)).isEqualTo(before);
         assertThat(gameRevision(owner.tester(), gameId)).isEqualTo(revision);
         assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM notification", Long.class))
@@ -209,15 +210,5 @@ class GameActionsRefusalIntegrationTest extends AbstractGameRecordingIntegration
 
     private Map<String, Object> savedGame(String gameId) {
         return jdbcTemplate.queryForMap("SELECT * FROM game WHERE id = ?", Long.parseLong(gameId));
-    }
-
-    private Map<String, Object> refusalOf(String call) {
-        Map<String, Object> answer = new HashMap<>(mutation(owner, call, "... on RefusedError { message reference }"));
-        assertThat(answer.remove("reference")).isNotNull();
-        return answer;
-    }
-
-    private static void assertRefused(Account caller, String call) {
-        assertThat(mutationTypename(caller, call)).isEqualTo("RefusedError");
     }
 }

@@ -38,8 +38,6 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
                 __typename
                 ... on Error { message }
                 ... on RemoveHiddenUserFromTeamInstanceResponse { teamInstance { id %s } }
-                ... on TeamInstanceNotFoundError { teamInstanceId }
-                ... on GameReadOnlyError { gameId }
               }
             }
             """;
@@ -224,6 +222,16 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
         return (String) mutation(caller, call, "").get("__typename");
     }
 
+    static void assertRefused(Account caller, String call) {
+        assertThat(mutationTypename(caller, call)).isEqualTo("RefusedError");
+    }
+
+    static Map<String, Object> refusalWithoutReference(Account caller, String call) {
+        Map<String, Object> answer = new HashMap<>(mutation(caller, call, "... on RefusedError { message reference }"));
+        assertThat(answer.remove("reference")).isNotNull();
+        return answer;
+    }
+
     static void block(Account blocker, Account blocked) {
         assertThat(mutationTypename(blocker, "blockUser(input: { userId: %s })".formatted(blocked.id())))
                 .isEqualTo("BlockUserResponse");
@@ -377,25 +385,6 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
         assertThat(errors != null && errors.size() == 1).as("one error").isTrue();
         Map<String, Object> error = errors.getFirst();
         return new Refusal(error.get("message"), map(error.get("extensions")).get("classification"));
-    }
-
-    @SuppressWarnings("unchecked")
-    static Map<String, Object> withoutLocationsAndReference(Map<String, Object> body) {
-        Map<String, Object> copy = new HashMap<>(body);
-        List<Map<String, Object>> errors = (List<Map<String, Object>>) body.get("errors");
-        if (errors != null) {
-            copy.put(
-                    "errors",
-                    errors.stream()
-                            .map(error -> {
-                                Map<String, Object> trimmed = new HashMap<>(error);
-                                trimmed.remove("locations");
-                                trimmed.put("extensions", extensionsWithoutReference(map(error.get("extensions"))));
-                                return trimmed;
-                            })
-                            .toList());
-        }
-        return copy;
     }
 
     @SuppressWarnings("unchecked")

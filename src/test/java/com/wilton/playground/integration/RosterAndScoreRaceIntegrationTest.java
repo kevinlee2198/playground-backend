@@ -35,7 +35,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
 
-    private static final String PLAYER_NOT_FOUND = "ParticipantNotFoundError";
+    private static final String REFUSED = "RefusedError";
 
     @MockitoSpyBean
     private GameParticipantService gameParticipantService;
@@ -81,7 +81,7 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
         "LEFT_GROUP,SINGLE",
         "LEFT_GROUP,BATCH"
     })
-    void scoringAPlayerWhoIsGoing_answersNotFound_andSavesNothing(Going going, Write write) throws Exception {
+    void scoringAPlayerWhoIsGoing_isRefused_andSavesNothing(Going going, Write write) throws Exception {
         GroupGame game = groupGame(Sport.TENNIS);
         Long memberPlayerId = playerId(game, member);
         List<Long> scored =
@@ -90,7 +90,7 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
         List<String> answers =
                 inOrder(game.id(), () -> gone(going, game), () -> score(Sport.TENNIS, write, scored, "6", "4"));
 
-        assertThat(answers).containsExactly(going.done, PLAYER_NOT_FOUND);
+        assertThat(answers).containsExactly(going.done, REFUSED);
         assertThat(storedScores(Sport.TENNIS)).isEmpty();
         assertMemberIsGone(game);
     }
@@ -120,20 +120,20 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
 
         String answer = score(Sport.TENNIS, write, scored, "6", "4");
 
-        assertThat(answer).isEqualTo(PLAYER_NOT_FOUND);
+        assertThat(answer).isEqualTo(REFUSED);
         assertThat(storedScores(Sport.TENNIS)).isEmpty();
         assertThat(gameRevision(admin.tester(), game.id().toString())).isEqualTo(before);
     }
 
     @Test
-    void aBatchScoreNamingAPlayerTwice_isABadRequest_andSavesNothing() {
+    void aBatchScoreNamingAPlayerTwice_isRefused_andSavesNothing() {
         GroupGame game = groupGame(Sport.TENNIS);
         long before = gameRevision(admin.tester(), game.id().toString());
         Long playerId = playerId(game, member);
 
         String answer = score(Sport.TENNIS, Write.BATCH, List.of(playerId, playerId), "6", "4");
 
-        assertThat(answer).isEqualTo("BAD_REQUEST");
+        assertThat(answer).isEqualTo(REFUSED);
         assertThat(storedScores(Sport.TENNIS)).isEmpty();
         assertThat(gameRevision(admin.tester(), game.id().toString())).isEqualTo(before);
     }
@@ -144,7 +144,7 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
         "BASKETBALL,'teamInstances: { teamInstances: [{ id: %d }, { id: 999999 }] }'",
         "BASKETBALL,'teamInstances: { teamInstances: [{ id: %d, userIds: [] }, { id: 999999 }] }'"
     })
-    void aBatchNamingAMissingParticipant_byACallerWithoutRights_isForbidden(Sport sport, String batch) {
+    void aBatchNamingAMissingParticipant_byACallerWithoutRights_isRefused(Sport sport, String batch) {
         GroupGame game = groupGame(sport);
         Long id = sport == Sport.TENNIS ? playerId(game, admin) : teamWithTheMember(game);
 
@@ -152,7 +152,7 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
                 caller("roster-score-stranger"),
                 "updateGameParticipants(input: { %s })".formatted(batch.formatted(id)));
 
-        assertThat(answer).isEqualTo("FORBIDDEN");
+        assertThat(answer).isEqualTo(REFUSED);
     }
 
     @ParameterizedTest
@@ -168,7 +168,7 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
             gate.hold();
 
             assertThat(withoutWaiting(pool.submit(() -> answer(stranger, write.call.formatted(target))), "the write"))
-                    .isEqualTo("FORBIDDEN");
+                    .isEqualTo(REFUSED);
         }
         assertThat(gameRevision(admin.tester(), game.id().toString())).isEqualTo(before);
     }
@@ -185,7 +185,7 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
         List<String> answers = inOrder(
                 game.id(), () -> answer(admin, "remove" + editor), () -> answer(member, write.call.formatted(target)));
 
-        assertThat(answers).containsExactly("RemoveGameEditorResponse", "FORBIDDEN");
+        assertThat(answers).containsExactly("RemoveGameEditorResponse", REFUSED);
         assertThat(gameRevision(admin.tester(), game.id().toString())).isEqualTo(before + 1);
         assertThat(storedScores(Sport.TENNIS)).isEmpty();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM guest_participant", Integer.class))
@@ -224,7 +224,7 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
                     .isEqualTo(role.revoked);
             gate.release();
 
-            assertThat(refused.get(WAITER_SECONDS, TimeUnit.SECONDS)).isEqualTo("FORBIDDEN");
+            assertThat(refused.get(WAITER_SECONDS, TimeUnit.SECONDS)).isEqualTo(REFUSED);
         }
         assertThat(gameRevision(admin.tester(), team.gameId().toString())).isEqualTo(before);
         assertThat(jdbc.queryForObject(
@@ -250,7 +250,7 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
             gate.hold();
 
             assertThat(withoutWaiting(pool.submit(() -> answer(member, write.call.formatted(target))), "the write"))
-                    .isEqualTo("FORBIDDEN");
+                    .isEqualTo(REFUSED);
         }
         assertThat(storedScores(Sport.TENNIS)).isEmpty();
     }
@@ -410,7 +410,7 @@ class RosterAndScoreRaceIntegrationTest extends AbstractIntegrationTest {
                         "%s(input: { teamInstanceId: %d, %s })"
                                 .formatted(field, team.id(), added.formatted(member.id()))));
 
-        assertThat(answers).containsExactly("RemoveUserFromTeamInstanceResponse", "PlayerNotAddableError");
+        assertThat(answers).containsExactly("RemoveUserFromTeamInstanceResponse", REFUSED);
         assertThat(roster(team.id())).isEmpty();
     }
 

@@ -248,25 +248,16 @@ class VolleyballIntegrationTest extends AbstractGameRecordingIntegrationTest {
         private static final String USER_ID = "integ-vb-participant";
 
         @Test
-        void updateTeamInstance_explicitNullName_isTopLevelBadRequestAndChangesNothing() {
+        void updateTeamInstance_explicitNullName_isRefusedAndChangesNothing() {
             HttpGraphQlTester tester = authenticatedTester(USER_ID + "-null-name");
             String gameId = createVolleyballIndoorGameAndGetId(tester);
             String teamId = addTeamInstanceAndGetId(tester, gameId, "Team A");
 
-            HttpGraphQlTester.Response response =
-                    tester.document("""
+            assertRefusedError(tester.document("""
                             mutation {
-                              updateGameParticipant(input: { teamInstance: { id: %s, name: null }}) {
-                                __typename
-                                ... on UpdateGameParticipantResponse { participant { ... on TeamInstance { id } } }
-                              }
+                              updateGameParticipant(input: { teamInstance: { id: %s, name: null }}) { __typename }
                             }
-                            """.formatted(teamId)).execute();
-
-            response.errors()
-                    .expect(error -> "BAD_REQUEST".equals(error.getExtensions().get("classification")))
-                    .verify();
-            response.path("updateGameParticipant").pathDoesNotExist();
+                            """.formatted(teamId)).execute());
 
             tester.document("""
                             query { game(id: %s) { participants(first: 10) { edges { node { ... on TeamInstance { name } } } } } }

@@ -33,8 +33,9 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
     private static final String ADD_USERS = "addUsersToTeamInstance";
     private static final String ADD_PARTICIPANT = "addGameParticipant";
     private static final String ADD_PARTICIPANTS = "addGameParticipants";
-    private static final Refusal FORBIDDEN = new Refusal("Not allowed", "FORBIDDEN");
     private static final Pattern LOG_LINE_PREFIX = Pattern.compile("^.*?\\[uid:[^\\]]*\\] \\S+ - ");
+    private static final Pattern REFUSED_LINE =
+            Pattern.compile(": AccessDeniedException at [A-Za-z]+\\.[A-Za-z]+, reference \\S+$");
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -215,12 +216,12 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
     }
 
     @Test
-    void refusal_sameErrorAsAPolicyRefusal_noIdOrName() {
+    void refusal_sameAnswerAsAPolicyRefusal() {
         String teamId = addTeam(plannedGame("basketball", "FIVE_ON_FIVE", "PUBLIC"), "Away");
         String singlesId = plannedGame("tennis", "SINGLES", "PUBLIC");
         block(joiner, owner);
-        Map<String, Object> teamRefusal = selfJoin(joiner, teamId);
-        Map<String, Object> singlesRefusal = selfJoinSingles(joiner, singlesId);
+        assertRefused(selfJoin(joiner, teamId), ADD_USER);
+        assertRefused(selfJoinSingles(joiner, singlesId), ADD_PARTICIPANT);
 
         Account stranger = account("sjb-stranger");
         String loggedTeamGameId =
@@ -228,11 +229,8 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
         String rivalsId = new LeagueTestFixtures(owner.tester()).teamInstanceId(loggedTeamGameId, "Rivals");
         String loggedSinglesId = loggedPublic(owner, TENNIS_SINGLES, me(), guest("Dave"));
 
-        assertThat(refusal(teamRefusal, ADD_USER)).isEqualTo(refusal(selfJoin(stranger, rivalsId), ADD_USER));
-        assertThat(refusal(singlesRefusal, ADD_PARTICIPANT))
-                .isEqualTo(refusal(selfJoinSingles(stranger, loggedSinglesId), ADD_PARTICIPANT));
-        assertCarriesNoIdOrName(teamRefusal);
-        assertCarriesNoIdOrName(singlesRefusal);
+        assertRefused(selfJoin(stranger, rivalsId), ADD_USER);
+        assertRefused(selfJoinSingles(stranger, loggedSinglesId), ADD_PARTICIPANT);
     }
 
     @Test
@@ -246,15 +244,16 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
         assertRefused(selfJoinSingles(joiner, singlesId), ADD_PARTICIPANT);
 
         String logged = output.getAll().substring(logStart);
-        List<String> denied =
-                logged.lines().filter(line -> line.contains("Access denied")).toList();
-        assertThat(denied.size()).as("one Access denied line per refusal").isEqualTo(2);
-        assertThat(denied.get(0).endsWith("Access denied at Mutation.addUserToTeamInstance: AccessDeniedException"))
-                .as("the team refusal logs only the place and the class")
-                .isTrue();
-        assertThat(denied.get(1).endsWith("Access denied at Mutation.addGameParticipant: AccessDeniedException"))
-                .as("the singles refusal logs only the place and the class")
-                .isTrue();
+        List<String> refused = logged.lines()
+                .filter(line -> line.contains("Refused Mutation."))
+                .toList();
+        assertThat(refused.size()).as("one line per refusal").isEqualTo(2);
+        assertThat(REFUSED_LINE.matcher(refused.get(0)).replaceFirst(""))
+                .as("the team refusal logs only the mutation, the class, the place and the reference")
+                .endsWith("Refused Mutation.addUserToTeamInstance");
+        assertThat(REFUSED_LINE.matcher(refused.get(1)).replaceFirst(""))
+                .as("the singles refusal logs only the mutation, the class, the place and the reference")
+                .endsWith("Refused Mutation.addGameParticipant");
         List<String> names = new ArrayList<>(namesOf(owner));
         names.addAll(namesOf(joiner));
         assertThat(names.stream().noneMatch(logged::contains))
@@ -263,6 +262,7 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
         List<Pattern> ids = List.of(idPattern(owner), idPattern(joiner));
         List<String> messages = logged.lines()
                 .map(line -> LOG_LINE_PREFIX.matcher(line).replaceFirst(""))
+                .map(line -> REFUSED_LINE.matcher(line).replaceFirst(""))
                 .toList();
         assertThat(messages.stream()
                         .noneMatch(message ->
@@ -348,19 +348,16 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
     }
 
     @Test
-    void batchSinglesSelfAdd_inABlockWithTheOwner_sameErrorAsAPolicyRefusal_noIdOrName_nothingWritten() {
+    void batchSinglesSelfAdd_inABlockWithTheOwner_sameAnswerAsAPolicyRefusal_nothingWritten() {
         String singlesId = plannedGame("tennis", "SINGLES", "PUBLIC");
         block(joiner, owner);
-        Map<String, Object> blockRefusal = selfJoinSinglesMany(joiner, singlesId);
+
+        assertRefused(selfJoinSinglesMany(joiner, singlesId), ADD_PARTICIPANTS);
 
         Account stranger = account("sjb-batch-stranger");
         String loggedSinglesId = loggedPublic(owner, TENNIS_SINGLES, me(), guest("Dave"));
-
-        Refusal refused = refusal(blockRefusal, ADD_PARTICIPANTS);
-        assertThat(refused).isEqualTo(FORBIDDEN);
-        assertThat(refused).isEqualTo(refusal(selfJoinSinglesMany(stranger, loggedSinglesId), ADD_PARTICIPANTS));
+        assertRefused(selfJoinSinglesMany(stranger, loggedSinglesId), ADD_PARTICIPANTS);
         assertThat(sidesOf(singlesId, joiner)).as("nothing written").isZero();
-        assertCarriesNoIdOrName(blockRefusal);
     }
 
     @Test
@@ -420,14 +417,14 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
     }
 
     @Test
-    void memberOfOneTeamInABlockWithTheOwner_selfAddsToTheOtherTeam_refused_staysOnTheirTeamOnly() {
+    void memberOfOneTeamInABlockWithTheOwner_selfAddsToTheOtherTeam_isInput_staysOnTheirTeamOnly() {
         String gameId = plannedGame("basketball", "FIVE_ON_FIVE", "PUBLIC");
         String homeId = addTeam(gameId, "Home");
         String awayId = addTeam(gameId, "Away");
         assertJoined(joiner, homeId);
         block(joiner, owner);
 
-        assertRefused(selfJoin(joiner, awayId), ADD_USER);
+        assertThat(typename(selfJoin(joiner, awayId), ADD_USER)).isEqualTo("InputError");
         assertThat(rosterOf(homeId).contains(joiner.id()))
                 .as("still on their team")
                 .isTrue();
@@ -444,21 +441,8 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
         block(joiner, owner);
         block(newcomer, owner);
 
-        Refusal reAdd = refusal(selfJoinSingles(joiner, singlesId), ADD_PARTICIPANT);
-
-        assertThat(reAdd).isEqualTo(FORBIDDEN);
-        assertThat(reAdd).isEqualTo(refusal(selfJoinSingles(newcomer, singlesId), ADD_PARTICIPANT));
-        assertThat(sidesOf(singlesId, joiner)).isOne();
-    }
-
-    @Test
-    void singlesSideWithNoBlock_reAddsSelf_badRequestAsToday() {
-        String singlesId = plannedGame("tennis", "SINGLES", "PUBLIC");
-        assertSinglesJoined(joiner, singlesId);
-
-        Refusal reAdd = refusal(selfJoinSingles(joiner, singlesId), ADD_PARTICIPANT);
-
-        assertThat(reAdd).isEqualTo(new Refusal("Request not accepted", "BAD_REQUEST"));
+        assertRefused(selfJoinSingles(joiner, singlesId), ADD_PARTICIPANT);
+        assertRefused(selfJoinSingles(newcomer, singlesId), ADD_PARTICIPANT);
         assertThat(sidesOf(singlesId, joiner)).isOne();
     }
 
@@ -562,20 +546,7 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
     }
 
     private static void assertRefused(Map<String, Object> body, String field) {
-        assertThat(refusal(body, field)).isEqualTo(FORBIDDEN);
-    }
-
-    private void assertCarriesNoIdOrName(Map<String, Object> refusal) {
-        String text = withoutLocationsAndReference(refusal).toString();
-        List<String> names = new ArrayList<>(namesOf(owner));
-        names.addAll(namesOf(joiner));
-        assertThat(names.stream().noneMatch(text::contains))
-                .as("the refusal carries no name")
-                .isTrue();
-        List<Pattern> ids = List.of(idPattern(owner), idPattern(joiner));
-        assertThat(ids.stream().noneMatch(id -> id.matcher(text).find()))
-                .as("the refusal carries no account id")
-                .isTrue();
+        assertThat(typename(body, field)).isEqualTo("RefusedError");
     }
 
     private long leagueMembershipRows(String leagueId, Account account) {

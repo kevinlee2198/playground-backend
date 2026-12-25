@@ -2,13 +2,19 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
-class GameParticipantIntegrationTest extends AbstractIntegrationTest {
+class GameParticipantIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private String createBasketball5v5GameAndGetId(HttpGraphQlTester tester) {
         return tester.document("""
@@ -325,32 +331,6 @@ class GameParticipantIntegrationTest extends AbstractIntegrationTest {
                     .path("addGameParticipant.participant.id")
                     .hasValue();
         }
-
-        @Test
-        void addIndividualParticipant_duplicateUser_returnsError() {
-            HttpGraphQlTester tester = authenticatedTester(USER_ID + "-dup");
-
-            String userId = getCurrentUserId(tester).toString();
-            String gameId = createTennisSinglesGameAndGetId(tester);
-            addIndividualParticipantAndGetId(tester, gameId, userId);
-
-            tester.document("""
-                            mutation {
-                              addGameParticipant(input: { individual: {
-                                gameId: %s,
-                                userId: %s
-                              }}) {
-                                ... on AddGameParticipantResponse {
-                                  participant { id }
-                                }
-                              }
-                            }
-                            """.formatted(gameId, userId))
-                    .execute()
-                    .errors()
-                    .expect(error -> "BAD_REQUEST".equals(error.getExtensions().get("classification")))
-                    .verify();
-        }
     }
 
     @Nested
@@ -454,30 +434,187 @@ class GameParticipantIntegrationTest extends AbstractIntegrationTest {
         private static final String USER_ID = "integ-participant-type-enforce";
 
         @Test
-        void addTeamInstance_toSinglesGame_returnsInvalidParticipantTypeError() {
-            HttpGraphQlTester tester = authenticatedTester(USER_ID);
-            getCurrentUserId(tester);
+        void aTeamInASinglesGame_andAPlayerInATeamGame_areRefused() {
+            Account owner = account(USER_ID);
+            String singlesId = createTennisSinglesGameAndGetId(owner.tester());
+            String teamGameId = createBasketball5v5GameAndGetId(owner.tester());
 
-            String gameId = createTennisSinglesGameAndGetId(tester);
+            assertRefused(
+                    owner,
+                    "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"Team X\" } })"
+                            .formatted(UUID.randomUUID(), singlesId));
+            assertRefused(
+                    owner,
+                    "addGameParticipant(input: { individual: { gameId: %s, userId: %s } })"
+                            .formatted(teamGameId, owner.id()));
 
-            tester.document("""
-                            mutation {
-                              addGameParticipant(input: { teamInstance: {
-                                requestId: "%s",
-                                gameId: %s,
-                                name: "Team X"
-                              }}) {
-                                __typename
-                                ... on InvalidParticipantTypeError {
-                                  message
-                                }
-                              }
-                            }
-                            """.formatted(UUID.randomUUID(), gameId))
-                    .execute()
-                    .path("addGameParticipant.__typename")
-                    .entity(String.class)
-                    .isEqualTo("InvalidParticipantTypeError");
+            assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM team_instance", Long.class))
+                    .isZero();
+            assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM individual_participant", Long.class))
+                    .isZero();
         }
+    }
+
+    @Nested
+    class Places {
+
+        private Account owner;
+        private Account partner;
+        private Account late;
+        private String teamId;
+
+        @BeforeEach
+        void aDoublesTeamWithOnePlaceLeft() {
+            owner = account("integ-places-owner");
+            partner = account("integ-places-partner");
+            late = account("integ-places-late");
+            teamId = addTeamInstanceAndGetId(owner.tester(), createGameAndGetId(owner, "tennis", "DOUBLES"), "Aces");
+            addUserToTeamInstance(owner.tester(), teamId, owner.id().toString());
+        }
+
+        @Test
+        void joiningAFullTeam_isRefused() {
+            assertThat(mutationTypename(partner, addUser(partner))).isEqualTo("AddUserToTeamInstanceResponse");
+
+            assertRefused(late, addUser(late));
+
+            assertThat(rosterOf(teamId)).containsExactlyInAnyOrder(owner.id(), partner.id());
+        }
+
+        @Test
+        void addingMoreThanFit_addsNobody() {
+            assertRefused(owner, addUsers(partner, late));
+
+            assertThat(rosterOf(teamId)).containsExactly(owner.id());
+        }
+
+        @Test
+        void addingSomeoneAlreadyThereAndOneWhoFits_works() {
+            assertThat(mutationTypename(owner, addUsers(owner, partner))).isEqualTo("AddUsersToTeamInstanceResponse");
+
+            assertThat(rosterOf(teamId)).containsExactlyInAnyOrder(owner.id(), partner.id());
+        }
+
+        @Test
+        void joiningTheSameTeamAgain_works() {
+            addUserToTeamInstance(partner.tester(), teamId, partner.id().toString());
+
+            assertThat(mutationTypename(partner, addUser(partner))).isEqualTo("AddUserToTeamInstanceResponse");
+
+            assertThat(rosterOf(teamId)).containsExactlyInAnyOrder(owner.id(), partner.id());
+        }
+
+        private String addUser(Account account) {
+            return "addUserToTeamInstance(input: { teamInstanceId: %s, userId: %s })".formatted(teamId, account.id());
+        }
+
+        private String addUsers(Account first, Account second) {
+            return "addUsersToTeamInstance(input: { teamInstanceId: %s, userIds: [%s, %s] })"
+                    .formatted(teamId, first.id(), second.id());
+        }
+    }
+
+    @Test
+    void aGuestName_thatIsBlankOrTooLong_isInput_andTheLongestOneIsSaved() {
+        Account owner = account("integ-guest-name-owner");
+        String teamId =
+                addTeamInstanceAndGetId(owner.tester(), createBasketball5v5GameAndGetId(owner.tester()), "Aces");
+        String longest = "a".repeat(100);
+
+        assertThat(mutationTypename(owner, addGuest(teamId, "  "))).isEqualTo("InputError");
+        assertThat(mutationTypename(owner, addGuest(teamId, longest + "a"))).isEqualTo("InputError");
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM guest_participant", Long.class))
+                .isZero();
+
+        assertThat(mutationTypename(owner, addGuest(teamId, longest))).isEqualTo("AddGuestToTeamInstanceResponse");
+        assertThat(jdbcTemplate.queryForList("SELECT display_name FROM guest_participant", String.class))
+                .containsExactly(longest);
+    }
+
+    private static String addGuest(String teamId, String name) {
+        return "addGuestToTeamInstance(input: { teamInstanceId: %s, displayName: \"%s\" })".formatted(teamId, name);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"BASKETBALL", "TENNIS_SINGLES"})
+    void aScoreOfNull_changesNothing(String kind) {
+        Account owner = account("integ-null-score-owner");
+        ScoredSide side = scoredSide(owner, kind);
+        List<Map<String, Object>> before = savedRows(side.table());
+        List<Map<String, Object>> revisions = savedRows("game_revision");
+
+        assertThat(mutationTypename(owner, side.update("null"))).isEqualTo("UpdateGameParticipantResponse");
+        assertThat(mutationTypename(owner, side.updateInABatch("null"))).isEqualTo("UpdateGameParticipantsResponse");
+
+        assertThat(before).hasSize(1);
+        assertThat(savedRows(side.table())).isEqualTo(before);
+        assertThat(savedRows("game_revision")).isEqualTo(revisions);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+                    BASKETBALL        | { basketball: { score: 21 } } | { tennis: { setsWon: 2, sets: [] } }
+                    TENNIS            | { tennis: { setsWon: 1, sets: [{ gamesWon: 6 }] } } | { basketball: { score: 21 } }
+                    TENNIS_SINGLES    | { tennis: { setsWon: 1, sets: [{ gamesWon: 6 }] } } | { pickleball: { gamesWon: 2, games: [] } }
+                    PICKLEBALL_SINGLES | { pickleball: { gamesWon: 1, games: [] } } | { tennis: { setsWon: 2, sets: [] } }
+                    """)
+    void aScoreOfAnotherSport_isRefused(String kind, String score, String scoreOfAnotherSport) {
+        Account owner = account("integ-other-score-owner");
+        ScoredSide side = scoredSide(owner, kind);
+        assertThat(mutationTypename(owner, side.update(score))).isEqualTo("UpdateGameParticipantResponse");
+        List<Map<String, Object>> before = savedRows(side.table());
+
+        assertRefused(owner, side.update(scoreOfAnotherSport));
+        assertRefused(owner, side.updateInABatch(scoreOfAnotherSport));
+
+        assertThat(before).hasSize(1);
+        assertThat(savedRows(side.table())).isEqualTo(before);
+    }
+
+    private record ScoredSide(String kind, String id, String table) {
+
+        private String update(String score) {
+            return "updateGameParticipant(input: { %s: { id: %s, metadata: %s } })".formatted(kind, id, score);
+        }
+
+        private String updateInABatch(String score) {
+            return "updateGameParticipants(input: { %ss: { %ss: [{ id: %s, metadata: %s }] } })"
+                    .formatted(kind, kind, id, score);
+        }
+    }
+
+    private ScoredSide scoredSide(Account owner, String kind) {
+        return switch (kind) {
+            case "BASKETBALL" -> teamSide(owner, "basketball", "FIVE_ON_FIVE");
+            case "TENNIS" -> teamSide(owner, "tennis", "DOUBLES");
+            case "TENNIS_SINGLES" -> singlesSide(owner, "tennis");
+            default -> singlesSide(owner, "pickleball");
+        };
+    }
+
+    private ScoredSide teamSide(Account owner, String sport, String format) {
+        String teamId = addTeamInstanceAndGetId(owner.tester(), createGameAndGetId(owner, sport, format), "Aces");
+        return new ScoredSide("teamInstance", teamId, sport + "_team_metadata");
+    }
+
+    private ScoredSide singlesSide(Account owner, String sport) {
+        String gameId = createGameAndGetId(owner, sport, "SINGLES");
+        String participantId = addIndividualParticipantAndGetId(
+                owner.tester(), gameId, owner.id().toString());
+        return new ScoredSide("individual", participantId, sport + "_individual_metadata");
+    }
+
+    private static String createGameAndGetId(Account owner, String sport, String format) {
+        Map<String, Object> created = mutation(
+                owner,
+                "createGame(input: { %s: { requestId: \"%s\", startDate: \"2026-04-01T18:00:00Z\", metadata: { format: %s }, visibility: PUBLIC } })"
+                        .formatted(sport, UUID.randomUUID(), format),
+                "... on CreateGameResponse { game { id } }");
+        assertThat(created).containsEntry("__typename", "CreateGameResponse");
+        return (String) map(created.get("game")).get("id");
+    }
+
+    private List<Map<String, Object>> savedRows(String table) {
+        return jdbcTemplate.queryForList("SELECT * FROM " + table);
     }
 }

@@ -340,7 +340,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                     assertGameRowFree(transactionManager, gameRepository, jdbcTemplate, second.gameId());
                 });
 
-        assertThat(answer).isEqualTo("GameReadOnlyError, game " + first.gameId());
+        assertThat(answer).isEqualTo("RefusedError");
         assertThat(score(first.homeTeamInstanceId())).isZero();
         assertThat(score(second.homeTeamInstanceId())).isZero();
         assertThat(leagueStatus(first.leagueId())).isEqualTo("ARCHIVED");
@@ -364,7 +364,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                     assertGameRowFree(transactionManager, gameRepository, jdbcTemplate, archiving.gameId());
                 });
 
-        assertThat(answer).isEqualTo("GameReadOnlyError, game " + archiving.gameId());
+        assertThat(answer).isEqualTo("RefusedError");
         assertThat(score(active.homeTeamInstanceId())).isZero();
         assertThat(score(archiving.homeTeamInstanceId())).isZero();
         assertThat(leagueStatus(active.leagueId())).isEqualTo("ACTIVE");
@@ -389,7 +389,7 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
                                 .formatted(competition.homeTeamInstanceId(), joiner.id())),
                 () -> assertTeamInstanceRowFree(transactionManager, jdbcTemplate, competition.homeTeamInstanceId()));
 
-        assertThat(answer).isEqualTo("GameReadOnlyError");
+        assertThat(answer).isEqualTo("RefusedError");
         assertThat(roster(competition.homeTeamInstanceId())).isEqualTo(rosterBefore);
         assertThat(leagueStatus(competition.leagueId())).isEqualTo("ARCHIVED");
     }
@@ -1277,24 +1277,12 @@ class ArchiveCompetitionRaceIntegrationTest extends AbstractIntegrationTest {
     }
 
     private String batchScoreEdit(Long firstTeamInstanceId, Long secondTeamInstanceId) {
-        GraphQlTester.Response response = admin.tester()
-                .document("""
-                        mutation { updateGameParticipants(input: { teamInstances: { teamInstances: [
-                          { id: "%d", metadata: { basketball: { score: 2 } } },
-                          { id: "%d", metadata: { basketball: { score: 2 } } }
-                        ] } }) { __typename ... on GameReadOnlyError { gameId } } }
-                        """.formatted(firstTeamInstanceId, secondTeamInstanceId))
-                .execute();
-        String typename = response.path("updateGameParticipants.__typename")
-                .entity(String.class)
-                .get();
-        if (!typename.equals("GameReadOnlyError")) {
-            return typename;
-        }
-        return typename + ", game "
-                + response.path("updateGameParticipants.gameId")
-                        .entity(String.class)
-                        .get();
+        return typename(admin, """
+                updateGameParticipants(input: { teamInstances: { teamInstances: [
+                  { id: "%d", metadata: { basketball: { score: 2 } } },
+                  { id: "%d", metadata: { basketball: { score: 2 } } }
+                ] } })
+                """.formatted(firstTeamInstanceId, secondTeamInstanceId));
     }
 
     private static UpdateTeamInstanceRequest scoreOf2(Long teamInstanceId) {

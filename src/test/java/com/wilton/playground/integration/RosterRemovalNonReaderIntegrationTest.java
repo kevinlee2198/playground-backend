@@ -2,11 +2,9 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,38 +40,15 @@ class RosterRemovalNonReaderIntegrationTest extends AbstractIntegrationTest {
     void stranger_emptyList_onAPrivateGamesTeam_getsTheSameAnswerAsANonEmptyList() {
         String teamId = rosteredTeamOn(createBasketballGame("PRIVATE"));
 
-        GraphQlResponse nonEmpty = removeUsers(stranger, teamId, playerId);
-        GraphQlResponse empty = removeUsers(stranger, teamId);
-
-        assertForbidden(nonEmpty);
-        assertThat(withoutReference(empty)).isEqualTo(withoutReference(nonEmpty));
-        for (GraphQlResponse response : List.of(empty, nonEmpty)) {
-            assertThat(response.toMap().toString())
-                    .doesNotContain(TEAM_NAME, TEAM_DESCRIPTION, GUEST_NAME, PLAYER_USERNAME);
-            assertThat(textWithoutLocationsAndReference(response)).doesNotContainPattern(wholeWord(playerId));
-        }
+        assertRefused(removeUsers(stranger, teamId, playerId));
+        assertRefused(removeUsers(stranger, teamId));
         assertThat(rosterUserIds(teamId)).containsExactly(Long.parseLong(playerId));
     }
 
     @Test
-    void stranger_emptyList_missingTeam_answersAsToday() {
-        String teamId = rosteredTeamOn(createBasketballGame("PRIVATE"));
-        String missingTeamId = String.valueOf(Long.parseLong(teamId) + 1_000_000);
-        Map<String, Object> notFound = Map.of(
-                "data",
-                Map.of(
-                        MUTATION,
-                        Map.of(
-                                "__typename",
-                                "TeamInstanceNotFoundError",
-                                "message",
-                                "team-instance not found with id : '" + missingTeamId + "'",
-                                "teamInstanceId",
-                                missingTeamId)));
-
-        assertThat(removeUsers(stranger, missingTeamId).toMap()).isEqualTo(notFound);
-        assertThat(removeUsers(stranger, missingTeamId, playerId).toMap()).isEqualTo(notFound);
-        assertForbidden(removeUsers(stranger, teamId));
+    void stranger_missingTeam_getsTheSameAnswerAsForAPrivateGamesTeam() {
+        assertRefused(removeUsers(stranger, "999999999"));
+        assertRefused(removeUsers(stranger, "999999999", playerId));
     }
 
     @Test
@@ -130,27 +105,11 @@ class RosterRemovalNonReaderIntegrationTest extends AbstractIntegrationTest {
                                 List.of(Map.of("displayName", GUEST_NAME)))));
     }
 
-    private static void assertForbidden(GraphQlResponse response) {
-        assertThat(response.getErrors())
-                .singleElement()
-                .satisfies(error -> assertThat(error.getExtensions()).containsEntry("classification", "FORBIDDEN"));
-        assertThat(response.toMap()).containsEntry("data", null);
-    }
-
-    private static String textWithoutLocationsAndReference(GraphQlResponse response) {
-        Map<String, Object> rest = new HashMap<>(response.toMap());
-        rest.remove("errors");
-        return rest
-                + response.getErrors().stream()
-                        .map(error -> error.getMessage()
-                                + error.getPath()
-                                + extensionsWithoutReference(error.getExtensions()))
-                        .toList()
-                        .toString();
-    }
-
-    private static Pattern wholeWord(String id) {
-        return Pattern.compile("\\b" + Pattern.quote(id) + "\\b");
+    private static void assertRefused(GraphQlResponse response) {
+        assertThat(response.toMap())
+                .isEqualTo(Map.of(
+                        "data",
+                        Map.of(MUTATION, Map.of("__typename", "RefusedError", "message", "This can't be done now"))));
     }
 
     private static GraphQlResponse removeUsers(HttpGraphQlTester caller, String teamId, String... userIds) {
@@ -158,7 +117,6 @@ class RosterRemovalNonReaderIntegrationTest extends AbstractIntegrationTest {
                         mutation { removeUsersFromTeamInstance(input: { teamInstanceId: %s, userIds: [%s] }) {
                           __typename
                           ... on Error { message }
-                          ... on TeamInstanceNotFoundError { teamInstanceId }
                           ... on RemoveUsersFromTeamInstanceResponse {
                             teamInstance { id name description roster { ... on User { id username } } guests { displayName } }
                           }

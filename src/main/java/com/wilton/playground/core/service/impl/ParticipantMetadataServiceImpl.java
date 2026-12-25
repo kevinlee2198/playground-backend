@@ -22,6 +22,7 @@ import com.wilton.playground.core.domain.sport.TennisSetScore;
 import com.wilton.playground.core.domain.sport.TennisTeamMetadata;
 import com.wilton.playground.core.domain.sport.VolleyballSetScore;
 import com.wilton.playground.core.domain.sport.VolleyballTeamMetadata;
+import com.wilton.playground.core.exception.ScoreOfAnotherSportException;
 import com.wilton.playground.core.repository.sport.baseball.BaseballTeamMetadataRepository;
 import com.wilton.playground.core.repository.sport.basketball.BasketballTeamMetadataRepository;
 import com.wilton.playground.core.repository.sport.football.FootballTeamMetadataRepository;
@@ -237,8 +238,7 @@ class ParticipantMetadataServiceImpl implements ParticipantMetadataService {
         return switch (sportType) {
             case BASEBALL -> {
                 if (metadataInput.baseball() == null) {
-                    throw new IllegalArgumentException(
-                            "Baseball metadata expected for sport type BASEBALL but got: " + metadataInput);
+                    throw new ScoreOfAnotherSportException();
                 }
                 BaseballTeamMetadata metadata = baseballTeamMetadataRepository
                         .findByTeamInstance_Id(teamInstanceId)
@@ -249,8 +249,7 @@ class ParticipantMetadataServiceImpl implements ParticipantMetadataService {
             }
             case BASKETBALL -> {
                 if (metadataInput.basketball() == null) {
-                    throw new IllegalArgumentException(
-                            "Basketball metadata expected for sport type BASKETBALL but got: " + metadataInput);
+                    throw new ScoreOfAnotherSportException();
                 }
                 BasketballTeamMetadata metadata = basketballTeamMetadataRepository
                         .findByTeamInstance_Id(teamInstanceId)
@@ -261,8 +260,7 @@ class ParticipantMetadataServiceImpl implements ParticipantMetadataService {
             }
             case TENNIS -> {
                 if (metadataInput.tennis() == null) {
-                    throw new IllegalArgumentException(
-                            "Tennis metadata expected for sport type TENNIS but got: " + metadataInput);
+                    throw new ScoreOfAnotherSportException();
                 }
                 TennisTeamMetadata metadata = tennisTeamMetadataRepository
                         .findByTeamInstance_Id(teamInstanceId)
@@ -285,8 +283,7 @@ class ParticipantMetadataServiceImpl implements ParticipantMetadataService {
             }
             case FOOTBALL -> {
                 if (metadataInput.football() == null) {
-                    throw new IllegalArgumentException(
-                            "Football metadata expected for sport type FOOTBALL but got: " + metadataInput);
+                    throw new ScoreOfAnotherSportException();
                 }
                 FootballTeamMetadata metadata = footballTeamMetadataRepository
                         .findByTeamInstance_Id(teamInstanceId)
@@ -297,8 +294,7 @@ class ParticipantMetadataServiceImpl implements ParticipantMetadataService {
             }
             case PICKLEBALL -> {
                 if (metadataInput.pickleball() == null) {
-                    throw new IllegalArgumentException(
-                            "Pickleball metadata expected for sport type PICKLEBALL but got: " + metadataInput);
+                    throw new ScoreOfAnotherSportException();
                 }
                 PickleballTeamMetadata metadata = pickleballTeamMetadataRepository
                         .findByTeamInstance_Id(teamInstanceId)
@@ -320,8 +316,7 @@ class ParticipantMetadataServiceImpl implements ParticipantMetadataService {
             }
             case VOLLEYBALL -> {
                 if (metadataInput.volleyball() == null) {
-                    throw new IllegalArgumentException(
-                            "Volleyball metadata expected for sport type VOLLEYBALL but got: " + metadataInput);
+                    throw new ScoreOfAnotherSportException();
                 }
                 VolleyballTeamMetadata metadata = volleyballTeamMetadataRepository
                         .findByTeamInstance_Id(teamInstanceId)
@@ -406,8 +401,7 @@ class ParticipantMetadataServiceImpl implements ParticipantMetadataService {
         return switch (sportType) {
             case TENNIS -> {
                 if (metadataInput.tennis() == null) {
-                    throw new IllegalArgumentException(
-                            "Tennis metadata expected for sport type TENNIS but got: " + metadataInput);
+                    throw new ScoreOfAnotherSportException();
                 }
                 TennisIndividualMetadata metadata = tennisIndividualMetadataRepository
                         .findByIndividualParticipant_Id(individualParticipantId)
@@ -430,8 +424,7 @@ class ParticipantMetadataServiceImpl implements ParticipantMetadataService {
             }
             case PICKLEBALL -> {
                 if (metadataInput.pickleball() == null) {
-                    throw new IllegalArgumentException(
-                            "Pickleball metadata expected for sport type PICKLEBALL but got: " + metadataInput);
+                    throw new ScoreOfAnotherSportException();
                 }
                 PickleballIndividualMetadata metadata = pickleballIndividualMetadataRepository
                         .findByIndividualParticipant_Id(individualParticipantId)

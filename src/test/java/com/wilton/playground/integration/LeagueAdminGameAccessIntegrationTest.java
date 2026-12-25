@@ -115,10 +115,7 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
     void leagueMember_cannotUpdateTeamScore() {
         String gameId = scheduleGame("PUBLIC");
 
-        updateScore(member, fixtures.teamInstanceId(gameId, "Reds"))
-                .errors()
-                .expect(error -> "FORBIDDEN".equals(error.getExtensions().get("classification")))
-                .verify();
+        assertRefusedError(updateScore(member, fixtures.teamInstanceId(gameId, "Reds")));
     }
 
     @Test
@@ -170,10 +167,7 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
                 .errors()
                 .expect(error -> "FORBIDDEN".equals(error.getExtensions().get("classification")))
                 .verify();
-        updateScore(otherOrgAdmin, teamInstanceId)
-                .errors()
-                .expect(error -> "FORBIDDEN".equals(error.getExtensions().get("classification")))
-                .verify();
+        assertRefusedError(updateScore(otherOrgAdmin, teamInstanceId));
     }
 
     @Test

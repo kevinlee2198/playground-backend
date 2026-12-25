@@ -72,14 +72,14 @@ class TeamInstanceDeletionRaceIntegrationTest extends AbstractIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"name: \"Renamed\"", "userIds: []"})
-    void editingATeamWhileItIsDeleted_answersNotFound(String edit) throws Exception {
+    void editingATeamWhileItIsDeleted_isRefused(String edit) throws Exception {
         List<String> outcomes = behindTheMemberRow(
                 () -> gameParticipantService.deleteTeamInstance(homeId, admin),
                 () -> typename(
                         adminCaller,
                         "updateGameParticipant(input: { teamInstance: { id: %d, %s } })".formatted(homeId, edit)));
 
-        assertThat(outcomes).containsExactly(DONE, "ParticipantNotFoundError");
+        assertThat(outcomes).containsExactly(DONE, "RefusedError");
     }
 
     @ParameterizedTest
@@ -90,7 +90,7 @@ class TeamInstanceDeletionRaceIntegrationTest extends AbstractIntegrationTest {
         List<String> outcomes = behindTheMemberRow(
                 () -> gameParticipantService.deleteTeamInstance(homeId, admin), () -> editBothTeams(homeId, edit));
 
-        assertThat(outcomes).containsExactly(DONE, "ParticipantNotFoundError");
+        assertThat(outcomes).containsExactly(DONE, "RefusedError");
         assertThat(teamNames()).containsExactly("Away");
         assertThat(gameRevision(adminCaller.tester(), gameId)).isEqualTo(before + 1);
     }
@@ -122,7 +122,7 @@ class TeamInstanceDeletionRaceIntegrationTest extends AbstractIntegrationTest {
     void editingSeveralTeamsWithOneMissing_editsNone(String edit) {
         long before = gameRevision(adminCaller.tester(), gameId);
 
-        assertThat(editBothTeams(999_999L, edit)).isEqualTo("ParticipantNotFoundError");
+        assertThat(editBothTeams(999_999L, edit)).isEqualTo("RefusedError");
 
         assertThat(teamNames()).containsExactlyInAnyOrder("Home", "Away");
         assertThat(gameRevision(adminCaller.tester(), gameId)).isEqualTo(before);
@@ -151,7 +151,7 @@ class TeamInstanceDeletionRaceIntegrationTest extends AbstractIntegrationTest {
                 "team_instance",
                 () -> typename(adminCaller, change.formatted(homeId, player.id())));
 
-        assertThat(answer).isEqualTo("PlayerNotAddableError");
+        assertThat(answer).isEqualTo("RefusedError");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM team_instance_members", Integer.class))
                 .isZero();
     }

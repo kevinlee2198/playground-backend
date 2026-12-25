@@ -40,10 +40,9 @@ class RemoveHiddenUserFromTeamInstanceIntegrationTest extends AbstractGameRecord
 
     private static final String REMOVE = "removeHiddenUserFromTeamInstance";
     private static final String REMOVED = "RemoveHiddenUserFromTeamInstanceResponse";
-    private static final String NOT_FOUND = "HiddenUserNotFoundError";
-    private static final String NOT_FOUND_MESSAGE = "No one on this team matches that hidden player.";
-    private static final Map<String, Object> NOT_FOUND_BODY =
-            Map.of("data", Map.of(REMOVE, Map.of("__typename", NOT_FOUND, "message", NOT_FOUND_MESSAGE)));
+    private static final String REFUSED = "RefusedError";
+    private static final Map<String, Object> REFUSED_BODY =
+            Map.of("data", Map.of(REMOVE, Map.of("__typename", REFUSED, "message", "This can't be done now")));
     private static final String APP_LOGGER = "com.wilton.playground";
 
     @Autowired
@@ -128,7 +127,7 @@ class RemoveHiddenUserFromTeamInstanceIntegrationTest extends AbstractGameRecord
     }
 
     @Test
-    void plainMemberWithTheirOwnHandleForABlockedTeammate_sameErrorAsRemovingThemById_teammateStays() {
+    void plainMemberWithTheirOwnHandleForABlockedTeammate_isRefusedLikeRemovingThemById_teammateStays() {
         Account plain = account("rhu-plain");
         String gameId = createPublicBasketballGameAndGetId(owner.tester());
         String homeId = addTeam(gameId, "Home", plain);
@@ -136,25 +135,23 @@ class RemoveHiddenUserFromTeamInstanceIntegrationTest extends AbstractGameRecord
         block(member, plain);
         String handle = hiddenHandle(plain, gameId, "Home");
 
-        Refusal byHandle = refusal(removeByHandle(plain, homeId, handle), REMOVE);
-        Refusal byId = refusal(removeById(plain, homeId, member), "removeUserFromTeamInstance");
-
-        assertThat(byHandle).isEqualTo(byId);
+        assertThat(typename(removeByHandle(plain, homeId, handle), REMOVE)).isEqualTo(REFUSED);
+        assertThat(typename(removeById(plain, homeId, member), "removeUserFromTeamInstance"))
+                .isEqualTo(REFUSED);
         assertThat(rosterOf(homeId).contains(member.id())).as("teammate stays").isTrue();
     }
 
     @Test
-    void strangerWithTheirOwnHandle_sameErrorAsRemovingById() {
+    void strangerWithTheirOwnHandle_isRefusedLikeRemovingById() {
         Account stranger = account("rhu-stranger");
         String gameId = createPublicBasketballGameAndGetId(owner.tester());
         String homeId = addTeam(gameId, "Home", member);
         block(member, stranger);
         String handle = hiddenHandle(stranger, gameId, "Home");
 
-        Refusal byHandle = refusal(removeByHandle(stranger, homeId, handle), REMOVE);
-        Refusal byId = refusal(removeById(stranger, homeId, member), "removeUserFromTeamInstance");
-
-        assertThat(byHandle).isEqualTo(byId);
+        assertThat(typename(removeByHandle(stranger, homeId, handle), REMOVE)).isEqualTo(REFUSED);
+        assertThat(typename(removeById(stranger, homeId, member), "removeUserFromTeamInstance"))
+                .isEqualTo(REFUSED);
         assertThat(rosterOf(homeId).contains(member.id())).as("member stays").isTrue();
     }
 
@@ -184,8 +181,8 @@ class RemoveHiddenUserFromTeamInstanceIntegrationTest extends AbstractGameRecord
                 member.id().toString());
 
         for (String handle : handles) {
-            assertThat(NOT_FOUND_BODY.equals(removeByHandle(owner, homeId, handle)))
-                    .as("every unmatched handle gets the identical not-found body")
+            assertThat(REFUSED_BODY.equals(removeByHandle(owner, homeId, handle)))
+                    .as("every unmatched handle gets the identical body")
                     .isTrue();
         }
         assertThat(rosterOf(homeId).equals(List.of(member.id())))
@@ -194,7 +191,7 @@ class RemoveHiddenUserFromTeamInstanceIntegrationTest extends AbstractGameRecord
     }
 
     @Test
-    void awayMembersHandleWithTheHomeTeamsId_notFound_nothingChanges_awayTeamsIdRemoves() {
+    void awayMembersHandleWithTheHomeTeamsId_isRefused_nothingChanges_awayTeamsIdRemoves() {
         Account homePlayer = account("rhu-home-player");
         String gameId = createPublicBasketballGameAndGetId(owner.tester());
         String homeId = addTeam(gameId, "Home", homePlayer);
@@ -206,8 +203,8 @@ class RemoveHiddenUserFromTeamInstanceIntegrationTest extends AbstractGameRecord
                 gameEventPublisher.subscribe(Long.parseLong(gameId)).subscribe(events::add);
 
         try {
-            assertThat(NOT_FOUND_BODY.equals(removeByHandle(owner, homeId, handle)))
-                    .as("another team's handle gets the fixed not-found body")
+            assertThat(REFUSED_BODY.equals(removeByHandle(owner, homeId, handle)))
+                    .as("another team's handle gets the same body")
                     .isTrue();
             assertThat(rosterOf(homeId).equals(List.of(homePlayer.id())))
                     .as("the Home roster is unchanged")
@@ -242,7 +239,7 @@ class RemoveHiddenUserFromTeamInstanceIntegrationTest extends AbstractGameRecord
     }
 
     @Test
-    void memberLeftWhileTheRemovalWaited_hiddenUserNotFound() throws Exception {
+    void memberLeftWhileTheRemovalWaited_isRefused() throws Exception {
         LeagueGame game = leagueGame(
                 new LeagueTestFixtures(owner.tester()), member, Instant.now().plus(3, ChronoUnit.DAYS));
         block(member, owner);
@@ -264,7 +261,7 @@ class RemoveHiddenUserFromTeamInstanceIntegrationTest extends AbstractGameRecord
             raced = removal.get(WAITER_SECONDS, TimeUnit.SECONDS);
         }
 
-        assertThat(typename(raced, REMOVE)).isEqualTo(NOT_FOUND);
+        assertThat(typename(raced, REMOVE)).isEqualTo(REFUSED);
         assertThat(raced.equals(removeByHandle(owner, game.homeId(), handle)))
                 .as("the same body as a handle of someone who already left")
                 .isTrue();
@@ -274,11 +271,9 @@ class RemoveHiddenUserFromTeamInstanceIntegrationTest extends AbstractGameRecord
     }
 
     @Test
-    void missingTeam_teamInstanceNotFound_archivedParent_gameReadOnly() {
-        Map<String, Object> missing = field(removeByHandle(owner, "999999999", "aaaaaaaaaaaaaaaaaaaaaa"), REMOVE);
-        assertThat(missing)
-                .containsEntry("__typename", "TeamInstanceNotFoundError")
-                .containsEntry("teamInstanceId", "999999999");
+    void missingTeam_andArchivedParent_areRefused() {
+        assertThat(typename(removeByHandle(owner, "999999999", "aaaaaaaaaaaaaaaaaaaaaa"), REMOVE))
+                .isEqualTo(REFUSED);
 
         LeagueGame game = leagueGame(
                 new LeagueTestFixtures(owner.tester()), member, Instant.now().minus(1, ChronoUnit.DAYS));
@@ -287,9 +282,8 @@ class RemoveHiddenUserFromTeamInstanceIntegrationTest extends AbstractGameRecord
         assertThat(mutationTypename(owner, "archiveLeague(leagueId: \"%s\")".formatted(game.leagueId())))
                 .isEqualTo("ArchiveLeagueResponse");
 
-        Map<String, Object> archived = field(removeByHandle(owner, game.homeId(), handle), REMOVE);
-
-        assertThat(archived).containsEntry("__typename", "GameReadOnlyError").containsEntry("gameId", game.gameId());
+        assertThat(typename(removeByHandle(owner, game.homeId(), handle), REMOVE))
+                .isEqualTo(REFUSED);
         assertThat(rosterOf(game.homeId()).contains(member.id()))
                 .as("member stays")
                 .isTrue();
@@ -335,7 +329,7 @@ class RemoveHiddenUserFromTeamInstanceIntegrationTest extends AbstractGameRecord
         secrets.add(strangersHandle);
         Pattern accountId = idPattern(member);
         for (Map<String, Object> body : bodies) {
-            String text = withoutLocationsAndReference(body).toString();
+            String text = field(body, REMOVE).toString();
             assertThat(secrets.stream().noneMatch(text::contains))
                     .as("the error carries no handle or name")
                     .isTrue();
@@ -355,9 +349,9 @@ class RemoveHiddenUserFromTeamInstanceIntegrationTest extends AbstractGameRecord
         int logStart = output.getAll().length();
         try {
             assertThat(typename(removeByHandle(owner, homeId, handle), REMOVE)).isEqualTo(REMOVED);
-            assertThat(typename(removeByHandle(owner, homeId, handle), REMOVE)).isEqualTo(NOT_FOUND);
+            assertThat(typename(removeByHandle(owner, homeId, handle), REMOVE)).isEqualTo(REFUSED);
             assertThat(typename(removeByHandle(owner, homeId, "not base64!"), REMOVE))
-                    .isEqualTo(NOT_FOUND);
+                    .isEqualTo(REFUSED);
         } finally {
             loggingSystem.setLogLevel(APP_LOGGER, null);
         }

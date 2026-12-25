@@ -7,7 +7,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -212,16 +211,14 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void updateGameParticipant_archived_admin_scoreEdit_returnsGameReadOnlyError_scoreUnchanged() {
+    void updateGameParticipant_archived_admin_scoreEdit_isRefused_scoreUnchanged() {
         Competition competition = competition("UNLISTED");
         archive(competition.leagueId());
 
-        assertReadOnly(
-                answer(
-                        admin,
-                        updateTeamInstance(competition.homeTeamInstanceId(), basketballScore(5)),
-                        "updateGameParticipant"),
-                competition.gameId());
+        assertRefused(
+                admin,
+                updateTeamInstance(competition.homeTeamInstanceId(), basketballScore(5)),
+                "updateGameParticipant");
         assertThat(score(competition.homeTeamInstanceId())).isZero();
     }
 
@@ -233,49 +230,43 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         List<String> standingsBefore = standings(competition);
         assertThat(standingsBefore).containsExactly("Home:1:1:0", "Away:2:0:1");
 
-        assertReadOnly(
-                answer(
-                        admin,
-                        updateTeamInstance(competition.homeTeamInstanceId(), basketballScore(0)),
-                        "updateGameParticipant"),
-                competition.gameId());
+        assertRefused(
+                admin,
+                updateTeamInstance(competition.homeTeamInstanceId(), basketballScore(0)),
+                "updateGameParticipant");
         assertThat(standings(competition)).isEqualTo(standingsBefore);
         assertThat(score(competition.homeTeamInstanceId())).isEqualTo(90);
     }
 
     @Test
-    void updateGameParticipants_archived_admin_returnsGameReadOnlyError_noScoreChanged() {
+    void updateGameParticipants_archived_admin_isRefused_noScoreChanged() {
         Competition competition = competition("UNLISTED");
         archive(competition.leagueId());
 
-        assertReadOnly(
-                answer(
-                        admin,
-                        """
-                        updateGameParticipants(input: { teamInstances: { teamInstances: [
-                          { id: "%d", %s }, { id: "%d", %s }
-                        ] } })""".formatted(
-                                        competition.homeTeamInstanceId(),
-                                        basketballScore(5),
-                                        competition.awayTeamInstanceId(),
-                                        basketballScore(3)),
-                        "updateGameParticipants"),
-                competition.gameId());
+        assertRefused(
+                admin,
+                """
+                updateGameParticipants(input: { teamInstances: { teamInstances: [
+                  { id: "%d", %s }, { id: "%d", %s }
+                ] } })""".formatted(
+                                competition.homeTeamInstanceId(),
+                                basketballScore(5),
+                                competition.awayTeamInstanceId(),
+                                basketballScore(3)),
+                "updateGameParticipants");
         assertThat(score(competition.homeTeamInstanceId())).isZero();
         assertThat(score(competition.awayTeamInstanceId())).isZero();
     }
 
     @Test
-    void renameTeamInstance_archived_admin_returnsGameReadOnlyError_nameUnchanged() {
+    void renameTeamInstance_archived_admin_isRefused_nameUnchanged() {
         Competition competition = competition("UNLISTED");
         archive(competition.leagueId());
 
-        assertReadOnly(
-                answer(
-                        admin,
-                        updateTeamInstance(competition.homeTeamInstanceId(), "name: \"Renamed\""),
-                        "updateGameParticipant"),
-                competition.gameId());
+        assertRefused(
+                admin,
+                updateTeamInstance(competition.homeTeamInstanceId(), "name: \"Renamed\""),
+                "updateGameParticipant");
         assertThat(teamInstanceName(competition.homeTeamInstanceId())).isEqualTo("Home");
     }
 
@@ -283,11 +274,11 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     void scoreEdit_activeLeague_admin_stillEdits() {
         Competition competition = competition("UNLISTED");
 
-        assertThat(answer(
+        assertThat(typename(
                         admin,
                         updateTeamInstance(competition.homeTeamInstanceId(), basketballScore(5)),
                         "updateGameParticipant"))
-                .containsEntry("__typename", "UpdateGameParticipantResponse");
+                .isEqualTo("UpdateGameParticipantResponse");
         assertThat(score(competition.homeTeamInstanceId())).isEqualTo(5);
     }
 
@@ -297,29 +288,22 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         Competition active = competition("UNLISTED");
         archive(archived.leagueId());
 
-        List<String> archivedAnswer = topLevelErrors(
+        assertRefused(
                 member, updateTeamInstance(archived.homeTeamInstanceId(), basketballScore(5)), "updateGameParticipant");
-        List<String> activeAnswer = topLevelErrors(
+        assertRefused(
                 member, updateTeamInstance(active.homeTeamInstanceId(), basketballScore(5)), "updateGameParticipant");
-
-        assertThat(activeAnswer).containsExactly("FORBIDDEN");
-        assertThat(archivedAnswer).isEqualTo(activeAnswer);
         assertThat(score(archived.homeTeamInstanceId())).isZero();
     }
 
     @Test
-    void joinTeam_archived_stranger_publicGame_returnsGameReadOnlyError_rosterUnchanged_andTheLeagueStaysHidden() {
+    void joinTeam_archived_stranger_publicGame_isRefused_rosterUnchanged_andTheLeagueStaysHidden() {
         Competition competition = competition("UNLISTED");
         Long strangerId = getCurrentUserId(stranger);
         List<Long> rosterBefore = roster(competition.homeTeamInstanceId());
         archive(competition.leagueId());
 
-        assertReadOnly(
-                answer(
-                        stranger,
-                        addUserToTeamInstance(competition.homeTeamInstanceId(), strangerId),
-                        "addUserToTeamInstance"),
-                competition.gameId());
+        assertRefused(
+                stranger, addUserToTeamInstance(competition.homeTeamInstanceId(), strangerId), "addUserToTeamInstance");
         assertThat(roster(competition.homeTeamInstanceId()))
                 .isEqualTo(rosterBefore)
                 .doesNotContain(strangerId);
@@ -329,47 +313,41 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void leaveTeam_archived_rosteredCaptain_returnsGameReadOnlyError_stillRostered() {
+    void leaveTeam_archived_rosteredCaptain_isRefused_stillRostered() {
         Competition competition = competition("UNLISTED");
         assertThat(roster(competition.homeTeamInstanceId())).contains(homeCaptainId);
         archive(competition.leagueId());
 
-        assertReadOnly(
-                answer(
-                        homeCaptain,
-                        removeUserFromTeamInstance(competition.homeTeamInstanceId(), homeCaptainId),
-                        "removeUserFromTeamInstance"),
-                competition.gameId());
+        assertRefused(
+                homeCaptain,
+                removeUserFromTeamInstance(competition.homeTeamInstanceId(), homeCaptainId),
+                "removeUserFromTeamInstance");
         assertThat(roster(competition.homeTeamInstanceId())).contains(homeCaptainId);
     }
 
     @Test
-    void addGameParticipant_team_archived_admin_returnsGameReadOnlyError_noTeamInstanceRow() {
+    void addGameParticipant_team_archived_admin_isRefused_noTeamInstanceRow() {
         Competition competition = competition("UNLISTED");
         archive(competition.leagueId());
 
-        assertReadOnly(
-                answer(
-                        admin,
-                        "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: \"%d\", name: \"Third\" } })"
-                                .formatted(UUID.randomUUID(), competition.gameId()),
-                        "addGameParticipant"),
-                competition.gameId());
+        assertRefused(
+                admin,
+                "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: \"%d\", name: \"Third\" } })"
+                        .formatted(UUID.randomUUID(), competition.gameId()),
+                "addGameParticipant");
         assertThat(teamInstanceNames(competition.gameId())).containsExactlyInAnyOrder("Home", "Away");
     }
 
     @Test
-    void removeGameParticipant_team_archived_admin_returnsGameReadOnlyError_teamInstanceStays() {
+    void removeGameParticipant_team_archived_admin_isRefused_teamInstanceStays() {
         Competition competition = competition("UNLISTED");
         archive(competition.leagueId());
 
-        assertReadOnly(
-                answer(
-                        admin,
-                        "removeGameParticipant(input: { teamInstance: { id: \"%d\" } })"
-                                .formatted(competition.awayTeamInstanceId()),
-                        "removeGameParticipant"),
-                competition.gameId());
+        assertRefused(
+                admin,
+                "removeGameParticipant(input: { teamInstance: { id: \"%d\" } })"
+                        .formatted(competition.awayTeamInstanceId()),
+                "removeGameParticipant");
         assertThat(teamInstanceNames(competition.gameId())).containsExactlyInAnyOrder("Home", "Away");
     }
 
@@ -382,13 +360,10 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         Long strangerId = getCurrentUserId(stranger);
         archive(archived.leagueId());
 
-        List<String> archivedAnswer = topLevelErrors(
+        assertRefused(
                 stranger, addUserToTeamInstance(archived.homeTeamInstanceId(), strangerId), "addUserToTeamInstance");
-        List<String> activeAnswer = topLevelErrors(
+        assertRefused(
                 stranger, addUserToTeamInstance(active.homeTeamInstanceId(), strangerId), "addUserToTeamInstance");
-
-        assertThat(activeAnswer).containsExactly("FORBIDDEN");
-        assertThat(archivedAnswer).isEqualTo(activeAnswer);
         assertThat(roster(archived.homeTeamInstanceId())).doesNotContain(strangerId);
     }
 
@@ -506,14 +481,12 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void joinTeam_groupGame_archivedGroup_returnsGameReadOnlyError() {
+    void joinTeam_groupGame_archivedGroup_isRefused() {
         GroupGame groupGame = groupGame();
         Long teamInstanceId = addTeam(member, groupGame.gameId(), "Home");
         archiveGroup(groupGame.groupId());
 
-        assertReadOnly(
-                answer(member, addUserToTeamInstance(teamInstanceId, memberId), "addUserToTeamInstance"),
-                groupGame.gameId());
+        assertRefused(member, addUserToTeamInstance(teamInstanceId, memberId), "addUserToTeamInstance");
         assertThat(roster(teamInstanceId)).isEmpty();
     }
 
@@ -823,15 +796,6 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                 .toList();
     }
 
-    private Map<String, Object> answer(HttpGraphQlTester caller, String call, String field) {
-        return caller.document("mutation { " + call
-                        + " { __typename ... on Error { message } ... on GameReadOnlyError { gameId } } }")
-                .execute()
-                .path(field)
-                .entity(new ParameterizedTypeReference<Map<String, Object>>() {})
-                .get();
-    }
-
     private static String typename(HttpGraphQlTester caller, String call, String field) {
         return caller.document("mutation { " + call + " { __typename } }")
                 .execute()
@@ -840,23 +804,8 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    private static List<String> topLevelErrors(HttpGraphQlTester caller, String call, String field) {
-        List<String> classifications = new ArrayList<>();
-        caller.document("mutation { " + call + " { __typename } }")
-                .execute()
-                .errors()
-                .satisfy(errors -> errors.forEach(error ->
-                        classifications.add(String.valueOf(error.getExtensions().get("classification")))))
-                .path(field)
-                .pathDoesNotExist();
-        return classifications;
-    }
-
-    private static void assertReadOnly(Map<String, Object> answer, Long gameId) {
-        assertThat(answer)
-                .containsEntry("__typename", "GameReadOnlyError")
-                .containsEntry("gameId", gameId.toString())
-                .containsEntry("message", "This game is read-only: its league or group is archived");
+    private static void assertRefused(HttpGraphQlTester caller, String call, String field) {
+        assertThat(typename(caller, call, field)).isEqualTo("RefusedError");
     }
 
     private String gameStatus(Long gameId) {

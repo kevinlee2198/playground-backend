@@ -497,13 +497,10 @@ class GameViewerCanIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(viewerCan(player, league.gameId()).get("leave")).isFalse();
         String redsInstanceId = league.fixtures().teamInstanceId(league.gameId(), "Reds");
-        player.document(
+        assertRefusedError(player.document(
                         "mutation { removeUserFromTeamInstance(input: { teamInstanceId: %s, userId: %d }) { __typename } }"
                                 .formatted(redsInstanceId, playerId))
-                .execute()
-                .errors()
-                .expect(error -> "FORBIDDEN".equals(error.getExtensions().get("classification")))
-                .verify();
+                .execute());
     }
 
     @Test
