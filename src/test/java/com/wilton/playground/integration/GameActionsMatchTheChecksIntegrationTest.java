@@ -134,6 +134,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 row(UPDATE, Action.UPDATE, GROUP_ADMIN, ARCHIVED_GROUP, SCHEDULED, REFUSED),
                 row(DELETE, Action.DELETE, OWNER, PICKUP, SCHEDULED, ALLOWED),
                 row(DELETE, Action.DELETE, OWNER, PICKUP, CANCELLED, ALLOWED),
+                row(DELETE, Action.DELETE, OWNER, LEAGUE, FORFEITED, ALLOWED),
                 row(DELETE, Action.DELETE, OWNER, ARCHIVED_LEAGUE, CANCELLED, ALLOWED),
                 row(DELETE, Action.DELETE, OWNER, ARCHIVED_GROUP, CANCELLED, ALLOWED),
                 row(DELETE, Action.DELETE, EDITOR, PICKUP, SCHEDULED, REFUSED),

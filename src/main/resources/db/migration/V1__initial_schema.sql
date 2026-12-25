@@ -1819,7 +1819,7 @@ CREATE TABLE game_result (
     reported_at                     TIMESTAMPTZ NOT NULL,
     confirmed_by_id                 BIGINT REFERENCES playground_user(id),
     confirmed_at                    TIMESTAMPTZ,
-    forfeit_winner_team_instance_id BIGINT REFERENCES team_instance(id),
+    forfeit_winner_team_instance_id BIGINT REFERENCES team_instance(id) DEFERRABLE INITIALLY DEFERRED,
     created_date                    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     last_modified_date              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     created_by                      BIGINT,
