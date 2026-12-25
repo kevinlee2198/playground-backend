@@ -325,7 +325,9 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 row(JOIN_TEAM, JOINING, STRANGER, ARCHIVED_LEAGUE, SCHEDULED, REFUSED),
                 row(JOIN_TEAM, JOINING, BLOCKED_THE_OWNER, PICKUP, SCHEDULED, REFUSED),
                 row(JOIN_TEAM, JOINING, BLOCKED_BY_AN_EDITOR, PICKUP, SCHEDULED, REFUSED),
-                row(JOIN_TEAM, JOINING, BLOCKED_BY_A_LEAGUE_ADMIN, LEAGUE, SCHEDULED, REFUSED));
+                row(JOIN_TEAM, JOINING, BLOCKED_BY_A_LEAGUE_ADMIN, LEAGUE, SCHEDULED, REFUSED),
+                row(JOIN_TEAM, JOINING, GROUP_ADMIN, GROUP, SCHEDULED, ALLOWED),
+                row(JOIN_TEAM, JOINING, GROUP_ADMIN, ARCHIVED_GROUP, SCHEDULED, REFUSED));
     }
 
     private static Stream<Row> joiningSingles() {
@@ -333,7 +335,9 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 row(JOIN_SINGLES, JOINING, STRANGER, SINGLES, SCHEDULED, ALLOWED),
                 row(JOIN_SINGLES, JOINING, STRANGER, PROTECTED_SINGLES, SCHEDULED, REFUSED),
                 row(JOIN_SINGLES, JOINING, BLOCKED_THE_OWNER, SINGLES, SCHEDULED, REFUSED),
-                row(JOIN_SINGLES, JOINING, STRANGER, SINGLES, CANCELLED, REFUSED));
+                row(JOIN_SINGLES, JOINING, STRANGER, SINGLES, CANCELLED, REFUSED),
+                row(JOIN_SINGLES, JOINING, INVITED, PROTECTED_SINGLES, SCHEDULED, ALLOWED),
+                row(JOIN_SINGLES, JOINING, BLOCKED_BY_AN_EDITOR, SINGLES, SCHEDULED, REFUSED));
     }
 
     private static Stream<Row> addingOthers() {
@@ -373,6 +377,9 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 row(SAVE_OWN_DEFENSIVE_STATS, ENTERING_OWN_STATS, PLAYER, FOOTBALL, FINALIZED, REFUSED),
                 row(SAVE_ANOTHERS_STATS, Action.ENTER_STATS, OWNER, PICKUP, IN_PROGRESS, ALLOWED),
                 row(SAVE_ANOTHERS_STATS, Action.ENTER_STATS, LEAGUE_ADMIN, LEAGUE, IN_PROGRESS, ALLOWED),
+                row(SAVE_ANOTHERS_STATS, Action.ENTER_STATS, GROUP_ADMIN, GROUP, IN_PROGRESS, ALLOWED),
+                row(SAVE_ANOTHERS_STATS, Action.ENTER_STATS, EDITOR, PICKUP, CANCELLED, REFUSED),
+                row(SAVE_ANOTHERS_STATS, Action.ENTER_STATS, LEAGUE_ADMIN, LEAGUE, FORFEITED, REFUSED),
                 row(SAVE_ANOTHERS_STATS, Action.ENTER_STATS, PLAYER, PICKUP, IN_PROGRESS, ALLOWED),
                 row(SAVE_ANOTHERS_STATS, Action.ENTER_STATS, PLAYER, SELF_REPORT, IN_PROGRESS, REFUSED),
                 row(SAVE_OWN_AND_ANOTHERS_STATS, Action.ENTER_STATS, PLAYER, PICKUP, IN_PROGRESS, ALLOWED),
@@ -518,6 +525,9 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                         place == ARCHIVED_SINGLES
                                 ? groups.createSinglesSeries(groupId)
                                 : groups.createGameSeries(groupId));
+                if (place != ARCHIVED_SINGLES) {
+                    addTeams(owner, gameId);
+                }
                 jdbcTemplate.update(
                         "UPDATE game SET start_date = ? WHERE id = ?",
                         Timestamp.from(yesterday()),
@@ -619,13 +629,17 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
 
     private static String teamGame(Account owner, String sport, String format, String visibility) {
         String gameId = game(owner, sport, format, visibility);
+        addTeams(owner, gameId);
+        return gameId;
+    }
+
+    private static void addTeams(Account owner, String gameId) {
         for (String name : List.of("Home", "Away")) {
             change(
                     owner,
                     "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"%s\" } })"
                             .formatted(UUID.randomUUID(), gameId, name));
         }
-        return gameId;
     }
 
     private static String addTo(Long teamId, Account player) {
