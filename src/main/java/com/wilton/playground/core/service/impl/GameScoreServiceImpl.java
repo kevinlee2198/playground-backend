@@ -9,6 +9,7 @@ import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.domain.score.GameScoreResult;
+import com.wilton.playground.core.domain.score.GameScoreResult.NotEntered;
 import com.wilton.playground.core.domain.score.PointsScore;
 import com.wilton.playground.core.domain.score.SetPoints;
 import com.wilton.playground.core.domain.score.SetsScore;
@@ -30,9 +31,12 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.ToIntFunction;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -80,22 +84,23 @@ class GameScoreServiceImpl implements GameScoreService {
     public void saveLogged(SportType sportType, ParticipationType type, List<SideScoreEntry> bothSides) {
         ScoreKind kind = sportType.scoreKind();
         List<NewScore> scores = checked(kind, bothSides);
-        write(kind, type, scores, storedScores(kind, type, sideIdsOf(scores)));
+        List<Long> sideIds = scores.stream().map(NewScore::sideId).toList();
+        write(kind, type, scores, storedScores(kind, type, sideIds));
     }
 
     @Override
     @Transactional
     public void saveTotals(Game lockedGame, Map<Long, Integer> totalsByTeamInstanceId) {
         ScoreKind kind = lockedGame.getSportType().scoreKind();
-        List<NewScore> scores = new ArrayList<>();
-        totalsByTeamInstanceId.forEach((teamInstanceId, total) -> {
-            requireAccepted(kind.allowsTotal(total));
-            scores.add(NewScore.ofTotal(teamInstanceId, total));
-        });
-        Map<Long, SideScore> stored = storedScores(kind, ParticipationType.TEAM, sideIdsOf(scores));
-        if (!totalsOf(stored).equals(totalsByTeamInstanceId)) {
-            write(kind, ParticipationType.TEAM, scores, stored);
+        requireAccepted(totalsByTeamInstanceId.values().stream().allMatch(kind::allowsTotal));
+        Map<Long, SideScore> stored = storedScores(kind, ParticipationType.TEAM, totalsByTeamInstanceId.keySet());
+        if (totalsOf(stored).equals(totalsByTeamInstanceId)) {
+            return;
         }
+        List<NewScore> scores = totalsByTeamInstanceId.entrySet().stream()
+                .map(entry -> NewScore.ofTotal(entry.getKey(), entry.getValue()))
+                .toList();
+        write(kind, ParticipationType.TEAM, scores, stored);
     }
 
     @Override
@@ -110,32 +115,27 @@ class GameScoreServiceImpl implements GameScoreService {
         if (gameIds.isEmpty()) {
             return Map.of();
         }
-        Map<Long, ScoreKind> kindByGameId = new HashMap<>();
-        for (Game game : gameRepository.findAllById(gameIds)) {
-            kindByGameId.put(game.getId(), game.getSportType().scoreKind());
-        }
-        Map<Long, List<Long>> teamIdsByGameId = new HashMap<>();
-        for (TeamInstance team : teamInstanceRepository.findByGame_IdIn(kindByGameId.keySet())) {
-            teamIdsByGameId
-                    .computeIfAbsent(team.getGame().getId(), _ -> new ArrayList<>())
-                    .add(team.getId());
-        }
-        Map<Long, List<Long>> playerIdsByGameId = new HashMap<>();
-        for (Long gameId : kindByGameId.keySet()) {
-            if (!teamIdsByGameId.containsKey(gameId)) {
-                playerIdsByGameId.put(gameId, new ArrayList<>());
-            }
-        }
-        if (!playerIdsByGameId.isEmpty()) {
-            for (IndividualParticipant player :
-                    individualParticipantRepository.findByGame_IdIn(playerIdsByGameId.keySet())) {
-                playerIdsByGameId.get(player.getGame().getId()).add(player.getId());
-            }
-        }
+        Map<Long, ScoreKind> kindByGameId = gameRepository.findAllById(gameIds).stream()
+                .collect(Collectors.toMap(
+                        Game::getId, game -> game.getSportType().scoreKind()));
+        Map<Long, List<Long>> teamIdsByGameId = teamInstanceRepository.findByGame_IdIn(kindByGameId.keySet()).stream()
+                .collect(Collectors.groupingBy(
+                        team -> team.getGame().getId(), Collectors.mapping(TeamInstance::getId, Collectors.toList())));
 
         Map<Long, GameScoreResult> results = new HashMap<>();
+        kindByGameId.keySet().forEach(gameId -> results.put(gameId, new NotEntered()));
         results.putAll(resultsOf(ParticipationType.TEAM, teamIdsByGameId, kindByGameId));
-        results.putAll(resultsOf(ParticipationType.INDIVIDUAL, playerIdsByGameId, kindByGameId));
+
+        Set<Long> gameIdsWithoutTeams = new HashSet<>(kindByGameId.keySet());
+        gameIdsWithoutTeams.removeAll(teamIdsByGameId.keySet());
+        if (!gameIdsWithoutTeams.isEmpty()) {
+            Map<Long, List<Long>> playerIdsByGameId =
+                    individualParticipantRepository.findByGame_IdIn(gameIdsWithoutTeams).stream()
+                            .collect(Collectors.groupingBy(
+                                    player -> player.getGame().getId(),
+                                    Collectors.mapping(IndividualParticipant::getId, Collectors.toList())));
+            results.putAll(resultsOf(ParticipationType.INDIVIDUAL, playerIdsByGameId, kindByGameId));
+        }
         return results;
     }
 
@@ -280,10 +280,6 @@ class GameScoreServiceImpl implements GameScoreService {
             scoreBySideId.put(score.sideId(), score);
         }
         return scoreBySideId;
-    }
-
-    private static List<Long> sideIdsOf(List<NewScore> scores) {
-        return scores.stream().map(NewScore::sideId).toList();
     }
 
     private static Map<Long, Integer> totalsOf(Map<Long, SideScore> scores) {
