@@ -113,6 +113,18 @@ class OccurrenceRsvpIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void singlesSeries_theCreatorSaidYesToo_theCreatorAndTheOthersAreIn() {
+        String seriesId = createSeries("TENNIS", "tennis: { format: SINGLES, bestOf: 3 }", null, anchor);
+        answer(admin, seriesId, today, "YES", null, "YES", false);
+        answer(maya, seriesId, today, "YES", null, "YES", false);
+
+        String gameId = materialize(admin, seriesId, today);
+
+        assertThat(participantLabels(admin, gameId))
+                .containsExactlyInAnyOrder("user:" + getCurrentUserId(admin), "user:" + mayaId);
+    }
+
+    @Test
     void teamSeries_materializesParticipantLess_withdrawalLeavesTheTeamAndStillPromotes() {
         String seriesId = createSeries("BASKETBALL", "basketball: { format: FIVE_ON_FIVE, periods: 4 }", 1, anchor);
         answer(maya, seriesId, today, "YES", null, "YES", false);

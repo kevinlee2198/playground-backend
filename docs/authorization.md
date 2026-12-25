@@ -214,6 +214,8 @@ Game participants are either **TeamInstance** (team sports) or **IndividualParti
 | Update (name, description) | Game owner or editor  | `updateGameParticipant`, `updateGameParticipants` |
 | Delete                     | Game owner or editor  | `removeGameParticipant`                           |
 
+A team cannot be created in a cancelled or forfeited game.
+
 **Score updates** on team instances follow the [Scores](#scores-participant-metadata) rules below.
 
 ### Individual Participant
@@ -221,23 +223,25 @@ Game participants are either **TeamInstance** (team sports) or **IndividualParti
 | Operation            | Who Can Do It              | Condition                                   | GraphQL                 |
 | -------------------- | -------------------------- | ------------------------------------------- | ----------------------- |
 | Read                 | Any user or anonymous      |                                             | via `game.participants` |
-| Create (join)        | Game owner or editor       | Always                                      | `addGameParticipant`    |
+| Create (join)        | Game owner or editor       | Game is not cancelled or forfeited          | `addGameParticipant`    |
 | Create (self-join)   | Any authenticated user     | Game visibility is `PUBLIC`                 | `addGameParticipant`    |
 | Create (self-join)   | Accepted invitee           | Game visibility is `PROTECTED` or `PRIVATE` | `addGameParticipant`    |
 | Update               | Game owner or editor       | Always                                      | `updateGameParticipant` |
 | Update (own)         | The participant themselves | Always                                      | `updateGameParticipant` |
 | Delete (remove)      | Game owner or editor       | Always                                      | `removeGameParticipant` |
-| Delete (self-remove) | The participant themselves | Always                                      | `removeGameParticipant` |
+| Delete (self-remove) | The participant themselves | Game is not finalized                       | `removeGameParticipant` |
+
+**Joining a game yourself** follows the rule of `Action.JOIN`: besides the visibility, the game is not finalized, cancelled or forfeited and was not logged after it was played, the team has room, you play on no other team of the game, and no block stands between you and one of its organizers. Being on that team already counts as success. A refusal never says which of these it was. The owner, editors and admins of the game's league or group add themselves as they add anyone else, whatever blocks there are.
 
 ### Players on a Team
 
 | Operation              | Who Can Do It          | Condition                                   | GraphQL                                                     |
 | ---------------------- | ---------------------- | ------------------------------------------- | ----------------------------------------------------------- |
-| Add player             | Game owner or editor   | Always                                      | `addUserToTeamInstance`                                     |
+| Add player             | Game owner or editor   | Game is not cancelled or forfeited          | `addUserToTeamInstance`                                     |
 | Add player (self-join) | Any authenticated user | Game visibility is `PUBLIC`                 | `addUserToTeamInstance`                                     |
 | Add player (self-join) | Accepted invitee       | Game visibility is `PROTECTED` or `PRIVATE` | `addUserToTeamInstance`                                     |
 | Remove player          | Game owner or editor   | Always                                      | `removeUserFromTeamInstance`, `removeUsersFromTeamInstance` |
-| Remove player (self)   | The player themselves  | Always (team member)                        | `removeUserFromTeamInstance`                                |
+| Remove player (self)   | The player themselves  | Game is not finalized                       | `removeUserFromTeamInstance`                                |
 
 ---
 

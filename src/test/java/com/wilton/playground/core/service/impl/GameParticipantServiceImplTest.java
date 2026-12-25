@@ -35,6 +35,7 @@ import com.wilton.playground.common.security.service.dto.PermissionAttribute;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
@@ -61,6 +62,7 @@ import com.wilton.playground.core.repository.ParticipantAuthRow;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.repository.TeamRosterRow;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
+import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameGroupAccessLookup.GroupAccess;
 import com.wilton.playground.core.service.GameInviteeResolver;
@@ -69,6 +71,7 @@ import com.wilton.playground.core.service.GameOutcomeService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParentLocks;
 import com.wilton.playground.core.service.GameParticipantService;
+import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameScoreEditHook;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameWriteGate;
@@ -111,6 +114,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 class GameParticipantServiceImplTest {
+
+    private static final GameQuestion ADDING = GameQuestion.ofGame(1L, Action.ADD_PARTICIPANTS);
 
     private GameParticipantService service;
 
@@ -166,7 +171,7 @@ class GameParticipantServiceImplTest {
     private HiddenUsers hiddenUsers;
 
     @Mock
-    private SelfJoinAcrossABlock selfJoinAcrossABlock;
+    private GameActions gameActions;
 
     @BeforeEach
     void setUp() {
@@ -200,7 +205,7 @@ class GameParticipantServiceImplTest {
                 gameService,
                 recordedGamePlayers,
                 hiddenUsers,
-                selfJoinAcrossABlock);
+                gameActions);
         TransactionSynchronizationManager.initSynchronization();
         when(gameInviteeResolver.resolve(any())).thenReturn(new GameInviteeResolver.GameInvitees(List.of(), List.of()));
     }
@@ -263,8 +268,6 @@ class GameParticipantServiceImplTest {
             tennisMetadata.setFormat(TennisFormat.SINGLES);
             when(gameMetadataService.getGameMetadata(game)).thenReturn(tennisMetadata);
             when(playgroundUserRepository.existsById(10L)).thenReturn(true);
-            stubOwnershipResolve(1L, 1L);
-            stubPermissionAllowed(PlaygroundResourceAction.CREATE);
             when(individualParticipantRepository.save(any(IndividualParticipant.class)))
                     .thenAnswer(inv -> {
                         IndividualParticipant ip = inv.getArgument(0);
@@ -284,57 +287,22 @@ class GameParticipantServiceImplTest {
         }
 
         @Test
-        void authorizationCheck_passesIndividualParticipantEnricher() {
+        void themself_asksForJoiningOrAdding_someoneElse_forAddingOnly() {
             Game game = createGame(1L, 1L);
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            TennisGameMetadata tennisMetadata = new TennisGameMetadata();
-            tennisMetadata.setFormat(TennisFormat.SINGLES);
-            when(gameMetadataService.getGameMetadata(game)).thenReturn(tennisMetadata);
-            when(playgroundUserRepository.existsById(10L)).thenReturn(true);
-            stubOwnershipResolve(1L, 1L);
-
-            ArgumentCaptor<PermissionActionsOnResource> captor =
-                    ArgumentCaptor.forClass(PermissionActionsOnResource.class);
-            when(permissionService.hasPermission(any(PermissionPrincipal.class), captor.capture()))
-                    .thenReturn(Map.of(PlaygroundResourceAction.CREATE, true));
+            stubIndividualGame(game, parentLock(Set.of(), game));
             when(individualParticipantRepository.save(any(IndividualParticipant.class)))
-                    .thenAnswer(inv -> {
-                        IndividualParticipant ip = inv.getArgument(0);
-                        ip.setId(100L);
-                        return ip;
-                    });
+                    .thenAnswer(inv -> inv.getArgument(0));
 
-            CreateIndividualParticipantRequest request = new CreateIndividualParticipantRequest();
-            request.setGameId(1L);
-            request.setUserId(10L);
+            service.createIndividualParticipant(individualRequest(1L, 10L), TestConstants.principal(10L));
+            service.createIndividualParticipant(individualRequest(1L, 10L), TestConstants.principal(1L));
 
-            service.createIndividualParticipant(request, TestConstants.principal(1L));
-
-            Map<String, ?> attrs = captor.getValue().getResource().getAttributes();
-            assertTrue(attrs.containsKey("game_owner_id"));
-            assertTrue(attrs.containsKey("game_editor_ids"));
-            assertTrue(attrs.containsKey("game_visibility"));
-            assertTrue(attrs.containsKey("participant_user_id"));
-        }
-
-        @Test
-        void denied_throwsAccessDeniedException() {
-            Game game = createGame(1L, 1L);
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            TennisGameMetadata tennisMetadata = new TennisGameMetadata();
-            tennisMetadata.setFormat(TennisFormat.SINGLES);
-            when(gameMetadataService.getGameMetadata(game)).thenReturn(tennisMetadata);
-            when(playgroundUserRepository.existsById(10L)).thenReturn(true);
-            stubOwnershipResolve(1L, 1L);
-            stubPermissionDenied(PlaygroundResourceAction.CREATE);
-
-            CreateIndividualParticipantRequest request = new CreateIndividualParticipantRequest();
-            request.setGameId(1L);
-            request.setUserId(10L);
-
-            assertThrows(
-                    AccessDeniedException.class,
-                    () -> service.createIndividualParticipant(request, TestConstants.principal(1L)));
+            verify(gameActions)
+                    .require(
+                            Set.of(GameQuestion.ofGame(1L, Action.JOIN), ADDING),
+                            game,
+                            parentLock(Set.of(), game),
+                            TestConstants.principal(10L));
+            verify(gameActions).require(Set.of(ADDING), game, parentLock(Set.of(), game), TestConstants.principal(1L));
         }
 
         @Test
@@ -389,7 +357,6 @@ class GameParticipantServiceImplTest {
         void createIndividualParticipant_locksTheParentBeforeTheGameLoad() {
             Game game = createGame(1L, 1L);
             stubIndividualGame(game, parentLock(Set.of(), game));
-            stubPermissionAllowed(PlaygroundResourceAction.CREATE);
             when(individualParticipantRepository.save(any(IndividualParticipant.class)))
                     .thenAnswer(inv -> inv.getArgument(0));
 
@@ -401,10 +368,10 @@ class GameParticipantServiceImplTest {
         }
 
         @Test
-        void createIndividualParticipant_readOnly_throws_nothingSaved() {
+        void createIndividualParticipant_refused_nothingSaved() {
             Game game = leagueGame(1L, 7L);
             stubIndividualGame(game, parentLock(Set.of(1L), game));
-            stubPermissionAllowed(PlaygroundResourceAction.CREATE);
+            stubRefusal();
 
             assertReadOnly(
                     () -> service.createIndividualParticipant(individualRequest(1L, 10L), TestConstants.principal(1L)));
@@ -413,26 +380,13 @@ class GameParticipantServiceImplTest {
         }
 
         @Test
-        void createIndividualParticipant_readOnly_permissionDenied_throwsAccessDenied_notReadOnly() {
-            Game game = leagueGame(1L, 7L);
-            stubIndividualGame(game, parentLock(Set.of(1L), game));
-            stubPermissionDenied(PlaygroundResourceAction.CREATE);
-
-            assertThrows(
-                    AccessDeniedException.class,
-                    () -> service.createIndividualParticipant(individualRequest(1L, 10L), TestConstants.principal(3L)));
-            verify(individualParticipantRepository, never()).save(any());
-        }
-
-        @Test
         void createIndividualParticipant_lockedGameNotCoveredByThePreRead_throwsMismatch() {
             stubIndividualGame(createGame(1L, 1L), new GameParentLock(Map.of(), Set.of()));
-            stubPermissionAllowed(PlaygroundResourceAction.CREATE);
 
             assertThatThrownBy(() -> service.createIndividualParticipant(
                             individualRequest(1L, 10L), TestConstants.principal(1L)))
                     .isInstanceOf(GameParentLockMismatchException.class);
-            verifyNoInteractions(permissionService);
+            verifyNoInteractions(gameActions);
             verify(individualParticipantRepository, never()).save(any());
         }
 
@@ -443,7 +397,6 @@ class GameParticipantServiceImplTest {
             tennisMetadata.setFormat(TennisFormat.SINGLES);
             when(gameMetadataService.getGameMetadata(game)).thenReturn(tennisMetadata);
             when(playgroundUserRepository.existsById(10L)).thenReturn(true);
-            stubOwnershipResolve(game.getId(), 1L);
         }
 
         private CreateIndividualParticipantRequest individualRequest(Long gameId, Long userId) {
@@ -773,8 +726,6 @@ class GameParticipantServiceImplTest {
             BasketballGameMetadata basketballMetadata = new BasketballGameMetadata();
             basketballMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
             when(gameMetadataService.getGameMetadata(game)).thenReturn(basketballMetadata);
-            stubOwnershipResolve(1L, 1L);
-            stubPermissionAllowed(PlaygroundResourceAction.CREATE);
             when(teamInstanceRepository.save(any(TeamInstance.class))).thenAnswer(inv -> {
                 TeamInstance ti = inv.getArgument(0);
                 ti.setId(100L);
@@ -793,87 +744,25 @@ class GameParticipantServiceImplTest {
         }
 
         @Test
-        void authorizationCheck_passesTeamInstanceEnricher() {
-            Game game = createGame(1L, 1L);
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            BasketballGameMetadata basketballMetadata = new BasketballGameMetadata();
-            basketballMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
-            when(gameMetadataService.getGameMetadata(game)).thenReturn(basketballMetadata);
-            stubOwnershipResolve(1L, 1L);
-
-            ArgumentCaptor<PermissionActionsOnResource> captor =
-                    ArgumentCaptor.forClass(PermissionActionsOnResource.class);
-            when(permissionService.hasPermission(any(PermissionPrincipal.class), captor.capture()))
-                    .thenReturn(Map.of(PlaygroundResourceAction.CREATE, true));
-            when(teamInstanceRepository.save(any(TeamInstance.class))).thenAnswer(inv -> {
-                TeamInstance ti = inv.getArgument(0);
-                ti.setId(100L);
-                return ti;
-            });
-
-            CreateTeamInstanceRequest request = new CreateTeamInstanceRequest();
-            request.setGameId(1L);
-            request.setName("Team A");
-
-            service.createTeamInstance(request, TestConstants.principal(1L));
-
-            Map<String, ?> attrs = captor.getValue().getResource().getAttributes();
-            assertTrue(attrs.containsKey("game_owner_id"));
-            assertTrue(attrs.containsKey("game_editor_ids"));
-            assertTrue(attrs.containsKey("game_visibility"));
-        }
-
-        @Test
-        void authorizationCheck_carriesNoTarget() {
+        void createTeamInstance_asksForAddingParticipants_afterTheParentLockAndTheGameLoad() {
             Game game = createGame(1L, 1L);
             stubTeamGame(game, parentLock(Set.of(), game));
-            ArgumentCaptor<PermissionActionsOnResource> captor =
-                    ArgumentCaptor.forClass(PermissionActionsOnResource.class);
-            when(permissionService.hasPermission(any(PermissionPrincipal.class), captor.capture()))
-                    .thenReturn(Map.of(PlaygroundResourceAction.CREATE, true));
             when(teamInstanceRepository.save(any(TeamInstance.class))).thenAnswer(inv -> inv.getArgument(0));
 
             service.createTeamInstance(teamRequest(1L, "Team A"), TestConstants.principal(1L));
 
-            assertThat(captor.getValue().getResourceActions()).containsExactly(PlaygroundResourceAction.CREATE);
-            assertThat(captor.getValue().getResource().getAttributes()).doesNotContainKey("target_user_id");
-        }
-
-        @Test
-        void denied_throwsAccessDeniedException() {
-            Game game = createGame(1L, 1L);
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            stubOwnershipResolve(1L, 1L);
-            stubPermissionDenied(PlaygroundResourceAction.CREATE);
-
-            CreateTeamInstanceRequest request = new CreateTeamInstanceRequest();
-            request.setGameId(1L);
-            request.setName("Team A");
-
-            assertThrows(
-                    AccessDeniedException.class,
-                    () -> service.createTeamInstance(request, TestConstants.principal(1L)));
-        }
-
-        @Test
-        void createTeamInstance_locksTheParentBeforeTheGameLoad() {
-            Game game = createGame(1L, 1L);
-            stubTeamGame(game, parentLock(Set.of(), game));
-            stubPermissionAllowed(PlaygroundResourceAction.CREATE);
-            when(teamInstanceRepository.save(any(TeamInstance.class))).thenAnswer(inv -> inv.getArgument(0));
-
-            service.createTeamInstance(teamRequest(1L, "Team A"), TestConstants.principal(1L));
-
-            InOrder order = inOrder(gameWriteGate, gameRepository);
+            InOrder order = inOrder(gameWriteGate, gameRepository, gameActions);
             order.verify(gameWriteGate).lockParentsOf(List.of(1L));
             order.verify(gameRepository).findById(1L);
+            order.verify(gameActions)
+                    .require(Set.of(ADDING), game, parentLock(Set.of(), game), TestConstants.principal(1L));
         }
 
         @Test
-        void createTeamInstance_readOnly_throws_nothingSaved() {
+        void createTeamInstance_refused_nothingSaved() {
             Game game = leagueGame(1L, 7L);
             stubTeamGame(game, parentLock(Set.of(1L), game));
-            stubPermissionAllowed(PlaygroundResourceAction.CREATE);
+            stubRefusal();
 
             assertReadOnly(() -> service.createTeamInstance(teamRequest(1L, "Team A"), TestConstants.principal(1L)));
             verify(teamInstanceRepository, never()).save(any());
@@ -881,25 +770,12 @@ class GameParticipantServiceImplTest {
         }
 
         @Test
-        void createTeamInstance_readOnly_permissionDenied_throwsAccessDenied_notReadOnly() {
-            Game game = leagueGame(1L, 7L);
-            stubTeamGame(game, parentLock(Set.of(1L), game));
-            stubPermissionDenied(PlaygroundResourceAction.CREATE);
-
-            assertThrows(
-                    AccessDeniedException.class,
-                    () -> service.createTeamInstance(teamRequest(1L, "Team A"), TestConstants.principal(3L)));
-            verify(teamInstanceRepository, never()).save(any());
-        }
-
-        @Test
         void createTeamInstance_lockedGameNotCoveredByThePreRead_throwsMismatch() {
             stubTeamGame(createGame(1L, 1L), new GameParentLock(Map.of(), Set.of()));
-            stubPermissionAllowed(PlaygroundResourceAction.CREATE);
 
             assertThatThrownBy(() -> service.createTeamInstance(teamRequest(1L, "Team A"), TestConstants.principal(1L)))
                     .isInstanceOf(GameParentLockMismatchException.class);
-            verifyNoInteractions(permissionService);
+            verifyNoInteractions(gameActions);
             verify(teamInstanceRepository, never()).save(any());
         }
     }
@@ -2132,8 +2008,6 @@ class GameParticipantServiceImplTest {
             Game game = createGame(1L, 1L);
             TeamInstance ti = createTeamInstance(10L, game);
             when(teamInstanceRepository.findWithLockById(10L)).thenReturn(Optional.of(ti));
-            stubOwnershipResolve(1L, 1L);
-            stubPermissionAllowed(PlaygroundResourceAction.ADD_USER);
             when(playgroundUserRepository.existsById(20L)).thenReturn(true);
             when(teamInstanceRepository.findById(10L)).thenReturn(Optional.of(ti));
 
@@ -2143,178 +2017,135 @@ class GameParticipantServiceImplTest {
         }
 
         @Test
-        void authorizationCheck_passesAddUserAction() {
+        void themself_asksForJoiningThisTeamOrAdding_afterTheLocksAndTheMembershipRead() {
             Game game = createGame(1L, 1L);
-            TeamInstance ti = createTeamInstance(10L, game);
-            when(teamInstanceRepository.findWithLockById(10L)).thenReturn(Optional.of(ti));
-            stubOwnershipResolve(1L, 1L);
-
-            ArgumentCaptor<PermissionActionsOnResource> captor =
-                    ArgumentCaptor.forClass(PermissionActionsOnResource.class);
-            when(permissionService.hasPermission(any(PermissionPrincipal.class), captor.capture()))
-                    .thenReturn(Map.of(PlaygroundResourceAction.ADD_USER, true));
+            stubLockedTeamInstance(game, parentLock(Set.of(), game));
             when(playgroundUserRepository.existsById(20L)).thenReturn(true);
-            when(teamInstanceRepository.findById(10L)).thenReturn(Optional.of(ti));
+
+            service.addUserToTeamInstance(10L, 20L, TestConstants.principal(20L));
+
+            InOrder order = inOrder(gameWriteGate, gameRepository, teamInstanceRepository, gameActions);
+            order.verify(gameWriteGate).lockParentsOf(List.of(1L));
+            order.verify(gameRepository).findWithLockById(1L);
+            order.verify(teamInstanceRepository).findWithLockById(10L);
+            order.verify(teamInstanceRepository).existsByIdAndRoster_Id(10L, 20L);
+            order.verify(gameActions)
+                    .require(
+                            Set.of(GameQuestion.ofTeam(1L, 10L, Action.JOIN), ADDING),
+                            game,
+                            parentLock(Set.of(), game),
+                            TestConstants.principal(20L));
+            order.verify(teamInstanceRepository).addUserToTeamInstance(10L, 20L);
+        }
+
+        @Test
+        void someoneElse_asksForAddingOnly() {
+            Game game = createGame(1L, 1L);
+            stubLockedTeamInstance(game, parentLock(Set.of(), game));
+            when(playgroundUserRepository.existsById(20L)).thenReturn(true);
 
             service.addUserToTeamInstance(10L, 20L, TestConstants.principal(1L));
 
-            assertTrue(captor.getValue().getResourceActions().contains(PlaygroundResourceAction.ADD_USER));
-            Map<String, ?> attrs = captor.getValue().getResource().getAttributes();
-            assertTrue(attrs.containsKey("game_owner_id"));
-            assertTrue(attrs.containsKey("game_editor_ids"));
+            verify(gameActions).require(Set.of(ADDING), game, parentLock(Set.of(), game), TestConstants.principal(1L));
         }
 
         @Test
-        void authorizationCheck_carriesTheAddedUserAsTarget() {
-            Game game = createGame(1L, 1L);
-            TeamInstance ti = teamWithRoster(game, 5L, 6L);
-            when(teamInstanceRepository.findWithLockById(10L)).thenReturn(Optional.of(ti));
-            stubOwnershipResolve(1L, 1L);
-            ArgumentCaptor<PermissionActionsOnResource> captor =
-                    ArgumentCaptor.forClass(PermissionActionsOnResource.class);
-            when(permissionService.hasPermission(any(PermissionPrincipal.class), captor.capture()))
-                    .thenReturn(Map.of(PlaygroundResourceAction.ADD_USER, true));
-            when(playgroundUserRepository.existsById(20L)).thenReturn(true);
-            when(teamInstanceRepository.findById(10L)).thenReturn(Optional.of(ti));
-
-            service.addUserToTeamInstance(10L, 20L, TestConstants.principal(9L));
-
-            PermissionResource resource = captor.getValue().getResource();
-            assertThat(resource.getId()).isEqualTo("10");
-            assertThat(stringAttribute(resource, "target_user_id")).isEqualTo("20");
-            assertThat(stringListAttribute(resource, "team_member_ids")).containsExactlyInAnyOrder("5", "6");
-            verify(permissionService, never()).hasPermission(any(PermissionPrincipal.class), anyList());
-        }
-
-        @Test
-        void denied_throwsAccessDeniedException() {
-            Game game = createGame(1L, 1L);
-            TeamInstance ti = createTeamInstance(10L, game);
-            when(teamInstanceRepository.findWithLockById(10L)).thenReturn(Optional.of(ti));
-            stubOwnershipResolve(1L, 1L);
-            stubPermissionDenied(PlaygroundResourceAction.ADD_USER);
-
-            assertThrows(
-                    AccessDeniedException.class,
-                    () -> service.addUserToTeamInstance(10L, 20L, TestConstants.principal(1L)));
-        }
-
-        @Test
-        void addUserToTeamInstance_readOnly_throwsGameReadOnly_beforeTheUserCheck_noInsert() {
+        void refused_beforeTheUserCheck_nothingInserted_noEvent() {
             stubReadOnlyTeamInstance(leagueGame(1L, 7L));
-            stubPermissionAllowed(PlaygroundResourceAction.ADD_USER);
+            stubRefusal();
 
             assertReadOnly(() -> service.addUserToTeamInstance(10L, 20L, TestConstants.principal(20L)));
             verify(playgroundUserRepository, never()).existsById(any());
-            verify(teamInstanceRepository, never()).addUserToTeamInstance(any(), any());
-        }
-
-        @Test
-        void addUserToTeamInstance_readOnly_permissionDenied_throwsAccessDenied_notReadOnly() {
-            stubReadOnlyTeamInstance(leagueGame(1L, 7L));
-            stubPermissionDenied(PlaygroundResourceAction.ADD_USER);
-
-            assertThrows(
-                    AccessDeniedException.class,
-                    () -> service.addUserToTeamInstance(10L, 20L, TestConstants.principal(20L)));
-            verify(teamInstanceRepository, never()).addUserToTeamInstance(any(), any());
-        }
-    }
-
-    @Nested
-    class SelfJoinOntoATeam {
-
-        private static final Long GAME_ID = 1L;
-        private static final Long OWNER_ID = 1L;
-        private static final Long CALLER_ID = 20L;
-        private static final PlaygroundPrincipal CALLER = TestConstants.principal(CALLER_ID);
-        private static final String DENIED = "User cannot ADD_USER on team-instance";
-
-        private Game game;
-
-        @BeforeEach
-        void stubTheTeam() {
-            game = createGame(GAME_ID, OWNER_ID);
-            stubLockedTeamInstance(game, parentLock(Set.of(), game));
-            stubPermissionAllowed(PlaygroundResourceAction.ADD_USER);
-            when(playgroundUserRepository.existsById(any())).thenReturn(true);
-        }
-
-        @Test
-        void lockThenFreshMembershipReadThenBlockCheck_inOrder() {
-            when(teamInstanceRepository.findWithLockById(10L)).thenReturn(Optional.of(teamWithRoster(game, CALLER_ID)));
-            when(teamInstanceRepository.existsByIdAndRoster_Id(10L, CALLER_ID)).thenReturn(false);
-
-            service.addUserToTeamInstance(10L, CALLER_ID, CALLER);
-
-            InOrder order = inOrder(gameWriteGate, teamInstanceRepository, permissionService, selfJoinAcrossABlock);
-            order.verify(gameWriteGate).lockParentsOf(List.of(GAME_ID));
-            order.verify(teamInstanceRepository).findWithLockById(10L);
-            order.verify(permissionService)
-                    .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));
-            order.verify(teamInstanceRepository).existsByIdAndRoster_Id(10L, CALLER_ID);
-            order.verify(selfJoinAcrossABlock)
-                    .refuse(
-                            GameAuthScope.of(game),
-                            new GameOwnershipResolver.GameOwnership(OWNER_ID, List.of()),
-                            CALLER_ID,
-                            DENIED);
-            order.verify(teamInstanceRepository).addUserToTeamInstance(10L, CALLER_ID);
-            verify(gameOwnershipResolver).resolve(GAME_ID);
-        }
-
-        @Test
-        void refused_nothingInserted_noEvent() {
-            doThrow(new AccessDeniedException(DENIED))
-                    .when(selfJoinAcrossABlock)
-                    .refuse(any(), any(), any(), any());
-
-            assertThatThrownBy(() -> service.addUserToTeamInstance(10L, CALLER_ID, CALLER))
-                    .isInstanceOf(AccessDeniedException.class)
-                    .hasMessage(DENIED);
             verify(teamInstanceRepository, never()).addUserToTeamInstance(any(), any());
             verifyNoInteractions(gameEventPublisher);
         }
 
         @Test
-        void reAddOntoOwnTeam_freshReadFindsTheCaller_noBlockCheck() {
-            when(teamInstanceRepository.existsByIdAndRoster_Id(10L, CALLER_ID)).thenReturn(true);
+        void alreadyOnTheTeam_works_withoutAQuestion_aWrite_orAnEvent() {
+            Game game = createGame(1L, 1L);
+            stubLockedTeamInstance(game, parentLock(Set.of(), game));
+            when(teamInstanceRepository.existsByIdAndRoster_Id(10L, 20L)).thenReturn(true);
 
-            TeamInstance result = service.addUserToTeamInstance(10L, CALLER_ID, CALLER);
+            TeamInstance result = service.addUserToTeamInstance(10L, 20L, TestConstants.principal(20L));
 
             assertThat(result.getId()).isEqualTo(10L);
-            verifyNoInteractions(selfJoinAcrossABlock);
-            verify(teamInstanceRepository).addUserToTeamInstance(10L, CALLER_ID);
-            verify(gameEventPublisher).publishAfterCommit(any(TeamRosterUpdatedEvent.class));
+            verify(teamInstanceRepository, never()).addUserToTeamInstance(any(), any());
+            verifyNoInteractions(gameActions, gameEventPublisher);
         }
+    }
 
-        @Test
-        void addingSomeoneElse_noMembershipReadForTheCaller_noBlockCheck() {
-            service.addUserToTeamInstance(10L, 21L, CALLER);
+    @Nested
+    class Leaving {
 
-            verify(teamInstanceRepository, never()).existsByIdAndRoster_Id(10L, CALLER_ID);
-            verifyNoInteractions(selfJoinAcrossABlock);
-        }
+        private static final Set<GameQuestion> LEAVING = Set.of(GameQuestion.ofGame(1L, Action.LEAVE), ADDING);
 
-        @Test
-        void policyDenied_neverReachesTheBlockCheck() {
-            stubPermissionDenied(PlaygroundResourceAction.ADD_USER);
+        private Game game;
 
-            assertThatThrownBy(() -> service.addUserToTeamInstance(10L, CALLER_ID, CALLER))
-                    .isInstanceOf(AccessDeniedException.class);
-            verify(teamInstanceRepository, never()).existsByIdAndRoster_Id(any(), any());
-            verifyNoInteractions(selfJoinAcrossABlock);
-        }
-
-        @Test
-        void removingThemself_noBlockCheck() {
+        @BeforeEach
+        void stubTheTeam() {
+            game = createGame(1L, 1L);
+            stubLockedTeamInstance(game, parentLock(Set.of(), game));
             stubPermissionAllowed(PlaygroundResourceAction.REMOVE_USER);
             stubBatchPermissionAllowed(PlaygroundResourceAction.REMOVE_USER);
+        }
 
-            service.removeUserFromTeamInstance(10L, CALLER_ID, CALLER);
-            service.removeUsersFromTeamInstance(10L, Set.of(CALLER_ID, 21L), CALLER);
+        @Test
+        void onlyThemself_asksForLeavingOrAdding_afterTheLocks() {
+            PlaygroundPrincipal player = TestConstants.principal(20L);
 
-            verifyNoInteractions(selfJoinAcrossABlock);
+            service.removeUserFromTeamInstance(10L, 20L, player);
+            service.removeUsersFromTeamInstance(10L, Set.of(20L), player);
+
+            InOrder order = inOrder(teamInstanceRepository, gameActions);
+            order.verify(teamInstanceRepository).findWithLockById(10L);
+            order.verify(gameActions).require(LEAVING, game, parentLock(Set.of(), game), player);
+            order.verify(teamInstanceRepository).removeUserFromTeamInstance(10L, 20L);
+            order.verify(teamInstanceRepository).findWithLockById(10L);
+            order.verify(gameActions).require(LEAVING, game, parentLock(Set.of(), game), player);
+            order.verify(teamInstanceRepository).removeUsersFromTeamInstance(10L, Set.of(20L));
+        }
+
+        @Test
+        void aSinglesPlayer_asksForLeavingOrAdding_afterTheLocks() {
+            IndividualParticipant participant = createIndividualParticipant(100L, game, 20L);
+            when(individualParticipantRepository.findWithLockById(100L)).thenReturn(Optional.of(participant));
+            stubPermissionAllowed(PlaygroundResourceAction.DELETE);
+
+            service.deleteIndividualParticipant(100L, TestConstants.principal(20L));
+
+            InOrder order = inOrder(individualParticipantRepository, gameActions);
+            order.verify(individualParticipantRepository).findWithLockById(100L);
+            order.verify(gameActions)
+                    .require(LEAVING, game, GameParentLocks.writable(Set.of(1L)), TestConstants.principal(20L));
+            order.verify(individualParticipantRepository).delete(participant);
+        }
+
+        @Test
+        void themselfAndAnother_orAnother_isNotAskedHere() {
+            when(individualParticipantRepository.findWithLockById(100L))
+                    .thenReturn(Optional.of(createIndividualParticipant(100L, game, 21L)));
+
+            service.removeUserFromTeamInstance(10L, 21L, TestConstants.principal(20L));
+            service.removeUsersFromTeamInstance(10L, Set.of(20L, 21L), TestConstants.principal(20L));
+            stubPermissionAllowed(PlaygroundResourceAction.DELETE);
+            service.deleteIndividualParticipant(100L, TestConstants.principal(20L));
+
+            verifyNoInteractions(gameActions);
+        }
+
+        @Test
+        void refused_removesNothing() {
+            stubRefusal();
+            when(individualParticipantRepository.findWithLockById(100L))
+                    .thenReturn(Optional.of(createIndividualParticipant(100L, game, 20L)));
+
+            assertReadOnly(() -> service.removeUserFromTeamInstance(10L, 20L, TestConstants.principal(20L)));
+            stubPermissionAllowed(PlaygroundResourceAction.DELETE);
+            assertReadOnly(() -> service.deleteIndividualParticipant(100L, TestConstants.principal(20L)));
+
+            verify(teamInstanceRepository, never()).removeUserFromTeamInstance(any(), any());
+            verify(individualParticipantRepository, never()).delete(any());
+            verifyNoInteractions(gameEventPublisher);
         }
     }
 
@@ -2385,7 +2216,7 @@ class GameParticipantServiceImplTest {
             stubReadOnlyTeamInstance(leagueGame(1L, 7L));
             stubPermissionAllowed(PlaygroundResourceAction.REMOVE_USER);
 
-            assertReadOnly(() -> service.removeUserFromTeamInstance(10L, 20L, TestConstants.principal(20L)));
+            assertReadOnly(() -> service.removeUserFromTeamInstance(10L, 20L, TestConstants.principal(1L)));
             verify(teamInstanceRepository, never()).removeUserFromTeamInstance(any(), any());
         }
 
@@ -2809,13 +2640,11 @@ class GameParticipantServiceImplTest {
         void addUserToTeamInstance_inTheService_isNotPreAuthorizedAgain() {
             Game game = createGame(1L, 1L);
             stubLockedTeamInstance(game, parentLock(Set.of(), game));
-            stubPermissionAllowed(PlaygroundResourceAction.ADD_USER);
             when(playgroundUserRepository.existsById(20L)).thenReturn(true);
 
             service.addUserToTeamInstance(10L, 20L, TestConstants.principal(1L));
 
-            verify(permissionService)
-                    .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));
+            verifyNoInteractions(permissionService);
             verify(teamInstanceRepository, never()).findRosterRowsByIdIn(anyCollection());
         }
     }
@@ -2836,21 +2665,6 @@ class GameParticipantServiceImplTest {
             order.verify(gameRepository).findWithLockById(1L);
             order.verify(teamInstanceRepository).findWithLockById(10L);
             verify(gameRepository, never()).findWithLockByIdInOrderByIdAsc(any());
-        }
-
-        @Test
-        void addUserToTeamInstance_locksTheGameBeforeTheTeam() {
-            Game game = createGame(1L, 1L);
-            stubLockedTeamInstance(game, parentLock(Set.of(), game));
-            stubPermissionAllowed(PlaygroundResourceAction.ADD_USER);
-            when(playgroundUserRepository.existsById(20L)).thenReturn(true);
-
-            service.addUserToTeamInstance(10L, 20L, TestConstants.principal(1L));
-
-            InOrder order = inOrder(gameWriteGate, gameRepository, teamInstanceRepository);
-            order.verify(gameWriteGate).lockParentsOf(List.of(1L));
-            order.verify(gameRepository).findWithLockById(1L);
-            order.verify(teamInstanceRepository).findWithLockById(10L);
         }
 
         @Test
@@ -3357,7 +3171,6 @@ class GameParticipantServiceImplTest {
         BasketballGameMetadata basketballMetadata = new BasketballGameMetadata();
         basketballMetadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
         when(gameMetadataService.getGameMetadata(game)).thenReturn(basketballMetadata);
-        stubOwnershipResolve(game.getId(), 1L);
     }
 
     private static CreateTeamInstanceRequest teamRequest(Long gameId, String name) {
@@ -3472,6 +3285,10 @@ class GameParticipantServiceImplTest {
         assertThatThrownBy(call)
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessage(new ResourceNotFoundException(resourceName, "id", id).getMessage());
+    }
+
+    private void stubRefusal() {
+        doThrow(new GameReadOnlyException()).when(gameActions).require(any(), any(), any(), any());
     }
 
     private static void assertReadOnly(ThrowingCallable call) {

@@ -8,17 +8,30 @@ import static com.wilton.playground.common.shared.GameStatus.IN_PROGRESS;
 import static com.wilton.playground.common.shared.GameStatus.SCHEDULED;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Answer.ALLOWED;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Answer.REFUSED;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.BLOCKED_BY_AN_EDITOR;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.BLOCKED_BY_A_LEAGUE_ADMIN;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.BLOCKED_THE_OWNER;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.EDITOR;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.EDITOR_BLOCKED_BY_AN_EDITOR;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.GROUP_ADMIN;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.INVITED;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.LEAGUE_ADMIN;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.ON_THE_OTHER_TEAM;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.OWNER;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.PLAYER;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.STRANGER;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.ARCHIVED_GROUP;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.ARCHIVED_LEAGUE;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.ARCHIVED_SINGLES;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.FULL_TEAM;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.GROUP;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.LEAGUE;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.LOGGED;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.MEMBER_AND_GUEST;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.PICKUP;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.PROTECTED;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.PROTECTED_SINGLES;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.SINGLES;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.common.shared.Action;
@@ -51,21 +64,47 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
     private static final String TRANSFER = "transferGameOwnership(input: { gameId: %1$s, userId: %2$d })";
     private static final String INVITE = "sendGameInvitations(input: { gameId: %1$s, userIds: [%2$d] })";
 
+    private static final String JOIN_TEAM = "addUserToTeamInstance(input: { teamInstanceId: %4$d, userId: %5$d })";
+    private static final String ADD_TO_TEAM = "addUserToTeamInstance(input: { teamInstanceId: %4$d, userId: %2$d })";
+    private static final String JOIN_SINGLES =
+            "addGameParticipant(input: { individual: { gameId: %1$s, userId: %5$d } })";
+    private static final String ADD_TEAM =
+            "addGameParticipant(input: { teamInstance: { requestId: \"%7$s\", gameId: %1$s, name: \"New\" } })";
+    private static final String LEAVE_TEAM =
+            "removeUserFromTeamInstance(input: { teamInstanceId: %4$d, userId: %5$d })";
+    private static final String LEAVE_SINGLES = "removeGameParticipant(input: { individual: { id: %6$d } })";
+
+    private static final Set<Action> JOINING = Set.of(Action.JOIN, Action.ADD_PARTICIPANTS);
+    private static final Set<Action> LEAVING = Set.of(Action.LEAVE, Action.ADD_PARTICIPANTS);
+
     enum Person {
         OWNER,
         EDITOR,
         PLAYER,
         LEAGUE_ADMIN,
-        GROUP_ADMIN
+        GROUP_ADMIN,
+        STRANGER,
+        INVITED,
+        ON_THE_OTHER_TEAM,
+        BLOCKED_THE_OWNER,
+        BLOCKED_BY_AN_EDITOR,
+        BLOCKED_BY_A_LEAGUE_ADMIN,
+        EDITOR_BLOCKED_BY_AN_EDITOR
     }
 
     enum Place {
         PICKUP,
+        PROTECTED,
+        FULL_TEAM,
+        MEMBER_AND_GUEST,
+        SINGLES,
+        PROTECTED_SINGLES,
         LOGGED,
         LEAGUE,
         ARCHIVED_LEAGUE,
         GROUP,
-        ARCHIVED_GROUP
+        ARCHIVED_GROUP,
+        ARCHIVED_SINGLES
     }
 
     enum Answer {
@@ -89,33 +128,47 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
     private record Scene(String gameId, Map<Person, Account> people, Account otherEditor, Account newcomer) {}
 
     @ParameterizedTest(name = "{0}")
-    @MethodSource({"changingTheGame", "playingTheGame", "theResults", "theEditors", "invitations"})
+    @MethodSource({
+        "changingTheGame",
+        "playingTheGame",
+        "theResults",
+        "theEditors",
+        "invitations",
+        "joiningATeam",
+        "joiningSingles",
+        "addingOthers",
+        "leaving"
+    })
     void theButtonAndTheMutation_giveTheExpectedAnswer(Row row) {
-        Scene scene = scene(row.place(), row.status());
+        Scene scene = scene(row);
+        String gameId = scene.gameId();
         Account person = scene.people().get(row.person());
+        Long teamId = teamOf(gameId);
         awaitEventPublicationsDrained();
-        List<Map<String, Object>> before = stored(scene.gameId());
+        List<Map<String, Object>> before = stored(gameId);
 
-        Map<String, Object> buttons = buttons(person, scene.gameId(), row.anyOf());
+        boolean offered = offered(person, gameId, teamId, row.anyOf());
         String answer = mutationTypename(
                 person,
                 row.mutation()
                         .formatted(
-                                scene.gameId(),
+                                gameId,
                                 scene.newcomer().id(),
-                                scene.otherEditor().id()));
+                                scene.otherEditor().id(),
+                                teamId,
+                                person.id(),
+                                placeInSinglesOf(person, gameId),
+                                UUID.randomUUID()));
 
         SoftAssertions.assertSoftly(softly -> {
-            softly.assertThat(buttons.containsValue(true) ? ALLOWED : REFUSED)
-                    .as("the button")
-                    .isEqualTo(row.expected());
+            softly.assertThat(offered ? ALLOWED : REFUSED).as("the button").isEqualTo(row.expected());
             softly.assertThat(answer)
                     .as("the mutation")
                     .isEqualTo(
                             row.expected() == ALLOWED
                                     ? StringUtils.capitalize(row.field()) + "Response"
                                     : "RefusedError");
-            softly.assertThat(stored(scene.gameId()).equals(before))
+            softly.assertThat(stored(gameId).equals(before))
                     .as("what is stored is unchanged")
                     .isEqualTo(row.expected() == REFUSED);
         });
@@ -194,38 +247,130 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 row(INVITE, Action.INVITE, OWNER, ARCHIVED_LEAGUE, SCHEDULED, REFUSED));
     }
 
-    private static Row row(
-            String mutation, Action action, Person person, Place place, GameStatus status, Answer expected) {
-        return new Row(mutation, Set.of(action), person, place, status, expected);
+    private static Stream<Row> joiningATeam() {
+        return Stream.of(
+                row(JOIN_TEAM, JOINING, STRANGER, PICKUP, SCHEDULED, ALLOWED),
+                row(JOIN_TEAM, JOINING, STRANGER, MEMBER_AND_GUEST, SCHEDULED, ALLOWED),
+                row(JOIN_TEAM, JOINING, INVITED, PROTECTED, SCHEDULED, ALLOWED),
+                row(JOIN_TEAM, JOINING, EDITOR, PICKUP, FINALIZED, ALLOWED),
+                row(JOIN_TEAM, JOINING, EDITOR_BLOCKED_BY_AN_EDITOR, PICKUP, SCHEDULED, ALLOWED),
+                row(JOIN_TEAM, JOINING, STRANGER, PROTECTED, SCHEDULED, REFUSED),
+                row(JOIN_TEAM, JOINING, STRANGER, FULL_TEAM, SCHEDULED, REFUSED),
+                row(JOIN_TEAM, JOINING, ON_THE_OTHER_TEAM, PICKUP, SCHEDULED, REFUSED),
+                row(JOIN_TEAM, JOINING, STRANGER, PICKUP, CANCELLED, REFUSED),
+                row(JOIN_TEAM, JOINING, STRANGER, LEAGUE, FORFEITED, REFUSED),
+                row(JOIN_TEAM, JOINING, STRANGER, PICKUP, FINALIZED, REFUSED),
+                row(JOIN_TEAM, JOINING, STRANGER, ARCHIVED_LEAGUE, SCHEDULED, REFUSED),
+                row(JOIN_TEAM, JOINING, BLOCKED_THE_OWNER, PICKUP, SCHEDULED, REFUSED),
+                row(JOIN_TEAM, JOINING, BLOCKED_BY_AN_EDITOR, PICKUP, SCHEDULED, REFUSED),
+                row(JOIN_TEAM, JOINING, BLOCKED_BY_A_LEAGUE_ADMIN, LEAGUE, SCHEDULED, REFUSED));
     }
 
-    private static Map<String, Object> buttons(Account person, String gameId, Set<Action> actions) {
-        String questions = actions.stream()
+    private static Stream<Row> joiningSingles() {
+        return Stream.of(
+                row(JOIN_SINGLES, JOINING, STRANGER, SINGLES, SCHEDULED, ALLOWED),
+                row(JOIN_SINGLES, JOINING, STRANGER, PROTECTED_SINGLES, SCHEDULED, REFUSED),
+                row(JOIN_SINGLES, JOINING, BLOCKED_THE_OWNER, SINGLES, SCHEDULED, REFUSED),
+                row(JOIN_SINGLES, JOINING, STRANGER, SINGLES, CANCELLED, REFUSED));
+    }
+
+    private static Stream<Row> addingOthers() {
+        return Stream.of(
+                row(ADD_TO_TEAM, Action.ADD_PARTICIPANTS, EDITOR, PICKUP, SCHEDULED, ALLOWED),
+                row(ADD_TO_TEAM, Action.ADD_PARTICIPANTS, LEAGUE_ADMIN, LEAGUE, SCHEDULED, ALLOWED),
+                row(ADD_TO_TEAM, Action.ADD_PARTICIPANTS, PLAYER, PICKUP, SCHEDULED, REFUSED),
+                row(ADD_TO_TEAM, Action.ADD_PARTICIPANTS, EDITOR, PICKUP, CANCELLED, REFUSED),
+                row(ADD_TEAM, Action.ADD_PARTICIPANTS, OWNER, PICKUP, SCHEDULED, ALLOWED),
+                row(ADD_TEAM, Action.ADD_PARTICIPANTS, PLAYER, PICKUP, SCHEDULED, REFUSED),
+                row(ADD_TEAM, Action.ADD_PARTICIPANTS, OWNER, PICKUP, CANCELLED, REFUSED));
+    }
+
+    private static Stream<Row> leaving() {
+        return Stream.of(
+                row(LEAVE_TEAM, LEAVING, PLAYER, PICKUP, SCHEDULED, ALLOWED),
+                row(LEAVE_TEAM, LEAVING, PLAYER, PICKUP, CANCELLED, ALLOWED),
+                row(LEAVE_TEAM, LEAVING, PLAYER, LEAGUE, SCHEDULED, ALLOWED),
+                row(LEAVE_TEAM, LEAVING, PLAYER, PICKUP, FINALIZED, REFUSED),
+                row(LEAVE_TEAM, LEAVING, PLAYER, ARCHIVED_LEAGUE, SCHEDULED, REFUSED),
+                row(LEAVE_SINGLES, LEAVING, PLAYER, SINGLES, SCHEDULED, ALLOWED),
+                row(LEAVE_SINGLES, LEAVING, PLAYER, SINGLES, FINALIZED, REFUSED),
+                row(LEAVE_SINGLES, LEAVING, PLAYER, ARCHIVED_SINGLES, SCHEDULED, REFUSED));
+    }
+
+    private static Row row(
+            String mutation, Action action, Person person, Place place, GameStatus status, Answer expected) {
+        return row(mutation, Set.of(action), person, place, status, expected);
+    }
+
+    private static Row row(
+            String mutation, Set<Action> anyOf, Person person, Place place, GameStatus status, Answer expected) {
+        return new Row(mutation, anyOf, person, place, status, expected);
+    }
+
+    private static boolean offered(Account person, String gameId, Long teamId, Set<Action> actions) {
+        String ofGame = actions.stream()
                 .map(action -> "%1$s: can(action: %1$s)".formatted(action))
                 .collect(Collectors.joining(" "));
-        return field(body(person, "query { game(id: %s) { %s } }".formatted(gameId, questions)), "game");
+        Map<String, Object> game =
+                field(body(person, "query { game(id: %s) { %s } }".formatted(gameId, ofGame)), "game");
+        return game.containsValue(true)
+                || teamId != null && actions.contains(Action.JOIN) && offeredToJoin(person, gameId, teamId);
+    }
+
+    private static boolean offeredToJoin(Account person, String gameId, Long teamId) {
+        Map<String, Object> game = field(body(person, """
+                        query { game(id: %s) { participants(first: 10) { edges { node {
+                          ... on TeamInstance { id can(action: JOIN) }
+                        } } } } }
+                        """.formatted(gameId)), "game");
+        return ((List<?>) map(game.get("participants")).get("edges"))
+                .stream()
+                        .map(edge -> map(map(edge).get("node")))
+                        .filter(team -> teamId.toString().equals(team.get("id")))
+                        .anyMatch(team -> (boolean) team.get("can"));
     }
 
     private List<Map<String, Object>> stored(String gameId) {
         return Stream.of(
                         "SELECT * FROM game WHERE id = ?",
                         "SELECT * FROM game_member WHERE game_id = ? ORDER BY id",
-                        "SELECT * FROM game_invitation WHERE game_id = ? ORDER BY id")
+                        "SELECT * FROM game_invitation WHERE game_id = ? ORDER BY id",
+                        "SELECT * FROM team_instance WHERE game_id = ? ORDER BY id",
+                        """
+                        SELECT m.* FROM team_instance_members m JOIN team_instance t ON t.id = m.team_instance_id
+                        WHERE t.game_id = ? ORDER BY m.team_instance_id, m.user_id
+                        """,
+                        "SELECT * FROM individual_participant WHERE game_id = ? ORDER BY id")
                 .flatMap(query -> jdbcTemplate.queryForList(query, Long.parseLong(gameId)).stream())
                 .toList();
     }
 
-    private Scene scene(Place place, GameStatus status) {
+    private Scene scene(Row row) {
+        Place place = row.place();
         Account owner = account("match-owner");
         Map<Person, Account> people = new EnumMap<>(Person.class);
         people.put(OWNER, owner);
         return switch (place) {
-            case PICKUP -> {
-                String gameId = createPublicBasketballGameAndGetId(owner.tester());
-                people.put(PLAYER, playerOf(gameId, owner));
-                yield finished(gameId, status, people);
+            case PICKUP -> finished(teamGame(owner, "basketball", "FIVE_ON_FIVE", "PUBLIC"), row, people);
+            case PROTECTED -> finished(teamGame(owner, "basketball", "FIVE_ON_FIVE", "PROTECTED"), row, people);
+            case FULL_TEAM -> {
+                String gameId = teamGame(owner, "tennis", "DOUBLES", "PUBLIC");
+                change(owner, addTo(teamOf(gameId), account("match-first-teammate")));
+                change(owner, addTo(teamOf(gameId), account("match-second-teammate")));
+                yield finished(gameId, row, people);
             }
-            case LOGGED -> finished(logTennisSingles(owner, me(), guest("Dave"), false), status, people);
+            case MEMBER_AND_GUEST -> {
+                String gameId = teamGame(owner, "tennis", "DOUBLES", "PUBLIC");
+                change(owner, addTo(teamOf(gameId), account("match-teammate")));
+                change(
+                        owner,
+                        "addGuestToTeamInstance(input: { teamInstanceId: %d, displayName: \"Dave\" })"
+                                .formatted(teamOf(gameId)));
+                yield finished(gameId, row, people);
+            }
+            case SINGLES -> finished(game(owner, "tennis", "SINGLES", "PUBLIC"), row, people);
+            case PROTECTED_SINGLES -> finished(game(owner, "tennis", "SINGLES", "PROTECTED"), row, people);
+            case LOGGED -> finished(logTennisSingles(owner, me(), guest("Dave"), false), row, people);
             case LEAGUE, ARCHIVED_LEAGUE -> {
                 LeagueTestFixtures leagues = new LeagueTestFixtures(owner.tester());
                 String leagueId = leagues.createLeague(leagues.createOrganization("Match Org"), "Match", "PUBLIC");
@@ -241,13 +386,13 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                         leagues.createTeam(seasonId, "Away"),
                         "PUBLIC",
                         yesterday());
-                Scene scene = finished(gameId, status, people);
+                Scene scene = finished(gameId, row, people);
                 if (place == ARCHIVED_LEAGUE) {
                     change(owner, "archiveLeague(leagueId: %s)".formatted(leagueId));
                 }
                 yield scene;
             }
-            case GROUP, ARCHIVED_GROUP -> {
+            case GROUP, ARCHIVED_GROUP, ARCHIVED_SINGLES -> {
                 Account groupOwner = account("match-group-owner");
                 GroupTestFixtures groups = new GroupTestFixtures(groupOwner.tester());
                 String groupId = groups.createGroup("Match");
@@ -256,13 +401,17 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 groups.addGroupMember(groupId, admin.id());
                 groups.promoteToGroupAdmin(groupId, admin.id());
                 people.put(GROUP_ADMIN, admin);
-                String gameId = gameFromSeries(owner, groups.createGameSeries(groupId));
+                String gameId = gameFromSeries(
+                        owner,
+                        place == ARCHIVED_SINGLES
+                                ? groups.createSinglesSeries(groupId)
+                                : groups.createGameSeries(groupId));
                 jdbcTemplate.update(
                         "UPDATE game SET start_date = ? WHERE id = ?",
                         Timestamp.from(yesterday()),
                         Long.parseLong(gameId));
-                Scene scene = finished(gameId, status, people);
-                if (place == ARCHIVED_GROUP) {
+                Scene scene = finished(gameId, row, people);
+                if (place != GROUP) {
                     change(groupOwner, "archiveGroup(groupId: %s)".formatted(groupId));
                 }
                 yield scene;
@@ -270,7 +419,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
         };
     }
 
-    private Scene finished(String gameId, GameStatus status, Map<Person, Account> people) {
+    private Scene finished(String gameId, Row row, Map<Person, Account> people) {
         Account owner = people.get(OWNER);
         Account editor = account("match-editor");
         Account otherEditor = account("match-other-editor");
@@ -278,8 +427,43 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
             change(owner, ADD_EDITOR.formatted(gameId, each.id()));
         }
         people.put(EDITOR, editor);
-        bringTo(status, owner, gameId);
+        if (!people.containsKey(row.person())) {
+            people.put(row.person(), arrived(row.person(), gameId, people));
+        }
+        bringTo(row.status(), owner, gameId);
         return new Scene(gameId, people, otherEditor, account("match-newcomer"));
+    }
+
+    private Account arrived(Person person, String gameId, Map<Person, Account> people) {
+        Account owner = people.get(OWNER);
+        Account arrived = account("match-person");
+        switch (person) {
+            case STRANGER -> {}
+            case PLAYER -> {
+                if (teamOf(gameId) == null) {
+                    change(owner, JOIN_SINGLES.formatted(gameId, null, null, null, arrived.id()));
+                } else {
+                    change(owner, addTo(teamOf(gameId), arrived));
+                }
+            }
+            case ON_THE_OTHER_TEAM -> change(owner, addTo(otherTeamOf(gameId), arrived));
+            case INVITED -> {
+                change(owner, INVITE.formatted(gameId, arrived.id()));
+                change(
+                        arrived,
+                        "acceptGameInvitation(input: { invitationId: %d })".formatted(invitationOf(arrived, gameId)));
+            }
+            case BLOCKED_THE_OWNER -> block(arrived, owner);
+            case BLOCKED_BY_AN_EDITOR -> block(people.get(EDITOR), arrived);
+            case BLOCKED_BY_A_LEAGUE_ADMIN -> block(people.get(LEAGUE_ADMIN), arrived);
+            case EDITOR_BLOCKED_BY_AN_EDITOR -> {
+                change(owner, ADD_EDITOR.formatted(gameId, arrived.id()));
+                block(people.get(EDITOR), arrived);
+            }
+            case OWNER, EDITOR, LEAGUE_ADMIN, GROUP_ADMIN ->
+                throw new IllegalStateException(person + " belongs to the place");
+        }
+        return arrived;
     }
 
     private void bringTo(GameStatus status, Account owner, String gameId) {
@@ -300,17 +484,28 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
         assertThat(statusOf(gameId)).isEqualTo(status.name());
     }
 
-    private Account playerOf(String gameId, Account owner) {
-        Account player = account("match-player");
-        change(
+    private static String game(Account owner, String sport, String format, String visibility) {
+        Map<String, Object> created = mutation(
                 owner,
-                "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"Home\" } })"
-                        .formatted(UUID.randomUUID(), gameId));
-        change(
-                owner,
-                "addUserToTeamInstance(input: { teamInstanceId: %d, userId: %d })"
-                        .formatted(teamOf(gameId), player.id()));
-        return player;
+                "createGame(input: { %s: { requestId: \"%s\", startDate: \"%s\", metadata: { format: %s }, visibility: %s } })"
+                        .formatted(sport, UUID.randomUUID(), yesterday(), format, visibility),
+                "... on CreateGameResponse { game { id } }");
+        return (String) map(created.get("game")).get("id");
+    }
+
+    private static String teamGame(Account owner, String sport, String format, String visibility) {
+        String gameId = game(owner, sport, format, visibility);
+        for (String name : List.of("Home", "Away")) {
+            change(
+                    owner,
+                    "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"%s\" } })"
+                            .formatted(UUID.randomUUID(), gameId, name));
+        }
+        return gameId;
+    }
+
+    private static String addTo(Long teamId, Account player) {
+        return "addUserToTeamInstance(input: { teamInstanceId: %d, userId: %d })".formatted(teamId, player.id());
     }
 
     private String statusOf(String gameId) {
@@ -321,6 +516,27 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
     private Long teamOf(String gameId) {
         return jdbcTemplate.queryForObject(
                 "SELECT min(id) FROM team_instance WHERE game_id = ?", Long.class, Long.parseLong(gameId));
+    }
+
+    private Long otherTeamOf(String gameId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT max(id) FROM team_instance WHERE game_id = ?", Long.class, Long.parseLong(gameId));
+    }
+
+    private Long invitationOf(Account person, String gameId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT id FROM game_invitation WHERE game_id = ? AND invitee_id = ?",
+                Long.class,
+                Long.parseLong(gameId),
+                person.id());
+    }
+
+    private Long placeInSinglesOf(Account person, String gameId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT min(id) FROM individual_participant WHERE game_id = ? AND user_id = ?",
+                Long.class,
+                Long.parseLong(gameId),
+                person.id());
     }
 
     private static void change(Account caller, String call) {

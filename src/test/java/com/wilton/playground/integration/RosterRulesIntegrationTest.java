@@ -1,23 +1,19 @@
 package com.wilton.playground.integration;
 
-import static com.wilton.playground.integration.ArchiveRaceSupport.WAITER_SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
 
 class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
@@ -28,6 +24,11 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
     private static final String UPDATE_MANY =
             "updateGameParticipants(input: { teamInstances: { teamInstances: [{ id: $home, name: \"Renamed\" }, { id: $away, userIds: [$users] }] } })";
     private static final String ADD_USER = "addUserToTeamInstance(input: { teamInstanceId: $away, userId: $users })";
+    private static final String ADD_TO_HOME = "addUserToTeamInstance(input: { teamInstanceId: $home, userId: $users })";
+    private static final String CANCEL = "cancelGame(input: { gameId: $game })";
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     private Account owner;
     private Account player;
@@ -114,8 +115,27 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
         }
 
         @Test
-        void joiningTheOtherTeamToo_isInput_andNothingIsSaved() {
-            assertNothingSaved("InputError", player, teams.in(ADD_USER, player));
+        void joiningTheOtherTeamToo_isRefused_andNothingIsSaved() {
+            assertNothingSaved("RefusedError", player, teams.in(ADD_USER, player));
+        }
+
+        @Test
+        void joiningTheirOwnTeamAgain_works_andNothingIsSaved() {
+            assertNothingSaved("AddUserToTeamInstanceResponse", player, teams.in(ADD_TO_HOME, player));
+        }
+
+        @Test
+        void anOrganizerTakesAPlayerOffACancelledGame() {
+            assertThat(mutationTypename(owner, teams.in(CANCEL))).isEqualTo("CancelGameResponse");
+
+            assertThat(mutationTypename(
+                            owner,
+                            teams.in(
+                                    "removeUserFromTeamInstance(input: { teamInstanceId: $home, userId: $users })",
+                                    player)))
+                    .isEqualTo("RemoveUserFromTeamInstanceResponse");
+
+            assertThat(rosterOf(teams.home())).isEmpty();
         }
 
         @Test
@@ -196,7 +216,7 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
         void someoneHiddenFromTheOwner_alreadyOnThatTeam_isRefusedLikeAMissingPerson(boolean ownerBlocks) {
             blockBetweenOwnerAndPlayer(ownerBlocks);
 
-            assertRefusedLikeAMissingPerson(player, account -> teams.in(ADD_USER.replace("$away", "$home"), account));
+            assertRefusedLikeAMissingPerson(player, account -> teams.in(ADD_TO_HOME, account));
         }
 
         @Test
@@ -207,44 +227,46 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
         }
 
         @Test
-        void onePersonAddedToBothTeamsAtOnce_endsUpOnOne() throws Exception {
-            List<String> answers = atOnce(
-                    () -> mutationTypename(owner, teams.in(ADD_USER.replace("$away", "$home"), other)),
+        void onePersonJoinsBothTeamsAtOnce_theSecondWaitsForTheGame_andIsRefused() throws Exception {
+            List<String> answers = oneAfterTheOtherWaited(
+                    () -> mutationTypename(other, teams.in(ADD_TO_HOME, other)),
                     () -> mutationTypename(other, teams.in(ADD_USER, other)));
 
-            assertThat(answers).containsExactlyInAnyOrder("AddUserToTeamInstanceResponse", "InputError");
-            assertThat(jdbcTemplate.queryForObject(
-                            "SELECT count(*) FROM team_instance_members WHERE user_id = ?", Long.class, other.id()))
-                    .isOne();
+            assertThat(answers).containsExactly("AddUserToTeamInstanceResponse", "RefusedError");
+            assertThat(rosterOf(teams.home())).containsExactlyInAnyOrder(player.id(), other.id());
+            assertThat(rosterOf(teams.away())).isEmpty();
         }
 
         @Test
-        void twoPeopleAtOnceForTheLastPlace_oneGetsIt_theOtherIsRefused() throws Exception {
-            Account late = account("roster-rules-late");
-            assertThat(mutationTypename(owner, teams.in(ADD_USER, owner))).isEqualTo("AddUserToTeamInstanceResponse");
+        void aJoinWaitsWhileTheOwnerCancels_andIsRefused() throws Exception {
+            List<String> answers = oneAfterTheOtherWaited(
+                    () -> mutationTypename(owner, teams.in(CANCEL)),
+                    () -> mutationTypename(other, teams.in(ADD_TO_HOME, other)));
 
-            List<String> answers = atOnce(
-                    () -> mutationTypename(other, teams.in(ADD_USER, other)),
-                    () -> mutationTypename(late, teams.in(ADD_USER, late)));
-
-            assertThat(answers).containsExactlyInAnyOrder("AddUserToTeamInstanceResponse", "RefusedError");
-            assertThat(rosterOf(teams.away())).hasSize(2).contains(owner.id());
+            assertThat(answers).containsExactly("CancelGameResponse", "RefusedError");
+            assertThat(rosterOf(teams.home())).containsExactly(player.id());
         }
 
-        private List<String> atOnce(Callable<String> one, Callable<String> two) throws Exception {
-            CountDownLatch start = new CountDownLatch(1);
-            try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
-                Future<String> first = pool.submit(() -> {
-                    start.await();
-                    return one.call();
-                });
-                Future<String> second = pool.submit(() -> {
-                    start.await();
-                    return two.call();
-                });
-                start.countDown();
-                return List.of(
-                        first.get(WAITER_SECONDS, TimeUnit.SECONDS), second.get(WAITER_SECONDS, TimeUnit.SECONDS));
+        @Test
+        void twoPeopleAtOnceForTheLastPlace_theFirstGetsIt_theOtherIsRefused() throws Exception {
+            Account late = account("roster-rules-late");
+
+            List<String> answers = oneAfterTheOtherWaited(
+                    () -> mutationTypename(other, teams.in(ADD_TO_HOME, other)),
+                    () -> mutationTypename(late, teams.in(ADD_TO_HOME, late)));
+
+            assertThat(answers).containsExactly("AddUserToTeamInstanceResponse", "RefusedError");
+            assertThat(rosterOf(teams.home())).containsExactlyInAnyOrder(player.id(), other.id());
+        }
+
+        private List<String> oneAfterTheOtherWaited(Callable<String> first, Callable<String> second) throws Exception {
+            try (GameRowLockGate gate = GameRowLockGate.holding(
+                    transactionManager,
+                    jdbcTemplate,
+                    "game",
+                    () -> jdbcTemplate.queryForObject(
+                            "SELECT id FROM game WHERE id = ? FOR UPDATE", Long.class, Long.valueOf(teams.game())))) {
+                return gate.runInQueueOrder(first, second);
             }
         }
 

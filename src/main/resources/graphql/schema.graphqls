@@ -355,9 +355,9 @@ type Mutation {
   individual: a caller who is not the Game's owner, an editor, or an admin of its League or Group may add only themselves, where the Game lets them join.
   Each account added by someone else to a game whose result was entered after it was played is told with an
   AddedToGameNotification the first time it is added to that game.
-  Refused when the game is gone or takes the other kind of participant, the caller may not add one of the accounts, one
-  of them took itself off a game whose result was entered after it was played, both singles sides of such a game are
-  taken, or the Game's League or Group is archived.
+  Refused when the game is gone, cancelled, forfeited or takes the other kind of participant, the caller may not add one
+  of the accounts, one of them took itself off a game whose result was entered after it was played, both singles sides of
+  such a game are taken, or the Game's League or Group is archived.
   """
   addGameParticipant(input: AddGameParticipantInput!): AddGameParticipantResult!
   """
@@ -391,8 +391,9 @@ type Mutation {
   A caller who is not the Game's owner, an editor, or an admin of its League or Group may add only themselves, where the Game lets them join.
   Each account added by someone else to a game whose result was entered after it was played is told with an
   AddedToGameNotification the first time it is added to that game.
-  Refused when the team is full or gone, the caller may not add the account, the account took itself off a game whose
-  result was entered after it was played, or the Game's League or Group is archived.
+  Refused when the team is full or gone, the Game is cancelled or forfeited, the caller may not add the account, the
+  account took itself off a game whose result was entered after it was played, or the Game's League or Group is archived.
+  Someone who is on the team already counts as added.
   """
   addUserToTeamInstance(input: AddUserToTeamInstanceInput!): AddUserToTeamInstanceResult!
   """
