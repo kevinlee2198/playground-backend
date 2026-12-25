@@ -6,13 +6,7 @@ import com.wilton.playground.common.domain.geo.Location;
 import com.wilton.playground.core.controller.dto.UpdateGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.GameMetadataInputGraphQLDto;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
-import com.wilton.playground.core.service.dto.sport.BaseballGameMetadataRequest;
-import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
-import com.wilton.playground.core.service.dto.sport.FootballGameMetadataRequest;
-import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
-import com.wilton.playground.core.service.dto.sport.PickleballGameMetadataRequest;
-import com.wilton.playground.core.service.dto.sport.TennisGameMetadataRequest;
-import com.wilton.playground.core.service.dto.sport.VolleyballGameMetadataRequest;
+import com.wilton.playground.core.service.dto.sport.GameMetadataUpdate;
 import org.springframework.core.convert.converter.Converter;
 import org.springframework.graphql.data.ArgumentValue;
 
@@ -32,13 +26,10 @@ public class UpdateGameInputGraphQLDtoToUpdateGameRequest
         destination.setStatEntryMode(source.statEntryMode());
 
         if (source.metadata() != null && source.metadata().isPresent()) {
-            GameMetadataInputGraphQLDto metadataInput = source.metadata().value();
-            if (metadataInput != null) {
-                GameMetadataRequest metadataRequest = convertMetadataInput(metadataInput);
-                destination.setMetadata(ArgumentValue.ofNullable(metadataRequest));
-            } else {
-                destination.setMetadata(ArgumentValue.ofNullable(null));
-            }
+            destination.setMetadata(ArgumentValue.ofNullable(
+                    convertMetadataInput(source.metadata().value())));
+        } else if (source.metadata() != null && source.metadata().isEmpty()) {
+            destination.setMetadata(ArgumentValue.ofNullable(null));
         } else {
             destination.setMetadata(ArgumentValue.omitted());
         }
@@ -58,30 +49,24 @@ public class UpdateGameInputGraphQLDtoToUpdateGameRequest
         }
     }
 
-    private GameMetadataRequest convertMetadataInput(GameMetadataInputGraphQLDto input) {
+    private GameMetadataUpdate convertMetadataInput(GameMetadataInputGraphQLDto input) {
         if (input.baseball() != null) {
-            return new BaseballGameMetadataRequest(input.baseball().innings());
+            return new GameMetadataUpdate.Baseball(input.baseball().innings());
         } else if (input.basketball() != null) {
-            return new BasketballGameMetadataRequest(
-                    input.basketball().format(), input.basketball().periods());
+            return new GameMetadataUpdate.Basketball(input.basketball().periods());
         } else if (input.tennis() != null) {
-            return new TennisGameMetadataRequest(
-                    input.tennis().format(),
-                    input.tennis().bestOf(),
-                    input.tennis().tiebreakFinalSet());
+            return new GameMetadataUpdate.Tennis(
+                    input.tennis().bestOf(), input.tennis().tiebreakFinalSet());
         } else if (input.football() != null) {
-            return new FootballGameMetadataRequest(
-                    input.football().format(), input.football().periods());
+            return new GameMetadataUpdate.Football(input.football().periods());
         } else if (input.pickleball() != null) {
-            return new PickleballGameMetadataRequest(
-                    input.pickleball().format(),
+            return new GameMetadataUpdate.Pickleball(
                     input.pickleball().bestOf(),
                     input.pickleball().pointsPerGame(),
                     input.pickleball().winByTwo(),
                     input.pickleball().scoringType());
         } else if (input.volleyball() != null) {
-            return new VolleyballGameMetadataRequest(
-                    input.volleyball().format(),
+            return new GameMetadataUpdate.Volleyball(
                     input.volleyball().bestOf(),
                     input.volleyball().pointsPerSet(),
                     input.volleyball().pointsPerFinalSet(),

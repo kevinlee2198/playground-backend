@@ -29,6 +29,7 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.domain.geo.Location;
 import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.exception.InputNotAcceptedException;
+import com.wilton.playground.common.exception.NullNotAllowedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.SizeException;
 import com.wilton.playground.common.exception.WrongStateException;
@@ -77,6 +78,7 @@ import com.wilton.playground.core.service.dto.GameSearchResult;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
 import com.wilton.playground.core.service.dto.UpdateGameRequest;
 import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
+import com.wilton.playground.core.service.dto.sport.GameMetadataUpdate;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.UserPreferencesService;
@@ -1117,7 +1119,7 @@ class GameServiceImplTest {
         @Test
         void updateGame_eachChangedField_pushesOneGameUpdate() {
             stubSavedLocation(9L);
-            var metadata = new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 2);
+            var metadata = new GameMetadataUpdate.Basketball(ArgumentValue.ofNullable(2));
             Map<String, Consumer<UpdateGameRequest>> changes = Map.of(
                     "startDate", r -> r.setStartDate(ArgumentValue.ofNullable(Instant.parse("2025-06-01T13:00:00Z"))),
                     "location", r -> r.setLocation(ArgumentValue.ofNullable(new Location())),
@@ -1150,7 +1152,7 @@ class GameServiceImplTest {
             request.setStartDate(ArgumentValue.ofNullable(game.getStartDate()));
             request.setLocation(ArgumentValue.ofNullable(new Location()));
             request.setMetadata(
-                    ArgumentValue.ofNullable(new BasketballGameMetadataRequest(BasketballFormat.FIVE_ON_FIVE, 4)));
+                    ArgumentValue.ofNullable(new GameMetadataUpdate.Basketball(ArgumentValue.ofNullable(4))));
             request.setVisibility(ArgumentValue.ofNullable(game.getVisibility()));
             request.setStatEntryMode(ArgumentValue.ofNullable(game.getStatEntryMode()));
             request.setDescription(ArgumentValue.ofNullable("Bring water"));
@@ -1159,6 +1161,26 @@ class GameServiceImplTest {
             gameService.updateGame(createOmittedUpdateRequest(1L), TestConstants.principal(1L));
 
             verifyNoInteractions(gameEventPublisher);
+        }
+
+        @Test
+        void updateGame_nullForASettingThatCannotBeEmpty_isRefused() {
+            Map<String, Consumer<UpdateGameRequest>> nulls = Map.of(
+                    "metadata", r -> r.setMetadata(ArgumentValue.ofNullable(null)),
+                    "visibility", r -> r.setVisibility(ArgumentValue.ofNullable(null)),
+                    "statEntryMode", r -> r.setStatEntryMode(ArgumentValue.ofNullable(null)));
+
+            nulls.forEach((field, setNull) -> {
+                updatableGame();
+                UpdateGameRequest request = createOmittedUpdateRequest(1L);
+                setNull.accept(request);
+
+                assertThatThrownBy(() -> gameService.updateGame(request, TestConstants.principal(1L)))
+                        .as(field)
+                        .isInstanceOf(NullNotAllowedException.class);
+            });
+            verifyNoInteractions(gameMetadataService, gameEventPublisher);
+            verify(gameRepository, never()).save(any());
         }
 
         private Game updatableGame() {

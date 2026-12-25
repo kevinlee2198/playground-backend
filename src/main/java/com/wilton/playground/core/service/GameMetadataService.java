@@ -5,6 +5,7 @@ import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.sport.GameMetadataEntity;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
+import com.wilton.playground.core.service.dto.sport.GameMetadataUpdate;
 import java.util.Collection;
 import org.springframework.data.domain.Window;
 
@@ -15,11 +16,11 @@ public interface GameMetadataService {
     GameMetadataEntity createGameMetadata(Game game, GameMetadataRequest request);
 
     /**
-     * Sets the settings that the request gives; a null one keeps its value, and so does the format.
+     * An omitted setting keeps its value and null clears it. Tennis settings cannot be cleared.
      *
-     * @return whether a setting got a new value
+     * @return whether a setting changed
      */
-    boolean updateGameMetadata(Game game, GameMetadataRequest request);
+    boolean updateGameMetadata(Game game, GameMetadataUpdate update);
 
     Window<GameMetadataEntity> getGameMetadata(Collection<Long> gameIds, SportType sportType, Scrollable scrollable);
 }
