@@ -1137,7 +1137,7 @@ input UpdateGameInput {
 Sport-specific game configuration for updates. Exactly one must be provided.
 Must match the game's sport type.
 In `updateGame` an omitted setting is unchanged and null clears it, except in tennis, where null is refused.
-The format cannot be changed.
+`updateGame` never changes the format: one that is sent is ignored.
 """
 input GameMetadataInput @oneOf {
   baseball: BaseballGameMetadataInput
