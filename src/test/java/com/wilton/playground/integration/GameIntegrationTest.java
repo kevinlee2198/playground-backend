@@ -6,16 +6,22 @@ import static com.wilton.playground.integration.StatsTestClient.save;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 class GameIntegrationTest extends AbstractIntegrationTest {
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     private String createBasketballGameAndGetId(HttpGraphQlTester tester) {
         return tester.document("""
@@ -456,6 +462,45 @@ class GameIntegrationTest extends AbstractIntegrationTest {
                               }
                             }
                             """.formatted(gameId, location)).execute();
+        }
+
+        @Test
+        void clearingThePeriods_isSaved_andTheOtherSettingsStay() {
+            HttpGraphQlTester tester = authenticatedTester(USER_ID);
+            String gameId = createBasketballGameAndGetId(tester);
+
+            updateBasketballSettings(tester, gameId, "periods: 4");
+            assertThat(storedBasketballSettings(gameId)).containsEntry("periods", 4);
+            long revision = gameRevision(tester, gameId);
+
+            updateBasketballSettings(tester, gameId, "format: THREE_ON_THREE");
+            assertThat(storedBasketballSettings(gameId))
+                    .containsEntry("periods", 4)
+                    .containsEntry("format", "FIVE_ON_FIVE");
+            assertThat(gameRevision(tester, gameId)).isEqualTo(revision);
+
+            updateBasketballSettings(tester, gameId, "periods: null");
+            assertThat(storedBasketballSettings(gameId))
+                    .containsEntry("periods", null)
+                    .containsEntry("format", "FIVE_ON_FIVE");
+            assertThat(gameRevision(tester, gameId)).isGreaterThan(revision);
+        }
+
+        private void updateBasketballSettings(HttpGraphQlTester tester, String gameId, String settings) {
+            tester.document("""
+                            mutation {
+                              updateGame(input: { id: %s, metadata: { basketball: { %s } } }) { __typename }
+                            }
+                            """.formatted(gameId, settings))
+                    .execute()
+                    .path("updateGame.__typename")
+                    .entity(String.class)
+                    .isEqualTo("UpdateGameResponse");
+        }
+
+        private Map<String, Object> storedBasketballSettings(String gameId) {
+            return jdbcTemplate.queryForMap(
+                    "select format, periods from basketball_game_metadata where game_id = ?", Long.valueOf(gameId));
         }
 
         @Test
