@@ -401,6 +401,7 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
                     newUrl = URI.create(currentUrl).resolve(newUrl).toString();
                 }
 
+                validateUrlLength(newUrl);
                 validateScheme(newUrl);
                 parseUri(newUrl);
                 currentUrl = newUrl;
