@@ -48,10 +48,14 @@ class GameMemberIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    private void expectForbidden(HttpGraphQlTester.Response response) {
-        response.errors()
-                .expect(error -> "FORBIDDEN".equals(error.getExtensions().get("classification")))
-                .verify();
+    private static void expectRefused(HttpGraphQlTester tester, String mutation, String gameId, Long userId) {
+        tester.document("""
+                        mutation { %s(input: { gameId: %s, userId: %d }) { __typename } }
+                        """.formatted(mutation, gameId, userId))
+                .execute()
+                .path(mutation + ".__typename")
+                .entity(String.class)
+                .isEqualTo("RefusedError");
     }
 
     @Nested
@@ -114,18 +118,7 @@ class GameMemberIntegrationTest extends AbstractIntegrationTest {
 
             addGameEditorAndGetId(ownerTester, gameId, editorId);
 
-            expectForbidden(
-                    editorTester.document("""
-                            mutation {
-                              addGameEditor(input: { gameId: %s, userId: %d }) {
-                                ... on AddGameEditorResponse {
-                                  gameMember {
-                                    id
-                                  }
-                                }
-                              }
-                            }
-                            """.formatted(gameId, user3Id)).execute());
+            expectRefused(editorTester, "addGameEditor", gameId, user3Id);
         }
 
         @Test
@@ -139,18 +132,7 @@ class GameMemberIntegrationTest extends AbstractIntegrationTest {
             provisionUser(editorTester);
             Long editorId = getCurrentUserId(editorTester);
 
-            expectForbidden(
-                    nonMemberTester.document("""
-                            mutation {
-                              addGameEditor(input: { gameId: %s, userId: %d }) {
-                                ... on AddGameEditorResponse {
-                                  gameMember {
-                                    id
-                                  }
-                                }
-                              }
-                            }
-                            """.formatted(gameId, editorId)).execute());
+            expectRefused(nonMemberTester, "addGameEditor", gameId, editorId);
         }
     }
 
@@ -207,16 +189,7 @@ class GameMemberIntegrationTest extends AbstractIntegrationTest {
             addGameEditorAndGetId(ownerTester, gameId, editorId);
             addGameEditorAndGetId(ownerTester, gameId, editor2Id);
 
-            expectForbidden(
-                    editorTester.document("""
-                            mutation {
-                              removeGameEditor(input: { gameId: %s, userId: %d }) {
-                                ... on RemoveGameEditorResponse {
-                                  id
-                                }
-                              }
-                            }
-                            """.formatted(gameId, editor2Id)).execute());
+            expectRefused(editorTester, "removeGameEditor", gameId, editor2Id);
         }
     }
 
@@ -279,18 +252,7 @@ class GameMemberIntegrationTest extends AbstractIntegrationTest {
 
             addGameEditorAndGetId(ownerTester, gameId, editorId);
 
-            expectForbidden(
-                    editorTester.document("""
-                            mutation {
-                              transferGameOwnership(input: { gameId: %s, userId: %d }) {
-                                ... on TransferGameOwnershipResponse {
-                                  gameMember {
-                                    id
-                                  }
-                                }
-                              }
-                            }
-                            """.formatted(gameId, newOwnerId)).execute());
+            expectRefused(editorTester, "transferGameOwnership", gameId, newOwnerId);
         }
     }
 

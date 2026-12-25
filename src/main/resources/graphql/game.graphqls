@@ -1354,9 +1354,9 @@ type TransferGameOwnershipResponse {
   gameMember: GameMember!
 }
 
-union AddGameEditorResult = AddGameEditorResponse | GameNotFoundError | UserNotFoundError
-union RemoveGameEditorResult = RemoveGameEditorResponse | GameNotFoundError | UserNotFoundError
-union TransferGameOwnershipResult = TransferGameOwnershipResponse | GameNotFoundError | UserNotFoundError
+union AddGameEditorResult = AddGameEditorResponse | RefusedError
+union RemoveGameEditorResult = RemoveGameEditorResponse | RefusedError
+union TransferGameOwnershipResult = TransferGameOwnershipResponse | RefusedError
 
 interface GameEvent {
   """The game this event belongs to."""
@@ -1507,22 +1507,15 @@ input CancelGameInvitationInput {
 }
 
 type SendGameInvitationResponse {
-  """Null when the invitation was silently skipped (self-invite or invitee is already a manager)."""
-  invitation: GameInvitation
-}
-
-"""Per-invitee result for bulk invitation sending."""
-type SendGameInvitationItemResult {
-  """The user ID this result corresponds to."""
-  userId: ID!
-  """The created/updated invitation, if successful."""
-  invitation: GameInvitation
-  """The error, if this invitee could not be invited."""
-  error: Error
+  """The person's open invitation, whether it was sent now or before."""
+  invitation: GameInvitation!
 }
 
 type SendGameInvitationsResponse {
-  results: [SendGameInvitationItemResult!]!
+  """The open invitation of everyone asked who has one now, whether it was sent now or before."""
+  invitations: [GameInvitation!]!
+  """The people asked who have no open invitation now. Why is never said."""
+  notInvited: [ID!]!
 }
 
 type AcceptGameInvitationResponse {
@@ -1558,8 +1551,8 @@ type GameCompleteError implements Error {
   message: String!
 }
 
-union SendGameInvitationResult = SendGameInvitationResponse | GameNotFoundError | UserNotFoundError | AlreadyInvitedError | AlreadyParticipantError | UserBlockedError | GameCompleteError | GameReadOnlyError
-union SendGameInvitationsResult = SendGameInvitationsResponse | GameNotFoundError | GameCompleteError | GameReadOnlyError
-union AcceptGameInvitationResult = AcceptGameInvitationResponse | InvitationNotFoundError | InvalidInvitationStatusError
-union DeclineGameInvitationResult = DeclineGameInvitationResponse | InvitationNotFoundError | InvalidInvitationStatusError
-union CancelGameInvitationResult = CancelGameInvitationResponse | InvitationNotFoundError | InvalidInvitationStatusError
+union SendGameInvitationResult = SendGameInvitationResponse | RefusedError
+union SendGameInvitationsResult = SendGameInvitationsResponse | RefusedError
+union AcceptGameInvitationResult = AcceptGameInvitationResponse | RefusedError
+union DeclineGameInvitationResult = DeclineGameInvitationResponse | RefusedError
+union CancelGameInvitationResult = CancelGameInvitationResponse | RefusedError

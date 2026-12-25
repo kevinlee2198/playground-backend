@@ -1,12 +1,7 @@
 package com.wilton.playground.core.controller;
 
-import static com.wilton.playground.core.security.GameVisibilityAttributeMaps.GAME_RESOURCE_NAME;
-
 import com.wilton.playground.common.api.GraphQLScrollUtil;
-import com.wilton.playground.common.controller.dto.error.GameNotFoundError;
-import com.wilton.playground.common.controller.dto.error.UserNotFoundError;
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.shared.GameRole;
@@ -90,24 +85,16 @@ class GameMemberController {
     @MutationMapping
     public Object addGameEditor(
             @Argument AddGameEditorInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            GameMember member = gameMemberService.addEditor(input.gameId(), input.userId(), principal);
-            return new AddGameEditorResponseGraphQLDto(toDto(member));
-        } catch (ResourceNotFoundException e) {
-            return mapGameOrUserNotFound(e);
-        }
+        GameMember member = gameMemberService.addEditor(input.gameId(), input.userId(), principal);
+        return new AddGameEditorResponseGraphQLDto(toDto(member));
     }
 
     @PreAuthorize("isAuthenticated()")
     @MutationMapping
     public Object removeGameEditor(
             @Argument RemoveGameEditorInputGraphQLDto input, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            GameMember member = gameMemberService.removeEditor(input.gameId(), input.userId(), principal);
-            return new RemoveGameEditorResponseGraphQLDto(member.getId());
-        } catch (ResourceNotFoundException e) {
-            return mapGameOrUserNotFound(e);
-        }
+        GameMember member = gameMemberService.removeEditor(input.gameId(), input.userId(), principal);
+        return new RemoveGameEditorResponseGraphQLDto(member.getId());
     }
 
     @PreAuthorize("isAuthenticated()")
@@ -115,19 +102,8 @@ class GameMemberController {
     public Object transferGameOwnership(
             @Argument TransferGameOwnershipInputGraphQLDto input,
             @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        try {
-            GameMember member = gameMemberService.transferOwnership(input.gameId(), input.userId(), principal);
-            return new TransferGameOwnershipResponseGraphQLDto(toDto(member));
-        } catch (ResourceNotFoundException e) {
-            return mapGameOrUserNotFound(e);
-        }
-    }
-
-    private Object mapGameOrUserNotFound(ResourceNotFoundException e) {
-        if (GAME_RESOURCE_NAME.equals(e.getResourceName())) {
-            return new GameNotFoundError(e.getMessage(), (Long) e.getFieldValue());
-        }
-        return new UserNotFoundError(e.getMessage(), (Long) e.getFieldValue());
+        GameMember member = gameMemberService.transferOwnership(input.gameId(), input.userId(), principal);
+        return new TransferGameOwnershipResponseGraphQLDto(toDto(member));
     }
 
     private GameMemberGraphQLDto toDto(GameMember member) {

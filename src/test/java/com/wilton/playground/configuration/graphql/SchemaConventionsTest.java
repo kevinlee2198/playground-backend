@@ -372,7 +372,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
 
     static final Set<String> DEFAULT_RESOLVED_INTERFACES = Set.of("Error", "AuthorizationError", "Owner");
 
-    static final Set<String> RESULT_SUFFIX_ALLOWLIST = Set.of("GameResult", "SendGameInvitationItemResult");
+    static final Set<String> RESULT_SUFFIX_ALLOWLIST = Set.of("GameResult");
 
     static final Pattern TOKEN_OR_SECRET_FIELD = Pattern.compile("token|secret", Pattern.CASE_INSENSITIVE);
 
@@ -1452,9 +1452,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
                     "AddGuestToTeamInstanceResult",
                     "RemoveUserFromTeamInstanceResult",
                     "RemoveUsersFromTeamInstanceResult",
-                    "RemoveHiddenUserFromTeamInstanceResult",
-                    "SendGameInvitationResult",
-                    "SendGameInvitationsResult");
+                    "RemoveHiddenUserFromTeamInstanceResult");
 
             assertThat(unions)
                     .as("unions without GameReadOnlyError")

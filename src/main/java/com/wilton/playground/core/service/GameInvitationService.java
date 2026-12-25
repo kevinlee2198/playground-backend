@@ -4,7 +4,7 @@ import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.domain.GameInvitation;
 import com.wilton.playground.core.domain.GameInvitationStatus;
-import com.wilton.playground.core.service.dto.SendGameInvitationsServiceResult;
+import com.wilton.playground.core.service.dto.SentGameInvitations;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -14,8 +14,7 @@ public interface GameInvitationService {
 
     GameInvitation sendInvitation(Long gameId, Long inviteeUserId, PlaygroundPrincipal principal);
 
-    SendGameInvitationsServiceResult sendInvitations(
-            Long gameId, List<Long> inviteeUserIds, PlaygroundPrincipal principal);
+    SentGameInvitations sendInvitations(Long gameId, List<Long> inviteeUserIds, PlaygroundPrincipal principal);
 
     GameInvitation acceptInvitation(Long invitationId, PlaygroundPrincipal principal);
 

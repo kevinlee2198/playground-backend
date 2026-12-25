@@ -6,9 +6,9 @@ import static com.wilton.playground.integration.ArchiveRaceSupport.typename;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.wilton.playground.core.exception.AlreadyInvitedException;
+import com.wilton.playground.core.domain.GameInvitation;
 import com.wilton.playground.core.service.GameInvitationService;
-import com.wilton.playground.core.service.dto.SendGameInvitationsServiceResult.SendGameInvitationItemServiceResult;
+import com.wilton.playground.core.service.dto.SentGameInvitations;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
 import java.util.ArrayList;
 import java.util.List;
@@ -66,30 +66,27 @@ class GameInvitationSendRaceIntegrationTest extends AbstractIntegrationTest {
             for (int round = 0; round < ROUNDS; round++) {
                 jdbc.update("DELETE FROM game_invitation");
                 CyclicBarrier together = new CyclicBarrier(2);
-                List<Future<List<SendGameInvitationItemServiceResult>>> calls = List.of(
+                List<Future<SentGameInvitations>> calls = List.of(
                         pool.submit(() -> sendTogether(together, owner, inviteeIds)),
                         pool.submit(() -> sendTogether(together, editor, inviteeIds.reversed())));
-                List<SendGameInvitationItemServiceResult> items = new ArrayList<>();
-                for (Future<List<SendGameInvitationItemServiceResult>> call : calls) {
+                List<SentGameInvitations> answers = new ArrayList<>();
+                for (Future<SentGameInvitations> call : calls) {
                     try {
-                        items.addAll(call.get(30, TimeUnit.SECONDS));
+                        answers.add(call.get(30, TimeUnit.SECONDS));
                     } catch (ExecutionException e) {
                         failures.add(NestedExceptionUtils.getMostSpecificCause(e)
                                 .getClass()
                                 .getSimpleName());
                     }
                 }
-                if (items.size() == 2 * INVITEES) {
-                    assertThat(items.stream()
-                                    .filter(item -> item.invitation() != null)
-                                    .map(SendGameInvitationItemServiceResult::userId))
-                            .containsExactlyInAnyOrderElementsOf(inviteeIds);
-                    assertThat(items.stream()
-                                    .filter(item -> item.invitation() == null)
-                                    .map(SendGameInvitationItemServiceResult::error))
-                            .hasSize(INVITEES)
-                            .hasOnlyElementsOfType(AlreadyInvitedException.class);
-                }
+                List<Long> savedIds = jdbc.queryForList("SELECT id FROM game_invitation", Long.class);
+                assertThat(savedIds).hasSize(INVITEES);
+                assertThat(answers).allSatisfy(answer -> {
+                    assertThat(answer.invitations())
+                            .extracting(GameInvitation::getId)
+                            .containsExactlyInAnyOrderElementsOf(savedIds);
+                    assertThat(answer.notInvited()).isEmpty();
+                });
             }
         }
         assertThat(failures).as("failed calls of " + 2 * ROUNDS).isEmpty();
@@ -123,12 +120,10 @@ class GameInvitationSendRaceIntegrationTest extends AbstractIntegrationTest {
                 .containsExactly(refused);
     }
 
-    private List<SendGameInvitationItemServiceResult> sendTogether(
-            CyclicBarrier together, Caller manager, List<Long> userIds) throws Exception {
+    private SentGameInvitations sendTogether(CyclicBarrier together, Caller manager, List<Long> userIds)
+            throws Exception {
         together.await(30, TimeUnit.SECONDS);
-        return gameInvitationService
-                .sendInvitations(gameId, userIds, principal(manager))
-                .results();
+        return gameInvitationService.sendInvitations(gameId, userIds, principal(manager));
     }
 
     private Caller caller(String sub) {

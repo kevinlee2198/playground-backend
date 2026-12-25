@@ -10,8 +10,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.exception.GameReadOnlyException;
-import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.GameRole;
@@ -26,8 +24,6 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameInvitation;
 import com.wilton.playground.core.domain.GameInvitationStatus;
 import com.wilton.playground.core.domain.StatEntryMode;
-import com.wilton.playground.core.exception.AlreadyInvitedException;
-import com.wilton.playground.core.exception.InvalidInvitationStatusException;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
 import com.wilton.playground.core.service.GameCapabilityService;
@@ -36,6 +32,7 @@ import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameMemberService;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.dto.SentGameInvitations;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.time.Instant;
@@ -187,92 +184,19 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void sendGameInvitation_gameNotFound_returnsGameNotFoundError() {
-        var principal = TestConstants.principal(1L);
-        setAuthentication(principal);
-        stubNoBlockedUsers(principal.id());
-
-        when(gameInvitationService.sendInvitation(eq(99L), eq(2L), eq(principal)))
-                .thenThrow(new ResourceNotFoundException("game", "id", 99L));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          sendGameInvitation(input: { gameId: 99, userId: 2 }) {
-                            __typename
-                            ... on GameNotFoundError {
-                              message
-                              gameId
-                            }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("sendGameInvitation.__typename")
-                .entity(String.class)
-                .isEqualTo("GameNotFoundError")
-                .path("sendGameInvitation.gameId")
-                .entity(String.class)
-                .isEqualTo("99");
-    }
-
-    @Test
-    void sendGameInvitation_alreadyInvited_returnsAlreadyInvitedError() {
-        var principal = TestConstants.principal(1L);
-        setAuthentication(principal);
-        stubNoBlockedUsers(principal.id());
-
-        when(gameInvitationService.sendInvitation(eq(1L), eq(2L), eq(principal)))
-                .thenThrow(new AlreadyInvitedException(2L, 1L));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          sendGameInvitation(input: { gameId: 1, userId: 2 }) {
-                            __typename
-                            ... on AlreadyInvitedError {
-                              message
-                            }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("sendGameInvitation.__typename")
-                .entity(String.class)
-                .isEqualTo("AlreadyInvitedError");
-    }
-
-    @Test
-    void sendGameInvitation_readOnly_returnsGameReadOnlyError() {
-        var principal = TestConstants.principal(1L);
-        setAuthentication(principal);
-        stubNoBlockedUsers(principal.id());
-        when(gameInvitationService.sendInvitation(eq(7L), eq(2L), eq(principal)))
-                .thenThrow(new GameReadOnlyException(7L));
-
-        assertGameReadOnlyError("sendGameInvitation(input: { gameId: 7, userId: 2 })", "sendGameInvitation");
-    }
-
-    @Test
-    void sendGameInvitations_readOnly_returnsGameReadOnlyError() {
-        var principal = TestConstants.principal(1L);
-        setAuthentication(principal);
-        stubNoBlockedUsers(principal.id());
-        when(gameInvitationService.sendInvitations(eq(7L), eq(List.of(2L, 3L)), eq(principal)))
-                .thenThrow(new GameReadOnlyException(7L));
-
-        assertGameReadOnlyError("sendGameInvitations(input: { gameId: 7, userIds: [2, 3] })", "sendGameInvitations");
-    }
-
-    @Test
     void sendGameInvitations_100People_isNotRefusedByValidation() {
         var principal = TestConstants.principal(1L);
         setAuthentication(principal);
         stubNoBlockedUsers(principal.id());
         when(gameInvitationService.sendInvitations(eq(7L), anyList(), eq(principal)))
-                .thenThrow(new GameReadOnlyException(7L));
+                .thenReturn(new SentGameInvitations(List.of(), List.of()));
 
-        assertGameReadOnlyError(sendToPeople(100), "sendGameInvitations");
+        graphQlTester
+                .document("mutation { " + sendToPeople(100) + " { __typename } }")
+                .execute()
+                .path("sendGameInvitations.__typename")
+                .entity(String.class)
+                .isEqualTo("SendGameInvitationsResponse");
         verify(gameInvitationService).sendInvitations(eq(7L), argThat(ids -> ids.size() == 100), eq(principal));
     }
 
@@ -299,21 +223,6 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
         String userIds =
                 IntStream.rangeClosed(1, count).mapToObj(Integer::toString).collect(Collectors.joining(", "));
         return "sendGameInvitations(input: { gameId: 7, userIds: [%s] })".formatted(userIds);
-    }
-
-    private void assertGameReadOnlyError(String call, String field) {
-        graphQlTester
-                .document("mutation { " + call + " { __typename ... on GameReadOnlyError { message gameId } } }")
-                .execute()
-                .path(field + ".__typename")
-                .entity(String.class)
-                .isEqualTo("GameReadOnlyError")
-                .path(field + ".gameId")
-                .entity(String.class)
-                .isEqualTo("7")
-                .path(field + ".message")
-                .entity(String.class)
-                .isEqualTo("This game is read-only: its league or group is archived");
     }
 
     @Test
@@ -352,32 +261,6 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("acceptGameInvitation.invitation.status")
                 .entity(String.class)
                 .isEqualTo("ACCEPTED");
-    }
-
-    @Test
-    void acceptGameInvitation_notFound_returnsInvitationNotFoundError() {
-        var principal = TestConstants.principal(2L);
-        setAuthentication(principal);
-        stubNoBlockedUsers(principal.id());
-
-        when(gameInvitationService.acceptInvitation(eq(99L), eq(principal)))
-                .thenThrow(new ResourceNotFoundException("invitation", "id", 99L));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          acceptGameInvitation(input: { invitationId: 99 }) {
-                            __typename
-                            ... on InvitationNotFoundError {
-                              message
-                            }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("acceptGameInvitation.__typename")
-                .entity(String.class)
-                .isEqualTo("InvitationNotFoundError");
     }
 
     @Test
@@ -441,32 +324,6 @@ class GameInvitationControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("cancelGameInvitation.invitation.status")
                 .entity(String.class)
                 .isEqualTo("CANCELLED");
-    }
-
-    @Test
-    void cancelGameInvitation_invalidStatus_returnsInvalidInvitationStatusError() {
-        var principal = TestConstants.principal(1L);
-        setAuthentication(principal);
-        stubNoBlockedUsers(principal.id());
-
-        when(gameInvitationService.cancelInvitation(eq(10L), eq(principal)))
-                .thenThrow(new InvalidInvitationStatusException(GameInvitationStatus.ACCEPTED));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          cancelGameInvitation(input: { invitationId: 10 }) {
-                            __typename
-                            ... on InvalidInvitationStatusError {
-                              message
-                            }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("cancelGameInvitation.__typename")
-                .entity(String.class)
-                .isEqualTo("InvalidInvitationStatusError");
     }
 
     @Test

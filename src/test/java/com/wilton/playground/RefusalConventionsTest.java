@@ -34,7 +34,11 @@ class RefusalConventionsTest {
 
     private static final Set<String> CONVERTED = Set.of(
             "com.wilton.playground.core.controller.GameController",
+            "com.wilton.playground.core.controller.GameInvitationController",
+            "com.wilton.playground.core.controller.GameMemberController",
+            "com.wilton.playground.core.service.impl.GameInvitationServiceImpl",
             "com.wilton.playground.core.service.impl.GameLifecycleServiceImpl",
+            "com.wilton.playground.core.service.impl.GameMemberServiceImpl",
             "com.wilton.playground.core.service.impl.GameMetadataServiceImpl",
             "com.wilton.playground.core.service.impl.GameServiceImpl",
             GameWriteGate.class.getName(),

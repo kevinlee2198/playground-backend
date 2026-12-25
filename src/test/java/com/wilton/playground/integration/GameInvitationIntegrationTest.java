@@ -1,11 +1,152 @@
 package com.wilton.playground.integration;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 
-class GameInvitationIntegrationTest extends AbstractIntegrationTest {
+class GameInvitationIntegrationTest extends AbstractGameRecordingIntegrationTest {
+
+    private static final long UNKNOWN_USER_ID = 999_999_999L;
+
+    @Test
+    void aBatchWithEveryKindOfPerson_invitesSomeAndNamesTheOthers() {
+        Account owner = account("inv-batch-owner");
+        Account newcomer = account("inv-batch-newcomer");
+        Account invited = account("inv-batch-invited");
+        Account blocked = account("inv-batch-blocked");
+        Account player = account("inv-batch-player");
+        Account editor = account("inv-batch-editor");
+        String gameId = createTennisSinglesGameAndGetId(owner.tester());
+        String openInvitationId = sendInvitation(owner.tester(), gameId, invited.id());
+        block(blocked, owner);
+        assertThat(mutationTypename(
+                        player,
+                        "addGameParticipant(input: { individual: { gameId: %s, userId: %d } })"
+                                .formatted(gameId, player.id())))
+                .isEqualTo("AddGameParticipantResponse");
+        assertThat(mutationTypename(
+                        owner, "addGameEditor(input: { gameId: %s, userId: %d })".formatted(gameId, editor.id())))
+                .isEqualTo("AddGameEditorResponse");
+        awaitNotificationCount(invited.tester(), 1);
+        long before = gameRevision(owner.tester(), gameId);
+
+        Map<String, Object> answer = sendInvitations(
+                owner,
+                gameId,
+                blocked.id(),
+                newcomer.id(),
+                UNKNOWN_USER_ID,
+                invited.id(),
+                player.id(),
+                owner.id(),
+                newcomer.id(),
+                editor.id(),
+                UNKNOWN_USER_ID);
+
+        assertThat(answer)
+                .containsEntry("__typename", "SendGameInvitationsResponse")
+                .containsEntry("notInvited", asIds(blocked.id(), UNKNOWN_USER_ID, player.id(), owner.id(), editor.id()))
+                .containsEntry(
+                        "invitations",
+                        List.of(
+                                openInvitation(openInvitationIdOf(gameId, newcomer), newcomer),
+                                openInvitation(openInvitationId, invited)));
+        assertThat(invitationRows(gameId)).isEqualTo(2);
+        assertThat(gameRevision(owner.tester(), gameId)).isEqualTo(before + 1);
+        awaitEventPublicationsCompleted();
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT user_id FROM notification WHERE template = 'GAME_INVITATION_RECEIVED'", Long.class))
+                .containsExactlyInAnyOrder(invited.id(), newcomer.id());
+    }
+
+    @Test
+    void aBlockedPersonWithAnOpenInvitation_isAnsweredLikeAnyoneElseWhoHasOne() {
+        Account owner = account("inv-open-owner");
+        Account blocked = account("inv-open-blocked");
+        String gameId = createTennisSinglesGameAndGetId(owner.tester());
+        String invitationId = sendInvitation(owner.tester(), gameId, blocked.id());
+        block(blocked, owner);
+
+        assertThat(sendInvitation(owner.tester(), gameId, blocked.id())).isEqualTo(invitationId);
+        assertThat(sendInvitations(owner, gameId, blocked.id()))
+                .containsEntry("notInvited", List.of())
+                .containsEntry("invitations", List.of(openInvitation(invitationId, blocked)));
+    }
+
+    @Test
+    void acceptingTwice_worksOnce() {
+        Account owner = account("inv-twice-owner");
+        Account invitee = account("inv-twice-invitee");
+        String gameId = createTennisSinglesGameAndGetId(owner.tester());
+        String invitationId = sendInvitation(owner.tester(), gameId, invitee.id());
+        long before = gameRevision(owner.tester(), gameId);
+
+        Map<String, Object> first = accept(invitee, invitationId);
+        Map<String, Object> second = accept(invitee, invitationId);
+
+        assertThat(first).containsEntry("__typename", "AcceptGameInvitationResponse");
+        assertThat(second).isEqualTo(first);
+        assertThat(gameRevision(owner.tester(), gameId)).isEqualTo(before + 1);
+    }
+
+    private static Map<String, Object> accept(Account invitee, String invitationId) {
+        return mutation(
+                invitee,
+                "acceptGameInvitation(input: { invitationId: %s })".formatted(invitationId),
+                "... on AcceptGameInvitationResponse { invitation { id status } }");
+    }
+
+    private static Map<String, Object> sendInvitations(Account sender, String gameId, Long... userIds) {
+        return mutation(
+                sender,
+                "sendGameInvitations(input: { gameId: %s, userIds: [%s] })"
+                        .formatted(gameId, String.join(", ", asIds(userIds))),
+                "... on SendGameInvitationsResponse { invitations { id status invitee { id } } notInvited }");
+    }
+
+    private static List<String> asIds(Long... userIds) {
+        return Stream.of(userIds).map(String::valueOf).toList();
+    }
+
+    private static Map<String, Object> openInvitation(String id, Account invitee) {
+        return Map.of(
+                "id",
+                id,
+                "status",
+                "PENDING",
+                "invitee",
+                Map.of("id", invitee.id().toString()));
+    }
+
+    private void awaitEventPublicationsCompleted() {
+        Awaitility.await()
+                .atMost(Duration.ofSeconds(5))
+                .pollInterval(Duration.ofMillis(50))
+                .until(() -> jdbcTemplate.queryForObject(
+                                "SELECT count(*) FROM event_publication WHERE completion_date IS NULL", Long.class)
+                        == 0L);
+    }
+
+    private String openInvitationIdOf(String gameId, Account invitee) {
+        return jdbcTemplate.queryForObject(
+                "SELECT id FROM game_invitation WHERE game_id = ? AND invitee_id = ? AND status = 'PENDING'",
+                String.class,
+                Long.parseLong(gameId),
+                invitee.id());
+    }
+
+    private int invitationRows(String gameId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM game_invitation WHERE game_id = ?", Integer.class, Long.parseLong(gameId));
+    }
 
     private String createPrivateGame(HttpGraphQlTester tester) {
         return tester.document("""
@@ -169,7 +310,7 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void sendInvitationToNonExistentUser_returnsUserNotFoundError() {
+        void sendInvitationToNonExistentUser_isRefused() {
             HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-nf");
 
             String gameId = createTennisSinglesGameAndGetId(ownerTester);
@@ -179,20 +320,17 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
                             mutation {
                               sendGameInvitation(input: { gameId: %s, userId: 999999 }) {
                                 __typename
-                                ... on UserNotFoundError {
-                                  message
-                                }
                               }
                             }
                             """.formatted(gameId))
                     .execute()
                     .path("sendGameInvitation.__typename")
                     .entity(String.class)
-                    .isEqualTo("UserNotFoundError");
+                    .isEqualTo("RefusedError");
         }
 
         @Test
-        void sendInvitationToCompleteGame_returnsGameCompleteError() {
+        void sendInvitationToCompleteGame_isRefused() {
             HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-cmp");
             HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB + "-cmp");
             provisionUser(inviteeTester);
@@ -206,20 +344,17 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
                             mutation {
                               sendGameInvitation(input: { gameId: %s, userId: %d }) {
                                 __typename
-                                ... on GameCompleteError {
-                                  message
-                                }
                               }
                             }
                             """.formatted(gameId, inviteeId))
                     .execute()
                     .path("sendGameInvitation.__typename")
                     .entity(String.class)
-                    .isEqualTo("GameCompleteError");
+                    .isEqualTo("RefusedError");
         }
 
         @Test
-        void sendInvitationToFinalizedGame_returnsGameCompleteError() {
+        void sendInvitationToFinalizedGame_isRefused() {
             HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-fin");
             HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB + "-fin");
             provisionUser(inviteeTester);
@@ -234,43 +369,26 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
                             mutation {
                               sendGameInvitation(input: { gameId: %s, userId: %d }) {
                                 __typename
-                                ... on GameCompleteError {
-                                  message
-                                }
                               }
                             }
                             """.formatted(gameId, inviteeId))
                     .execute()
                     .path("sendGameInvitation.__typename")
                     .entity(String.class)
-                    .isEqualTo("GameCompleteError");
+                    .isEqualTo("RefusedError");
         }
 
         @Test
-        void sendDuplicateInvitation_returnsAlreadyInvitedError() {
+        void sendDuplicateInvitation_answersWithTheSameInvitation() {
             HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-dup");
             HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB + "-dup");
             provisionUser(inviteeTester);
             Long inviteeId = getCurrentUserId(inviteeTester);
 
             String gameId = createTennisSinglesGameAndGetId(ownerTester);
-            sendInvitation(ownerTester, gameId, inviteeId);
+            String invitationId = sendInvitation(ownerTester, gameId, inviteeId);
 
-            ownerTester
-                    .document("""
-                            mutation {
-                              sendGameInvitation(input: { gameId: %s, userId: %d }) {
-                                __typename
-                                ... on AlreadyInvitedError {
-                                  message
-                                }
-                              }
-                            }
-                            """.formatted(gameId, inviteeId))
-                    .execute()
-                    .path("sendGameInvitation.__typename")
-                    .entity(String.class)
-                    .isEqualTo("AlreadyInvitedError");
+            assertThat(sendInvitation(ownerTester, gameId, inviteeId)).isEqualTo(invitationId);
         }
     }
 
@@ -314,7 +432,7 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void acceptNonPendingInvitation_returnsInvalidInvitationStatusError() {
+        void acceptCancelledInvitation_isRefused() {
             HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB + "-np");
             HttpGraphQlTester inviteeTester = authenticatedTester(INVITEE_SUB + "-np");
             provisionUser(inviteeTester);
@@ -330,16 +448,13 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
                             mutation {
                               acceptGameInvitation(input: { invitationId: %s }) {
                                 __typename
-                                ... on InvalidInvitationStatusError {
-                                  message
-                                }
                               }
                             }
                             """.formatted(invitationId))
                     .execute()
                     .path("acceptGameInvitation.__typename")
                     .entity(String.class)
-                    .isEqualTo("InvalidInvitationStatusError");
+                    .isEqualTo("RefusedError");
         }
     }
 
@@ -366,16 +481,13 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
                             mutation {
                               acceptGameInvitation(input: { invitationId: %s }) {
                                 __typename
-                                ... on InvitationNotFoundError {
-                                  message
-                                }
                               }
                             }
                             """.formatted(invitationId))
                     .execute()
                     .path("acceptGameInvitation.__typename")
                     .entity(String.class)
-                    .isEqualTo("InvitationNotFoundError");
+                    .isEqualTo("RefusedError");
         }
 
         @Test
@@ -855,7 +967,7 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
         private static final String BLOCKED_SUB = "inv-blocked-user";
 
         @Test
-        void cannotInviteBlockedUser_returnsUserBlockedError() {
+        void invitingABlockedUser_isRefused() {
             HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB);
             HttpGraphQlTester blockedTester = authenticatedTester(BLOCKED_SUB);
             provisionUser(blockedTester);
@@ -883,16 +995,13 @@ class GameInvitationIntegrationTest extends AbstractIntegrationTest {
                             mutation {
                               sendGameInvitation(input: { gameId: %s, userId: %d }) {
                                 __typename
-                                ... on UserBlockedError {
-                                  message
-                                }
                               }
                             }
                             """.formatted(gameId, blockedId))
                     .execute()
                     .path("sendGameInvitation.__typename")
                     .entity(String.class)
-                    .isEqualTo("UserBlockedError");
+                    .isEqualTo("RefusedError");
         }
     }
 }

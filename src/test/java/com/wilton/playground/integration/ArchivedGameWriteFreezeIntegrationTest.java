@@ -440,18 +440,17 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void sendGameInvitations_archived_owner_returnsGameReadOnlyError_noInvitationRow() {
+    void sendGameInvitations_archived_owner_isRefused_noInvitationRow() {
         Competition competition = competition("UNLISTED");
         Long strangerId = getCurrentUserId(stranger);
         archive(competition.leagueId());
 
-        assertReadOnly(
-                answer(
+        assertThat(typename(
                         admin,
                         "sendGameInvitations(input: { gameId: \"%d\", userIds: [\"%d\"] })"
                                 .formatted(competition.gameId(), strangerId),
-                        "sendGameInvitations"),
-                competition.gameId());
+                        "sendGameInvitations"))
+                .isEqualTo("RefusedError");
         assertThat(invitationStatuses(competition.gameId())).isEmpty();
     }
 

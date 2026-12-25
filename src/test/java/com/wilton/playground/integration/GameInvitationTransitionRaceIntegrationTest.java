@@ -52,7 +52,8 @@ class GameInvitationTransitionRaceIntegrationTest extends AbstractIntegrationTes
 
         List<String> answers = behindTheInvitation(() -> run(first), () -> run(second));
 
-        assertThat(answers).containsExactly(first.success, first.answerToALaterCall);
+        boolean acceptedTwice = first == Transition.ACCEPT && second == Transition.ACCEPT;
+        assertThat(answers).containsExactly(first.success, acceptedTwice ? second.success : "RefusedError");
         assertThat(jdbc.queryForList("SELECT status FROM game_invitation", String.class))
                 .isEqualTo(first.statusesLeft);
         assertThat(gameRevision(owner.tester(), gameId)).isEqualTo(before + 1);
@@ -99,23 +100,19 @@ class GameInvitationTransitionRaceIntegrationTest extends AbstractIntegrationTes
     private enum Transition {
         ACCEPT(
                 "acceptGameInvitation(input: { invitationId: %d })",
-                "AcceptGameInvitationResponse", "InvalidInvitationStatusError", List.of("ACCEPTED")),
-        DECLINE(
-                "declineGameInvitation(input: { invitationId: %d })",
-                "DeclineGameInvitationResponse", "InvitationNotFoundError", List.of()),
+                "AcceptGameInvitationResponse", List.of("ACCEPTED")),
+        DECLINE("declineGameInvitation(input: { invitationId: %d })", "DeclineGameInvitationResponse", List.of()),
         CANCEL(
                 "cancelGameInvitation(input: { invitationId: %d })",
-                "CancelGameInvitationResponse", "InvalidInvitationStatusError", List.of("CANCELLED"));
+                "CancelGameInvitationResponse", List.of("CANCELLED"));
 
         private final String call;
         private final String success;
-        private final String answerToALaterCall;
         private final List<String> statusesLeft;
 
-        Transition(String call, String success, String answerToALaterCall, List<String> statusesLeft) {
+        Transition(String call, String success, List<String> statusesLeft) {
             this.call = call;
             this.success = success;
-            this.answerToALaterCall = answerToALaterCall;
             this.statusesLeft = statusesLeft;
         }
     }

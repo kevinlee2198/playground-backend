@@ -6,7 +6,6 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.common.shared.GameStatus;
@@ -163,34 +162,6 @@ class GameMemberControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("addGameEditor.gameMember.role")
                 .entity(String.class)
                 .isEqualTo("EDITOR");
-    }
-
-    @Test
-    void addGameEditor_returnsError_gameNotFound() {
-        var principal = TestConstants.principal(1L);
-        setAuthentication(principal);
-
-        when(gameMemberService.addEditor(eq(99L), eq(2L), eq(principal)))
-                .thenThrow(new ResourceNotFoundException("game", "id", 99L));
-
-        graphQlTester
-                .document("""
-                        mutation {
-                          addGameEditor(input: { gameId: 99, userId: 2 }) {
-                            ... on GameNotFoundError {
-                              message
-                              gameId
-                            }
-                          }
-                        }
-                        """)
-                .execute()
-                .path("addGameEditor.message")
-                .entity(String.class)
-                .matches(msg -> msg.contains("game"))
-                .path("addGameEditor.gameId")
-                .entity(String.class)
-                .isEqualTo("99");
     }
 
     @Test

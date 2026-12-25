@@ -25,6 +25,7 @@ import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.domain.StatEntryMode;
+import com.wilton.playground.core.exception.OwnerNotRemovableException;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.service.GameEventPublisher;
@@ -34,6 +35,7 @@ import com.wilton.playground.core.service.GameParentLocks;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
+import com.wilton.playground.user.service.FollowService;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -70,6 +72,9 @@ class GameMemberServiceImplTest {
     @Mock
     private GameEventPublisher gameEventPublisher;
 
+    @Mock
+    private FollowService followService;
+
     private static final Long OWNER_1_ID = 1L;
     private static final Long USER_2_ID = 2L;
     private static final Long EDITOR_1_ID = 3L;
@@ -88,7 +93,8 @@ class GameMemberServiceImplTest {
                 permissionService,
                 gameOwnershipResolver,
                 gameWriteGate,
-                gameEventPublisher);
+                gameEventPublisher,
+                followService);
         when(gameWriteGate.lockParentsOf(anyCollection()))
                 .thenAnswer(inv -> GameParentLocks.writable(inv.getArgument(0)));
     }
@@ -152,14 +158,25 @@ class GameMemberServiceImplTest {
         }
 
         @Test
-        void refusedChanges_pushNothing() {
+        void addingAnEditorTwice_returnsTheSameMember() {
+            GameMember editor = gameMemberService.addEditor(1L, EDITOR_1_ID, TestConstants.principal(OWNER_1_ID));
+            GameMember owner = gameMemberService.addEditor(1L, OWNER_1_ID, TestConstants.principal(OWNER_1_ID));
+
+            assertEquals(EDITOR_1_ID, editor.getUser().getId());
+            assertEquals(GameRole.EDITOR, editor.getRole());
+            assertEquals(OWNER_1_ID, owner.getUser().getId());
+            assertEquals(GameRole.OWNER, owner.getRole());
+            verify(gameMemberRepository, never()).save(any());
+            verifyNoInteractions(gameEventPublisher);
+        }
+
+        @Test
+        void removingTheOwner_isRefused() {
             assertThrows(
-                    IllegalStateException.class,
-                    () -> gameMemberService.addEditor(1L, EDITOR_1_ID, TestConstants.principal(OWNER_1_ID)));
-            assertThrows(
-                    IllegalStateException.class,
+                    OwnerNotRemovableException.class,
                     () -> gameMemberService.removeEditor(1L, OWNER_1_ID, TestConstants.principal(OWNER_1_ID)));
 
+            verify(gameMemberRepository, never()).delete(any(GameMember.class));
             verifyNoInteractions(gameEventPublisher);
         }
 
@@ -209,22 +226,6 @@ class GameMemberServiceImplTest {
         }
 
         @Test
-        void userAlreadyHasRole_throwsIllegalStateException() {
-            Game game = createGame(1L, OWNER_1_ID);
-            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
-            stubOwnershipResolve(1L, OWNER_1_ID);
-            stubPermissionAllowed(PlaygroundResourceAction.ADD_EDITOR);
-
-            GameMember existing = createMember(game, USER_2_ID, GameRole.EDITOR);
-            when(gameMemberRepository.findByGame_IdAndUser_Id(1L, USER_2_ID)).thenReturn(Optional.of(existing));
-
-            assertThrows(
-                    IllegalStateException.class,
-                    () -> gameMemberService.addEditor(1L, USER_2_ID, TestConstants.principal(OWNER_1_ID)));
-            verify(gameMemberRepository, never()).save(any());
-        }
-
-        @Test
         void denied_throwsAccessDeniedException() {
             Game game = createGame(1L, OWNER_1_ID);
             when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
@@ -267,22 +268,6 @@ class GameMemberServiceImplTest {
             assertThrows(
                     ResourceNotFoundException.class,
                     () -> gameMemberService.removeEditor(1L, USER_2_ID, TestConstants.principal(OWNER_1_ID)));
-            verify(gameMemberRepository, never()).delete(any(GameMember.class));
-        }
-
-        @Test
-        void attemptToRemoveOwner_throwsIllegalStateException() {
-            Game game = createGame(1L, OWNER_1_ID);
-            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
-            stubOwnershipResolve(1L, OWNER_1_ID);
-            stubPermissionAllowed(PlaygroundResourceAction.REMOVE_EDITOR);
-
-            GameMember owner = createMember(game, OWNER_1_ID, GameRole.OWNER);
-            when(gameMemberRepository.findByGame_IdAndUser_Id(1L, OWNER_1_ID)).thenReturn(Optional.of(owner));
-
-            assertThrows(
-                    IllegalStateException.class,
-                    () -> gameMemberService.removeEditor(1L, OWNER_1_ID, TestConstants.principal(OWNER_1_ID)));
             verify(gameMemberRepository, never()).delete(any(GameMember.class));
         }
 

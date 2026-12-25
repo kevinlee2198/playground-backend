@@ -13,7 +13,6 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameInvitation;
 import com.wilton.playground.core.domain.GameInvitationStatus;
-import com.wilton.playground.core.exception.AlreadyInvitedException;
 import com.wilton.playground.core.exception.AlreadyParticipantException;
 import com.wilton.playground.core.exception.GameCompleteException;
 import com.wilton.playground.core.exception.InvalidInvitationStatusException;
@@ -26,8 +25,7 @@ import com.wilton.playground.core.service.GameParticipantUserIdResolver;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
 import com.wilton.playground.core.service.GameWriteKind;
-import com.wilton.playground.core.service.dto.SendGameInvitationsServiceResult;
-import com.wilton.playground.core.service.dto.SendGameInvitationsServiceResult.SendGameInvitationItemServiceResult;
+import com.wilton.playground.core.service.dto.SentGameInvitations;
 import com.wilton.playground.core.service.dto.event.GameInvitationNotificationEvent;
 import com.wilton.playground.user.exception.UserBlockedException;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
@@ -35,9 +33,9 @@ import com.wilton.playground.user.service.FollowService;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -114,19 +112,21 @@ class GameInvitationServiceImpl implements GameInvitationService {
             throw new GameCompleteException();
         }
 
-        Set<Long> participantUserIds = gameParticipantUserIdResolver.resolveParticipantUserIds(gameId);
-        GameInvitation invitation =
-                sendInvitationInternal(game, inviteeUserId, principal, ownership, participantUserIds);
-        if (invitation != null) {
-            gameEventPublisher.pushGameUpdated(gameId);
+        GameInvitation existing = gameInvitationRepository
+                .findByGame_IdAndInvitee_Id(gameId, inviteeUserId)
+                .orElse(null);
+        if (existing != null && isOpen(existing)) {
+            return existing;
         }
+        Set<Long> participantUserIds = gameParticipantUserIdResolver.resolveParticipantUserIds(gameId);
+        GameInvitation invitation = invite(game, inviteeUserId, existing, principal, ownership, participantUserIds);
+        gameEventPublisher.pushGameUpdated(gameId);
         return invitation;
     }
 
     @Override
     @Transactional
-    public SendGameInvitationsServiceResult sendInvitations(
-            Long gameId, List<Long> inviteeUserIds, PlaygroundPrincipal principal) {
+    public SentGameInvitations sendInvitations(Long gameId, List<Long> inviteeUserIds, PlaygroundPrincipal principal) {
         GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(gameId));
         Game game = gameRepository
                 .findWithLockById(gameId)
@@ -149,75 +149,62 @@ class GameInvitationServiceImpl implements GameInvitationService {
 
         Set<Long> participantUserIds = gameParticipantUserIdResolver.resolveParticipantUserIds(gameId);
 
-        List<SendGameInvitationItemServiceResult> results = new ArrayList<>();
-        for (Long inviteeUserId : inviteeUserIds) {
+        List<GameInvitation> invitations = new ArrayList<>();
+        List<Long> notInvited = new ArrayList<>();
+        boolean sent = false;
+        for (Long inviteeUserId : new LinkedHashSet<>(inviteeUserIds)) {
+            GameInvitation existing = gameInvitationRepository
+                    .findByGame_IdAndInvitee_Id(gameId, inviteeUserId)
+                    .orElse(null);
+            if (existing != null && isOpen(existing)) {
+                invitations.add(existing);
+                continue;
+            }
             try {
-                GameInvitation invitation =
-                        sendInvitationInternal(game, inviteeUserId, principal, ownership, participantUserIds);
-                results.add(new SendGameInvitationItemServiceResult(inviteeUserId, invitation, null));
-            } catch (ResourceNotFoundException
-                    | UserBlockedException
-                    | AlreadyParticipantException
-                    | AlreadyInvitedException e) {
-                results.add(new SendGameInvitationItemServiceResult(inviteeUserId, null, e));
+                invitations.add(invite(game, inviteeUserId, existing, principal, ownership, participantUserIds));
+                sent = true;
+            } catch (ResourceNotFoundException | UserBlockedException | AlreadyParticipantException _) {
+                notInvited.add(inviteeUserId);
             }
         }
-        if (results.stream().anyMatch(result -> result.invitation() != null)) {
+        if (sent) {
             gameEventPublisher.pushGameUpdated(gameId);
         }
-        return new SendGameInvitationsServiceResult(results);
+        return new SentGameInvitations(invitations, notInvited);
     }
 
-    private GameInvitation sendInvitationInternal(
+    private GameInvitation invite(
             Game game,
             Long inviteeUserId,
+            GameInvitation closedInvitation,
             PlaygroundPrincipal principal,
             GameOwnershipResolver.GameOwnership ownership,
             Set<Long> participantUserIds) {
-        Long gameId = game.getId();
-
         playgroundUserRepository
                 .findById(inviteeUserId)
                 .orElseThrow(() -> new ResourceNotFoundException("user", "id", inviteeUserId));
 
-        if (principal.id().equals(inviteeUserId)) {
-            return null;
-        }
-
-        if (inviteeUserId.equals(ownership.ownerId()) || ownership.editorIds().contains(inviteeUserId)) {
-            return null;
+        if (inviteeUserId.equals(principal.id())
+                || inviteeUserId.equals(ownership.ownerId())
+                || ownership.editorIds().contains(inviteeUserId)
+                || participantUserIds.contains(inviteeUserId)) {
+            throw new AlreadyParticipantException();
         }
 
         checkBlocked(principal.id(), inviteeUserId);
 
-        if (participantUserIds.contains(inviteeUserId)) {
-            throw new AlreadyParticipantException();
+        GameInvitation invitation = closedInvitation;
+        if (invitation == null) {
+            invitation = new GameInvitation();
+            invitation.setGame(game);
+            invitation.setInvitee(playgroundUserRepository.getReferenceById(inviteeUserId));
         }
-
-        Optional<GameInvitation> existingOpt =
-                gameInvitationRepository.findByGame_IdAndInvitee_Id(gameId, inviteeUserId);
-        if (existingOpt.isPresent()) {
-            GameInvitation existing = existingOpt.get();
-            if (existing.getStatus() == GameInvitationStatus.PENDING) {
-                throw new AlreadyInvitedException(inviteeUserId, gameId);
-            }
-            existing.setStatus(GameInvitationStatus.PENDING);
-            existing.setInviter(playgroundUserRepository.getReferenceById(principal.id()));
-            existing.setAcceptedDate(null);
-            GameInvitation saved = gameInvitationRepository.save(existing);
-            sendInvitationNotification(saved, principal);
-            log.debug("Game invitation sent: game {}, invitee {}", gameId, inviteeUserId);
-            return saved;
-        }
-
-        GameInvitation invitation = new GameInvitation();
-        invitation.setGame(game);
-        invitation.setInviter(playgroundUserRepository.getReferenceById(principal.id()));
-        invitation.setInvitee(playgroundUserRepository.getReferenceById(inviteeUserId));
         invitation.setStatus(GameInvitationStatus.PENDING);
+        invitation.setInviter(playgroundUserRepository.getReferenceById(principal.id()));
+        invitation.setAcceptedDate(null);
         GameInvitation saved = gameInvitationRepository.save(invitation);
         sendInvitationNotification(saved, principal);
-        log.debug("Game invitation sent: game {}, invitee {}", gameId, inviteeUserId);
+        log.debug("Game invitation sent");
         return saved;
     }
 
@@ -229,35 +216,46 @@ class GameInvitationServiceImpl implements GameInvitationService {
     @Override
     @Transactional
     public GameInvitation acceptInvitation(Long invitationId, PlaygroundPrincipal principal) {
-        GameInvitation invitation = findPendingInvitationForInvitee(invitationId, principal);
+        GameInvitation invitation = findInvitationForInvitee(invitationId, principal);
+        if (invitation.getStatus() == GameInvitationStatus.ACCEPTED) {
+            return invitation;
+        }
+        requireOpen(invitation);
         invitation.setStatus(GameInvitationStatus.ACCEPTED);
         invitation.setAcceptedDate(Instant.now());
         GameInvitation saved = gameInvitationRepository.save(invitation);
         gameEventPublisher.pushGameUpdated(saved.getGame().getId());
-        log.debug("Game invitation {} accepted", invitationId);
+        log.debug("Game invitation accepted");
         return saved;
     }
 
     @Override
     @Transactional
     public void declineInvitation(Long invitationId, PlaygroundPrincipal principal) {
-        GameInvitation invitation = findPendingInvitationForInvitee(invitationId, principal);
+        GameInvitation invitation = findInvitationForInvitee(invitationId, principal);
+        requireOpen(invitation);
         gameInvitationRepository.delete(invitation);
         gameEventPublisher.pushGameUpdated(invitation.getGame().getId());
-        log.debug("Game invitation {} declined", invitationId);
+        log.debug("Game invitation declined");
     }
 
-    private GameInvitation findPendingInvitationForInvitee(Long invitationId, PlaygroundPrincipal principal) {
+    private static boolean isOpen(GameInvitation invitation) {
+        return invitation.getStatus() == GameInvitationStatus.PENDING;
+    }
+
+    private static void requireOpen(GameInvitation invitation) {
+        if (!isOpen(invitation)) {
+            throw new InvalidInvitationStatusException();
+        }
+    }
+
+    private GameInvitation findInvitationForInvitee(Long invitationId, PlaygroundPrincipal principal) {
         GameInvitation invitation = gameInvitationRepository
                 .findWithLockById(invitationId)
                 .orElseThrow(() -> new ResourceNotFoundException("game_invitation", "id", invitationId));
 
         if (!invitation.getInvitee().getId().equals(principal.id())) {
             throw new ResourceNotFoundException("game_invitation", "id", invitationId);
-        }
-
-        if (invitation.getStatus() != GameInvitationStatus.PENDING) {
-            throw new InvalidInvitationStatusException(invitation.getStatus());
         }
 
         return invitation;
@@ -281,14 +279,12 @@ class GameInvitationServiceImpl implements GameInvitationService {
                 PlaygroundResourceAction.CANCEL_INVITATION,
                 ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()));
 
-        if (invitation.getStatus() != GameInvitationStatus.PENDING) {
-            throw new InvalidInvitationStatusException(invitation.getStatus());
-        }
+        requireOpen(invitation);
 
         invitation.setStatus(GameInvitationStatus.CANCELLED);
         GameInvitation saved = gameInvitationRepository.save(invitation);
         gameEventPublisher.pushGameUpdated(gameId);
-        log.debug("Game invitation {} cancelled", invitationId);
+        log.debug("Game invitation cancelled");
         return saved;
     }
 
