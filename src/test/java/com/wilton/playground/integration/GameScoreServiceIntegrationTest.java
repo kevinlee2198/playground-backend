@@ -38,6 +38,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -198,13 +199,16 @@ class GameScoreServiceIntegrationTest extends AbstractIntegrationTest {
     void aSideThatIsDeleted_takesItsScoreAndSets_andTheResultIsNotEntered(ParticipationType type) {
         Sides sides = twoSides(SportType.PICKLEBALL, type);
         save(sides, sets(11, 9, 12), sets(7, 11, 10));
+        JpaRepository<?, Long> sideRepository =
+                switch (type) {
+                    case TEAM -> teamInstanceRepository;
+                    case INDIVIDUAL -> individualParticipantRepository;
+                };
 
         transaction.executeWithoutResult(_ -> {
+            assertThat(sideRepository.findById(sides.first())).isPresent();
             assertThat(scoresOf(sides)).hasSize(2);
-            switch (type) {
-                case TEAM -> teamInstanceRepository.deleteById(sides.first());
-                case INDIVIDUAL -> individualParticipantRepository.deleteById(sides.first());
-            }
+            sideRepository.deleteById(sides.first());
         });
 
         assertThat(scoresOf(sides)).containsOnlyKeys(sides.second());
