@@ -239,7 +239,7 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void updateGameVsCancel_statusNotReverted() throws Exception {
+    void updateGameVsCancel_theLaterUpdateIsRefused_statusNotReverted() throws Exception {
         String gameId = createTennisGame(owner, "PUBLIC");
 
         try (ExecutorService pool = Executors.newFixedThreadPool(2);
@@ -262,13 +262,13 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
             gate.awaitWaiters(2);
             gate.release();
 
-            assertThat(update.get(10, TimeUnit.SECONDS)).isEqualTo("UpdateGameResponse");
+            assertThat(update.get(10, TimeUnit.SECONDS)).isEqualTo("RefusedError");
             assertThat(cancel.get(10, TimeUnit.SECONDS)).isEqualTo("CancelGameResponse");
         }
 
         Map<String, Object> row = jdbcTemplate.queryForMap(
                 "select game_status, description from game where id = ?", Long.valueOf(gameId));
-        assertThat(row).containsEntry("game_status", "CANCELLED").containsEntry("description", "x");
+        assertThat(row).containsEntry("game_status", "CANCELLED").containsEntry("description", null);
     }
 
     private HttpGraphQlTester provisionedTester(String keycloakSub) {

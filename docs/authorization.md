@@ -844,7 +844,7 @@ There is no `DECLINED` status — declining deletes the invitation row entirely 
 
 ### Send Restrictions
 
-- **The game must still be open** — a game that is `COMPLETE` or `FINALIZED`, or whose league or group is archived, refuses the whole call with `RefusedError`
+- **The game must still be open** — a game that is `COMPLETE`, `FINALIZED`, `CANCELLED` or `FORFEITED`, or whose league or group is archived, refuses the whole call with `RefusedError`
 - **Already has a PENDING invitation** — a success: the open invitation is returned again and nobody is notified twice
 - **Not invited** — someone who does not exist, is blocked in either direction, already plays in the game (on a team or individually), or is the owner, an editor or the sender gets no invitation and is in `notInvited`
 

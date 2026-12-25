@@ -1,23 +1,21 @@
 package com.wilton.playground.core.service.impl;
 
-import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
 import static com.wilton.playground.core.security.GameVisibilityAttributeMaps.GAME_RESOURCE_NAME;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.ResourceAttributeEnrichers;
-import com.wilton.playground.common.security.service.PermissionService;
-import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameMemberService;
-import com.wilton.playground.core.service.GameOwnershipResolver;
+import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
 import com.wilton.playground.user.domain.PlaygroundUser;
@@ -25,6 +23,7 @@ import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Window;
 import org.springframework.stereotype.Service;
@@ -35,44 +34,33 @@ class GameMemberServiceImpl implements GameMemberService {
     private final GameMemberRepository gameMemberRepository;
     private final GameRepository gameRepository;
     private final PlaygroundUserRepository playgroundUserRepository;
-    private final PermissionService permissionService;
-    private final GameOwnershipResolver gameOwnershipResolver;
     private final GameWriteGate gameWriteGate;
     private final GameEventPublisher gameEventPublisher;
     private final FollowService followService;
+    private final GameActions gameActions;
 
     @Autowired
     GameMemberServiceImpl(
             GameMemberRepository gameMemberRepository,
             GameRepository gameRepository,
             PlaygroundUserRepository playgroundUserRepository,
-            PermissionService permissionService,
-            GameOwnershipResolver gameOwnershipResolver,
             GameWriteGate gameWriteGate,
             GameEventPublisher gameEventPublisher,
-            FollowService followService) {
+            FollowService followService,
+            GameActions gameActions) {
         this.gameMemberRepository = gameMemberRepository;
         this.gameRepository = gameRepository;
         this.playgroundUserRepository = playgroundUserRepository;
-        this.permissionService = permissionService;
-        this.gameOwnershipResolver = gameOwnershipResolver;
         this.gameWriteGate = gameWriteGate;
         this.gameEventPublisher = gameEventPublisher;
         this.followService = followService;
+        this.gameActions = gameActions;
     }
 
     @Override
     @Transactional
     public GameMember addEditor(Long gameId, Long userId, PlaygroundPrincipal principal) {
-        Game game = lockGame(gameId);
-        var ownership = gameOwnershipResolver.resolve(gameId);
-        canUserPerformActionStrict(
-                permissionService,
-                principal,
-                GAME_RESOURCE_NAME,
-                game,
-                PlaygroundResourceAction.ADD_EDITOR,
-                ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()));
+        Game game = lockGameToManageEditors(gameId, principal);
 
         Optional<GameMember> existing = gameMemberRepository.findByGame_IdAndUser_Id(gameId, userId);
         if (existing.isPresent()) {
@@ -91,15 +79,7 @@ class GameMemberServiceImpl implements GameMemberService {
     @Override
     @Transactional
     public GameMember removeEditor(Long gameId, Long userId, PlaygroundPrincipal principal) {
-        Game game = lockGame(gameId);
-        var ownership = gameOwnershipResolver.resolve(gameId);
-        canUserPerformActionStrict(
-                permissionService,
-                principal,
-                GAME_RESOURCE_NAME,
-                game,
-                PlaygroundResourceAction.REMOVE_EDITOR,
-                ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()));
+        lockGameToManageEditors(gameId, principal);
 
         GameMember member = gameMemberRepository
                 .findByGame_IdAndUser_Id(gameId, userId)
@@ -117,15 +97,7 @@ class GameMemberServiceImpl implements GameMemberService {
     @Override
     @Transactional
     public GameMember transferOwnership(Long gameId, Long userId, PlaygroundPrincipal principal) {
-        Game game = lockGame(gameId);
-        var ownership = gameOwnershipResolver.resolve(gameId);
-        canUserPerformActionStrict(
-                permissionService,
-                principal,
-                GAME_RESOURCE_NAME,
-                game,
-                PlaygroundResourceAction.TRANSFER_OWNERSHIP,
-                ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()));
+        Game game = lockGameToManageEditors(gameId, principal);
 
         GameMember currentOwner = gameMemberRepository
                 .findByGame_IdAndUser_Id(gameId, principal.id())
@@ -156,12 +128,13 @@ class GameMemberServiceImpl implements GameMemberService {
                 .orElseThrow(() -> new ResourceNotFoundException("user", "id", userId));
     }
 
-    private Game lockGame(Long gameId) {
+    private Game lockGameToManageEditors(Long gameId, PlaygroundPrincipal principal) {
         GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(gameId));
         Game game = gameRepository
                 .findWithLockById(gameId)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
         parentLock.requireCovers(game);
+        gameActions.require(Set.of(GameQuestion.ofGame(gameId, Action.MANAGE_EDITORS)), game, parentLock, principal);
         return game;
     }
 

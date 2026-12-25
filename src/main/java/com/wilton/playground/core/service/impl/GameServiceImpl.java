@@ -29,6 +29,7 @@ import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.service.geo.LocationService;
+import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.controller.dto.GameSortFieldInputGraphQLDto;
@@ -46,15 +47,16 @@ import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.security.GamePermissionPrincipals;
 import com.wilton.playground.core.security.GameVisibilityAttributeMaps;
 import com.wilton.playground.core.security.ShareTokens;
+import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
+import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
-import com.wilton.playground.core.service.GameWriteKind;
 import com.wilton.playground.core.service.dto.CreateGameRequest;
 import com.wilton.playground.core.service.dto.GameSearchResult;
 import com.wilton.playground.core.service.dto.QueryGameRequest;
@@ -185,6 +187,7 @@ class GameServiceImpl implements GameService {
     private final IndividualParticipantRepository individualParticipantRepository;
     private final GameInvitationRepository gameInvitationRepository;
     private final GameMediaRepository gameMediaRepository;
+    private final GameActions gameActions;
 
     @Autowired
     GameServiceImpl(
@@ -205,7 +208,8 @@ class GameServiceImpl implements GameService {
             TeamInstanceRepository teamInstanceRepository,
             IndividualParticipantRepository individualParticipantRepository,
             GameInvitationRepository gameInvitationRepository,
-            GameMediaRepository gameMediaRepository) {
+            GameMediaRepository gameMediaRepository,
+            GameActions gameActions) {
         this.entityManager = entityManager;
         this.gameRepository = gameRepository;
         this.permissionService = permissionService;
@@ -224,6 +228,7 @@ class GameServiceImpl implements GameService {
         this.individualParticipantRepository = individualParticipantRepository;
         this.gameInvitationRepository = gameInvitationRepository;
         this.gameMediaRepository = gameMediaRepository;
+        this.gameActions = gameActions;
     }
 
     @Override
@@ -504,18 +509,7 @@ class GameServiceImpl implements GameService {
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", request.getId()));
         parentLock.requireCovers(locked);
         Game game = getGameStrict(request.getId(), principal);
-        var ownership = gameOwnershipResolver.resolve(game.getId());
-        canUserPerformActionStrict(
-                permissionService,
-                gamePermissionPrincipals.build(principal),
-                GAME_RESOURCE_NAME,
-                game,
-                PlaygroundResourceAction.UPDATE,
-                ResourceAttributeEnrichers.withGameScope(
-                        ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()),
-                        game.getGroupId(),
-                        game.getLeagueId()));
-        parentLock.requireWritable(game.getId(), GameWriteKind.EDIT);
+        gameActions.require(Set.of(GameQuestion.ofGame(request.getId(), Action.UPDATE)), locked, parentLock, principal);
         if (game.isRecorded()) {
             requireRecordedGameEditable(game, request);
         }
@@ -610,16 +604,8 @@ class GameServiceImpl implements GameService {
         individualParticipantRepository.findWithLockByGame_IdOrderByIdAsc(id);
         gameInvitationRepository.findWithLockByGame_IdOrderByIdAsc(id);
         gameMediaRepository.findWithLockByGame_IdOrderByIdAsc(id);
-        Game game = getGameStrict(id, principal);
-        var ownership = gameOwnershipResolver.resolve(id);
-        canUserPerformActionStrict(
-                permissionService,
-                principal,
-                GAME_RESOURCE_NAME,
-                game,
-                PlaygroundResourceAction.DELETE,
-                ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()));
-        parentLock.requireWritable(id, GameWriteKind.DELETE);
+        getGameStrict(id, principal);
+        gameActions.require(Set.of(GameQuestion.ofGame(id, Action.DELETE)), locked, parentLock, principal);
         gameRepository.deleteById(id);
         return id;
     }

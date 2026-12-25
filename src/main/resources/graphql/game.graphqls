@@ -466,7 +466,7 @@ type GameViewerCan {
   finalizeResults: Boolean!
   """game:update AND gameStatus = FINALIZED. On a league game with a confirmed result, unfinalizing reopens confirmation. False when the Game's League or Group is archived."""
   unfinalizeResults: Boolean!
-  """game:add_editor (owner only)."""
+  """game:manage_editors (owner only)."""
   manageEditors: Boolean!
   """game:send_invitation AND the game accepts invitations (not COMPLETE, FINALIZED, CANCELLED or FORFEITED). False when the Game's League or Group is archived."""
   invite: Boolean!

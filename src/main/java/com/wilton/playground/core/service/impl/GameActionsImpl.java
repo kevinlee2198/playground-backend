@@ -1,5 +1,7 @@
 package com.wilton.playground.core.service.impl;
 
+import com.wilton.playground.common.exception.GameReadOnlyException;
+import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
@@ -20,6 +22,7 @@ import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameResultPresence;
 import com.wilton.playground.core.service.GameWriteGate;
+import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -29,7 +32,9 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -82,13 +87,37 @@ class GameActionsImpl implements GameActions {
         games.forEach((gameId, game) -> states.put(gameId, stateOf(game, principal.id())));
 
         Set<GameQuestion> possible = possibleNow(questions, states);
-        Set<GameQuestion> writable = writable(possible, games);
+        Set<Long> archivedGameIds = gameWriteGate.readOnlyGameIds(
+                gameIdsOf(possible).stream().map(games::get).toList());
+        Set<GameQuestion> writable = writable(possible, states, archivedGameIds);
         if (writable.isEmpty()) {
             return answers(questions, Set.of());
         }
         Map<Long, PolicyFacts> facts = policyFactsOf(gameIdsOf(writable), games);
         Set<GameQuestion> permitted = permitted(writable, facts, states, principal);
         return answers(questions, withoutJoinsAcrossABlock(permitted, facts, principal.id()));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void require(
+            Set<GameQuestion> anyOf, Game lockedGame, GameParentLock parentLock, PlaygroundPrincipal principal) {
+        Long gameId = lockedGame.getId();
+        Map<Long, GameState> states = Map.of(gameId, stateOf(lockedGame, principal.id()));
+        Map<Long, PolicyFacts> facts = policyFactsOf(Set.of(gameId), Map.of(gameId, lockedGame));
+
+        Set<GameQuestion> permitted = permitted(anyOf, facts, states, principal);
+        if (permitted.isEmpty()) {
+            throw new AccessDeniedException("The caller may not do this on the game");
+        }
+        Set<GameQuestion> writable = writable(permitted, states, parentLock.readOnlyGameIds());
+        if (writable.isEmpty()) {
+            throw new GameReadOnlyException();
+        }
+        Set<GameQuestion> possible = possibleNow(writable, states);
+        if (withoutJoinsAcrossABlock(possible, facts, principal.id()).isEmpty()) {
+            throw new WrongStateException();
+        }
     }
 
     private static Map<GameQuestion, Boolean> answers(Set<GameQuestion> questions, Set<GameQuestion> allowed) {
@@ -122,14 +151,13 @@ class GameActionsImpl implements GameActions {
                 .collect(Collectors.toSet());
     }
 
-    private Set<GameQuestion> writable(Set<GameQuestion> questions, Map<Long, Game> games) {
-        Set<Long> archivedGameIds = gameWriteGate.readOnlyGameIds(
-                gameIdsOf(questions).stream().map(games::get).toList());
+    private static Set<GameQuestion> writable(
+            Set<GameQuestion> questions, Map<Long, GameState> states, Set<Long> archivedGameIds) {
         return questions.stream()
                 .filter(question -> !archivedGameIds.contains(question.gameId())
                         || !GameWriteGate.isRefusedWhenArchived(
                                 GameRules.ruleFor(question).write(),
-                                games.get(question.gameId()).getGameStatus()))
+                                states.get(question.gameId()).status()))
                 .collect(Collectors.toSet());
     }
 

@@ -488,9 +488,9 @@ class GameCapabilityServiceImplTest {
     }
 
     @Test
-    void manageEditors_usesAddEditorAction() {
+    void manageEditors_usesManageEditorsAction() {
         game(GAME_ID, GameStatus.SCHEDULED);
-        denied.add("game:ADD_EDITOR");
+        denied.add("game:MANAGE_EDITORS");
 
         GameCapabilities caps =
                 service.capabilitiesFor(List.of(GAME_ID), viewer).get(GAME_ID);
@@ -505,7 +505,7 @@ class GameCapabilityServiceImplTest {
                         PlaygroundResourceAction.START,
                         PlaygroundResourceAction.END,
                         PlaygroundResourceAction.CANCEL,
-                        PlaygroundResourceAction.ADD_EDITOR,
+                        PlaygroundResourceAction.MANAGE_EDITORS,
                         PlaygroundResourceAction.SEND_INVITATION);
     }
 

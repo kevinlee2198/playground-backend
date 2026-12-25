@@ -250,7 +250,7 @@ class GameRulesTest {
                     Arguments.of(Action.END, "game", PlaygroundResourceAction.END),
                     Arguments.of(Action.FINALIZE_RESULTS, "game", PlaygroundResourceAction.UPDATE),
                     Arguments.of(Action.UNFINALIZE_RESULTS, "game", PlaygroundResourceAction.UPDATE),
-                    Arguments.of(Action.MANAGE_EDITORS, "game", PlaygroundResourceAction.ADD_EDITOR),
+                    Arguments.of(Action.MANAGE_EDITORS, "game", PlaygroundResourceAction.MANAGE_EDITORS),
                     Arguments.of(Action.INVITE, "game", PlaygroundResourceAction.SEND_INVITATION),
                     Arguments.of(Action.ADD_PARTICIPANTS, "team-instance", PlaygroundResourceAction.CREATE),
                     Arguments.of(Action.ENTER_STATS, "basketball-stats", PlaygroundResourceAction.CREATE),

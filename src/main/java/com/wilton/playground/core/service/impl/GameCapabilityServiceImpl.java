@@ -207,7 +207,7 @@ class GameCapabilityServiceImpl implements GameCapabilityService {
                 PlaygroundResourceAction.START,
                 PlaygroundResourceAction.END,
                 PlaygroundResourceAction.CANCEL,
-                PlaygroundResourceAction.ADD_EDITOR,
+                PlaygroundResourceAction.MANAGE_EDITORS,
                 PlaygroundResourceAction.SEND_INVITATION);
 
         GameAuthScope scope = GameAuthScope.of(game);
@@ -360,7 +360,7 @@ class GameCapabilityServiceImpl implements GameCapabilityService {
                         && open.test("cancel"),
                 updateAllowed && status == GameStatus.COMPLETE && !game.isRecorded() && open.test("finalizeResults"),
                 updateAllowed && status == GameStatus.FINALIZED && open.test("unfinalizeResults"),
-                can(allowed, c.gameResource(), PlaygroundResourceAction.ADD_EDITOR),
+                can(allowed, c.gameResource(), PlaygroundResourceAction.MANAGE_EDITORS),
                 can(allowed, c.gameResource(), PlaygroundResourceAction.SEND_INVITATION)
                         && !terminal
                         && !INVITATION_BLOCKED_STATUSES.contains(status)

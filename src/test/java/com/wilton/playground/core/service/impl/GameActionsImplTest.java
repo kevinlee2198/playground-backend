@@ -1,6 +1,8 @@
 package com.wilton.playground.core.service.impl;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -13,6 +15,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.google.protobuf.Value;
+import com.wilton.playground.common.exception.GameReadOnlyException;
+import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
@@ -38,9 +42,11 @@ import com.wilton.playground.core.service.GameInviteeResolver.GameInvitees;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameOwnershipResolver.GameOwnership;
+import com.wilton.playground.core.service.GameParentLocks;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameResultPresence;
 import com.wilton.playground.core.service.GameWriteGate;
+import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -52,9 +58,11 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.springframework.security.access.AccessDeniedException;
 
 class GameActionsImplTest {
 
@@ -371,6 +379,101 @@ class GameActionsImplTest {
                 .containsEntry("game_accepted_invitee_ids", "4")
                 .containsEntry("game_league_id", "20")
                 .containsEntry("game_group_id", "21");
+    }
+
+    @Nested
+    class Require {
+
+        private final GameQuestion start = GameQuestion.ofGame(GAME_ID, Action.START);
+        private final GameQuestion update = GameQuestion.ofGame(GAME_ID, Action.UPDATE);
+
+        @Test
+        void refusesByPolicyFirst_thenByTheArchive_thenByTheState() {
+            game(GAME_ID, GameStatus.IN_PROGRESS);
+            denied.add(PlaygroundResourceAction.START);
+
+            assertThatThrownBy(() -> require(archived(), start)).isInstanceOf(AccessDeniedException.class);
+
+            denied.clear();
+            assertThatThrownBy(() -> require(archived(), start)).isInstanceOf(GameReadOnlyException.class);
+            assertThatThrownBy(() -> require(open(), start)).isInstanceOf(WrongStateException.class);
+        }
+
+        @Test
+        void oneAllowedQuestion_isEnough() {
+            game(GAME_ID, GameStatus.IN_PROGRESS);
+            denied.add(PlaygroundResourceAction.DELETE);
+
+            assertThatCode(() -> require(open(), GameQuestion.ofGame(GAME_ID, Action.DELETE), start, update))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        void questionsThatEachFailAnotherCheck_areNotEnough() {
+            game(GAME_ID, GameStatus.IN_PROGRESS);
+            denied.add(PlaygroundResourceAction.UPDATE);
+
+            assertThatThrownBy(() -> require(open(), start, update)).isInstanceOf(WrongStateException.class);
+        }
+
+        @Test
+        void archived_aCancelledGameMayBeDeleted_aForfeitedOneNot() {
+            GameQuestion delete = GameQuestion.ofGame(GAME_ID, Action.DELETE);
+
+            game(GAME_ID, GameStatus.CANCELLED);
+            assertThatCode(() -> require(archived(), delete)).doesNotThrowAnyException();
+
+            game(GAME_ID, GameStatus.FORFEITED);
+            assertThatThrownBy(() -> require(archived(), delete)).isInstanceOf(GameReadOnlyException.class);
+        }
+
+        @Test
+        void readsTheLockedGameAndTheParentLock_neverTheLoaderOrTheGate() {
+            game(GAME_ID, GameStatus.SCHEDULED);
+            Game locked = TestConstants.game(GAME_ID, SportType.BASKETBALL, GameStatus.IN_PROGRESS);
+
+            assertThatThrownBy(() -> gameActions.require(Set.of(start), locked, open(), viewer))
+                    .isInstanceOf(WrongStateException.class);
+            verifyNoInteractions(gameRepository, gameWriteGate);
+        }
+
+        @Test
+        void aReportedResult_isToldToThePolicy() {
+            game(GAME_ID, GameStatus.SCHEDULED);
+            when(gameResultPresence.gameIdsWithResult(Set.of(GAME_ID))).thenReturn(Set.of(GAME_ID));
+
+            require(open(), GameQuestion.ofGame(GAME_ID, Action.ENTER_STATS));
+
+            assertThat(asked)
+                    .singleElement()
+                    .extracting(request -> request.getResource()
+                            .getAttributes()
+                            .get("game_result_reported")
+                            .getAttributeValue()
+                            .toValue()
+                            .getBoolValue())
+                    .isEqualTo(true);
+        }
+
+        @Test
+        void aBlock_stopsJoining() {
+            game(GAME_ID, GameStatus.SCHEDULED, row(TEAM_ID, null));
+            when(selfJoinAcrossABlock.stops(any(), any(), eq(VIEWER_ID))).thenReturn(true);
+
+            assertThatThrownBy(() -> require(open(), joinTeam(TEAM_ID))).isInstanceOf(WrongStateException.class);
+        }
+
+        private void require(GameParentLock parentLock, GameQuestion... anyOf) {
+            gameActions.require(Set.of(anyOf), gamesById.get(GAME_ID), parentLock, viewer);
+        }
+
+        private GameParentLock open() {
+            return GameParentLocks.writable(List.of(GAME_ID));
+        }
+
+        private GameParentLock archived() {
+            return GameParentLocks.parentLock(Set.of(GAME_ID), gamesById.get(GAME_ID));
+        }
     }
 
     private Map<String, String> told(String kind) {

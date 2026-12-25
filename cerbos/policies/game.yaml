@@ -79,9 +79,7 @@ resourcePolicy:
 
     - actions:
         - delete
-        - add_editor
-        - remove_editor
-        - transfer_ownership
+        - manage_editors
       effect: EFFECT_ALLOW
       derivedRoles:
         - game_owner

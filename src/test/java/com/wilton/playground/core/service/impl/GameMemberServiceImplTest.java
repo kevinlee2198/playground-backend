@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
@@ -14,10 +16,7 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.WrongStateException;
-import com.wilton.playground.common.security.service.PermissionService;
-import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
-import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
-import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
@@ -28,25 +27,25 @@ import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameMemberService;
-import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParentLocks;
+import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
-import org.springframework.security.access.AccessDeniedException;
 
 class GameMemberServiceImplTest {
     private GameMemberService gameMemberService;
@@ -61,12 +60,6 @@ class GameMemberServiceImplTest {
     private PlaygroundUserRepository playgroundUserRepository;
 
     @Mock
-    private PermissionService permissionService;
-
-    @Mock
-    private GameOwnershipResolver gameOwnershipResolver;
-
-    @Mock
     private GameWriteGate gameWriteGate;
 
     @Mock
@@ -75,11 +68,13 @@ class GameMemberServiceImplTest {
     @Mock
     private FollowService followService;
 
+    @Mock
+    private GameActions gameActions;
+
     private static final Long OWNER_1_ID = 1L;
     private static final Long USER_2_ID = 2L;
     private static final Long EDITOR_1_ID = 3L;
     private static final Long NEW_USER_ID = 4L;
-    private static final Long OTHER_USER_ID = 5L;
     private static final Long STRANGER_ID = 6L;
     private static final Long USER_1_ID = 1L;
 
@@ -90,11 +85,10 @@ class GameMemberServiceImplTest {
                 gameMemberRepository,
                 gameRepository,
                 playgroundUserRepository,
-                permissionService,
-                gameOwnershipResolver,
                 gameWriteGate,
                 gameEventPublisher,
-                followService);
+                followService,
+                gameActions);
         when(gameWriteGate.lockParentsOf(anyCollection()))
                 .thenAnswer(inv -> GameParentLocks.writable(inv.getArgument(0)));
     }
@@ -108,16 +102,6 @@ class GameMemberServiceImplTest {
         void allowEverything() {
             game = createGame(1L, OWNER_1_ID);
             when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
-            stubOwnershipResolve(1L, OWNER_1_ID);
-            when(permissionService.hasPermission(
-                            any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
-                    .thenReturn(Map.of(
-                            PlaygroundResourceAction.ADD_EDITOR,
-                            true,
-                            PlaygroundResourceAction.REMOVE_EDITOR,
-                            true,
-                            PlaygroundResourceAction.TRANSFER_OWNERSHIP,
-                            true));
             when(gameMemberRepository.save(any(GameMember.class))).thenAnswer(inv -> inv.getArgument(0));
             when(playgroundUserRepository.findById(NEW_USER_ID)).thenReturn(Optional.of(new PlaygroundUser()));
             stubMember(OWNER_1_ID, GameRole.OWNER);
@@ -186,10 +170,15 @@ class GameMemberServiceImplTest {
         }
 
         private void verifyLocksBeforeReads() {
-            InOrder order = inOrder(gameWriteGate, gameRepository, gameOwnershipResolver, gameMemberRepository);
+            InOrder order = inOrder(gameWriteGate, gameRepository, gameActions, gameMemberRepository);
             order.verify(gameWriteGate).lockParentsOf(List.of(1L));
             order.verify(gameRepository).findWithLockById(1L);
-            order.verify(gameOwnershipResolver).resolve(1L);
+            order.verify(gameActions)
+                    .require(
+                            eq(Set.of(GameQuestion.ofGame(1L, Action.MANAGE_EDITORS))),
+                            same(game),
+                            eq(GameParentLocks.writable(List.of(1L))),
+                            eq(TestConstants.principal(OWNER_1_ID)));
             order.verify(gameMemberRepository, atLeastOnce()).findByGame_IdAndUser_Id(any(), any());
             verify(gameRepository, never()).findById(any());
         }
@@ -202,8 +191,6 @@ class GameMemberServiceImplTest {
         void happyPath_createsEditorMember() {
             Game game = createGame(1L, OWNER_1_ID);
             when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
-            stubOwnershipResolve(1L, OWNER_1_ID);
-            stubPermissionAllowed(PlaygroundResourceAction.ADD_EDITOR);
             when(gameMemberRepository.findByGame_IdAndUser_Id(1L, USER_2_ID)).thenReturn(Optional.empty());
             PlaygroundUser user = new PlaygroundUser();
             when(playgroundUserRepository.findById(USER_2_ID)).thenReturn(Optional.of(user));
@@ -224,18 +211,6 @@ class GameMemberServiceImplTest {
                     ResourceNotFoundException.class,
                     () -> gameMemberService.addEditor(999L, USER_2_ID, TestConstants.principal(OWNER_1_ID)));
         }
-
-        @Test
-        void denied_throwsAccessDeniedException() {
-            Game game = createGame(1L, OWNER_1_ID);
-            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
-            stubOwnershipResolve(1L, OWNER_1_ID);
-            stubPermissionDenied(PlaygroundResourceAction.ADD_EDITOR);
-
-            assertThrows(
-                    AccessDeniedException.class,
-                    () -> gameMemberService.addEditor(1L, USER_2_ID, TestConstants.principal(OTHER_USER_ID)));
-        }
     }
 
     @Nested
@@ -245,8 +220,6 @@ class GameMemberServiceImplTest {
         void happyPath_deletesEditorMember() {
             Game game = createGame(1L, OWNER_1_ID);
             when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
-            stubOwnershipResolve(1L, OWNER_1_ID);
-            stubPermissionAllowed(PlaygroundResourceAction.REMOVE_EDITOR);
 
             GameMember editor = createMember(game, USER_2_ID, GameRole.EDITOR);
             when(gameMemberRepository.findByGame_IdAndUser_Id(1L, USER_2_ID)).thenReturn(Optional.of(editor));
@@ -261,8 +234,6 @@ class GameMemberServiceImplTest {
         void memberNotFound_throwsResourceNotFoundException() {
             Game game = createGame(1L, OWNER_1_ID);
             when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
-            stubOwnershipResolve(1L, OWNER_1_ID);
-            stubPermissionAllowed(PlaygroundResourceAction.REMOVE_EDITOR);
             when(gameMemberRepository.findByGame_IdAndUser_Id(1L, USER_2_ID)).thenReturn(Optional.empty());
 
             assertThrows(
@@ -288,8 +259,6 @@ class GameMemberServiceImplTest {
         void happyPath_currentOwnerDemotedAndTargetPromoted() {
             Game game = createGame(1L, OWNER_1_ID);
             when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
-            stubOwnershipResolve(1L, OWNER_1_ID);
-            stubPermissionAllowed(PlaygroundResourceAction.TRANSFER_OWNERSHIP);
 
             GameMember currentOwnerMember = createMember(game, OWNER_1_ID, GameRole.OWNER);
             when(gameMemberRepository.findByGame_IdAndUser_Id(1L, OWNER_1_ID))
@@ -309,8 +278,6 @@ class GameMemberServiceImplTest {
         void targetIsExistingEditor_promotesToOwner() {
             Game game = createGame(1L, OWNER_1_ID);
             when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
-            stubOwnershipResolve(1L, OWNER_1_ID);
-            stubPermissionAllowed(PlaygroundResourceAction.TRANSFER_OWNERSHIP);
 
             GameMember currentOwnerMember = createMember(game, OWNER_1_ID, GameRole.OWNER);
             when(gameMemberRepository.findByGame_IdAndUser_Id(1L, OWNER_1_ID))
@@ -331,8 +298,6 @@ class GameMemberServiceImplTest {
         void targetIsNotMember_createsNewOwnerMember() {
             Game game = createGame(1L, OWNER_1_ID);
             when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
-            stubOwnershipResolve(1L, OWNER_1_ID);
-            stubPermissionAllowed(PlaygroundResourceAction.TRANSFER_OWNERSHIP);
 
             GameMember currentOwnerMember = createMember(game, OWNER_1_ID, GameRole.OWNER);
             when(gameMemberRepository.findByGame_IdAndUser_Id(1L, OWNER_1_ID))
@@ -357,18 +322,6 @@ class GameMemberServiceImplTest {
             assertThrows(
                     ResourceNotFoundException.class,
                     () -> gameMemberService.transferOwnership(999L, USER_2_ID, TestConstants.principal(OWNER_1_ID)));
-        }
-
-        @Test
-        void denied_throwsAccessDeniedException() {
-            Game game = createGame(1L, OWNER_1_ID);
-            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
-            stubOwnershipResolve(1L, OWNER_1_ID);
-            stubPermissionDenied(PlaygroundResourceAction.TRANSFER_OWNERSHIP);
-
-            assertThrows(
-                    AccessDeniedException.class,
-                    () -> gameMemberService.transferOwnership(1L, USER_2_ID, TestConstants.principal(OTHER_USER_ID)));
         }
     }
 
@@ -435,20 +388,5 @@ class GameMemberServiceImplTest {
         member.setUser(user);
         member.setRole(role);
         return member;
-    }
-
-    private void stubOwnershipResolve(Long gameId, Long ownerId) {
-        when(gameOwnershipResolver.resolve(gameId))
-                .thenReturn(new GameOwnershipResolver.GameOwnership(ownerId, List.of()));
-    }
-
-    private void stubPermissionAllowed(PlaygroundResourceAction action) {
-        when(permissionService.hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
-                .thenReturn(Map.of(action, true));
-    }
-
-    private void stubPermissionDenied(PlaygroundResourceAction action) {
-        when(permissionService.hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
-                .thenReturn(Map.of(action, false));
     }
 }

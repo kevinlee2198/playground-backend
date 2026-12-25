@@ -1,10 +1,14 @@
 package com.wilton.playground.core.service;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
 import java.util.Map;
 import java.util.Set;
 
 public interface GameActions {
 
     Map<GameQuestion, Boolean> can(Set<GameQuestion> questions, PlaygroundPrincipal principal);
+
+    void require(Set<GameQuestion> anyOf, Game lockedGame, GameParentLock parentLock, PlaygroundPrincipal principal);
 }

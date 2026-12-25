@@ -58,7 +58,7 @@ final class GameRules {
                     FINALIZE,
                     during(COMPLETE).and(notLogged())),
             rule(Action.UNFINALIZE_RESULTS, game(PlaygroundResourceAction.UPDATE), UNFINALIZE, during(FINALIZED)),
-            rule(Action.MANAGE_EDITORS, game(PlaygroundResourceAction.ADD_EDITOR), EDITORS, always()),
+            rule(Action.MANAGE_EDITORS, game(PlaygroundResourceAction.MANAGE_EDITORS), EDITORS, always()),
             rule(Action.INVITE, game(PlaygroundResourceAction.SEND_INVITATION), INVITE, during(SCHEDULED, IN_PROGRESS)),
             rule(Action.ADD_PARTICIPANTS, GameRules::createTeamInstance, ROSTER, notCalledOff()),
             rule(Action.ENTER_STATS, GameRules::enterAnyStats, STATS, always()),
