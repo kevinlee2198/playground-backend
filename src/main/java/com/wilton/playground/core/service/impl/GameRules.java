@@ -1,6 +1,20 @@
 package com.wilton.playground.core.service.impl;
 
-import static java.util.Map.entry;
+import static com.wilton.playground.common.shared.GameStatus.COMPLETE;
+import static com.wilton.playground.common.shared.GameStatus.FINALIZED;
+import static com.wilton.playground.common.shared.GameStatus.IN_PROGRESS;
+import static com.wilton.playground.common.shared.GameStatus.SCHEDULED;
+import static com.wilton.playground.core.service.GameWriteKind.DELETE;
+import static com.wilton.playground.core.service.GameWriteKind.EDIT;
+import static com.wilton.playground.core.service.GameWriteKind.EDITORS;
+import static com.wilton.playground.core.service.GameWriteKind.END;
+import static com.wilton.playground.core.service.GameWriteKind.FINALIZE;
+import static com.wilton.playground.core.service.GameWriteKind.INVITE;
+import static com.wilton.playground.core.service.GameWriteKind.MEDIA;
+import static com.wilton.playground.core.service.GameWriteKind.ROSTER;
+import static com.wilton.playground.core.service.GameWriteKind.START;
+import static com.wilton.playground.core.service.GameWriteKind.STATS;
+import static com.wilton.playground.core.service.GameWriteKind.UNFINALIZE;
 
 import com.wilton.playground.common.security.ResourceAttributeEnricher;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
@@ -10,7 +24,6 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
-import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameWriteKind;
 import java.util.List;
@@ -35,69 +48,39 @@ final class GameRules {
             SportType.PICKLEBALL, "pickleball-stats");
 
     static final Map<Action, GameRule> GAME_RULES = Map.ofEntries(
-            entry(
-                    Action.UPDATE,
-                    new GameRule(game(PlaygroundResourceAction.UPDATE), GameWriteKind.EDIT, notCalledOff())),
-            entry(Action.DELETE, new GameRule(game(PlaygroundResourceAction.DELETE), GameWriteKind.DELETE, always())),
-            entry(
-                    Action.START,
-                    new GameRule(
-                            game(PlaygroundResourceAction.START), GameWriteKind.START, during(GameStatus.SCHEDULED))),
-            entry(
-                    Action.END,
-                    new GameRule(
-                            game(PlaygroundResourceAction.END), GameWriteKind.END, during(GameStatus.IN_PROGRESS))),
-            entry(
+            rule(Action.UPDATE, game(PlaygroundResourceAction.UPDATE), EDIT, notCalledOff()),
+            rule(Action.DELETE, game(PlaygroundResourceAction.DELETE), DELETE, always()),
+            rule(Action.START, game(PlaygroundResourceAction.START), START, during(SCHEDULED)),
+            rule(Action.END, game(PlaygroundResourceAction.END), END, during(IN_PROGRESS)),
+            rule(
                     Action.FINALIZE_RESULTS,
-                    new GameRule(
-                            game(PlaygroundResourceAction.UPDATE),
-                            GameWriteKind.FINALIZE,
-                            when(state -> state.status() == GameStatus.COMPLETE && !state.recorded()))),
-            entry(
-                    Action.UNFINALIZE_RESULTS,
-                    new GameRule(
-                            game(PlaygroundResourceAction.UPDATE),
-                            GameWriteKind.UNFINALIZE,
-                            during(GameStatus.FINALIZED))),
-            entry(
-                    Action.MANAGE_EDITORS,
-                    new GameRule(game(PlaygroundResourceAction.ADD_EDITOR), GameWriteKind.EDITORS, always())),
-            entry(
-                    Action.INVITE,
-                    new GameRule(
-                            game(PlaygroundResourceAction.SEND_INVITATION),
-                            GameWriteKind.INVITE,
-                            during(GameStatus.SCHEDULED, GameStatus.IN_PROGRESS))),
-            entry(
-                    Action.ADD_PARTICIPANTS,
-                    new GameRule(GameRules::createTeamInstance, GameWriteKind.ROSTER, notCalledOff())),
-            entry(Action.ENTER_STATS, new GameRule(GameRules::enterAnyStats, GameWriteKind.STATS, always())),
-            entry(
-                    Action.ENTER_OWN_STATS,
-                    new GameRule(GameRules::enterOwnStats, GameWriteKind.STATS, when(GameState::viewerPlays))),
-            entry(
+                    game(PlaygroundResourceAction.UPDATE),
+                    FINALIZE,
+                    during(COMPLETE).and(notLogged())),
+            rule(Action.UNFINALIZE_RESULTS, game(PlaygroundResourceAction.UPDATE), UNFINALIZE, during(FINALIZED)),
+            rule(Action.MANAGE_EDITORS, game(PlaygroundResourceAction.ADD_EDITOR), EDITORS, always()),
+            rule(Action.INVITE, game(PlaygroundResourceAction.SEND_INVITATION), INVITE, during(SCHEDULED, IN_PROGRESS)),
+            rule(Action.ADD_PARTICIPANTS, GameRules::createTeamInstance, ROSTER, notCalledOff()),
+            rule(Action.ENTER_STATS, GameRules::enterAnyStats, STATS, always()),
+            rule(Action.ENTER_OWN_STATS, GameRules::enterOwnStats, STATS, when(GameState::viewerPlays)),
+            rule(
                     Action.ADD_MEDIA,
-                    new GameRule(
-                            media(PlaygroundResourceAction.CREATE),
-                            GameWriteKind.MEDIA,
-                            during(GameStatus.IN_PROGRESS, GameStatus.COMPLETE, GameStatus.FINALIZED))),
-            entry(
-                    Action.MODERATE_MEDIA,
-                    new GameRule(media(PlaygroundResourceAction.DELETE), GameWriteKind.MEDIA, always())),
-            entry(
+                    media(PlaygroundResourceAction.CREATE),
+                    MEDIA,
+                    during(IN_PROGRESS, COMPLETE, FINALIZED)),
+            rule(Action.MODERATE_MEDIA, media(PlaygroundResourceAction.DELETE), MEDIA, always()),
+            rule(
                     Action.JOIN,
-                    new GameRule(
-                            individualParticipant(PlaygroundResourceAction.CREATE),
-                            GameWriteKind.ROSTER,
-                            when(state -> isSingles(state) && isOpenToTheViewer(state)))),
-            entry(Action.LEAVE, new GameRule(GameRules::leave, GameWriteKind.ROSTER, when(GameState::viewerPlays))));
+                    individualParticipant(PlaygroundResourceAction.CREATE),
+                    ROSTER,
+                    openToTheViewer().and(when(GameState::isSingles))),
+            rule(Action.LEAVE, GameRules::leave, ROSTER, when(GameState::viewerPlays)));
 
-    static final Map<Action, GameRule> TEAM_RULES = Map.of(
+    static final Map<Action, GameRule> TEAM_RULES = Map.ofEntries(rule(
             Action.JOIN,
-            new GameRule(
-                    GameRules::joinTeamInstance,
-                    GameWriteKind.ROSTER,
-                    (question, state) -> state.hasRoomOn(question.teamInstanceId()) && isOpenToTheViewer(state)));
+            GameRules::joinTeamInstance,
+            ROSTER,
+            openToTheViewer().and((question, state) -> state.hasRoomOn(question.teamInstanceId()))));
 
     private GameRules() {}
 
@@ -110,6 +93,11 @@ final class GameRules {
 
     static GameRule ruleFor(GameQuestion question) {
         return (question.teamInstanceId() == null ? GAME_RULES : TEAM_RULES).get(question.action());
+    }
+
+    private static Map.Entry<Action, GameRule> rule(
+            Action action, PolicyOf policy, GameWriteKind write, BiPredicate<GameQuestion, GameState> possibleNow) {
+        return Map.entry(action, new GameRule(policy, write, possibleNow));
     }
 
     private static BiPredicate<GameQuestion, GameState> when(Predicate<GameState> possible) {
@@ -126,20 +114,15 @@ final class GameRules {
     }
 
     private static BiPredicate<GameQuestion, GameState> notCalledOff() {
-        return during(GameStatus.SCHEDULED, GameStatus.IN_PROGRESS, GameStatus.COMPLETE, GameStatus.FINALIZED);
+        return during(SCHEDULED, IN_PROGRESS, COMPLETE, FINALIZED);
     }
 
-    private static boolean isSingles(GameState state) {
-        return state.participationType() == ParticipationType.INDIVIDUAL;
+    private static BiPredicate<GameQuestion, GameState> notLogged() {
+        return when(state -> !state.recorded());
     }
 
-    private static boolean isOpenToTheViewer(GameState state) {
-        boolean open =
-                switch (state.status()) {
-                    case SCHEDULED, IN_PROGRESS, COMPLETE -> true;
-                    case FINALIZED, CANCELLED, FORFEITED -> false;
-                };
-        return open && !state.recorded() && !state.viewerPlays();
+    private static BiPredicate<GameQuestion, GameState> openToTheViewer() {
+        return during(SCHEDULED, IN_PROGRESS, COMPLETE).and(notLogged()).and(when(state -> !state.viewerPlays()));
     }
 
     private static PolicyOf game(PlaygroundResourceAction action) {
@@ -182,7 +165,7 @@ final class GameRules {
     }
 
     private static PermissionActionsOnResource leave(GameQuestion question, PolicyFacts facts, GameState state) {
-        return isSingles(state)
+        return state.isSingles()
                 ? individualParticipant(PlaygroundResourceAction.DELETE).of(question, facts, state)
                 : teamInstance(
                         question,

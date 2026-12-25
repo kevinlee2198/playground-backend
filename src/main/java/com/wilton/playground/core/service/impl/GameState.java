@@ -16,6 +16,10 @@ record GameState(
         Set<Long> singlesPlayers,
         Long viewerId) {
 
+    boolean isSingles() {
+        return participationType == ParticipationType.INDIVIDUAL;
+    }
+
     boolean viewerPlays() {
         return singlesPlayers.contains(viewerId)
                 || playersByTeam.values().stream().anyMatch(players -> players.contains(viewerId));

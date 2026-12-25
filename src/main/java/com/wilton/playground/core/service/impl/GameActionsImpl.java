@@ -81,8 +81,17 @@ class GameActionsImpl implements GameActions {
         Map<Long, GameState> states = new HashMap<>();
         games.forEach((gameId, game) -> states.put(gameId, stateOf(game, principal.id())));
 
-        Set<GameQuestion> open = writable(possibleNow(questions, states), games);
-        Set<GameQuestion> allowed = open.isEmpty() ? Set.of() : allowed(open, games, states, principal);
+        Set<GameQuestion> possible = possibleNow(questions, states);
+        Set<GameQuestion> writable = writable(possible, games);
+        if (writable.isEmpty()) {
+            return answers(questions, Set.of());
+        }
+        Map<Long, PolicyFacts> facts = policyFactsOf(gameIdsOf(writable), games);
+        Set<GameQuestion> permitted = permitted(writable, facts, states, principal);
+        return answers(questions, withoutJoinsAcrossABlock(permitted, facts, principal.id()));
+    }
+
+    private static Map<GameQuestion, Boolean> answers(Set<GameQuestion> questions, Set<GameQuestion> allowed) {
         return questions.stream().collect(Collectors.toMap(Function.identity(), allowed::contains));
     }
 
@@ -124,12 +133,11 @@ class GameActionsImpl implements GameActions {
                 .collect(Collectors.toSet());
     }
 
-    private Set<GameQuestion> allowed(
+    private Set<GameQuestion> permitted(
             Set<GameQuestion> questions,
-            Map<Long, Game> games,
+            Map<Long, PolicyFacts> facts,
             Map<Long, GameState> states,
             PlaygroundPrincipal principal) {
-        Map<Long, PolicyFacts> facts = policyFactsOf(gameIdsOf(questions), games);
         Map<GameQuestion, PermissionActionsOnResource> requests = new HashMap<>();
         for (GameQuestion question : questions) {
             Long gameId = question.gameId();
@@ -138,18 +146,21 @@ class GameActionsImpl implements GameActions {
         }
         Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> answers = permissionService.hasPermission(
                 gamePermissionPrincipals.build(principal), List.copyOf(requests.values()));
-        Set<GameQuestion> permitted = questions.stream()
+        return questions.stream()
                 .filter(question -> isPermitted(requests.get(question), answers))
                 .collect(Collectors.toSet());
+    }
 
-        Set<Long> gameIdsWithABlock = permitted.stream()
+    private Set<GameQuestion> withoutJoinsAcrossABlock(
+            Set<GameQuestion> questions, Map<Long, PolicyFacts> facts, Long viewerId) {
+        Set<Long> gameIdsWithABlock = questions.stream()
                 .filter(GameActionsImpl::isJoin)
                 .map(GameQuestion::gameId)
                 .distinct()
                 .filter(gameId -> selfJoinAcrossABlock.stops(
-                        facts.get(gameId).scope(), facts.get(gameId).ownership(), principal.id()))
+                        facts.get(gameId).scope(), facts.get(gameId).ownership(), viewerId))
                 .collect(Collectors.toSet());
-        return permitted.stream()
+        return questions.stream()
                 .filter(question -> !(isJoin(question) && gameIdsWithABlock.contains(question.gameId())))
                 .collect(Collectors.toSet());
     }

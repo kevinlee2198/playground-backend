@@ -169,7 +169,6 @@ class ActionControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("game.participants.edges[0].node.can")
                 .entity(Boolean.class)
                 .isEqualTo(true);
-        verify(gameActions).can(Set.of(join), principal);
     }
 
     @Test

@@ -23,7 +23,7 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.ParticipationType;
+import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.domain.sport.BasketballGameMetadata;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.IndividualParticipantRepository;
@@ -39,7 +39,6 @@ import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameResultPresence;
 import com.wilton.playground.core.service.GameWriteGate;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -124,9 +123,8 @@ class GameActionsImplTest {
                     .map(gamesById::get)
                     .toList();
         });
-        BasketballGameMetadata metadata = mock(BasketballGameMetadata.class);
-        when(metadata.getParticipationType()).thenReturn(ParticipationType.TEAM);
-        when(metadata.getMaxTeamSize()).thenReturn(null);
+        BasketballGameMetadata metadata = new BasketballGameMetadata();
+        metadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
         when(gameMetadataService.getGameMetadata(any(Game.class))).thenReturn(metadata);
         when(gameOwnershipResolver.resolve(anyLong())).thenReturn(new GameOwnership(OWNER_ID, List.of()));
         when(gameInviteeResolver.resolve(anyLong())).thenReturn(new GameInvitees(List.of(), List.of()));
@@ -290,10 +288,7 @@ class GameActionsImplTest {
     void aReportedResult_isToldToThePolicy() {
         game(GAME_ID, GameStatus.SCHEDULED);
         game(OTHER_GAME_ID, GameStatus.SCHEDULED);
-        when(gameResultPresence.gameIdsWithResult(anyCollection())).thenAnswer(invocation -> {
-            Collection<Long> gameIds = invocation.getArgument(0);
-            return gameIds.contains(OTHER_GAME_ID) ? Set.of(OTHER_GAME_ID) : Set.of();
-        });
+        when(gameResultPresence.gameIdsWithResult(anyCollection())).thenReturn(Set.of(OTHER_GAME_ID));
 
         answers(Action.ENTER_STATS);
         gameActions.can(Set.of(GameQuestion.ofGame(OTHER_GAME_ID, Action.ENTER_STATS)), viewer);
