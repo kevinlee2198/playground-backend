@@ -299,6 +299,8 @@ Nobody can enter statistics for someone they are in a block with, in either dire
 | Tennis                   | `tennisStats(...)`               | `saveTennisStats`               | `tennis-stats`                 |
 | Volleyball               | `volleyballStats(...)`           | `saveVolleyballStats`           | `volleyball-stats`             |
 
+The Cerbos resource in this table is the one a query asks. A save asks one resource per sport: `football-offensive-stats` for every football save, `baseball-batting-stats` for every baseball save, and the resource in the table for the other sports.
+
 All statistics queries support filtering by `gameIds` and/or `playerIds`, with cursor-based pagination. Statistics queries also enforce **game visibility** — statistics for PRIVATE games are excluded for uninvolved viewers, using the same Cerbos-based filtering as game queries.
 
 ### Results Finalization

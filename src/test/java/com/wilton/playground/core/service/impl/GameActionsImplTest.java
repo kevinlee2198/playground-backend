@@ -476,6 +476,52 @@ class GameActionsImplTest {
         }
     }
 
+    @Nested
+    class RequireWithoutAParentLock {
+
+        private final GameQuestion enterStats = GameQuestion.ofGame(GAME_ID, Action.ENTER_STATS);
+        private final GameQuestion addMedia = GameQuestion.ofGame(GAME_ID, Action.ADD_MEDIA);
+
+        @Test
+        void refusesByPolicyFirst_thenByTheArchive_thenByTheState() {
+            GameQuestion start = GameQuestion.ofGame(GAME_ID, Action.START);
+            game(GAME_ID, GameStatus.IN_PROGRESS);
+            archive(GAME_ID);
+            denied.add(PlaygroundResourceAction.START);
+
+            assertThatThrownBy(() -> require(start)).isInstanceOf(AccessDeniedException.class);
+
+            denied.clear();
+            assertThatThrownBy(() -> require(start)).isInstanceOf(GameReadOnlyException.class);
+
+            archive();
+            assertThatThrownBy(() -> require(start)).isInstanceOf(WrongStateException.class);
+        }
+
+        @Test
+        void archived_refusesStatistics_butNotMedia() {
+            game(GAME_ID, GameStatus.FINALIZED);
+            archive(GAME_ID);
+
+            assertThatThrownBy(() -> require(enterStats)).isInstanceOf(GameReadOnlyException.class);
+            assertThatCode(() -> require(addMedia)).doesNotThrowAnyException();
+        }
+
+        @Test
+        void decidesOnTheGivenGame_neverOnTheLoader() {
+            game(GAME_ID, GameStatus.IN_PROGRESS);
+            Game given = TestConstants.game(GAME_ID, SportType.BASKETBALL, GameStatus.SCHEDULED);
+
+            assertThatThrownBy(() -> gameActions.require(addMedia, given, viewer))
+                    .isInstanceOf(WrongStateException.class);
+            verifyNoInteractions(gameRepository);
+        }
+
+        private void require(GameQuestion question) {
+            gameActions.require(question, gamesById.get(GAME_ID), viewer);
+        }
+    }
+
     private Map<String, String> told(String kind) {
         PermissionResource resource = asked.stream()
                 .map(PermissionActionsOnResource::getResource)

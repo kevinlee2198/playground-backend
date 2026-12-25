@@ -23,19 +23,28 @@ import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegra
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.ARCHIVED_GROUP;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.ARCHIVED_LEAGUE;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.ARCHIVED_SINGLES;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.FOOTBALL;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.FULL_TEAM;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.GROUP;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.LEAGUE;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.LOGGED;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.MANAGER_ONLY;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.MEMBER_AND_GUEST;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.PICKUP;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.PROTECTED;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.PROTECTED_SINGLES;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.SELF_REPORT;
 import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.SINGLES;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.core.domain.MediaSource;
+import com.wilton.playground.core.domain.MediaType;
+import com.wilton.playground.core.service.UrlResolutionService;
+import com.wilton.playground.core.service.dto.UrlResolutionResult;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -47,9 +56,14 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.assertj.core.api.SoftAssertions;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.util.StringUtils;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
@@ -75,8 +89,44 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
             "removeUserFromTeamInstance(input: { teamInstanceId: %4$d, userId: %5$d })";
     private static final String LEAVE_SINGLES = "removeGameParticipant(input: { individual: { id: %6$d } })";
 
+    private static final String SAVE_OWN_STATS =
+            "saveBasketballStats(input: { gameId: %1$s, requestId: \"%7$s\", stats: [{ userId: %5$d, set: { assists: 2 } }] })";
+    private static final String SAVE_ANOTHERS_STATS =
+            "saveBasketballStats(input: { gameId: %1$s, requestId: \"%7$s\", stats: [{ userId: %3$d, set: { assists: 2 } }] })";
+    private static final String SAVE_OWN_DEFENSIVE_STATS =
+            "saveFootballDefensiveStats(input: { gameId: %1$s, requestId: \"%7$s\", stats: [{ userId: %5$d, set: { soloTackles: 2 } }] })";
+
+    private static final String LINK = "https://example.com/clip";
+    private static final String ADD_LINK = "addGameMediaLink(input: { gameId: %1$s, url: \"" + LINK + "\" })";
+    private static final String REQUEST_UPLOAD =
+            "requestUpload(input: { filename: \"f.png\", mimeType: \"image/png\", size: 1024, context: { gameMedia: { gameId: %1$s } } })";
+    private static final String CONFIRM_UPLOAD = "confirmGameMediaUpload(input: { resourceId: %8$d })";
+    private static final String DELETE_ANOTHERS_MEDIA = "deleteGameMedia(input: { id: %9$d })";
+
     private static final Set<Action> JOINING = Set.of(Action.JOIN, Action.ADD_PARTICIPANTS);
     private static final Set<Action> LEAVING = Set.of(Action.LEAVE, Action.ADD_PARTICIPANTS);
+    private static final Set<Action> ENTERING_OWN_STATS = Set.of(Action.ENTER_OWN_STATS, Action.ENTER_STATS);
+
+    @Autowired
+    private S3Client s3Client;
+
+    @Autowired
+    private S3Presigner s3Presigner;
+
+    @MockitoBean
+    private UrlResolutionService urlResolutionService;
+
+    private UploadTestFixtures uploads;
+
+    @BeforeEach
+    void stubTheStorageAndTheLink() {
+        uploads = new UploadTestFixtures(s3Client, s3Presigner, jdbcTemplate);
+        uploads.stubPresign();
+        uploads.stubObjectPresent();
+        when(urlResolutionService.resolve(any()))
+                .thenReturn(
+                        new UrlResolutionResult(MediaType.LINK, MediaSource.CUSTOM_URL, LINK, null, null, null, null));
+    }
 
     enum Person {
         OWNER,
@@ -95,6 +145,9 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
 
     enum Place {
         PICKUP,
+        SELF_REPORT,
+        MANAGER_ONLY,
+        FOOTBALL,
         PROTECTED,
         FULL_TEAM,
         MEMBER_AND_GUEST,
@@ -138,7 +191,10 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
         "joiningATeam",
         "joiningSingles",
         "addingOthers",
-        "leaving"
+        "leaving",
+        "enteringStats",
+        "addingMedia",
+        "deletingAnothersMedia"
     })
     void theButtonAndTheMutation_giveTheExpectedAnswer(Row row) {
         Scene scene = scene(row);
@@ -159,7 +215,9 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                                 teamId,
                                 person.id(),
                                 placeInSinglesOf(person, gameId),
-                                UUID.randomUUID()));
+                                UUID.randomUUID(),
+                                uploadFor(gameId),
+                                mediaOf(gameId)));
 
         SoftAssertions.assertSoftly(softly -> {
             softly.assertThat(offered ? ALLOWED : REFUSED).as("the button").isEqualTo(row.expected());
@@ -300,6 +358,39 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 row(LEAVE_SINGLES, LEAVING, PLAYER, ARCHIVED_SINGLES, SCHEDULED, REFUSED));
     }
 
+    private static Stream<Row> enteringStats() {
+        return Stream.of(
+                row(SAVE_OWN_STATS, ENTERING_OWN_STATS, PLAYER, PICKUP, IN_PROGRESS, ALLOWED),
+                row(SAVE_OWN_STATS, ENTERING_OWN_STATS, PLAYER, SELF_REPORT, IN_PROGRESS, ALLOWED),
+                row(SAVE_OWN_STATS, ENTERING_OWN_STATS, PLAYER, LEAGUE, IN_PROGRESS, ALLOWED),
+                row(SAVE_OWN_STATS, ENTERING_OWN_STATS, PLAYER, MANAGER_ONLY, IN_PROGRESS, REFUSED),
+                row(SAVE_OWN_STATS, ENTERING_OWN_STATS, PLAYER, PICKUP, SCHEDULED, REFUSED),
+                row(SAVE_OWN_STATS, ENTERING_OWN_STATS, PLAYER, ARCHIVED_LEAGUE, IN_PROGRESS, REFUSED),
+                row(SAVE_OWN_DEFENSIVE_STATS, ENTERING_OWN_STATS, PLAYER, FOOTBALL, IN_PROGRESS, ALLOWED),
+                row(SAVE_OWN_DEFENSIVE_STATS, ENTERING_OWN_STATS, PLAYER, FOOTBALL, FINALIZED, REFUSED),
+                row(SAVE_ANOTHERS_STATS, Action.ENTER_STATS, OWNER, PICKUP, IN_PROGRESS, ALLOWED),
+                row(SAVE_ANOTHERS_STATS, Action.ENTER_STATS, LEAGUE_ADMIN, LEAGUE, IN_PROGRESS, ALLOWED),
+                row(SAVE_ANOTHERS_STATS, Action.ENTER_STATS, PLAYER, PICKUP, IN_PROGRESS, ALLOWED),
+                row(SAVE_ANOTHERS_STATS, Action.ENTER_STATS, PLAYER, SELF_REPORT, IN_PROGRESS, REFUSED),
+                row(SAVE_ANOTHERS_STATS, Action.ENTER_STATS, STRANGER, PICKUP, IN_PROGRESS, REFUSED),
+                row(SAVE_ANOTHERS_STATS, Action.ENTER_STATS, OWNER, ARCHIVED_LEAGUE, IN_PROGRESS, REFUSED));
+    }
+
+    private static Stream<Row> addingMedia() {
+        return Stream.of(ADD_LINK, REQUEST_UPLOAD, CONFIRM_UPLOAD)
+                .flatMap(mutation -> Stream.of(
+                        row(mutation, Action.ADD_MEDIA, PLAYER, PICKUP, IN_PROGRESS, ALLOWED),
+                        row(mutation, Action.ADD_MEDIA, PLAYER, ARCHIVED_LEAGUE, FINALIZED, ALLOWED),
+                        row(mutation, Action.ADD_MEDIA, LEAGUE_ADMIN, LEAGUE, IN_PROGRESS, REFUSED),
+                        row(mutation, Action.ADD_MEDIA, OWNER, PICKUP, SCHEDULED, REFUSED)));
+    }
+
+    private static Stream<Row> deletingAnothersMedia() {
+        return Stream.of(
+                row(DELETE_ANOTHERS_MEDIA, Action.MODERATE_MEDIA, OWNER, PICKUP, IN_PROGRESS, ALLOWED),
+                row(DELETE_ANOTHERS_MEDIA, Action.MODERATE_MEDIA, PLAYER, PICKUP, IN_PROGRESS, REFUSED));
+    }
+
     private static Row row(
             String mutation, Action action, Person person, Place place, GameStatus status, Answer expected) {
         return row(mutation, Set.of(action), person, place, status, expected);
@@ -343,7 +434,12 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                         SELECT m.* FROM team_instance_members m JOIN team_instance t ON t.id = m.team_instance_id
                         WHERE t.game_id = ? ORDER BY m.team_instance_id, m.user_id
                         """,
-                        "SELECT * FROM individual_participant WHERE game_id = ? ORDER BY id")
+                        "SELECT * FROM individual_participant WHERE game_id = ? ORDER BY id",
+                        "SELECT * FROM basketball_stats WHERE game_id = ? ORDER BY id",
+                        "SELECT * FROM football_defensive_stats WHERE game_id = ? ORDER BY id",
+                        "SELECT * FROM stats_save_request WHERE game_id = ? ORDER BY id",
+                        "SELECT * FROM game_media WHERE game_id = ? ORDER BY id",
+                        "SELECT * FROM resource_metadata WHERE purpose = 'GAME_MEDIA' AND owner_entity_id = ? ORDER BY id")
                 .flatMap(query -> jdbcTemplate.queryForList(query, Long.parseLong(gameId)).stream())
                 .toList();
     }
@@ -355,6 +451,12 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
         people.put(OWNER, owner);
         return switch (place) {
             case PICKUP -> finished(teamGame(owner, "basketball", "FIVE_ON_FIVE", "PUBLIC"), row, people);
+            case SELF_REPORT, MANAGER_ONLY -> {
+                String gameId = teamGame(owner, "basketball", "FIVE_ON_FIVE", "PUBLIC");
+                change(owner, "updateGame(input: { id: %s, statEntryMode: %s })".formatted(gameId, place));
+                yield finished(gameId, row, people);
+            }
+            case FOOTBALL -> finished(teamGame(owner, "football", "FLAG_FOOTBALL", "PUBLIC"), row, people);
             case PROTECTED -> finished(teamGame(owner, "basketball", "FIVE_ON_FIVE", "PROTECTED"), row, people);
             case FULL_TEAM -> {
                 String gameId = teamGame(owner, "tennis", "DOUBLES", "PUBLIC");
@@ -432,6 +534,17 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
         people.put(EDITOR, editor);
         if (!people.containsKey(row.person())) {
             people.put(row.person(), arrived(row.person(), gameId, people));
+        }
+        switch (row.mutation()) {
+            case SAVE_ANOTHERS_STATS -> change(owner, addTo(otherTeamOf(gameId), otherEditor));
+            case CONFIRM_UPLOAD ->
+                uploads.seedPendingUpload(
+                        "GAME_MEDIA",
+                        Long.parseLong(gameId),
+                        people.get(row.person()).id(),
+                        "image/png");
+            case DELETE_ANOTHERS_MEDIA -> storeLinkOf(otherEditor, gameId);
+            default -> {}
         }
         bringTo(row.status(), owner, gameId);
         return new Scene(gameId, people, otherEditor, account("match-newcomer"));
@@ -540,6 +653,25 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 Long.class,
                 Long.parseLong(gameId),
                 person.id());
+    }
+
+    private void storeLinkOf(Account adder, String gameId) {
+        jdbcTemplate.update("""
+                INSERT INTO game_media (game_id, user_id, created_by, media_type, media_source, url)
+                VALUES (?, ?, ?, 'LINK', 'CUSTOM_URL', ?)
+                """, Long.parseLong(gameId), adder.id(), adder.id(), LINK);
+    }
+
+    private Long uploadFor(String gameId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT min(id) FROM resource_metadata WHERE purpose = 'GAME_MEDIA' AND owner_entity_id = ?",
+                Long.class,
+                Long.parseLong(gameId));
+    }
+
+    private Long mediaOf(String gameId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT min(id) FROM game_media WHERE game_id = ?", Long.class, Long.parseLong(gameId));
     }
 
     private static void change(Account caller, String call) {

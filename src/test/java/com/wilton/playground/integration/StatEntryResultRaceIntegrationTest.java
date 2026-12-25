@@ -10,6 +10,7 @@ import static com.wilton.playground.integration.StatsTestClient.saveAssists;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.core.repository.GameLockSql;
+import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.integration.ArchiveRaceSupport.Caller;
 import com.wilton.playground.league.competition.service.GameResultService;
 import com.wilton.playground.statistic.service.BasketballStatsService;
@@ -30,6 +31,9 @@ class StatEntryResultRaceIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
     private GameResultService gameResultService;
+
+    @Autowired
+    private GameLifecycleService gameLifecycleService;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -94,6 +98,22 @@ class StatEntryResultRaceIntegrationTest extends AbstractIntegrationTest {
         assertThat(save).isEqualTo(REFUSED);
         assertThat(savedAssists()).isEmpty();
         assertThat(resultRows()).isZero();
+    }
+
+    @Test
+    void finalizingInFlight_aPlayersSaveWaits_thenIsRefused() throws Exception {
+        jdbcTemplate.update("update game set game_status = 'COMPLETE' where id = ?", gameId);
+
+        String save = waiterBehind(
+                transactionManager,
+                jdbcTemplate,
+                "finalizing",
+                () -> gameLifecycleService.finalizeGameResults(gameId, principal(owner)),
+                GameLockSql.GAMES_SHARE_IN_ID_ORDER,
+                () -> outcome(saveAssists(player.tester(), player.id(), gameId.toString(), 4)));
+
+        assertThat(save).isEqualTo(REFUSED);
+        assertThat(savedAssists()).isEmpty();
     }
 
     private List<Integer> savedAssists() {

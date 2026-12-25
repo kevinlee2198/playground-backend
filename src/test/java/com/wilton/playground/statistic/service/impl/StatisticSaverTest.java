@@ -6,12 +6,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
@@ -20,10 +22,7 @@ import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.service.PermissionService;
-import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
-import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
-import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
@@ -31,15 +30,12 @@ import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.exception.GameParentLockMismatchException;
-import com.wilton.playground.core.security.GamePermissionPrincipals;
-import com.wilton.playground.core.service.GameGroupAccessLookup.GroupAccess;
-import com.wilton.playground.core.service.GameOwnershipResolver;
-import com.wilton.playground.core.service.GameOwnershipResolver.GameOwnership;
+import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameParticipantService;
-import com.wilton.playground.core.service.GameParticipantUserIdResolver;
-import com.wilton.playground.core.service.GameResultPresence;
+import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameWriteGate;
+import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
 import com.wilton.playground.statistic.domain.basketball.BasketballStats;
 import com.wilton.playground.statistic.repository.AppliedStatsSaves;
 import com.wilton.playground.statistic.repository.AppliedStatsSaves.AppliedStatsSave;
@@ -80,21 +76,22 @@ class StatisticSaverTest {
 
     private static final long GAME_ID = 1L;
     private static final UUID REQUEST_ID = UUID.randomUUID();
+    private static final PlaygroundPrincipal SAVER = TestConstants.principal(1L);
+    private static final GameQuestion OWN_ROW = GameQuestion.ofGame(GAME_ID, Action.ENTER_OWN_STATS);
+    private static final GameQuestion ANY_ROW = GameQuestion.ofGame(GAME_ID, Action.ENTER_STATS);
 
     private final BasketballStatsRepository repository = mock(BasketballStatsRepository.class);
     private final GameService gameService = mock(GameService.class);
     private final GameParticipantService participants = mock(GameParticipantService.class);
     private final PlaygroundUserRepository users = mock(PlaygroundUserRepository.class);
-    private final PermissionService permissions = mock(PermissionService.class);
-    private final GameParticipantUserIdResolver participantIds = mock(GameParticipantUserIdResolver.class);
-    private final GameOwnershipResolver ownership = mock(GameOwnershipResolver.class);
+    private final GameActions gameActions = mock(GameActions.class);
     private final GameWriteGate gameWriteGate = mock(GameWriteGate.class);
-    private final GameResultPresence results = mock(GameResultPresence.class);
     private final AdvisoryLock advisoryLock = mock(AdvisoryLock.class);
     private final AppliedStatsSaves appliedStatsSaves = mock(AppliedStatsSaves.class);
     private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
     private final List<List<BasketballStats>> published = new ArrayList<>();
     private final Game game = game();
+    private final GameParentLock parentLock = parentLock(Set.of(), game);
 
     private final StatisticCategory<BasketballStats> category =
             new StatisticCategory<>("basketball-stats", SportType.BASKETBALL, BasketballStats.SHEET, repository);
@@ -103,12 +100,8 @@ class StatisticSaverTest {
             gameService,
             participants,
             users,
-            permissions,
-            participantIds,
-            ownership,
-            new GamePermissionPrincipals(_ -> new GroupAccess(Set.of(), Set.of()), _ -> Set.of()),
+            gameActions,
             gameWriteGate,
-            results,
             advisoryLock,
             appliedStatsSaves,
             transactions);
@@ -117,34 +110,28 @@ class StatisticSaverTest {
     void aWritableGameWithEveryoneInIt() {
         when(transactions.getTransaction(any())).thenAnswer(_ -> new SimpleTransactionStatus());
         when(appliedStatsSaves.flushAndWaitToAdd(any(), any())).thenReturn(true);
-        when(gameWriteGate.lockParentsOf(Set.of(GAME_ID))).thenReturn(parentLock(Set.of(), game));
+        when(gameWriteGate.lockParentsOf(Set.of(GAME_ID))).thenReturn(parentLock);
         when(gameService.getGames(eq(Set.of(GAME_ID)), any(Scrollable.class), any(PlaygroundPrincipal.class), any()))
                 .thenReturn(Window.from(List.of(game), _ -> ScrollPosition.offset(), false));
         when(participants.areUsersInGame(any(), eq(GAME_ID), any(PlaygroundPrincipal.class)))
                 .thenAnswer(call -> call.<Set<Long>>getArgument(0).stream()
                         .collect(Collectors.toMap(Function.identity(), _ -> true)));
-        when(participantIds.resolveParticipantUserIds(GAME_ID)).thenReturn(Set.of(10L));
-        when(ownership.resolve(GAME_ID)).thenReturn(new GameOwnership(1L, List.of()));
         when(users.getReferenceById(any())).thenAnswer(call -> user(call.getArgument(0)));
         when(repository.saveAll(any())).thenAnswer(call -> call.getArgument(0));
-        permits(true);
     }
 
     @Test
     void locksInOneOrder_andReadsTheRowsBehindTheLocks() {
         save(assists(11L, 1), assists(10L, 1));
 
-        InOrder order =
-                inOrder(gameWriteGate, results, advisoryLock, gameService, repository, permissions, appliedStatsSaves);
+        InOrder order = inOrder(gameWriteGate, advisoryLock, gameService, repository, gameActions, appliedStatsSaves);
         order.verify(gameWriteGate).lockParentsOf(Set.of(GAME_ID));
         order.verify(gameWriteGate).shareLockGames(Set.of(GAME_ID));
-        order.verify(results).gameIdsWithResult(Set.of(GAME_ID));
         order.verify(advisoryLock).lock(List.of("stats:basketball-stats:1:10", "stats:basketball-stats:1:11"));
         order.verify(gameService).getGames(eq(Set.of(GAME_ID)), any(), any(), any());
         order.verify(appliedStatsSaves).find(REQUEST_ID);
+        order.verify(gameActions).require(Set.of(ANY_ROW), game, parentLock, SAVER);
         order.verify(repository).findByGame_IdAndUser_IdInOrderByUser_IdAsc(GAME_ID, List.of(10L, 11L));
-        order.verify(permissions, times(2))
-                .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));
         order.verify(repository).saveAll(any());
         order.verify(appliedStatsSaves)
                 .flushAndWaitToAdd(REQUEST_ID, new AppliedStatsSave(GAME_ID, 1L, "basketball-stats", List.of()));
@@ -152,9 +139,35 @@ class StatisticSaverTest {
     }
 
     @Test
+    void ownRow_isAskedWithTheRightOnItOrOnEveryRow() {
+        save(assists(SAVER.id(), 1));
+
+        verify(gameActions).require(Set.of(OWN_ROW, ANY_ROW), game, parentLock, SAVER);
+        verifyNoMoreInteractions(gameActions);
+    }
+
+    @Test
+    void theRule_isAskedOncePerKindOfRow_howeverManyRowsThereAre() {
+        save(rowsForPlayers(200));
+
+        verify(gameActions).require(Set.of(OWN_ROW, ANY_ROW), game, parentLock, SAVER);
+        verify(gameActions).require(Set.of(ANY_ROW), game, parentLock, SAVER);
+        verifyNoMoreInteractions(gameActions);
+    }
+
+    @Test
+    void ownRowAllowed_andAnothersRefused_savesNothing() {
+        doThrow(new AccessDeniedException("refused"))
+                .when(gameActions)
+                .require(Set.of(ANY_ROW), game, parentLock, SAVER);
+
+        assertThatThrownBy(() -> save(assists(SAVER.id(), 1), assists(10L, 1)))
+                .isInstanceOf(AccessDeniedException.class);
+        verify(repository, never()).saveAll(any());
+    }
+
+    @Test
     void repeat_answersWithTheStoredRowsAndRefusals_andChecksAndPublishesNothing() {
-        archived();
-        permits(false);
         BasketballStats stored = storedRow(3);
         when(appliedStatsSaves.find(REQUEST_ID))
                 .thenReturn(Optional.of(new AppliedStatsSave(GAME_ID, 1L, "basketball-stats", List.of("10:assists"))));
@@ -165,7 +178,7 @@ class StatisticSaverTest {
         assertThat(result.refused()).containsExactly(new RefusedStatChange(10L, "assists"));
         assertThat(stored.getAssists()).isEqualTo(3);
         assertThat(published).isEmpty();
-        verifyNoInteractions(permissions);
+        verifyNoInteractions(gameActions);
         verify(repository, never()).saveAll(any());
         verify(appliedStatsSaves, never()).flushAndWaitToAdd(any(), any());
     }
@@ -220,7 +233,7 @@ class StatisticSaverTest {
         when(appliedStatsSaves.find(REQUEST_ID)).thenReturn(Optional.of(applied));
 
         assertNotAccepted(assists(10L, 1));
-        verifyNoInteractions(permissions, repository);
+        verifyNoInteractions(gameActions, repository);
     }
 
     @Test
@@ -333,30 +346,9 @@ class StatisticSaverTest {
     }
 
     @Test
-    void theRightsCheck_knowsWhetherTheGameHasAResult() {
-        when(results.gameIdsWithResult(Set.of(GAME_ID))).thenReturn(Set.of(GAME_ID));
-
-        save(assists(10L, 1));
-
-        ArgumentCaptor<PermissionActionsOnResource> check = ArgumentCaptor.forClass(PermissionActionsOnResource.class);
-        verify(permissions).hasPermission(any(PermissionPrincipal.class), check.capture());
-        assertThat(check.getValue().getResource().getAttributes())
-                .containsKeys(
-                        "game_owner_id", "game_editor_ids", "game_participant_ids", "game_status", "stat_entry_mode");
-        assertThat(check.getValue()
-                        .getResource()
-                        .getAttributes()
-                        .get("game_result_reported")
-                        .getAttributeValue()
-                        .toValue()
-                        .getBoolValue())
-                .isTrue();
-    }
-
-    @Test
-    void archivedGame_withTheRight_isReadOnly_andChangesNoRow() {
-        archived();
+    void refusedByTheRule_changesNoRow() {
         BasketballStats stored = storedRow(3);
+        refusesAsReadOnly();
 
         assertThatThrownBy(() -> save(assists(10L, 5))).isInstanceOf(GameReadOnlyException.class);
         assertThat(stored.getAssists()).isEqualTo(3);
@@ -364,16 +356,8 @@ class StatisticSaverTest {
     }
 
     @Test
-    void archivedGame_withoutTheRight_isNotAllowed() {
-        archived();
-        permits(false);
-
-        assertThatThrownBy(() -> save(assists(10L, 1))).isInstanceOf(AccessDeniedException.class);
-    }
-
-    @Test
     void playerOutsideAnArchivedGame_isReadOnlyFirst() {
-        archived();
+        refusesAsReadOnly();
         when(participants.areUsersInGame(any(), eq(GAME_ID), any(PlaygroundPrincipal.class)))
                 .thenReturn(Map.of(10L, false));
 
@@ -382,12 +366,11 @@ class StatisticSaverTest {
 
     @Test
     void gameThatTheSaverCannotSee_isNotFound_beforeAnyOtherCheck() {
-        archived();
         when(gameService.getGames(any(), any(), any(), any()))
                 .thenReturn(Window.from(List.of(), _ -> ScrollPosition.offset(), false));
 
         assertThatThrownBy(() -> save(assists(10L, 1))).isInstanceOf(ResourceNotFoundException.class);
-        verifyNoInteractions(permissions, repository);
+        verifyNoInteractions(gameActions, repository);
     }
 
     @Test
@@ -397,7 +380,7 @@ class StatisticSaverTest {
         when(gameWriteGate.lockParentsOf(Set.of(GAME_ID))).thenReturn(parentLock(Set.of(), elsewhere));
 
         assertThatThrownBy(() -> save(assists(10L, 1))).isInstanceOf(GameParentLockMismatchException.class);
-        verifyNoInteractions(permissions, repository);
+        verifyNoInteractions(gameActions, repository);
     }
 
     private List<BasketballStats> save(StatsChange... changes) {
@@ -406,11 +389,7 @@ class StatisticSaverTest {
 
     private StatsSaveResult<BasketballStats> saveAll(StatsChange... changes) {
         return saver.save(
-                category,
-                new StatsSaveRequest(GAME_ID, REQUEST_ID, List.of(changes)),
-                TestConstants.principal(1L),
-                null,
-                published::add);
+                category, new StatsSaveRequest(GAME_ID, REQUEST_ID, List.of(changes)), SAVER, null, published::add);
     }
 
     private void assertNotAccepted(StatsChange... changes) {
@@ -418,17 +397,11 @@ class StatisticSaverTest {
     }
 
     private void verifyNothingLockedOrRead() {
-        verifyNoInteractions(gameWriteGate, advisoryLock, results, gameService, repository);
+        verifyNoInteractions(gameWriteGate, advisoryLock, gameService, gameActions, repository);
     }
 
-    private void archived() {
-        when(gameWriteGate.lockParentsOf(Set.of(GAME_ID))).thenReturn(parentLock(Set.of(GAME_ID), game));
-    }
-
-    private void permits(boolean permitted) {
-        when(permissions.hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
-                .thenReturn(
-                        Map.of(PlaygroundResourceAction.CREATE, permitted, PlaygroundResourceAction.UPDATE, permitted));
+    private void refusesAsReadOnly() {
+        doThrow(new GameReadOnlyException()).when(gameActions).require(any(), any(), any(), any());
     }
 
     private BasketballStats storedRow(int assists) {

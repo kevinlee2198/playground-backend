@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
@@ -14,13 +15,13 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.RateLimitedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
-import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
@@ -32,10 +33,12 @@ import com.wilton.playground.core.domain.MediaType;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.repository.GameMediaRepository;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameMediaService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
+import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.LinkSubmissionRateLimiter;
 import com.wilton.playground.core.service.ResolveUrlRateLimiter;
@@ -52,8 +55,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -68,6 +69,8 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.AccessDeniedException;
 
 class GameMediaServiceImplTest {
+
+    private static final GameQuestion ADD_MEDIA = GameQuestion.ofGame(1L, Action.ADD_MEDIA);
 
     private GameMediaService service;
 
@@ -105,6 +108,9 @@ class GameMediaServiceImplTest {
     private GameService gameService;
 
     @Mock
+    private GameActions gameActions;
+
+    @Mock
     private BlockedUserContext blockedUserContext;
 
     @Mock
@@ -132,7 +138,7 @@ class GameMediaServiceImplTest {
                 gameParticipantUserIdResolver,
                 gameOwnershipResolver,
                 gameService,
-                new GameMediaCreateCheck(permissionService, gameParticipantUserIdResolver, gameOwnershipResolver),
+                gameActions,
                 gameEventPublisher);
     }
 
@@ -148,18 +154,7 @@ class GameMediaServiceImplTest {
         }
 
         @Test
-        void gameStatusNotInMediaAddStatuses_throwsWrongState() {
-            Game game = createGame(1L, GameStatus.SCHEDULED);
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            stubParticipantsAndOwnership(1L);
-            stubPermissionAllowed(PlaygroundResourceAction.CREATE);
-
-            assertThatThrownBy(() -> service.resolveUrl("https://example.com", 1L, TestConstants.principal(1L)))
-                    .isInstanceOf(WrongStateException.class);
-        }
-
-        @Test
-        void unreadableGame_throwsGameNotFound_beforeAuthz() {
+        void unreadableGame_throwsGameNotFound_beforeTheRule() {
             Game game = createGame(1L, GameStatus.SCHEDULED);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
             when(gameService.isReadable(any(Game.class), any(PlaygroundPrincipal.class)))
@@ -168,63 +163,24 @@ class GameMediaServiceImplTest {
             assertThatThrownBy(() -> service.resolveUrl("https://example.com", 1L, TestConstants.principal(1L)))
                     .isInstanceOf(ResourceNotFoundException.class)
                     .hasMessageContaining("game");
-            verifyNoInteractions(gameParticipantUserIdResolver, permissionService);
+            verifyNoInteractions(gameActions);
         }
 
         @Test
-        void createDenied_onScheduledGame_throwsAccessDenied_notWrongState() {
-            Game game = createGame(1L, GameStatus.SCHEDULED);
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            stubParticipantsAndOwnership(1L);
-            stubPermissionDenied(PlaygroundResourceAction.CREATE);
-
-            assertThatThrownBy(() -> service.resolveUrl("https://example.com", 1L, TestConstants.principal(1L)))
-                    .isInstanceOf(AccessDeniedException.class);
-        }
-
-        @Test
-        void cancelledGame_throwsWrongState() {
-            Game game = createGame(1L, GameStatus.CANCELLED);
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            stubParticipantsAndOwnership(1L);
-            stubPermissionAllowed(PlaygroundResourceAction.CREATE);
-
-            assertThatThrownBy(() -> service.resolveUrl("https://example.com", 1L, TestConstants.principal(1L)))
-                    .isInstanceOf(WrongStateException.class);
-        }
-
-        @Test
-        void finalizedGame_isAccepted() {
-            Game game = createGame(1L, GameStatus.FINALIZED);
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            stubParticipantsAndOwnership(1L);
-            stubPermissionAllowed(PlaygroundResourceAction.CREATE);
-            UrlResolutionResult resolved = new UrlResolutionResult(
-                    MediaType.LINK, MediaSource.CUSTOM_URL, "https://example.com", null, null, null, null);
-            when(urlResolutionService.resolve("https://example.com")).thenReturn(resolved);
-
-            UrlResolutionResult result = service.resolveUrl("https://example.com", 1L, TestConstants.principal(1L));
-
-            assertThat(result.resolvedUrl()).isEqualTo("https://example.com");
-        }
-
-        @Test
-        void cerbosDeniesCreateAction_throwsAccessDeniedException() {
+        void refusedByTheRule_resolvesNothing_andCountsNothing() {
             Game game = createGame(1L, GameStatus.IN_PROGRESS);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            stubParticipantsAndOwnership(1L);
-            stubPermissionDenied(PlaygroundResourceAction.CREATE);
+            refuseAddingMediaTo(game);
 
             assertThatThrownBy(() -> service.resolveUrl("https://example.com", 1L, TestConstants.principal(1L)))
                     .isInstanceOf(AccessDeniedException.class);
+            verifyNoInteractions(resolveUrlRateLimiter, urlResolutionService);
         }
 
         @Test
         void rateLimitExceeded_resolvesNothing() {
             Game game = createGame(1L, GameStatus.IN_PROGRESS);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            stubParticipantsAndOwnership(1L);
-            stubPermissionAllowed(PlaygroundResourceAction.CREATE);
             doThrow(new RateLimitedException("Rate limited"))
                     .when(resolveUrlRateLimiter)
                     .checkRateLimit(1L);
@@ -238,8 +194,6 @@ class GameMediaServiceImplTest {
         void success_returnsUrlResolutionResult() {
             Game game = createGame(1L, GameStatus.IN_PROGRESS);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            stubParticipantsAndOwnership(1L);
-            stubPermissionAllowed(PlaygroundResourceAction.CREATE);
 
             UrlResolutionResult resolved = new UrlResolutionResult(
                     MediaType.VIDEO,
@@ -284,19 +238,7 @@ class GameMediaServiceImplTest {
         }
 
         @Test
-        void gameStatusNotInMediaAddStatuses_throwsWrongState() {
-            Game game = createGame(1L, GameStatus.SCHEDULED);
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            stubParticipantsAndOwnership(1L);
-            stubPermissionAllowed(PlaygroundResourceAction.CREATE);
-
-            assertThatThrownBy(() -> service.addGameMediaLink(createResolution(), 1L, TestConstants.principal(1L)))
-                    .isInstanceOf(WrongStateException.class);
-            verifyNoInteractions(gameMediaRepository);
-        }
-
-        @Test
-        void unreadableGame_throwsGameNotFound_beforeAuthz() {
+        void unreadableGame_throwsGameNotFound_beforeTheRule() {
             Game game = createGame(1L, GameStatus.SCHEDULED);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
             when(gameService.isReadable(any(Game.class), any(PlaygroundPrincipal.class)))
@@ -305,56 +247,24 @@ class GameMediaServiceImplTest {
             assertThatThrownBy(() -> service.addGameMediaLink(createResolution(), 1L, TestConstants.principal(1L)))
                     .isInstanceOf(ResourceNotFoundException.class)
                     .hasMessageContaining("game");
-            verifyNoInteractions(gameParticipantUserIdResolver, permissionService, gameMediaRepository);
+            verifyNoInteractions(gameActions, gameMediaRepository);
         }
 
         @Test
-        void createDenied_onScheduledGame_throwsAccessDenied_notWrongState() {
-            Game game = createGame(1L, GameStatus.SCHEDULED);
+        void refusedByTheRule_savesNothing_andCountsNothing() {
+            Game game = createGame(1L, GameStatus.IN_PROGRESS);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            stubParticipantsAndOwnership(1L);
-            stubPermissionDenied(PlaygroundResourceAction.CREATE);
+            refuseAddingMediaTo(game);
 
             assertThatThrownBy(() -> service.addGameMediaLink(createResolution(), 1L, TestConstants.principal(1L)))
                     .isInstanceOf(AccessDeniedException.class);
-            verifyNoInteractions(gameMediaRepository);
-        }
-
-        @Test
-        void cancelledGame_throwsWrongState() {
-            Game game = createGame(1L, GameStatus.CANCELLED);
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            stubParticipantsAndOwnership(1L);
-            stubPermissionAllowed(PlaygroundResourceAction.CREATE);
-
-            assertThatThrownBy(() -> service.addGameMediaLink(createResolution(), 1L, TestConstants.principal(1L)))
-                    .isInstanceOf(WrongStateException.class);
-        }
-
-        @Test
-        void finalizedGame_isAccepted() {
-            Game game = createGame(1L, GameStatus.FINALIZED);
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            stubParticipantsAndOwnership(1L);
-            stubPermissionAllowed(PlaygroundResourceAction.CREATE);
-            when(gameMediaRepository.findByUrlAndGame_Id("https://example.com", 1L))
-                    .thenReturn(Optional.empty());
-            PlaygroundUser userRef = new PlaygroundUser();
-            userRef.setId(1L);
-            when(playgroundUserRepository.getReferenceById(1L)).thenReturn(userRef);
-            when(gameMediaRepository.save(any(GameMedia.class))).thenAnswer(inv -> inv.getArgument(0));
-
-            GameMedia result = service.addGameMediaLink(createResolution(), 1L, TestConstants.principal(1L));
-
-            assertThat(result.getGame()).isSameAs(game);
+            verifyNoInteractions(linkSubmissionRateLimiter, gameMediaRepository);
         }
 
         @Test
         void rateLimitExceeded_savesNothing() {
             Game game = createGame(1L, GameStatus.IN_PROGRESS);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            stubParticipantsAndOwnership(1L);
-            stubPermissionAllowed(PlaygroundResourceAction.CREATE);
             doThrow(new RateLimitedException("Rate limited"))
                     .when(linkSubmissionRateLimiter)
                     .checkRateLimit(1L, 1L);
@@ -368,8 +278,6 @@ class GameMediaServiceImplTest {
         void aLinkAlreadyInTheGame_isReturned_withoutAskingTheLimiter() {
             Game game = createGame(1L, GameStatus.IN_PROGRESS);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            stubParticipantsAndOwnership(1L);
-            stubPermissionAllowed(PlaygroundResourceAction.CREATE);
 
             GameMedia existing = new GameMedia();
             existing.setId(42L);
@@ -386,8 +294,6 @@ class GameMediaServiceImplTest {
         void success_createsAndReturnsGameMedia() {
             Game game = createGame(1L, GameStatus.IN_PROGRESS);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            stubParticipantsAndOwnership(1L);
-            stubPermissionAllowed(PlaygroundResourceAction.CREATE);
 
             when(gameMediaRepository.findByUrlAndGame_Id("https://example.com", 1L))
                     .thenReturn(Optional.empty());
@@ -415,8 +321,6 @@ class GameMediaServiceImplTest {
         void success_persistsOEmbedMetadataForVideo() {
             Game game = createGame(1L, GameStatus.IN_PROGRESS);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            stubParticipantsAndOwnership(1L);
-            stubPermissionAllowed(PlaygroundResourceAction.CREATE);
 
             when(gameMediaRepository.findByUrlAndGame_Id("https://www.youtube.com/watch?v=abc123", 1L))
                     .thenReturn(Optional.empty());
@@ -447,7 +351,9 @@ class GameMediaServiceImplTest {
 
         private final PlaygroundPrincipal principal = TestConstants.principal(1L);
 
-        private ResourceMetadata stubPendingUpload(GameStatus gameStatus, String mimeType, String key) {
+        private final Game game = createGame(1L, GameStatus.IN_PROGRESS);
+
+        private ResourceMetadata stubPendingUpload(String mimeType, String key) {
             ResourceMetadata pending = new ResourceMetadata();
             pending.setId(10L);
             pending.setPurpose(UploadPurpose.GAME_MEDIA);
@@ -458,9 +364,7 @@ class GameMediaServiceImplTest {
                     .thenReturn(pending);
             when(resourceService.verifyAndPromote(pending, null)).thenReturn(pending);
 
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(createGame(1L, gameStatus)));
-            stubParticipantsAndOwnership(1L);
-            stubPermissionAllowed(PlaygroundResourceAction.CREATE);
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
 
             PlaygroundUser userRef = new PlaygroundUser();
             userRef.setId(1L);
@@ -475,7 +379,7 @@ class GameMediaServiceImplTest {
 
         @Test
         void locksAsGameUpload() {
-            stubPendingUpload(GameStatus.IN_PROGRESS, "image/jpeg", "game-media/1/photo.jpg");
+            stubPendingUpload("image/jpeg", "game-media/1/photo.jpg");
 
             service.confirmUploadedMedia(10L, principal);
 
@@ -483,38 +387,37 @@ class GameMediaServiceImplTest {
         }
 
         @Test
-        void order_lock_read_authz_status_promote_save() {
-            ResourceMetadata pending = stubPendingUpload(GameStatus.IN_PROGRESS, "image/jpeg", "game-media/1/p.jpg");
+        void order_lock_read_rule_promote_save() {
+            ResourceMetadata pending = stubPendingUpload("image/jpeg", "game-media/1/p.jpg");
 
             service.confirmUploadedMedia(10L, principal);
 
-            InOrder inOrder = inOrder(resourceService, gameService, permissionService, gameMediaRepository);
+            InOrder inOrder = inOrder(resourceService, gameService, gameActions, gameMediaRepository);
             inOrder.verify(resourceService).lockPendingUpload(10L, UploadPurpose.GAME_MEDIA, null, principal);
             inOrder.verify(gameService).isReadable(any(Game.class), eq(principal));
-            inOrder.verify(permissionService)
-                    .hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class));
+            inOrder.verify(gameActions).require(ADD_MEDIA, game, principal);
             inOrder.verify(resourceService).verifyAndPromote(pending, null);
             inOrder.verify(gameMediaRepository).save(any(GameMedia.class));
         }
 
         @Test
         void unreadableGame_throwsGameNotFound_neverPromotes() {
-            stubPendingUpload(GameStatus.IN_PROGRESS, "image/jpeg", "game-media/1/photo.jpg");
+            stubPendingUpload("image/jpeg", "game-media/1/photo.jpg");
             when(gameService.isReadable(any(Game.class), any(PlaygroundPrincipal.class)))
                     .thenReturn(false);
 
             assertThatThrownBy(() -> service.confirmUploadedMedia(10L, principal))
                     .isInstanceOf(ResourceNotFoundException.class)
                     .hasMessageContaining("game");
-            verifyNoInteractions(permissionService);
+            verifyNoInteractions(gameActions);
             verify(resourceService, never()).verifyAndPromote(any(), any());
             verify(gameMediaRepository, never()).save(any());
         }
 
         @Test
-        void createDenied_throwsAccessDenied_neverPromotes() {
-            stubPendingUpload(GameStatus.IN_PROGRESS, "image/jpeg", "game-media/1/photo.jpg");
-            stubPermissionDenied(PlaygroundResourceAction.CREATE);
+        void refusedByTheRule_neverPromotes() {
+            stubPendingUpload("image/jpeg", "game-media/1/photo.jpg");
+            refuseAddingMediaTo(game);
 
             assertThatThrownBy(() -> service.confirmUploadedMedia(10L, principal))
                     .isInstanceOf(AccessDeniedException.class);
@@ -523,18 +426,8 @@ class GameMediaServiceImplTest {
         }
 
         @Test
-        void scheduledGame_throwsWrongState_neverPromotes() {
-            stubPendingUpload(GameStatus.SCHEDULED, "image/jpeg", "game-media/1/photo.jpg");
-
-            assertThatThrownBy(() -> service.confirmUploadedMedia(10L, principal))
-                    .isInstanceOf(WrongStateException.class);
-            verify(resourceService, never()).verifyAndPromote(any(), any());
-            verify(gameMediaRepository, never()).save(any());
-        }
-
-        @Test
-        void finalizedGame_createsImageMedia() {
-            stubPendingUpload(GameStatus.FINALIZED, "image/jpeg", "game-media/1/photo.jpg");
+        void imageMimeType_createsImageMedia() {
+            stubPendingUpload("image/jpeg", "game-media/1/photo.jpg");
 
             GameMedia result = service.confirmUploadedMedia(10L, principal);
 
@@ -546,7 +439,7 @@ class GameMediaServiceImplTest {
 
         @Test
         void videoMimeType_createsVideoMedia() {
-            stubPendingUpload(GameStatus.IN_PROGRESS, "video/mp4", "game-media/1/clip.mp4");
+            stubPendingUpload("video/mp4", "game-media/1/clip.mp4");
 
             GameMedia result = service.confirmUploadedMedia(10L, principal);
 
@@ -556,21 +449,21 @@ class GameMediaServiceImplTest {
 
         @Test
         void confirmUploadedMedia_quicktime_isVideo() {
-            stubPendingUpload(GameStatus.IN_PROGRESS, "video/quicktime", "game-media/1/clip.mov");
+            stubPendingUpload("video/quicktime", "game-media/1/clip.mov");
 
             assertThat(service.confirmUploadedMedia(10L, principal).getType()).isEqualTo(MediaType.VIDEO);
         }
 
         @Test
         void confirmUploadedMedia_gif_isImage() {
-            stubPendingUpload(GameStatus.IN_PROGRESS, "image/gif", "game-media/1/a.gif");
+            stubPendingUpload("image/gif", "game-media/1/a.gif");
 
             assertThat(service.confirmUploadedMedia(10L, principal).getType()).isEqualTo(MediaType.IMAGE);
         }
 
         @Test
         void confirmUploadedMedia_unparseableType_throwsIllegalState() {
-            stubPendingUpload(GameStatus.IN_PROGRESS, "application/pdf", "game-media/1/a.pdf");
+            stubPendingUpload("application/pdf", "game-media/1/a.pdf");
 
             assertThatThrownBy(() -> service.confirmUploadedMedia(10L, principal))
                     .isInstanceOf(IllegalStateException.class)
@@ -580,7 +473,7 @@ class GameMediaServiceImplTest {
 
         @Test
         void resourceFkIsSet() {
-            stubPendingUpload(GameStatus.IN_PROGRESS, "image/png", "game-media/1/img.png");
+            stubPendingUpload("image/png", "game-media/1/img.png");
 
             GameMedia result = service.confirmUploadedMedia(10L, principal);
 
@@ -604,7 +497,7 @@ class GameMediaServiceImplTest {
             GameMedia gameMedia = createGameMedia(10L, MediaType.LINK, MediaSource.CUSTOM_URL, 1L);
             when(gameMediaRepository.findById(10L)).thenReturn(Optional.of(gameMedia));
             stubParticipantsAndOwnership(1L);
-            stubPermissionDenied(PlaygroundResourceAction.DELETE);
+            stubDeletePermission(false);
 
             assertThatThrownBy(() -> service.deleteGameMedia(10L, TestConstants.principal(1L)))
                     .isInstanceOf(AccessDeniedException.class);
@@ -619,7 +512,7 @@ class GameMediaServiceImplTest {
             gameMedia.setResource(resource);
             when(gameMediaRepository.findById(10L)).thenReturn(Optional.of(gameMedia));
             stubParticipantsAndOwnership(1L);
-            stubPermissionAllowed(PlaygroundResourceAction.DELETE);
+            stubDeletePermission(true);
 
             PlaygroundPrincipal principal = TestConstants.principal(1L);
             service.deleteGameMedia(10L, principal);
@@ -635,7 +528,7 @@ class GameMediaServiceImplTest {
             GameMedia gameMedia = createGameMedia(10L, MediaType.VIDEO, MediaSource.YOUTUBE, 1L);
             when(gameMediaRepository.findById(10L)).thenReturn(Optional.of(gameMedia));
             stubParticipantsAndOwnership(1L);
-            stubPermissionAllowed(PlaygroundResourceAction.DELETE);
+            stubDeletePermission(true);
 
             service.deleteGameMedia(10L, TestConstants.principal(1L));
 
@@ -653,10 +546,7 @@ class GameMediaServiceImplTest {
         void allowEverything() {
             when(gameRepository.findById(1L)).thenReturn(Optional.of(createGame(1L, GameStatus.IN_PROGRESS)));
             stubParticipantsAndOwnership(1L);
-            when(permissionService.hasPermission(
-                            any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
-                    .thenAnswer(inv -> inv.<PermissionActionsOnResource>getArgument(1).getResourceActions().stream()
-                            .collect(Collectors.toMap(Function.identity(), _ -> true)));
+            stubDeletePermission(true);
             when(gameMediaRepository.save(any(GameMedia.class))).thenAnswer(inv -> inv.getArgument(0));
         }
 
@@ -790,13 +680,14 @@ class GameMediaServiceImplTest {
         when(gameOwnershipResolver.resolve(gameId)).thenReturn(new GameOwnershipResolver.GameOwnership(1L, List.of()));
     }
 
-    private void stubPermissionAllowed(PlaygroundResourceAction action) {
-        when(permissionService.hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
-                .thenReturn(Map.of(action, true));
+    private void refuseAddingMediaTo(Game game) {
+        doThrow(new AccessDeniedException("refused"))
+                .when(gameActions)
+                .require(eq(ADD_MEDIA), same(game), any(PlaygroundPrincipal.class));
     }
 
-    private void stubPermissionDenied(PlaygroundResourceAction action) {
+    private void stubDeletePermission(boolean permitted) {
         when(permissionService.hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
-                .thenReturn(Map.of(action, false));
+                .thenReturn(Map.of(PlaygroundResourceAction.DELETE, permitted));
     }
 }

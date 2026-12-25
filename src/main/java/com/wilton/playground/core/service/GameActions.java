@@ -11,4 +11,6 @@ public interface GameActions {
     Map<GameQuestion, Boolean> can(Set<GameQuestion> questions, PlaygroundPrincipal principal);
 
     void require(Set<GameQuestion> anyOf, Game lockedGame, GameParentLock parentLock, PlaygroundPrincipal principal);
+
+    void require(GameQuestion question, Game game, PlaygroundPrincipal principal);
 }

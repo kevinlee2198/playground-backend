@@ -102,15 +102,26 @@ class GameActionsImpl implements GameActions {
     @Transactional(propagation = Propagation.MANDATORY)
     public void require(
             Set<GameQuestion> anyOf, Game lockedGame, GameParentLock parentLock, PlaygroundPrincipal principal) {
-        Long gameId = lockedGame.getId();
-        Map<Long, GameState> states = Map.of(gameId, stateOf(lockedGame, principal.id()));
-        Map<Long, PolicyFacts> facts = policyFactsOf(Set.of(gameId), Map.of(gameId, lockedGame));
+        requireOneOf(anyOf, lockedGame, parentLock.readOnlyGameIds(), principal);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public void require(GameQuestion question, Game game, PlaygroundPrincipal principal) {
+        requireOneOf(Set.of(question), game, gameWriteGate.readOnlyGameIds(List.of(game)), principal);
+    }
+
+    private void requireOneOf(
+            Set<GameQuestion> anyOf, Game game, Set<Long> archivedGameIds, PlaygroundPrincipal principal) {
+        Long gameId = game.getId();
+        Map<Long, GameState> states = Map.of(gameId, stateOf(game, principal.id()));
+        Map<Long, PolicyFacts> facts = policyFactsOf(Set.of(gameId), Map.of(gameId, game));
 
         Set<GameQuestion> permitted = permitted(anyOf, facts, states, principal);
         if (permitted.isEmpty()) {
             throw new AccessDeniedException("The caller may not do this on the game");
         }
-        Set<GameQuestion> writable = writable(permitted, states, parentLock.readOnlyGameIds());
+        Set<GameQuestion> writable = writable(permitted, states, archivedGameIds);
         if (writable.isEmpty()) {
             throw new GameReadOnlyException();
         }

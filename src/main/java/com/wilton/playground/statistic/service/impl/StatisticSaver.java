@@ -1,29 +1,19 @@
 package com.wilton.playground.statistic.service.impl;
 
-import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
-
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.ResourceAttributeEnricher;
-import com.wilton.playground.common.security.ResourceAttributeEnrichers;
-import com.wilton.playground.common.security.service.PermissionService;
-import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
-import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.security.GamePermissionPrincipals;
-import com.wilton.playground.core.service.GameOwnershipResolver;
-import com.wilton.playground.core.service.GameOwnershipResolver.GameOwnership;
+import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameParticipantService;
-import com.wilton.playground.core.service.GameParticipantUserIdResolver;
-import com.wilton.playground.core.service.GameResultPresence;
+import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
-import com.wilton.playground.core.service.GameWriteKind;
 import com.wilton.playground.statistic.domain.AbstractStatistic;
 import com.wilton.playground.statistic.repository.AppliedStatsSaves;
 import com.wilton.playground.statistic.repository.AppliedStatsSaves.AppliedStatsSave;
@@ -54,12 +44,8 @@ class StatisticSaver {
     private final GameService gameService;
     private final GameParticipantService gameParticipantService;
     private final PlaygroundUserRepository playgroundUserRepository;
-    private final PermissionService permissionService;
-    private final GameParticipantUserIdResolver gameParticipantUserIdResolver;
-    private final GameOwnershipResolver gameOwnershipResolver;
-    private final GamePermissionPrincipals gamePermissionPrincipals;
+    private final GameActions gameActions;
     private final GameWriteGate gameWriteGate;
-    private final GameResultPresence gameResultPresence;
     private final AdvisoryLock advisoryLock;
     private final AppliedStatsSaves appliedStatsSaves;
     private final TransactionTemplate transaction;
@@ -69,24 +55,16 @@ class StatisticSaver {
             GameService gameService,
             GameParticipantService gameParticipantService,
             PlaygroundUserRepository playgroundUserRepository,
-            PermissionService permissionService,
-            GameParticipantUserIdResolver gameParticipantUserIdResolver,
-            GameOwnershipResolver gameOwnershipResolver,
-            GamePermissionPrincipals gamePermissionPrincipals,
+            GameActions gameActions,
             GameWriteGate gameWriteGate,
-            GameResultPresence gameResultPresence,
             AdvisoryLock advisoryLock,
             AppliedStatsSaves appliedStatsSaves,
             PlatformTransactionManager transactionManager) {
         this.gameService = gameService;
         this.gameParticipantService = gameParticipantService;
         this.playgroundUserRepository = playgroundUserRepository;
-        this.permissionService = permissionService;
-        this.gameParticipantUserIdResolver = gameParticipantUserIdResolver;
-        this.gameOwnershipResolver = gameOwnershipResolver;
-        this.gamePermissionPrincipals = gamePermissionPrincipals;
+        this.gameActions = gameActions;
         this.gameWriteGate = gameWriteGate;
-        this.gameResultPresence = gameResultPresence;
         this.advisoryLock = advisoryLock;
         this.appliedStatsSaves = appliedStatsSaves;
         this.transaction = new TransactionTemplate(transactionManager);
@@ -124,8 +102,6 @@ class StatisticSaver {
 
         GameParentLock parentLock = gameWriteGate.lockParentsOf(Set.of(gameId));
         gameWriteGate.shareLockGames(Set.of(gameId));
-        boolean resultReported =
-                gameResultPresence.gameIdsWithResult(Set.of(gameId)).contains(gameId);
         advisoryLock.lock(userIds.stream()
                 .map(userId -> "stats:%s:%d:%d".formatted(category.resourceName(), gameId, userId))
                 .toList());
@@ -136,12 +112,10 @@ class StatisticSaver {
             return Optional.of(repeated(category, applied.get(), gameId, userIds, principal, blocked));
         }
         parentLock.requireCovers(game);
+        requireMayEnter(userIds, game, parentLock, principal);
 
         Map<Long, T> storedRows = storedRows(category, gameId, userIds).stream()
                 .collect(Collectors.toMap(row -> row.getUser().getId(), Function.identity()));
-        requireAllowed(category, game, resultReported, userIds, storedRows, principal);
-        parentLock.requireWritable(gameId, GameWriteKind.STATS);
-
         EditedRows<T> edited = editRows(category, game, request.changes(), storedRows, principal, blocked);
         List<T> saved = category.repository().saveAll(edited.rows());
         boolean firstToUseTheId = appliedStatsSaves.flushAndWaitToAdd(
@@ -233,45 +207,14 @@ class StatisticSaver {
                 .orElseThrow(() -> new ResourceNotFoundException("game", "id", gameId));
     }
 
-    private <T extends AbstractStatistic> void requireAllowed(
-            StatisticCategory<T> category,
-            Game game,
-            boolean resultReported,
-            List<Long> userIds,
-            Map<Long, T> storedRows,
-            PlaygroundPrincipal principal) {
-        Set<Long> participantUserIds = gameParticipantUserIdResolver.resolveParticipantUserIds(game.getId());
-        GameOwnership ownership = gameOwnershipResolver.resolve(game.getId());
-        PermissionPrincipal permissionPrincipal = gamePermissionPrincipals.build(principal);
-        for (Long userId : userIds) {
-            T storedRow = storedRows.get(userId);
-            canUserPerformActionStrict(
-                    permissionService,
-                    permissionPrincipal,
-                    category.resourceName(),
-                    storedRow,
-                    storedRow == null ? PlaygroundResourceAction.CREATE : PlaygroundResourceAction.UPDATE,
-                    statisticEnricher(game, ownership, participantUserIds, userId, resultReported));
-        }
-    }
-
-    private static ResourceAttributeEnricher statisticEnricher(
-            Game game,
-            GameOwnership ownership,
-            Set<Long> participantUserIds,
-            Long targetUserId,
-            boolean resultReported) {
-        return ResourceAttributeEnrichers.withGameScope(
-                ResourceAttributeEnrichers.statisticContext(
-                        ownership.ownerId(),
-                        ownership.editorIds(),
-                        List.copyOf(participantUserIds),
-                        game.getGameStatus().name(),
-                        resultReported,
-                        game.getStatEntryMode().name(),
-                        targetUserId),
-                game.getGroupId(),
-                game.getLeagueId());
+    private void requireMayEnter(
+            List<Long> userIds, Game game, GameParentLock parentLock, PlaygroundPrincipal principal) {
+        GameQuestion anyRow = GameQuestion.ofGame(game.getId(), Action.ENTER_STATS);
+        GameQuestion ownRow = GameQuestion.ofGame(game.getId(), Action.ENTER_OWN_STATS);
+        userIds.stream()
+                .map(userId -> userId.equals(principal.id()) ? Set.of(ownRow, anyRow) : Set.of(anyRow))
+                .distinct()
+                .forEach(anyOf -> gameActions.require(anyOf, game, parentLock, principal));
     }
 
     private <T extends AbstractStatistic> T newRow(StatisticCategory<T> category, Game game, Long userId) {
