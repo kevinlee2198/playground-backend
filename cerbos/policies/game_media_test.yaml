@@ -1,0 +1,134 @@
+---
+name: GameMediaSuite
+description: Who may add media to a game, and delete an item or anyone's media.
+
+principals:
+  owner:
+    id: "1"
+    roles: [user]
+  editor:
+    id: "2"
+    roles: [user]
+  participant:
+    id: "5"
+    roles: [user]
+  creator:
+    id: "6"
+    roles: [user]
+  stranger:
+    id: "9"
+    roles: [user]
+  anonymous:
+    id: "-1"
+    roles: [anonymous]
+
+resources:
+  anyones:
+    kind: game_media
+    id: anyones
+    attr:
+      game_owner_id: "1"
+      game_editor_ids: ["2"]
+      game_participant_ids: ["5"]
+  oneItem:
+    kind: game_media
+    id: oneItem
+    attr:
+      game_owner_id: "1"
+      game_editor_ids: ["2"]
+      game_participant_ids: ["5"]
+      game_media_creator_id: "6"
+
+tests:
+  - name: add media
+    input:
+      principals: [owner, editor, participant, creator, stranger, anonymous]
+      resources: [anyones]
+      actions: [create]
+    expected:
+      - principal: owner
+        resource: anyones
+        actions:
+          create: EFFECT_ALLOW
+      - principal: editor
+        resource: anyones
+        actions:
+          create: EFFECT_ALLOW
+      - principal: participant
+        resource: anyones
+        actions:
+          create: EFFECT_ALLOW
+      - principal: creator
+        resource: anyones
+        actions:
+          create: EFFECT_DENY
+      - principal: stranger
+        resource: anyones
+        actions:
+          create: EFFECT_DENY
+      - principal: anonymous
+        resource: anyones
+        actions:
+          create: EFFECT_DENY
+
+  - name: delete anyone's media
+    input:
+      principals: [owner, editor, participant, creator, stranger, anonymous]
+      resources: [anyones]
+      actions: [delete]
+    expected:
+      - principal: owner
+        resource: anyones
+        actions:
+          delete: EFFECT_ALLOW
+      - principal: editor
+        resource: anyones
+        actions:
+          delete: EFFECT_ALLOW
+      - principal: participant
+        resource: anyones
+        actions:
+          delete: EFFECT_DENY
+      - principal: creator
+        resource: anyones
+        actions:
+          delete: EFFECT_DENY
+      - principal: stranger
+        resource: anyones
+        actions:
+          delete: EFFECT_DENY
+      - principal: anonymous
+        resource: anyones
+        actions:
+          delete: EFFECT_DENY
+
+  - name: delete one item
+    input:
+      principals: [owner, editor, participant, creator, stranger, anonymous]
+      resources: [oneItem]
+      actions: [delete]
+    expected:
+      - principal: owner
+        resource: oneItem
+        actions:
+          delete: EFFECT_ALLOW
+      - principal: editor
+        resource: oneItem
+        actions:
+          delete: EFFECT_ALLOW
+      - principal: participant
+        resource: oneItem
+        actions:
+          delete: EFFECT_DENY
+      - principal: creator
+        resource: oneItem
+        actions:
+          delete: EFFECT_ALLOW
+      - principal: stranger
+        resource: oneItem
+        actions:
+          delete: EFFECT_DENY
+      - principal: anonymous
+        resource: oneItem
+        actions:
+          delete: EFFECT_DENY
