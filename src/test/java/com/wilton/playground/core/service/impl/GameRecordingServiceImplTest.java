@@ -14,8 +14,9 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.geo.Location;
-import com.wilton.playground.common.exception.InvalidInputException;
+import com.wilton.playground.common.exception.RateLimitedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.exception.SizeExceededException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.common.security.service.PermissionService;
@@ -29,15 +30,9 @@ import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.controller.dto.sport.ParticipantMetadataInputGraphQLDto;
-import com.wilton.playground.core.controller.dto.sport.baseball.BaseballParticipantMetadataInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.basketball.BasketballParticipantMetadataInputGraphQLDto;
-import com.wilton.playground.core.controller.dto.sport.football.FootballParticipantMetadataInputGraphQLDto;
-import com.wilton.playground.core.controller.dto.sport.pickleball.PickleballGameScoreInputGraphQLDto;
-import com.wilton.playground.core.controller.dto.sport.pickleball.PickleballParticipantMetadataInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.tennis.TennisParticipantMetadataInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.sport.tennis.TennisSetScoreInputGraphQLDto;
-import com.wilton.playground.core.controller.dto.sport.volleyball.VolleyballParticipantMetadataInputGraphQLDto;
-import com.wilton.playground.core.controller.dto.sport.volleyball.VolleyballSetScoreInputGraphQLDto;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.domain.GameOrigin;
@@ -46,19 +41,15 @@ import com.wilton.playground.core.domain.GuestSource;
 import com.wilton.playground.core.domain.IndividualParticipant;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.domain.TeamInstance;
-import com.wilton.playground.core.domain.sport.BaseballGameMetadata;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.domain.sport.BasketballGameMetadata;
-import com.wilton.playground.core.domain.sport.FootballFormat;
-import com.wilton.playground.core.domain.sport.FootballGameMetadata;
-import com.wilton.playground.core.domain.sport.PickleballFormat;
-import com.wilton.playground.core.domain.sport.PickleballGameMetadata;
 import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.core.domain.sport.TennisGameMetadata;
-import com.wilton.playground.core.domain.sport.VolleyballFormat;
-import com.wilton.playground.core.domain.sport.VolleyballGameMetadata;
+import com.wilton.playground.core.exception.GameSettingNotAllowedException;
+import com.wilton.playground.core.exception.LoggedGameInputException;
+import com.wilton.playground.core.exception.NameBlankException;
+import com.wilton.playground.core.exception.PlayerAlreadyInGameException;
 import com.wilton.playground.core.exception.PlayerNotAddableException;
-import com.wilton.playground.core.exception.ScoreOfAnotherSportException;
 import com.wilton.playground.core.repository.GameMemberRepository;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GuestParticipantRepository;
@@ -73,15 +64,9 @@ import com.wilton.playground.core.service.dto.GamePlayerRequest;
 import com.wilton.playground.core.service.dto.GameStart;
 import com.wilton.playground.core.service.dto.LogGameRequest;
 import com.wilton.playground.core.service.dto.LogGameSideRequest;
-import com.wilton.playground.core.service.dto.sport.BaseballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
-import com.wilton.playground.core.service.dto.sport.FootballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
-import com.wilton.playground.core.service.dto.sport.PickleballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.TennisGameMetadataRequest;
-import com.wilton.playground.core.service.dto.sport.VolleyballGameMetadataRequest;
-import com.wilton.playground.core.service.exception.InvalidSportConfigException;
-import com.wilton.playground.core.service.exception.RateLimitExceededException;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
@@ -101,13 +86,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
@@ -381,50 +362,6 @@ class GameRecordingServiceImplTest {
         }
 
         @Test
-        void metadataIllegalArgument_becomesInvalidSportConfigException() {
-            when(gameMetadataService.createGameMetadata(any(Game.class), any(GameMetadataRequest.class)))
-                    .thenThrow(new IllegalArgumentException("Unsupported tennis setup"));
-
-            assertThatThrownBy(() ->
-                            service.logGame(request(SINGLES, side(null, me()), side(null, guest("Dave"))), caller))
-                    .isInstanceOf(InvalidSportConfigException.class)
-                    .hasMessage("Unsupported tennis setup");
-        }
-
-        @Test
-        void scoreWriteRefusedByTheMetadataService_isInvalidScore_atThatSide() {
-            ParticipantMetadataInputGraphQLDto refused = basketballScore(17);
-            when(participantMetadataService.updateTeamMetadata(any(), eq(SportType.BASKETBALL), eq(refused)))
-                    .thenThrow(new ScoreOfAnotherSportException());
-
-            assertThatThrownBy(() -> service.logGame(
-                            request(
-                                    FIVE_ON_FIVE,
-                                    scored(side(null, me()), basketballScore(21)),
-                                    scored(side(null, guest("Ann")), refused)),
-                            caller))
-                    .isInstanceOfSatisfying(InvalidInputException.class, e -> {
-                        assertThat(e.getField()).isEqualTo("sides[1].score");
-                        assertThat(e.getCode()).isEqualTo("INVALID_SCORE");
-                    });
-        }
-
-        @Test
-        void anyOtherExceptionWhileAScoreIsWritten_isPassedOn() {
-            IllegalArgumentException bug = new IllegalArgumentException("not about the score");
-            when(participantMetadataService.updateTeamMetadata(any(), eq(SportType.BASKETBALL), any()))
-                    .thenThrow(bug);
-
-            assertThatThrownBy(() -> service.logGame(
-                            request(
-                                    FIVE_ON_FIVE,
-                                    scored(side(null, me()), basketballScore(21)),
-                                    scored(side(null, guest("Ann")), basketballScore(17))),
-                            caller))
-                    .isSameAs(bug);
-        }
-
-        @Test
         void location_isSavedAfterTheGameIsFlushed() {
             Location location = new Location();
             Location savedLocation = new Location();
@@ -470,124 +407,81 @@ class GameRecordingServiceImplTest {
     class InputRules {
 
         @Test
-        void scoreOnOneSideOnly_isScoreIncomplete_atTheMissingSide() {
+        void scoreOnOneSideOnly_isInput() {
             assertRefused(
                     request(FIVE_ON_FIVE, scored(side(null, me()), basketballScore(21)), side(null, guest("Ann"))),
-                    "sides[1].score",
-                    "SCORE_INCOMPLETE");
+                    LoggedGameInputException.class);
             assertRefused(
                     request(FIVE_ON_FIVE, side(null, me()), scored(side(null, guest("Ann")), basketballScore(17))),
-                    "sides[0].score",
-                    "SCORE_INCOMPLETE");
-        }
-
-        @ParameterizedTest(name = "{0}")
-        @MethodSource("com.wilton.playground.core.service.impl.GameRecordingServiceImplTest#ownSportScores")
-        void scoreForTheGamesOwnSport_passesTheInputRules(
-                SportType sportType, GameMetadataRequest metadata, ParticipantMetadataInputGraphQLDto score) {
-            LogGameRequest request = new LogGameRequest(
-                    REQUEST_ID,
-                    sportType,
-                    metadata,
-                    YESTERDAY_IN_CHICAGO,
-                    List.of(scored(side(null, me()), score), scored(side(null, guest("Ann")), score)),
-                    null,
-                    null,
-                    GameVisibility.PRIVATE);
-
-            service.logGame(request, caller);
-
-            verify(gameRepository).saveAndFlush(any(Game.class));
+                    LoggedGameInputException.class);
         }
 
         @Test
-        void wrongSportScore_isInvalidScore_beforeAnyWrite() {
-            assertRefused(
-                    request(
-                            FIVE_ON_FIVE,
-                            scored(side(null, me()), tennisScore(2)),
-                            scored(side(null, guest("Ann")), basketballScore(17))),
-                    "sides[0].score",
-                    "INVALID_SCORE");
-            assertRefused(
-                    request(
-                            SINGLES,
-                            scored(side(null, me()), tennisScore(2)),
-                            scored(side(null, guest("Ann")), basketballScore(17))),
-                    "sides[1].score",
-                    "INVALID_SCORE");
+        void logGame_public_isAccepted_protected_isRefused() {
+            assertRefused(singles(null, GameVisibility.PROTECTED), GameSettingNotAllowedException.class);
 
-            verify(gameRepository, never())
-                    .countByResultRecordedByIdAndOriginAndResultRecordedAtAfter(any(), any(), any());
-            verifyNoInteractions(
-                    gameMemberRepository,
-                    gameMetadataService,
-                    participantMetadataService,
-                    teamInstanceRepository,
-                    individualParticipantRepository,
-                    guestParticipantRepository);
-        }
-
-        @Test
-        void logGame_public_isAccepted_protected_isVisibilityNotAllowed() {
-            assertRefused(singlesWithVisibility(GameVisibility.PROTECTED), "visibility", "VISIBILITY_NOT_ALLOWED");
-
-            Game game = service.logGame(singlesWithVisibility(GameVisibility.PUBLIC), caller);
+            Game game = service.logGame(singles(null, GameVisibility.PUBLIC), caller);
 
             assertThat(game.getVisibility()).isEqualTo(GameVisibility.PUBLIC);
             verify(gameRepository).saveAndFlush(game);
         }
 
-        private static LogGameRequest singlesWithVisibility(GameVisibility visibility) {
+        @Test
+        void caption_atTheLimit_isAccepted_oneOver_isTooLong() {
+            assertRefused(singles("c".repeat(1001), GameVisibility.PRIVATE), SizeExceededException.class);
+
+            Game game = service.logGame(singles("c".repeat(1000), GameVisibility.PRIVATE), caller);
+
+            assertThat(game.getDescription()).hasSize(1000);
+        }
+
+        private static LogGameRequest singles(String caption, GameVisibility visibility) {
             return new LogGameRequest(
                     REQUEST_ID,
                     SportType.TENNIS,
                     SINGLES,
                     YESTERDAY_IN_CHICAGO,
                     List.of(side(null, me()), side(null, guest("Dave"))),
-                    null,
+                    caption,
                     null,
                     visibility);
         }
 
         @Test
-        void singlesSideWithTwoPlayers_isSideSize() {
+        void twoPeopleOnOneSideOfSingles_areTooMany() {
             assertRefused(
                     request(SINGLES, side(null, me(), guest("Dave")), side(null, guest("Ann"))),
-                    "sides[0]",
-                    "SIDE_SIZE");
+                    SizeExceededException.class);
         }
 
         @Test
-        void singlesSideWithAName_isNameNotAllowed() {
+        void singlesSideWithAName_isRefused() {
             assertRefused(
                     request(SINGLES, side(null, me()), side("The Ann", guest("Ann"))),
-                    "sides[1].name",
-                    "NAME_NOT_ALLOWED");
+                    GameSettingNotAllowedException.class);
         }
 
         @Test
-        void doublesSideWithThreeGuests_isSideSize() {
+        void threeGuestsOnOneSideOfDoubles_areTooMany() {
             assertRefused(
                     request(
                             DOUBLES,
                             side(null, me(), guest("Dave")),
                             side(null, guest("Ann"), guest("Bo"), guest("Cy"))),
-                    "sides[1]",
-                    "SIDE_SIZE");
+                    SizeExceededException.class);
         }
 
         @Test
-        void teamSideWithoutNameOrPlayers_isSideEmpty() {
-            assertRefused(request(FIVE_ON_FIVE, side(null, me()), side(null)), "sides[1]", "SIDE_EMPTY");
+        void sideWithNobody_isInput() {
+            assertRefused(request(FIVE_ON_FIVE, side(null, me()), side(null)), LoggedGameInputException.class);
+            assertRefused(request(SINGLES, side(null, me()), side(null)), LoggedGameInputException.class);
         }
 
         @Test
         void formatRefusal_happensBeforeAnyInsert() {
             assertRefused(
                     request(SINGLES, side(null, me()), side("Named", guest("Ann"))),
-                    "sides[1].name",
-                    "NAME_NOT_ALLOWED");
+                    GameSettingNotAllowedException.class);
 
             verifyNoInteractions(
                     gameMemberRepository,
@@ -626,14 +520,13 @@ class GameRecordingServiceImplTest {
         }
 
         @Test
-        void sameAccountTwice_duplicateAtTheSecondPlace_beforeAnyLookup() {
+        void sameAccountTwice_duplicate_beforeAnyLookup() {
             assertRefused(
                     request(
                             DOUBLES,
                             side(null, me(), account(FRIEND_ID)),
                             side(null, account(FRIEND_ID), guest("Ann"))),
-                    "sides[1].players[0].userId",
-                    "DUPLICATE_PLAYER");
+                    PlayerAlreadyInGameException.class);
 
             verify(gameRepository).findByResultRecordedByIdAndRecordRequestId(CALLER_ID, REQUEST_ID);
             verifyNoMoreInteractions(gameRepository);
@@ -649,8 +542,7 @@ class GameRecordingServiceImplTest {
         void callerTwice_stillDuplicate() {
             assertRefused(
                     request(FIVE_ON_FIVE, side(null, guest("Ann"), me()), side(null, guest("Bo"), me())),
-                    "sides[1].players[1].userId",
-                    "DUPLICATE_PLAYER");
+                    PlayerAlreadyInGameException.class);
         }
 
         @Test
@@ -677,9 +569,7 @@ class GameRecordingServiceImplTest {
 
             assertThatThrownBy(() ->
                             service.logGame(request(SINGLES, side(null, me()), side(null, account(FRIEND_ID))), caller))
-                    .isInstanceOfSatisfying(
-                            PlayerNotAddableException.class,
-                            e -> assertThat(e.getUserIds()).containsExactly(FRIEND_ID));
+                    .isInstanceOf(PlayerNotAddableException.class);
 
             verify(gameRepository, never()).saveAndFlush(any());
             verifyNoInteractions(
@@ -733,11 +623,10 @@ class GameRecordingServiceImplTest {
         }
 
         @Test
-        void sameGuestTwice_duplicateAtTheSecondPlace_beforeAnyLookup() {
+        void sameGuestTwice_duplicate_beforeAnyLookup() {
             assertRefused(
                     request(DOUBLES, side(null, me(), ownGuest(3L)), side(null, ownGuest(3L), guest("Ann"))),
-                    "sides[1].players[0].guestId",
-                    "DUPLICATE_PLAYER");
+                    PlayerAlreadyInGameException.class);
 
             verify(gameRepository).findByResultRecordedByIdAndRecordRequestId(CALLER_ID, REQUEST_ID);
             verifyNoMoreInteractions(gameRepository);
@@ -754,8 +643,7 @@ class GameRecordingServiceImplTest {
         void sameGuestTwiceInOneSide_duplicate() {
             assertRefused(
                     request(DOUBLES, side(null, me()), side(null, ownGuest(3L), ownGuest(3L))),
-                    "sides[1].players[1].guestId",
-                    "DUPLICATE_PLAYER");
+                    PlayerAlreadyInGameException.class);
 
             verifyNoInteractions(guestParticipantRepository);
         }
@@ -799,13 +687,12 @@ class GameRecordingServiceImplTest {
         }
 
         @Test
-        void missingOrForeignGuest_guestNotFound_firstMissingInInputOrder_nothingSaved() {
+        void missingOrForeignGuest_notFound_nothingSaved() {
             stubOwnGuests(ownedGuest(2L));
 
             assertRefused(
                     request(FIVE_ON_FIVE, side(null, me(), ownGuest(5L)), side(null, ownGuest(2L), ownGuest(3L))),
-                    "sides[0].players[1].guestId",
-                    "GUEST_NOT_FOUND");
+                    ResourceNotFoundException.class);
 
             verify(guestParticipantRepository, never()).save(any(GuestParticipant.class));
             verifyNoInteractions(
@@ -925,10 +812,7 @@ class GameRecordingServiceImplTest {
         @Test
         void guestNameOfIdeographicSpaces_isNameBlank_nothingSaved() {
             for (String blank : List.of("　　", "\u001C")) {
-                assertRefused(
-                        request(SINGLES, side(null, me()), side(null, guest(blank))),
-                        "sides[1].players[0].newGuestName",
-                        "NAME_BLANK");
+                assertRefused(request(SINGLES, side(null, me()), side(null, guest(blank))), NameBlankException.class);
             }
 
             verifyNoInteractions(guestParticipantRepository, individualParticipantRepository, gameMemberRepository);
@@ -936,8 +820,7 @@ class GameRecordingServiceImplTest {
 
         @Test
         void sideNameOfIdeographicSpaces_isNameBlank() {
-            assertRefused(
-                    request(FIVE_ON_FIVE, side(null, me()), side("　", guest("Ann"))), "sides[1].name", "NAME_BLANK");
+            assertRefused(request(FIVE_ON_FIVE, side(null, me()), side("　", guest("Ann"))), NameBlankException.class);
         }
 
         @Test
@@ -945,6 +828,30 @@ class GameRecordingServiceImplTest {
             service.logGame(request(FIVE_ON_FIVE, side("  Hoopers 　", me()), side("Rivals")), caller);
 
             assertThat(savedTeams().get(0).getName()).isEqualTo("Hoopers");
+        }
+
+        @Test
+        void guestName_over50_isTooLong() {
+            assertRefused(
+                    request(SINGLES, side(null, me()), side(null, guest("g".repeat(51)))), SizeExceededException.class);
+        }
+
+        @Test
+        void sideName_over50_isTooLong() {
+            assertRefused(
+                    request(FIVE_ON_FIVE, side("s".repeat(51), me()), side("Rivals")), SizeExceededException.class);
+        }
+
+        @Test
+        void names_of50OnceStripped_areAccepted() {
+            service.logGame(
+                    request(
+                            FIVE_ON_FIVE,
+                            side(" " + "s".repeat(50) + " ", me()),
+                            side(null, guest(" " + "g".repeat(50) + " "))),
+                    caller);
+
+            assertThat(savedTeams().get(0).getName()).hasSize(50);
         }
     }
 
@@ -1032,18 +939,13 @@ class GameRecordingServiceImplTest {
     class HourlyLimit {
 
         @Test
-        void twentiethInTheHour_isAllowed_twentyFirstIsRateLimited_retryAfter3600() {
+        void twentiethInTheHour_isAllowed_twentyFirstIsRateLimited() {
             LogGameRequest request = request(SINGLES, side(null, me()), side(null, guest("Dave")));
             when(gameRepository.countByResultRecordedByIdAndOriginAndResultRecordedAtAfter(any(), any(), any()))
                     .thenReturn(19L, 20L);
 
             service.logGame(request, caller);
-            assertThatThrownBy(() -> service.logGame(request, caller))
-                    .isInstanceOfSatisfying(RateLimitExceededException.class, e -> {
-                        assertThat(e.getRetryAfterSeconds()).isEqualTo(3600);
-                        assertThat(e.getMessage())
-                                .isEqualTo("You have logged too many games in the last hour. Please try again later.");
-                    });
+            assertThatThrownBy(() -> service.logGame(request, caller)).isInstanceOf(RateLimitedException.class);
 
             verify(gameRepository, times(1)).saveAndFlush(any());
         }
@@ -1064,12 +966,8 @@ class GameRecordingServiceImplTest {
         }
     }
 
-    private void assertRefused(LogGameRequest request, String field, String code) {
-        assertThatThrownBy(() -> service.logGame(request, caller))
-                .isInstanceOfSatisfying(InvalidInputException.class, e -> {
-                    assertThat(e.getField()).isEqualTo(field);
-                    assertThat(e.getCode()).isEqualTo(code);
-                });
+    private void assertRefused(LogGameRequest request, Class<? extends RuntimeException> refusal) {
+        assertThatThrownBy(() -> service.logGame(request, caller)).isInstanceOf(refusal);
         verify(gameRepository, never()).saveAndFlush(any());
     }
 
@@ -1130,75 +1028,8 @@ class GameRecordingServiceImplTest {
                 null);
     }
 
-    static Stream<Arguments> ownSportScores() {
-        return Stream.of(
-                Arguments.of(SportType.BASEBALL, new BaseballGameMetadataRequest(null), baseballScore(5)),
-                Arguments.of(SportType.BASKETBALL, FIVE_ON_FIVE, basketballScore(21)),
-                Arguments.of(
-                        SportType.FOOTBALL,
-                        new FootballGameMetadataRequest(FootballFormat.FLAG_FOOTBALL, null),
-                        footballScore(14)),
-                Arguments.of(SportType.TENNIS, SINGLES, tennisScore(2)),
-                Arguments.of(
-                        SportType.PICKLEBALL,
-                        new PickleballGameMetadataRequest(PickleballFormat.DOUBLES, null, null, null, null),
-                        pickleballScore(2)),
-                Arguments.of(
-                        SportType.VOLLEYBALL,
-                        new VolleyballGameMetadataRequest(VolleyballFormat.INDOOR, null, null, null, null),
-                        volleyballScore(3)));
-    }
-
-    private static ParticipantMetadataInputGraphQLDto baseballScore(int score) {
-        return new ParticipantMetadataInputGraphQLDto(
-                new BaseballParticipantMetadataInputGraphQLDto(score), null, null, null, null, null);
-    }
-
-    private static ParticipantMetadataInputGraphQLDto footballScore(int score) {
-        return new ParticipantMetadataInputGraphQLDto(
-                null, null, null, new FootballParticipantMetadataInputGraphQLDto(score), null, null);
-    }
-
-    private static ParticipantMetadataInputGraphQLDto pickleballScore(int gamesWon) {
-        return new ParticipantMetadataInputGraphQLDto(
-                null,
-                null,
-                null,
-                null,
-                new PickleballParticipantMetadataInputGraphQLDto(
-                        gamesWon, List.of(new PickleballGameScoreInputGraphQLDto(11))),
-                null);
-    }
-
-    private static ParticipantMetadataInputGraphQLDto volleyballScore(int setsWon) {
-        return new ParticipantMetadataInputGraphQLDto(
-                null,
-                null,
-                null,
-                null,
-                null,
-                new VolleyballParticipantMetadataInputGraphQLDto(
-                        setsWon, List.of(new VolleyballSetScoreInputGraphQLDto(25))));
-    }
-
     private static Object metadataEntityFor(GameMetadataRequest request) {
         return switch (request) {
-            case BaseballGameMetadataRequest _ -> new BaseballGameMetadata();
-            case FootballGameMetadataRequest football -> {
-                FootballGameMetadata metadata = new FootballGameMetadata();
-                metadata.setFormat(football.format());
-                yield metadata;
-            }
-            case PickleballGameMetadataRequest pickleball -> {
-                PickleballGameMetadata metadata = new PickleballGameMetadata();
-                metadata.setFormat(pickleball.format());
-                yield metadata;
-            }
-            case VolleyballGameMetadataRequest volleyball -> {
-                VolleyballGameMetadata metadata = new VolleyballGameMetadata();
-                metadata.setFormat(volleyball.format());
-                yield metadata;
-            }
             case TennisGameMetadataRequest tennis -> {
                 TennisGameMetadata metadata = new TennisGameMetadata();
                 metadata.setFormat(tennis.format());

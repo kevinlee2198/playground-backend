@@ -15,8 +15,6 @@ import org.junit.jupiter.api.Test;
 
 class GuestReuseIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
-    private static final String TENNIS_DOUBLES = "{ tennis: { format: DOUBLES } }";
-
     private static final String GUESTS = """
             query($search: String, $first: Int, $after: String) {
               me {
@@ -253,22 +251,17 @@ class GuestReuseIntegrationTest extends AbstractGameRecordingIntegrationTest {
         Long neverExisted = jdbcTemplate.queryForObject("SELECT max(id) FROM guest_participant", Long.class) + 1000;
         long gamesBefore = gameCount();
 
-        Map<String, Object> foreign = logGameResponse(copier, guestId(kimId));
-        Map<String, Object> missing = logGameResponse(copier, guestId(neverExisted));
+        Map<String, Object> foreign = refusalWithoutReference(copier, singlesAgainst(copier, kimId));
+        Map<String, Object> missing = refusalWithoutReference(copier, singlesAgainst(copier, neverExisted));
 
-        assertThat(foreign).isEqualTo(missing);
-        assertThat(map(map(foreign.get("data")).get("logGame")))
-                .containsEntry("__typename", "InvalidInputError")
-                .containsEntry("field", "sides[1].players[0].guestId")
-                .containsEntry("code", "GUEST_NOT_FOUND")
-                .containsEntry("message", "This isn't one of your guests.");
+        assertThat(foreign).containsEntry("__typename", "RefusedError").isEqualTo(missing);
         assertThat(foreign.toString()).doesNotContain("Kim");
         assertThat(gameCount()).isEqualTo(gamesBefore);
         assertThat(recordedGameCount(copier)).isZero();
     }
 
     @Test
-    void logGame_ownRsvpGuest_guestNotFound() {
+    void logGame_ownRsvpGuest_isRefused() {
         Account logger = account("gr-rsvp");
         Long rsvpGuestId = jdbcTemplate.queryForObject(
                 "INSERT INTO guest_participant (display_name, added_by_user_id, source) VALUES ('Lee', ?, 'RSVP') "
@@ -276,61 +269,8 @@ class GuestReuseIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 Long.class,
                 logger.id());
 
-        Map<String, Object> answer = logGameRaw(logger, input(logger, TENNIS_SINGLES, me(), guestId(rsvpGuestId)));
-
-        assertThat(answer)
-                .containsEntry("__typename", "InvalidInputError")
-                .containsEntry("field", "sides[1].players[0].guestId")
-                .containsEntry("code", "GUEST_NOT_FOUND");
+        assertRefused(logger, singlesAgainst(logger, rsvpGuestId));
         assertThat(recordedGameCount(logger)).isZero();
-    }
-
-    @Test
-    void logGame_sameGuestOnBothTeams_duplicate_nothingSaved() {
-        Account logger = account("gr-both-teams");
-        logTennisSingles(logger, me(), guest("Sam"), false);
-        Long samId = onlyGuestId(logger);
-
-        Map<String, Object> answer = logGameRaw(
-                logger,
-                input(
-                        logger,
-                        TENNIS_DOUBLES,
-                        named(null, me(), guestId(samId)),
-                        named(null, guestId(samId), guest("Ann"))));
-
-        assertThat(answer)
-                .containsEntry("__typename", "InvalidInputError")
-                .containsEntry("field", "sides[1].players[0].guestId")
-                .containsEntry("code", "DUPLICATE_PLAYER");
-        assertThat(recordedGameCount(logger)).isEqualTo(1L);
-        assertThat(guestRowsOf(logger, "Ann")).isZero();
-    }
-
-    @Test
-    void logGame_reusedGuestsInDoubles_countTowardTheSideSize() {
-        Account logger = account("gr-doubles-size");
-        logTennisSingles(logger, me(), guest("Kim"), false);
-        logTennisSingles(logger, me(), guest("Sam"), false);
-        List<String> guestIds = ids(guests(logger));
-
-        Map<String, Object> answer = logGameRaw(
-                logger,
-                input(
-                        logger,
-                        TENNIS_DOUBLES,
-                        named(
-                                null,
-                                me(),
-                                guestId(Long.parseLong(guestIds.get(0))),
-                                guestId(Long.parseLong(guestIds.get(1)))),
-                        guest("Ann")));
-
-        assertThat(answer)
-                .containsEntry("__typename", "InvalidInputError")
-                .containsEntry("field", "sides[0]")
-                .containsEntry("code", "SIDE_SIZE");
-        assertThat(recordedGameCount(logger)).isEqualTo(2L);
     }
 
     @Test
@@ -398,20 +338,8 @@ class GuestReuseIntegrationTest extends AbstractGameRecordingIntegrationTest {
         return ids;
     }
 
-    private static Map<String, Object> logGameResponse(Account logger, LogSide reused) {
-        return logger.tester()
-                .document("""
-                        mutation {
-                          logGame(input: %s) {
-                            __typename
-                            ... on LogGameResponse { game { id } }
-                            ... on InvalidInputError { message field code }
-                          }
-                        }
-                        """.formatted(input(logger, TENNIS_SINGLES, me(), reused)))
-                .execute()
-                .returnResponse()
-                .toMap();
+    private static String singlesAgainst(Account logger, Long guestId) {
+        return "logGame(input: %s)".formatted(input(logger, TENNIS_SINGLES, me(), guestId(guestId)));
     }
 
     private static String input(Account logger, String sport, LogSide one, LogSide two) {

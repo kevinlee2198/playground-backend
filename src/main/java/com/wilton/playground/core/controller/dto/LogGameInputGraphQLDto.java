@@ -15,6 +15,6 @@ public record LogGameInputGraphQLDto(
         @NotNull @Valid LogGameSportInputGraphQLDto sport,
         @NotNull @Valid GameStartInputGraphQLDto start,
         @NotNull @Size(min = 2, max = 2) List<@Valid LogGameSideInputGraphQLDto> sides,
-        @Size(max = 1000) String description,
+        String description,
         @Valid LocationInputGraphQLDto location,
         @NotNull GameVisibility visibility) {}

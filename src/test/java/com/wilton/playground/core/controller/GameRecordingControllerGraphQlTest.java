@@ -9,8 +9,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.exception.InvalidInputException;
-import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.GameStatus;
@@ -26,14 +24,11 @@ import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameOrigin;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.domain.sport.TennisFormat;
-import com.wilton.playground.core.exception.PlayerNotAddableException;
 import com.wilton.playground.core.service.GameRecordingService;
 import com.wilton.playground.core.service.dto.GamePlayerRequest;
 import com.wilton.playground.core.service.dto.GameStart;
 import com.wilton.playground.core.service.dto.LogGameRequest;
 import com.wilton.playground.core.service.dto.sport.TennisGameMetadataRequest;
-import com.wilton.playground.core.service.exception.InvalidSportConfigException;
-import com.wilton.playground.core.service.exception.RateLimitExceededException;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.service.PlaygroundUserService;
@@ -125,116 +120,6 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void logGame_invalidInput_mapsToInvalidInputErrorWithFieldAndCode() {
-        setAuthentication(principal);
-        when(gameRecordingService.logGame(any(), eq(principal)))
-                .thenThrow(new InvalidInputException("sides[1].players[0].userId", "DUPLICATE_PLAYER"));
-
-        graphQlTester
-                .document(logGame(REQUEST_ID, TWO_SIDES, ""))
-                .execute()
-                .path("logGame.__typename")
-                .entity(String.class)
-                .isEqualTo("InvalidInputError")
-                .path("logGame.field")
-                .entity(String.class)
-                .isEqualTo("sides[1].players[0].userId")
-                .path("logGame.code")
-                .entity(String.class)
-                .isEqualTo("DUPLICATE_PLAYER")
-                .path("logGame.message")
-                .entity(String.class)
-                .isEqualTo("This person is already in this game.");
-    }
-
-    @Test
-    void logGame_userNotFound_fixedMessage_withTheId() {
-        setAuthentication(principal);
-        when(gameRecordingService.logGame(any(), eq(principal)))
-                .thenThrow(new ResourceNotFoundException("user", "id", 8L));
-
-        graphQlTester
-                .document(logGame(REQUEST_ID, TWO_SIDES, ""))
-                .execute()
-                .path("logGame.__typename")
-                .entity(String.class)
-                .isEqualTo("UserNotFoundError")
-                .path("logGame.message")
-                .entity(String.class)
-                .isEqualTo("This account doesn't exist.")
-                .path("logGame.userId")
-                .entity(String.class)
-                .isEqualTo("8");
-    }
-
-    @Test
-    void logGame_anotherResourceNotFound_isTopLevelNotFound_notUserNotFoundError() {
-        setAuthentication(principal);
-        when(gameRecordingService.logGame(any(), eq(principal)))
-                .thenThrow(new ResourceNotFoundException("game", "id", 1L));
-
-        expectTopLevelError(logGame(REQUEST_ID, TWO_SIDES, ""), "NOT_FOUND");
-    }
-
-    @Test
-    void logGame_playerNotAddable_maps() {
-        setAuthentication(principal);
-        when(gameRecordingService.logGame(any(), eq(principal)))
-                .thenThrow(new PlayerNotAddableException(Set.of(9L, 8L)));
-
-        graphQlTester
-                .document(logGame(REQUEST_ID, TWO_SIDES, ""))
-                .execute()
-                .path("logGame.__typename")
-                .entity(String.class)
-                .isEqualTo("PlayerNotAddableError")
-                .path("logGame.message")
-                .entity(String.class)
-                .isEqualTo("These accounts can't be added to this game.")
-                .path("logGame.userIds")
-                .entityList(String.class)
-                .containsExactly("8", "9");
-    }
-
-    @Test
-    void logGame_invalidSportConfig_mapsToInvalidSportConfigError() {
-        setAuthentication(principal);
-        when(gameRecordingService.logGame(any(), eq(principal)))
-                .thenThrow(new InvalidSportConfigException("Unsupported tennis setup"));
-
-        graphQlTester
-                .document(logGame(REQUEST_ID, TWO_SIDES, ""))
-                .execute()
-                .path("logGame.__typename")
-                .entity(String.class)
-                .isEqualTo("InvalidSportConfigError")
-                .path("logGame.message")
-                .entity(String.class)
-                .isEqualTo("Unsupported tennis setup");
-    }
-
-    @Test
-    void logGame_rateLimited_mapsToRateLimitedError() {
-        setAuthentication(principal);
-        when(gameRecordingService.logGame(any(), eq(principal)))
-                .thenThrow(new RateLimitExceededException(
-                        "You have logged too many games in the last hour. Please try again later.", 3600));
-
-        graphQlTester
-                .document(logGame(REQUEST_ID, TWO_SIDES, ""))
-                .execute()
-                .path("logGame.__typename")
-                .entity(String.class)
-                .isEqualTo("RateLimitedError")
-                .path("logGame.message")
-                .entity(String.class)
-                .isEqualTo("You have logged too many games in the last hour. Please try again later.")
-                .path("logGame.retryAfterSeconds")
-                .entity(Integer.class)
-                .isEqualTo(3600);
-    }
-
-    @Test
     void uniqueViolationOnRecordRequestIndex_returnsTheReReadGame() {
         setAuthentication(principal);
         Game game = stubLoggedGame(null);
@@ -275,7 +160,7 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void logGame_unrelatedIllegalArgument_isTopLevelBadRequest_notASportError() {
+    void logGame_unrelatedIllegalArgument_isTopLevelBadRequest() {
         setAuthentication(principal);
         when(gameRecordingService.logGame(any(), eq(principal)))
                 .thenThrow(new IllegalArgumentException("something else"));
@@ -298,16 +183,6 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
                 REQUEST_ID,
                 "[{ players: [{ userId: \"1\" }] }, { players: [{ newGuestName: \"Dave\" }] },"
                         + " { players: [{ newGuestName: \"Ann\" }] }]",
-                ""));
-    }
-
-    @Test
-    void logGame_guestName51_isBadRequest() {
-        setAuthentication(principal);
-
-        expectBadRequest(logGame(
-                REQUEST_ID,
-                "[{ players: [{ userId: \"1\" }] }, { players: [{ newGuestName: \"%s\" }] }]".formatted("g".repeat(51)),
                 ""));
     }
 
@@ -349,30 +224,6 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void logGame_guestNotFound_invalidInputError_fixedMessage() {
-        setAuthentication(principal);
-        when(gameRecordingService.logGame(any(), eq(principal)))
-                .thenThrow(new InvalidInputException("sides[1].players[0].guestId", "GUEST_NOT_FOUND"));
-
-        graphQlTester
-                .document(logGame(
-                        REQUEST_ID, "[{ players: [{ userId: \"1\" }] }, { players: [{ guestId: \"12\" }] }]", ""))
-                .execute()
-                .path("logGame.__typename")
-                .entity(String.class)
-                .isEqualTo("InvalidInputError")
-                .path("logGame.field")
-                .entity(String.class)
-                .isEqualTo("sides[1].players[0].guestId")
-                .path("logGame.code")
-                .entity(String.class)
-                .isEqualTo("GUEST_NOT_FOUND")
-                .path("logGame.message")
-                .entity(String.class)
-                .isEqualTo("This isn't one of your guests.");
-    }
-
-    @Test
     void logGame_guestIdAndNewGuestNameTogether_oneOfRefused() {
         setAuthentication(principal);
 
@@ -395,13 +246,6 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void logGame_caption1001_isBadRequest() {
-        setAuthentication(principal);
-
-        expectBadRequest(logGame(REQUEST_ID, TWO_SIDES, "description: \"%s\"".formatted("c".repeat(1001))));
-    }
-
-    @Test
     void logGame_51PlayersOnASide_isBadRequest() {
         setAuthentication(principal);
         String guests = IntStream.range(0, 51)
@@ -410,17 +254,6 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
 
         expectBadRequest(
                 logGame(REQUEST_ID, "[{ players: [{ userId: \"1\" }] }, { players: [%s] }]".formatted(guests), ""));
-    }
-
-    @Test
-    void logGame_sideName51_isBadRequest() {
-        setAuthentication(principal);
-
-        expectBadRequest(logGame(
-                REQUEST_ID,
-                "[{ players: [{ userId: \"1\" }] }, { name: \"%s\", players: [{ newGuestName: \"Dave\" }] }]"
-                        .formatted("n".repeat(51)),
-                ""));
     }
 
     @Test
@@ -584,11 +417,6 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
                         recording { recordedAt recordedBy { id firstName } }
                       }
                     }
-                    ... on InvalidInputError { message field code }
-                    ... on InvalidSportConfigError { message }
-                    ... on UserNotFoundError { message userId }
-                    ... on PlayerNotAddableError { message userIds }
-                    ... on RateLimitedError { message retryAfterSeconds }
                   }
                 }
                 """.formatted(requestId, sport, start, sides, extra);

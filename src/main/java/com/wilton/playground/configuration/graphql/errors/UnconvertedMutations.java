@@ -56,7 +56,6 @@ final class UnconvertedMutations {
             "leaveGroup",
             "leaveLeague",
             "leaveOrganization",
-            "logGame",
             "promoteToGroupAdmin",
             "promoteToLeagueAdmin",
             "readNotifications",

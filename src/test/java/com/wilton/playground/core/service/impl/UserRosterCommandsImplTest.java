@@ -575,12 +575,12 @@ class UserRosterCommandsImplTest {
     class Admission {
 
         @Test
-        void ownerAddsAnAccountThatBlocksTheOwner_throwsPlayerNotAddable_withThatId_delegatesNothing() {
+        void ownerAddsAnAccountThatBlocksTheOwner_throwsPlayerNotAddable_delegatesNothing() {
             PlaygroundPrincipal owner = TestConstants.principal(OWNER_ID);
             stubPermission(PlaygroundResourceAction.ADD_USER, true);
             when(followService.blockedAmong(Set.of(30L), Set.of(OWNER_ID))).thenReturn(Set.of(30L));
 
-            assertNotAddable(() -> commands.addUserToTeamInstance(TEAM_ID, 30L, owner), 30L);
+            assertNotAddable(() -> commands.addUserToTeamInstance(TEAM_ID, 30L, owner));
             verify(followService).blockedAmong(Set.of(30L), Set.of(OWNER_ID));
         }
 
@@ -605,7 +605,7 @@ class UserRosterCommandsImplTest {
             List<CreateTeamInstanceRequest> requests =
                     List.of(teamRequest(GAME_ID, Set.of(30L, 31L)), teamRequest(GAME_ID, Set.of(31L, 32L, CALLER_ID)));
 
-            assertNotAddable(() -> commands.createTeamInstances(requests, principal), 32L);
+            assertNotAddable(() -> commands.createTeamInstances(requests, principal));
             verify(followService).blockedAmong(Set.of(30L, 31L, 32L), Set.of(CALLER_ID));
             verifyNoMoreInteractions(followService);
         }
@@ -619,19 +619,6 @@ class UserRosterCommandsImplTest {
 
             verifyNoInteractions(followService);
             verify(gameParticipantService).updateTeamInstances(requests, principal);
-        }
-
-        @Test
-        void severalRefused_listsAllIdsAscending() {
-            stubPermission(PlaygroundResourceAction.CREATE, true);
-            when(followService.blockedAmong(Set.of(31L, 32L, 33L), Set.of(CALLER_ID)))
-                    .thenReturn(new LinkedHashSet<>(List.of(33L, 31L)));
-
-            assertNotAddable(
-                    () -> commands.addIndividualParticipants(
-                            GAME_ID, new LinkedHashSet<>(List.of(33L, 32L, 31L)), principal),
-                    31L,
-                    33L);
         }
 
         @Test
@@ -710,7 +697,7 @@ class UserRosterCommandsImplTest {
                     rosterUpdate(LEAGUE_TEAM_ID, Set.of(61L, 62L)),
                     rosterUpdate(PLANNED_TEAM_2, Set.of(51L, 63L)));
 
-            assertNotAddable(() -> commands.updateTeamInstances(requests, principal), 61L, 63L);
+            assertNotAddable(() -> commands.updateTeamInstances(requests, principal));
             verify(followService).blockedAmong(Set.of(60L, 61L, 62L, 63L), Set.of(CALLER_ID));
             verifyNoMoreInteractions(followService);
         }
@@ -742,7 +729,7 @@ class UserRosterCommandsImplTest {
             when(gameParticipantService.addUserToTeamInstance(eq(LEAGUE_TEAM_ID), any(), eq(principal)))
                     .thenThrow(new GameReadOnlyException(LEAGUE_GAME_ID));
 
-            assertNotAddable(() -> commands.addUserToTeamInstance(LEAGUE_TEAM_ID, 60L, principal), 60L);
+            assertNotAddable(() -> commands.addUserToTeamInstance(LEAGUE_TEAM_ID, 60L, principal));
             assertThatThrownBy(() -> commands.addUserToTeamInstance(LEAGUE_TEAM_ID, 61L, principal))
                     .isInstanceOf(GameReadOnlyException.class);
         }
@@ -869,7 +856,7 @@ class UserRosterCommandsImplTest {
             when(followService.blockedAmong(Set.of(62L), Set.of(CALLER_ID))).thenReturn(Set.of(62L));
             when(recordedGamePlayers.selfRemoved(RECORDED_GAME_ID, Set.of(63L))).thenReturn(Set.of(63L));
 
-            assertNotAddable(() -> commands.addUserToTeamInstance(RECORDED_TEAM_1, 62L, principal), 62L);
+            assertNotAddable(() -> commands.addUserToTeamInstance(RECORDED_TEAM_1, 62L, principal));
             assertRefused(
                     () -> commands.addUserToTeamInstance(RECORDED_TEAM_1, 61L, principal),
                     PlayerAlreadyInGameException.class);
@@ -1165,10 +1152,10 @@ class UserRosterCommandsImplTest {
         }
 
         @Test
-        void rosterOrNewTeamWithUnknownAccounts_playerNotAddable_missingIdsAscending_noTagNoEvent() {
+        void rosterOrNewTeamWithUnknownAccounts_playerNotAddable_noTagNoEvent() {
             stubEveryPermission(true);
             missingAccounts.addAll(Set.of(62L, 60L));
-            Set<Long> sent = new LinkedHashSet<>(List.of(CALLER_ID, 62L, 61L, 60L));
+            Set<Long> sent = Set.of(CALLER_ID, 60L, 61L, 62L);
             List<ThrowingCallable> calls = List.of(
                     () -> commands.updateTeamInstance(rosterUpdate(RECORDED_TEAM_1, sent), principal),
                     () -> commands.updateTeamInstances(List.of(rosterUpdate(RECORDED_TEAM_1, sent)), principal),
@@ -1176,24 +1163,11 @@ class UserRosterCommandsImplTest {
                     () -> commands.createTeamInstances(List.of(teamRequest(RECORDED_GAME_ID, sent)), principal));
 
             for (ThrowingCallable call : calls) {
-                assertNotAddable(call, 60L, 62L);
+                assertNotAddable(call);
             }
             verify(playgroundUserRepository, times(4)).findIdsByIdIn(Set.of(60L, 61L, 62L));
             verify(teamInstanceRepository, never()).findRosterRowsByGameId(any());
             verifyNoInteractions(recordedGamePlayers);
-        }
-
-        @Test
-        void rosterWithAnUnknownAndABlockedAccount_oneRefusalListsBoth() {
-            stubPermission(PlaygroundResourceAction.UPDATE, true);
-            missingAccounts.add(62L);
-            when(followService.blockedAmong(Set.of(60L, 61L, 62L), Set.of(CALLER_ID)))
-                    .thenReturn(Set.of(60L));
-
-            assertNotAddable(
-                    () -> commands.updateTeamInstance(rosterUpdate(RECORDED_TEAM_1, Set.of(60L, 61L, 62L)), principal),
-                    60L,
-                    62L);
         }
 
         @Test
@@ -1258,10 +1232,10 @@ class UserRosterCommandsImplTest {
             UpdateTeamInstanceRequest roster = rosterUpdate(TEAM_ID, Set.of(50L, 60L));
             CreateTeamInstanceRequest team = teamRequest(GAME_ID, Set.of(60L));
 
-            assertNotAddable(() -> commands.updateTeamInstance(roster, principal), 60L);
-            assertNotAddable(() -> commands.updateTeamInstances(List.of(roster), principal), 60L);
-            assertNotAddable(() -> commands.createTeamInstance(team, principal), 60L);
-            assertNotAddable(() -> commands.createTeamInstances(List.of(team), principal), 60L);
+            assertNotAddable(() -> commands.updateTeamInstance(roster, principal));
+            assertNotAddable(() -> commands.updateTeamInstances(List.of(roster), principal));
+            assertNotAddable(() -> commands.createTeamInstance(team, principal));
+            assertNotAddable(() -> commands.createTeamInstances(List.of(team), principal));
         }
 
         @Test
@@ -1270,13 +1244,12 @@ class UserRosterCommandsImplTest {
             missingAccounts.add(60L);
 
             for (Long teamId : List.of(TEAM_ID, RECORDED_TEAM_1)) {
-                assertNotAddable(() -> commands.addUserToTeamInstance(teamId, 60L, principal), 60L);
-                assertNotAddable(() -> commands.addUsersToTeamInstance(teamId, Set.of(60L), principal), 60L);
+                assertNotAddable(() -> commands.addUserToTeamInstance(teamId, 60L, principal));
+                assertNotAddable(() -> commands.addUsersToTeamInstance(teamId, Set.of(60L), principal));
             }
             for (Long gameId : List.of(GAME_ID, RECORDED_SINGLES_ID)) {
-                assertNotAddable(
-                        () -> commands.addIndividualParticipant(individualRequest(gameId, 60L), principal), 60L);
-                assertNotAddable(() -> commands.addIndividualParticipants(gameId, Set.of(60L), principal), 60L);
+                assertNotAddable(() -> commands.addIndividualParticipant(individualRequest(gameId, 60L), principal));
+                assertNotAddable(() -> commands.addIndividualParticipants(gameId, Set.of(60L), principal));
             }
         }
 
@@ -2155,9 +2128,8 @@ class UserRosterCommandsImplTest {
                     .thenReturn(List.of(new RosterRow(TEAM_ID, GAME_ID, 50L)));
             when(followService.blockedAmong(Set.of(60L), Set.of(CALLER_ID))).thenReturn(Set.of(60L));
 
-            assertNotAddable(
-                    () -> commands.updateTeamInstances(List.of(rosterUpdate(TEAM_ID, Set.of(50L, 60L))), principal),
-                    60L);
+            assertNotAddable(() ->
+                    commands.updateTeamInstances(List.of(rosterUpdate(TEAM_ID, Set.of(50L, 60L))), principal));
             InOrder order = inOrder(gameRepository, teamInstanceRepository, followService);
             order.verify(teamInstanceRepository).findRosterRowsByIdIn(List.of(TEAM_ID));
             order.verify(gameRepository).findWithLockByIdInOrderByIdAsc(Set.of(GAME_ID));
@@ -2219,12 +2191,8 @@ class UserRosterCommandsImplTest {
         return game;
     }
 
-    private void assertNotAddable(ThrowingCallable call, Long... userIds) {
-        assertThatThrownBy(call).isInstanceOfSatisfying(PlayerNotAddableException.class, e -> {
-            assertThat(e.getUserIds()).containsExactly(userIds);
-            assertThat(e).hasMessage("These accounts can't be added to this game.");
-        });
-        verifyNoInteractions(gameParticipantService);
+    private void assertNotAddable(ThrowingCallable call) {
+        assertRefused(call, PlayerNotAddableException.class);
     }
 
     private void assertRefused(ThrowingCallable call, Class<? extends RuntimeException> refusal) {

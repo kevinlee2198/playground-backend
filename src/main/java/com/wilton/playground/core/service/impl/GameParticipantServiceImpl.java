@@ -23,8 +23,8 @@ import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.domain.TeamInstance;
 import com.wilton.playground.core.domain.sport.GameMetadataEntity;
-import com.wilton.playground.core.exception.GuestNameBlankException;
 import com.wilton.playground.core.exception.HiddenUserNotFoundException;
+import com.wilton.playground.core.exception.NameBlankException;
 import com.wilton.playground.core.exception.ParticipantBatchException;
 import com.wilton.playground.core.exception.ParticipantTypeNotSupportedException;
 import com.wilton.playground.core.repository.GameAuthRow;
@@ -317,7 +317,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
 
     private static GuestParticipant newGuest(String displayName, Long addedByUserId, GuestSource source) {
         if (displayName == null || displayName.isBlank()) {
-            throw new GuestNameBlankException();
+            throw new NameBlankException();
         }
         String name = displayName.strip();
         if (name.length() > MAX_GUEST_NAME_LENGTH) {

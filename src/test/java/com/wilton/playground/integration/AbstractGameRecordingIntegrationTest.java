@@ -197,8 +197,6 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
                           logGame(input: %s) {
                             __typename
                             ... on LogGameResponse { game { id } }
-                            ... on InvalidInputError { code field }
-                            ... on RateLimitedError { retryAfterSeconds }
                           }
                         }
                         """.formatted(inputJson))
@@ -235,13 +233,6 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
     static void block(Account blocker, Account blocked) {
         assertThat(mutationTypename(blocker, "blockUser(input: { userId: %s })".formatted(blocked.id())))
                 .isEqualTo("BlockUserResponse");
-    }
-
-    static void assertInvalidInput(Account caller, String call, String field, String code) {
-        assertThat(mutation(caller, call, "... on InvalidInputError { field code }"))
-                .containsEntry("__typename", "InvalidInputError")
-                .containsEntry("field", field)
-                .containsEntry("code", code);
     }
 
     static String loggedGameId(Map<String, Object> payload) {

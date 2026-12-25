@@ -3,7 +3,8 @@ package com.wilton.playground.core.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.wilton.playground.common.exception.InvalidInputException;
+import com.wilton.playground.core.exception.GameSettingNotAllowedException;
+import com.wilton.playground.core.exception.LoggedGameInputException;
 import com.wilton.playground.core.service.dto.GameStart;
 import com.wilton.playground.core.service.impl.GameStartResolver.ResolvedStart;
 import java.time.Clock;
@@ -30,11 +31,12 @@ class GameStartResolverTest {
         return Clock.fixed(instant, ZoneOffset.UTC);
     }
 
-    private static void assertInvalid(String code, String field, ThrowingCallable call) {
-        assertThatThrownBy(call).isInstanceOfSatisfying(InvalidInputException.class, e -> {
-            assertThat(e.getCode()).isEqualTo(code);
-            assertThat(e.getField()).isEqualTo(field);
-        });
+    private static void assertInvalid(ThrowingCallable call) {
+        assertThatThrownBy(call).isInstanceOf(LoggedGameInputException.class);
+    }
+
+    private static void assertTimeZoneRefused(ThrowingCallable call) {
+        assertThatThrownBy(call).isInstanceOf(GameSettingNotAllowedException.class);
     }
 
     @Nested
@@ -80,13 +82,10 @@ class GameStartResolverTest {
         }
 
         @Test
-        void tomorrowInTheZone_isDateInFuture_evenIfTodayInUtc() {
+        void tomorrowInTheZone_isInput_evenIfTodayInUtc() {
             Clock clock = clockAt(Instant.parse("2026-11-22T02:00:00Z"));
 
-            assertInvalid(
-                    "DATE_IN_FUTURE",
-                    "start.date",
-                    () -> GameStartResolver.resolve(new GameStart(NOV_22, null, CHICAGO), clock));
+            assertInvalid(() -> GameStartResolver.resolve(new GameStart(NOV_22, null, CHICAGO), clock));
         }
 
         @Test
@@ -99,10 +98,8 @@ class GameStartResolverTest {
         }
 
         @Test
-        void twoYearsAndOneDayAgo_isDateTooOld() {
+        void twoYearsAndOneDayAgo_isInput() {
             assertInvalid(
-                    "DATE_TOO_OLD",
-                    "start.date",
                     () -> GameStartResolver.resolve(new GameStart(LocalDate.of(2024, 11, 20), null, CHICAGO), CLOCK));
         }
 
@@ -146,14 +143,11 @@ class GameStartResolverTest {
         }
 
         @Test
-        void at_onTheNextDayInTheZone_isTimeNotOnDate() {
+        void at_onTheNextDayInTheZone_isInput() {
             Clock clock = clockAt(Instant.parse("2026-11-22T18:00:00Z"));
             Instant nov22At0030Chicago = Instant.parse("2026-11-22T06:30:00Z");
 
-            assertInvalid(
-                    "TIME_NOT_ON_DATE",
-                    "start.at",
-                    () -> GameStartResolver.resolve(new GameStart(NOV_21, nov22At0030Chicago, CHICAGO), clock));
+            assertInvalid(() -> GameStartResolver.resolve(new GameStart(NOV_21, nov22At0030Chicago, CHICAGO), clock));
         }
 
         @Test
@@ -178,81 +172,43 @@ class GameStartResolverTest {
         }
 
         @Test
-        void at_61sAheadOfServer_isTimeInFuture() {
-            assertInvalid(
-                    "TIME_IN_FUTURE",
-                    "start.at",
-                    () -> GameStartResolver.resolve(new GameStart(NOV_21, NOW.plusSeconds(61), CHICAGO), CLOCK));
+        void at_61sAheadOfServer_isInput() {
+            assertInvalid(() -> GameStartResolver.resolve(new GameStart(NOV_21, NOW.plusSeconds(61), CHICAGO), CLOCK));
         }
 
         @Test
-        void futureDate_withFutureAt_isDateInFuture() {
-            Instant nov22At0900Chicago = Instant.parse("2026-11-22T15:00:00Z");
-
-            assertInvalid(
-                    "DATE_IN_FUTURE",
-                    "start.date",
-                    () -> GameStartResolver.resolve(new GameStart(NOV_22, nov22At0900Chicago, CHICAGO), CLOCK));
-        }
-
-        @Test
-        void at_onTheNextDayAndAheadOfServer_isTimeNotOnDate() {
-            Instant nov22At0030Chicago = Instant.parse("2026-11-22T06:30:00Z");
-
-            assertInvalid(
-                    "TIME_NOT_ON_DATE",
-                    "start.at",
-                    () -> GameStartResolver.resolve(new GameStart(NOV_21, nov22At0030Chicago, CHICAGO), CLOCK));
-        }
-
-        @Test
-        void at_maxParsableYear_inKiritimati_isTimeNotOnDate() {
+        void at_maxParsableYear_inKiritimati_isInput() {
             Instant at = Instant.parse("+999999999-12-31T23:59:59Z");
 
-            assertInvalid(
-                    "TIME_NOT_ON_DATE",
-                    "start.at",
-                    () -> GameStartResolver.resolve(new GameStart(NOV_21, at, "Pacific/Kiritimati"), CLOCK));
+            assertInvalid(() -> GameStartResolver.resolve(new GameStart(NOV_21, at, "Pacific/Kiritimati"), CLOCK));
         }
 
         @Test
-        void at_minParsableYear_inEtcGmtPlus12_isTimeNotOnDate() {
+        void at_minParsableYear_inEtcGmtPlus12_isInput() {
             Instant at = Instant.parse("-999999999-01-01T00:00:00Z");
 
-            assertInvalid(
-                    "TIME_NOT_ON_DATE",
-                    "start.at",
-                    () -> GameStartResolver.resolve(new GameStart(NOV_21, at, "Etc/GMT+12"), CLOCK));
+            assertInvalid(() -> GameStartResolver.resolve(new GameStart(NOV_21, at, "Etc/GMT+12"), CLOCK));
         }
 
         @Test
-        void at_instantMaxAndMin_isTimeNotOnDate() {
+        void at_instantMaxAndMin_isInput() {
             for (Instant at : List.of(Instant.MAX, Instant.MIN)) {
-                assertInvalid(
-                        "TIME_NOT_ON_DATE",
-                        "start.at",
-                        () -> GameStartResolver.resolve(new GameStart(NOV_21, at, CHICAGO), CLOCK));
+                assertInvalid(() -> GameStartResolver.resolve(new GameStart(NOV_21, at, CHICAGO), CLOCK));
             }
         }
 
         @Test
-        void at_firstInstantOfTheUtcDayBefore_isTimeNotOnDate() {
+        void at_firstInstantOfTheUtcDayBefore_isInput() {
             Instant at = Instant.parse("2026-11-20T00:00:00Z");
 
-            assertInvalid(
-                    "TIME_NOT_ON_DATE",
-                    "start.at",
-                    () -> GameStartResolver.resolve(new GameStart(NOV_21, at, "Pacific/Kiritimati"), CLOCK));
+            assertInvalid(() -> GameStartResolver.resolve(new GameStart(NOV_21, at, "Pacific/Kiritimati"), CLOCK));
         }
 
         @Test
-        void at_lastInstantOfTheUtcDayAfter_isTimeNotOnDate() {
+        void at_lastInstantOfTheUtcDayAfter_isInput() {
             Instant at = Instant.parse("2026-11-22T23:59:59.999999999Z");
 
-            assertInvalid(
-                    "TIME_NOT_ON_DATE",
-                    "start.at",
-                    () -> GameStartResolver.resolve(new GameStart(NOV_21, at, "Etc/GMT+12"), CLOCK));
+            assertInvalid(() -> GameStartResolver.resolve(new GameStart(NOV_21, at, "Etc/GMT+12"), CLOCK));
         }
 
         @Test
@@ -281,31 +237,20 @@ class GameStartResolverTest {
     class TimeZone {
 
         @Test
-        void unknownZone_isInvalidTimeZone_beforeAnyDateRule() {
-            assertInvalid(
-                    "INVALID_TIME_ZONE",
-                    "start.timeZone",
+        void unknownZone_isRefused_beforeAnyDateRule() {
+            assertTimeZoneRefused(
                     () -> GameStartResolver.resolve(new GameStart(LocalDate.of(2027, 1, 1), null, "Mars/Base"), CLOCK));
         }
 
         @Test
-        void fixedOffsetPlus18_isInvalidTimeZone() {
-            assertInvalid(
-                    "INVALID_TIME_ZONE",
-                    "start.timeZone",
-                    () -> GameStartResolver.resolve(new GameStart(NOV_21, null, "+18:00"), CLOCK));
+        void fixedOffsetPlus18_isRefused() {
+            assertTimeZoneRefused(() -> GameStartResolver.resolve(new GameStart(NOV_21, null, "+18:00"), CLOCK));
         }
 
         @Test
-        void utcMinus13_andGmtPlus15_areInvalidTimeZone() {
-            assertInvalid(
-                    "INVALID_TIME_ZONE",
-                    "start.timeZone",
-                    () -> GameStartResolver.resolve(new GameStart(NOV_21, null, "UTC-13"), CLOCK));
-            assertInvalid(
-                    "INVALID_TIME_ZONE",
-                    "start.timeZone",
-                    () -> GameStartResolver.resolve(new GameStart(NOV_21, null, "GMT+15"), CLOCK));
+        void utcMinus13_andGmtPlus15_areRefused() {
+            assertTimeZoneRefused(() -> GameStartResolver.resolve(new GameStart(NOV_21, null, "UTC-13"), CLOCK));
+            assertTimeZoneRefused(() -> GameStartResolver.resolve(new GameStart(NOV_21, null, "GMT+15"), CLOCK));
         }
     }
 }

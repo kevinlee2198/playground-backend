@@ -1306,7 +1306,7 @@ type CancelGameResponse {
 }
 
 union CreateGameResult = CreateGameResponse | RefusedError
-union LogGameResult = LogGameResponse | InvalidInputError | InvalidSportConfigError | UserNotFoundError | PlayerNotAddableError | RateLimitedError
+union LogGameResult = LogGameResponse | RefusedError | InputError | RateLimitedError
 union UpdateGameResult = UpdateGameResponse | RefusedError | InputError
 union DeleteGameResult = DeleteGameResponse | RefusedError
 union StartGameResult = StartGameResponse | RefusedError

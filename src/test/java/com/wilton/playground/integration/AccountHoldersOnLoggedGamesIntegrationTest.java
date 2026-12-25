@@ -516,60 +516,20 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
     }
 
     @Test
-    void logGame_sameAccountOnBothSides_duplicateAtTheSecondPlace_nothingSaved() {
-        assertInvalidInput(
-                owner,
-                logGameCall(TENNIS_SINGLES, player(friend), player(friend)),
-                "sides[1].players[0].userId",
-                "DUPLICATE_PLAYER");
-
-        assertNothingSaved();
-    }
-
-    @Test
-    void logGame_unknownAccount_userNotFound_nothingSaved() {
-        Long unknownId = unknownAccountId();
-
-        assertThat(mutation(
-                        owner,
-                        logGameCall(TENNIS_SINGLES, me(), player(new Account(null, unknownId))),
-                        "... on UserNotFoundError { message userId }"))
-                .containsEntry("__typename", "UserNotFoundError")
-                .containsEntry("message", "This account doesn't exist.")
-                .containsEntry("userId", String.valueOf(unknownId));
-
-        assertNothingSaved();
-    }
-
-    @Test
-    void logGame_blockedAccount_playerNotAddable_nothingSaved() {
+    void logGame_blockedAccount_refusedLikeAMissingOne_nothingSaved() {
         Account blocker = account("ahl-blocker");
         block(blocker, owner);
+        Account missing = new Account(null, unknownAccountId());
 
-        assertThat(refusedIds(
-                        owner,
-                        logGameCall(BASKETBALL, named("Hoopers", me(), player(friend)), player(blocker)),
-                        "PlayerNotAddableError"))
-                .containsExactly(String.valueOf(blocker.id()));
+        Map<String, Object> blockedAnswer = refusalWithoutReference(
+                owner, logGameCall(BASKETBALL, named("Hoopers", me(), player(friend)), player(blocker)));
 
+        assertThat(blockedAnswer)
+                .containsEntry("__typename", "RefusedError")
+                .isEqualTo(refusalWithoutReference(
+                        owner, logGameCall(BASKETBALL, named("Hoopers", me(), player(friend)), player(missing))));
         assertNothingSaved();
         awaitNotificationCount(blocker.tester(), 0);
-    }
-
-    @Test
-    void logGame_doublesWithTwoFriendsOnOneSide_sideSize() {
-        Account second = account("ahl-second");
-
-        assertInvalidInput(
-                owner,
-                logGameCall(
-                        "{ tennis: { format: DOUBLES } }",
-                        named(null, me(), player(friend), player(second)),
-                        guest("Ann")),
-                "sides[0]",
-                "SIDE_SIZE");
-
-        assertNothingSaved();
     }
 
     @Test
@@ -802,14 +762,6 @@ class AccountHoldersOnLoggedGamesIntegrationTest extends AbstractGameRecordingIn
 
     private static String removeSinglesRow(Account caller, Long rowId) {
         return mutationTypename(caller, "removeGameParticipant(input: { individual: { id: %s } })".formatted(rowId));
-    }
-
-    private static List<String> refusedIds(Account caller, String call, String errorType) {
-        Map<String, Object> result = mutation(caller, call, "... on %s { userIds }".formatted(errorType));
-        assertThat(result).containsEntry("__typename", errorType);
-        @SuppressWarnings("unchecked")
-        List<String> userIds = (List<String>) result.get("userIds");
-        return userIds;
     }
 
     private static String addUserCall(String teamId, Account account) {

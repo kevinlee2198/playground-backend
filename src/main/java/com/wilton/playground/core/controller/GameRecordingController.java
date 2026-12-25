@@ -1,25 +1,15 @@
 package com.wilton.playground.core.controller;
 
-import com.wilton.playground.common.controller.dto.error.InvalidInputError;
-import com.wilton.playground.common.controller.dto.error.RateLimitedError;
-import com.wilton.playground.common.controller.dto.error.UserNotFoundError;
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.exception.InvalidInputException;
-import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.GameRecordingGraphQLDto;
 import com.wilton.playground.core.controller.dto.LogGameInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.LogGameResponseGraphQLDto;
-import com.wilton.playground.core.controller.dto.error.InvalidSportConfigError;
-import com.wilton.playground.core.controller.dto.error.PlayerNotAddableError;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.exception.PlayerNotAddableException;
 import com.wilton.playground.core.service.GameRecordingService;
 import com.wilton.playground.core.service.dto.LogGameRequest;
-import com.wilton.playground.core.service.exception.InvalidSportConfigException;
-import com.wilton.playground.core.service.exception.RateLimitExceededException;
 import com.wilton.playground.user.controller.dto.HiddenUsers;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
@@ -71,19 +61,6 @@ class GameRecordingController {
         LogGameRequest request = conversionService.convert(input, LogGameRequest.class);
         try {
             return response(gameRecordingService.logGame(request, principal));
-        } catch (InvalidInputException e) {
-            return InvalidInputError.from(e);
-        } catch (InvalidSportConfigException e) {
-            return new InvalidSportConfigError(e.getMessage());
-        } catch (ResourceNotFoundException e) {
-            if (!"user".equals(e.getResourceName())) {
-                throw e;
-            }
-            return new UserNotFoundError("This account doesn't exist.", (Long) e.getFieldValue());
-        } catch (PlayerNotAddableException e) {
-            return new PlayerNotAddableError(e.getMessage(), e.getUserIds());
-        } catch (RateLimitExceededException e) {
-            return new RateLimitedError(e.getMessage(), e.getRetryAfterSeconds());
         } catch (DataIntegrityViolationException e) {
             if (!violatesTheRecordRequestIndex(e)) {
                 throw e;

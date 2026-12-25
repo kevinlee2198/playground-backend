@@ -51,8 +51,8 @@ import com.wilton.playground.core.domain.sport.BasketballGameMetadata;
 import com.wilton.playground.core.domain.sport.TennisFormat;
 import com.wilton.playground.core.domain.sport.TennisGameMetadata;
 import com.wilton.playground.core.exception.GameParentLockMismatchException;
-import com.wilton.playground.core.exception.GuestNameBlankException;
 import com.wilton.playground.core.exception.HiddenUserNotFoundException;
+import com.wilton.playground.core.exception.NameBlankException;
 import com.wilton.playground.core.exception.ParticipantBatchException;
 import com.wilton.playground.core.exception.ParticipantTypeNotSupportedException;
 import com.wilton.playground.core.exception.ScoreOfAnotherSportException;
@@ -579,7 +579,7 @@ class GameParticipantServiceImplTest {
             stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
 
             assertThrows(
-                    GuestNameBlankException.class,
+                    NameBlankException.class,
                     () -> service.createGuestParticipant(1L, "  ", 1L, GuestSource.RSVP, TestConstants.principal(1L)));
             verify(guestParticipantRepository, never()).save(any());
         }
@@ -693,7 +693,7 @@ class GameParticipantServiceImplTest {
             stubPermissionAllowed(PlaygroundResourceAction.UPDATE);
 
             assertThrows(
-                    GuestNameBlankException.class,
+                    NameBlankException.class,
                     () -> service.addGuestToTeamInstance(10L, "", TestConstants.principal(1L)));
         }
 

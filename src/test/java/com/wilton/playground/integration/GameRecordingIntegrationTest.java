@@ -14,6 +14,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.graphql.ResponseError;
 
 class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest {
@@ -45,9 +47,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
                 logGameRaw(logger, singlesInput(logger, UUID.randomUUID(), yesterdayInChicago()));
 
         assertThat(loggedGameId(retry)).isEqualTo(twentiethId);
-        assertThat(twentyFirst)
-                .containsEntry("__typename", "RateLimitedError")
-                .containsEntry("retryAfterSeconds", 3600);
+        assertThat(twentyFirst).containsEntry("__typename", "RateLimitedError");
         assertThat(jdbcTemplate.queryForObject(
                         "SELECT count(*) FROM game WHERE result_recorded_by_id = ?", Long.class, logger.id()))
                 .isEqualTo(20);
@@ -63,7 +63,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
                 singlesInput(logger, requestId, dateOnly(LocalDate.now(CHICAGO).plusDays(2), CHICAGO)));
         Map<String, Object> fixed = logGameRaw(logger, singlesInput(logger, requestId, yesterdayInChicago()));
 
-        assertInvalidInput(refused, "DATE_IN_FUTURE", "start.date");
+        assertThat(refused).containsEntry("__typename", "InputError");
         assertThat(fixed).containsEntry("__typename", "LogGameResponse");
         assertThat(gamesFor(logger, requestId)).isEqualTo(1);
     }
@@ -88,22 +88,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
                         fay, "removeGameEditor(input: { gameId: %s, userId: %s })".formatted(gameId, dev.id())))
                 .isEqualTo("RemoveGameEditorResponse");
 
-        dev.tester()
-                .document("""
-                        mutation {
-                          logGame(input: %s) {
-                            __typename
-                            ... on LogGameResponse { game { id } }
-                          }
-                        }
-                        """.formatted(twoGuests))
-                .execute()
-                .errors()
-                .expect(error -> error.getErrorType() != null
-                        && "FORBIDDEN".equals(error.getErrorType().toString()))
-                .verify()
-                .path("logGame")
-                .pathDoesNotExist();
+        assertRefused(dev, "logGame(input: %s)".formatted(twoGuests));
     }
 
     @Test
@@ -257,23 +242,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
     }
 
     @Test
-    void logGame_futureDate_isDateInFuture_nothingSaved() {
-        Account logger = account("rec-future");
-        long gamesBefore = count("game");
-
-        Map<String, Object> payload = logGameRaw(
-                logger,
-                singlesInput(
-                        logger,
-                        UUID.randomUUID(),
-                        dateOnly(LocalDate.now(CHICAGO).plusDays(2), CHICAGO)));
-
-        assertInvalidInput(payload, "DATE_IN_FUTURE", "start.date");
-        assertThat(count("game")).isEqualTo(gamesBefore);
-    }
-
-    @Test
-    void logGame_atInTheMaxParsableYear_isTimeNotOnDate_nothingSaved() {
+    void logGame_atInTheMaxParsableYear_isInput_nothingSaved() {
         Account logger = account("rec-extreme-at");
         long gamesBefore = count("game");
 
@@ -285,12 +254,12 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
                         "{ date: \"%s\", at: \"+999999999-12-31T23:59:59Z\", timeZone: \"Pacific/Kiritimati\" }"
                                 .formatted(LocalDate.now(ZoneId.of("Pacific/Kiritimati")))));
 
-        assertInvalidInput(payload, "TIME_NOT_ON_DATE", "start.at");
+        assertThat(payload).containsEntry("__typename", "InputError");
         assertThat(count("game")).isEqualTo(gamesBefore);
     }
 
     @Test
-    void logGame_guestNameOfIdeographicSpaces_isNameBlank_notABadRequest() {
+    void logGame_guestNameOfIdeographicSpaces_isInput_notABadRequest() {
         Account logger = account("rec-ideographic");
         long gamesBefore = count("game");
         long guestsBefore = count("guest_participant");
@@ -304,7 +273,46 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
                         side(logger, guest("　　"), null),
                         ""));
 
-        assertInvalidInput(payload, "NAME_BLANK", "sides[1].players[0].newGuestName");
+        assertThat(payload).containsEntry("__typename", "InputError");
+        assertThat(count("game")).isEqualTo(gamesBefore);
+        assertThat(count("guest_participant")).isEqualTo(guestsBefore);
+    }
+
+    @ParameterizedTest(name = "guest {0}, side {1}, caption {2}")
+    @CsvSource({"51, 9, 9", "9, 51, 9", "9, 9, 1001"})
+    void logGame_textOverItsLimit_isInput_nothingSaved(int guestName, int sideName, int caption) {
+        Account logger = account("rec-too-long");
+        long gamesBefore = count("game");
+
+        Map<String, Object> payload = logGameRaw(
+                logger,
+                input(
+                        BASKETBALL,
+                        yesterdayInChicago(),
+                        side(logger, me(), null),
+                        side(logger, named("s".repeat(sideName), guest("g".repeat(guestName))), null),
+                        "description: \"%s\"".formatted("c".repeat(caption))));
+
+        assertThat(payload).containsEntry("__typename", "InputError");
+        assertThat(count("game")).isEqualTo(gamesBefore);
+    }
+
+    @Test
+    void logGame_scoreOfAnotherSport_isRefused_nothingSaved() {
+        Account logger = account("rec-other-sport");
+        long gamesBefore = count("game");
+        long guestsBefore = count("guest_participant");
+
+        Map<String, Object> payload = logGameRaw(
+                logger,
+                input(
+                        BASKETBALL,
+                        yesterdayInChicago(),
+                        side(logger, me(), "{ basketball: { score: 21 } }"),
+                        side(logger, guest("Dave"), "{ tennis: { setsWon: 0, sets: [{ gamesWon: 3 }] } }"),
+                        ""));
+
+        assertThat(payload).containsEntry("__typename", "RefusedError");
         assertThat(count("game")).isEqualTo(gamesBefore);
         assertThat(count("guest_participant")).isEqualTo(guestsBefore);
     }
@@ -537,13 +545,6 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
 
     private long count(String table) {
         return jdbcTemplate.queryForObject("SELECT count(*) FROM " + table, Long.class);
-    }
-
-    private static void assertInvalidInput(Map<String, Object> payload, String code, String field) {
-        assertThat(payload)
-                .containsEntry("__typename", "InvalidInputError")
-                .containsEntry("code", code)
-                .containsEntry("field", field);
     }
 
     private static List<Map<String, Object>> nodes(Map<String, Object> game) {

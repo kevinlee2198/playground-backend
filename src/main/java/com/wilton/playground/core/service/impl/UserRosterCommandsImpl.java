@@ -476,11 +476,9 @@ class UserRosterCommandsImpl implements UserRosterCommands {
         if (others.isEmpty()) {
             return;
         }
-        Set<Long> refused = new HashSet<>(others);
-        refused.removeAll(playgroundUserRepository.findIdsByIdIn(others));
-        refused.addAll(followService.blockedAmong(others, Set.of(principal.id())));
-        if (!refused.isEmpty()) {
-            throw new PlayerNotAddableException(refused);
+        if (!playgroundUserRepository.findIdsByIdIn(others).containsAll(others)
+                || !followService.blockedAmong(others, Set.of(principal.id())).isEmpty()) {
+            throw new PlayerNotAddableException();
         }
     }
 
