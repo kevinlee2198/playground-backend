@@ -12,15 +12,11 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
 class GameResultScoreEditAuditHook implements GameScoreEditHook {
-
-    private static final Logger log = LoggerFactory.getLogger(GameResultScoreEditAuditHook.class);
 
     private final GameResultRepository gameResultRepository;
     private final GameResultAuditRepository gameResultAuditRepository;
@@ -54,7 +50,6 @@ class GameResultScoreEditAuditHook implements GameScoreEditHook {
         }
         gameResultAuditRepository.save(
                 GameResultAudit.of(gameId, GameResultAuditAction.SCORE_EDIT, actorId, null, winnerAfter, snapshot));
-        log.info("Game {} confirmed result score edited (actor {})", gameId, actorId);
     }
 
     private static Long winnerIdOf(GameScoreResult result) {
