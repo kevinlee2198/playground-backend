@@ -137,7 +137,20 @@ class GameSubscriptionController {
     @SchemaMapping(typeName = "GameParticipantAddedEvent", field = "participant")
     public Object participantAddedParticipant(
             GameParticipantAddedEventGraphQLDto event, @ContextValue PlaygroundPrincipal principal) {
-        return resolveParticipant(event.participantId(), event.participationType(), event.gameId(), principal);
+        SportType sportType = getSportType(event.gameId(), principal);
+        if (event.participationType() == ParticipationType.TEAM) {
+            TeamInstance teamInstance = gameParticipantService.getTeamInstanceStrict(event.participantId(), principal);
+            TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
+            dto.setSportType(sportType);
+            return dto;
+        } else {
+            IndividualParticipant participant =
+                    gameParticipantService.getIndividualParticipantStrict(event.participantId(), principal);
+            IndividualParticipantGraphQLDto dto =
+                    conversionService.convert(participant, IndividualParticipantGraphQLDto.class);
+            dto.setSportType(sportType);
+            return dto;
+        }
     }
 
     @SchemaMapping(typeName = "TeamRosterUpdatedEvent", field = "teamInstance")
@@ -147,24 +160,6 @@ class GameSubscriptionController {
         TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
         dto.setSportType(getSportType(event.gameId(), principal));
         return dto;
-    }
-
-    private Object resolveParticipant(
-            Long participantId, ParticipationType type, Long gameId, PlaygroundPrincipal principal) {
-        SportType sportType = getSportType(gameId, principal);
-        if (type == ParticipationType.TEAM) {
-            TeamInstance teamInstance = gameParticipantService.getTeamInstanceStrict(participantId, principal);
-            TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
-            dto.setSportType(sportType);
-            return dto;
-        } else {
-            IndividualParticipant participant =
-                    gameParticipantService.getIndividualParticipantStrict(participantId, principal);
-            IndividualParticipantGraphQLDto dto =
-                    conversionService.convert(participant, IndividualParticipantGraphQLDto.class);
-            dto.setSportType(sportType);
-            return dto;
-        }
     }
 
     private SportType getSportType(Long gameId, PlaygroundPrincipal principal) {

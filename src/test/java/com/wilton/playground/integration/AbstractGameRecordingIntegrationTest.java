@@ -50,6 +50,8 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
 
     record LogSide(String name, List<LogPlayer> players) {}
 
+    record Sides(String gameId, Long first, Long second) {}
+
     static LogSide me() {
         return new LogSide(null, List.of(new LogPlayer(true, null, null, null)));
     }
@@ -228,6 +230,17 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
         Map<String, Object> answer = new HashMap<>(mutation(caller, call, "... on RefusedError { message reference }"));
         assertThat(answer.remove("reference")).isNotNull();
         return answer;
+    }
+
+    Sides sidesOf(String gameId, String table) {
+        List<Long> ids = jdbcTemplate.queryForList(
+                "SELECT id FROM " + table + " WHERE game_id = ? ORDER BY id", Long.class, Long.parseLong(gameId));
+        return new Sides(gameId, ids.getFirst(), ids.getLast());
+    }
+
+    static String saveGameScore(Sides sides, String first, String second) {
+        return "saveGameScore(input: { gameId: %s, sides: [{ participantId: %d, score: %s }, { participantId: %d, score: %s }] })"
+                .formatted(sides.gameId(), sides.first(), first, sides.second(), second);
     }
 
     static void block(Account blocker, Account blocked) {

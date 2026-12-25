@@ -132,13 +132,11 @@ class GameScoreServiceImpl implements GameScoreService {
         Map<Long, Integer> totalsBefore = totalsOf(stored);
         write(kind, type, scores, stored);
 
-        if (game.getGameStatus() == GameStatus.FINALIZED && game.getLeagueId() != null) {
-            Map<Long, Integer> totalsAfter =
-                    scores.stream().collect(Collectors.toMap(NewScore::sideId, NewScore::total));
-            if (!totalsBefore.equals(totalsAfter)) {
-                for (GameScoreEditHook hook : gameScoreEditHooks) {
-                    hook.afterTeamScoreEdit(gameId, principal.id(), totalsBefore, totalsAfter);
-                }
+        Map<Long, Integer> totalsAfter = scores.stream().collect(Collectors.toMap(NewScore::sideId, NewScore::total));
+        boolean finalizedLeagueGame = game.getGameStatus() == GameStatus.FINALIZED && game.getLeagueId() != null;
+        if (finalizedLeagueGame && !totalsBefore.equals(totalsAfter)) {
+            for (GameScoreEditHook hook : gameScoreEditHooks) {
+                hook.afterTeamScoreEdit(gameId, principal.id(), totalsBefore, totalsAfter);
             }
         }
         gameEventPublisher.publishAfterCommit(new GameScoreUpdatedEvent(gameId, Instant.now()));

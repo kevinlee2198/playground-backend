@@ -79,12 +79,7 @@ class ScoreReadStatementsIntegrationTest extends AbstractGameRecordingIntegratio
     }
 
     private void save(String gameId, String sideTable, String score) {
-        List<Long> sides = jdbcTemplate.queryForList(
-                "SELECT id FROM " + sideTable + " WHERE game_id = ? ORDER BY id", Long.class, Long.parseLong(gameId));
-        assertThat(mutationTypename(
-                        owner,
-                        "saveGameScore(input: { gameId: %s, sides: [{ participantId: %d, score: %s }, { participantId: %d, score: %s }] })"
-                                .formatted(gameId, sides.getFirst(), score, sides.getLast(), score)))
+        assertThat(mutationTypename(owner, saveGameScore(sidesOf(gameId, sideTable), score, score)))
                 .isEqualTo("SaveGameScoreResponse");
     }
 }

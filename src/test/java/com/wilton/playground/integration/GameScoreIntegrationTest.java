@@ -32,8 +32,6 @@ class GameScoreIntegrationTest extends AbstractGameRecordingIntegrationTest {
             } } } }
             """;
 
-    private record Sides(String gameId, Long first, Long second) {}
-
     private Account owner;
 
     @BeforeEach
@@ -168,11 +166,12 @@ class GameScoreIntegrationTest extends AbstractGameRecordingIntegrationTest {
         Map<String, Object> before = read(hidden);
         Sides missing = new Sides("999999999", hidden.first(), hidden.second());
 
-        Map<String, Object> answer = refusalWithoutReference(stranger, call(hidden, "{ points: 3 }", "{ points: 2 }"));
+        Map<String, Object> answer =
+                refusalWithoutReference(stranger, saveGameScore(hidden, "{ points: 3 }", "{ points: 2 }"));
 
         assertThat(answer)
                 .containsEntry("__typename", "RefusedError")
-                .isEqualTo(refusalWithoutReference(stranger, call(missing, "{ points: 3 }", "{ points: 2 }")));
+                .isEqualTo(refusalWithoutReference(stranger, saveGameScore(missing, "{ points: 3 }", "{ points: 2 }")));
         assertThat(read(hidden)).isEqualTo(before);
     }
 
@@ -247,12 +246,7 @@ class GameScoreIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     private static String save(Account caller, Sides sides, String first, String second) {
-        return mutationTypename(caller, call(sides, first, second));
-    }
-
-    private static String call(Sides sides, String first, String second) {
-        return "saveGameScore(input: { gameId: %s, sides: [{ participantId: %d, score: %s }, { participantId: %d, score: %s }] })"
-                .formatted(sides.gameId(), sides.first(), first, sides.second(), second);
+        return mutationTypename(caller, saveGameScore(sides, first, second));
     }
 
     private Map<String, Object> read(Sides sides) {
@@ -301,12 +295,6 @@ class GameScoreIntegrationTest extends AbstractGameRecordingIntegrationTest {
     private void addParticipant(String participant) {
         assertThat(mutationTypename(owner, "addGameParticipant(input: { %s })".formatted(participant)))
                 .isEqualTo("AddGameParticipantResponse");
-    }
-
-    private Sides sidesOf(String gameId, String table) {
-        List<Long> ids = jdbcTemplate.queryForList(
-                "SELECT id FROM " + table + " WHERE game_id = ? ORDER BY id", Long.class, Long.parseLong(gameId));
-        return new Sides(gameId, ids.getFirst(), ids.getLast());
     }
 
     private static Map<String, Object> points(int points) {
