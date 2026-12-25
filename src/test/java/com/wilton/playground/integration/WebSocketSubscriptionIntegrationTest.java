@@ -159,9 +159,7 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
             Long joinerId = getCurrentUserId(joinerHttp);
             Long viewerId = getCurrentUserId(viewerHttp);
             String gameId = createPublicBasketballGameAndGetId(ownerHttp);
-            String awayId = addTeam(ownerHttp, gameId, "Away");
-            String homeId = addTeam(ownerHttp, gameId, "Home", ownerId);
-            String teamId = homeId.equals(gameId) ? awayId : homeId;
+            String teamId = addTeam(ownerHttp, gameId, "Home", ownerId);
             joinerHttp
                     .document("mutation { blockUser(input: { userId: %d }) { __typename } }".formatted(viewerId))
                     .execute()
@@ -285,9 +283,7 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
             Long memberId = getCurrentUserId(memberHttp);
             Long viewerId = getCurrentUserId(viewerHttp);
             String gameId = createPublicBasketballGameAndGetId(ownerHttp);
-            String awayId = addTeam(ownerHttp, gameId, "Away");
-            String homeId = addTeam(ownerHttp, gameId, "Home", ownerId);
-            String teamId = homeId.equals(gameId) ? awayId : homeId;
+            String teamId = addTeam(ownerHttp, gameId, "Home", ownerId);
             memberHttp
                     .document("""
                             mutation {
