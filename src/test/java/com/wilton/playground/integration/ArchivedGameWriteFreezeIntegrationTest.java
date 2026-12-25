@@ -326,6 +326,18 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void removePlayer_archived_admin_isRefused_stillRostered() {
+        Competition competition = competition("UNLISTED");
+        archive(competition.leagueId());
+
+        assertRefused(
+                admin,
+                removeUserFromTeamInstance(competition.homeTeamInstanceId(), homeCaptainId),
+                "removeUserFromTeamInstance");
+        assertThat(roster(competition.homeTeamInstanceId())).containsExactly(homeCaptainId);
+    }
+
+    @Test
     void addGameParticipant_team_archived_admin_isRefused_noTeamInstanceRow() {
         Competition competition = competition("UNLISTED");
         archive(competition.leagueId());

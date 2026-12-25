@@ -200,21 +200,29 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
     }
 
     @Test
-    void viewerCanJoin_isFalse_forAnOwnerAndAnEditorNotOnASide() {
+    void join_isFalse_forAnOwnerAndAnEditorNotOnASide() {
         String singlesId = logTennisSingles(owner, guest("Ann"), guest("Bo"), false);
         String basketballId = guestsOnlyBasketball();
         Account editor = editor(singlesId);
         addEditor(basketballId, editor);
 
-        for (String gameId : List.of(singlesId, basketballId)) {
-            for (Account viewer : List.of(owner, editor)) {
-                viewer.tester()
-                        .document("query { game(id: %s) { viewerCan { join } } }".formatted(gameId))
-                        .execute()
-                        .path("game.viewerCan.join")
-                        .entity(Boolean.class)
-                        .isEqualTo(false);
-            }
+        for (Account viewer : List.of(owner, editor)) {
+            viewer.tester()
+                    .document("""
+                            query {
+                              singles: game(id: %s) { can(action: JOIN) }
+                              basketball: game(id: %s) {
+                                participants(first: 10) { edges { node { ... on TeamInstance { can(action: JOIN) } } } }
+                              }
+                            }
+                            """.formatted(singlesId, basketballId))
+                    .execute()
+                    .path("singles.can")
+                    .entity(Boolean.class)
+                    .isEqualTo(false)
+                    .path("basketball.participants.edges[*].node.can")
+                    .entityList(Boolean.class)
+                    .containsExactly(false, false);
         }
     }
 
@@ -225,13 +233,12 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
         assertThat(mutationTypename(owner, "finalizeGameResults(input: { id: %s })".formatted(gameId)))
                 .isEqualTo("RefusedError");
         Map<String, Object> game = owner.tester()
-                .document("query { game(id: %s) { gameStatus viewerCan { finalizeResults } } }".formatted(gameId))
+                .document("query { game(id: %s) { gameStatus can(action: FINALIZE_RESULTS) } }".formatted(gameId))
                 .execute()
                 .path("game")
                 .entity(MAP)
                 .get();
-        assertThat(game).containsEntry("gameStatus", "COMPLETE");
-        assertThat(map(game.get("viewerCan"))).containsEntry("finalizeResults", false);
+        assertThat(game).containsEntry("gameStatus", "COMPLETE").containsEntry("can", false);
     }
 
     @Test

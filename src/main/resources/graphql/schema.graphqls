@@ -339,13 +339,14 @@ type Mutation {
   logGame(input: LogGameInput!): LogGameResult!
   """
   Update a game.
-  Refused when the game is gone, the caller may not edit it, its League or Group is archived, or the game
-  does not take the setting.
+  Refused when the game is gone, cancelled or forfeited, the caller may not edit it, its League or Group is archived,
+  or the game does not take the setting.
   """
   updateGame(input: UpdateGameInput!): UpdateGameResult!
   """
   Delete a game.
-  Refused when the game is gone, the caller may not delete it, or its League or Group is archived.
+  Refused when the game is gone, the caller may not delete it, or its League or Group is archived and the game is not
+  cancelled.
   """
   deleteGame(input: DeleteGameInput!): DeleteGameResult!
   """
@@ -354,9 +355,10 @@ type Mutation {
   individual: a caller who is not the Game's owner, an editor, or an admin of its League or Group may add only themselves, where the Game lets them join.
   Each account added by someone else to a game whose result was entered after it was played is told with an
   AddedToGameNotification the first time it is added to that game.
-  Refused when the game is gone or takes the other kind of participant, the caller may not add one of the accounts, one
-  of them took itself off a game whose result was entered after it was played, both singles sides of such a game are
-  taken, or the Game's League or Group is archived.
+  Refused when the game is gone, cancelled, forfeited or takes the other kind of participant, the caller may not add one
+  of the accounts, one of them took itself off a game whose result was entered after it was played, both singles sides of
+  such a game are taken, or the Game's League or Group is archived.
+  Someone who is in the singles game already counts as added.
   """
   addGameParticipant(input: AddGameParticipantInput!): AddGameParticipantResult!
   """
@@ -382,7 +384,8 @@ type Mutation {
   On a game whose result was entered after it was played, an account taken off it loses its stats for that game; one that
   takes itself off cannot be added back by others. In singles, removing yourself keeps your side and score as a former
   player, and the id returned is that side's.
-  Refused when the participant is gone, the caller may not remove it, or the Game's League or Group is archived.
+  Refused when the participant is gone, the caller may not remove it, it is a team of a forfeited game, or the Game's
+  League or Group is archived.
   """
   removeGameParticipant(input: RemoveGameParticipantInput!): RemoveGameParticipantResult!
   """
@@ -390,8 +393,10 @@ type Mutation {
   A caller who is not the Game's owner, an editor, or an admin of its League or Group may add only themselves, where the Game lets them join.
   Each account added by someone else to a game whose result was entered after it was played is told with an
   AddedToGameNotification the first time it is added to that game.
-  Refused when the team is full or gone, the caller may not add the account, the account took itself off a game whose
-  result was entered after it was played, or the Game's League or Group is archived.
+  Refused when the team is full or gone, the Game is cancelled or forfeited, the caller may not add the account, the
+  caller joins while on another team of the Game, the account took itself off a game whose result was entered after it
+  was played, or the Game's League or Group is archived.
+  Someone who is on the team already counts as added.
   """
   addUserToTeamInstance(input: AddUserToTeamInstanceInput!): AddUserToTeamInstanceResult!
   """
@@ -639,7 +644,8 @@ type Mutation {
   ): SaveVolleyballStatsResult!
   """
   Invite people to a game. The answer says who has an open invitation now and who was not invited.
-  Refused, and nothing is sent, when the game is over, the caller does not manage it, or its League or Group is archived.
+  Refused, and nothing is sent, when the game is over, cancelled or forfeited, the caller does not manage it, or its
+  League or Group is archived.
   """
   sendGameInvitations(input: SendGameInvitationsInput!): SendGameInvitationsResult!
   """

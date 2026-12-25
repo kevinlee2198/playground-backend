@@ -42,6 +42,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.web.reactive.socket.client.ReactorNettyWebSocketClient;
 import org.testcontainers.containers.BindMode;
+import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 import reactor.core.publisher.Mono;
@@ -64,8 +65,9 @@ public abstract class AbstractIntegrationTest {
     private static final PostgreSQLContainer postgres = new PostgreSQLContainer(
             DockerImageName.parse("postgis/postgis:18-3.6").asCompatibleSubstituteFor("postgres"));
 
-    private static final CerbosContainer cerbos =
-            new CerbosContainer("0.50.0").withFileSystemBind(POLICIES_PATH, "/policies", BindMode.READ_ONLY);
+    private static final CerbosContainer cerbos = new CerbosContainer("0.50.0")
+            .withFileSystemBind(POLICIES_PATH, "/policies", BindMode.READ_ONLY)
+            .waitingFor(Wait.forHttp("/_cerbos/health").forPort(3592));
 
     static {
         postgres.start();
@@ -75,6 +77,7 @@ public abstract class AbstractIntegrationTest {
     @DynamicPropertySource
     static void cerbosProperties(DynamicPropertyRegistry registry) {
         registry.add("playground.cerbos.server.url", cerbos::getTarget);
+        registry.add("playground.cerbos.server.timeout", () -> "10s");
         registry.add("spring.quartz.auto-startup", () -> "false");
         registry.add("playground.api-base-url", () -> API_BASE_URL);
         registry.add("playground.ical.feed-hmac-keys.v1", () -> "integration-test-ical-feed-hmac-key-0123456789");

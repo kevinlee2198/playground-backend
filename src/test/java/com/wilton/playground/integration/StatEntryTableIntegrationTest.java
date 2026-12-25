@@ -6,6 +6,7 @@ import static com.wilton.playground.integration.StatsTestClient.outcome;
 import static com.wilton.playground.integration.StatsTestClient.saveAssists;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.GameStatus;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -122,15 +123,15 @@ class StatEntryTableIntegrationTest extends AbstractIntegrationTest {
             softly.assertThat(outcome(saveAssists(participant, participantId, gameId, 4)))
                     .as("participant, SELF_REPORT, own row: save")
                     .isEqualTo(column.playerMayEnter ? SAVED : REFUSED);
-            softly.assertThat(viewerCan(participant, "enterOwnStats"))
-                    .as("participant, SELF_REPORT, own row: viewerCan")
+            softly.assertThat(can(participant, Action.ENTER_OWN_STATS))
+                    .as("participant, SELF_REPORT, own row: can")
                     .isEqualTo(column.playerMayEnter);
             assertMayEnterForAnyone(softly, "stranger, SELF_REPORT", stranger, false);
 
             setStatEntryMode("MANAGER_ONLY");
             assertMayEnterForAnyone(softly, "participant, MANAGER_ONLY", participant, false);
-            softly.assertThat(viewerCan(participant, "enterOwnStats"))
-                    .as("participant, MANAGER_ONLY, own row: viewerCan")
+            softly.assertThat(can(participant, Action.ENTER_OWN_STATS))
+                    .as("participant, MANAGER_ONLY, own row: can")
                     .isFalse();
         });
     }
@@ -145,7 +146,7 @@ class StatEntryTableIntegrationTest extends AbstractIntegrationTest {
         SoftAssertions.assertSoftly(softly -> {
             assertMayEnterForAnyone(softly, "owner", owner, false);
             assertMayEnterForAnyone(softly, "participant", participant, false);
-            softly.assertThat(viewerCan(participant, "enterOwnStats")).isFalse();
+            softly.assertThat(can(participant, Action.ENTER_OWN_STATS)).isFalse();
         });
         assertThat(jdbcTemplate.queryForList(
                         "select assists from basketball_stats where game_id = ?", Integer.class, Long.valueOf(gameId)))
@@ -157,15 +158,13 @@ class StatEntryTableIntegrationTest extends AbstractIntegrationTest {
         softly.assertThat(outcome(saveAssists(tester, otherParticipantId, gameId, 3)))
                 .as("%s: save", role)
                 .isEqualTo(expected ? SAVED : REFUSED);
-        softly.assertThat(viewerCan(tester, "enterStats"))
-                .as("%s: viewerCan", role)
-                .isEqualTo(expected);
+        softly.assertThat(can(tester, Action.ENTER_STATS)).as("%s: can", role).isEqualTo(expected);
     }
 
-    private boolean viewerCan(HttpGraphQlTester tester, String flag) {
-        return tester.document("query { game(id: %s) { viewerCan { %s } } }".formatted(gameId, flag))
+    private boolean can(HttpGraphQlTester tester, Action action) {
+        return tester.document("query { game(id: %s) { can(action: %s) } }".formatted(gameId, action))
                 .execute()
-                .path("game.viewerCan." + flag)
+                .path("game.can")
                 .entity(Boolean.class)
                 .get();
     }

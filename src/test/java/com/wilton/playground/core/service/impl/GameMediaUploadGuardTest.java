@@ -9,21 +9,22 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
-import com.wilton.playground.core.service.GameMediaService;
+import com.wilton.playground.core.service.GameActions;
+import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.UploadTargetDecision;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.slf4j.LoggerFactory;
@@ -31,6 +32,7 @@ import org.slf4j.LoggerFactory;
 class GameMediaUploadGuardTest {
 
     private static final Long GAME_ID = 7L;
+    private static final GameQuestion ADD_MEDIA = GameQuestion.ofGame(GAME_ID, Action.ADD_MEDIA);
 
     private final PlaygroundPrincipal principal = TestConstants.principal(1L);
 
@@ -41,14 +43,14 @@ class GameMediaUploadGuardTest {
     private GameService gameService;
 
     @Mock
-    private GameMediaCreateCheck createCheck;
+    private GameActions gameActions;
 
     private GameMediaUploadGuard guard;
 
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
-        guard = new GameMediaUploadGuard(gameRepository, gameService, createCheck);
+        guard = new GameMediaUploadGuard(gameRepository, gameService, gameActions);
     }
 
     @Test
@@ -64,34 +66,28 @@ class GameMediaUploadGuardTest {
     }
 
     @Test
-    void unreadableGame_isNotFound_beforeCreateCheck() {
-        Game game = stubGame(GameStatus.IN_PROGRESS);
+    void unreadableGame_isNotFound_beforeTheRule() {
+        Game game = stubGame();
         when(gameService.isReadable(game, principal)).thenReturn(false);
 
         assertThat(check()).isEqualTo(new UploadTargetDecision.NotFound());
-        verifyNoInteractions(createCheck);
+        verifyNoInteractions(gameActions);
     }
 
     @Test
-    void createDenied_isDenied_evenOnScheduledGame() {
-        Game game = stubGame(GameStatus.SCHEDULED);
-        when(gameService.isReadable(game, principal)).thenReturn(true);
-        when(createCheck.allows(game, principal)).thenReturn(false);
+    void refusedByTheRule_isDenied() {
+        when(gameService.isReadable(stubGame(), principal)).thenReturn(true);
+        mayAddMedia(false);
 
         assertThat(check()).isEqualTo(new UploadTargetDecision.Denied());
     }
 
-    @ParameterizedTest
-    @EnumSource(GameStatus.class)
-    void participant_isAllowedExactlyInMediaAddStatuses(GameStatus status) {
-        Game game = stubGame(status);
-        when(gameService.isReadable(game, principal)).thenReturn(true);
-        when(createCheck.allows(game, principal)).thenReturn(true);
+    @Test
+    void allowedByTheRule_isAllowed() {
+        when(gameService.isReadable(stubGame(), principal)).thenReturn(true);
+        mayAddMedia(true);
 
-        UploadTargetDecision expected = GameMediaService.MEDIA_ADD_STATUSES.contains(status)
-                ? new UploadTargetDecision.Allowed()
-                : new UploadTargetDecision.Unavailable();
-        assertThat(check()).isEqualTo(expected);
+        assertThat(check()).isEqualTo(new UploadTargetDecision.Allowed());
     }
 
     @Nested
@@ -99,7 +95,7 @@ class GameMediaUploadGuardTest {
 
         @Test
         void unreadableGame_logsReadNotFound() {
-            Game game = stubGame(GameStatus.IN_PROGRESS);
+            Game game = stubGame();
             when(gameService.isReadable(game, principal)).thenReturn(false);
 
             assertThat(warningsDuringCheck())
@@ -108,19 +104,17 @@ class GameMediaUploadGuardTest {
 
         @Test
         void createDenied_logsCreateDenied() {
-            Game game = stubGame(GameStatus.IN_PROGRESS);
-            when(gameService.isReadable(game, principal)).thenReturn(true);
-            when(createCheck.allows(game, principal)).thenReturn(false);
+            when(gameService.isReadable(stubGame(), principal)).thenReturn(true);
+            mayAddMedia(false);
 
             assertThat(warningsDuringCheck())
                     .containsExactly("authz_denied principalId=1 kind=game id=7 action=CREATE outcome=DENIED");
         }
 
         @Test
-        void lifecycleRefusal_isNotADenial_andIsNotLogged() {
-            Game game = stubGame(GameStatus.SCHEDULED);
-            when(gameService.isReadable(game, principal)).thenReturn(true);
-            when(createCheck.allows(game, principal)).thenReturn(true);
+        void allowed_logsNothing() {
+            when(gameService.isReadable(stubGame(), principal)).thenReturn(true);
+            mayAddMedia(true);
 
             assertThat(warningsDuringCheck()).isEmpty();
         }
@@ -146,10 +140,13 @@ class GameMediaUploadGuardTest {
         return guard.check(UploadPurpose.GAME_MEDIA, GAME_ID, principal);
     }
 
-    private Game stubGame(GameStatus status) {
+    private void mayAddMedia(boolean allowed) {
+        when(gameActions.can(Set.of(ADD_MEDIA), principal)).thenReturn(Map.of(ADD_MEDIA, allowed));
+    }
+
+    private Game stubGame() {
         Game game = new Game();
         game.setId(GAME_ID);
-        game.setGameStatus(status);
         when(gameRepository.findById(GAME_ID)).thenReturn(Optional.of(game));
         return game;
     }

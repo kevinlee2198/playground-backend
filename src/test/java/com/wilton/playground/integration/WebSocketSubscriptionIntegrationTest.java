@@ -101,9 +101,9 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void gameEvents_resolvesViewerGameRolePerSubscriber() throws InterruptedException {
-            String ownerSub = "ws-game-role-owner";
-            String strangerSub = "ws-game-role-stranger";
+        void gameEvents_answersCanForEachSubscriber() throws InterruptedException {
+            String ownerSub = "ws-game-can-owner";
+            String strangerSub = "ws-game-can-stranger";
             HttpGraphQlTester ownerHttp = authenticatedTester(ownerSub);
             HttpGraphQlTester strangerHttp = authenticatedTester(strangerSub);
             provisionUser(ownerHttp);
@@ -114,7 +114,7 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
                     subscription {
                       gameEvents(gameId: %s) {
                         __typename
-                        game { viewerGameRole }
+                        game { can(action: DELETE) }
                       }
                     }
                     """.formatted(gameId);
@@ -123,9 +123,9 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
                             .executeSubscription()
                             .toFlux()
                             .skip(1))
-                    .assertNext(response -> response.path("gameEvents.game.viewerGameRole")
-                            .entity(String.class)
-                            .isEqualTo("OWNER"))
+                    .assertNext(response -> response.path("gameEvents.game.can")
+                            .entity(Boolean.class)
+                            .isEqualTo(true))
                     .thenCancel()
                     .verifyLater();
             StepVerifier strangerVerifier = StepVerifier.create(authenticatedWsTester(strangerSub)
@@ -133,8 +133,9 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
                             .executeSubscription()
                             .toFlux()
                             .skip(1))
-                    .assertNext(response ->
-                            response.path("gameEvents.game.viewerGameRole").valueIsNull())
+                    .assertNext(response -> response.path("gameEvents.game.can")
+                            .entity(Boolean.class)
+                            .isEqualTo(false))
                     .thenCancel()
                     .verifyLater();
 
@@ -158,9 +159,7 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
             Long joinerId = getCurrentUserId(joinerHttp);
             Long viewerId = getCurrentUserId(viewerHttp);
             String gameId = createPublicBasketballGameAndGetId(ownerHttp);
-            String awayId = addTeam(ownerHttp, gameId, "Away");
-            String homeId = addTeam(ownerHttp, gameId, "Home", ownerId);
-            String teamId = homeId.equals(gameId) ? awayId : homeId;
+            String teamId = addTeam(ownerHttp, gameId, "Home", ownerId);
             joinerHttp
                     .document("mutation { blockUser(input: { userId: %d }) { __typename } }".formatted(viewerId))
                     .execute()
@@ -284,9 +283,7 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
             Long memberId = getCurrentUserId(memberHttp);
             Long viewerId = getCurrentUserId(viewerHttp);
             String gameId = createPublicBasketballGameAndGetId(ownerHttp);
-            String awayId = addTeam(ownerHttp, gameId, "Away");
-            String homeId = addTeam(ownerHttp, gameId, "Home", ownerId);
-            String teamId = homeId.equals(gameId) ? awayId : homeId;
+            String teamId = addTeam(ownerHttp, gameId, "Home", ownerId);
             memberHttp
                     .document("""
                             mutation {

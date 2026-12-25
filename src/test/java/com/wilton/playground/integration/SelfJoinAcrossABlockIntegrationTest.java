@@ -33,7 +33,7 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
     private static final String ADD_PARTICIPANT = "addGameParticipant";
     private static final Pattern LOG_LINE_PREFIX = Pattern.compile("^.*?\\[uid:[^\\]]*\\] \\S+ - ");
     private static final Pattern REFUSED_LINE =
-            Pattern.compile(": AccessDeniedException at [A-Za-z]+\\.[A-Za-z]+, reference \\S+$");
+            Pattern.compile(": WrongStateException at [A-Za-z]+\\.[A-Za-z]+, reference \\S+$");
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -401,14 +401,14 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
     }
 
     @Test
-    void memberOfOneTeamInABlockWithTheOwner_selfAddsToTheOtherTeam_isInput_staysOnTheirTeamOnly() {
+    void memberOfOneTeamInABlockWithTheOwner_selfAddsToTheOtherTeam_refused_staysOnTheirTeamOnly() {
         String gameId = plannedGame("basketball", "FIVE_ON_FIVE", "PUBLIC");
         String homeId = addTeam(gameId, "Home");
         String awayId = addTeam(gameId, "Away");
         assertJoined(joiner, homeId);
         block(joiner, owner);
 
-        assertThat(typename(selfJoin(joiner, awayId), ADD_USER)).isEqualTo("InputError");
+        assertRefused(selfJoin(joiner, awayId), ADD_USER);
         assertThat(rosterOf(homeId).contains(joiner.id()))
                 .as("still on their team")
                 .isTrue();
@@ -418,16 +418,17 @@ class SelfJoinAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrati
     }
 
     @Test
-    void singlesSideInABlockWithTheOwner_reAddsSelf_refused() {
+    void singlesSideInABlockWithTheOwner_reAddsSelf_unchangedSuccess_aNewcomerIsRefused() {
         String singlesId = plannedGame("tennis", "SINGLES", "PUBLIC");
         assertSinglesJoined(joiner, singlesId);
         Account newcomer = account("sjb-newcomer");
         block(joiner, owner);
         block(newcomer, owner);
 
-        assertRefused(selfJoinSingles(joiner, singlesId), ADD_PARTICIPANT);
+        assertSinglesJoined(joiner, singlesId);
         assertRefused(selfJoinSingles(newcomer, singlesId), ADD_PARTICIPANT);
         assertThat(sidesOf(singlesId, joiner)).isOne();
+        assertThat(sidesOf(singlesId, newcomer)).isZero();
     }
 
     private record LeagueGame(String organizationId, String leagueId, String gameId, String homeId) {}

@@ -219,15 +219,25 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void member_stillSeesViewerCanLeaveTrue_andJoinTrueForAStranger() {
-            viewerCan(member, gameId)
-                    .path("game.viewerCan.leave")
+        void member_mayLeave_andAStrangerMayJoinTheTeam() {
+            member.tester()
+                    .document("query { game(id: %s) { can(action: LEAVE) } }".formatted(gameId))
+                    .execute()
+                    .path("game.can")
                     .entity(Boolean.class)
                     .isEqualTo(true);
-            viewerCan(stranger, gameId)
-                    .path("game.viewerCan.join")
-                    .entity(Boolean.class)
-                    .isEqualTo(true);
+            stranger.tester()
+                    .document("""
+                            query {
+                              game(id: %s) {
+                                participants(first: 10) { edges { node { ... on TeamInstance { can(action: JOIN) } } } }
+                              }
+                            }
+                            """.formatted(gameId))
+                    .execute()
+                    .path("game.participants.edges[*].node.can")
+                    .entityList(Boolean.class)
+                    .containsExactly(true);
         }
     }
 
@@ -369,12 +379,6 @@ class RosterTargetBindingIntegrationTest extends AbstractIntegrationTest {
                           addGameParticipant(input: { individual: { gameId: %s, userId: %s } }) { __typename }
                         }
                         """.formatted(gameId, userId)).execute();
-    }
-
-    private static GraphQlTester.Response viewerCan(Account viewer, String gameId) {
-        return viewer.tester().document("""
-                        query { game(id: %s) { viewerCan { join leave } } }
-                        """.formatted(gameId)).execute();
     }
 
     private List<String> roster(String gameId) {

@@ -14,6 +14,8 @@ import jakarta.persistence.MapsId;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
+import org.hibernate.annotations.OnDelete;
+import org.hibernate.annotations.OnDeleteAction;
 
 @Entity
 @Table(name = "football_game_metadata")
@@ -25,6 +27,7 @@ public final class FootballGameMetadata extends AbstractAuditingEntity<Long> imp
     @OneToOne(fetch = FetchType.LAZY)
     @MapsId
     @JoinColumn(name = "game_id")
+    @OnDelete(action = OnDeleteAction.CASCADE)
     private Game game;
 
     @NotNull

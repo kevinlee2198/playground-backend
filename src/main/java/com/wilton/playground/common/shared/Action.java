@@ -1,0 +1,19 @@
+package com.wilton.playground.common.shared;
+
+public enum Action {
+    UPDATE,
+    DELETE,
+    START,
+    END,
+    FINALIZE_RESULTS,
+    UNFINALIZE_RESULTS,
+    MANAGE_EDITORS,
+    INVITE,
+    ADD_PARTICIPANTS,
+    ENTER_STATS,
+    ENTER_OWN_STATS,
+    ADD_MEDIA,
+    MODERATE_MEDIA,
+    JOIN,
+    LEAVE
+}

@@ -27,21 +27,6 @@ extend type Game {
   outcome: GameOutcome!
 }
 
-extend type GameViewerCan {
-  """game_result:report AND no result row AND status reportable. False once the League is archived."""
-  reportResult: Boolean!
-  """game_result:confirm AND a reported, unconfirmed row (plus confirm()'s existing service checks). False once the League is archived."""
-  confirmResult: Boolean!
-  """game_result:dispute AND a reported, unconfirmed row. False once the League is archived."""
-  disputeResult: Boolean!
-  """game_result:void AND a confirmed, non-forfeit row. False once the League is archived."""
-  voidResult: Boolean!
-  """league schedule reschedule AND gameStatus = SCHEDULED. False once the League is archived."""
-  reschedule: Boolean!
-  """league forfeit AND status reportable AND no confirmed row. False once the League is archived."""
-  forfeit: Boolean!
-}
-
 """
 Coarse state of a Game's result, used by clients to drive UI states such as
 "needs score entered", "awaiting opponent confirmation", or "final".
@@ -181,12 +166,12 @@ type ReportGameResultResponse {
 
 type ConfirmGameResultResponse {
   result: GameResult!
-  """The game, now FINALIZED, so callers can refresh status, outcome and viewerCan in one round trip."""
+  """The game, now FINALIZED, so callers can refresh its status, its outcome and Game.can in one round trip."""
   game: Game!
 }
 
 type DisputeGameResultResponse {
-  """The game, with its result cleared, so callers can refresh status, outcome and viewerCan in one round trip."""
+  """The game, with its result cleared, so callers can refresh its status, its outcome and Game.can in one round trip."""
   game: Game!
 }
 
@@ -209,7 +194,7 @@ type GameResultNotReportedError implements Error {
 }
 
 type VoidGameResultResponse {
-  """The game, back in COMPLETE with its result cleared, so callers can refresh status, outcome and viewerCan in one round trip."""
+  """The game, back in COMPLETE with its result cleared, so callers can refresh its status, its outcome and Game.can in one round trip."""
   game: Game!
 }
 

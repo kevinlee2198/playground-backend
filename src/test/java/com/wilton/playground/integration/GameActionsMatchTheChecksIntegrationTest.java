@@ -1,0 +1,706 @@
+package com.wilton.playground.integration;
+
+import static com.wilton.playground.common.shared.GameStatus.CANCELLED;
+import static com.wilton.playground.common.shared.GameStatus.COMPLETE;
+import static com.wilton.playground.common.shared.GameStatus.FINALIZED;
+import static com.wilton.playground.common.shared.GameStatus.FORFEITED;
+import static com.wilton.playground.common.shared.GameStatus.IN_PROGRESS;
+import static com.wilton.playground.common.shared.GameStatus.SCHEDULED;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Answer.ALLOWED;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Answer.REFUSED;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.BLOCKED_BY_AN_EDITOR;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.BLOCKED_BY_A_LEAGUE_ADMIN;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.BLOCKED_THE_OWNER;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.EDITOR;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.EDITOR_BLOCKED_BY_AN_EDITOR;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.GROUP_ADMIN;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.INVITED;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.LEAGUE_ADMIN;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.ON_THE_OTHER_TEAM;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.OWNER;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.PLAYER;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Person.STRANGER;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.ARCHIVED_GROUP;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.ARCHIVED_LEAGUE;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.ARCHIVED_SINGLES;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.FOOTBALL;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.FULL_TEAM;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.GROUP;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.LEAGUE;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.LOGGED;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.MANAGER_ONLY;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.MEMBER_AND_GUEST;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.PICKUP;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.PROTECTED;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.PROTECTED_SINGLES;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.SELF_REPORT;
+import static com.wilton.playground.integration.GameActionsMatchTheChecksIntegrationTest.Place.SINGLES;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
+
+import com.wilton.playground.common.shared.Action;
+import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.core.domain.MediaSource;
+import com.wilton.playground.core.domain.MediaType;
+import com.wilton.playground.core.service.UrlResolutionService;
+import com.wilton.playground.core.service.dto.UrlResolutionResult;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.assertj.core.api.SoftAssertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.util.StringUtils;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+
+class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingIntegrationTest {
+
+    private static final String UPDATE = "updateGame(input: { id: %1$s, description: \"Later\" })";
+    private static final String DELETE = "deleteGame(input: { id: %1$s })";
+    private static final String START = "startGame(input: { id: %1$s })";
+    private static final String END = "endGame(input: { id: %1$s })";
+    private static final String FINALIZE = "finalizeGameResults(input: { id: %1$s })";
+    private static final String UNFINALIZE = "unfinalizeGameResults(input: { id: %1$s })";
+    private static final String ADD_EDITOR = "addGameEditor(input: { gameId: %1$s, userId: %2$d })";
+    private static final String REMOVE_EDITOR = "removeGameEditor(input: { gameId: %1$s, userId: %3$d })";
+    private static final String TRANSFER = "transferGameOwnership(input: { gameId: %1$s, userId: %2$d })";
+    private static final String INVITE = "sendGameInvitations(input: { gameId: %1$s, userIds: [%2$d] })";
+
+    private static final String JOIN_TEAM = "addUserToTeamInstance(input: { teamInstanceId: %4$d, userId: %5$d })";
+    private static final String ADD_TO_TEAM = "addUserToTeamInstance(input: { teamInstanceId: %4$d, userId: %2$d })";
+    private static final String JOIN_SINGLES =
+            "addGameParticipant(input: { individual: { gameId: %1$s, userId: %5$d } })";
+    private static final String ADD_TEAM =
+            "addGameParticipant(input: { teamInstance: { requestId: \"%7$s\", gameId: %1$s, name: \"New\" } })";
+    private static final String REMOVE_TEAM = "removeGameParticipant(input: { teamInstance: { id: %4$d } })";
+    private static final String LEAVE_TEAM =
+            "removeUserFromTeamInstance(input: { teamInstanceId: %4$d, userId: %5$d })";
+    private static final String LEAVE_SINGLES = "removeGameParticipant(input: { individual: { id: %6$d } })";
+
+    private static final String SAVE_OWN_STATS =
+            "saveBasketballStats(input: { gameId: %1$s, requestId: \"%7$s\", stats: [{ userId: %5$d, set: { assists: 2 } }] })";
+    private static final String SAVE_ANOTHERS_STATS =
+            "saveBasketballStats(input: { gameId: %1$s, requestId: \"%7$s\", stats: [{ userId: %3$d, set: { assists: 2 } }] })";
+    private static final String SAVE_OWN_AND_ANOTHERS_STATS =
+            "saveBasketballStats(input: { gameId: %1$s, requestId: \"%7$s\", stats: [{ userId: %5$d, set: { assists: 2 } }, { userId: %3$d, set: { assists: 2 } }] })";
+    private static final String SAVE_OWN_DEFENSIVE_STATS =
+            "saveFootballDefensiveStats(input: { gameId: %1$s, requestId: \"%7$s\", stats: [{ userId: %5$d, set: { soloTackles: 2 } }] })";
+
+    private static final String LINK = "https://example.com/clip";
+    private static final String ADD_LINK = "addGameMediaLink(input: { gameId: %1$s, url: \"" + LINK + "\" })";
+    private static final String REQUEST_UPLOAD =
+            "requestUpload(input: { filename: \"f.png\", mimeType: \"image/png\", size: 1024, context: { gameMedia: { gameId: %1$s } } })";
+    private static final String CONFIRM_UPLOAD = "confirmGameMediaUpload(input: { resourceId: %8$d })";
+    private static final String DELETE_ANOTHERS_MEDIA = "deleteGameMedia(input: { id: %9$d })";
+
+    private static final Set<Action> JOINING = Set.of(Action.JOIN, Action.ADD_PARTICIPANTS);
+    private static final Set<Action> LEAVING = Set.of(Action.LEAVE, Action.ADD_PARTICIPANTS);
+    private static final Set<Action> ENTERING_OWN_STATS = Set.of(Action.ENTER_OWN_STATS, Action.ENTER_STATS);
+
+    @Autowired
+    private S3Client s3Client;
+
+    @Autowired
+    private S3Presigner s3Presigner;
+
+    @MockitoBean
+    private UrlResolutionService urlResolutionService;
+
+    private UploadTestFixtures uploads;
+
+    @BeforeEach
+    void stubTheStorageAndTheLink() {
+        uploads = new UploadTestFixtures(s3Client, s3Presigner, jdbcTemplate);
+        uploads.stubPresign();
+        uploads.stubObjectPresent();
+        when(urlResolutionService.resolve(any()))
+                .thenReturn(
+                        new UrlResolutionResult(MediaType.LINK, MediaSource.CUSTOM_URL, LINK, null, null, null, null));
+    }
+
+    enum Person {
+        OWNER,
+        EDITOR,
+        PLAYER,
+        LEAGUE_ADMIN,
+        GROUP_ADMIN,
+        STRANGER,
+        INVITED,
+        ON_THE_OTHER_TEAM,
+        BLOCKED_THE_OWNER,
+        BLOCKED_BY_AN_EDITOR,
+        BLOCKED_BY_A_LEAGUE_ADMIN,
+        EDITOR_BLOCKED_BY_AN_EDITOR
+    }
+
+    enum Place {
+        PICKUP,
+        SELF_REPORT,
+        MANAGER_ONLY,
+        FOOTBALL,
+        PROTECTED,
+        FULL_TEAM,
+        MEMBER_AND_GUEST,
+        SINGLES,
+        PROTECTED_SINGLES,
+        LOGGED,
+        LEAGUE,
+        ARCHIVED_LEAGUE,
+        GROUP,
+        ARCHIVED_GROUP,
+        ARCHIVED_SINGLES
+    }
+
+    enum Answer {
+        ALLOWED,
+        REFUSED
+    }
+
+    private record Row(
+            String mutation, Set<Action> anyOf, Person person, Place place, GameStatus status, Answer expected) {
+
+        String field() {
+            return mutation.substring(0, mutation.indexOf('('));
+        }
+
+        @Override
+        public String toString() {
+            return "%s by %s, %s %s: %s".formatted(field(), person, place, status, expected);
+        }
+    }
+
+    private record Scene(String gameId, Map<Person, Account> people, Account otherEditor, Account newcomer) {}
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource({
+        "changingTheGame",
+        "playingTheGame",
+        "theResults",
+        "theEditors",
+        "invitations",
+        "joiningATeam",
+        "joiningSingles",
+        "addingOthers",
+        "leaving",
+        "enteringStats",
+        "addingMedia",
+        "deletingAnothersMedia"
+    })
+    void theButtonAndTheMutation_giveTheExpectedAnswer(Row row) {
+        Scene scene = scene(row);
+        String gameId = scene.gameId();
+        Account person = scene.people().get(row.person());
+        Long teamId = teamOf(gameId);
+        awaitEventPublicationsDrained();
+        List<Map<String, Object>> before = stored(gameId);
+
+        boolean offered = offered(person, gameId, teamId, row.anyOf());
+        String answer = mutationTypename(
+                person,
+                row.mutation()
+                        .formatted(
+                                gameId,
+                                scene.newcomer().id(),
+                                scene.otherEditor().id(),
+                                teamId,
+                                person.id(),
+                                placeInSinglesOf(person, gameId),
+                                UUID.randomUUID(),
+                                uploadFor(gameId),
+                                mediaOf(gameId)));
+
+        SoftAssertions.assertSoftly(softly -> {
+            softly.assertThat(offered ? ALLOWED : REFUSED).as("the button").isEqualTo(row.expected());
+            softly.assertThat(answer)
+                    .as("the mutation")
+                    .isEqualTo(
+                            row.expected() == ALLOWED
+                                    ? StringUtils.capitalize(row.field()) + "Response"
+                                    : "RefusedError");
+            softly.assertThat(stored(gameId).equals(before))
+                    .as("what is stored is unchanged")
+                    .isEqualTo(row.expected() == REFUSED);
+        });
+    }
+
+    private static Stream<Row> changingTheGame() {
+        return Stream.of(
+                row(UPDATE, Action.UPDATE, OWNER, PICKUP, SCHEDULED, ALLOWED),
+                row(UPDATE, Action.UPDATE, EDITOR, PICKUP, SCHEDULED, ALLOWED),
+                row(UPDATE, Action.UPDATE, LEAGUE_ADMIN, LEAGUE, SCHEDULED, ALLOWED),
+                row(UPDATE, Action.UPDATE, GROUP_ADMIN, GROUP, SCHEDULED, ALLOWED),
+                row(UPDATE, Action.UPDATE, PLAYER, PICKUP, SCHEDULED, REFUSED),
+                row(UPDATE, Action.UPDATE, OWNER, PICKUP, CANCELLED, REFUSED),
+                row(UPDATE, Action.UPDATE, OWNER, LEAGUE, FORFEITED, REFUSED),
+                row(UPDATE, Action.UPDATE, OWNER, ARCHIVED_LEAGUE, SCHEDULED, REFUSED),
+                row(UPDATE, Action.UPDATE, GROUP_ADMIN, ARCHIVED_GROUP, SCHEDULED, REFUSED),
+                row(DELETE, Action.DELETE, OWNER, PICKUP, SCHEDULED, ALLOWED),
+                row(DELETE, Action.DELETE, OWNER, PICKUP, CANCELLED, ALLOWED),
+                row(DELETE, Action.DELETE, OWNER, LEAGUE, FORFEITED, ALLOWED),
+                row(DELETE, Action.DELETE, OWNER, ARCHIVED_LEAGUE, CANCELLED, ALLOWED),
+                row(DELETE, Action.DELETE, OWNER, ARCHIVED_GROUP, CANCELLED, ALLOWED),
+                row(DELETE, Action.DELETE, EDITOR, PICKUP, SCHEDULED, REFUSED),
+                row(DELETE, Action.DELETE, LEAGUE_ADMIN, LEAGUE, SCHEDULED, REFUSED),
+                row(DELETE, Action.DELETE, GROUP_ADMIN, GROUP, SCHEDULED, REFUSED),
+                row(DELETE, Action.DELETE, OWNER, ARCHIVED_LEAGUE, FORFEITED, REFUSED),
+                row(DELETE, Action.DELETE, OWNER, ARCHIVED_GROUP, SCHEDULED, REFUSED));
+    }
+
+    private static Stream<Row> playingTheGame() {
+        return Stream.of(
+                row(START, Action.START, OWNER, PICKUP, SCHEDULED, ALLOWED),
+                row(START, Action.START, LEAGUE_ADMIN, LEAGUE, SCHEDULED, ALLOWED),
+                row(START, Action.START, GROUP_ADMIN, GROUP, SCHEDULED, ALLOWED),
+                row(START, Action.START, PLAYER, PICKUP, SCHEDULED, REFUSED),
+                row(START, Action.START, OWNER, PICKUP, IN_PROGRESS, REFUSED),
+                row(START, Action.START, OWNER, ARCHIVED_LEAGUE, SCHEDULED, REFUSED),
+                row(END, Action.END, OWNER, PICKUP, IN_PROGRESS, ALLOWED),
+                row(END, Action.END, PLAYER, PICKUP, IN_PROGRESS, REFUSED),
+                row(END, Action.END, OWNER, PICKUP, SCHEDULED, REFUSED),
+                row(END, Action.END, OWNER, ARCHIVED_LEAGUE, IN_PROGRESS, REFUSED));
+    }
+
+    private static Stream<Row> theResults() {
+        return Stream.of(
+                row(FINALIZE, Action.FINALIZE_RESULTS, EDITOR, PICKUP, COMPLETE, ALLOWED),
+                row(FINALIZE, Action.FINALIZE_RESULTS, PLAYER, PICKUP, COMPLETE, REFUSED),
+                row(FINALIZE, Action.FINALIZE_RESULTS, EDITOR, PICKUP, IN_PROGRESS, REFUSED),
+                row(FINALIZE, Action.FINALIZE_RESULTS, OWNER, LOGGED, COMPLETE, REFUSED),
+                row(FINALIZE, Action.FINALIZE_RESULTS, OWNER, ARCHIVED_LEAGUE, COMPLETE, REFUSED),
+                row(UNFINALIZE, Action.UNFINALIZE_RESULTS, EDITOR, PICKUP, FINALIZED, ALLOWED),
+                row(UNFINALIZE, Action.UNFINALIZE_RESULTS, PLAYER, PICKUP, FINALIZED, REFUSED),
+                row(UNFINALIZE, Action.UNFINALIZE_RESULTS, EDITOR, PICKUP, COMPLETE, REFUSED),
+                row(UNFINALIZE, Action.UNFINALIZE_RESULTS, OWNER, ARCHIVED_LEAGUE, FINALIZED, REFUSED));
+    }
+
+    private static Stream<Row> theEditors() {
+        return Stream.of(ADD_EDITOR, REMOVE_EDITOR, TRANSFER)
+                .flatMap(mutation -> Stream.of(
+                        row(mutation, Action.MANAGE_EDITORS, OWNER, PICKUP, SCHEDULED, ALLOWED),
+                        row(mutation, Action.MANAGE_EDITORS, OWNER, ARCHIVED_LEAGUE, SCHEDULED, ALLOWED),
+                        row(mutation, Action.MANAGE_EDITORS, OWNER, ARCHIVED_GROUP, SCHEDULED, ALLOWED),
+                        row(mutation, Action.MANAGE_EDITORS, EDITOR, PICKUP, SCHEDULED, REFUSED),
+                        row(mutation, Action.MANAGE_EDITORS, STRANGER, PICKUP, SCHEDULED, REFUSED),
+                        row(mutation, Action.MANAGE_EDITORS, LEAGUE_ADMIN, LEAGUE, SCHEDULED, REFUSED),
+                        row(mutation, Action.MANAGE_EDITORS, GROUP_ADMIN, GROUP, SCHEDULED, REFUSED)));
+    }
+
+    private static Stream<Row> invitations() {
+        return Stream.of(
+                row(INVITE, Action.INVITE, EDITOR, PICKUP, SCHEDULED, ALLOWED),
+                row(INVITE, Action.INVITE, EDITOR, PICKUP, IN_PROGRESS, ALLOWED),
+                row(INVITE, Action.INVITE, LEAGUE_ADMIN, LEAGUE, SCHEDULED, REFUSED),
+                row(INVITE, Action.INVITE, GROUP_ADMIN, GROUP, SCHEDULED, REFUSED),
+                row(INVITE, Action.INVITE, EDITOR, PICKUP, COMPLETE, REFUSED),
+                row(INVITE, Action.INVITE, EDITOR, PICKUP, CANCELLED, REFUSED),
+                row(INVITE, Action.INVITE, OWNER, LEAGUE, FORFEITED, REFUSED),
+                row(INVITE, Action.INVITE, OWNER, ARCHIVED_LEAGUE, SCHEDULED, REFUSED));
+    }
+
+    private static Stream<Row> joiningATeam() {
+        return Stream.of(
+                row(JOIN_TEAM, JOINING, STRANGER, PICKUP, SCHEDULED, ALLOWED),
+                row(JOIN_TEAM, JOINING, STRANGER, MEMBER_AND_GUEST, SCHEDULED, ALLOWED),
+                row(JOIN_TEAM, JOINING, INVITED, PROTECTED, SCHEDULED, ALLOWED),
+                row(JOIN_TEAM, JOINING, EDITOR, PICKUP, FINALIZED, ALLOWED),
+                row(JOIN_TEAM, JOINING, EDITOR_BLOCKED_BY_AN_EDITOR, PICKUP, SCHEDULED, ALLOWED),
+                row(JOIN_TEAM, JOINING, STRANGER, PROTECTED, SCHEDULED, REFUSED),
+                row(JOIN_TEAM, JOINING, STRANGER, FULL_TEAM, SCHEDULED, REFUSED),
+                row(JOIN_TEAM, JOINING, ON_THE_OTHER_TEAM, PICKUP, SCHEDULED, REFUSED),
+                row(JOIN_TEAM, JOINING, STRANGER, PICKUP, CANCELLED, REFUSED),
+                row(JOIN_TEAM, JOINING, STRANGER, LEAGUE, FORFEITED, REFUSED),
+                row(JOIN_TEAM, JOINING, STRANGER, PICKUP, FINALIZED, REFUSED),
+                row(JOIN_TEAM, JOINING, STRANGER, ARCHIVED_LEAGUE, SCHEDULED, REFUSED),
+                row(JOIN_TEAM, JOINING, BLOCKED_THE_OWNER, PICKUP, SCHEDULED, REFUSED),
+                row(JOIN_TEAM, JOINING, BLOCKED_BY_AN_EDITOR, PICKUP, SCHEDULED, REFUSED),
+                row(JOIN_TEAM, JOINING, BLOCKED_BY_A_LEAGUE_ADMIN, LEAGUE, SCHEDULED, REFUSED),
+                row(JOIN_TEAM, JOINING, GROUP_ADMIN, GROUP, SCHEDULED, ALLOWED),
+                row(JOIN_TEAM, JOINING, GROUP_ADMIN, ARCHIVED_GROUP, SCHEDULED, REFUSED));
+    }
+
+    private static Stream<Row> joiningSingles() {
+        return Stream.of(
+                row(JOIN_SINGLES, JOINING, STRANGER, SINGLES, SCHEDULED, ALLOWED),
+                row(JOIN_SINGLES, JOINING, STRANGER, PROTECTED_SINGLES, SCHEDULED, REFUSED),
+                row(JOIN_SINGLES, JOINING, BLOCKED_THE_OWNER, SINGLES, SCHEDULED, REFUSED),
+                row(JOIN_SINGLES, JOINING, STRANGER, SINGLES, CANCELLED, REFUSED),
+                row(JOIN_SINGLES, JOINING, INVITED, PROTECTED_SINGLES, SCHEDULED, ALLOWED),
+                row(JOIN_SINGLES, JOINING, BLOCKED_BY_AN_EDITOR, SINGLES, SCHEDULED, REFUSED));
+    }
+
+    private static Stream<Row> addingOthers() {
+        return Stream.of(
+                row(ADD_TO_TEAM, Action.ADD_PARTICIPANTS, EDITOR, PICKUP, SCHEDULED, ALLOWED),
+                row(ADD_TO_TEAM, Action.ADD_PARTICIPANTS, LEAGUE_ADMIN, LEAGUE, SCHEDULED, ALLOWED),
+                row(ADD_TO_TEAM, Action.ADD_PARTICIPANTS, PLAYER, PICKUP, SCHEDULED, REFUSED),
+                row(ADD_TO_TEAM, Action.ADD_PARTICIPANTS, EDITOR, PICKUP, CANCELLED, REFUSED),
+                row(ADD_TEAM, Action.ADD_PARTICIPANTS, OWNER, PICKUP, SCHEDULED, ALLOWED),
+                row(ADD_TEAM, Action.ADD_PARTICIPANTS, PLAYER, PICKUP, SCHEDULED, REFUSED),
+                row(ADD_TEAM, Action.ADD_PARTICIPANTS, OWNER, PICKUP, CANCELLED, REFUSED),
+                row(REMOVE_TEAM, Action.ADD_PARTICIPANTS, OWNER, PICKUP, SCHEDULED, ALLOWED),
+                row(REMOVE_TEAM, Action.ADD_PARTICIPANTS, OWNER, LEAGUE, FORFEITED, REFUSED));
+    }
+
+    private static Stream<Row> leaving() {
+        return Stream.of(
+                row(LEAVE_TEAM, LEAVING, PLAYER, PICKUP, SCHEDULED, ALLOWED),
+                row(LEAVE_TEAM, LEAVING, PLAYER, PICKUP, CANCELLED, ALLOWED),
+                row(LEAVE_TEAM, LEAVING, PLAYER, LEAGUE, SCHEDULED, ALLOWED),
+                row(LEAVE_TEAM, LEAVING, PLAYER, PICKUP, FINALIZED, REFUSED),
+                row(LEAVE_TEAM, LEAVING, PLAYER, ARCHIVED_LEAGUE, SCHEDULED, REFUSED),
+                row(LEAVE_SINGLES, LEAVING, PLAYER, SINGLES, SCHEDULED, ALLOWED),
+                row(LEAVE_SINGLES, LEAVING, PLAYER, SINGLES, FINALIZED, REFUSED),
+                row(LEAVE_SINGLES, LEAVING, PLAYER, ARCHIVED_SINGLES, SCHEDULED, REFUSED));
+    }
+
+    private static Stream<Row> enteringStats() {
+        return Stream.of(
+                row(SAVE_OWN_STATS, ENTERING_OWN_STATS, PLAYER, PICKUP, IN_PROGRESS, ALLOWED),
+                row(SAVE_OWN_STATS, ENTERING_OWN_STATS, PLAYER, SELF_REPORT, IN_PROGRESS, ALLOWED),
+                row(SAVE_OWN_STATS, ENTERING_OWN_STATS, PLAYER, LEAGUE, IN_PROGRESS, ALLOWED),
+                row(SAVE_OWN_STATS, ENTERING_OWN_STATS, PLAYER, MANAGER_ONLY, IN_PROGRESS, REFUSED),
+                row(SAVE_OWN_STATS, ENTERING_OWN_STATS, PLAYER, PICKUP, SCHEDULED, REFUSED),
+                row(SAVE_OWN_STATS, ENTERING_OWN_STATS, PLAYER, ARCHIVED_LEAGUE, IN_PROGRESS, REFUSED),
+                row(SAVE_OWN_DEFENSIVE_STATS, ENTERING_OWN_STATS, PLAYER, FOOTBALL, IN_PROGRESS, ALLOWED),
+                row(SAVE_OWN_DEFENSIVE_STATS, ENTERING_OWN_STATS, PLAYER, FOOTBALL, FINALIZED, REFUSED),
+                row(SAVE_ANOTHERS_STATS, Action.ENTER_STATS, OWNER, PICKUP, IN_PROGRESS, ALLOWED),
+                row(SAVE_ANOTHERS_STATS, Action.ENTER_STATS, LEAGUE_ADMIN, LEAGUE, IN_PROGRESS, ALLOWED),
+                row(SAVE_ANOTHERS_STATS, Action.ENTER_STATS, GROUP_ADMIN, GROUP, IN_PROGRESS, ALLOWED),
+                row(SAVE_ANOTHERS_STATS, Action.ENTER_STATS, EDITOR, PICKUP, CANCELLED, REFUSED),
+                row(SAVE_ANOTHERS_STATS, Action.ENTER_STATS, LEAGUE_ADMIN, LEAGUE, FORFEITED, REFUSED),
+                row(SAVE_ANOTHERS_STATS, Action.ENTER_STATS, PLAYER, PICKUP, IN_PROGRESS, ALLOWED),
+                row(SAVE_ANOTHERS_STATS, Action.ENTER_STATS, PLAYER, SELF_REPORT, IN_PROGRESS, REFUSED),
+                row(SAVE_OWN_AND_ANOTHERS_STATS, Action.ENTER_STATS, PLAYER, PICKUP, IN_PROGRESS, ALLOWED),
+                row(SAVE_OWN_AND_ANOTHERS_STATS, Action.ENTER_STATS, PLAYER, SELF_REPORT, IN_PROGRESS, REFUSED),
+                row(SAVE_ANOTHERS_STATS, Action.ENTER_STATS, STRANGER, PICKUP, IN_PROGRESS, REFUSED),
+                row(SAVE_ANOTHERS_STATS, Action.ENTER_STATS, OWNER, ARCHIVED_LEAGUE, IN_PROGRESS, REFUSED));
+    }
+
+    private static Stream<Row> addingMedia() {
+        return Stream.of(ADD_LINK, REQUEST_UPLOAD, CONFIRM_UPLOAD)
+                .flatMap(mutation -> Stream.of(
+                        row(mutation, Action.ADD_MEDIA, PLAYER, PICKUP, IN_PROGRESS, ALLOWED),
+                        row(mutation, Action.ADD_MEDIA, PLAYER, ARCHIVED_LEAGUE, FINALIZED, ALLOWED),
+                        row(mutation, Action.ADD_MEDIA, LEAGUE_ADMIN, LEAGUE, IN_PROGRESS, REFUSED),
+                        row(mutation, Action.ADD_MEDIA, OWNER, PICKUP, SCHEDULED, REFUSED)));
+    }
+
+    private static Stream<Row> deletingAnothersMedia() {
+        return Stream.of(
+                row(DELETE_ANOTHERS_MEDIA, Action.MODERATE_MEDIA, OWNER, PICKUP, IN_PROGRESS, ALLOWED),
+                row(DELETE_ANOTHERS_MEDIA, Action.MODERATE_MEDIA, PLAYER, PICKUP, IN_PROGRESS, REFUSED),
+                row(DELETE_ANOTHERS_MEDIA, Action.MODERATE_MEDIA, LEAGUE_ADMIN, LEAGUE, IN_PROGRESS, REFUSED),
+                row(DELETE_ANOTHERS_MEDIA, Action.MODERATE_MEDIA, GROUP_ADMIN, GROUP, IN_PROGRESS, REFUSED));
+    }
+
+    private static Row row(
+            String mutation, Action action, Person person, Place place, GameStatus status, Answer expected) {
+        return row(mutation, Set.of(action), person, place, status, expected);
+    }
+
+    private static Row row(
+            String mutation, Set<Action> anyOf, Person person, Place place, GameStatus status, Answer expected) {
+        return new Row(mutation, anyOf, person, place, status, expected);
+    }
+
+    private static boolean offered(Account person, String gameId, Long teamId, Set<Action> actions) {
+        String ofGame = actions.stream()
+                .map(action -> "%1$s: can(action: %1$s)".formatted(action))
+                .collect(Collectors.joining(" "));
+        Map<String, Object> game =
+                field(body(person, "query { game(id: %s) { %s } }".formatted(gameId, ofGame)), "game");
+        return game.containsValue(true)
+                || teamId != null && actions.contains(Action.JOIN) && offeredToJoin(person, gameId, teamId);
+    }
+
+    private static boolean offeredToJoin(Account person, String gameId, Long teamId) {
+        Map<String, Object> game = field(body(person, """
+                        query { game(id: %s) { participants(first: 10) { edges { node {
+                          ... on TeamInstance { id can(action: JOIN) }
+                        } } } } }
+                        """.formatted(gameId)), "game");
+        return ((List<?>) map(game.get("participants")).get("edges"))
+                .stream()
+                        .map(edge -> map(map(edge).get("node")))
+                        .filter(team -> teamId.toString().equals(team.get("id")))
+                        .anyMatch(team -> (boolean) team.get("can"));
+    }
+
+    private List<Map<String, Object>> stored(String gameId) {
+        return Stream.of(
+                        "SELECT * FROM game WHERE id = ?",
+                        "SELECT * FROM game_member WHERE game_id = ? ORDER BY id",
+                        "SELECT * FROM game_invitation WHERE game_id = ? ORDER BY id",
+                        "SELECT * FROM team_instance WHERE game_id = ? ORDER BY id",
+                        """
+                        SELECT m.* FROM team_instance_members m JOIN team_instance t ON t.id = m.team_instance_id
+                        WHERE t.game_id = ? ORDER BY m.team_instance_id, m.user_id
+                        """,
+                        "SELECT * FROM individual_participant WHERE game_id = ? ORDER BY id",
+                        "SELECT * FROM basketball_stats WHERE game_id = ? ORDER BY id",
+                        "SELECT * FROM football_defensive_stats WHERE game_id = ? ORDER BY id",
+                        "SELECT * FROM stats_save_request WHERE game_id = ? ORDER BY id",
+                        "SELECT * FROM game_media WHERE game_id = ? ORDER BY id",
+                        "SELECT * FROM resource_metadata WHERE purpose = 'GAME_MEDIA' AND owner_entity_id = ? ORDER BY id")
+                .flatMap(query -> jdbcTemplate.queryForList(query, Long.parseLong(gameId)).stream())
+                .toList();
+    }
+
+    private Scene scene(Row row) {
+        Place place = row.place();
+        Account owner = account("match-owner");
+        Map<Person, Account> people = new EnumMap<>(Person.class);
+        people.put(OWNER, owner);
+        return switch (place) {
+            case PICKUP -> finished(teamGame(owner, "basketball", "FIVE_ON_FIVE", "PUBLIC"), row, people);
+            case SELF_REPORT, MANAGER_ONLY -> {
+                String gameId = teamGame(owner, "basketball", "FIVE_ON_FIVE", "PUBLIC");
+                change(owner, "updateGame(input: { id: %s, statEntryMode: %s })".formatted(gameId, place));
+                yield finished(gameId, row, people);
+            }
+            case FOOTBALL -> finished(teamGame(owner, "football", "FLAG_FOOTBALL", "PUBLIC"), row, people);
+            case PROTECTED -> finished(teamGame(owner, "basketball", "FIVE_ON_FIVE", "PROTECTED"), row, people);
+            case FULL_TEAM -> {
+                String gameId = teamGame(owner, "tennis", "DOUBLES", "PUBLIC");
+                change(owner, addTo(teamOf(gameId), account("match-first-teammate")));
+                change(owner, addTo(teamOf(gameId), account("match-second-teammate")));
+                yield finished(gameId, row, people);
+            }
+            case MEMBER_AND_GUEST -> {
+                String gameId = teamGame(owner, "tennis", "DOUBLES", "PUBLIC");
+                change(owner, addTo(teamOf(gameId), account("match-teammate")));
+                change(
+                        owner,
+                        "addGuestToTeamInstance(input: { teamInstanceId: %d, displayName: \"Dave\" })"
+                                .formatted(teamOf(gameId)));
+                yield finished(gameId, row, people);
+            }
+            case SINGLES -> finished(game(owner, "tennis", "SINGLES", "PUBLIC"), row, people);
+            case PROTECTED_SINGLES -> finished(game(owner, "tennis", "SINGLES", "PROTECTED"), row, people);
+            case LOGGED -> finished(logTennisSingles(owner, me(), guest("Dave"), false), row, people);
+            case LEAGUE, ARCHIVED_LEAGUE -> {
+                LeagueTestFixtures leagues = new LeagueTestFixtures(owner.tester());
+                String leagueId = leagues.createLeague(leagues.createOrganization("Match Org"), "Match", "PUBLIC");
+                Account admin = account("match-league-admin");
+                leagues.addMember(leagueId, admin.tester(), admin.id());
+                leagues.promoteToAdmin(leagueId, admin.id());
+                people.put(LEAGUE_ADMIN, admin);
+                String seasonId = leagues.createSeason(leagueId);
+                String gameId = leagues.scheduleGame(
+                        leagueId,
+                        seasonId,
+                        leagues.createTeam(seasonId, "Home"),
+                        leagues.createTeam(seasonId, "Away"),
+                        "PUBLIC",
+                        yesterday());
+                Scene scene = finished(gameId, row, people);
+                if (place == ARCHIVED_LEAGUE) {
+                    change(owner, "archiveLeague(leagueId: %s)".formatted(leagueId));
+                }
+                yield scene;
+            }
+            case GROUP, ARCHIVED_GROUP, ARCHIVED_SINGLES -> {
+                Account groupOwner = account("match-group-owner");
+                GroupTestFixtures groups = new GroupTestFixtures(groupOwner.tester());
+                String groupId = groups.createGroup("Match");
+                Account admin = account("match-group-admin");
+                groups.addGroupMember(groupId, owner.id());
+                groups.addGroupMember(groupId, admin.id());
+                groups.promoteToGroupAdmin(groupId, admin.id());
+                people.put(GROUP_ADMIN, admin);
+                String gameId = gameFromSeries(
+                        owner,
+                        place == ARCHIVED_SINGLES
+                                ? groups.createSinglesSeries(groupId)
+                                : groups.createGameSeries(groupId));
+                if (place != ARCHIVED_SINGLES) {
+                    addTeams(owner, gameId);
+                }
+                jdbcTemplate.update(
+                        "UPDATE game SET start_date = ? WHERE id = ?",
+                        Timestamp.from(yesterday()),
+                        Long.parseLong(gameId));
+                Scene scene = finished(gameId, row, people);
+                if (place != GROUP) {
+                    change(groupOwner, "archiveGroup(groupId: %s)".formatted(groupId));
+                }
+                yield scene;
+            }
+        };
+    }
+
+    private Scene finished(String gameId, Row row, Map<Person, Account> people) {
+        Account owner = people.get(OWNER);
+        Account editor = account("match-editor");
+        Account otherEditor = account("match-other-editor");
+        for (Account each : List.of(editor, otherEditor)) {
+            change(owner, ADD_EDITOR.formatted(gameId, each.id()));
+        }
+        people.put(EDITOR, editor);
+        if (!people.containsKey(row.person())) {
+            people.put(row.person(), arrived(row.person(), gameId, people));
+        }
+        switch (row.mutation()) {
+            case SAVE_ANOTHERS_STATS, SAVE_OWN_AND_ANOTHERS_STATS ->
+                change(owner, addTo(otherTeamOf(gameId), otherEditor));
+            case CONFIRM_UPLOAD ->
+                uploads.seedPendingUpload(
+                        "GAME_MEDIA",
+                        Long.parseLong(gameId),
+                        people.get(row.person()).id(),
+                        "image/png");
+            case DELETE_ANOTHERS_MEDIA -> storeLinkOf(otherEditor, gameId);
+            default -> {}
+        }
+        bringTo(row.status(), owner, gameId);
+        return new Scene(gameId, people, otherEditor, account("match-newcomer"));
+    }
+
+    private Account arrived(Person person, String gameId, Map<Person, Account> people) {
+        Account owner = people.get(OWNER);
+        Account arrived = account("match-person");
+        switch (person) {
+            case STRANGER -> {}
+            case PLAYER -> {
+                if (teamOf(gameId) == null) {
+                    change(owner, JOIN_SINGLES.formatted(gameId, null, null, null, arrived.id()));
+                } else {
+                    change(owner, addTo(teamOf(gameId), arrived));
+                }
+            }
+            case ON_THE_OTHER_TEAM -> change(owner, addTo(otherTeamOf(gameId), arrived));
+            case INVITED -> {
+                change(owner, INVITE.formatted(gameId, arrived.id()));
+                change(
+                        arrived,
+                        "acceptGameInvitation(input: { invitationId: %d })".formatted(invitationOf(arrived, gameId)));
+            }
+            case BLOCKED_THE_OWNER -> block(arrived, owner);
+            case BLOCKED_BY_AN_EDITOR -> block(people.get(EDITOR), arrived);
+            case BLOCKED_BY_A_LEAGUE_ADMIN -> block(people.get(LEAGUE_ADMIN), arrived);
+            case EDITOR_BLOCKED_BY_AN_EDITOR -> {
+                change(owner, ADD_EDITOR.formatted(gameId, arrived.id()));
+                block(people.get(EDITOR), arrived);
+            }
+            case OWNER, EDITOR, LEAGUE_ADMIN, GROUP_ADMIN ->
+                throw new IllegalStateException(person + " belongs to the place");
+        }
+        return arrived;
+    }
+
+    private void bringTo(GameStatus status, Account owner, String gameId) {
+        if (status.name().equals(statusOf(gameId))) {
+            return;
+        }
+        List<String> steps =
+                switch (status) {
+                    case SCHEDULED -> List.of();
+                    case IN_PROGRESS -> List.of(START);
+                    case COMPLETE -> List.of(START, END);
+                    case FINALIZED -> List.of(START, END, FINALIZE);
+                    case CANCELLED -> List.of("cancelGame(input: { gameId: %1$s })");
+                    case FORFEITED ->
+                        List.of("forfeitGame(input: { gameId: %1$s, winnerTeamInstanceId: " + teamOf(gameId) + " })");
+                };
+        steps.forEach(step -> change(owner, step.formatted(gameId)));
+        assertThat(statusOf(gameId)).isEqualTo(status.name());
+    }
+
+    private static String game(Account owner, String sport, String format, String visibility) {
+        Map<String, Object> created = mutation(
+                owner,
+                "createGame(input: { %s: { requestId: \"%s\", startDate: \"%s\", metadata: { format: %s }, visibility: %s } })"
+                        .formatted(sport, UUID.randomUUID(), yesterday(), format, visibility),
+                "... on CreateGameResponse { game { id } }");
+        return (String) map(created.get("game")).get("id");
+    }
+
+    private static String teamGame(Account owner, String sport, String format, String visibility) {
+        String gameId = game(owner, sport, format, visibility);
+        addTeams(owner, gameId);
+        return gameId;
+    }
+
+    private static void addTeams(Account owner, String gameId) {
+        for (String name : List.of("Home", "Away")) {
+            change(
+                    owner,
+                    "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"%s\" } })"
+                            .formatted(UUID.randomUUID(), gameId, name));
+        }
+    }
+
+    private static String addTo(Long teamId, Account player) {
+        return "addUserToTeamInstance(input: { teamInstanceId: %d, userId: %d })".formatted(teamId, player.id());
+    }
+
+    private String statusOf(String gameId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT game_status FROM game WHERE id = ?", String.class, Long.parseLong(gameId));
+    }
+
+    private Long teamOf(String gameId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT min(id) FROM team_instance WHERE game_id = ?", Long.class, Long.parseLong(gameId));
+    }
+
+    private Long otherTeamOf(String gameId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT max(id) FROM team_instance WHERE game_id = ?", Long.class, Long.parseLong(gameId));
+    }
+
+    private Long invitationOf(Account person, String gameId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT id FROM game_invitation WHERE game_id = ? AND invitee_id = ?",
+                Long.class,
+                Long.parseLong(gameId),
+                person.id());
+    }
+
+    private Long placeInSinglesOf(Account person, String gameId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT min(id) FROM individual_participant WHERE game_id = ? AND user_id = ?",
+                Long.class,
+                Long.parseLong(gameId),
+                person.id());
+    }
+
+    private void storeLinkOf(Account adder, String gameId) {
+        jdbcTemplate.update("""
+                INSERT INTO game_media (game_id, user_id, created_by, media_type, media_source, url)
+                VALUES (?, ?, ?, 'LINK', 'CUSTOM_URL', ?)
+                """, Long.parseLong(gameId), adder.id(), adder.id(), LINK);
+    }
+
+    private Long uploadFor(String gameId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT min(id) FROM resource_metadata WHERE purpose = 'GAME_MEDIA' AND owner_entity_id = ?",
+                Long.class,
+                Long.parseLong(gameId));
+    }
+
+    private Long mediaOf(String gameId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT min(id) FROM game_media WHERE game_id = ?", Long.class, Long.parseLong(gameId));
+    }
+
+    private static void change(Account caller, String call) {
+        assertThat(mutationTypename(caller, call)).endsWith("Response");
+    }
+
+    private static Instant yesterday() {
+        return Instant.now().minus(1, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
+    }
+}

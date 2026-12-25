@@ -17,7 +17,7 @@ public interface GameParentArchiveLookup {
      */
     ArchivedParents lockArchived(Set<Long> leagueIds, Set<Long> groupIds);
 
-    /** The same answer read without locks: for display (GameViewerCan) only, never for a write decision. */
+    /** The same answer read without locks, so it can be old at once: never for a write that an archive refuses. */
     ArchivedParents archived(Set<Long> leagueIds, Set<Long> groupIds);
 
     /** The archived ones among the leagues and groups asked about. */

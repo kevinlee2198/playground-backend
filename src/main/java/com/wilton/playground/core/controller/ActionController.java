@@ -1,0 +1,62 @@
+package com.wilton.playground.core.controller;
+
+import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.SecurityConstants;
+import com.wilton.playground.common.shared.Action;
+import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
+import com.wilton.playground.core.service.GameActions;
+import com.wilton.playground.core.service.GameQuestion;
+import graphql.GraphQLContext;
+import graphql.schema.DataFetchingEnvironment;
+import java.util.concurrent.CompletableFuture;
+import org.dataloader.DataLoader;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.graphql.data.method.annotation.Argument;
+import org.springframework.graphql.data.method.annotation.ContextValue;
+import org.springframework.graphql.data.method.annotation.SchemaMapping;
+import org.springframework.graphql.execution.BatchLoaderRegistry;
+import org.springframework.web.bind.annotation.RestController;
+import reactor.core.publisher.Mono;
+
+@RestController
+class ActionController {
+
+    private static final String GAME_ACTIONS_LOADER = "gameActions";
+    private static final String PRINCIPAL_CONTEXT_KEY = "principal";
+
+    @Autowired
+    ActionController(GameActions gameActions, BatchLoaderRegistry batchLoaderRegistry) {
+        batchLoaderRegistry
+                .<GameQuestion, Boolean>forName(GAME_ACTIONS_LOADER)
+                .registerMappedBatchLoader((questions, environment) -> Mono.fromCallable(() -> gameActions.can(
+                        questions, environment.<GraphQLContext>getContext().get(PRINCIPAL_CONTEXT_KEY))));
+    }
+
+    @SchemaMapping(typeName = "Game", field = "can")
+    public CompletableFuture<Boolean> gameCan(
+            GameGraphQLDto game,
+            @Argument Action action,
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            DataFetchingEnvironment environment) {
+        return answer(GameQuestion.ofGame(game.getId(), action), principal, environment);
+    }
+
+    @SchemaMapping(typeName = "TeamInstance", field = "can")
+    public CompletableFuture<Boolean> teamCan(
+            TeamInstanceGraphQLDto team,
+            @Argument Action action,
+            @ContextValue(required = false) PlaygroundPrincipal principal,
+            DataFetchingEnvironment environment) {
+        return answer(GameQuestion.ofTeam(team.getGameId(), team.getId(), action), principal, environment);
+    }
+
+    private static CompletableFuture<Boolean> answer(
+            GameQuestion question, PlaygroundPrincipal principal, DataFetchingEnvironment environment) {
+        if (principal == null || SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id())) {
+            return CompletableFuture.completedFuture(false);
+        }
+        DataLoader<GameQuestion, Boolean> loader = environment.getDataLoader(GAME_ACTIONS_LOADER);
+        return loader.load(question);
+    }
+}

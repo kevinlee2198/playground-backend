@@ -685,7 +685,7 @@ extend type Mutation {
 
 extend type League {
   """
-  Admin-only (viewerCan.manageInvitations) (today: `viewerIsAdmin`); empty connection for everyone else.
+  Admin-only (`viewerIsAdmin`); empty connection for everyone else.
   Ordered newest first (id DESC); page with first/after.
 
   `status: null` lists every status. `SENT` leaves out invitations already
@@ -694,7 +694,7 @@ extend type League {
   """
   invitations(status: InvitationStatus = SENT, first: Int, after: String, last: Int, before: String): InvitationConnection!
   """
-  Admin-only (viewerCan.manageInvitations) (today: `viewerIsAdmin`); empty connection for everyone else.
+  Admin-only (`viewerIsAdmin`); empty connection for everyone else.
   Excludes revoked/expired/exhausted links unless includeInactive. Ordered newest first (id DESC); page with first/after.
   """
   inviteLinks(includeInactive: Boolean = false, first: Int, after: String, last: Int, before: String): InviteLinkConnection!
@@ -702,7 +702,7 @@ extend type League {
 
 extend type Group {
   """
-  Admin-only (viewerCan.manageInvitations) (today: `viewerIsAdmin`); empty connection for everyone else.
+  Admin-only (`viewerIsAdmin`); empty connection for everyone else.
   Ordered newest first (id DESC); page with first/after.
 
   `status: null` lists every status. `SENT` leaves out invitations already
@@ -711,7 +711,7 @@ extend type Group {
   """
   invitations(status: InvitationStatus = SENT, first: Int, after: String, last: Int, before: String): InvitationConnection!
   """
-  Admin-only (viewerCan.manageInvitations) (today: `viewerIsAdmin`); empty connection for everyone else.
+  Admin-only (`viewerIsAdmin`); empty connection for everyone else.
   Excludes revoked/expired/exhausted links unless includeInactive. Ordered newest first (id DESC); page with first/after.
   """
   inviteLinks(includeInactive: Boolean = false, first: Int, after: String, last: Int, before: String): InviteLinkConnection!

@@ -1,0 +1,574 @@
+package com.wilton.playground.core.service.impl;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import com.google.protobuf.Value;
+import com.wilton.playground.common.exception.GameReadOnlyException;
+import com.wilton.playground.common.exception.WrongStateException;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.SecurityUtil;
+import com.wilton.playground.common.security.service.PermissionService;
+import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
+import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
+import com.wilton.playground.common.security.service.dto.PermissionResource;
+import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.common.shared.Action;
+import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.common.shared.SportType;
+import com.wilton.playground.common.test.TestConstants;
+import com.wilton.playground.core.domain.Game;
+import com.wilton.playground.core.domain.sport.BasketballFormat;
+import com.wilton.playground.core.domain.sport.BasketballGameMetadata;
+import com.wilton.playground.core.domain.sport.TennisFormat;
+import com.wilton.playground.core.domain.sport.TennisGameMetadata;
+import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.repository.IndividualParticipantRepository;
+import com.wilton.playground.core.repository.TeamInstanceRepository;
+import com.wilton.playground.core.repository.TeamRosterRow;
+import com.wilton.playground.core.security.GamePermissionPrincipals;
+import com.wilton.playground.core.service.GameInviteeResolver;
+import com.wilton.playground.core.service.GameInviteeResolver.GameInvitees;
+import com.wilton.playground.core.service.GameMetadataService;
+import com.wilton.playground.core.service.GameOwnershipResolver;
+import com.wilton.playground.core.service.GameOwnershipResolver.GameOwnership;
+import com.wilton.playground.core.service.GameParentLocks;
+import com.wilton.playground.core.service.GameQuestion;
+import com.wilton.playground.core.service.GameResultPresence;
+import com.wilton.playground.core.service.GameWriteGate;
+import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import java.util.stream.StreamSupport;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mock;
+import org.mockito.MockitoAnnotations;
+import org.springframework.security.access.AccessDeniedException;
+
+class GameActionsImplTest {
+
+    private static final Long VIEWER_ID = 7L;
+    private static final Long OWNER_ID = 1L;
+    private static final Long GAME_ID = 100L;
+    private static final Long OTHER_GAME_ID = 101L;
+    private static final Long TEAM_ID = 10L;
+    private static final Long OTHER_TEAM_ID = 11L;
+
+    @Mock
+    private GameRepository gameRepository;
+
+    @Mock
+    private TeamInstanceRepository teamInstanceRepository;
+
+    @Mock
+    private IndividualParticipantRepository individualParticipantRepository;
+
+    @Mock
+    private GameMetadataService gameMetadataService;
+
+    @Mock
+    private GameOwnershipResolver gameOwnershipResolver;
+
+    @Mock
+    private GameInviteeResolver gameInviteeResolver;
+
+    @Mock
+    private GameResultPresence gameResultPresence;
+
+    @Mock
+    private GameWriteGate gameWriteGate;
+
+    @Mock
+    private GamePermissionPrincipals gamePermissionPrincipals;
+
+    @Mock
+    private PermissionService permissionService;
+
+    @Mock
+    private SelfJoinAcrossABlock selfJoinAcrossABlock;
+
+    private final Map<Long, Game> gamesById = new HashMap<>();
+    private final Set<PlaygroundResourceAction> denied = new HashSet<>();
+    private final List<PermissionActionsOnResource> asked = new ArrayList<>();
+    private final PlaygroundPrincipal viewer = TestConstants.principal(VIEWER_ID);
+
+    private GameActionsImpl gameActions;
+
+    @BeforeEach
+    void setUp() {
+        MockitoAnnotations.openMocks(this);
+        gameActions = new GameActionsImpl(
+                gameRepository,
+                teamInstanceRepository,
+                individualParticipantRepository,
+                gameMetadataService,
+                gameOwnershipResolver,
+                gameInviteeResolver,
+                gameResultPresence,
+                gameWriteGate,
+                gamePermissionPrincipals,
+                permissionService,
+                selfJoinAcrossABlock);
+        when(gameRepository.findAllById(any())).thenAnswer(invocation -> {
+            Iterable<Long> ids = invocation.getArgument(0);
+            return StreamSupport.stream(ids.spliterator(), false)
+                    .filter(gamesById::containsKey)
+                    .map(gamesById::get)
+                    .toList();
+        });
+        BasketballGameMetadata metadata = new BasketballGameMetadata();
+        metadata.setFormat(BasketballFormat.FIVE_ON_FIVE);
+        when(gameMetadataService.getGameMetadata(any(Game.class))).thenReturn(metadata);
+        when(gameOwnershipResolver.resolve(anyLong())).thenReturn(new GameOwnership(OWNER_ID, List.of()));
+        when(gameInviteeResolver.resolve(anyLong())).thenReturn(new GameInvitees(List.of(), List.of()));
+        when(gamePermissionPrincipals.build(viewer))
+                .thenReturn(PermissionPrincipal.builder()
+                        .id(VIEWER_ID.toString())
+                        .roles(Set.of("user"))
+                        .attributes(Map.of())
+                        .build());
+        when(permissionService.hasPermission(any(PermissionPrincipal.class), anyList()))
+                .thenAnswer(invocation -> {
+                    List<PermissionActionsOnResource> requests = invocation.getArgument(1);
+                    asked.addAll(requests);
+                    Map<PermissionResource, Map<PlaygroundResourceAction, Boolean>> answers = new HashMap<>();
+                    for (PermissionActionsOnResource request : requests) {
+                        answers.put(
+                                request.getResource(),
+                                request.getResourceActions().stream()
+                                        .collect(Collectors.toMap(
+                                                action -> action, action -> !denied.contains(action))));
+                    }
+                    return answers;
+                });
+    }
+
+    @Test
+    void manyQuestions_oneCall() {
+        game(GAME_ID, GameStatus.SCHEDULED, row(TEAM_ID, null), row(OTHER_TEAM_ID, null));
+        game(OTHER_GAME_ID, GameStatus.IN_PROGRESS);
+        Set<GameQuestion> questions = Stream.concat(
+                        Stream.of(GAME_ID, OTHER_GAME_ID)
+                                .flatMap(gameId ->
+                                        Stream.of(Action.values()).map(action -> GameQuestion.ofGame(gameId, action))),
+                        Stream.of(joinTeam(TEAM_ID), joinTeam(OTHER_TEAM_ID)))
+                .collect(Collectors.toSet());
+
+        Map<GameQuestion, Boolean> answers = gameActions.can(questions, viewer);
+
+        assertThat(answers).containsOnlyKeys(questions);
+        verify(permissionService, times(1)).hasPermission(any(PermissionPrincipal.class), anyList());
+    }
+
+    @Test
+    void everyRequestOfOneCall_hasItsOwnResourceId() {
+        game(GAME_ID, GameStatus.IN_PROGRESS, row(TEAM_ID, VIEWER_ID));
+        game(OTHER_GAME_ID, GameStatus.IN_PROGRESS, row(OTHER_TEAM_ID, null), row(12L, null));
+
+        gameActions.can(
+                Set.of(
+                        GameQuestion.ofGame(GAME_ID, Action.ENTER_STATS),
+                        GameQuestion.ofGame(GAME_ID, Action.ENTER_OWN_STATS),
+                        GameQuestion.ofGame(OTHER_GAME_ID, Action.ENTER_STATS),
+                        GameQuestion.ofTeam(OTHER_GAME_ID, OTHER_TEAM_ID, Action.JOIN),
+                        GameQuestion.ofTeam(OTHER_GAME_ID, 12L, Action.JOIN)),
+                viewer);
+
+        assertThat(asked)
+                .hasSize(5)
+                .extracting(request -> request.getResource().getId())
+                .doesNotHaveDuplicates();
+    }
+
+    @Test
+    void eachAnswer_followsItsOwnPolicyAnswer() {
+        game(GAME_ID, GameStatus.SCHEDULED);
+        denied.add(PlaygroundResourceAction.DELETE);
+
+        assertThat(answers(Action.UPDATE, Action.DELETE))
+                .containsExactlyInAnyOrderEntriesOf(Map.of(Action.UPDATE, true, Action.DELETE, false));
+    }
+
+    @Test
+    void nothingPossible_noCall() {
+        game(GAME_ID, GameStatus.FINALIZED, row(TEAM_ID, OWNER_ID));
+
+        assertThat(answers(Action.START, Action.END, Action.INVITE, Action.LEAVE, Action.ENTER_OWN_STATS))
+                .hasSize(5)
+                .doesNotContainValue(true);
+        assertThat(gameActions.can(Set.of(joinTeam(TEAM_ID)), viewer))
+                .containsExactly(Map.entry(joinTeam(TEAM_ID), false));
+        verifyNoInteractions(permissionService, gameOwnershipResolver, gameInviteeResolver, gameResultPresence);
+    }
+
+    @Test
+    void archived_onlyEditorsAndMedia_reachThePolicy() {
+        game(GAME_ID, GameStatus.COMPLETE);
+        archive(GAME_ID);
+
+        assertThat(answers(Action.UPDATE, Action.DELETE, Action.ENTER_STATS, Action.MANAGE_EDITORS, Action.ADD_MEDIA))
+                .containsExactlyInAnyOrderEntriesOf(Map.of(
+                        Action.UPDATE, false,
+                        Action.DELETE, false,
+                        Action.ENTER_STATS, false,
+                        Action.MANAGE_EDITORS, true,
+                        Action.ADD_MEDIA, true));
+        assertThat(asked).hasSize(2);
+    }
+
+    @Test
+    void archived_aCancelledGameMayBeDeleted_aForfeitedOneNot() {
+        game(GAME_ID, GameStatus.CANCELLED);
+        game(OTHER_GAME_ID, GameStatus.FORFEITED);
+        archive(GAME_ID, OTHER_GAME_ID);
+        GameQuestion cancelled = GameQuestion.ofGame(GAME_ID, Action.DELETE);
+        GameQuestion forfeited = GameQuestion.ofGame(OTHER_GAME_ID, Action.DELETE);
+
+        assertThat(gameActions.can(Set.of(cancelled, forfeited), viewer))
+                .containsExactlyInAnyOrderEntriesOf(Map.of(cancelled, true, forfeited, false));
+    }
+
+    @Test
+    void archived_onlyThatGameIsFrozen() {
+        game(GAME_ID, GameStatus.SCHEDULED);
+        game(OTHER_GAME_ID, GameStatus.SCHEDULED);
+        archive(OTHER_GAME_ID);
+        GameQuestion open = GameQuestion.ofGame(GAME_ID, Action.UPDATE);
+        GameQuestion frozen = GameQuestion.ofGame(OTHER_GAME_ID, Action.UPDATE);
+
+        assertThat(gameActions.can(Set.of(open, frozen), viewer))
+                .containsExactlyInAnyOrderEntriesOf(Map.of(open, true, frozen, false));
+    }
+
+    @Test
+    void blocks_areReadOnlyForAnAllowedJoin() {
+        game(GAME_ID, GameStatus.SCHEDULED, row(TEAM_ID, null), row(OTHER_TEAM_ID, null));
+        denied.add(PlaygroundResourceAction.ADD_USER);
+
+        assertThat(gameActions.can(Set.of(joinTeam(TEAM_ID), GameQuestion.ofGame(GAME_ID, Action.UPDATE)), viewer))
+                .containsEntry(joinTeam(TEAM_ID), false);
+        verifyNoInteractions(selfJoinAcrossABlock);
+
+        denied.clear();
+        assertThat(gameActions.can(Set.of(joinTeam(TEAM_ID), joinTeam(OTHER_TEAM_ID)), viewer))
+                .doesNotContainValue(false);
+        verify(selfJoinAcrossABlock, times(1)).stops(any(), any(), eq(VIEWER_ID));
+    }
+
+    @Test
+    void aBlock_stopsJoiningEveryTeam_andNothingElse() {
+        game(GAME_ID, GameStatus.SCHEDULED, row(TEAM_ID, null), row(OTHER_TEAM_ID, null));
+        when(selfJoinAcrossABlock.stops(any(), any(), eq(VIEWER_ID))).thenReturn(true);
+        GameQuestion update = GameQuestion.ofGame(GAME_ID, Action.UPDATE);
+
+        assertThat(gameActions.can(Set.of(joinTeam(TEAM_ID), joinTeam(OTHER_TEAM_ID), update), viewer))
+                .containsExactlyInAnyOrderEntriesOf(
+                        Map.of(joinTeam(TEAM_ID), false, joinTeam(OTHER_TEAM_ID), false, update, true));
+    }
+
+    @Test
+    void aMissingGameOrTeam_isAnsweredFalse() {
+        game(GAME_ID, GameStatus.SCHEDULED, row(TEAM_ID, null));
+        GameQuestion missingGame = GameQuestion.ofGame(999L, Action.UPDATE);
+        GameQuestion missingTeam = GameQuestion.ofTeam(GAME_ID, 998L, Action.JOIN);
+
+        assertThat(gameActions.can(Set.of(missingGame, missingTeam), viewer))
+                .containsExactlyInAnyOrderEntriesOf(Map.of(missingGame, false, missingTeam, false));
+        verifyNoInteractions(permissionService);
+    }
+
+    @Test
+    void aReportedResult_isToldToThePolicy() {
+        game(GAME_ID, GameStatus.SCHEDULED);
+        game(OTHER_GAME_ID, GameStatus.SCHEDULED);
+        when(gameResultPresence.gameIdsWithResult(anyCollection())).thenReturn(Set.of(OTHER_GAME_ID));
+
+        answers(Action.ENTER_STATS);
+        gameActions.can(Set.of(GameQuestion.ofGame(OTHER_GAME_ID, Action.ENTER_STATS)), viewer);
+
+        assertThat(asked)
+                .extracting(request -> request.getResource()
+                        .getAttributes()
+                        .get("game_result_reported")
+                        .getAttributeValue()
+                        .toValue()
+                        .getBoolValue())
+                .containsExactly(false, true);
+    }
+
+    @Test
+    void whatIsStoredAboutTheGame_decidesWhatIsPossible() {
+        game(GAME_ID, GameStatus.COMPLETE, row(TEAM_ID, 8L), row(TEAM_ID, 9L), row(OTHER_TEAM_ID, 12L));
+        TennisGameMetadata doubles = new TennisGameMetadata();
+        doubles.setFormat(TennisFormat.DOUBLES);
+        when(gameMetadataService.getGameMetadata(gamesById.get(GAME_ID))).thenReturn(doubles);
+        game(OTHER_GAME_ID, GameStatus.COMPLETE);
+        gamesById.get(OTHER_GAME_ID).setResultRecordedAt(Instant.EPOCH);
+        when(individualParticipantRepository.findUserIdsByGameId(OTHER_GAME_ID)).thenReturn(Set.of(VIEWER_ID));
+        GameQuestion finalizeLogged = GameQuestion.ofGame(OTHER_GAME_ID, Action.FINALIZE_RESULTS);
+        GameQuestion leaveAsSinglesPlayer = GameQuestion.ofGame(OTHER_GAME_ID, Action.LEAVE);
+
+        assertThat(gameActions.can(
+                        Set.of(joinTeam(TEAM_ID), joinTeam(OTHER_TEAM_ID), finalizeLogged, leaveAsSinglesPlayer),
+                        viewer))
+                .containsExactlyInAnyOrderEntriesOf(Map.of(
+                        joinTeam(TEAM_ID),
+                        false,
+                        joinTeam(OTHER_TEAM_ID),
+                        true,
+                        finalizeLogged,
+                        false,
+                        leaveAsSinglesPlayer,
+                        true));
+    }
+
+    @Test
+    void thePolicyIsToldWhoRunsTheGame_whoPlays_andWhoIsInvited() {
+        game(GAME_ID, GameStatus.IN_PROGRESS, row(TEAM_ID, 8L));
+        gamesById.get(GAME_ID).setLeagueId(20L);
+        gamesById.get(GAME_ID).setGroupId(21L);
+        when(gameOwnershipResolver.resolve(GAME_ID)).thenReturn(new GameOwnership(OWNER_ID, List.of(2L)));
+        when(gameInviteeResolver.resolve(GAME_ID)).thenReturn(new GameInvitees(List.of(3L), List.of(4L)));
+
+        gameActions.can(
+                Set.of(
+                        GameQuestion.ofGame(GAME_ID, Action.UPDATE),
+                        GameQuestion.ofGame(GAME_ID, Action.ENTER_STATS),
+                        GameQuestion.ofGame(GAME_ID, Action.ADD_MEDIA),
+                        joinTeam(TEAM_ID)),
+                viewer);
+
+        assertThat(told("game"))
+                .containsEntry("game_owner_id", "1")
+                .containsEntry("game_editor_ids", "2")
+                .containsEntry("game_league_id", "20")
+                .containsEntry("game_group_id", "21");
+        assertThat(told("basketball-stats"))
+                .containsEntry("game_owner_id", "1")
+                .containsEntry("game_editor_ids", "2")
+                .containsEntry("game_participant_ids", "8")
+                .containsEntry("game_league_id", "20")
+                .containsEntry("game_group_id", "21");
+        assertThat(told("game_media"))
+                .containsEntry("game_owner_id", "1")
+                .containsEntry("game_editor_ids", "2")
+                .containsEntry("game_participant_ids", "8");
+        assertThat(told("team-instance"))
+                .containsEntry("game_owner_id", "1")
+                .containsEntry("game_editor_ids", "2")
+                .containsEntry("game_pending_invitee_ids", "3")
+                .containsEntry("game_accepted_invitee_ids", "4")
+                .containsEntry("game_league_id", "20")
+                .containsEntry("game_group_id", "21");
+    }
+
+    @Nested
+    class Require {
+
+        private final GameQuestion start = GameQuestion.ofGame(GAME_ID, Action.START);
+        private final GameQuestion update = GameQuestion.ofGame(GAME_ID, Action.UPDATE);
+
+        @Test
+        void refusesByPolicyFirst_thenByTheArchive_thenByTheState() {
+            game(GAME_ID, GameStatus.IN_PROGRESS);
+            denied.add(PlaygroundResourceAction.START);
+
+            assertThatThrownBy(() -> require(archived(), start)).isInstanceOf(AccessDeniedException.class);
+
+            denied.clear();
+            assertThatThrownBy(() -> require(archived(), start)).isInstanceOf(GameReadOnlyException.class);
+            assertThatThrownBy(() -> require(open(), start)).isInstanceOf(WrongStateException.class);
+        }
+
+        @Test
+        void anAnonymousCaller_isRefusedByThePolicyToo() {
+            game(GAME_ID, GameStatus.IN_PROGRESS);
+            denied.add(PlaygroundResourceAction.UPDATE);
+            denied.add(PlaygroundResourceAction.CREATE);
+            Game game = gamesById.get(GAME_ID);
+            PlaygroundPrincipal anonymous = SecurityUtil.getAnonymousUser();
+            when(gamePermissionPrincipals.build(anonymous))
+                    .thenReturn(PermissionPrincipal.builder()
+                            .id(anonymous.id().toString())
+                            .roles(Set.of("anonymous"))
+                            .attributes(Map.of())
+                            .build());
+
+            assertThatThrownBy(() -> gameActions.require(Set.of(update), game, open(), anonymous))
+                    .isInstanceOf(AccessDeniedException.class);
+            assertThatThrownBy(
+                            () -> gameActions.require(GameQuestion.ofGame(GAME_ID, Action.ADD_MEDIA), game, anonymous))
+                    .isInstanceOf(AccessDeniedException.class);
+        }
+
+        @Test
+        void oneAllowedQuestion_isEnough() {
+            game(GAME_ID, GameStatus.IN_PROGRESS);
+            denied.add(PlaygroundResourceAction.DELETE);
+
+            assertThatCode(() -> require(open(), GameQuestion.ofGame(GAME_ID, Action.DELETE), start, update))
+                    .doesNotThrowAnyException();
+        }
+
+        @Test
+        void questionsThatEachFailAnotherCheck_areNotEnough() {
+            game(GAME_ID, GameStatus.IN_PROGRESS);
+            denied.add(PlaygroundResourceAction.UPDATE);
+
+            assertThatThrownBy(() -> require(open(), start, update)).isInstanceOf(WrongStateException.class);
+        }
+
+        @Test
+        void archived_aCancelledGameMayBeDeleted_aForfeitedOneNot() {
+            GameQuestion delete = GameQuestion.ofGame(GAME_ID, Action.DELETE);
+
+            game(GAME_ID, GameStatus.CANCELLED);
+            assertThatCode(() -> require(archived(), delete)).doesNotThrowAnyException();
+
+            game(GAME_ID, GameStatus.FORFEITED);
+            assertThatThrownBy(() -> require(archived(), delete)).isInstanceOf(GameReadOnlyException.class);
+        }
+
+        @Test
+        void readsTheLockedGameAndTheParentLock_neverTheLoaderOrTheGate() {
+            game(GAME_ID, GameStatus.SCHEDULED);
+            Game locked = TestConstants.game(GAME_ID, SportType.BASKETBALL, GameStatus.IN_PROGRESS);
+
+            assertThatThrownBy(() -> gameActions.require(Set.of(start), locked, open(), viewer))
+                    .isInstanceOf(WrongStateException.class);
+            verifyNoInteractions(gameRepository, gameWriteGate);
+        }
+
+        @Test
+        void aReportedResult_isToldToThePolicy() {
+            game(GAME_ID, GameStatus.SCHEDULED);
+            when(gameResultPresence.gameIdsWithResult(Set.of(GAME_ID))).thenReturn(Set.of(GAME_ID));
+
+            require(open(), GameQuestion.ofGame(GAME_ID, Action.ENTER_STATS));
+
+            assertThat(asked)
+                    .singleElement()
+                    .extracting(request -> request.getResource()
+                            .getAttributes()
+                            .get("game_result_reported")
+                            .getAttributeValue()
+                            .toValue()
+                            .getBoolValue())
+                    .isEqualTo(true);
+        }
+
+        @Test
+        void aBlock_stopsJoining() {
+            game(GAME_ID, GameStatus.SCHEDULED, row(TEAM_ID, null));
+            when(selfJoinAcrossABlock.stops(any(), any(), eq(VIEWER_ID))).thenReturn(true);
+
+            assertThatThrownBy(() -> require(open(), joinTeam(TEAM_ID))).isInstanceOf(WrongStateException.class);
+        }
+
+        private void require(GameParentLock parentLock, GameQuestion... anyOf) {
+            gameActions.require(Set.of(anyOf), gamesById.get(GAME_ID), parentLock, viewer);
+        }
+
+        private GameParentLock open() {
+            return GameParentLocks.writable(List.of(GAME_ID));
+        }
+
+        private GameParentLock archived() {
+            return GameParentLocks.parentLock(Set.of(GAME_ID), gamesById.get(GAME_ID));
+        }
+    }
+
+    @Nested
+    class RequireWithoutAParentLock {
+
+        private final GameQuestion enterStats = GameQuestion.ofGame(GAME_ID, Action.ENTER_STATS);
+        private final GameQuestion addMedia = GameQuestion.ofGame(GAME_ID, Action.ADD_MEDIA);
+
+        @Test
+        void anActionThatAnArchiveRefuses_isNotTaken() {
+            game(GAME_ID, GameStatus.FINALIZED);
+
+            assertThatThrownBy(() -> require(enterStats)).isInstanceOf(IllegalArgumentException.class);
+            assertThatCode(() -> require(addMedia)).doesNotThrowAnyException();
+        }
+
+        @Test
+        void decidesOnTheGivenGame_neverOnTheLoader() {
+            game(GAME_ID, GameStatus.IN_PROGRESS);
+            Game given = TestConstants.game(GAME_ID, SportType.BASKETBALL, GameStatus.SCHEDULED);
+
+            assertThatThrownBy(() -> gameActions.require(addMedia, given, viewer))
+                    .isInstanceOf(WrongStateException.class);
+            verifyNoInteractions(gameRepository);
+        }
+
+        private void require(GameQuestion question) {
+            gameActions.require(question, gamesById.get(GAME_ID), viewer);
+        }
+    }
+
+    private Map<String, String> told(String kind) {
+        PermissionResource resource = asked.stream()
+                .map(PermissionActionsOnResource::getResource)
+                .filter(candidate -> candidate.getKind().equals(kind))
+                .findFirst()
+                .orElseThrow();
+        return resource.getAttributes().entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, attribute -> {
+            Value value = attribute.getValue().getAttributeValue().toValue();
+            return value.hasListValue()
+                    ? value.getListValue().getValuesList().stream()
+                            .map(Value::getStringValue)
+                            .collect(Collectors.joining(","))
+                    : value.getStringValue();
+        }));
+    }
+
+    private Map<Action, Boolean> answers(Action... actions) {
+        Set<GameQuestion> questions = Stream.of(actions)
+                .map(action -> GameQuestion.ofGame(GAME_ID, action))
+                .collect(Collectors.toSet());
+        return gameActions.can(questions, viewer).entrySet().stream()
+                .collect(Collectors.toMap(answer -> answer.getKey().action(), Map.Entry::getValue));
+    }
+
+    private void game(Long id, GameStatus status, TeamRosterRow... rosterRows) {
+        gamesById.put(id, TestConstants.game(id, SportType.BASKETBALL, status));
+        when(teamInstanceRepository.findRosterRowsByGameId(id)).thenReturn(List.of(rosterRows));
+        when(individualParticipantRepository.findUserIdsByGameId(id)).thenReturn(Set.of());
+    }
+
+    private void archive(Long... gameIds) {
+        when(gameWriteGate.readOnlyGameIds(anyCollection())).thenReturn(Set.of(gameIds));
+    }
+
+    private static GameQuestion joinTeam(Long teamId) {
+        return GameQuestion.ofTeam(GAME_ID, teamId, Action.JOIN);
+    }
+
+    private static TeamRosterRow row(Long teamInstanceId, Long userId) {
+        TeamRosterRow row = mock(TeamRosterRow.class);
+        when(row.getTeamInstanceId()).thenReturn(teamInstanceId);
+        when(row.getUserId()).thenReturn(userId);
+        return row;
+    }
+}

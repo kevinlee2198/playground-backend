@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 class StatsSaveStatementsIntegrationTest extends AbstractGameRecordingIntegrationTest {
@@ -16,20 +17,25 @@ class StatsSaveStatementsIntegrationTest extends AbstractGameRecordingIntegratio
     private static final int WHOLE_TEAM = 30;
 
     @Test
-    void savingAWholeTeam_readsTheSaversRolesAsOftenAsSavingOneRow() {
+    void savingAWholeTeam_readsAsOftenAsSavingTwoRows() {
         Account owner = account("sss-owner");
-        List<Account> players = IntStream.range(0, WHOLE_TEAM)
-                .mapToObj(number -> account("sss-player-" + number))
+        List<Account> players = Stream.concat(
+                        Stream.of(owner),
+                        IntStream.range(1, WHOLE_TEAM).mapToObj(number -> account("sss-player-" + number)))
                 .toList();
         String gameId = startedGameOf(owner, players);
+        statementsOfSaving(owner, gameId, players);
 
-        Statements oneRow = statementsOfSaving(owner, gameId, players.subList(0, 1));
+        Statements twoRows = statementsOfSaving(owner, gameId, players.subList(0, 2));
         Statements wholeTeam = statementsOfSaving(owner, gameId, players);
 
-        assertThat(roleLookups(oneRow)).as("saving one row: %s", oneRow).isPositive();
+        assertThat(roleLookups(twoRows)).as("saving two rows: %s", twoRows).isPositive();
         assertThat(roleLookups(wholeTeam))
                 .as("saving %d rows: %s", WHOLE_TEAM, wholeTeam)
-                .isEqualTo(roleLookups(oneRow));
+                .isEqualTo(roleLookups(twoRows));
+        assertThat(reads(wholeTeam))
+                .as("saving %d rows: %s", WHOLE_TEAM, wholeTeam)
+                .isEqualTo(reads(twoRows));
     }
 
     private static Statements statementsOfSaving(Account owner, String gameId, List<Account> players) {
@@ -40,6 +46,12 @@ class StatsSaveStatementsIntegrationTest extends AbstractGameRecordingIntegratio
                         .path("saveBasketballStats.stats")
                         .entityList(Object.class)
                         .hasSize(players.size()));
+    }
+
+    private static long reads(Statements statements) {
+        return statements.statements().stream()
+                .filter(statement -> statement.sql().startsWith("select"))
+                .count();
     }
 
     private static long roleLookups(Statements statements) {

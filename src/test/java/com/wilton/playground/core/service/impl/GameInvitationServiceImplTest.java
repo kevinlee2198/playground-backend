@@ -7,6 +7,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -22,6 +24,7 @@ import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionActionsOnResource;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
@@ -33,11 +36,13 @@ import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.exception.GameParentLockMismatchException;
 import com.wilton.playground.core.repository.GameInvitationRepository;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameInvitationService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParentLocks;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
+import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
 import com.wilton.playground.core.service.dto.SentGameInvitations;
@@ -61,7 +66,6 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
-import org.springframework.security.access.AccessDeniedException;
 
 class GameInvitationServiceImplTest {
 
@@ -97,6 +101,9 @@ class GameInvitationServiceImplTest {
     @Mock
     private GameEventPublisher gameEventPublisher;
 
+    @Mock
+    private GameActions gameActions;
+
     @BeforeEach
     void setUp() {
         MockitoAnnotations.openMocks(this);
@@ -112,7 +119,8 @@ class GameInvitationServiceImplTest {
                 followService,
                 applicationEventPublisher,
                 gameWriteGate,
-                gameEventPublisher);
+                gameEventPublisher,
+                gameActions);
     }
 
     @Nested
@@ -128,7 +136,6 @@ class GameInvitationServiceImplTest {
 
             when(gameRepository.findWithLockById(gameId)).thenReturn(Optional.of(game));
             stubOwnershipResolve(gameId, ownerId);
-            stubPermissionAllowed(PlaygroundResourceAction.SEND_INVITATION);
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(gameId))
                     .thenReturn(Set.of());
 
@@ -158,24 +165,6 @@ class GameInvitationServiceImplTest {
         }
 
         @Test
-        void gameIsComplete_throwsWrongStateException() {
-            Long gameId = 1L;
-            Long ownerId = 1L;
-            Game game = createGame(gameId);
-            game.setGameStatus(GameStatus.COMPLETE);
-
-            when(gameRepository.findWithLockById(gameId)).thenReturn(Optional.of(game));
-            stubOwnershipResolve(gameId, ownerId);
-            stubPermissionAllowed(PlaygroundResourceAction.SEND_INVITATION);
-
-            assertThatThrownBy(() -> gameInvitationService.sendInvitations(
-                            gameId, List.of(2L), TestConstants.principal(ownerId)))
-                    .isInstanceOf(WrongStateException.class);
-
-            verify(gameInvitationRepository, never()).save(any());
-        }
-
-        @Test
         void selfInvitation_isNotInvited() {
             Long gameId = 1L;
             Long ownerId = 1L;
@@ -183,7 +172,6 @@ class GameInvitationServiceImplTest {
 
             when(gameRepository.findWithLockById(gameId)).thenReturn(Optional.of(game));
             stubOwnershipResolve(gameId, ownerId);
-            stubPermissionAllowed(PlaygroundResourceAction.SEND_INVITATION);
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(gameId))
                     .thenReturn(Set.of());
 
@@ -202,7 +190,6 @@ class GameInvitationServiceImplTest {
 
             when(gameRepository.findWithLockById(gameId)).thenReturn(Optional.of(game));
             stubOwnershipResolve(gameId, gameOwnerId);
-            stubPermissionAllowed(PlaygroundResourceAction.SEND_INVITATION);
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(gameId))
                     .thenReturn(Set.of());
 
@@ -223,7 +210,6 @@ class GameInvitationServiceImplTest {
             when(gameRepository.findWithLockById(gameId)).thenReturn(Optional.of(game));
             when(gameOwnershipResolver.resolve(gameId))
                     .thenReturn(new GameOwnershipResolver.GameOwnership(ownerId, List.of(editorId)));
-            stubPermissionAllowed(PlaygroundResourceAction.SEND_INVITATION);
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(gameId))
                     .thenReturn(Set.of());
 
@@ -242,7 +228,6 @@ class GameInvitationServiceImplTest {
 
             when(gameRepository.findWithLockById(gameId)).thenReturn(Optional.of(game));
             stubOwnershipResolve(gameId, ownerId);
-            stubPermissionAllowed(PlaygroundResourceAction.SEND_INVITATION);
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(gameId))
                     .thenReturn(Set.of());
             when(playgroundUserRepository.findById(inviteeId)).thenReturn(Optional.of(createUser(inviteeId)));
@@ -260,7 +245,6 @@ class GameInvitationServiceImplTest {
 
             when(gameRepository.findWithLockById(gameId)).thenReturn(Optional.of(game));
             stubOwnershipResolve(gameId, ownerId);
-            stubPermissionAllowed(PlaygroundResourceAction.SEND_INVITATION);
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(gameId))
                     .thenReturn(Set.of(inviteeId));
             when(playgroundUserRepository.findById(inviteeId)).thenReturn(Optional.of(createUser(inviteeId)));
@@ -278,7 +262,6 @@ class GameInvitationServiceImplTest {
 
             when(gameRepository.findWithLockById(gameId)).thenReturn(Optional.of(game));
             stubOwnershipResolve(gameId, ownerId);
-            stubPermissionAllowed(PlaygroundResourceAction.SEND_INVITATION);
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(gameId))
                     .thenReturn(Set.of());
             when(playgroundUserRepository.findById(inviteeId)).thenReturn(Optional.of(createUser(inviteeId)));
@@ -307,7 +290,6 @@ class GameInvitationServiceImplTest {
 
             when(gameRepository.findWithLockById(gameId)).thenReturn(Optional.of(game));
             stubOwnershipResolve(gameId, ownerId);
-            stubPermissionAllowed(PlaygroundResourceAction.SEND_INVITATION);
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(gameId))
                     .thenReturn(Set.of());
             when(playgroundUserRepository.findById(inviteeId)).thenReturn(Optional.of(createUser(inviteeId)));
@@ -342,7 +324,6 @@ class GameInvitationServiceImplTest {
 
             when(gameRepository.findWithLockById(gameId)).thenReturn(Optional.of(game));
             stubOwnershipResolve(gameId, ownerId);
-            stubPermissionAllowed(PlaygroundResourceAction.SEND_INVITATION);
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(gameId))
                     .thenReturn(Set.of());
             when(playgroundUserRepository.findById(inviteeId)).thenReturn(Optional.of(createUser(inviteeId)));
@@ -390,7 +371,6 @@ class GameInvitationServiceImplTest {
 
             when(gameRepository.findWithLockById(gameId)).thenReturn(Optional.of(game));
             stubOwnershipResolve(gameId, ownerId);
-            stubPermissionAllowed(PlaygroundResourceAction.SEND_INVITATION);
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(gameId))
                     .thenReturn(Set.of());
 
@@ -427,7 +407,6 @@ class GameInvitationServiceImplTest {
         void sendMany_databaseFailureForOnePerson_failsTheWholeCall() {
             when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(createGame(1L)));
             stubOwnershipResolve(1L, 1L);
-            stubPermissionAllowed(PlaygroundResourceAction.SEND_INVITATION);
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(1L)).thenReturn(Set.of());
             stubInvitable(1L, 1L, 2L);
             stubInvitable(1L, 1L, 3L);
@@ -440,18 +419,24 @@ class GameInvitationServiceImplTest {
         }
 
         @Test
-        void sendMany_locksTheParentBeforeTheGameLoad() {
-            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(createGame(1L)));
+        void sendMany_locksTheParentThenTheGame_thenRequiresInvite() {
+            Game game = createGame(1L);
+            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
             stubOwnershipResolve(1L, 1L);
-            stubPermissionAllowed(PlaygroundResourceAction.SEND_INVITATION);
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(1L)).thenReturn(Set.of());
             stubInvitable(1L, 1L, 2L);
 
             gameInvitationService.sendInvitations(1L, List.of(2L), TestConstants.principal(1L));
 
-            InOrder order = inOrder(gameWriteGate, gameRepository, gameInvitationRepository);
+            InOrder order = inOrder(gameWriteGate, gameRepository, gameActions, gameInvitationRepository);
             order.verify(gameWriteGate).lockParentsOf(List.of(1L));
             order.verify(gameRepository).findWithLockById(1L);
+            order.verify(gameActions)
+                    .require(
+                            eq(Set.of(GameQuestion.ofGame(1L, Action.INVITE))),
+                            same(game),
+                            eq(GameParentLocks.writable(List.of(1L))),
+                            eq(TestConstants.principal(1L)));
             order.verify(gameInvitationRepository).save(any(GameInvitation.class));
         }
 
@@ -459,7 +444,6 @@ class GameInvitationServiceImplTest {
         void sendMany_readOnly_noInvitationWritten_noNotification() {
             readOnlyLeagueGame(1L);
             stubOwnershipResolve(1L, 1L);
-            stubPermissionAllowed(PlaygroundResourceAction.SEND_INVITATION);
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(1L)).thenReturn(Set.of());
             stubInvitable(1L, 1L, 2L);
             stubInvitable(1L, 1L, 3L);
@@ -471,40 +455,15 @@ class GameInvitationServiceImplTest {
         }
 
         @Test
-        void sendMany_readOnly_finalizedGame_throwsGameReadOnly_notGameComplete() {
-            Game game = readOnlyLeagueGame(1L);
-            game.setGameStatus(GameStatus.FINALIZED);
-            stubOwnershipResolve(1L, 1L);
-            stubPermissionAllowed(PlaygroundResourceAction.SEND_INVITATION);
-
-            assertReadOnly(() -> gameInvitationService.sendInvitations(1L, List.of(2L), TestConstants.principal(1L)));
-            verify(gameInvitationRepository, never()).save(any());
-            verifyNoInteractions(applicationEventPublisher);
-        }
-
-        @Test
-        void sendMany_readOnly_notAnOrganizer_throwsAccessDenied_notReadOnly() {
-            readOnlyLeagueGame(1L);
-            stubOwnershipResolve(1L, 1L);
-            stubPermissionDenied(PlaygroundResourceAction.SEND_INVITATION);
-
-            assertThatThrownBy(
-                            () -> gameInvitationService.sendInvitations(1L, List.of(2L), TestConstants.principal(3L)))
-                    .isInstanceOf(AccessDeniedException.class);
-            verify(gameInvitationRepository, never()).save(any());
-        }
-
-        @Test
         void sendMany_lockedGameNotCoveredByThePreRead_throwsMismatch() {
             when(gameWriteGate.lockParentsOf(List.of(1L))).thenReturn(new GameParentLock(Map.of(), Set.of()));
             when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(createGame(1L)));
             stubOwnershipResolve(1L, 1L);
-            stubPermissionAllowed(PlaygroundResourceAction.SEND_INVITATION);
 
             assertThatThrownBy(
                             () -> gameInvitationService.sendInvitations(1L, List.of(2L), TestConstants.principal(1L)))
                     .isInstanceOf(GameParentLockMismatchException.class);
-            verifyNoInteractions(permissionService);
+            verifyNoInteractions(gameActions);
             verify(gameInvitationRepository, never()).save(any());
         }
     }
@@ -518,13 +477,7 @@ class GameInvitationServiceImplTest {
         void allowEverything() {
             when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(createGame(1L)));
             stubOwnershipResolve(1L, 1L);
-            when(permissionService.hasPermission(
-                            any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
-                    .thenReturn(Map.of(
-                            PlaygroundResourceAction.SEND_INVITATION,
-                            true,
-                            PlaygroundResourceAction.CANCEL_INVITATION,
-                            true));
+            stubPermissionAllowed(PlaygroundResourceAction.CANCEL_INVITATION);
             when(gameParticipantUserIdResolver.resolveParticipantUserIds(1L)).thenReturn(Set.of());
             stubInvitable(1L, 1L, 2L);
             stubInvitable(1L, 1L, 3L);
@@ -945,11 +898,6 @@ class GameInvitationServiceImplTest {
                 .thenReturn(Map.of(action, true));
     }
 
-    private void stubPermissionDenied(PlaygroundResourceAction action) {
-        when(permissionService.hasPermission(any(PermissionPrincipal.class), any(PermissionActionsOnResource.class)))
-                .thenReturn(Map.of(action, false));
-    }
-
     private void stubInvitable(Long gameId, Long inviterId, Long inviteeId) {
         when(playgroundUserRepository.findById(inviteeId)).thenReturn(Optional.of(createUser(inviteeId)));
         when(followService.isEitherUserBlocked(inviterId, inviteeId)).thenReturn(false);
@@ -965,6 +913,9 @@ class GameInvitationServiceImplTest {
         game.setLeagueId(7L);
         when(gameRepository.findWithLockById(id)).thenReturn(Optional.of(game));
         when(gameWriteGate.lockParentsOf(List.of(id))).thenReturn(parentLock(Set.of(id), game));
+        doThrow(new GameReadOnlyException())
+                .when(gameActions)
+                .require(any(), same(game), eq(parentLock(Set.of(id), game)), any());
         return game;
     }
 

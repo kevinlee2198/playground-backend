@@ -4,7 +4,6 @@ import static com.wilton.playground.common.security.SecurityUtil.canUserPerformA
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
-import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
@@ -15,16 +14,19 @@ import com.wilton.playground.common.security.queryplan.QueryPlanResult;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMedia;
 import com.wilton.playground.core.domain.MediaSource;
 import com.wilton.playground.core.domain.MediaType;
 import com.wilton.playground.core.repository.GameMediaRepository;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameMediaService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
+import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.LinkSubmissionRateLimiter;
 import com.wilton.playground.core.service.ResolveUrlRateLimiter;
@@ -47,7 +49,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
 import org.springframework.data.jpa.domain.Specification;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -73,7 +74,7 @@ class GameMediaServiceImpl implements GameMediaService {
     private final GameParticipantUserIdResolver gameParticipantUserIdResolver;
     private final GameOwnershipResolver gameOwnershipResolver;
     private final GameService gameService;
-    private final GameMediaCreateCheck gameMediaCreateCheck;
+    private final GameActions gameActions;
     private final GameEventPublisher gameEventPublisher;
 
     @Autowired
@@ -89,7 +90,7 @@ class GameMediaServiceImpl implements GameMediaService {
             GameParticipantUserIdResolver gameParticipantUserIdResolver,
             GameOwnershipResolver gameOwnershipResolver,
             GameService gameService,
-            GameMediaCreateCheck gameMediaCreateCheck,
+            GameActions gameActions,
             GameEventPublisher gameEventPublisher) {
         this.gameMediaRepository = gameMediaRepository;
         this.gameRepository = gameRepository;
@@ -102,15 +103,14 @@ class GameMediaServiceImpl implements GameMediaService {
         this.gameParticipantUserIdResolver = gameParticipantUserIdResolver;
         this.gameOwnershipResolver = gameOwnershipResolver;
         this.gameService = gameService;
-        this.gameMediaCreateCheck = gameMediaCreateCheck;
+        this.gameActions = gameActions;
         this.gameEventPublisher = gameEventPublisher;
     }
 
     @Override
     public UrlResolutionResult resolveUrl(String rawUrl, Long gameId, PlaygroundPrincipal principal) {
         Game game = requireReadableGame(gameId, principal);
-        authorizeCreateAction(game, principal);
-        validateGameStatusForMedia(game);
+        requireMayAddMedia(game, principal);
         resolveUrlRateLimiter.checkRateLimit(principal.id());
 
         return urlResolutionService.resolve(rawUrl);
@@ -120,8 +120,7 @@ class GameMediaServiceImpl implements GameMediaService {
     @Transactional
     public GameMedia addGameMediaLink(UrlResolutionResult resolution, Long gameId, PlaygroundPrincipal principal) {
         Game game = requireReadableGame(gameId, principal);
-        authorizeCreateAction(game, principal);
-        validateGameStatusForMedia(game);
+        requireMayAddMedia(game, principal);
 
         Optional<GameMedia> existing = gameMediaRepository.findByUrlAndGame_Id(resolution.resolvedUrl(), gameId);
         if (existing.isPresent()) {
@@ -148,8 +147,7 @@ class GameMediaServiceImpl implements GameMediaService {
         ResourceMetadata pending =
                 resourceService.lockPendingUpload(resourceId, UploadPurpose.GAME_MEDIA, null, principal);
         Game game = requireReadableGame(pending.getOwnerEntityId(), principal);
-        authorizeCreateAction(game, principal);
-        validateGameStatusForMedia(game);
+        requireMayAddMedia(game, principal);
         ResourceMetadata resource = resourceService.verifyAndPromote(pending, null);
 
         MediaType type = determineMediaTypeFromMime(resource.getMimeType());
@@ -250,34 +248,20 @@ class GameMediaServiceImpl implements GameMediaService {
                 .findById(gameId)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_ENTITY_NAME, "id", gameId));
         if (!gameService.isReadable(game, principal)) {
-            logDenied(principal, gameId, PlaygroundResourceAction.READ, "NOT_FOUND");
+            log.warn(
+                    "authz_denied principalId={} kind={} id={} action={} outcome={}",
+                    principal.id(),
+                    GAME_ENTITY_NAME,
+                    gameId,
+                    PlaygroundResourceAction.READ,
+                    "NOT_FOUND");
             throw new ResourceNotFoundException(GAME_ENTITY_NAME, "id", gameId);
         }
         return game;
     }
 
-    private void validateGameStatusForMedia(Game game) {
-        if (!MEDIA_ADD_STATUSES.contains(game.getGameStatus())) {
-            throw new WrongStateException();
-        }
-    }
-
-    private static void logDenied(
-            PlaygroundPrincipal principal, Long gameId, PlaygroundResourceAction action, String outcome) {
-        log.warn(
-                "authz_denied principalId={} kind={} id={} action={} outcome={}",
-                principal.id(),
-                GAME_ENTITY_NAME,
-                gameId,
-                action,
-                outcome);
-    }
-
-    private void authorizeCreateAction(Game game, PlaygroundPrincipal principal) {
-        if (!gameMediaCreateCheck.allows(game, principal)) {
-            logDenied(principal, game.getId(), PlaygroundResourceAction.CREATE, "DENIED");
-            throw new AccessDeniedException("User cannot CREATE on " + GAME_MEDIA_ENTITY_NAME);
-        }
+    private void requireMayAddMedia(Game game, PlaygroundPrincipal principal) {
+        gameActions.require(GameQuestion.ofGame(game.getId(), Action.ADD_MEDIA), game, principal);
     }
 
     private MediaType determineMediaTypeFromMime(String mimeType) {

@@ -28,7 +28,6 @@ import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.GameShareTokenRow;
 import com.wilton.playground.core.security.ShareTokens;
 import com.wilton.playground.core.service.FollowingActivityFeedService;
-import com.wilton.playground.core.service.GameCapabilityService;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameService;
@@ -68,9 +67,6 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
 
     @MockitoBean
     private GameLifecycleService gameLifecycleService;
-
-    @MockitoBean
-    private GameCapabilityService gameCapabilityService;
 
     @MockitoBean
     private GameMetadataService gameMetadataService;

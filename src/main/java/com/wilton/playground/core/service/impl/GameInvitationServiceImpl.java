@@ -11,26 +11,26 @@ import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
 import com.wilton.playground.common.security.service.PermissionService;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
-import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameInvitation;
 import com.wilton.playground.core.domain.GameInvitationStatus;
 import com.wilton.playground.core.repository.GameInvitationRepository;
 import com.wilton.playground.core.repository.GameRepository;
+import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameInvitationService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantUserIdResolver;
+import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
-import com.wilton.playground.core.service.GameWriteKind;
 import com.wilton.playground.core.service.dto.SentGameInvitations;
 import com.wilton.playground.core.service.dto.event.GameInvitationNotificationEvent;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -49,9 +49,6 @@ class GameInvitationServiceImpl implements GameInvitationService {
 
     private static final Logger log = LoggerFactory.getLogger(GameInvitationServiceImpl.class);
 
-    private static final EnumSet<GameStatus> INVITATION_BLOCKED_STATUSES =
-            EnumSet.of(GameStatus.COMPLETE, GameStatus.FINALIZED);
-
     private final GameInvitationRepository gameInvitationRepository;
     private final GameRepository gameRepository;
     private final PlaygroundUserRepository playgroundUserRepository;
@@ -62,6 +59,7 @@ class GameInvitationServiceImpl implements GameInvitationService {
     private final ApplicationEventPublisher applicationEventPublisher;
     private final GameWriteGate gameWriteGate;
     private final GameEventPublisher gameEventPublisher;
+    private final GameActions gameActions;
 
     @Autowired
     GameInvitationServiceImpl(
@@ -74,7 +72,8 @@ class GameInvitationServiceImpl implements GameInvitationService {
             FollowService followService,
             ApplicationEventPublisher applicationEventPublisher,
             GameWriteGate gameWriteGate,
-            GameEventPublisher gameEventPublisher) {
+            GameEventPublisher gameEventPublisher,
+            GameActions gameActions) {
         this.gameInvitationRepository = gameInvitationRepository;
         this.gameRepository = gameRepository;
         this.playgroundUserRepository = playgroundUserRepository;
@@ -85,6 +84,7 @@ class GameInvitationServiceImpl implements GameInvitationService {
         this.applicationEventPublisher = applicationEventPublisher;
         this.gameWriteGate = gameWriteGate;
         this.gameEventPublisher = gameEventPublisher;
+        this.gameActions = gameActions;
     }
 
     @Override
@@ -95,21 +95,9 @@ class GameInvitationServiceImpl implements GameInvitationService {
                 .findWithLockById(gameId)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
         parentLock.requireCovers(game);
+        gameActions.require(Set.of(GameQuestion.ofGame(gameId, Action.INVITE)), game, parentLock, principal);
 
         var ownership = gameOwnershipResolver.resolve(gameId);
-        canUserPerformActionStrict(
-                permissionService,
-                principal,
-                GAME_RESOURCE_NAME,
-                game,
-                PlaygroundResourceAction.SEND_INVITATION,
-                ResourceAttributeEnrichers.gameOwnership(ownership.ownerId(), ownership.editorIds()));
-        parentLock.requireWritable(gameId, GameWriteKind.INVITE);
-
-        if (INVITATION_BLOCKED_STATUSES.contains(game.getGameStatus())) {
-            throw new WrongStateException();
-        }
-
         Set<Long> participantUserIds = gameParticipantUserIdResolver.resolveParticipantUserIds(gameId);
 
         List<GameInvitation> invitations = new ArrayList<>();

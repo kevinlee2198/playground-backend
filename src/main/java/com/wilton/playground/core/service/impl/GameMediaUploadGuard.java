@@ -2,9 +2,11 @@ package com.wilton.playground.core.service.impl;
 
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
+import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.repository.GameRepository;
-import com.wilton.playground.core.service.GameMediaService;
+import com.wilton.playground.core.service.GameActions;
+import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.resource.domain.UploadPurpose;
 import com.wilton.playground.resource.service.UploadTargetDecision;
@@ -24,14 +26,13 @@ class GameMediaUploadGuard implements UploadTargetGuard {
 
     private final GameRepository gameRepository;
     private final GameService gameService;
-    private final GameMediaCreateCheck gameMediaCreateCheck;
+    private final GameActions gameActions;
 
     @Autowired
-    GameMediaUploadGuard(
-            GameRepository gameRepository, GameService gameService, GameMediaCreateCheck gameMediaCreateCheck) {
+    GameMediaUploadGuard(GameRepository gameRepository, GameService gameService, GameActions gameActions) {
         this.gameRepository = gameRepository;
         this.gameService = gameService;
-        this.gameMediaCreateCheck = gameMediaCreateCheck;
+        this.gameActions = gameActions;
     }
 
     @Override
@@ -51,12 +52,10 @@ class GameMediaUploadGuard implements UploadTargetGuard {
             logDenied(principal, targetId, PlaygroundResourceAction.READ, "NOT_FOUND");
             return new UploadTargetDecision.NotFound();
         }
-        if (!gameMediaCreateCheck.allows(game, principal)) {
+        GameQuestion addMedia = GameQuestion.ofGame(targetId, Action.ADD_MEDIA);
+        if (!gameActions.can(Set.of(addMedia), principal).get(addMedia)) {
             logDenied(principal, targetId, PlaygroundResourceAction.CREATE, "DENIED");
             return new UploadTargetDecision.Denied();
-        }
-        if (!GameMediaService.MEDIA_ADD_STATUSES.contains(game.getGameStatus())) {
-            return new UploadTargetDecision.Unavailable();
         }
         return new UploadTargetDecision.Allowed();
     }

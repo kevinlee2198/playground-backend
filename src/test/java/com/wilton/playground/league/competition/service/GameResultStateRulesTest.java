@@ -42,14 +42,9 @@ class GameResultStateRulesTest {
 
     @ParameterizedTest
     @EnumSource(GameStatus.class)
-    void canConfirmAndCanDispute_reportableStatusWithUnconfirmedRow(GameStatus status) {
-        boolean expected = REPORTABLE.contains(status);
-
-        assertThat(GameResultStateRules.canConfirm(status, unconfirmedRow())).isEqualTo(expected);
-        assertThat(GameResultStateRules.canDispute(status, unconfirmedRow())).isEqualTo(expected);
-        assertThat(GameResultStateRules.canConfirm(status, confirmedRow())).isFalse();
+    void canDispute_reportableStatusWithUnconfirmedRow(GameStatus status) {
+        assertThat(GameResultStateRules.canDispute(status, unconfirmedRow())).isEqualTo(REPORTABLE.contains(status));
         assertThat(GameResultStateRules.canDispute(status, confirmedRow())).isFalse();
-        assertThat(GameResultStateRules.canConfirm(status, null)).isFalse();
         assertThat(GameResultStateRules.canDispute(status, null)).isFalse();
     }
 
@@ -70,14 +65,6 @@ class GameResultStateRulesTest {
         assertThat(GameResultStateRules.canForfeit(status, null)).isEqualTo(expected);
         assertThat(GameResultStateRules.canForfeit(status, unconfirmedRow())).isEqualTo(expected);
         assertThat(GameResultStateRules.canForfeit(status, confirmedRow())).isFalse();
-    }
-
-    @ParameterizedTest
-    @EnumSource(GameStatus.class)
-    void canReport_reportableStatusWithNoRow(GameStatus status) {
-        assertThat(GameResultStateRules.canReport(status, null)).isEqualTo(REPORTABLE.contains(status));
-        assertThat(GameResultStateRules.canReport(status, unconfirmedRow())).isFalse();
-        assertThat(GameResultStateRules.canReport(status, confirmedRow())).isFalse();
     }
 
     @Test

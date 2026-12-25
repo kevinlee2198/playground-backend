@@ -87,6 +87,24 @@ class GameMediaUploadIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void playerWhoLeftAfterTheRequest_isRefused_noGameMediaRow_resourceStaysRequested() {
+        String gameId = startedGameWithPlayer();
+        String resourceId = requestGameUpload(player, gameId);
+        Long teamId = jdbcTemplate.queryForObject(
+                "select id from team_instance where game_id = ?", Long.class, Long.valueOf(gameId));
+        assertTypename(
+                player,
+                "removeUserFromTeamInstance(input: { teamInstanceId: %d, userId: %d })".formatted(teamId, playerId),
+                "RemoveUserFromTeamInstanceResponse");
+
+        assertThat(confirm(player, resourceId)).isEqualTo("RefusedError");
+
+        verify(s3Client, never()).headObject(any(HeadObjectRequest.class));
+        assertThat(gameMediaRows(gameId)).isZero();
+        assertThat(fixtures.status(resourceId)).isEqualTo("REQUESTED");
+    }
+
+    @Test
     void nonUploader_confirmsOthersGameUpload_returnsRefusedError_noRow_staysRequested() {
         String gameId = startedGameWithPlayer();
         String resourceId = requestGameUpload(player, gameId);

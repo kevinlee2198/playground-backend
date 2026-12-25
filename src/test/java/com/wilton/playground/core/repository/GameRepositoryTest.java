@@ -8,6 +8,13 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameOrigin;
+import com.wilton.playground.core.domain.sport.BaseballGameMetadata;
+import com.wilton.playground.core.domain.sport.BasketballGameMetadata;
+import com.wilton.playground.core.domain.sport.FootballGameMetadata;
+import com.wilton.playground.core.domain.sport.GameMetadataEntity;
+import com.wilton.playground.core.domain.sport.PickleballGameMetadata;
+import com.wilton.playground.core.domain.sport.TennisGameMetadata;
+import com.wilton.playground.core.domain.sport.VolleyballGameMetadata;
 import com.wilton.playground.core.security.ShareTokens;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
@@ -16,9 +23,13 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
 class GameRepositoryTest extends AbstractDataJpaTest {
@@ -59,6 +70,54 @@ class GameRepositoryTest extends AbstractDataJpaTest {
                         + "VALUES ('game-repo-org', 'Org', :userId) RETURNING id")
                 .setParameter("userId", USER_ID));
         leagueId = insertLeague("game-repo-league");
+    }
+
+    @Nested
+    class DeletingAGameWhoseSettingsWereRead {
+
+        static Stream<Arguments> theSettingsOfEverySport() {
+            return Stream.of(
+                    Arguments.of(BaseballGameMetadata.class, "baseball_game_metadata (game_id) VALUES (:id)"),
+                    Arguments.of(
+                            BasketballGameMetadata.class,
+                            "basketball_game_metadata (game_id, format) VALUES (:id, 'FIVE_ON_FIVE')"),
+                    Arguments.of(
+                            FootballGameMetadata.class,
+                            "football_game_metadata (game_id, format) VALUES (:id, 'FLAG_FOOTBALL')"),
+                    Arguments.of(
+                            PickleballGameMetadata.class,
+                            "pickleball_game_metadata (game_id, format) VALUES (:id, 'DOUBLES')"),
+                    Arguments.of(
+                            TennisGameMetadata.class, "tennis_game_metadata (game_id, format) VALUES (:id, 'DOUBLES')"),
+                    Arguments.of(
+                            VolleyballGameMetadata.class,
+                            "volleyball_game_metadata (game_id, format) VALUES (:id, 'INDOOR')"));
+        }
+
+        @ParameterizedTest
+        @MethodSource("theSettingsOfEverySport")
+        void deletesBoth(Class<? extends GameMetadataEntity> settings, String row) {
+            Long gameId = insertLeagueGame(NOW, "SCHEDULED");
+            entityManager
+                    .createNativeQuery("INSERT INTO " + row)
+                    .setParameter("id", gameId)
+                    .executeUpdate();
+            assertThat(entityManager.find(Game.class, gameId)).isNotNull();
+            assertThat(entityManager.find(settings, gameId)).isNotNull();
+
+            gameRepository.deleteById(gameId);
+            entityManager.flush();
+            entityManager.clear();
+
+            assertThat(entityManager.find(Game.class, gameId)).isNull();
+            assertThat(entityManager.find(settings, gameId)).isNull();
+        }
+
+        @Test
+        void theListAboveNamesEverySport() {
+            assertThat(theSettingsOfEverySport().map(row -> row.get()[0]))
+                    .containsExactlyInAnyOrder((Object[]) GameMetadataEntity.class.getPermittedSubclasses());
+        }
     }
 
     @Nested

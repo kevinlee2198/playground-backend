@@ -13,6 +13,7 @@ import static com.wilton.playground.core.service.GameWriteKind.STATS;
 import static com.wilton.playground.core.service.GameWriteKind.UNFINALIZE;
 
 import com.wilton.playground.common.exception.GameReadOnlyException;
+import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.exception.GameParentLockMismatchException;
 import com.wilton.playground.core.repository.GameParentRow;
@@ -38,7 +39,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class GameWriteGate {
 
-    public static final Set<GameWriteKind> REFUSED_WHEN_PARENT_ARCHIVED = Collections.unmodifiableSet(
+    static final Set<GameWriteKind> REFUSED_WHEN_PARENT_ARCHIVED = Collections.unmodifiableSet(
             EnumSet.of(EDIT, DELETE, START, END, CANCEL, FINALIZE, UNFINALIZE, SCORES, STATS, ROSTER, INVITE));
 
     private final GameRepository gameRepository;
@@ -77,6 +78,11 @@ public class GameWriteGate {
         if (!gameIds.isEmpty()) {
             gameRepository.findWithShareLockByIdInOrderByIdAsc(gameIds);
         }
+    }
+
+    public static boolean isRefusedWhenArchived(GameWriteKind kind, GameStatus status) {
+        boolean deletesACancelledGame = kind == DELETE && status == GameStatus.CANCELLED;
+        return !deletesACancelledGame && REFUSED_WHEN_PARENT_ARCHIVED.contains(kind);
     }
 
     public Set<Long> readOnlyGameIds(Collection<Game> games) {

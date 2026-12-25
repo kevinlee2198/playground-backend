@@ -112,10 +112,13 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
                                   roster { ... on User { id } }
                                   guests { displayName addedBy { id } }
                                   metadata { ... on BasketballParticipantMetadata { score } }
+                                  can(action: JOIN)
                                 }
                               } }
                             }
-                            viewerCan { join invite start end }
+                            invite: can(action: INVITE)
+                            start: can(action: START)
+                            end: can(action: END)
                           }
                         }
                         """.formatted(gameId))
@@ -138,14 +141,13 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
                 .containsEntry("id", logger.id().toString())
                 .containsEntry("firstName", "Test");
         assertThat(recording.get("recordedAt")).isNotNull();
-        assertThat(map(game.get("viewerCan")))
-                .containsEntry("join", false)
+        assertThat(game)
                 .containsEntry("invite", false)
                 .containsEntry("start", false)
                 .containsEntry("end", false);
 
         List<Map<String, Object>> teams = nodes(game);
-        assertThat(teams).hasSize(2);
+        assertThat(teams).hasSize(2).allSatisfy(team -> assertThat(team).containsEntry("can", false));
         Map<String, Object> hoopers = teams.get(0);
         assertThat(hoopers).containsEntry("name", "Hoopers");
         assertThat(listOfMaps(hoopers.get("roster")))
@@ -195,7 +197,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
         String gameId = logTennisSingles(logger, guest("Dave"), guest("Ann"), true);
 
         Map<String, Object> game = readSingles(logger, gameId);
-        assertThat(game).containsEntry("viewerGameRole", "OWNER");
+        assertThat(game).containsEntry("can", true);
         assertThat(nodes(game))
                 .extracting(side -> map(side.get("participant")))
                 .extracting(participant -> participant.get("__typename"), participant -> participant.get("displayName"))
@@ -503,7 +505,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
                         query {
                           game(id: %s) {
                             scoreRecorded
-                            viewerGameRole
+                            can(action: DELETE)
                             participants(first: 10) {
                               edges { node {
                                 ... on IndividualParticipant {

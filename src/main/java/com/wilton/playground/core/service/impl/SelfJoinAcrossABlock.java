@@ -6,7 +6,6 @@ import com.wilton.playground.user.service.FollowService;
 import java.util.HashSet;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -21,20 +20,18 @@ class SelfJoinAcrossABlock {
         this.gameParentAdmins = gameParentAdmins;
     }
 
-    void refuse(GameAuthScope scope, GameOwnership ownership, Long callerId, String denyMessage) {
+    boolean stops(GameAuthScope scope, GameOwnership ownership, Long callerId) {
         if (callerId.equals(ownership.ownerId()) || ownership.editorIds().contains(callerId)) {
-            return;
+            return false;
         }
         Set<Long> organizers = new HashSet<>(gameParentAdmins.adminIds(scope.leagueId(), scope.groupId()));
         if (organizers.contains(callerId)) {
-            return;
+            return false;
         }
         organizers.addAll(ownership.editorIds());
         if (ownership.ownerId() != null) {
             organizers.add(ownership.ownerId());
         }
-        if (!followService.blockedAmong(Set.of(callerId), organizers).isEmpty()) {
-            throw new AccessDeniedException(denyMessage);
-        }
+        return !followService.blockedAmong(Set.of(callerId), organizers).isEmpty();
     }
 }

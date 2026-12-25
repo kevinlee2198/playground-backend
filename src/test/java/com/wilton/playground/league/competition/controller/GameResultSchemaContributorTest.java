@@ -3,7 +3,6 @@ package com.wilton.playground.league.competition.controller;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -13,7 +12,6 @@ import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
-import com.wilton.playground.core.controller.dto.GameViewerCanGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.TeamInstance;
@@ -28,9 +26,7 @@ import com.wilton.playground.league.competition.domain.LeagueRole;
 import com.wilton.playground.league.competition.domain.LeagueVisibility;
 import com.wilton.playground.league.competition.repository.GameResultRepository;
 import com.wilton.playground.league.competition.repository.LeagueRepository;
-import com.wilton.playground.league.competition.service.GameResultService;
 import com.wilton.playground.league.competition.service.LeagueService;
-import com.wilton.playground.league.competition.service.dto.LeagueGameCapabilities;
 import com.wilton.playground.league.security.LeaguePrincipalAttributes;
 import java.time.Instant;
 import java.util.List;
@@ -72,9 +68,6 @@ class GameResultSchemaContributorTest {
     private GameOutcomeService gameOutcomeService;
 
     @Mock
-    private GameResultService gameResultService;
-
-    @Mock
     private LeaguePrincipalAttributes principalAttributes;
 
     @Mock
@@ -94,7 +87,6 @@ class GameResultSchemaContributorTest {
                 leagueService,
                 teamInstanceRepository,
                 gameOutcomeService,
-                gameResultService,
                 principalAttributes,
                 playgroundUserService,
                 conversionService);
@@ -489,73 +481,6 @@ class GameResultSchemaContributorTest {
             Map<GameGraphQLDto, LeagueGameRole> result = contributor.viewerLeagueRole(List.of(game), principal());
 
             assertThat(result).containsEntry(game, null);
-        }
-    }
-
-    @Nested
-    class LeagueViewerCanFlags {
-
-        private static final Long CASUAL_GAME_ID = 101L;
-
-        private GameViewerCanGraphQLDto source(Long gameId, Long leagueId) {
-            GameViewerCanGraphQLDto dto = new GameViewerCanGraphQLDto();
-            dto.setGameId(gameId);
-            dto.setLeagueId(leagueId);
-            dto.setReadable(true);
-            return dto;
-        }
-
-        @Test
-        void sixFlags_mapEachCapabilityToItsField() {
-            GameViewerCanGraphQLDto leagueGame = source(GAME_ID, LEAGUE_ID);
-            PlaygroundPrincipal viewer = principal();
-            when(gameResultService.leagueGameCapabilities(Set.of(GAME_ID), viewer))
-                    .thenReturn(Map.of(GAME_ID, new LeagueGameCapabilities(true, false, true, false, true, false)));
-
-            assertThat(contributor.reportResult(List.of(leagueGame), viewer)).containsEntry(leagueGame, true);
-            assertThat(contributor.confirmResult(List.of(leagueGame), viewer)).containsEntry(leagueGame, false);
-            assertThat(contributor.disputeResult(List.of(leagueGame), viewer)).containsEntry(leagueGame, true);
-            assertThat(contributor.voidResult(List.of(leagueGame), viewer)).containsEntry(leagueGame, false);
-            assertThat(contributor.reschedule(List.of(leagueGame), viewer)).containsEntry(leagueGame, true);
-            assertThat(contributor.forfeit(List.of(leagueGame), viewer)).containsEntry(leagueGame, false);
-            verify(gameResultService, times(6)).leagueGameCapabilities(Set.of(GAME_ID), viewer);
-        }
-
-        @Test
-        void casualGame_isFalse_andNeverReachesTheService() {
-            GameViewerCanGraphQLDto casual = source(CASUAL_GAME_ID, null);
-
-            Map<GameViewerCanGraphQLDto, Boolean> result = contributor.reportResult(List.of(casual), principal());
-
-            assertThat(result).containsEntry(casual, false);
-            verifyNoInteractions(gameResultService);
-        }
-
-        @Test
-        void unreadableLeagueGame_isFalse_andNeverReachesTheService() {
-            GameViewerCanGraphQLDto unreadable = source(GAME_ID, LEAGUE_ID);
-            unreadable.setReadable(false);
-
-            assertThat(contributor.reportResult(List.of(unreadable), principal()))
-                    .containsEntry(unreadable, false);
-            verifyNoInteractions(gameResultService);
-        }
-
-        @Test
-        void missingCapabilityEntry_isFalse() {
-            GameViewerCanGraphQLDto leagueGame = source(GAME_ID, LEAGUE_ID);
-            when(gameResultService.leagueGameCapabilities(any(), any())).thenReturn(Map.of());
-
-            assertThat(contributor.forfeit(List.of(leagueGame), principal())).containsEntry(leagueGame, false);
-        }
-
-        @Test
-        void anonymous_passesNullPrincipalThrough() {
-            GameViewerCanGraphQLDto leagueGame = source(GAME_ID, LEAGUE_ID);
-            when(gameResultService.leagueGameCapabilities(Set.of(GAME_ID), null))
-                    .thenReturn(Map.of(GAME_ID, LeagueGameCapabilities.NONE));
-
-            assertThat(contributor.reportResult(List.of(leagueGame), null)).containsEntry(leagueGame, false);
         }
     }
 

@@ -383,7 +383,6 @@ type Game implements Node & HasLocation {
   CANCELLED invitations are never returned.
   Priority: PENDING > ACCEPTED, then by createdDate DESC within the same status.
   Null if the viewer has no qualifying invitation or is unauthenticated.
-  Follows the viewerGameRole pattern.
   """
   viewerInvitation: GameInvitation
 
@@ -571,7 +570,7 @@ When a game is deleted via `deleteGame`, invitations are cascade-deleted. When a
 
 ### 8.5 Invitation List Visible to Managers Only
 
-**Decision:** The `Game.invitations` connection is only populated for users with `viewerGameRole != null` (OWNER or EDITOR). Other users get an empty connection.
+**Decision:** The `Game.invitations` connection is only populated for the game's owner and editors. Other users get an empty connection.
 
 **Rationale:** The invitation list contains other users' names and response statuses. Participants don't need this information and shouldn't see who was invited (to avoid social dynamics like "why wasn't I invited?" when viewing another player's invitation).
 
@@ -581,9 +580,9 @@ When a game is deleted via `deleteGame`, invitations are cascade-deleted. When a
 
 **Decision:** The current viewer's invitation is exposed as `Game.viewerInvitation`, a nullable field on the `Game` type.
 
-**Rationale:** This follows the established `viewerGameRole` pattern. It avoids an extra round trip on the game detail page and makes the data available wherever a `Game` is fetched (including list views, where an "Invited" badge can be shown on game cards).
+**Rationale:** It avoids an extra round trip on the game detail page and makes the data available wherever a `Game` is fetched (including list views, where an "Invited" badge can be shown on game cards).
 
-**Implementation note:** Must use `@BatchMapping` to avoid N+1 queries when `viewerInvitation` is resolved across a list of games (same pattern as `viewerGameRole`).
+**Implementation note:** Must use `@BatchMapping` to avoid N+1 queries when `viewerInvitation` is resolved across a list of games.
 
 ### 8.7 Frontend Tab Structure
 
@@ -624,7 +623,7 @@ When a game is deleted via `deleteGame`, invitations are cascade-deleted. When a
 
 ### Q: Should `viewerInvitation` be a field on Game or a separate query?
 
-**Resolution: Field on Game.** Follows the `viewerGameRole` pattern, avoids extra round trips, and makes invitation status available in list views. See section 8.6.
+**Resolution: Field on Game.** Avoids extra round trips and makes invitation status available in list views. See section 8.6.
 
 ### Q: Should PRIVATE games appear in `followingActivityFeed`?
 

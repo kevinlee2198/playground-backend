@@ -178,19 +178,37 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
         Seeded seeded = seed(BASKETBALL, "PUBLIC");
         driveTo("COMPLETE", seeded.gameId());
         fixtures.reportWithScore(owner, seeded.gameId(), seeded.homeTi(), 3, seeded.awayTi(), 1);
-        owner.document("""
-                        mutation { finalizeGameResults(input: { id: %s }) { __typename } }
-                        """.formatted(seeded.gameId()))
-                .execute()
-                .path("finalizeGameResults.__typename")
-                .entity(String.class)
-                .isEqualTo("FinalizeGameResultsResponse");
+        finalizeAsOwner(seeded.gameId());
 
         confirm(owner, seeded.gameId(), "... on GameNotReportableError { gameStatus }")
                 .path("confirmGameResult.__typename")
                 .entity(String.class)
                 .isEqualTo("GameNotReportableError")
                 .path("confirmGameResult.gameStatus")
+                .entity(String.class)
+                .isEqualTo("FINALIZED");
+    }
+
+    @Test
+    void reportWithScore_onOwnerFinalizedGame_returnsGameNotReportable() {
+        Seeded seeded = seed(BASKETBALL, "PUBLIC");
+        driveTo("COMPLETE", seeded.gameId());
+        finalizeAsOwner(seeded.gameId());
+
+        owner.document("""
+                        mutation { reportGameResultWithScore(input: {
+                          gameId: "%s",
+                          scores: { basketball: { teamScores: [
+                            { teamInstanceId: "%s", value: 3 },
+                            { teamInstanceId: "%s", value: 1 }
+                          ] } }
+                        }) { __typename ... on GameNotReportableError { gameStatus } } }
+                        """.formatted(seeded.gameId(), seeded.homeTi(), seeded.awayTi()))
+                .execute()
+                .path("reportGameResultWithScore.__typename")
+                .entity(String.class)
+                .isEqualTo("GameNotReportableError")
+                .path("reportGameResultWithScore.gameStatus")
                 .entity(String.class)
                 .isEqualTo("FINALIZED");
     }
@@ -344,6 +362,16 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
                 .execute()
                 .path("startGame.game.id")
                 .hasValue();
+    }
+
+    private void finalizeAsOwner(String gameId) {
+        owner.document("""
+                        mutation { finalizeGameResults(input: { id: %s }) { __typename } }
+                        """.formatted(gameId))
+                .execute()
+                .path("finalizeGameResults.__typename")
+                .entity(String.class)
+                .isEqualTo("FinalizeGameResultsResponse");
     }
 
     private GraphQlTester.Response confirm(HttpGraphQlTester tester, String gameId, String selection) {
