@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -128,6 +129,18 @@ class GameScoreServiceImplTest {
                 Arguments.of(SportType.PICKLEBALL, SECOND, tennis(6, null), tennis(4, null)),
                 Arguments.of(SportType.TENNIS, SECOND, new Points(6), new Points(4)),
                 Arguments.of(SportType.BASKETBALL, FIRST, new Points(3), new Points(2)));
+    }
+
+    @Test
+    void threeSides_areAnInvalidRequest() {
+        List<SideScoreEntry> sides = List.of(
+                new SideScoreEntry(FIRST, new Points(3)),
+                new SideScoreEntry(SECOND, new Points(2)),
+                new SideScoreEntry(3L, new Points(1)));
+
+        assertThatThrownBy(() -> service.saveLogged(SportType.BASKETBALL, ParticipationType.TEAM, sides))
+                .isInstanceOf(InvalidRequestException.class);
+        assertNothingIsWritten();
     }
 
     @ParameterizedTest

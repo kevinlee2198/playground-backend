@@ -156,7 +156,7 @@ class GameScoreServiceImpl implements GameScoreService {
     private static List<NewScore> checked(ScoreKind kind, List<SideScoreEntry> bothSides) {
         SideScoreEntry first = bothSides.getFirst();
         SideScoreEntry second = bothSides.getLast();
-        if (first.sideId().equals(second.sideId())) {
+        if (bothSides.size() != 2 || first.sideId().equals(second.sideId())) {
             throw new InvalidRequestException();
         }
         return switch (kind) {
