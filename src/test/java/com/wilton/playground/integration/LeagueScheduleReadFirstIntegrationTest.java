@@ -69,6 +69,13 @@ class LeagueScheduleReadFirstIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void forfeit_strangerOnUnlistedLeague_getsGameNotFound() {
+        assertThat(forfeit(stranger, unlistedLeagueGameId, unlistedLeagueTi))
+                .containsEntry("__typename", "GameNotFoundError")
+                .containsEntry("gameId", unlistedLeagueGameId);
+    }
+
+    @Test
     void forfeit_privateGameInPublicLeague_stranger_getsGameNotFound() {
         assertThat(forfeit(stranger, privateGameInPublicLeagueId, privateGameTi))
                 .containsEntry("__typename", "GameNotFoundError")
@@ -101,6 +108,22 @@ class LeagueScheduleReadFirstIntegrationTest extends AbstractIntegrationTest {
     @Test
     void reschedule_memberWithoutUpdate_getsInsufficientLeagueRole() {
         assertThat(reschedule(member, publicGameId)).containsEntry("__typename", "InsufficientLeagueRoleError");
+    }
+
+    @Test
+    void forfeitAndReschedule_captainOfAPlayingTeam_getsInsufficientLeagueRole() {
+        String leagueId = fixtures.createLeague(fixtures.createOrganization("Captains Org"), "Captains", "PUBLIC");
+        String seasonId = fixtures.createSeason(leagueId);
+        String redsId = fixtures.createTeam(seasonId, "Reds");
+        Long memberId = getCurrentUserId(member);
+        fixtures.addMember(leagueId, member, memberId);
+        fixtures.rosterAndCaptain(redsId, fixtures.leaguePlayerId(leagueId, memberId), memberId);
+        String gameId =
+                fixtures.scheduleGame(leagueId, seasonId, redsId, fixtures.createTeam(seasonId, "Blues"), "PUBLIC");
+
+        assertThat(forfeit(member, gameId, fixtures.teamInstanceId(gameId, "Reds")))
+                .containsEntry("__typename", "InsufficientLeagueRoleError");
+        assertThat(reschedule(member, gameId)).containsEntry("__typename", "InsufficientLeagueRoleError");
     }
 
     @Test
