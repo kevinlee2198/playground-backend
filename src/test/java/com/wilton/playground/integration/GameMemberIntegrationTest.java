@@ -255,33 +255,4 @@ class GameMemberIntegrationTest extends AbstractIntegrationTest {
             expectRefused(editorTester, "transferGameOwnership", gameId, newOwnerId);
         }
     }
-
-    @Nested
-    class MayManageEditors {
-
-        private static final String OWNER_SUB = "owner-may-manage-test";
-        private static final String NON_MEMBER_SUB = "non-member-may-manage-test";
-
-        @Test
-        void creator_may() {
-            HttpGraphQlTester ownerTester = authenticatedTester(OWNER_SUB);
-
-            assertMayManageEditors(ownerTester, createBasketballGameAndGetId(ownerTester), true);
-        }
-
-        @Test
-        void nonMember_mayNot() {
-            String gameId = createBasketballGameAndGetId(authenticatedTester(OWNER_SUB + "-nm"));
-
-            assertMayManageEditors(authenticatedTester(NON_MEMBER_SUB), gameId, false);
-        }
-
-        private void assertMayManageEditors(HttpGraphQlTester tester, String gameId, boolean expected) {
-            tester.document("query { game(id: %s) { can(action: MANAGE_EDITORS) } }".formatted(gameId))
-                    .execute()
-                    .path("game.can")
-                    .entity(Boolean.class)
-                    .isEqualTo(expected);
-        }
-    }
 }

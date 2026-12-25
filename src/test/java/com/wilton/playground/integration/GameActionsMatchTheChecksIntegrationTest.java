@@ -292,6 +292,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                         row(mutation, Action.MANAGE_EDITORS, OWNER, ARCHIVED_LEAGUE, SCHEDULED, ALLOWED),
                         row(mutation, Action.MANAGE_EDITORS, OWNER, ARCHIVED_GROUP, SCHEDULED, ALLOWED),
                         row(mutation, Action.MANAGE_EDITORS, EDITOR, PICKUP, SCHEDULED, REFUSED),
+                        row(mutation, Action.MANAGE_EDITORS, STRANGER, PICKUP, SCHEDULED, REFUSED),
                         row(mutation, Action.MANAGE_EDITORS, LEAGUE_ADMIN, LEAGUE, SCHEDULED, REFUSED),
                         row(mutation, Action.MANAGE_EDITORS, GROUP_ADMIN, GROUP, SCHEDULED, REFUSED)));
     }
