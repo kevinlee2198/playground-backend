@@ -22,7 +22,6 @@ import com.wilton.playground.common.security.service.dto.PermissionActionsOnReso
 import com.wilton.playground.common.security.service.dto.PermissionPrincipal;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.Action;
-import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
@@ -155,7 +154,7 @@ class GameMediaServiceImplTest {
 
         @Test
         void unreadableGame_throwsGameNotFound_beforeTheRule() {
-            Game game = createGame(1L, GameStatus.SCHEDULED);
+            Game game = createGame(1L);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
             when(gameService.isReadable(any(Game.class), any(PlaygroundPrincipal.class)))
                     .thenReturn(false);
@@ -168,7 +167,7 @@ class GameMediaServiceImplTest {
 
         @Test
         void refusedByTheRule_resolvesNothing_andCountsNothing() {
-            Game game = createGame(1L, GameStatus.IN_PROGRESS);
+            Game game = createGame(1L);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
             refuseAddingMediaTo(game);
 
@@ -179,7 +178,7 @@ class GameMediaServiceImplTest {
 
         @Test
         void rateLimitExceeded_resolvesNothing() {
-            Game game = createGame(1L, GameStatus.IN_PROGRESS);
+            Game game = createGame(1L);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
             doThrow(new RateLimitedException("Rate limited"))
                     .when(resolveUrlRateLimiter)
@@ -192,7 +191,7 @@ class GameMediaServiceImplTest {
 
         @Test
         void success_returnsUrlResolutionResult() {
-            Game game = createGame(1L, GameStatus.IN_PROGRESS);
+            Game game = createGame(1L);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
 
             UrlResolutionResult resolved = new UrlResolutionResult(
@@ -239,7 +238,7 @@ class GameMediaServiceImplTest {
 
         @Test
         void unreadableGame_throwsGameNotFound_beforeTheRule() {
-            Game game = createGame(1L, GameStatus.SCHEDULED);
+            Game game = createGame(1L);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
             when(gameService.isReadable(any(Game.class), any(PlaygroundPrincipal.class)))
                     .thenReturn(false);
@@ -252,7 +251,7 @@ class GameMediaServiceImplTest {
 
         @Test
         void refusedByTheRule_savesNothing_andCountsNothing() {
-            Game game = createGame(1L, GameStatus.IN_PROGRESS);
+            Game game = createGame(1L);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
             refuseAddingMediaTo(game);
 
@@ -263,7 +262,7 @@ class GameMediaServiceImplTest {
 
         @Test
         void rateLimitExceeded_savesNothing() {
-            Game game = createGame(1L, GameStatus.IN_PROGRESS);
+            Game game = createGame(1L);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
             doThrow(new RateLimitedException("Rate limited"))
                     .when(linkSubmissionRateLimiter)
@@ -276,7 +275,7 @@ class GameMediaServiceImplTest {
 
         @Test
         void aLinkAlreadyInTheGame_isReturned_withoutAskingTheLimiter() {
-            Game game = createGame(1L, GameStatus.IN_PROGRESS);
+            Game game = createGame(1L);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
 
             GameMedia existing = new GameMedia();
@@ -292,7 +291,7 @@ class GameMediaServiceImplTest {
 
         @Test
         void success_createsAndReturnsGameMedia() {
-            Game game = createGame(1L, GameStatus.IN_PROGRESS);
+            Game game = createGame(1L);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
 
             when(gameMediaRepository.findByUrlAndGame_Id("https://example.com", 1L))
@@ -319,7 +318,7 @@ class GameMediaServiceImplTest {
 
         @Test
         void success_persistsOEmbedMetadataForVideo() {
-            Game game = createGame(1L, GameStatus.IN_PROGRESS);
+            Game game = createGame(1L);
             when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
 
             when(gameMediaRepository.findByUrlAndGame_Id("https://www.youtube.com/watch?v=abc123", 1L))
@@ -351,7 +350,7 @@ class GameMediaServiceImplTest {
 
         private final PlaygroundPrincipal principal = TestConstants.principal(1L);
 
-        private final Game game = createGame(1L, GameStatus.IN_PROGRESS);
+        private final Game game = createGame(1L);
 
         private ResourceMetadata stubPendingUpload(String mimeType, String key) {
             ResourceMetadata pending = new ResourceMetadata();
@@ -544,7 +543,7 @@ class GameMediaServiceImplTest {
 
         @BeforeEach
         void allowEverything() {
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(createGame(1L, GameStatus.IN_PROGRESS)));
+            when(gameRepository.findById(1L)).thenReturn(Optional.of(createGame(1L)));
             stubParticipantsAndOwnership(1L);
             stubDeletePermission(true);
             when(gameMediaRepository.save(any(GameMedia.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -640,11 +639,10 @@ class GameMediaServiceImplTest {
         }
     }
 
-    private Game createGame(Long id, GameStatus status) {
+    private Game createGame(Long id) {
         Game game = new Game();
         game.setId(id);
         game.setSportType(SportType.BASKETBALL);
-        game.setGameStatus(status);
         game.setVisibility(GameVisibility.PUBLIC);
         game.setStatEntryMode(StatEntryMode.OPEN);
         game.setStartDate(Instant.parse("2025-06-01T12:00:00Z"));
@@ -664,7 +662,7 @@ class GameMediaServiceImplTest {
     }
 
     private GameMedia createGameMedia(Long id, MediaType type, MediaSource source, Long createdBy) {
-        Game game = createGame(1L, GameStatus.IN_PROGRESS);
+        Game game = createGame(1L);
         GameMedia gameMedia = new GameMedia();
         gameMedia.setId(id);
         gameMedia.setGame(game);

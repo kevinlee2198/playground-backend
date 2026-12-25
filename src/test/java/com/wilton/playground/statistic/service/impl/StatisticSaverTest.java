@@ -23,12 +23,10 @@ import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.Action;
-import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.exception.GameParentLockMismatchException;
 import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameParticipantService;
@@ -438,9 +436,7 @@ class StatisticSaverTest {
         game.setId(GAME_ID);
         game.setLeagueId(7L);
         game.setSportType(SportType.BASKETBALL);
-        game.setGameStatus(GameStatus.IN_PROGRESS);
         game.setVisibility(GameVisibility.PUBLIC);
-        game.setStatEntryMode(StatEntryMode.OPEN);
         return game;
     }
 
