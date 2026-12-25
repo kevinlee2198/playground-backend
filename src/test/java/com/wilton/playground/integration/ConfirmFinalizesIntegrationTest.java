@@ -178,13 +178,7 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
         Seeded seeded = seed(BASKETBALL, "PUBLIC");
         driveTo("COMPLETE", seeded.gameId());
         fixtures.reportWithScore(owner, seeded.gameId(), seeded.homeTi(), 3, seeded.awayTi(), 1);
-        owner.document("""
-                        mutation { finalizeGameResults(input: { id: %s }) { __typename } }
-                        """.formatted(seeded.gameId()))
-                .execute()
-                .path("finalizeGameResults.__typename")
-                .entity(String.class)
-                .isEqualTo("FinalizeGameResultsResponse");
+        finalizeAsOwner(seeded.gameId());
 
         confirm(owner, seeded.gameId(), "... on GameNotReportableError { gameStatus }")
                 .path("confirmGameResult.__typename")
@@ -199,13 +193,7 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
     void reportWithScore_onOwnerFinalizedGame_returnsGameNotReportable() {
         Seeded seeded = seed(BASKETBALL, "PUBLIC");
         driveTo("COMPLETE", seeded.gameId());
-        owner.document("""
-                        mutation { finalizeGameResults(input: { id: %s }) { __typename } }
-                        """.formatted(seeded.gameId()))
-                .execute()
-                .path("finalizeGameResults.__typename")
-                .entity(String.class)
-                .isEqualTo("FinalizeGameResultsResponse");
+        finalizeAsOwner(seeded.gameId());
 
         owner.document("""
                         mutation { reportGameResultWithScore(input: {
@@ -374,6 +362,16 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
                 .execute()
                 .path("startGame.game.id")
                 .hasValue();
+    }
+
+    private void finalizeAsOwner(String gameId) {
+        owner.document("""
+                        mutation { finalizeGameResults(input: { id: %s }) { __typename } }
+                        """.formatted(gameId))
+                .execute()
+                .path("finalizeGameResults.__typename")
+                .entity(String.class)
+                .isEqualTo("FinalizeGameResultsResponse");
     }
 
     private GraphQlTester.Response confirm(HttpGraphQlTester tester, String gameId, String selection) {
