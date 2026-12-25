@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.exception.InvalidInputException;
+import com.wilton.playground.common.exception.NullNotAllowedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -1284,7 +1285,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         when(conversionService.convert(any(), eq(UpdateTeamInstanceRequest.class)))
                 .thenReturn(new UpdateTeamInstanceRequest());
         when(userRosterCommands.updateTeamInstance(any(UpdateTeamInstanceRequest.class), eq(principal)))
-                .thenThrow(new InvalidInputException("name", "NULL_NOT_ALLOWED"));
+                .thenThrow(new NullNotAllowedException("name"));
 
         assertTopLevelBadRequest(
                 "updateGameParticipant(input: { teamInstance: { id: 10, name: null } })", "updateGameParticipant");
@@ -1295,7 +1296,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         var principal = TestConstants.principal(7L);
         setAuthentication(principal);
         when(userRosterCommands.updateTeamInstances(anyList(), eq(principal)))
-                .thenThrow(new InvalidInputException("name", "NULL_NOT_ALLOWED"));
+                .thenThrow(new NullNotAllowedException("name"));
 
         assertTopLevelBadRequest(
                 "updateGameParticipants(input: { teamInstances: { teamInstances: [ { id: 10, name: null } ] } })",

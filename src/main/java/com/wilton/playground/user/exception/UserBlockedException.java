@@ -1,8 +1,10 @@
 package com.wilton.playground.user.exception;
 
-public class UserBlockedException extends RuntimeException {
+import com.wilton.playground.common.exception.RefusedException;
 
-    public UserBlockedException(Long userId) {
-        super("Cannot send invitation: user " + userId + " is blocked or has blocked you");
+public class UserBlockedException extends RefusedException {
+
+    public UserBlockedException() {
+        super("Cannot send invitation: this person is blocked or has blocked you");
     }
 }

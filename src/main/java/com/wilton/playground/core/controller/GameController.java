@@ -232,9 +232,6 @@ class GameController {
         } catch (GameReadOnlyException e) {
             return new GameReadOnlyError(e.getMessage(), e.getGameId());
         } catch (InvalidInputException e) {
-            if ("NULL_NOT_ALLOWED".equals(e.getCode())) {
-                throw e;
-            }
             return InvalidInputError.from(e);
         } catch (IllegalArgumentException e) {
             return new InvalidSportConfigError(e.getMessage());

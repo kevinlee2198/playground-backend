@@ -1,6 +1,6 @@
 package com.wilton.playground.common.exception;
 
-/** A server-only input rule was violated; {@code code} is a stable machine code such as NULL_NOT_ALLOWED. */
+/** A server-only input rule was violated; {@code code} is a stable machine code such as MUST_BE_POSITIVE. */
 public class InvalidInputException extends RuntimeException {
 
     private final String field;

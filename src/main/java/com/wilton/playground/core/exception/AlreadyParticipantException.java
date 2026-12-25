@@ -1,8 +1,10 @@
 package com.wilton.playground.core.exception;
 
-public class AlreadyParticipantException extends RuntimeException {
+import com.wilton.playground.common.exception.RefusedException;
 
-    public AlreadyParticipantException(Long userId, Long gameId) {
-        super("User " + userId + " is already a participant in game " + gameId);
+public class AlreadyParticipantException extends RefusedException {
+
+    public AlreadyParticipantException() {
+        super("This person is already a participant in this game");
     }
 }

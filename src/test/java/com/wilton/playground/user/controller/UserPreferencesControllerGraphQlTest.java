@@ -11,7 +11,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.common.exception.InvalidInputException;
+import com.wilton.playground.common.exception.NullNotAllowedException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
@@ -171,7 +171,7 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
         void updateUserPreferences_explicitNull_returnsInvalidInputError() {
             setAuthentication(TestConstants.principal(1L));
             when(conversionService.convert(any(), eq(UpdateUserPreferencesRequest.class)))
-                    .thenThrow(new InvalidInputException("showGameHistory", "NULL_NOT_ALLOWED"));
+                    .thenThrow(new NullNotAllowedException("showGameHistory"));
 
             graphQlTester
                     .document("""
@@ -201,7 +201,7 @@ class UserPreferencesControllerGraphQlTest extends AbstractGraphQlTest {
         void updateUserPreferences_errorFragmentSelectionValidates() {
             setAuthentication(TestConstants.principal(1L));
             when(conversionService.convert(any(), eq(UpdateUserPreferencesRequest.class)))
-                    .thenThrow(new InvalidInputException("showGameHistory", "NULL_NOT_ALLOWED"));
+                    .thenThrow(new NullNotAllowedException("showGameHistory"));
 
             graphQlTester
                     .document("""

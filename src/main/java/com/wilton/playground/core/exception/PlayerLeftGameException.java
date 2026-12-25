@@ -1,9 +1,10 @@
 package com.wilton.playground.core.exception;
 
+import com.wilton.playground.common.exception.RefusedException;
 import java.util.Collection;
 import java.util.List;
 
-public class PlayerLeftGameException extends RuntimeException {
+public class PlayerLeftGameException extends RefusedException {
 
     private final List<Long> userIds;
 

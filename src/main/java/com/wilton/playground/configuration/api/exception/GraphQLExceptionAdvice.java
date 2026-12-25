@@ -1,6 +1,7 @@
 package com.wilton.playground.configuration.api.exception;
 
 import com.wilton.playground.common.exception.InvalidInputException;
+import com.wilton.playground.common.exception.RefusedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.logging.FailureLog;
 import com.wilton.playground.common.reference.RequestReference;
@@ -37,6 +38,12 @@ class GraphQLExceptionAdvice {
                 FailureLog.place(env),
                 ex.getClass().getSimpleName());
         return error(ErrorType.NOT_FOUND, env);
+    }
+
+    @GraphQlExceptionHandler
+    public GraphQLError handleRefusedException(RefusedException ex, DataFetchingEnvironment env) {
+        log.debug("Refused at {}: {}", FailureLog.place(env), ex.getClass().getSimpleName());
+        return error(ErrorType.BAD_REQUEST, env);
     }
 
     @GraphQlExceptionHandler

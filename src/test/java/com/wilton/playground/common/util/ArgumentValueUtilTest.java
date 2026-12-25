@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import com.wilton.playground.common.exception.InvalidInputException;
+import com.wilton.playground.common.exception.NullNotAllowedException;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -87,14 +87,13 @@ class ArgumentValueUtilTest {
         }
 
         @Test
-        void callIfNotOmittedRejectNull_explicitNull_throwsInvalidInputWithField() {
+        void callIfNotOmittedRejectNull_explicitNull_throwsNullNotAllowedWithField() {
             AtomicReference<String> result = new AtomicReference<>();
-            InvalidInputException ex = assertThrows(
-                    InvalidInputException.class,
+            NullNotAllowedException ex = assertThrows(
+                    NullNotAllowedException.class,
                     () -> ArgumentValueUtil.callIfNotOmittedRejectNull(
                             ArgumentValue.ofNullable(null), result::set, "displayName"));
             assertEquals("displayName", ex.getField());
-            assertEquals("NULL_NOT_ALLOWED", ex.getCode());
         }
 
         @Test

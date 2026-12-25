@@ -111,7 +111,7 @@ class GameInvitationServiceImpl implements GameInvitationService {
         parentLock.requireWritable(gameId, GameWriteKind.INVITE);
 
         if (INVITATION_BLOCKED_STATUSES.contains(game.getGameStatus())) {
-            throw new GameCompleteException(gameId);
+            throw new GameCompleteException();
         }
 
         Set<Long> participantUserIds = gameParticipantUserIdResolver.resolveParticipantUserIds(gameId);
@@ -144,7 +144,7 @@ class GameInvitationServiceImpl implements GameInvitationService {
         parentLock.requireWritable(gameId, GameWriteKind.INVITE);
 
         if (INVITATION_BLOCKED_STATUSES.contains(game.getGameStatus())) {
-            throw new GameCompleteException(gameId);
+            throw new GameCompleteException();
         }
 
         Set<Long> participantUserIds = gameParticipantUserIdResolver.resolveParticipantUserIds(gameId);
@@ -191,7 +191,7 @@ class GameInvitationServiceImpl implements GameInvitationService {
         checkBlocked(principal.id(), inviteeUserId);
 
         if (participantUserIds.contains(inviteeUserId)) {
-            throw new AlreadyParticipantException(inviteeUserId, gameId);
+            throw new AlreadyParticipantException();
         }
 
         Optional<GameInvitation> existingOpt =
@@ -336,7 +336,7 @@ class GameInvitationServiceImpl implements GameInvitationService {
 
     private void checkBlocked(Long principalId, Long inviteeUserId) {
         if (followService.isEitherUserBlocked(principalId, inviteeUserId)) {
-            throw new UserBlockedException(inviteeUserId);
+            throw new UserBlockedException();
         }
     }
 }

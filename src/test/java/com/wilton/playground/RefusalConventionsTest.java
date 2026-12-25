@@ -11,8 +11,15 @@ import com.wilton.playground.common.exception.InputException;
 import com.wilton.playground.common.exception.RateLimitedException;
 import com.wilton.playground.common.exception.RefusedException;
 import com.wilton.playground.common.shared.GameStatus;
+import com.wilton.playground.core.exception.AlreadyParticipantException;
+import com.wilton.playground.core.exception.GameCompleteException;
 import com.wilton.playground.core.exception.GameParentLockMismatchException;
+import com.wilton.playground.core.exception.HiddenUserNotFoundException;
+import com.wilton.playground.core.exception.InvalidInvitationStatusException;
+import com.wilton.playground.core.exception.PlayerLeftGameException;
+import com.wilton.playground.core.exception.PlayerNotAddableException;
 import com.wilton.playground.core.service.GameWriteGate;
+import com.wilton.playground.user.exception.UserBlockedException;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -30,7 +37,18 @@ class RefusalConventionsTest {
             GameWriteGate.class.getName(),
             GameStatus.class.getName());
 
-    private static final Set<String> METHODS_THAT_REPORT_OUR_OWN_BUGS = Set.of();
+    private static final Set<String> METHODS_THAT_REPORT_OUR_OWN_BUGS = Set.of(
+            "GameController.games",
+            "GuestController.guests",
+            "GuestController.decode",
+            "UpdateGameInputGraphQLDtoToUpdateGameRequest.convertMetadataInput",
+            "GameVisibilityAttributeMaps.requireEqTrue",
+            "GameMemberServiceImpl.transferOwnership",
+            "GameRecordingServiceImpl.requireStoredRule",
+            "GuestServiceImpl.fetch",
+            "ParticipantMetadataServiceImpl.createIndividualMetadata",
+            "ParticipantMetadataServiceImpl.updateIndividualMetadata",
+            "RosterResources.assertAllPermitted");
 
     private static final Set<Class<?>> INTERNAL_FAULTS = Set.of(GameParentLockMismatchException.class);
 
@@ -72,6 +90,15 @@ class RefusalConventionsTest {
                 .as("The person is told to try again for these: extend RefusedException, InputException or"
                         + " RateLimitedException, or list a fault of ours in INTERNAL_FAULTS")
                 .isEmpty();
+        assertThat(RefusedException.class)
+                .isAssignableFrom(
+                        AlreadyParticipantException.class,
+                        InvalidInvitationStatusException.class,
+                        GameCompleteException.class,
+                        PlayerLeftGameException.class,
+                        PlayerNotAddableException.class,
+                        HiddenUserNotFoundException.class,
+                        UserBlockedException.class);
     }
 
     private static Stream<JavaClass> convertedClasses() {

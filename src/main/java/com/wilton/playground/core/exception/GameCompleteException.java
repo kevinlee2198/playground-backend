@@ -1,8 +1,10 @@
 package com.wilton.playground.core.exception;
 
-public class GameCompleteException extends RuntimeException {
+import com.wilton.playground.common.exception.RefusedException;
 
-    public GameCompleteException(Long gameId) {
-        super("Game " + gameId + " is complete and cannot accept new invitations");
+public class GameCompleteException extends RefusedException {
+
+    public GameCompleteException() {
+        super("This game is complete and cannot accept new invitations");
     }
 }

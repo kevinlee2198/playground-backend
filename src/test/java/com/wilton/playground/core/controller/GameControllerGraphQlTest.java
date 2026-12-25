@@ -15,6 +15,7 @@ import com.wilton.playground.common.exception.GameNotFoundException;
 import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.exception.InvalidGameStatusTransitionException;
 import com.wilton.playground.common.exception.InvalidInputException;
+import com.wilton.playground.common.exception.NullNotAllowedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -933,7 +934,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
         setAuthentication(principal);
         when(conversionService.convert(any(), eq(UpdateGameRequest.class))).thenReturn(new UpdateGameRequest());
         when(gameService.updateGame(any(UpdateGameRequest.class), eq(principal)))
-                .thenThrow(new InvalidInputException("startDate", "NULL_NOT_ALLOWED"));
+                .thenThrow(new NullNotAllowedException("startDate"));
 
         var response = graphQlTester.document("""
                         mutation {

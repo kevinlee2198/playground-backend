@@ -5,7 +5,7 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
-import com.wilton.playground.common.exception.InvalidInputException;
+import com.wilton.playground.common.exception.NullNotAllowedException;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
 import com.wilton.playground.common.test.TestConstants;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
@@ -24,6 +24,7 @@ import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Window;
+import org.springframework.graphql.execution.ErrorType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 @GraphQlTest({UserController.class, UserPreferencesController.class})
@@ -310,7 +311,7 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
     void updateUser_explicitNullDisplayName_returnsInvalidInputError() {
         setAuthentication(TestConstants.principal(1L));
         when(conversionService.convert(any(), eq(UpdateUserRequest.class)))
-                .thenThrow(new InvalidInputException("displayName", "NULL_NOT_ALLOWED"));
+                .thenThrow(new NullNotAllowedException("displayName"));
 
         graphQlTester
                 .document("""
@@ -331,6 +332,29 @@ class UserControllerGraphQlTest extends AbstractGraphQlTest {
                 .path("updateUser.code")
                 .entity(String.class)
                 .isEqualTo("NULL_NOT_ALLOWED");
+    }
+
+    @Test
+    void updateAthleticProfile_null_isBadRequest() {
+        var principal = TestConstants.principal(1L);
+        setAuthentication(principal);
+        when(playgroundUserService.updateAthleticProfile(any(), eq(principal)))
+                .thenThrow(new NullNotAllowedException("athleticProfileVisibility"));
+
+        graphQlTester
+                .document("""
+                        mutation {
+                          updateAthleticProfile(input: { athleticProfileVisibility: null }) {
+                            __typename
+                          }
+                        }
+                        """)
+                .execute()
+                .errors()
+                .expect(error -> error.getErrorType() == ErrorType.BAD_REQUEST)
+                .verify()
+                .path("updateAthleticProfile")
+                .pathDoesNotExist();
     }
 
     @Test

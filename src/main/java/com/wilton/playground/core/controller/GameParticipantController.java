@@ -299,9 +299,6 @@ class GameParticipantController {
         } catch (PlayerLeftGameException e) {
             return new PlayerLeftGameError(e.getMessage(), e.getUserIds());
         } catch (InvalidInputException e) {
-            if ("NULL_NOT_ALLOWED".equals(e.getCode())) {
-                throw e;
-            }
             return InvalidInputError.from(e);
         }
     }
@@ -357,9 +354,6 @@ class GameParticipantController {
         } catch (PlayerLeftGameException e) {
             return new PlayerLeftGameError(e.getMessage(), e.getUserIds());
         } catch (InvalidInputException e) {
-            if ("NULL_NOT_ALLOWED".equals(e.getCode())) {
-                throw e;
-            }
             return InvalidInputError.from(e);
         }
     }

@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
+import com.wilton.playground.common.exception.GameReadOnlyException;
 import com.wilton.playground.common.exception.InvalidInputException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.test.TestConstants;
@@ -20,6 +21,7 @@ import graphql.schema.DataFetchingEnvironment;
 import graphql.schema.GraphQLObjectType;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BiFunction;
@@ -34,7 +36,9 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.graphql.data.method.annotation.support.AnnotatedControllerConfigurer;
 import org.springframework.graphql.execution.ErrorType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -49,6 +53,7 @@ class GraphQLExceptionAdviceTest {
     private static final Logger ADVICE_LOGGER = (Logger) LoggerFactory.getLogger(GraphQLExceptionAdvice.class);
     private static final String MARKER = "leaked-marker";
     private static final String ALIAS = "caller-alias";
+    private static final long GAME_ID = 987654321L;
     private static final SourceLocation LOCATION = new SourceLocation(3, 7);
 
     private final GraphQLExceptionAdvice advice = new GraphQLExceptionAdvice();
@@ -153,6 +158,21 @@ class GraphQLExceptionAdviceTest {
     }
 
     @Test
+    void aRefusal_isABadRequest_andLogsItsClassOnly(CapturedOutput output) {
+        assertOnlyTheClassification(resolved(new GameReadOnlyException(GAME_ID)), ErrorType.BAD_REQUEST);
+
+        assertThat(output.getAll())
+                .contains("Mutation.updateGame: GameReadOnlyException")
+                .doesNotContain(String.valueOf(GAME_ID))
+                .doesNotContain(ALIAS);
+    }
+
+    @Test
+    void aMissingThing_staysNotFound_thoughItIsARefusal() {
+        assertOnlyTheClassification(resolved(new ResourceNotFoundException("game", "id", MARKER)), ErrorType.NOT_FOUND);
+    }
+
+    @Test
     void aBrokenConstraint_isLoggedWithTheClassesOfItsCauses(CapturedOutput output) {
         advice.handleDataIntegrityViolationException(
                 new DataIntegrityViolationException(MARKER, new IllegalStateException(MARKER)), env);
@@ -161,6 +181,20 @@ class GraphQLExceptionAdviceTest {
                 .contains(DataIntegrityViolationException.class.getName())
                 .contains("Caused by: java.lang.IllegalStateException")
                 .contains("\tat " + GraphQLExceptionAdviceTest.class.getName());
+    }
+
+    private GraphQLError resolved(RuntimeException exception) {
+        try (var context = new AnnotationConfigApplicationContext(GraphQLExceptionAdvice.class)) {
+            AnnotatedControllerConfigurer configurer = new AnnotatedControllerConfigurer();
+            configurer.setApplicationContext(context);
+            configurer.afterPropertiesSet();
+            List<GraphQLError> errors = configurer
+                    .getExceptionResolver()
+                    .resolveException(exception, env)
+                    .block();
+            assertThat(errors).hasSize(1);
+            return errors.getFirst();
+        }
     }
 
     private static void assertOnlyTheClassification(GraphQLError error, ErrorType classification) {
