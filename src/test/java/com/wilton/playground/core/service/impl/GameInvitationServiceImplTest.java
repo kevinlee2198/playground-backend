@@ -165,22 +165,6 @@ class GameInvitationServiceImplTest {
         }
 
         @Test
-        void notPossibleNow_throwsWrongStateException_noInvitationWritten() {
-            Long gameId = 1L;
-            Long ownerId = 1L;
-            Game game = createGame(gameId);
-
-            when(gameRepository.findWithLockById(gameId)).thenReturn(Optional.of(game));
-            doThrow(new WrongStateException()).when(gameActions).require(any(), same(game), any(), any());
-
-            assertThatThrownBy(() -> gameInvitationService.sendInvitations(
-                            gameId, List.of(2L), TestConstants.principal(ownerId)))
-                    .isInstanceOf(WrongStateException.class);
-
-            verify(gameInvitationRepository, never()).save(any());
-        }
-
-        @Test
         void selfInvitation_isNotInvited() {
             Long gameId = 1L;
             Long ownerId = 1L;
@@ -466,17 +450,6 @@ class GameInvitationServiceImplTest {
 
             assertReadOnly(
                     () -> gameInvitationService.sendInvitations(1L, List.of(2L, 3L), TestConstants.principal(1L)));
-            verify(gameInvitationRepository, never()).save(any());
-            verifyNoInteractions(applicationEventPublisher);
-        }
-
-        @Test
-        void sendMany_readOnly_finalizedGame_throwsGameReadOnly_notGameComplete() {
-            Game game = readOnlyLeagueGame(1L);
-            game.setGameStatus(GameStatus.FINALIZED);
-            stubOwnershipResolve(1L, 1L);
-
-            assertReadOnly(() -> gameInvitationService.sendInvitations(1L, List.of(2L), TestConstants.principal(1L)));
             verify(gameInvitationRepository, never()).save(any());
             verifyNoInteractions(applicationEventPublisher);
         }

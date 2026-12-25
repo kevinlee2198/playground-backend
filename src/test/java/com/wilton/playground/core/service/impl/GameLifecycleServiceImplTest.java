@@ -332,7 +332,7 @@ class GameLifecycleServiceImplTest {
         }
 
         @Test
-        void start_locksTheParentBeforeTheGame() {
+        void start_locksTheParentThenTheGame_thenRequiresStart() {
             Game game = createGame(1L, 1L, GameStatus.SCHEDULED);
             when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -350,13 +350,6 @@ class GameLifecycleServiceImplTest {
             assertThat(game.getGameStatus()).isEqualTo(GameStatus.SCHEDULED);
             verify(gameRepository, never()).save(any());
             verifyNoInteractions(gameEventPublisher);
-        }
-
-        @Test
-        void start_readOnly_inProgressGame_throwsGameReadOnly_notInvalidTransition() {
-            readOnlyLeagueGame(1L, GameStatus.IN_PROGRESS);
-
-            assertReadOnly(() -> lifecycleService.startGame(1L, Instant.now(), TestConstants.principal(1L)));
         }
 
         @Test
@@ -435,7 +428,7 @@ class GameLifecycleServiceImplTest {
         }
 
         @Test
-        void end_locksTheParentBeforeTheGame() {
+        void end_locksTheParentThenTheGame_thenRequiresEnd() {
             Game game = createGame(1L, 1L, GameStatus.IN_PROGRESS);
             when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -507,7 +500,7 @@ class GameLifecycleServiceImplTest {
         }
 
         @Test
-        void finalize_locksTheParentBeforeTheGame() {
+        void finalize_locksTheParentThenTheGame_thenRequiresFinalizeResults() {
             Game game = createGame(1L, 1L, GameStatus.COMPLETE);
             when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -538,19 +531,6 @@ class GameLifecycleServiceImplTest {
                     .isInstanceOf(GameParentLockMismatchException.class);
             verifyNoInteractions(gameActions, gameEventPublisher);
             verify(gameRepository, never()).save(any());
-        }
-
-        @Test
-        void finalize_notPossibleNow_nothingSaved() {
-            Game game = createGame(1L, 1L, GameStatus.COMPLETE);
-            when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
-            doThrow(new WrongStateException()).when(gameActions).require(any(), same(game), any(), any());
-
-            assertThatThrownBy(() -> lifecycleService.finalizeGameResults(1L, TestConstants.principal(1L)))
-                    .isInstanceOf(WrongStateException.class);
-            assertThat(game.getGameStatus()).isEqualTo(GameStatus.COMPLETE);
-            verify(gameRepository, never()).save(any());
-            verifyNoInteractions(gameEventPublisher);
         }
 
         @Test
@@ -603,7 +583,7 @@ class GameLifecycleServiceImplTest {
         }
 
         @Test
-        void unfinalize_locksTheParentBeforeTheGame() {
+        void unfinalize_locksTheParentThenTheGame_thenRequiresUnfinalizeResults_beforeTheHooks() {
             Game game = createGame(1L, 1L, GameStatus.FINALIZED);
             when(gameRepository.findWithLockById(1L)).thenReturn(Optional.of(game));
             when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));

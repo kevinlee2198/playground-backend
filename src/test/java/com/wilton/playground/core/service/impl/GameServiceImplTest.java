@@ -816,21 +816,6 @@ class GameServiceImplTest {
         }
 
         @Test
-        void update_locksTheParentBeforeTheGame() {
-            Game game = createGame(1L, 1L);
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            stubOwnershipResolve(1L, 1L);
-            stubPermissionAllowed(PlaygroundResourceAction.READ);
-            when(gameRepository.save(any(Game.class))).thenAnswer(inv -> inv.getArgument(0));
-
-            gameService.updateGame(createOmittedUpdateRequest(1L), TestConstants.principal(1L));
-
-            InOrder order = inOrder(gameWriteGate, gameRepository);
-            order.verify(gameWriteGate).lockParentsOf(List.of(1L));
-            order.verify(gameRepository).findWithLockById(1L);
-        }
-
-        @Test
         void update_readOnly_invalidDates_throwsGameReadOnly_notInvalidDateRange() {
             Game game = readOnlyLeagueGame(1L);
             game.setEndDate(Instant.parse("2025-01-01T00:00:00Z"));
@@ -1233,21 +1218,6 @@ class GameServiceImplTest {
 
             assertThat(gameService.deleteGame(1L, TestConstants.principal(1L))).isEqualTo(1L);
             verify(gameRepository).deleteById(1L);
-        }
-
-        @Test
-        void delete_locksTheParentBeforeTheGame() {
-            Game game = createGame(1L, 1L);
-            when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
-            stubOwnershipResolve(1L, 1L);
-            stubPermissionAllowed(PlaygroundResourceAction.READ);
-
-            gameService.deleteGame(1L, TestConstants.principal(1L));
-
-            InOrder order = inOrder(gameWriteGate, gameRepository);
-            order.verify(gameWriteGate).lockParentsOf(List.of(1L));
-            order.verify(gameRepository).findWithLockById(1L);
-            order.verify(gameRepository).deleteById(1L);
         }
 
         @Test

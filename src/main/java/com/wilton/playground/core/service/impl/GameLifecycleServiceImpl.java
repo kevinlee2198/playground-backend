@@ -84,12 +84,7 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
     @Override
     @Transactional
     public Game startGame(Long id, Instant eventTime, PlaygroundPrincipal principal) {
-        GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(id));
-        Game game = gameRepository
-                .findWithLockById(id)
-                .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", id));
-        parentLock.requireCovers(game);
-        gameActions.require(Set.of(GameQuestion.ofGame(id, Action.START)), game, parentLock, principal);
+        Game game = lockGameFor(Action.START, id, principal);
 
         GameStatus nextState = game.getGameStatus().next(GameLifecycleEvent.START);
         game.setGameStatus(nextState);
@@ -106,12 +101,7 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
     @Override
     @Transactional
     public Game endGame(Long id, Instant eventTime, PlaygroundPrincipal principal) {
-        GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(id));
-        Game game = gameRepository
-                .findWithLockById(id)
-                .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", id));
-        parentLock.requireCovers(game);
-        gameActions.require(Set.of(GameQuestion.ofGame(id, Action.END)), game, parentLock, principal);
+        Game game = lockGameFor(Action.END, id, principal);
 
         GameStatus nextState = game.getGameStatus().next(GameLifecycleEvent.FINISH);
         game.setGameStatus(nextState);
@@ -133,12 +123,8 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
     @Override
     @Transactional
     public Game finalizeGameResults(Long gameId, PlaygroundPrincipal principal) {
-        GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(gameId));
-        Game game = gameRepository
-                .findWithLockById(gameId)
-                .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
-        parentLock.requireCovers(game);
-        gameActions.require(Set.of(GameQuestion.ofGame(gameId, Action.FINALIZE_RESULTS)), game, parentLock, principal);
+        Game game = lockGameFor(Action.FINALIZE_RESULTS, gameId, principal);
+
         game.setGameStatus(game.getGameStatus().next(GameLifecycleEvent.FINALIZE));
         Game saved = gameRepository.save(game);
         gameEventPublisher.publishAfterCommit(new GameResultsFinalizedEvent(gameId, Instant.now()));
@@ -149,14 +135,19 @@ class GameLifecycleServiceImpl implements GameLifecycleService {
     @Override
     @Transactional
     public Game unfinalizeGameResults(Long gameId, PlaygroundPrincipal principal) {
+        Game game = lockGameFor(Action.UNFINALIZE_RESULTS, gameId, principal);
+
+        return unfinalize(game, principal.id());
+    }
+
+    private Game lockGameFor(Action action, Long gameId, PlaygroundPrincipal principal) {
         GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(gameId));
         Game game = gameRepository
                 .findWithLockById(gameId)
                 .orElseThrow(() -> new ResourceNotFoundException(GAME_RESOURCE_NAME, "id", gameId));
         parentLock.requireCovers(game);
-        gameActions.require(
-                Set.of(GameQuestion.ofGame(gameId, Action.UNFINALIZE_RESULTS)), game, parentLock, principal);
-        return unfinalize(game, principal.id());
+        gameActions.require(Set.of(GameQuestion.ofGame(gameId, action)), game, parentLock, principal);
+        return game;
     }
 
     @Override
