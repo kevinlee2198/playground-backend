@@ -384,7 +384,8 @@ type Mutation {
   On a game whose result was entered after it was played, an account taken off it loses its stats for that game; one that
   takes itself off cannot be added back by others. In singles, removing yourself keeps your side and score as a former
   player, and the id returned is that side's.
-  Refused when the participant is gone, the caller may not remove it, or the Game's League or Group is archived.
+  Refused when the participant is gone, the caller may not remove it, it is a team of a forfeited game, or the Game's
+  League or Group is archived.
   """
   removeGameParticipant(input: RemoveGameParticipantInput!): RemoveGameParticipantResult!
   """

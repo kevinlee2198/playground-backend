@@ -113,18 +113,20 @@ For blocking behavior on player reads, see [Blocking Behavior by Query](#blockin
 
 ## Game
 
-| Operation               | Who Can Do It                            | GraphQL                  |
-| ----------------------- | ---------------------------------------- | ------------------------ |
-| Create                  | Any authenticated user                   | `createGame`             |
-| Read (PUBLIC/PROTECTED) | Any user or anonymous                    | `game(id)`, `games(...)` |
-| Read (PRIVATE)          | Managers, participants, or invitees only | `game(id)`, `games(...)` |
-| Update                  | Game owner or editor                     | `updateGame`             |
-| Start                   | Game owner or editor                     | `startGame`              |
-| End                     | Game owner or editor                     | `endGame`                |
-| Delete                  | Game owner only                          | `deleteGame`             |
-| Add editor              | Game owner only                          | `addGameEditor`          |
-| Remove editor           | Game owner only                          | `removeGameEditor`       |
-| Transfer ownership      | Game owner only                          | `transferGameOwnership`  |
+| Operation               | Who Can Do It               | GraphQL                  |
+| ----------------------- | --------------------------- | ------------------------ |
+| Create                  | Any authenticated user      | `createGame`             |
+| Read (PUBLIC/PROTECTED) | Any user or anonymous       | `game(id)`, `games(...)` |
+| Read (PRIVATE)          | Involved people only        | `game(id)`, `games(...)` |
+| Update                  | Game owner, editor or admin | `updateGame`             |
+| Start                   | Game owner, editor or admin | `startGame`              |
+| End                     | Game owner, editor or admin | `endGame`                |
+| Delete                  | Game owner only             | `deleteGame`             |
+| Add editor              | Game owner only             | `addGameEditor`          |
+| Remove editor           | Game owner only             | `removeGameEditor`       |
+| Transfer ownership      | Game owner only             | `transferGameOwnership`  |
+
+"Admin" here and below is an admin of the game's league or group. When each operation is possible is in the table of actions below.
 
 ### Frontend Fields for Game Management
 
@@ -159,13 +161,13 @@ Every rule is also refused when the game's league or group is archived, except `
 
 ### Visibility-Based Access
 
-| Tier          | View                                      | Self-Join                           | Discovery                         |
-| ------------- | ----------------------------------------- | ----------------------------------- | --------------------------------- |
-| **PUBLIC**    | Anyone (incl. anonymous)                  | Any authenticated user              | Appears in all feeds and searches |
-| **PROTECTED** | Anyone (incl. anonymous)                  | Managers and accepted invitees only | Appears in all feeds and searches |
-| **PRIVATE**   | Managers, participants, and invitees only | Managers and accepted invitees only | Invisible to uninvolved users     |
+| Tier          | View                     | Self-Join                                         | Discovery                         |
+| ------------- | ------------------------ | ------------------------------------------------- | --------------------------------- |
+| **PUBLIC**    | Anyone (incl. anonymous) | Any authenticated user                            | Appears in all feeds and searches |
+| **PROTECTED** | Anyone (incl. anonymous) | Owner, editors, admins and accepted invitees only | Appears in all feeds and searches |
+| **PRIVATE**   | Involved people only     | Owner, editors, admins and accepted invitees only | Invisible to uninvolved users     |
 
-"Involved" means the user is a manager (owner/editor), participant, or invitee (PENDING or ACCEPTED).
+"Involved" means the user is the owner, an editor, a participant, an invitee (PENDING or ACCEPTED), a member of the game's group, or an admin of its group or league. A game that was logged after it was played is read by other people only through its link, and only when it is not `PRIVATE`.
 
 **PRIVATE game filtering:** PRIVATE games are excluded from all game queries (`game(id)`, `games(...)`, `followingActivityFeed`) when the viewer is not involved. `game(id)` returns `null` for uninvolved users. The `gameEvents` subscription rejects uninvolved users with `AccessDeniedException`.
 
@@ -197,17 +199,17 @@ games(filter: { organizedByMe: true }) { ... }
 
 ### Game Properties Relevant to Authorization
 
-| Field           | Type                                                   | Description                                                                                                                                                                                                                                                      |
-| --------------- | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `visibility`    | `PUBLIC` / `PROTECTED` / `PRIVATE`                     | Controls who can discover, view, and join the game. `PUBLIC`: anyone can view and self-join. `PROTECTED`: anyone can view, only managers or invited users can join. `PRIVATE`: only managers, participants, and invitees can view or join. Defaults to `PUBLIC`. |
-| `gameStatus`    | `SCHEDULED` / `IN_PROGRESS` / `COMPLETE` / `FINALIZED` | The game's lifecycle state. `FINALIZED` locks the entire game record — scores, statistics, rosters, and participants cannot be modified except by managers (owner/editors). Managers can unfinalize (`FINALIZED` → `COMPLETE`) to allow corrections.             |
-| `statEntryMode` | `OPEN` / `SELF_REPORT` / `MANAGER_ONLY`                | Controls who can enter scores and statistics while the game is not finalized. Defaults to `OPEN`.                                                                                                                                                                |
+| Field           | Type                                                                               | Description                                                                                                                                                                                                                                                                                                 |
+| --------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `visibility`    | `PUBLIC` / `PROTECTED` / `PRIVATE`                                                 | Controls who can discover, view, and join the game. `PUBLIC`: anyone can view and self-join. `PROTECTED`: anyone can view, only the owner, editors, admins and accepted invitees can join. `PRIVATE`: only involved people can view, and the same people as for `PROTECTED` can join. Defaults to `PUBLIC`. |
+| `gameStatus`    | `SCHEDULED` / `IN_PROGRESS` / `COMPLETE` / `FINALIZED` / `CANCELLED` / `FORFEITED` | The game's lifecycle state. In a `FINALIZED` game only the owner, editors and admins can change scores, statistics, teams and players. They can unfinalize it (`FINALIZED` → `COMPLETE`). A `CANCELLED` or `FORFEITED` game stays so.                                                                       |
+| `statEntryMode` | `OPEN` / `SELF_REPORT` / `MANAGER_ONLY`                                            | Controls who can enter scores and statistics while the game is not finalized. Defaults to `OPEN`.                                                                                                                                                                                                           |
 
 **Stat entry modes:**
 
-- **`OPEN`**: Any game participant can enter or edit scores and statistics for anyone. Suitable for casual, trust-based games.
-- **`SELF_REPORT`**: Participants can only enter their own statistics. For team sports, team members can update their own team's score. Suitable for individual sports or accountability-focused games.
-- **`MANAGER_ONLY`**: Only the game owner and editors can enter scores and statistics. Regular participants cannot modify any scores or stats regardless of other conditions. Suitable for organized games with a dedicated scorekeeper.
+- **`OPEN`**: Any game participant can enter or edit statistics for anyone. Suitable for casual, trust-based games.
+- **`SELF_REPORT`**: Participants can only enter their own statistics. Suitable for individual sports or accountability-focused games.
+- **`MANAGER_ONLY`**: Participants cannot enter statistics or scores. The owner, editors and admins can enter statistics; only the owner and editors can change scores. Suitable for organized games with a dedicated scorekeeper.
 
 The `visibility` and `statEntryMode` properties are orthogonal — visibility controls who can be in the game, while `statEntryMode` controls what participants can do once they're in.
 
@@ -221,12 +223,12 @@ Game participants are either **TeamInstance** (team sports) or **IndividualParti
 
 ### Team Instance
 
-| Operation                  | Who Can Do It         | GraphQL                                           |
-| -------------------------- | --------------------- | ------------------------------------------------- |
-| Read                       | Any user or anonymous | via `game.participants`                           |
-| Create                     | Game owner or editor  | `addGameParticipant`                              |
-| Update (name, description) | Game owner or editor  | `updateGameParticipant`, `updateGameParticipants` |
-| Delete                     | Game owner or editor  | `removeGameParticipant`                           |
+| Operation                  | Who Can Do It               | GraphQL                                           |
+| -------------------------- | --------------------------- | ------------------------------------------------- |
+| Read                       | Any user or anonymous       | via `game.participants`                           |
+| Create                     | Game owner, editor or admin | `addGameParticipant`                              |
+| Update (name, description) | Game owner, editor or admin | `updateGameParticipant`, `updateGameParticipants` |
+| Delete                     | Game owner, editor or admin | `removeGameParticipant`                           |
 
 A team cannot be created in a cancelled or forfeited game, nor removed from a forfeited one. Nobody can create, update or remove a team, a participant or a player on a team, or change a score, when the game's league or group is archived. This holds for every table in this section and for [Scores](#scores-participant-metadata).
 
@@ -234,28 +236,28 @@ A team cannot be created in a cancelled or forfeited game, nor removed from a fo
 
 ### Individual Participant
 
-| Operation            | Who Can Do It              | Condition                                   | GraphQL                 |
-| -------------------- | -------------------------- | ------------------------------------------- | ----------------------- |
-| Read                 | Any user or anonymous      |                                             | via `game.participants` |
-| Create (join)        | Game owner or editor       | Game is not cancelled or forfeited          | `addGameParticipant`    |
-| Create (self-join)   | Any authenticated user     | Game visibility is `PUBLIC`                 | `addGameParticipant`    |
-| Create (self-join)   | Accepted invitee           | Game visibility is `PROTECTED` or `PRIVATE` | `addGameParticipant`    |
-| Update               | Game owner or editor       | Any status                                  | `updateGameParticipant` |
-| Update (own)         | The participant themselves | Game is not finalized                       | `updateGameParticipant` |
-| Delete (remove)      | Game owner or editor       | Any status                                  | `removeGameParticipant` |
-| Delete (self-remove) | The participant themselves | Game is not finalized                       | `removeGameParticipant` |
+| Operation            | Who Can Do It               | Condition                                   | GraphQL                 |
+| -------------------- | --------------------------- | ------------------------------------------- | ----------------------- |
+| Read                 | Any user or anonymous       |                                             | via `game.participants` |
+| Create (add anyone)  | Game owner, editor or admin | Game is not cancelled or forfeited          | `addGameParticipant`    |
+| Create (self-join)   | Any authenticated user      | Game visibility is `PUBLIC`                 | `addGameParticipant`    |
+| Create (self-join)   | Accepted invitee            | Game visibility is `PROTECTED` or `PRIVATE` | `addGameParticipant`    |
+| Update               | Game owner or editor        | Any status                                  | `updateGameParticipant` |
+| Update (own)         | The participant themselves  | Game is not finalized                       | `updateGameParticipant` |
+| Delete (remove)      | Game owner, editor or admin | Any status                                  | `removeGameParticipant` |
+| Delete (self-remove) | The participant themselves  | Game is not finalized                       | `removeGameParticipant` |
 
 **Joining a game yourself** follows the rule of `Action.JOIN`: besides the visibility, the game is not finalized, cancelled or forfeited and was not logged after it was played, the team has room, you play on no other team of the game, and no block stands between you and one of its organizers. Being on that team already counts as success. A refusal never says which of these it was. The owner, editors and admins of the game's league or group add themselves as they add anyone else, whatever blocks there are.
 
 ### Players on a Team
 
-| Operation              | Who Can Do It          | Condition                                   | GraphQL                                                     |
-| ---------------------- | ---------------------- | ------------------------------------------- | ----------------------------------------------------------- |
-| Add player             | Game owner or editor   | Game is not cancelled or forfeited          | `addUserToTeamInstance`                                     |
-| Add player (self-join) | Any authenticated user | Game visibility is `PUBLIC`                 | `addUserToTeamInstance`                                     |
-| Add player (self-join) | Accepted invitee       | Game visibility is `PROTECTED` or `PRIVATE` | `addUserToTeamInstance`                                     |
-| Remove player          | Game owner or editor   | Any status                                  | `removeUserFromTeamInstance`, `removeUsersFromTeamInstance` |
-| Remove player (self)   | The player themselves  | Game is not finalized                       | `removeUserFromTeamInstance`                                |
+| Operation              | Who Can Do It               | Condition                                   | GraphQL                                                     |
+| ---------------------- | --------------------------- | ------------------------------------------- | ----------------------------------------------------------- |
+| Add player             | Game owner, editor or admin | Game is not cancelled or forfeited          | `addUserToTeamInstance`                                     |
+| Add player (self-join) | Any authenticated user      | Game visibility is `PUBLIC`                 | `addUserToTeamInstance`                                     |
+| Add player (self-join) | Accepted invitee            | Game visibility is `PROTECTED` or `PRIVATE` | `addUserToTeamInstance`                                     |
+| Remove player          | Game owner, editor or admin | Any status                                  | `removeUserFromTeamInstance`, `removeUsersFromTeamInstance` |
+| Remove player (self)   | The player themselves       | Game is not finalized                       | `removeUserFromTeamInstance`                                |
 
 ---
 
@@ -265,16 +267,14 @@ A team cannot be created in a cancelled or forfeited game, nor removed from a fo
 
 Scores are updated via `updateGameParticipant` / `updateGameParticipants` using the `metadata` field. Score updates are governed by `gameStatus` and `statEntryMode`:
 
-| Who                           | When                                                         | Can Update Scores?  |
-| ----------------------------- | ------------------------------------------------------------ | ------------------- |
-| Game owner or editor          | Any status (even when finalized)                             | Yes                 |
-| Any game participant          | `gameStatus != FINALIZED` AND `statEntryMode == OPEN`        | Yes                 |
-| Game participant (own scores) | `gameStatus != FINALIZED` AND `statEntryMode == SELF_REPORT` | Yes (own only)      |
-| Team member (team scores)     | `gameStatus != FINALIZED` AND `statEntryMode == SELF_REPORT` | Yes (own team only) |
-| Any game participant          | `statEntryMode == MANAGER_ONLY`                              | No                  |
-| Any game participant          | `gameStatus == FINALIZED`                                    | No                  |
+| Whose score            | Who can change it    | When                                                                                                               |
+| ---------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| A team's               | Game owner or editor | Any status                                                                                                         |
+| A team's               | Admin                | Any status, unless `statEntryMode` is `MANAGER_ONLY` or the game was logged after it was played                    |
+| A singles player's     | Game owner or editor | Any status                                                                                                         |
+| A singles player's own | The participant      | The game is not `FINALIZED`, `statEntryMode` is not `MANAGER_ONLY` and the game was not logged after it was played |
 
-**`SELF_REPORT` and team scores:** For team sports, `SELF_REPORT` restricts team score updates to members of that team — any member can update their own team's score, but not the opposing team's.
+A player on a team cannot change a team's score.
 
 ### Sport-Specific Statistics
 
@@ -321,20 +321,19 @@ All statistics queries support filtering by `gameIds` and/or `playerIds`, with c
 
 Finalization is a game status transition, not a boolean toggle. The game must be in the correct state before the transition is allowed.
 
-| Operation  | Who Can Do It        | Transition               | GraphQL                 |
-| ---------- | -------------------- | ------------------------ | ----------------------- |
-| Finalize   | Game owner or editor | `COMPLETE` → `FINALIZED` | `finalizeGameResults`   |
-| Unfinalize | Game owner or editor | `FINALIZED` → `COMPLETE` | `unfinalizeGameResults` |
+| Operation  | Who Can Do It               | Transition               | GraphQL                 |
+| ---------- | --------------------------- | ------------------------ | ----------------------- |
+| Finalize   | Game owner, editor or admin | `COMPLETE` → `FINALIZED` | `finalizeGameResults`   |
+| Unfinalize | Game owner, editor or admin | `FINALIZED` → `COMPLETE` | `unfinalizeGameResults` |
 
 Attempting to finalize a game that is not `COMPLETE` (or unfinalize a game that is not `FINALIZED`) is refused.
 
-When results are finalized (`gameStatus == FINALIZED`), the game record is frozen:
+When results are finalized (`gameStatus == FINALIZED`), the game is closed to its players:
 
-- **Scores and statistics**: Only the game owner or editor can modify
-- **Rosters**: No adding or removing players from teams
-- **Participants**: No adding or removing teams/individuals
+- **Scores and statistics**: Only the game owner, editors and admins can change them, under the rules above
+- **Teams and players**: Only the game owner, editors and admins can add or remove them. Nobody else can join, and a player cannot leave
 - **Reads**: Participants and viewers can still read all data
-- **Reversible**: The game owner or editor can unfinalize at any time with `unfinalizeGameResults` to make corrections
+- **Reversible**: The game owner, an editor or an admin can unfinalize at any time with `unfinalizeGameResults` to make corrections
 
 ---
 
@@ -981,6 +980,8 @@ Common error scenarios:
 
 ### Game Operations
 
+An admin of the game's league or group may do what an editor may do here, except sending, cancelling and viewing invitations.
+
 | Action                                  | Anonymous | Authenticated | Owner | Editor | Participant | Accepted Invitee | Pending Invitee |
 | --------------------------------------- | --------- | ------------- | ----- | ------ | ----------- | ---------------- | --------------- |
 | View game (PUBLIC/PROTECTED)            | Yes       | Yes           | Yes   | Yes    | Yes         | Yes              | Yes             |
@@ -992,8 +993,8 @@ Common error scenarios:
 | Delete game                             |           |               | Yes   |        |             |                  |                 |
 | Add/Remove editor                       |           |               | Yes   |        |             |                  |                 |
 | Transfer ownership                      |           |               | Yes   |        |             |                  |                 |
-| Add participant (PROTECTED/PRIVATE)     |           |               | Yes   | Yes    |             |                  |                 |
-| Add participant (PUBLIC)                |           | Yes           | Yes   | Yes    |             |                  |                 |
+| Add other people                        |           |               | Yes   | Yes    |             |                  |                 |
+| Self-join (PUBLIC)                      |           | Yes           | Yes   | Yes    |             | Yes              | Yes             |
 | Self-join (PROTECTED/PRIVATE)           |           |               | Yes   | Yes    |             | Yes              |                 |
 | Self-remove from game                   |           |               |       |        | Yes         |                  |                 |
 | Finalize results (requires COMPLETE)    |           |               | Yes   | Yes    |             |                  |                 |
@@ -1018,7 +1019,7 @@ Common error scenarios:
 
 | Action                  | Owner or Editor | Participant (OPEN) | Participant (SELF_REPORT) | Participant (MANAGER_ONLY) | Participant (finalized) |
 | ----------------------- | --------------- | ------------------ | ------------------------- | -------------------------- | ----------------------- |
-| Update scores           | Yes             | Yes                | Own only                  | No                         | No                      |
+| Update scores           | Yes             | Own, in singles    | Own, in singles           | No                         | No                      |
 | Save statistics         | Yes             | Yes                | Own only                  | No                         | No                      |
 | Modify rosters          | Yes             | —                  | —                         | —                          | No                      |
 | Add/remove participants | Yes             | —                  | —                         | —                          | No                      |
