@@ -485,7 +485,7 @@ Add a method `{sport}Metadata(...)` to **`core/controller/dto/GameMetadataRespon
 
 ## Step 9: Service Implementations - Switch Statements
 
-These are the most numerous changes. The Java compiler flags the switches on sealed interfaces, and the switches on `SportType` in 9c. The switches on `SportType` for individual participants in `ParticipantMetadataServiceImpl` have a `default` branch: a missed case there compiles and then fails, or returns nothing, at run time.
+These are the most numerous changes. The Java compiler flags the switches on sealed interfaces, and those on `SportType` in 9a, for teams in 9b, and in 9c. The switches on `SportType` for individual participants in `ParticipantMetadataServiceImpl` have a `default` branch: a missed case there compiles and then fails, or returns nothing, at run time.
 
 ### 9a. GameMetadataServiceImpl
 
@@ -758,7 +758,7 @@ These list every sport or every statistics category by hand. Some fail until the
 Every sport:
 - `integration/AbstractIntegrationTest` - add the new tables to the `TRUNCATE` list
 - `integration/ConfirmFinalizesIntegrationTest` - `leagueSports()`
-- `core/service/impl/GameMetadataServiceImplTest`, `ParticipationRuleTest`, `GameOutcomeServiceImplTest`, `GameRecordingServiceImplTest`
+- `core/service/impl/GameMetadataServiceImplTest`, `ParticipationRuleTest`, `GameOutcomeServiceImplTest`
 - `league/shared/service/dto/GameDefaultsTest`
 - `league/competition/controller/GameResultSchemaContributorTest` - `SportAllowsDraws`
 - Tests that call the constructor of a record or class that got a new component, e.g. `new ParticipantMetadataInputGraphQLDto(...)`
