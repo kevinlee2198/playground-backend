@@ -168,10 +168,10 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
 
     @Override
     public UrlResolutionResult resolve(String rawUrl) {
-        validateUrlLength(rawUrl);
         validateScheme(rawUrl);
 
         String normalizedUrl = normalizeUrl(rawUrl);
+        validateUrlLength(normalizedUrl);
 
         resolveAndValidateIp(parseUri(normalizedUrl).getHost());
 
@@ -193,13 +193,13 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
                 type, source, finalUrl, oEmbed.title, oEmbed.description, oEmbed.thumbnailUrl, oEmbed.embedUrl);
     }
 
-    void validateUrlLength(String url) {
+    private void validateUrlLength(String url) {
         if (url.length() > MAX_URL_LENGTH) {
             throw new SizeException();
         }
     }
 
-    void validateScheme(String url) {
+    private void validateScheme(String url) {
         URI uri = parseUri(url);
         if (!"https".equalsIgnoreCase(uri.getScheme())) {
             throw new InputNotAcceptedException();
@@ -254,7 +254,7 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
                         || host.equals("m.youtube.com"));
     }
 
-    String extractYouTubeVideoId(String url) {
+    private String extractYouTubeVideoId(String url) {
         Matcher matcher = YOUTUBE_VIDEO_ID_PATTERN.matcher(url);
         if (matcher.find()) {
             return matcher.group(1);
@@ -289,7 +289,7 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
         }
     }
 
-    void resolveAndValidateIp(String hostname) {
+    private void resolveAndValidateIp(String hostname) {
         if (hostname == null || hostname.isEmpty()) {
             throw new InputNotAcceptedException();
         }
@@ -304,7 +304,7 @@ class UrlResolutionServiceImpl implements UrlResolutionService {
         }
     }
 
-    void validateNotPrivateIp(InetAddress address) {
+    private void validateNotPrivateIp(InetAddress address) {
         if (address.isLoopbackAddress()
                 || address.isSiteLocalAddress()
                 || address.isLinkLocalAddress()

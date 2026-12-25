@@ -221,6 +221,11 @@ class UrlResolutionServiceImplTest {
         }
 
         @Test
+        void addressThatGrowsPastTheLimitWhenNormalized_isRefusedBeforeAnyRequest() {
+            assertRefusedBeforeAnyRequest("https://youtube.com/" + "a".repeat(2028), SizeException.class);
+        }
+
+        @Test
         void addressAtTheLimit_isAccepted() {
             String url = addressOfLength(2048);
             server.expect(method(HttpMethod.HEAD)).andRespond(withSuccess());
