@@ -483,6 +483,7 @@ type Mutation {
   addGameMediaLink(input: AddGameMediaLinkInput!): AddGameMediaLinkResult!
   """
   Delete a GameMedia item. For uploads, also deletes the backing Resource and S3 object.
+  Refused when the item is gone, or the caller may not delete it.
   """
   deleteGameMedia(input: DeleteGameMediaInput!): DeleteGameMediaResult!
   """

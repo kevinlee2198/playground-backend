@@ -4,8 +4,8 @@ Clients can use `... on Error { message }` as a catch-all.
 
 Conventions:
 - Unauthenticated callers always fail with a top-level UNAUTHORIZED error.
-- Game media mutations, and chat and user mutations whose union has no error for it, keep a top-level FORBIDDEN error
-  when the caller lacks permission.
+- Chat and user mutations whose union has no error for it keep a top-level FORBIDDEN error when the caller lacks
+  permission.
 - League, group, invite and organization mutations return a typed `AuthorizationError` instead.
 - Authorize before revealing: a caller who may not see a resource is told it does not exist or is
   denied, never which of the two.
