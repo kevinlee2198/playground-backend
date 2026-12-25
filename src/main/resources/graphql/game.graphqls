@@ -1124,18 +1124,20 @@ input UpdateGameInput {
   location: LocationInput
   """
   Sport-specific game configuration. Must match the game's sport type.
-  If null will not be updated.
+  Omit to leave unchanged. Null is refused.
   """
   metadata: GameMetadataInput
-  """If null will not be updated. A LOGGED game accepts only PUBLIC or PRIVATE; changing a LOGGED game from PUBLIC to PRIVATE replaces its link (Game.shareToken), so links shared before stop working."""
+  """Omit to leave unchanged. Null is refused. A LOGGED game accepts only PUBLIC or PRIVATE; changing a LOGGED game from PUBLIC to PRIVATE replaces its link (Game.shareToken), so links shared before stop working."""
   visibility: GameVisibility
-  """If null will not be updated. Fixed at SELF_REPORT on a game whose result was entered after it was played."""
+  """Omit to leave unchanged. Null is refused. Fixed at SELF_REPORT on a game whose result was entered after it was played."""
   statEntryMode: StatEntryMode
 }
 
 """
 Sport-specific game configuration for updates. Exactly one must be provided.
 Must match the game's sport type.
+In `updateGame` an omitted setting is unchanged and null clears it, except in tennis, where null is refused.
+`updateGame` never changes the format: one that is sent is ignored.
 """
 input GameMetadataInput @oneOf {
   baseball: BaseballGameMetadataInput

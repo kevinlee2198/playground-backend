@@ -1,3 +1,5 @@
 package com.wilton.playground.core.controller.dto.sport.baseball;
 
-public record BaseballGameMetadataInputGraphQLDto(Integer innings) {}
+import org.springframework.graphql.data.ArgumentValue;
+
+public record BaseballGameMetadataInputGraphQLDto(ArgumentValue<Integer> innings) {}

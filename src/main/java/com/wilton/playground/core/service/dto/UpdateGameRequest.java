@@ -3,7 +3,7 @@ package com.wilton.playground.core.service.dto;
 import com.wilton.playground.common.domain.geo.Location;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.core.domain.StatEntryMode;
-import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
+import com.wilton.playground.core.service.dto.sport.GameMetadataUpdate;
 import java.time.Instant;
 import org.springframework.graphql.data.ArgumentValue;
 
@@ -12,7 +12,7 @@ public class UpdateGameRequest {
     private ArgumentValue<String> description = ArgumentValue.omitted();
     private ArgumentValue<Instant> startDate = ArgumentValue.omitted();
     private ArgumentValue<Location> location = ArgumentValue.omitted();
-    private ArgumentValue<GameMetadataRequest> metadata = ArgumentValue.omitted();
+    private ArgumentValue<GameMetadataUpdate> metadata = ArgumentValue.omitted();
     private ArgumentValue<GameVisibility> visibility = ArgumentValue.omitted();
     private ArgumentValue<StatEntryMode> statEntryMode = ArgumentValue.omitted();
 
@@ -48,11 +48,11 @@ public class UpdateGameRequest {
         this.location = location;
     }
 
-    public ArgumentValue<GameMetadataRequest> getMetadata() {
+    public ArgumentValue<GameMetadataUpdate> getMetadata() {
         return metadata;
     }
 
-    public void setMetadata(ArgumentValue<GameMetadataRequest> metadata) {
+    public void setMetadata(ArgumentValue<GameMetadataUpdate> metadata) {
         this.metadata = metadata;
     }
 

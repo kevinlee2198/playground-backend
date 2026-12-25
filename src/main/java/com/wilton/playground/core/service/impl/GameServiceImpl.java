@@ -71,6 +71,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -534,23 +535,28 @@ class GameServiceImpl implements GameService {
                 request.getLocation(),
                 location -> game.setLocation(location == null ? null : locationService.saveLocation(location)));
 
-        boolean metadataChanged = !request.getMetadata().isOmitted()
-                && gameMetadataService.updateGameMetadata(
-                        game, request.getMetadata().value());
+        AtomicBoolean metadataChanged = new AtomicBoolean();
+        callIfNotOmittedRejectNull(
+                request.getMetadata(),
+                metadata -> metadataChanged.set(gameMetadataService.updateGameMetadata(game, metadata)),
+                "metadata");
 
-        callIfNotOmitted(request.getVisibility(), visibility -> {
-            if (game.getOrigin() == GameOrigin.LOGGED
-                    && game.getVisibility() == GameVisibility.PUBLIC
-                    && visibility == GameVisibility.PRIVATE) {
-                gameRepository.rotateShareToken(game.getId(), ShareTokens.newToken());
-            }
-            game.setVisibility(visibility);
-        });
-        callIfNotOmitted(request.getStatEntryMode(), game::setStatEntryMode);
+        callIfNotOmittedRejectNull(
+                request.getVisibility(),
+                visibility -> {
+                    if (game.getOrigin() == GameOrigin.LOGGED
+                            && game.getVisibility() == GameVisibility.PUBLIC
+                            && visibility == GameVisibility.PRIVATE) {
+                        gameRepository.rotateShareToken(game.getId(), ShareTokens.newToken());
+                    }
+                    game.setVisibility(visibility);
+                },
+                "visibility");
+        callIfNotOmittedRejectNull(request.getStatEntryMode(), game::setStatEntryMode, "statEntryMode");
         callIfNotOmitted(request.getDescription(), game::setDescription);
 
         Game saved = gameRepository.save(game);
-        if (metadataChanged || !GameDetails.of(game).equals(before)) {
+        if (metadataChanged.get() || !GameDetails.of(game).equals(before)) {
             gameEventPublisher.pushGameUpdated(game.getId());
         }
         return saved;

@@ -1,6 +1,7 @@
 package com.wilton.playground.core.service.impl;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.NullNotAllowedException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
@@ -22,13 +23,16 @@ import com.wilton.playground.core.service.dto.sport.BaseballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.FootballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
+import com.wilton.playground.core.service.dto.sport.GameMetadataUpdate;
 import com.wilton.playground.core.service.dto.sport.PickleballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.TennisGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.VolleyballGameMetadataRequest;
 import java.util.Collection;
+import java.util.Objects;
 import java.util.function.Consumer;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Window;
+import org.springframework.graphql.data.ArgumentValue;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -184,79 +188,87 @@ class GameMetadataServiceImpl implements GameMetadataService {
 
     @Override
     @Transactional
-    public boolean updateGameMetadata(Game game, GameMetadataRequest request) {
-        return switch (request) {
-            case BaseballGameMetadataRequest r -> {
+    public boolean updateGameMetadata(Game game, GameMetadataUpdate update) {
+        return switch (update) {
+            case GameMetadataUpdate.Baseball u -> {
                 BaseballGameMetadata metadata = baseballGameMetadataRepository
                         .findById(game.getId())
                         .orElseThrow(
                                 () -> new ResourceNotFoundException("baseball_game_metadata", "game_id", game.getId()));
-                boolean changed = setIfChanged(r.innings(), metadata.getInnings(), metadata::setInnings);
+                boolean changed = setIfChanged(u.innings(), metadata.getInnings(), metadata::setInnings);
                 baseballGameMetadataRepository.save(metadata);
                 yield changed;
             }
-            case BasketballGameMetadataRequest r -> {
+            case GameMetadataUpdate.Basketball u -> {
                 BasketballGameMetadata metadata = basketballGameMetadataRepository
                         .findById(game.getId())
                         .orElseThrow(() ->
                                 new ResourceNotFoundException("basketball_game_metadata", "game_id", game.getId()));
-                boolean changed = setIfChanged(r.periods(), metadata.getPeriods(), metadata::setPeriods);
+                boolean changed = setIfChanged(u.periods(), metadata.getPeriods(), metadata::setPeriods);
                 basketballGameMetadataRepository.save(metadata);
                 yield changed;
             }
-            case TennisGameMetadataRequest r -> {
+            case GameMetadataUpdate.Tennis u -> {
+                requireNotNull(u.bestOf(), "bestOf");
+                requireNotNull(u.tiebreakFinalSet(), "tiebreakFinalSet");
                 TennisGameMetadata metadata = tennisGameMetadataRepository
                         .findById(game.getId())
                         .orElseThrow(
                                 () -> new ResourceNotFoundException("tennis_game_metadata", "game_id", game.getId()));
-                boolean changed = setIfChanged(r.bestOf(), metadata.getBestOf(), metadata::setBestOf)
+                boolean changed = setIfChanged(u.bestOf(), metadata.getBestOf(), metadata::setBestOf)
                         | setIfChanged(
-                                r.tiebreakFinalSet(), metadata.getTiebreakFinalSet(), metadata::setTiebreakFinalSet);
+                                u.tiebreakFinalSet(), metadata.getTiebreakFinalSet(), metadata::setTiebreakFinalSet);
                 tennisGameMetadataRepository.save(metadata);
                 yield changed;
             }
-            case FootballGameMetadataRequest r -> {
+            case GameMetadataUpdate.Football u -> {
                 FootballGameMetadata metadata = footballGameMetadataRepository
                         .findById(game.getId())
                         .orElseThrow(
                                 () -> new ResourceNotFoundException("football_game_metadata", "game_id", game.getId()));
-                boolean changed = setIfChanged(r.periods(), metadata.getPeriods(), metadata::setPeriods);
+                boolean changed = setIfChanged(u.periods(), metadata.getPeriods(), metadata::setPeriods);
                 footballGameMetadataRepository.save(metadata);
                 yield changed;
             }
-            case PickleballGameMetadataRequest r -> {
+            case GameMetadataUpdate.Pickleball u -> {
                 PickleballGameMetadata metadata = pickleballGameMetadataRepository
                         .findById(game.getId())
                         .orElseThrow(() ->
                                 new ResourceNotFoundException("pickleball_game_metadata", "game_id", game.getId()));
-                boolean changed = setIfChanged(r.bestOf(), metadata.getBestOf(), metadata::setBestOf)
-                        | setIfChanged(r.pointsPerGame(), metadata.getPointsPerGame(), metadata::setPointsPerGame)
-                        | setIfChanged(r.winByTwo(), metadata.getWinByTwo(), metadata::setWinByTwo)
-                        | setIfChanged(r.scoringType(), metadata.getScoringType(), metadata::setScoringType);
+                boolean changed = setIfChanged(u.bestOf(), metadata.getBestOf(), metadata::setBestOf)
+                        | setIfChanged(u.pointsPerGame(), metadata.getPointsPerGame(), metadata::setPointsPerGame)
+                        | setIfChanged(u.winByTwo(), metadata.getWinByTwo(), metadata::setWinByTwo)
+                        | setIfChanged(u.scoringType(), metadata.getScoringType(), metadata::setScoringType);
                 pickleballGameMetadataRepository.save(metadata);
                 yield changed;
             }
-            case VolleyballGameMetadataRequest r -> {
+            case GameMetadataUpdate.Volleyball u -> {
                 VolleyballGameMetadata metadata = volleyballGameMetadataRepository
                         .findById(game.getId())
                         .orElseThrow(() ->
                                 new ResourceNotFoundException("volleyball_game_metadata", "game_id", game.getId()));
-                boolean changed = setIfChanged(r.bestOf(), metadata.getBestOf(), metadata::setBestOf)
-                        | setIfChanged(r.pointsPerSet(), metadata.getPointsPerSet(), metadata::setPointsPerSet)
+                boolean changed = setIfChanged(u.bestOf(), metadata.getBestOf(), metadata::setBestOf)
+                        | setIfChanged(u.pointsPerSet(), metadata.getPointsPerSet(), metadata::setPointsPerSet)
                         | setIfChanged(
-                                r.pointsPerFinalSet(), metadata.getPointsPerFinalSet(), metadata::setPointsPerFinalSet)
-                        | setIfChanged(r.winByTwo(), metadata.getWinByTwo(), metadata::setWinByTwo);
+                                u.pointsPerFinalSet(), metadata.getPointsPerFinalSet(), metadata::setPointsPerFinalSet)
+                        | setIfChanged(u.winByTwo(), metadata.getWinByTwo(), metadata::setWinByTwo);
                 volleyballGameMetadataRepository.save(metadata);
                 yield changed;
             }
         };
     }
 
-    private static <T> boolean setIfChanged(T requested, T current, Consumer<T> setter) {
-        if (requested == null || requested.equals(current)) {
+    private static <T> boolean setIfChanged(ArgumentValue<T> requested, T current, Consumer<T> setter) {
+        if (requested.isOmitted() || Objects.equals(requested.value(), current)) {
             return false;
         }
-        setter.accept(requested);
+        setter.accept(requested.value());
         return true;
+    }
+
+    private static void requireNotNull(ArgumentValue<?> requested, String setting) {
+        if (requested.isEmpty()) {
+            throw new NullNotAllowedException(setting);
+        }
     }
 }
