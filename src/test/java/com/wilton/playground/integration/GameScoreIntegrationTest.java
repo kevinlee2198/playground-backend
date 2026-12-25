@@ -111,6 +111,28 @@ class GameScoreIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     @Test
+    void aRefreshedLeagueTeam_keepsItsScore() {
+        LeagueTestFixtures fixtures = new LeagueTestFixtures(owner.tester());
+        String leagueId = fixtures.createLeague(fixtures.createOrganization("Score Org"), "Score League", "PUBLIC");
+        String seasonId = fixtures.createSeason(leagueId);
+        String gameId = fixtures.scheduleGame(
+                leagueId,
+                seasonId,
+                fixtures.createTeam(seasonId, "Home"),
+                fixtures.createTeam(seasonId, "Away"),
+                "PUBLIC");
+        Sides sides = sidesOf(gameId, "team_instance");
+        save(owner, sides, "{ points: 21 }", "{ points: 15 }");
+
+        Map<String, Object> refreshed = mutation(
+                owner,
+                "refreshTeamInstanceFromTeam(input: { teamInstanceId: %d })".formatted(sides.first()),
+                "... on RefreshTeamInstanceResponse { teamInstance { score { __typename ... on PointsScore { points } } } }");
+
+        assertThat(map(refreshed.get("teamInstance"))).containsEntry("score", points(21));
+    }
+
+    @Test
     void aNumberOutOfRange_isInput() {
         assertNotSaved(basketball("PUBLIC"), "{ points: 1000 }", "{ points: 3 }", "InputError");
     }

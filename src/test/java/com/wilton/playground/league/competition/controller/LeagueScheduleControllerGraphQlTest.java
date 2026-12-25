@@ -72,6 +72,7 @@ class LeagueScheduleControllerGraphQlTest extends AbstractGraphQlTest {
     private TeamInstance buildTeamInstance(Long id) {
         TeamInstance ti = new TeamInstance();
         ti.setId(id);
+        ti.setGame(buildGame(GAME_ID));
         return ti;
     }
 
