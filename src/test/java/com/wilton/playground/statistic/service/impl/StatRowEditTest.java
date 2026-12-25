@@ -3,12 +3,12 @@ package com.wilton.playground.statistic.service.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
+import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.statistic.domain.AbstractStatistic;
 import com.wilton.playground.statistic.domain.StatSheet;
 import com.wilton.playground.statistic.domain.baseball.BaseballPitchingStats;
 import com.wilton.playground.statistic.domain.football.FootballOffensiveStats;
 import com.wilton.playground.statistic.domain.volleyball.VolleyballStats;
-import com.wilton.playground.statistic.exception.StatsNotAcceptedException;
 import com.wilton.playground.statistic.service.dto.RefusedStatChange;
 import com.wilton.playground.statistic.service.dto.StatIncrement;
 import com.wilton.playground.statistic.service.dto.StatsChange;
@@ -210,7 +210,7 @@ class StatRowEditTest {
     }
 
     private static <T extends AbstractStatistic> void assertNotAccepted(StatSheet<T> sheet, T row, StatsChange change) {
-        assertThatExceptionOfType(StatsNotAcceptedException.class)
+        assertThatExceptionOfType(InvalidRequestException.class)
                 .isThrownBy(() -> StatRowEdit.apply(sheet, row, change));
     }
 

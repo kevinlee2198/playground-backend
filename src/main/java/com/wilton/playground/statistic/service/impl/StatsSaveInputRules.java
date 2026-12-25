@@ -1,6 +1,6 @@
 package com.wilton.playground.statistic.service.impl;
 
-import com.wilton.playground.statistic.exception.StatsNotAcceptedException;
+import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.statistic.service.dto.StatsChange;
 import com.wilton.playground.statistic.service.dto.StatsSaveRequest;
 import java.util.List;
@@ -17,7 +17,7 @@ final class StatsSaveInputRules {
                 || changes.size() > MAX_CHANGES
                 || namesSomeoneTwice(changes)
                 || changes.stream().anyMatch(StatsSaveInputRules::contradictsItself)) {
-            throw new StatsNotAcceptedException();
+            throw new InvalidRequestException();
         }
     }
 

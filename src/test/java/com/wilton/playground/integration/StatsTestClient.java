@@ -80,10 +80,6 @@ final class StatsTestClient {
                 .get();
     }
 
-    static void assertRefused(GraphQlTester.Response response) {
-        response.path("*.__typename").entityList(String.class).containsExactly(REFUSED);
-    }
-
     static String outcome(GraphQlTester.Response response) {
         return response.path("saveBasketballStats.__typename")
                 .entity(String.class)

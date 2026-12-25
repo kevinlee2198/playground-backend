@@ -3,6 +3,7 @@ package com.wilton.playground.statistic.service.impl;
 import static com.wilton.playground.common.security.SecurityUtil.canUserPerformActionStrict;
 
 import com.wilton.playground.common.domain.Scrollable;
+import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.common.security.BlockedUserContext;
@@ -24,7 +25,6 @@ import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
 import com.wilton.playground.core.service.GameWriteKind;
 import com.wilton.playground.statistic.domain.AbstractStatistic;
-import com.wilton.playground.statistic.exception.StatsNotAcceptedException;
 import com.wilton.playground.statistic.repository.AppliedStatsSaves;
 import com.wilton.playground.statistic.repository.AppliedStatsSaves.AppliedStatsSave;
 import com.wilton.playground.statistic.service.dto.RefusedStatChange;
@@ -171,7 +171,7 @@ class StatisticSaver {
             PlaygroundPrincipal principal,
             BlockedUserContext blocked) {
         if (game.getSportType() != category.sportType()) {
-            throw new StatsNotAcceptedException();
+            throw new InvalidRequestException();
         }
         List<RefusedStatChange> refused = new ArrayList<>();
         List<T> rows = new ArrayList<>();
@@ -180,7 +180,7 @@ class StatisticSaver {
         for (StatsChange change : changes) {
             Long userId = change.userId();
             if (!inGame.getOrDefault(userId, false) || blocked.isBlocked(userId)) {
-                throw new StatsNotAcceptedException();
+                throw new InvalidRequestException();
             }
             boolean isStored = storedRows.containsKey(userId);
             T row = isStored ? storedRows.get(userId) : newRow(category, game, userId);
@@ -204,7 +204,7 @@ class StatisticSaver {
         if (!applied.gameId().equals(gameId)
                 || !applied.saverId().equals(principal.id())
                 || !applied.category().equals(category.resourceName())) {
-            throw new StatsNotAcceptedException();
+            throw new InvalidRequestException();
         }
         List<Long> visibleUserIds =
                 userIds.stream().filter(userId -> !blocked.isBlocked(userId)).toList();

@@ -1,7 +1,6 @@
 package com.wilton.playground.integration;
 
 import static com.wilton.playground.integration.StatsTestClient.assertAssistsSaved;
-import static com.wilton.playground.integration.StatsTestClient.assertRefused;
 import static com.wilton.playground.integration.StatsTestClient.saveAssists;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -136,7 +135,7 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo("ConfirmGameResultResponse");
 
-        assertRefused(saveAssists(participant, seeded.participantUserId(), seeded.gameId(), 4));
+        assertRefusedError(saveAssists(participant, seeded.participantUserId(), seeded.gameId(), 4));
         assertAssistsSaved(saveAssists(owner, seeded.participantUserId(), seeded.gameId(), 5), 5);
     }
 

@@ -3,7 +3,6 @@ package com.wilton.playground.integration;
 import static com.wilton.playground.integration.ArchiveRaceSupport.principal;
 import static com.wilton.playground.integration.ArchiveRaceSupport.waiterBehind;
 import static com.wilton.playground.integration.StatsTestClient.answer;
-import static com.wilton.playground.integration.StatsTestClient.assertRefused;
 import static com.wilton.playground.integration.StatsTestClient.expecting;
 import static com.wilton.playground.integration.StatsTestClient.incremented;
 import static com.wilton.playground.integration.StatsTestClient.row;
@@ -109,7 +108,7 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
         assertThat(assistsAfter(friend, row(friend.id(), "assists: 2"))).containsExactly(2);
         jdbcTemplate.update("update game set game_status = 'FINALIZED' where id = ?", Long.valueOf(gameId));
 
-        assertRefused(save(friend, UUID.randomUUID(), row(friend.id(), "assists: 5")));
+        assertRefusedError(save(friend, UUID.randomUUID(), row(friend.id(), "assists: 5")));
         assertThat(assistsAfter(friend, row(friend.id(), "assists: 2"))).containsExactly(2);
     }
 
@@ -118,7 +117,7 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
         assertThat(assistsAfter(owner, row(owner.id(), "assists: 2"))).containsExactly(2);
         moveToArchivedLeague();
 
-        assertRefused(save(owner, UUID.randomUUID(), row(owner.id(), "assists: 5")));
+        assertRefusedError(save(owner, UUID.randomUUID(), row(owner.id(), "assists: 5")));
         assertThat(assistsAfter(owner, row(owner.id(), "assists: 2"))).containsExactly(2);
     }
 
@@ -139,8 +138,8 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
         assertThat(assistsAfter(owner, row(owner.id(), "assists: 2"))).containsExactly(2);
         String otherGame = gameOfBoth();
 
-        assertRefused(save(friend, requestId, row(friend.id(), "assists: 1")));
-        assertRefused(saveAgain(
+        assertRefusedError(save(friend, requestId, row(friend.id(), "assists: 1")));
+        assertRefusedError(saveAgain(
                 owner.tester(),
                 StatsMutation.BASKETBALL,
                 requestId,
@@ -162,7 +161,7 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
                 .containsEntry("stats", List.of(Map.of("hits", 2)))
                 .containsEntry("refused", List.of(Map.of("userId", owner.id().toString(), "field", "walks")));
 
-        assertRefused(savePitching(requestId, baseball, strikeouts));
+        assertRefusedError(savePitching(requestId, baseball, strikeouts));
         assertThat(jdbcTemplate.queryForObject("select count(*) from baseball_pitching_stats", Long.class))
                 .isZero();
 
@@ -178,15 +177,15 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
         jdbcTemplate.update("update game set visibility = 'PRIVATE' where id = ?", Long.valueOf(gameId));
         Account stranger = account("ssr-hidden-stranger");
 
-        assertRefused(save(stranger, requestId, row(owner.id(), "assists: 1")));
+        assertRefusedError(save(stranger, requestId, row(owner.id(), "assists: 1")));
     }
 
     @Test
     void refusedRequest_leavesNoRecord_soItsIdCanStillBeUsed() {
         Account stranger = account("ssr-refused-stranger");
-        assertRefused(save(owner, requestId, row(owner.id(), "assists: -1")));
-        assertRefused(save(stranger, requestId, row(owner.id(), "assists: 1")));
-        assertRefused(saveAgain(
+        assertRefusedError(save(owner, requestId, row(owner.id(), "assists: -1")));
+        assertRefusedError(save(stranger, requestId, row(owner.id(), "assists: 1")));
+        assertRefusedError(saveAgain(
                 owner.tester(),
                 StatsMutation.BASKETBALL,
                 requestId,
@@ -224,7 +223,7 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
     @Test
     void sameIdOfAnotherSaverAtTheSameTime_isRefused() throws Exception {
         behindTheFirstTry(REQUEST_INSERT, () -> {
-            assertRefused(save(friend, requestId, incremented(friend.id(), "ASSISTS", 2)));
+            assertRefusedError(save(friend, requestId, incremented(friend.id(), "ASSISTS", 2)));
             return "refused";
         });
 

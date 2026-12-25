@@ -1,6 +1,5 @@
 package com.wilton.playground.integration;
 
-import static com.wilton.playground.integration.StatsTestClient.assertRefused;
 import static com.wilton.playground.integration.StatsTestClient.saveAssists;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -256,7 +255,7 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
         assertThat(mutationTypename(owner, removeUserCall(teams.get("A"), owner)))
                 .isEqualTo("RemoveUserFromTeamInstanceResponse");
 
-        assertRefused(saveAssists(owner.tester(), owner.id(), gameId, 2));
+        assertRefusedError(saveAssists(owner.tester(), owner.id(), gameId, 2));
         assertThat(statsCount(BASKETBALL_STATS, owner, gameId)).isZero();
     }
 

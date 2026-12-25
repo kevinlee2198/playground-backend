@@ -2,7 +2,6 @@ package com.wilton.playground.integration;
 
 import static com.wilton.playground.integration.StatsTestClient.REFUSAL;
 import static com.wilton.playground.integration.StatsTestClient.answer;
-import static com.wilton.playground.integration.StatsTestClient.assertRefused;
 import static com.wilton.playground.integration.StatsTestClient.expecting;
 import static com.wilton.playground.integration.StatsTestClient.incremented;
 import static com.wilton.playground.integration.StatsTestClient.row;
@@ -142,8 +141,8 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
         String gameId = loggedGame(owner, sport);
         String ownRow = row(owner.id(), values);
 
-        assertRefused(save(owner.tester(), mutation, gameId, "id", ownRow, ownRow));
-        assertRefused(save(owner.tester(), mutation, gameId, "id", ownRow, row(stranger.id(), values)));
+        assertRefusedError(save(owner.tester(), mutation, gameId, "id", ownRow, ownRow));
+        assertRefusedError(save(owner.tester(), mutation, gameId, "id", ownRow, row(stranger.id(), values)));
 
         assertThat(saved(owner, mutation, gameId, "version", values)).containsEntry("version", 0);
     }
@@ -154,7 +153,7 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
         Account owner = account("ssi-sport-owner");
         String gameId = loggedGame(owner, sport.equals(BASKETBALL) ? VOLLEYBALL : BASKETBALL);
 
-        assertRefused(save(owner.tester(), mutation, gameId, "id", row(owner.id(), values)));
+        assertRefusedError(save(owner.tester(), mutation, gameId, "id", row(owner.id(), values)));
     }
 
     @ParameterizedTest
@@ -164,7 +163,7 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
         Account stranger = account("ssi-role-stranger");
         String gameId = startedPublicGame(owner, sport);
 
-        assertRefused(save(stranger.tester(), mutation, gameId, "id", row(owner.id(), values)));
+        assertRefusedError(save(stranger.tester(), mutation, gameId, "id", row(owner.id(), values)));
     }
 
     @ParameterizedTest
@@ -177,7 +176,7 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
         moveToArchivedGroup(owner, ofGroup);
 
         for (String gameId : List.of(ofLeague, ofGroup)) {
-            assertRefused(save(owner.tester(), mutation, gameId, "id", row(owner.id(), values)));
+            assertRefusedError(save(owner.tester(), mutation, gameId, "id", row(owner.id(), values)));
         }
     }
 
@@ -202,7 +201,7 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 .mapToObj(id -> row(id, "assists: 1"))
                 .toArray(String[]::new);
 
-        assertRefused(save(owner.tester(), StatsMutation.BASKETBALL, gameId, "id", rows));
+        assertRefusedError(save(owner.tester(), StatsMutation.BASKETBALL, gameId, "id", rows));
     }
 
     @ParameterizedTest
@@ -211,7 +210,7 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
         Account owner = account("ssi-empty-owner");
         String gameId = loggedGame(owner, sport);
 
-        assertRefused(save(owner.tester(), mutation, gameId, "id"));
+        assertRefusedError(save(owner.tester(), mutation, gameId, "id"));
     }
 
     @Test
@@ -369,7 +368,7 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
             String selection = "version, " + values.replaceAll(": [^,]+", "");
             Map<String, Object> stored = saved(owner, mutation, gameId, selection, validValueOf(mutation));
 
-            assertRefused(save(owner.tester(), mutation, gameId, "id", row(owner.id(), values)));
+            assertRefusedError(save(owner.tester(), mutation, gameId, "id", row(owner.id(), values)));
 
             assertThat(read(owner, mutation, gameId, selection)).isEqualTo(stored);
         }
@@ -382,7 +381,8 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
             String field = values.substring(0, values.indexOf(':'));
 
             for (String outside : List.of("-1", "1000")) {
-                assertRefused(save(owner.tester(), mutation, gameId, "id", row(owner.id(), field + ": " + outside)));
+                assertRefusedError(
+                        save(owner.tester(), mutation, gameId, "id", row(owner.id(), field + ": " + outside)));
             }
         }
 
@@ -394,7 +394,7 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
             String gameId =
                     loggedPublic(owner, BASKETBALL, named("Reds", me(), player(friend)), named("Blues", guest("Ann")));
 
-            assertRefused(save(
+            assertRefusedError(save(
                     owner.tester(),
                     StatsMutation.BASKETBALL,
                     gameId,
@@ -417,13 +417,13 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
             Map<String, Object> stored = saved(
                     owner, StatsMutation.BASKETBALL, gameId, selection, "freeThrowsMade: 4, freeThrowsAttempted: 4");
 
-            assertRefused(save(
+            assertRefusedError(save(
                     owner.tester(),
                     StatsMutation.BASKETBALL,
                     gameId,
                     "id",
                     incremented(owner.id(), "FREE_THROWS_MADE", 1)));
-            assertRefused(save(
+            assertRefusedError(save(
                     owner.tester(), StatsMutation.BASKETBALL, gameId, "id", row(owner.id(), "freeThrowsAttempted: 3")));
 
             assertThat(read(owner, StatsMutation.BASKETBALL, gameId, selection)).isEqualTo(stored);
@@ -438,14 +438,14 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
             String field = values.substring(0, values.indexOf(':'));
             String enumField = field.replaceAll("([A-Z])", "_$1").toUpperCase();
 
-            assertRefused(save(
+            assertRefusedError(save(
                     owner.tester(),
                     mutation,
                     gameId,
                     "id",
                     "{ userId: %s, set: { %s }, increments: [{ field: %s, by: 1 }] }"
                             .formatted(owner.id(), values, enumField)));
-            assertRefused(save(
+            assertRefusedError(save(
                     owner.tester(),
                     mutation,
                     gameId,

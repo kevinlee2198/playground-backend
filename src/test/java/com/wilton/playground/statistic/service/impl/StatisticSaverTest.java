@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.GameReadOnlyException;
+import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.repository.AdvisoryLock;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
@@ -40,7 +41,6 @@ import com.wilton.playground.core.service.GameResultPresence;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.statistic.domain.basketball.BasketballStats;
-import com.wilton.playground.statistic.exception.StatsNotAcceptedException;
 import com.wilton.playground.statistic.repository.AppliedStatsSaves;
 import com.wilton.playground.statistic.repository.AppliedStatsSaves.AppliedStatsSave;
 import com.wilton.playground.statistic.repository.BasketballStatsRepository;
@@ -414,7 +414,7 @@ class StatisticSaverTest {
     }
 
     private void assertNotAccepted(StatsChange... changes) {
-        assertThatThrownBy(() -> save(changes)).isInstanceOf(StatsNotAcceptedException.class);
+        assertThatThrownBy(() -> save(changes)).isInstanceOf(InvalidRequestException.class);
     }
 
     private void verifyNothingLockedOrRead() {

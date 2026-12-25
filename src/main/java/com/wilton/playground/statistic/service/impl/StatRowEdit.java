@@ -1,10 +1,10 @@
 package com.wilton.playground.statistic.service.impl;
 
+import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.statistic.domain.AbstractStatistic;
 import com.wilton.playground.statistic.domain.StatField;
 import com.wilton.playground.statistic.domain.StatRuleChecker;
 import com.wilton.playground.statistic.domain.StatSheet;
-import com.wilton.playground.statistic.exception.StatsNotAcceptedException;
 import com.wilton.playground.statistic.service.dto.RefusedStatChange;
 import com.wilton.playground.statistic.service.dto.StatIncrement;
 import com.wilton.playground.statistic.service.dto.StatsChange;
@@ -34,7 +34,7 @@ final class StatRowEdit<T extends AbstractStatistic> {
         edit.increment();
         row.recalculate();
         if (!StatRuleChecker.brokenRules(sheet, row).isEmpty()) {
-            throw new StatsNotAcceptedException();
+            throw new InvalidRequestException();
         }
         return edit.refused;
     }
@@ -48,7 +48,7 @@ final class StatRowEdit<T extends AbstractStatistic> {
             field.write(row, null);
             return;
         }
-        write(field, field.kind().toStored(entered).orElseThrow(StatsNotAcceptedException::new));
+        write(field, field.kind().toStored(entered).orElseThrow(InvalidRequestException::new));
     }
 
     private boolean holdsWhatIsExpected(StatField<T> field) {
@@ -75,7 +75,7 @@ final class StatRowEdit<T extends AbstractStatistic> {
 
     private void write(StatField<T> field, long stored) {
         if (!field.kind().accepts(stored)) {
-            throw new StatsNotAcceptedException();
+            throw new InvalidRequestException();
         }
         field.write(row, Math.toIntExact(stored));
     }
