@@ -62,7 +62,8 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      *
      * <p>Lock order: parent (league or group, share) → game_series (group side) → season ({@code deleteSeason} only) →
      * game (ascending id when several) → game_member → game_result → team_instance → team members and guests →
-     * individual_participant → occurrence_rsvp rows of the game → stats rows → game_tag / game_self_removal /
+     * individual_participant → occurrence_rsvp rows of the game → score rows ({@code points_score},
+     * {@code sets_score}, {@code tennis_score} and their sets) → stats rows → game_tag / game_self_removal /
      * game_add_notice → game_invitation → game_media → game_revision (last, at commit, ascending id,
      * {@link #raiseRevisions}). An update of teams locks their {@code team_instance} rows (ascending id) before
      * loading them. A delete of teams locks these rows the same way; the rows of the teams' members and guests go

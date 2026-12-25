@@ -15,6 +15,7 @@
             "core :: factory",
             "core :: domain",
             "core :: domain.sport",
+            "core :: domain.score",
             "core :: dto",
             "core :: dto.sport",
             "core :: repository",

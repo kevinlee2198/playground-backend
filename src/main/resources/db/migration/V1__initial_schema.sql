@@ -1171,6 +1171,88 @@ CREATE TABLE volleyball_set_score (
 
 CREATE INDEX idx_volleyball_set_score_team ON volleyball_set_score (volleyball_team_metadata_id);
 
+CREATE SEQUENCE points_score_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+
+CREATE TABLE points_score
+(
+    id                        BIGINT PRIMARY KEY DEFAULT nextval('points_score_seq'),
+    team_instance_id          BIGINT UNIQUE,
+    individual_participant_id BIGINT UNIQUE,
+    points                    INTEGER NOT NULL,
+    created_by                BIGINT,
+    last_modified_by          BIGINT,
+    created_date              TIMESTAMPTZ,
+    last_modified_date        TIMESTAMPTZ,
+
+    CONSTRAINT fk_points_score_team FOREIGN KEY (team_instance_id) REFERENCES team_instance (id) ON DELETE CASCADE,
+    CONSTRAINT fk_points_score_individual FOREIGN KEY (individual_participant_id) REFERENCES individual_participant (id) ON DELETE CASCADE,
+    CONSTRAINT points_score_one_side CHECK (num_nonnulls(team_instance_id, individual_participant_id) = 1),
+    CONSTRAINT points_score_range CHECK (points BETWEEN 0 AND 999)
+);
+
+CREATE SEQUENCE sets_score_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+
+CREATE TABLE sets_score
+(
+    id                        BIGINT PRIMARY KEY DEFAULT nextval('sets_score_seq'),
+    team_instance_id          BIGINT UNIQUE,
+    individual_participant_id BIGINT UNIQUE,
+    sets_won                  INTEGER NOT NULL,
+    created_by                BIGINT,
+    last_modified_by          BIGINT,
+    created_date              TIMESTAMPTZ,
+    last_modified_date        TIMESTAMPTZ,
+
+    CONSTRAINT fk_sets_score_team FOREIGN KEY (team_instance_id) REFERENCES team_instance (id) ON DELETE CASCADE,
+    CONSTRAINT fk_sets_score_individual FOREIGN KEY (individual_participant_id) REFERENCES individual_participant (id) ON DELETE CASCADE,
+    CONSTRAINT sets_score_one_side CHECK (num_nonnulls(team_instance_id, individual_participant_id) = 1),
+    CONSTRAINT sets_score_range CHECK (sets_won BETWEEN 0 AND 25)
+);
+
+CREATE TABLE sets_score_set
+(
+    sets_score_id BIGINT  NOT NULL,
+    set_number    INTEGER NOT NULL,
+    points        INTEGER NOT NULL,
+
+    CONSTRAINT sets_score_set_pkey PRIMARY KEY (sets_score_id, set_number),
+    CONSTRAINT fk_sets_score_set_score FOREIGN KEY (sets_score_id) REFERENCES sets_score (id) ON DELETE CASCADE,
+    CONSTRAINT sets_score_set_number CHECK (set_number BETWEEN 1 AND 25),
+    CONSTRAINT sets_score_set_range CHECK (points BETWEEN 0 AND 999)
+);
+
+CREATE SEQUENCE tennis_score_seq START WITH 1 INCREMENT BY 50 CACHE 50;
+
+CREATE TABLE tennis_score
+(
+    id                        BIGINT PRIMARY KEY DEFAULT nextval('tennis_score_seq'),
+    team_instance_id          BIGINT UNIQUE,
+    individual_participant_id BIGINT UNIQUE,
+    sets_won                  INTEGER NOT NULL,
+    created_by                BIGINT,
+    last_modified_by          BIGINT,
+    created_date              TIMESTAMPTZ,
+    last_modified_date        TIMESTAMPTZ,
+
+    CONSTRAINT fk_tennis_score_team FOREIGN KEY (team_instance_id) REFERENCES team_instance (id) ON DELETE CASCADE,
+    CONSTRAINT fk_tennis_score_individual FOREIGN KEY (individual_participant_id) REFERENCES individual_participant (id) ON DELETE CASCADE,
+    CONSTRAINT tennis_score_one_side CHECK (num_nonnulls(team_instance_id, individual_participant_id) = 1),
+    CONSTRAINT tennis_score_range CHECK (sets_won BETWEEN 0 AND 25)
+);
+
+CREATE TABLE tennis_score_set
+(
+    tennis_score_id BIGINT  NOT NULL,
+    set_number      INTEGER NOT NULL,
+    games           INTEGER NOT NULL,
+    tiebreak_points INTEGER,
+
+    CONSTRAINT tennis_score_set_pkey PRIMARY KEY (tennis_score_id, set_number),
+    CONSTRAINT fk_tennis_score_set_score FOREIGN KEY (tennis_score_id) REFERENCES tennis_score (id) ON DELETE CASCADE,
+    CONSTRAINT tennis_score_set_number CHECK (set_number BETWEEN 1 AND 25),
+    CONSTRAINT tennis_score_set_range CHECK (games BETWEEN 0 AND 99 AND tiebreak_points BETWEEN 0 AND 99)
+);
+
 CREATE TABLE volleyball_stats (
     id                 BIGINT DEFAULT nextval('volleyball_stats_seq') PRIMARY KEY,
     user_id            BIGINT NOT NULL,

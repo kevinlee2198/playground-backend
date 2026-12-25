@@ -41,6 +41,8 @@ public interface IndividualParticipantRepository extends JpaRepository<Individua
 
     Window<IndividualParticipant> findByGame_Id(Long gameId, ScrollPosition position, Limit limit, Sort sort);
 
+    List<IndividualParticipant> findByGame_IdIn(Collection<Long> gameIds);
+
     @Query("""
             SELECT ip.userId FROM IndividualParticipant ip
             WHERE ip.game.id = :gameId
