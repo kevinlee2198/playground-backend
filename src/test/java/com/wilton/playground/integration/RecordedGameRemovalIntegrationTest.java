@@ -81,9 +81,7 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
 
         assertThat(countFor("individual_participant", gameId)).isOne();
         assertThat(jdbcTemplate.queryForObject(
-                        "SELECT count(*) FROM tennis_individual_metadata WHERE individual_participant_id = ?",
-                        Long.class,
-                        rowId))
+                        "SELECT count(*) FROM tennis_score WHERE individual_participant_id = ?", Long.class, rowId))
                 .isZero();
         assertThat(setScores(rowId)).isEmpty();
         assertThat(selfRemovals(gameId)).containsExactly(owner.id());
@@ -359,8 +357,9 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
 
     private List<Map<String, Object>> setScores(Long rowId) {
         return jdbcTemplate.queryForList(
-                "SELECT set_number, games_won FROM tennis_set_score WHERE tennis_individual_metadata_id = ?"
-                        + " ORDER BY set_number",
+                "SELECT s.set_number, s.games FROM tennis_score_set s"
+                        + " JOIN tennis_score t ON t.id = s.tennis_score_id"
+                        + " WHERE t.individual_participant_id = ? ORDER BY s.set_number",
                 rowId);
     }
 
@@ -382,9 +381,7 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
 
     private Integer teamScore(String teamId) {
         return jdbcTemplate.queryForObject(
-                "SELECT score FROM basketball_team_metadata WHERE team_instance_id = ?",
-                Integer.class,
-                Long.parseLong(teamId));
+                "SELECT points FROM points_score WHERE team_instance_id = ?", Integer.class, Long.parseLong(teamId));
     }
 
     private List<Long> selfRemovals(String gameId) {

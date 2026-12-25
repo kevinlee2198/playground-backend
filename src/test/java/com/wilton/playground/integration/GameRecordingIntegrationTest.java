@@ -111,7 +111,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
                                   name
                                   roster { ... on User { id } }
                                   guests { displayName addedBy { id } }
-                                  metadata { ... on BasketballParticipantMetadata { score } }
+                                  score { ... on PointsScore { points } }
                                   can(action: JOIN)
                                 }
                               } }
@@ -158,18 +158,52 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
                         "Dave",
                         "addedBy",
                         Map.of("id", logger.id().toString())));
-        assertThat(map(hoopers.get("metadata"))).containsEntry("score", 21);
+        assertThat(hoopers).containsEntry("score", Map.of("points", 21));
         Map<String, Object> rivals = teams.get(1);
         assertThat(rivals).containsEntry("name", "Rivals");
         assertThat(listOfMaps(rivals.get("roster"))).isEmpty();
         assertThat(listOfMaps(rivals.get("guests")))
                 .extracting(guest -> guest.get("displayName"))
                 .containsExactlyInAnyOrder("Ann", "Bo");
-        assertThat(map(rivals.get("metadata"))).containsEntry("score", 15);
+        assertThat(rivals).containsEntry("score", Map.of("points", 15));
     }
 
     @Test
-    void logGame_singles_meVsGuest_noScore_scoreRecordedFalse_setScoresStayZero() {
+    void logGame_volleyball_withScore_readsBack() {
+        Account logger = account("rec-volleyball");
+
+        String gameId = loggedGameId(logGameRaw(
+                logger,
+                input(
+                        "{ volleyball: { format: INDOOR } }",
+                        yesterdayInChicago(),
+                        side(logger, named("Spikers", me()), "{ sets: [{ points: 25 }, { points: 20 }] }"),
+                        side(logger, named("Diggers", guest("Ann")), "{ sets: [{ points: 18 }, { points: 25 }] }"),
+                        "")));
+
+        Map<String, Object> game = logger.tester()
+                .document("""
+                        query {
+                          game(id: %s) {
+                            participants(first: 10) {
+                              edges { node { score { ... on SetsScore { setsWon sets { points } } } } }
+                            }
+                          }
+                        }
+                        """.formatted(gameId))
+                .execute()
+                .path("game")
+                .entity(MAP)
+                .get();
+        assertThat(nodes(game))
+                .extracting(side -> map(side.get("score")))
+                .containsExactly(
+                        Map.of("setsWon", 1, "sets", List.of(Map.of("points", 25), Map.of("points", 20))),
+                        Map.of("setsWon", 1, "sets", List.of(Map.of("points", 18), Map.of("points", 25))));
+    }
+
+    @Test
+    void logGame_singles_meVsGuest_noScore_scoreRecordedFalse_scoreIsNull() {
         Account logger = account("rec-singles-noscore");
 
         String gameId = logTennisSingles(logger, me(), guest("Dave"), false);
@@ -184,10 +218,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
         assertThat(map(sides.get(1).get("participant")))
                 .containsEntry("__typename", "GuestParticipant")
                 .containsEntry("displayName", "Dave");
-        assertThat(sides).extracting(side -> map(side.get("metadata"))).allSatisfy(metadata -> {
-            assertThat(metadata).containsEntry("setsWon", 0);
-            assertThat(listOfMaps(metadata.get("sets"))).isEmpty();
-        });
+        assertThat(sides).allSatisfy(side -> assertThat(side).containsEntry("score", null));
     }
 
     @Test
@@ -203,10 +234,10 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
                 .extracting(participant -> participant.get("__typename"), participant -> participant.get("displayName"))
                 .containsExactly(tuple("GuestParticipant", "Dave"), tuple("GuestParticipant", "Ann"));
         assertThat(nodes(game))
-                .extracting(side -> map(side.get("metadata")))
+                .extracting(side -> map(side.get("score")))
                 .containsExactly(
-                        Map.of("setsWon", 2, "sets", List.of(Map.of("gamesWon", 6), Map.of("gamesWon", 6))),
-                        Map.of("setsWon", 0, "sets", List.of(Map.of("gamesWon", 3), Map.of("gamesWon", 4))));
+                        Map.of("setsWon", 2, "sets", List.of(Map.of("games", 6), Map.of("games", 6))),
+                        Map.of("setsWon", 0, "sets", List.of(Map.of("games", 3), Map.of("games", 4))));
     }
 
     @Test
@@ -300,7 +331,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
     }
 
     @Test
-    void logGame_scoreOfAnotherSport_isRefused_nothingSaved() {
+    void aWrongKind_isRefused() {
         Account logger = account("rec-other-sport");
         long gamesBefore = count("game");
         long guestsBefore = count("guest_participant");
@@ -310,8 +341,8 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
                 input(
                         BASKETBALL,
                         yesterdayInChicago(),
-                        side(logger, me(), "{ basketball: { score: 21 } }"),
-                        side(logger, guest("Dave"), "{ tennis: { setsWon: 0, sets: [{ gamesWon: 3 }] } }"),
+                        side(logger, me(), "{ points: 21 }"),
+                        side(logger, guest("Dave"), "{ tennisSets: [{ games: 3 }] }"),
                         ""));
 
         assertThat(payload).containsEntry("__typename", "RefusedError");
@@ -514,7 +545,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
                                     ... on User { id }
                                     ... on GuestParticipant { displayName }
                                   }
-                                  metadata { ... on TennisParticipantMetadata { setsWon sets { gamesWon } } }
+                                  score { ... on TennisScore { setsWon sets { games } } }
                                 }
                               } }
                             }

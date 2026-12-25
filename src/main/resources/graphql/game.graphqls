@@ -1110,8 +1110,8 @@ input LogGameSideInput {
   name: String
   """Singles: exactly 1. Doubles: 1 or 2, guests included. Other team sports: 0 to 50."""
   players: [GamePlayerInput!]!
-  """This side's final score, in the sport's usual fields. Give it for both sides or for neither ("Skip, no score")."""
-  score: ParticipantMetadataInput
+  """This side's final score. Give it for both sides or for neither ("Skip, no score")."""
+  score: SideScoreInput
 }
 
 input LogGameInput {

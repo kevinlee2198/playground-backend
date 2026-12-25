@@ -15,8 +15,6 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.common.service.geo.LocationService;
 import com.wilton.playground.common.shared.GameRole;
 import com.wilton.playground.common.shared.GameStatus;
-import com.wilton.playground.common.shared.SportType;
-import com.wilton.playground.core.controller.dto.sport.ParticipantMetadataInputGraphQLDto;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.domain.GameOrigin;
@@ -35,11 +33,13 @@ import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.security.ShareTokens;
 import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameRecordingService;
+import com.wilton.playground.core.service.GameScoreService;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.ParticipantMetadataService;
 import com.wilton.playground.core.service.dto.GamePlayerRequest;
 import com.wilton.playground.core.service.dto.LogGameRequest;
 import com.wilton.playground.core.service.dto.LogGameSideRequest;
+import com.wilton.playground.core.service.dto.SideScoreEntry;
 import com.wilton.playground.core.service.impl.GameStartResolver.ResolvedStart;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import com.wilton.playground.user.service.FollowService;
@@ -79,6 +79,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
     private final LocationService locationService;
     private final GameMetadataService gameMetadataService;
     private final ParticipantMetadataService participantMetadataService;
+    private final GameScoreService gameScoreService;
     private final TeamInstanceRepository teamInstanceRepository;
     private final IndividualParticipantRepository individualParticipantRepository;
     private final GuestParticipantRepository guestParticipantRepository;
@@ -96,6 +97,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
             LocationService locationService,
             GameMetadataService gameMetadataService,
             ParticipantMetadataService participantMetadataService,
+            GameScoreService gameScoreService,
             TeamInstanceRepository teamInstanceRepository,
             IndividualParticipantRepository individualParticipantRepository,
             GuestParticipantRepository guestParticipantRepository,
@@ -110,6 +112,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
                 locationService,
                 gameMetadataService,
                 participantMetadataService,
+                gameScoreService,
                 teamInstanceRepository,
                 individualParticipantRepository,
                 guestParticipantRepository,
@@ -127,6 +130,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
             LocationService locationService,
             GameMetadataService gameMetadataService,
             ParticipantMetadataService participantMetadataService,
+            GameScoreService gameScoreService,
             TeamInstanceRepository teamInstanceRepository,
             IndividualParticipantRepository individualParticipantRepository,
             GuestParticipantRepository guestParticipantRepository,
@@ -141,6 +145,7 @@ class GameRecordingServiceImpl implements GameRecordingService {
         this.locationService = locationService;
         this.gameMetadataService = gameMetadataService;
         this.participantMetadataService = participantMetadataService;
+        this.gameScoreService = gameScoreService;
         this.teamInstanceRepository = teamInstanceRepository;
         this.individualParticipantRepository = individualParticipantRepository;
         this.guestParticipantRepository = guestParticipantRepository;
@@ -189,7 +194,14 @@ class GameRecordingServiceImpl implements GameRecordingService {
             sideIds.add(saveSide(game, rule.type(), side, guests, principal.id()));
         }
         if (scored) {
-            saveScores(game.getSportType(), rule.type(), sides, sideIds);
+            gameScoreService.saveLogged(
+                    game.getSportType(),
+                    rule.type(),
+                    List.of(
+                            new SideScoreEntry(
+                                    sideIds.getFirst(), sides.getFirst().score()),
+                            new SideScoreEntry(
+                                    sideIds.getLast(), sides.getLast().score())));
         }
         if (!others.isEmpty()) {
             recordedGamePlayers.added(game.getId(), others, principal.id());
@@ -411,17 +423,5 @@ class GameRecordingServiceImpl implements GameRecordingService {
         guest.setAddedByUserId(callerId);
         guest.setSource(GuestSource.ORGANIZER);
         return guestParticipantRepository.save(guest);
-    }
-
-    private void saveScores(
-            SportType sportType, ParticipationType type, List<LogGameSideRequest> sides, List<Long> sideIds) {
-        for (int i = 0; i < sides.size(); i++) {
-            ParticipantMetadataInputGraphQLDto score = sides.get(i).score();
-            if (type == ParticipationType.TEAM) {
-                participantMetadataService.updateTeamMetadata(sideIds.get(i), sportType, score);
-            } else {
-                participantMetadataService.updateIndividualMetadata(sideIds.get(i), sportType, score);
-            }
-        }
     }
 }

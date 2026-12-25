@@ -166,18 +166,8 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
                         visibility,
                         TENNIS_SINGLES,
                         yesterdayInChicago(),
-                        side(
-                                logger,
-                                one,
-                                withScore
-                                        ? "{ tennis: { setsWon: 2, sets: [{ gamesWon: 6 }, { gamesWon: 6 }] } }"
-                                        : null),
-                        side(
-                                logger,
-                                two,
-                                withScore
-                                        ? "{ tennis: { setsWon: 0, sets: [{ gamesWon: 3 }, { gamesWon: 4 }] } }"
-                                        : null),
+                        side(logger, one, withScore ? "{ tennisSets: [{ games: 6 }, { games: 6 }] }" : null),
+                        side(logger, two, withScore ? "{ tennisSets: [{ games: 3 }, { games: 4 }] }" : null),
                         "")));
     }
 
@@ -187,8 +177,8 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
                 input(
                         BASKETBALL,
                         yesterdayInChicago(),
-                        side(logger, one, withScore ? "{ basketball: { score: 21 } }" : null),
-                        side(logger, two, withScore ? "{ basketball: { score: 15 } }" : null),
+                        side(logger, one, withScore ? "{ points: 21 }" : null),
+                        side(logger, two, withScore ? "{ points: 15 }" : null),
                         "")));
     }
 
