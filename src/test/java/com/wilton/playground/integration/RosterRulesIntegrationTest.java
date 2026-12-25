@@ -26,6 +26,7 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
     private static final String ADD_USER = "addUserToTeamInstance(input: { teamInstanceId: $away, userId: $users })";
     private static final String ADD_TO_HOME = "addUserToTeamInstance(input: { teamInstanceId: $home, userId: $users })";
     private static final String CANCEL = "cancelGame(input: { gameId: $game })";
+    private static final String FINALIZE = "finalizeGameResults(input: { id: %s })";
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -75,6 +76,38 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
             assertThat(placeOf(owner, addSingles(gameId, owner))).isEqualTo(place);
             assertThat(saved()).isEqualTo(before);
+        }
+
+        @Test
+        void aJoinWaitsWhileTheOwnerCancels_andIsRefused() throws Exception {
+            String gameId = plannedGame("SINGLES");
+
+            List<String> answers = oneAfterTheOtherWaited(
+                    gameId,
+                    () -> mutationTypename(owner, CANCEL.replace("$game", gameId)),
+                    () -> mutationTypename(player, addSingles(gameId, player)));
+
+            assertThat(answers).containsExactly("CancelGameResponse", "RefusedError");
+            assertThat(jdbcTemplate.queryForObject(
+                            "SELECT count(*) FROM individual_participant WHERE game_id = ?",
+                            Long.class,
+                            Long.valueOf(gameId)))
+                    .isZero();
+        }
+
+        @Test
+        void leavingWaitsWhileTheOwnerFinalizes_andIsRefused() throws Exception {
+            String gameId = plannedGame("SINGLES");
+            String place = placeOf(player, addSingles(gameId, player));
+            play(gameId);
+
+            List<String> answers = oneAfterTheOtherWaited(
+                    gameId,
+                    () -> mutationTypename(owner, FINALIZE.formatted(gameId)),
+                    () -> mutationTypename(
+                            player, "removeGameParticipant(input: { individual: { id: %s } })".formatted(place)));
+
+            assertThat(answers).containsExactly("FinalizeGameResultsResponse", "RefusedError");
         }
 
         private String addSingles(String gameId, Account account) {
@@ -224,6 +257,7 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
         @Test
         void onePersonJoinsBothTeamsAtOnce_theSecondWaitsForTheGame_andIsRefused() throws Exception {
             List<String> answers = oneAfterTheOtherWaited(
+                    teams.game(),
                     () -> mutationTypename(other, teams.in(ADD_TO_HOME, other)),
                     () -> mutationTypename(other, teams.in(ADD_USER, other)));
 
@@ -235,6 +269,7 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
         @Test
         void aJoinWaitsWhileTheOwnerCancels_andIsRefused() throws Exception {
             List<String> answers = oneAfterTheOtherWaited(
+                    teams.game(),
                     () -> mutationTypename(owner, teams.in(CANCEL)),
                     () -> mutationTypename(other, teams.in(ADD_TO_HOME, other)));
 
@@ -247,6 +282,7 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
             Account late = account("roster-rules-late");
 
             List<String> answers = oneAfterTheOtherWaited(
+                    teams.game(),
                     () -> mutationTypename(other, teams.in(ADD_TO_HOME, other)),
                     () -> mutationTypename(late, teams.in(ADD_TO_HOME, late)));
 
@@ -254,15 +290,21 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
             assertThat(rosterOf(teams.home())).containsExactlyInAnyOrder(player.id(), other.id());
         }
 
-        private List<String> oneAfterTheOtherWaited(Callable<String> first, Callable<String> second) throws Exception {
-            try (GameRowLockGate gate = GameRowLockGate.holding(
-                    transactionManager,
-                    jdbcTemplate,
-                    "game",
-                    () -> jdbcTemplate.queryForObject(
-                            "SELECT id FROM game WHERE id = ? FOR UPDATE", Long.class, Long.valueOf(teams.game())))) {
-                return gate.runInQueueOrder(first, second);
-            }
+        @Test
+        void leavingWaitsWhileTheOwnerFinalizes_andIsRefused() throws Exception {
+            play(teams.game());
+
+            List<String> answers = oneAfterTheOtherWaited(
+                    teams.game(),
+                    () -> mutationTypename(owner, FINALIZE.formatted(teams.game())),
+                    () -> mutationTypename(
+                            player,
+                            teams.in(
+                                    "removeUserFromTeamInstance(input: { teamInstanceId: $home, userId: $users })",
+                                    player)));
+
+            assertThat(answers).containsExactly("FinalizeGameResultsResponse", "RefusedError");
+            assertThat(rosterOf(teams.home())).containsExactly(player.id());
         }
 
         private String bothRosters(String home, String away, Account... accounts) {
@@ -339,6 +381,25 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
         assertThat(refusal).containsEntry("__typename", "RefusedError").isEqualTo(missing);
         assertThat(saved()).isEqualTo(before);
+    }
+
+    private void play(String gameId) {
+        assertThat(mutationTypename(owner, "startGame(input: { id: %s })".formatted(gameId)))
+                .isEqualTo("StartGameResponse");
+        assertThat(mutationTypename(owner, "endGame(input: { id: %s })".formatted(gameId)))
+                .isEqualTo("EndGameResponse");
+    }
+
+    private List<String> oneAfterTheOtherWaited(String gameId, Callable<String> first, Callable<String> second)
+            throws Exception {
+        try (GameRowLockGate gate = GameRowLockGate.holding(
+                transactionManager,
+                jdbcTemplate,
+                "game",
+                () -> jdbcTemplate.queryForObject(
+                        "SELECT id FROM game WHERE id = ? FOR UPDATE", Long.class, Long.valueOf(gameId)))) {
+            return gate.runInQueueOrder(first, second);
+        }
     }
 
     private void assertNothingSaved(String answer, Account caller, String call) {
