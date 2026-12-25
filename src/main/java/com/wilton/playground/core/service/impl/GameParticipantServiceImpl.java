@@ -868,7 +868,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
     @Override
     @Transactional
     public TeamInstance removeUserFromTeamInstance(Long teamInstanceId, Long userId, PlaygroundPrincipal principal) {
-        authorizeRosterActionUnlocked(teamInstanceId, PlaygroundResourceAction.REMOVE_USER, List.of(userId), principal);
+        authorizeRemovalUnlocked(teamInstanceId, List.of(userId), principal);
         TeamInstance teamInstance = lockTeamForRemoval(teamInstanceId, List.of(userId), principal);
         return removeLocked(teamInstance, userId, principal);
     }
@@ -877,7 +877,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
     @Transactional
     public TeamInstance removeHiddenUserFromTeamInstance(
             Long teamInstanceId, String hiddenUserId, PlaygroundPrincipal principal) {
-        authorizeRosterActionUnlocked(teamInstanceId, PlaygroundResourceAction.REMOVE_USER, List.of(), principal);
+        authorizeRemovalUnlocked(teamInstanceId, List.of(), principal);
         TeamInstance teamInstance = lockTeamForRemoval(teamInstanceId, List.of(), principal);
         Long userId = hiddenUsers
                 .accountFor(hiddenUserId, teamInstance.getGame().getId(), savedRosterUserIds(teamInstanceId), principal)
@@ -911,12 +911,12 @@ class GameParticipantServiceImpl implements GameParticipantService {
         if (CollectionUtils.isEmpty(userIds)) {
             TeamInstance teamInstance = getTeamInstanceStrict(teamInstanceId, principal);
             if (!gameService.isReadable(teamInstance.getGame(), principal)) {
-                throw new AccessDeniedException(rosterActionDenied(PlaygroundResourceAction.REMOVE_USER));
+                throw new AccessDeniedException(removalDenied());
             }
             return teamInstance;
         }
 
-        authorizeRosterActionUnlocked(teamInstanceId, PlaygroundResourceAction.REMOVE_USER, userIds, principal);
+        authorizeRemovalUnlocked(teamInstanceId, userIds, principal);
         TeamInstance teamInstance = lockTeamForRemoval(teamInstanceId, userIds, principal);
         Long gameId = teamInstance.getGame().getId();
         List<AccountsBefore> before = accountsBefore(List.of(teamInstance.getGame()));
@@ -976,7 +976,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
                 PlaygroundResourceAction.REMOVE_USER,
                 RosterResources.teamInstancePerTarget(
                         teamInstanceId, GameAuthScope.of(game), ownership, invitees, rosterUserIds, targetUserIds),
-                rosterActionDenied(PlaygroundResourceAction.REMOVE_USER));
+                removalDenied());
         locked.parentLock().requireWritable(game.getId(), GameWriteKind.ROSTER);
         return teamInstance;
     }
@@ -1031,11 +1031,8 @@ class GameParticipantServiceImpl implements GameParticipantService {
 
     private record AccountsBefore(Game game, Set<Long> userIds) {}
 
-    private void authorizeRosterActionUnlocked(
-            Long teamInstanceId,
-            PlaygroundResourceAction action,
-            Collection<Long> targetUserIds,
-            PlaygroundPrincipal principal) {
+    private void authorizeRemovalUnlocked(
+            Long teamInstanceId, Collection<Long> targetUserIds, PlaygroundPrincipal principal) {
         List<TeamRosterRow> rows = teamInstanceRepository.findRosterRowsByIdIn(List.of(teamInstanceId));
         UnlockedGameAccess game = rows.stream()
                 .findFirst()
@@ -1048,10 +1045,10 @@ class GameParticipantServiceImpl implements GameParticipantService {
                 .toList();
         authorizeChecks(
                 TEAM_INSTANCE_RESOURCE_NAME,
-                action,
+                PlaygroundResourceAction.REMOVE_USER,
                 RosterResources.teamInstancePerTarget(
                         teamInstanceId, game.scope(), game.ownership(), game.invitees(), rosterUserIds, targetUserIds),
-                rosterActionDenied(action),
+                removalDenied(),
                 principal);
     }
 
@@ -1119,8 +1116,8 @@ class GameParticipantServiceImpl implements GameParticipantService {
         }
     }
 
-    private static String rosterActionDenied(PlaygroundResourceAction action) {
-        return actionDenied(action, TEAM_INSTANCE_RESOURCE_NAME);
+    private static String removalDenied() {
+        return actionDenied(PlaygroundResourceAction.REMOVE_USER, TEAM_INSTANCE_RESOURCE_NAME);
     }
 
     private static String actionDenied(PlaygroundResourceAction action, String kind) {

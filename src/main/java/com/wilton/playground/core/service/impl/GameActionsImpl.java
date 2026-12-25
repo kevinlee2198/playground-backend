@@ -9,7 +9,6 @@ import com.wilton.playground.common.security.service.dto.PermissionResource;
 import com.wilton.playground.common.security.service.dto.PlaygroundResourceAction;
 import com.wilton.playground.common.shared.Action;
 import com.wilton.playground.core.domain.Game;
-import com.wilton.playground.core.domain.sport.GameMetadataEntity;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.IndividualParticipantRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
@@ -136,7 +135,6 @@ class GameActionsImpl implements GameActions {
     }
 
     private GameState stateOf(Game game, Long viewerId) {
-        GameMetadataEntity metadata = gameMetadataService.getGameMetadata(game);
         Map<Long, Set<Long>> playersByTeam = new HashMap<>();
         for (TeamRosterRow row : teamInstanceRepository.findRosterRowsByGameId(game.getId())) {
             Set<Long> players = playersByTeam.computeIfAbsent(row.getTeamInstanceId(), _ -> new HashSet<>());
@@ -147,8 +145,7 @@ class GameActionsImpl implements GameActions {
         return new GameState(
                 game.getGameStatus(),
                 game.isRecorded(),
-                metadata.getParticipationType(),
-                metadata.getMaxTeamSize(),
+                ParticipationRule.of(gameMetadataService.getGameMetadata(game)),
                 playersByTeam,
                 individualParticipantRepository.findUserIdsByGameId(game.getId()),
                 viewerId);

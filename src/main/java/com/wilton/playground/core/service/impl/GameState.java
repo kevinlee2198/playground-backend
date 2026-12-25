@@ -10,14 +10,13 @@ import java.util.Set;
 record GameState(
         GameStatus status,
         boolean recorded,
-        ParticipationType participationType,
-        Integer maxTeamSize,
+        ParticipationRule rule,
         Map<Long, Set<Long>> playersByTeam,
         Set<Long> singlesPlayers,
         Long viewerId) {
 
     boolean isSingles() {
-        return participationType == ParticipationType.INDIVIDUAL;
+        return rule.type() == ParticipationType.INDIVIDUAL;
     }
 
     boolean viewerPlays() {
@@ -27,7 +26,7 @@ record GameState(
 
     boolean hasRoomOn(Long teamInstanceId) {
         Set<Long> players = playersByTeam.get(teamInstanceId);
-        return players != null && (maxTeamSize == null || players.size() < maxTeamSize);
+        return players != null && rule.allowsTeamOf(players.size() + 1);
     }
 
     List<Long> playerIds() {

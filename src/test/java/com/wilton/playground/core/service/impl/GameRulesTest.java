@@ -370,7 +370,8 @@ class GameRulesTest {
 
     private static GameState teamGame(
             GameStatus status, boolean recorded, Integer maxTeamSize, Map<Long, Set<Long>> playersByTeam) {
-        return new GameState(status, recorded, ParticipationType.TEAM, maxTeamSize, playersByTeam, Set.of(), VIEWER_ID);
+        ParticipationRule rule = new ParticipationRule(ParticipationType.TEAM, maxTeamSize);
+        return new GameState(status, recorded, rule, playersByTeam, Set.of(), VIEWER_ID);
     }
 
     private static GameState scheduledTeamGame(Integer maxTeamSize, Map<Long, Set<Long>> playersByTeam) {
@@ -382,6 +383,7 @@ class GameRulesTest {
     }
 
     private static GameState singlesGame(GameStatus status, boolean recorded, Set<Long> players) {
-        return new GameState(status, recorded, ParticipationType.INDIVIDUAL, null, Map.of(), players, VIEWER_ID);
+        ParticipationRule rule = new ParticipationRule(ParticipationType.INDIVIDUAL, null);
+        return new GameState(status, recorded, rule, Map.of(), players, VIEWER_ID);
     }
 }

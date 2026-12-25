@@ -146,7 +146,7 @@ For blocking behavior on player reads, see [Blocking Behavior by Query](#blockin
 | `UNFINALIZE_RESULTS` | Owner, editor or admin; the game is `FINALIZED` | `unfinalizeGameResults` |
 | `MANAGE_EDITORS` | Owner; any status | `addGameEditor`, `removeGameEditor`, `transferGameOwnership` |
 | `INVITE` | Owner or editor; the game is `SCHEDULED` or `IN_PROGRESS` | `sendGameInvitations` |
-| `ADD_PARTICIPANTS` | Owner, editor or admin; the game is not cancelled or forfeited | `addGameParticipant(s)`, `addUserToTeamInstance`, `addUsersToTeamInstance`, for other people |
+| `ADD_PARTICIPANTS` | Owner, editor or admin; the game is not cancelled or forfeited | `addGameParticipant` and `addUserToTeamInstance`, for other people |
 | `ENTER_STATS` | Whoever may save statistics for anyone in the game, see [Sport-Specific Statistics](#sport-specific-statistics) | The `save…Stats` mutations |
 | `ENTER_OWN_STATS` | The viewer plays and may save their own statistics, see the same section | The `save…Stats` mutations, own row |
 | `ADD_MEDIA` | Owner, editor or participant; the game is `IN_PROGRESS`, `COMPLETE` or `FINALIZED` | `resolveUrl`, `addGameMediaLink`, `requestUpload`, `confirmGameMediaUpload` |

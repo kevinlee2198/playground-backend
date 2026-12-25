@@ -25,6 +25,8 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
             "updateGameParticipants(input: { teamInstances: { teamInstances: [{ id: $home, name: \"Renamed\" }, { id: $away, userIds: [$users] }] } })";
     private static final String ADD_USER = "addUserToTeamInstance(input: { teamInstanceId: $away, userId: $users })";
     private static final String ADD_TO_HOME = "addUserToTeamInstance(input: { teamInstanceId: $home, userId: $users })";
+    private static final String REMOVE_FROM_HOME =
+            "removeUserFromTeamInstance(input: { teamInstanceId: $home, userId: $users })";
     private static final String CANCEL = "cancelGame(input: { gameId: $game })";
     private static final String FINALIZE = "finalizeGameResults(input: { id: %s })";
 
@@ -156,11 +158,7 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
         void anOrganizerTakesAPlayerOffACancelledGame() {
             assertThat(mutationTypename(owner, teams.in(CANCEL))).isEqualTo("CancelGameResponse");
 
-            assertThat(mutationTypename(
-                            owner,
-                            teams.in(
-                                    "removeUserFromTeamInstance(input: { teamInstanceId: $home, userId: $users })",
-                                    player)))
+            assertThat(mutationTypename(owner, teams.in(REMOVE_FROM_HOME, player)))
                     .isEqualTo("RemoveUserFromTeamInstanceResponse");
 
             assertThat(rosterOf(teams.home())).isEmpty();
@@ -297,11 +295,7 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
             List<String> answers = oneAfterTheOtherWaited(
                     teams.game(),
                     () -> mutationTypename(owner, FINALIZE.formatted(teams.game())),
-                    () -> mutationTypename(
-                            player,
-                            teams.in(
-                                    "removeUserFromTeamInstance(input: { teamInstanceId: $home, userId: $users })",
-                                    player)));
+                    () -> mutationTypename(player, teams.in(REMOVE_FROM_HOME, player)));
 
             assertThat(answers).containsExactly("FinalizeGameResultsResponse", "RefusedError");
             assertThat(rosterOf(teams.home())).containsExactly(player.id());
