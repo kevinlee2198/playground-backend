@@ -77,6 +77,7 @@ public abstract class AbstractIntegrationTest {
     @DynamicPropertySource
     static void cerbosProperties(DynamicPropertyRegistry registry) {
         registry.add("playground.cerbos.server.url", cerbos::getTarget);
+        registry.add("playground.cerbos.server.timeout", () -> "10s");
         registry.add("spring.quartz.auto-startup", () -> "false");
         registry.add("playground.api-base-url", () -> API_BASE_URL);
         registry.add("playground.ical.feed-hmac-keys.v1", () -> "integration-test-ical-feed-hmac-key-0123456789");
