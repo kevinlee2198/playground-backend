@@ -12,6 +12,7 @@ import com.wilton.playground.common.exception.InputNotAcceptedException;
 import com.wilton.playground.common.exception.InvalidRequestException;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
 import com.wilton.playground.common.exception.SizeException;
+import com.wilton.playground.common.exception.WrongStateException;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.ResourceAttributeEnricher;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
@@ -804,6 +805,9 @@ class GameParticipantServiceImpl implements GameParticipantService {
                 PlaygroundResourceAction.DELETE,
                 teamInstanceEnricher(game, ownership, invitees));
         parentLock.requireWritable(game.getId(), GameWriteKind.ROSTER);
+        if (game.getGameStatus() == GameStatus.FORFEITED) {
+            throw new WrongStateException();
+        }
         List<AccountsBefore> before = accountsBefore(List.of(game));
 
         gameEventPublisher.publishAfterCommit(

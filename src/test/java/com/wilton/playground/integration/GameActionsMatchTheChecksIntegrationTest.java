@@ -70,6 +70,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
             "addGameParticipant(input: { individual: { gameId: %1$s, userId: %5$d } })";
     private static final String ADD_TEAM =
             "addGameParticipant(input: { teamInstance: { requestId: \"%7$s\", gameId: %1$s, name: \"New\" } })";
+    private static final String REMOVE_TEAM = "removeGameParticipant(input: { teamInstance: { id: %4$d } })";
     private static final String LEAVE_TEAM =
             "removeUserFromTeamInstance(input: { teamInstanceId: %4$d, userId: %5$d })";
     private static final String LEAVE_SINGLES = "removeGameParticipant(input: { individual: { id: %6$d } })";
@@ -282,7 +283,9 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 row(ADD_TO_TEAM, Action.ADD_PARTICIPANTS, EDITOR, PICKUP, CANCELLED, REFUSED),
                 row(ADD_TEAM, Action.ADD_PARTICIPANTS, OWNER, PICKUP, SCHEDULED, ALLOWED),
                 row(ADD_TEAM, Action.ADD_PARTICIPANTS, PLAYER, PICKUP, SCHEDULED, REFUSED),
-                row(ADD_TEAM, Action.ADD_PARTICIPANTS, OWNER, PICKUP, CANCELLED, REFUSED));
+                row(ADD_TEAM, Action.ADD_PARTICIPANTS, OWNER, PICKUP, CANCELLED, REFUSED),
+                row(REMOVE_TEAM, Action.ADD_PARTICIPANTS, OWNER, PICKUP, SCHEDULED, ALLOWED),
+                row(REMOVE_TEAM, Action.ADD_PARTICIPANTS, OWNER, LEAGUE, FORFEITED, REFUSED));
     }
 
     private static Stream<Row> leaving() {
