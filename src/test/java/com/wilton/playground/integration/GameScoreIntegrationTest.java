@@ -2,6 +2,7 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.wilton.playground.core.repository.GameRepository;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
@@ -16,6 +17,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.PlatformTransactionManager;
 import reactor.core.Disposable;
 
 class GameScoreIntegrationTest extends AbstractGameRecordingIntegrationTest {
@@ -31,6 +34,12 @@ class GameScoreIntegrationTest extends AbstractGameRecordingIntegrationTest {
               ... on TennisScore { setsWon sets { games tiebreakPoints } }
             } } } }
             """;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private GameRepository gameRepository;
 
     private Account owner;
 
@@ -173,6 +182,22 @@ class GameScoreIntegrationTest extends AbstractGameRecordingIntegrationTest {
                 .containsEntry("__typename", "RefusedError")
                 .isEqualTo(refusalWithoutReference(stranger, saveGameScore(missing, "{ points: 3 }", "{ points: 2 }")));
         assertThat(read(hidden)).isEqualTo(before);
+    }
+
+    @Test
+    void aSaveThatWaitsWhileTheOwnerCancels_isRefused() throws Exception {
+        Sides sides = basketball("PUBLIC");
+
+        List<String> answers;
+        try (GameRowLockGate gate =
+                new GameRowLockGate(transactionManager, gameRepository, jdbcTemplate, Long.valueOf(sides.gameId()))) {
+            answers = gate.runInQueueOrder(
+                    () -> mutationTypename(owner, "cancelGame(input: { gameId: %s })".formatted(sides.gameId())),
+                    () -> save(owner, sides, "{ points: 21 }", "{ points: 15 }"));
+        }
+
+        assertThat(answers).containsExactly("CancelGameResponse", "RefusedError");
+        assertThat(scoresOf(sides)).containsExactly(null, null);
     }
 
     @Test
