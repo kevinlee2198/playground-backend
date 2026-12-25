@@ -121,6 +121,18 @@ class GameResultScoreEditAuditHookTest {
             assertThat(audit.getSnapshot()).containsEntry("winnerBefore", HOME).doesNotContainKey("winnerAfter");
         }
 
+        @Test
+        void onlyOneTeamHadAScore_noWinnerBefore() {
+            when(gameResultRepository.findById(GAME_ID)).thenReturn(Optional.of(confirmedRow()));
+
+            hook.afterTeamScoreEdit(GAME_ID, ACTOR_ID, Map.of(HOME, 3), Map.of(HOME, 3, AWAY, 1));
+
+            assertThat(savedAudit().getSnapshot())
+                    .containsEntry("scoresBefore", Map.of("100", 3))
+                    .containsEntry("winnerAfter", HOME)
+                    .doesNotContainKey("winnerBefore");
+        }
+
         private GameResultAudit savedAudit() {
             ArgumentCaptor<GameResultAudit> captor = ArgumentCaptor.forClass(GameResultAudit.class);
             verify(gameResultAuditRepository).save(captor.capture());

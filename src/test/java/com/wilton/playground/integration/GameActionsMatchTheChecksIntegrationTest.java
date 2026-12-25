@@ -98,6 +98,12 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
     private static final String SAVE_OWN_DEFENSIVE_STATS =
             "saveFootballDefensiveStats(input: { gameId: %1$s, requestId: \"%7$s\", stats: [{ userId: %5$d, set: { soloTackles: 2 } }] })";
 
+    private static final String SAVE_POINTS = "saveGameScore(input: { gameId: %1$s, sides: ["
+            + "{ participantId: %10$d, score: { points: 21 } }, { participantId: %11$d, score: { points: 15 } }] })";
+    private static final String SAVE_SETS = "saveGameScore(input: { gameId: %1$s, sides: ["
+            + "{ participantId: %10$d, score: { tennisSets: [{ games: 6 }] } },"
+            + " { participantId: %11$d, score: { tennisSets: [{ games: 3 }] } }] })";
+
     private static final String LINK = "https://example.com/clip";
     private static final String ADD_LINK = "addGameMediaLink(input: { gameId: %1$s, url: \"" + LINK + "\" })";
     private static final String REQUEST_UPLOAD =
@@ -195,6 +201,7 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
         "addingOthers",
         "leaving",
         "enteringStats",
+        "theScore",
         "addingMedia",
         "deletingAnothersMedia"
     })
@@ -219,7 +226,9 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                                 placeInSinglesOf(person, gameId),
                                 UUID.randomUUID(),
                                 uploadFor(gameId),
-                                mediaOf(gameId)));
+                                mediaOf(gameId),
+                                sideOf("min", gameId),
+                                sideOf("max", gameId)));
 
         SoftAssertions.assertSoftly(softly -> {
             softly.assertThat(offered ? ALLOWED : REFUSED).as("the button").isEqualTo(row.expected());
@@ -388,6 +397,24 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                 row(SAVE_ANOTHERS_STATS, Action.ENTER_STATS, OWNER, ARCHIVED_LEAGUE, IN_PROGRESS, REFUSED));
     }
 
+    private static Stream<Row> theScore() {
+        return Stream.of(
+                row(SAVE_POINTS, Action.UPDATE, OWNER, PICKUP, IN_PROGRESS, ALLOWED),
+                row(SAVE_POINTS, Action.UPDATE, EDITOR, PICKUP, COMPLETE, ALLOWED),
+                row(SAVE_POINTS, Action.UPDATE, OWNER, PICKUP, SCHEDULED, ALLOWED),
+                row(SAVE_POINTS, Action.UPDATE, EDITOR, PICKUP, FINALIZED, ALLOWED),
+                row(SAVE_POINTS, Action.UPDATE, LEAGUE_ADMIN, LEAGUE, IN_PROGRESS, ALLOWED),
+                row(SAVE_POINTS, Action.UPDATE, GROUP_ADMIN, GROUP, IN_PROGRESS, ALLOWED),
+                row(SAVE_SETS, Action.UPDATE, OWNER, LOGGED, COMPLETE, ALLOWED),
+                row(SAVE_POINTS, Action.UPDATE, PLAYER, PICKUP, IN_PROGRESS, REFUSED),
+                row(SAVE_SETS, Action.UPDATE, PLAYER, SINGLES, IN_PROGRESS, REFUSED),
+                row(SAVE_POINTS, Action.UPDATE, STRANGER, PICKUP, IN_PROGRESS, REFUSED),
+                row(SAVE_POINTS, Action.UPDATE, OWNER, PICKUP, CANCELLED, REFUSED),
+                row(SAVE_POINTS, Action.UPDATE, OWNER, LEAGUE, FORFEITED, REFUSED),
+                row(SAVE_POINTS, Action.UPDATE, OWNER, ARCHIVED_LEAGUE, IN_PROGRESS, REFUSED),
+                row(SAVE_POINTS, Action.UPDATE, GROUP_ADMIN, ARCHIVED_GROUP, IN_PROGRESS, REFUSED));
+    }
+
     private static Stream<Row> addingMedia() {
         return Stream.of(ADD_LINK, REQUEST_UPLOAD, CONFIRM_UPLOAD)
                 .flatMap(mutation -> Stream.of(
@@ -449,6 +476,19 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
                         WHERE t.game_id = ? ORDER BY m.team_instance_id, m.user_id
                         """,
                         "SELECT * FROM individual_participant WHERE game_id = ? ORDER BY id",
+                        """
+                        SELECT s.* FROM points_score s
+                        LEFT JOIN team_instance t ON t.id = s.team_instance_id
+                        LEFT JOIN individual_participant p ON p.id = s.individual_participant_id
+                        WHERE coalesce(t.game_id, p.game_id) = ? ORDER BY s.id
+                        """,
+                        """
+                        SELECT s.*, n.set_number, n.games, n.tiebreak_points FROM tennis_score s
+                        LEFT JOIN tennis_score_set n ON n.tennis_score_id = s.id
+                        LEFT JOIN team_instance t ON t.id = s.team_instance_id
+                        LEFT JOIN individual_participant p ON p.id = s.individual_participant_id
+                        WHERE coalesce(t.game_id, p.game_id) = ? ORDER BY s.id, n.set_number
+                        """,
                         "SELECT * FROM basketball_stats WHERE game_id = ? ORDER BY id",
                         "SELECT * FROM football_defensive_stats WHERE game_id = ? ORDER BY id",
                         "SELECT * FROM stats_save_request WHERE game_id = ? ORDER BY id",
@@ -659,6 +699,14 @@ class GameActionsMatchTheChecksIntegrationTest extends AbstractGameRecordingInte
     private Long otherTeamOf(String gameId) {
         return jdbcTemplate.queryForObject(
                 "SELECT max(id) FROM team_instance WHERE game_id = ?", Long.class, Long.parseLong(gameId));
+    }
+
+    private Long sideOf(String smallestOrLargest, String gameId) {
+        return jdbcTemplate.queryForObject("""
+                SELECT %s(id) FROM (
+                  SELECT id, game_id FROM team_instance UNION ALL SELECT id, game_id FROM individual_participant
+                ) side WHERE game_id = ?
+                """.formatted(smallestOrLargest), Long.class, Long.parseLong(gameId));
     }
 
     private Long invitationOf(Account person, String gameId) {

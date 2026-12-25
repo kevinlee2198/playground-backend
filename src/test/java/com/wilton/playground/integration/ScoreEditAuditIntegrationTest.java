@@ -108,6 +108,34 @@ class ScoreEditAuditIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void savingBothSidesOfAConfirmedGame_isAuditedOnlyWhenATotalChanges() {
+        fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
+        confirm(awayCaptain);
+        saveScore(3, 1);
+        jdbcTemplate.update("delete from game_result_audit where action = 'SCORE_EDIT'");
+
+        saveScore(3, 1);
+        saveScore(0, 1);
+
+        assertThat(jdbcTemplate.queryForList("""
+                        select actor_id, winner_team_instance_id, snapshot->>'winnerBefore' as winner_before,
+                               snapshot->'scoresBefore'->>? as home_before, snapshot->'scoresAfter'->>? as home_after
+                        from game_result_audit where game_id = ? and action = 'SCORE_EDIT'
+                        """, homeTi, homeTi, Long.valueOf(gameId)))
+                .containsExactly(Map.of(
+                        "actor_id",
+                        getCurrentUserId(owner),
+                        "winner_team_instance_id",
+                        Long.valueOf(awayTi),
+                        "winner_before",
+                        homeTi,
+                        "home_before",
+                        "3",
+                        "home_after",
+                        "0"));
+    }
+
+    @Test
     void editBeforeConfirm_noAudit() {
         fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
 
@@ -196,6 +224,19 @@ class ScoreEditAuditIntegrationTest extends AbstractIntegrationTest {
                 .path("updateGameParticipant.__typename")
                 .entity(String.class)
                 .isEqualTo("UpdateGameParticipantResponse");
+    }
+
+    private void saveScore(int home, int away) {
+        owner.document("""
+                        mutation { saveGameScore(input: { gameId: %s, sides: [
+                          { participantId: %s, score: { points: %d } },
+                          { participantId: %s, score: { points: %d } }
+                        ] }) { __typename } }
+                        """.formatted(gameId, homeTi, home, awayTi, away))
+                .execute()
+                .path("saveGameScore.__typename")
+                .entity(String.class)
+                .isEqualTo("SaveGameScoreResponse");
     }
 
     private void confirm(HttpGraphQlTester captain) {

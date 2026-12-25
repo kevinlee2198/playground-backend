@@ -555,8 +555,7 @@ class GameParticipantServiceImpl implements GameParticipantService {
         boolean scoreGiven = request.getMetadata().isPresent();
         boolean rosterGiven = !request.getUserIds().isOmitted();
         if (scoreGiven) {
-            gameEventPublisher.publishAfterCommit(
-                    new GameScoreUpdatedEvent(gameId, Instant.now(), request.getId(), ParticipationType.TEAM));
+            gameEventPublisher.publishAfterCommit(new GameScoreUpdatedEvent(gameId, Instant.now()));
         }
         if (rosterGiven) {
             gameEventPublisher.publishAfterCommit(new TeamRosterUpdatedEvent(gameId, Instant.now(), request.getId()));
@@ -610,11 +609,8 @@ class GameParticipantServiceImpl implements GameParticipantService {
             markScoreRecorded(individualParticipant.getGame());
         });
         if (request.getMetadata().isPresent()) {
-            gameEventPublisher.publishAfterCommit(new GameScoreUpdatedEvent(
-                    individualParticipant.getGame().getId(),
-                    Instant.now(),
-                    individualParticipant.getId(),
-                    ParticipationType.INDIVIDUAL));
+            gameEventPublisher.publishAfterCommit(
+                    new GameScoreUpdatedEvent(individualParticipant.getGame().getId(), Instant.now()));
         }
         return individualParticipant;
     }
@@ -685,11 +681,8 @@ class GameParticipantServiceImpl implements GameParticipantService {
                 markScoreRecorded(participant.getGame());
             });
             if (request.getMetadata().isPresent()) {
-                gameEventPublisher.publishAfterCommit(new GameScoreUpdatedEvent(
-                        participant.getGame().getId(),
-                        Instant.now(),
-                        participant.getId(),
-                        ParticipationType.INDIVIDUAL));
+                gameEventPublisher.publishAfterCommit(
+                        new GameScoreUpdatedEvent(participant.getGame().getId(), Instant.now()));
             }
         }
 

@@ -2,6 +2,10 @@ package com.wilton.playground.core.service.impl;
 
 import com.wilton.playground.common.exception.InputNotAcceptedException;
 import com.wilton.playground.common.exception.InvalidRequestException;
+import com.wilton.playground.common.exception.ResourceNotFoundException;
+import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.shared.Action;
+import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.ScoreKind;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.core.domain.Game;
@@ -22,11 +26,21 @@ import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.repository.score.PointsScoreRepository;
 import com.wilton.playground.core.repository.score.SetsScoreRepository;
 import com.wilton.playground.core.repository.score.TennisScoreRepository;
+import com.wilton.playground.core.service.GameActions;
+import com.wilton.playground.core.service.GameEventPublisher;
+import com.wilton.playground.core.service.GameMetadataService;
+import com.wilton.playground.core.service.GameQuestion;
+import com.wilton.playground.core.service.GameScoreEditHook;
 import com.wilton.playground.core.service.GameScoreService;
+import com.wilton.playground.core.service.GameWriteGate;
+import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
+import com.wilton.playground.core.service.dto.SaveGameScoreRequest;
 import com.wilton.playground.core.service.dto.SideScoreEntry;
 import com.wilton.playground.core.service.dto.SideScoreRequest.Points;
 import com.wilton.playground.core.service.dto.SideScoreRequest.Sets;
 import com.wilton.playground.core.service.dto.SideScoreRequest.Tennis;
+import com.wilton.playground.core.service.dto.event.GameScoreUpdatedEvent;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
@@ -62,6 +76,11 @@ class GameScoreServiceImpl implements GameScoreService {
     private final PointsScoreRepository pointsScoreRepository;
     private final SetsScoreRepository setsScoreRepository;
     private final TennisScoreRepository tennisScoreRepository;
+    private final GameWriteGate gameWriteGate;
+    private final GameActions gameActions;
+    private final GameMetadataService gameMetadataService;
+    private final GameEventPublisher gameEventPublisher;
+    private final List<GameScoreEditHook> gameScoreEditHooks;
 
     @Autowired
     GameScoreServiceImpl(
@@ -70,13 +89,60 @@ class GameScoreServiceImpl implements GameScoreService {
             IndividualParticipantRepository individualParticipantRepository,
             PointsScoreRepository pointsScoreRepository,
             SetsScoreRepository setsScoreRepository,
-            TennisScoreRepository tennisScoreRepository) {
+            TennisScoreRepository tennisScoreRepository,
+            GameWriteGate gameWriteGate,
+            GameActions gameActions,
+            GameMetadataService gameMetadataService,
+            GameEventPublisher gameEventPublisher,
+            List<GameScoreEditHook> gameScoreEditHooks) {
         this.gameRepository = gameRepository;
         this.teamInstanceRepository = teamInstanceRepository;
         this.individualParticipantRepository = individualParticipantRepository;
         this.pointsScoreRepository = pointsScoreRepository;
         this.setsScoreRepository = setsScoreRepository;
         this.tennisScoreRepository = tennisScoreRepository;
+        this.gameWriteGate = gameWriteGate;
+        this.gameActions = gameActions;
+        this.gameMetadataService = gameMetadataService;
+        this.gameEventPublisher = gameEventPublisher;
+        this.gameScoreEditHooks = gameScoreEditHooks;
+    }
+
+    @Override
+    @Transactional
+    public Game saveGameScore(SaveGameScoreRequest request, PlaygroundPrincipal principal) {
+        Long gameId = request.gameId();
+        GameParentLock parentLock = gameWriteGate.lockParentsOf(List.of(gameId));
+        Game game = gameRepository
+                .findWithLockById(gameId)
+                .orElseThrow(() -> new ResourceNotFoundException("game", "id", gameId));
+        parentLock.requireCovers(game);
+        gameActions.require(Set.of(GameQuestion.ofGame(gameId, Action.UPDATE)), game, parentLock, principal);
+
+        ParticipationType type = gameMetadataService.getGameMetadata(game).getParticipationType();
+        List<Long> sideIds =
+                request.sides().stream().map(SideScoreEntry::sideId).toList();
+        if (!lockedSideIds(gameId, type).containsAll(sideIds)) {
+            throw new ResourceNotFoundException("game-participant", "game-id", gameId);
+        }
+
+        ScoreKind kind = game.getSportType().scoreKind();
+        List<NewScore> scores = checked(kind, request.sides());
+        Map<Long, SideScore> stored = storedScores(kind, type, sideIds);
+        Map<Long, Integer> totalsBefore = totalsOf(stored);
+        write(kind, type, scores, stored);
+
+        if (game.getGameStatus() == GameStatus.FINALIZED && game.getLeagueId() != null) {
+            Map<Long, Integer> totalsAfter =
+                    scores.stream().collect(Collectors.toMap(NewScore::sideId, NewScore::total));
+            if (!totalsBefore.equals(totalsAfter)) {
+                for (GameScoreEditHook hook : gameScoreEditHooks) {
+                    hook.afterTeamScoreEdit(gameId, principal.id(), totalsBefore, totalsAfter);
+                }
+            }
+        }
+        gameEventPublisher.publishAfterCommit(new GameScoreUpdatedEvent(gameId, Instant.now()));
+        return game;
     }
 
     @Override
@@ -137,6 +203,19 @@ class GameScoreServiceImpl implements GameScoreService {
             results.putAll(resultsOf(ParticipationType.INDIVIDUAL, playerIdsByGameId, kindByGameId));
         }
         return results;
+    }
+
+    private Set<Long> lockedSideIds(Long gameId, ParticipationType type) {
+        return switch (type) {
+            case TEAM ->
+                teamInstanceRepository.findWithLockByGame_IdOrderByIdAsc(gameId).stream()
+                        .map(TeamInstance::getId)
+                        .collect(Collectors.toSet());
+            case INDIVIDUAL ->
+                individualParticipantRepository.findWithLockByGame_IdOrderByIdAsc(gameId).stream()
+                        .map(IndividualParticipant::getId)
+                        .collect(Collectors.toSet());
+        };
     }
 
     private Map<Long, GameScoreResult> resultsOf(

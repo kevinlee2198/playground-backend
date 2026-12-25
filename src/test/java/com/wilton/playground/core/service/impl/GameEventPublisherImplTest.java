@@ -94,7 +94,7 @@ class GameEventPublisherImplTest {
                 new GameResultsUnfinalizedEvent(1L, now),
                 new GameResultChangedEvent(1L, now),
                 new GameCancelledEvent(1L, 7L, null, 3L, null, now),
-                new GameScoreUpdatedEvent(1L, now, 5L, ParticipationType.TEAM),
+                new GameScoreUpdatedEvent(1L, now),
                 new GameParticipantAddedEvent(1L, now, 5L, ParticipationType.TEAM),
                 new GameParticipantRemovedEvent(1L, now, 5L),
                 new TeamRosterUpdatedEvent(1L, now, 5L),

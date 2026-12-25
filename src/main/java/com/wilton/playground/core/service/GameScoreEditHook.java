@@ -11,7 +11,7 @@ import java.util.Map;
  * listener because the event carries neither the actor nor the before/after scores, and an audit row must
  * commit or roll back together with the edit (same rationale as {@link GameFinalizationHook}).
  *
- * <p>Called with the game row lock held (taken before any team metadata write).
+ * <p>Called with the game row lock held (taken before any score is written).
  */
 public interface GameScoreEditHook {
 
@@ -20,8 +20,8 @@ public interface GameScoreEditHook {
      *
      * @param gameId the edited game
      * @param actorId the user who edited the score
-     * @param scoresBefore team instance id to aggregate score before the edit
-     * @param scoresAfter team instance id to aggregate score after the edit
+     * @param scoresBefore team instance id to aggregate score before the edit, only for teams that had a score
+     * @param scoresAfter team instance id to aggregate score after the edit, only for teams that have a score
      */
     void afterTeamScoreEdit(Long gameId, Long actorId, Map<Long, Integer> scoresBefore, Map<Long, Integer> scoresAfter);
 }

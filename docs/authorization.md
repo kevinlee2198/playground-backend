@@ -119,6 +119,7 @@ For blocking behavior on player reads, see [Blocking Behavior by Query](#blockin
 | Read (PUBLIC/PROTECTED) | Any user or anonymous       | `game(id)`, `games(...)` |
 | Read (PRIVATE)          | Involved people only        | `game(id)`, `games(...)` |
 | Update                  | Game owner, editor or admin | `updateGame`             |
+| Save the score          | Game owner, editor or admin | `saveGameScore`          |
 | Start                   | Game owner, editor or admin | `startGame`              |
 | End                     | Game owner, editor or admin | `endGame`                |
 | Delete                  | Game owner only             | `deleteGame`             |
@@ -140,7 +141,7 @@ For blocking behavior on player reads, see [Blocking Behavior by Query](#blockin
 
 | Action | Who, and when | Mutation |
 | --- | --- | --- |
-| `UPDATE` | Owner, editor or admin; the game is not cancelled or forfeited | `updateGame` |
+| `UPDATE` | Owner, editor or admin; the game is not cancelled or forfeited | `updateGame`, `saveGameScore` |
 | `DELETE` | Owner; any status | `deleteGame` |
 | `START` | Owner, editor or admin; the game is `SCHEDULED` | `startGame` |
 | `END` | Owner, editor or admin; the game is `IN_PROGRESS` | `endGame` |
@@ -209,7 +210,7 @@ games(filter: { organizedByMe: true }) { ... }
 
 - **`OPEN`**: Any game participant can enter or edit statistics for anyone. Suitable for casual, trust-based games.
 - **`SELF_REPORT`**: Participants can only enter their own statistics. Suitable for individual sports or accountability-focused games.
-- **`MANAGER_ONLY`**: Participants cannot enter statistics or scores. The owner, editors and admins can enter statistics; only the owner and editors can change scores. Suitable for organized games with a dedicated scorekeeper.
+- **`MANAGER_ONLY`**: Participants cannot enter statistics or scores. The owner, editors and admins can enter statistics and save the score with `saveGameScore`; admins cannot change a score with `updateGameParticipant`. Suitable for organized games with a dedicated scorekeeper.
 
 The `visibility` and `statEntryMode` properties are orthogonal — visibility controls who can be in the game, while `statEntryMode` controls what participants can do once they're in.
 
@@ -265,7 +266,9 @@ A team cannot be created in a cancelled or forfeited game, nor removed from a fo
 
 ### Scores (Participant Metadata)
 
-Scores are updated via `updateGameParticipant` / `updateGameParticipants` using the `metadata` field. Score updates are governed by `gameStatus` and `statEntryMode`:
+`saveGameScore` saves the score of both sides. Whoever may update the game may save it: the owner, an editor or an admin of its league or group, while the game is not cancelled or forfeited and its league or group is not archived. `statEntryMode` does not matter for it.
+
+`updateGameParticipant` / `updateGameParticipants` still change the score of a side with the `metadata` field. These updates are governed by `gameStatus` and `statEntryMode`:
 
 | Whose score            | Who can change it    | When                                                                                                               |
 | ---------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------ |

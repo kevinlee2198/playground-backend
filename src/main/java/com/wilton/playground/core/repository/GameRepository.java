@@ -44,8 +44,8 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * on game participants, a league's result report and its roster refresh authorize on scalar rows before taking it, so
      * that a caller without rights does not wait for a game, and again after it, with the caller's roles read again
      * ({@code PlaygroundPrincipal.getAttribute} keeps none in a transaction that can write). The other league writes of
-     * a game (confirming, disputing and voiding a result, rescheduling, forfeiting) and the changes of the game itself
-     * authorize only after it. The methods of
+     * a game (confirming, disputing and voiding a result, rescheduling, forfeiting) and the changes of the game itself,
+     * its score included, authorize only after it. The methods of
      * {@code GameParticipantService} that create a team or an individual participant do not take it: their callers
      * hold it or inserted the game in the same transaction.
      * An add to a team and a roster replacement listing user ids, single or batch, take the parent locks of all their

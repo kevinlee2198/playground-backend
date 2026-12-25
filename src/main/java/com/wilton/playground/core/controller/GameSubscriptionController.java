@@ -9,7 +9,6 @@ import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.IndividualParticipantGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameParticipantAddedEventGraphQLDto;
-import com.wilton.playground.core.controller.dto.event.GameScoreUpdatedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameSubscriptionEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.TeamRosterUpdatedEventGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
@@ -133,12 +132,6 @@ class GameSubscriptionController {
             result.put(event, gameCache.get(event.gameId()));
         }
         return result;
-    }
-
-    @SchemaMapping(typeName = "GameScoreUpdatedEvent", field = "participant")
-    public Object scoreUpdatedParticipant(
-            GameScoreUpdatedEventGraphQLDto event, @ContextValue PlaygroundPrincipal principal) {
-        return resolveParticipant(event.participantId(), event.participationType(), event.gameId(), principal);
     }
 
     @SchemaMapping(typeName = "GameParticipantAddedEvent", field = "participant")

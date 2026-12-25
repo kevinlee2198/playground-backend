@@ -2,6 +2,7 @@ package com.wilton.playground.configuration.graphql;
 
 import com.wilton.playground.core.controller.dto.GameMediaGraphQLDto;
 import com.wilton.playground.core.controller.dto.IndividualParticipantGraphQLDto;
+import com.wilton.playground.core.controller.dto.SideScoreGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.BasketballStatsSavedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameCancelledEventGraphQLDto;
@@ -121,6 +122,19 @@ class GraphQLConfig {
                                 case IndividualParticipantGraphQLDto ignored ->
                                     env.getSchema().getObjectType("IndividualParticipant");
                                 case null, default -> null;
+                            };
+                        }))
+                .type(
+                        "SideScore",
+                        typeWiring -> typeWiring.typeResolver(env -> {
+                            SideScoreGraphQLDto score = env.getObject();
+                            return switch (score) {
+                                case SideScoreGraphQLDto.Points ignored ->
+                                    env.getSchema().getObjectType("PointsScore");
+                                case SideScoreGraphQLDto.Sets ignored ->
+                                    env.getSchema().getObjectType("SetsScore");
+                                case SideScoreGraphQLDto.Tennis ignored ->
+                                    env.getSchema().getObjectType("TennisScore");
                             };
                         }))
                 .type(

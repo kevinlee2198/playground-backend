@@ -16,7 +16,11 @@ import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.repository.score.PointsScoreRepository;
 import com.wilton.playground.core.repository.score.SetsScoreRepository;
 import com.wilton.playground.core.repository.score.TennisScoreRepository;
+import com.wilton.playground.core.service.GameActions;
+import com.wilton.playground.core.service.GameEventPublisher;
+import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameScoreService;
+import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.dto.SideScoreEntry;
 import com.wilton.playground.core.service.dto.SideScoreRequest;
 import com.wilton.playground.core.service.dto.SideScoreRequest.Points;
@@ -60,6 +64,18 @@ class GameScoreServiceImplTest {
     @Mock
     private TennisScoreRepository tennisScoreRepository;
 
+    @Mock
+    private GameWriteGate gameWriteGate;
+
+    @Mock
+    private GameActions gameActions;
+
+    @Mock
+    private GameMetadataService gameMetadataService;
+
+    @Mock
+    private GameEventPublisher gameEventPublisher;
+
     private AutoCloseable mocks;
     private GameScoreService service;
 
@@ -72,7 +88,12 @@ class GameScoreServiceImplTest {
                 individualParticipantRepository,
                 pointsScoreRepository,
                 setsScoreRepository,
-                tennisScoreRepository);
+                tennisScoreRepository,
+                gameWriteGate,
+                gameActions,
+                gameMetadataService,
+                gameEventPublisher,
+                List.of());
     }
 
     @AfterEach

@@ -199,6 +199,34 @@ type VolleyballGameMetadata {
   winByTwo: Boolean
 }
 
+"""A side's score. Its type is the kind of result the sport has."""
+union SideScore = PointsScore | SetsScore | TennisScore
+
+type PointsScore {
+  points: Int!
+}
+
+"""`sets` is empty when only the totals are known."""
+type SetsScore {
+  setsWon: Int!
+  sets: [SetPoints!]!
+}
+
+"""`sets` is empty when only the totals are known."""
+type TennisScore {
+  setsWon: Int!
+  sets: [TennisSet!]!
+}
+
+type SetPoints {
+  points: Int!
+}
+
+type TennisSet {
+  games: Int!
+  tiebreakPoints: Int
+}
+
 """
 Sport-specific participant result data (scores, set wins, etc.).
 Clients branch on Game.sportType and use inline fragments for sport-specific fields.
@@ -294,6 +322,8 @@ type TeamInstance implements Node & GameParticipant {
   roster: [GameUser!]!
   guests: [GuestParticipant!]!
   metadata: ParticipantMetadata
+  """Null until a score is entered."""
+  score: SideScore
 }
 
 type IndividualParticipant implements Node & GameParticipant {
@@ -306,6 +336,8 @@ type IndividualParticipant implements Node & GameParticipant {
   """
   participant: IndividualParticipantWho
   metadata: ParticipantMetadata
+  """Null until a score is entered."""
+  score: SideScore
 }
 
 """
@@ -317,6 +349,8 @@ union IndividualParticipantWho = User | GuestParticipant | HiddenUser
 interface GameParticipant implements Node {
   id: ID!
   metadata: ParticipantMetadata
+  """Null until a score is entered."""
+  score: SideScore
 }
 
 type GameParticipantEdge implements Edge {
@@ -1134,6 +1168,36 @@ input GameMetadataInput @oneOf {
   volleyball: VolleyballGameMetadataInput
 }
 
+input SaveGameScoreInput {
+  gameId: ID!
+  """Exactly two: one for each side."""
+  sides: [GameSideScoreInput!]!
+}
+
+input GameSideScoreInput {
+  participantId: ID!
+  score: SideScoreInput!
+}
+
+input SideScoreInput @oneOf {
+  points: Int
+  sets: [SetPointsInput!]
+  tennisSets: [TennisSetInput!]
+}
+
+input SetPointsInput {
+  points: Int!
+}
+
+input TennisSetInput {
+  games: Int!
+  tiebreakPoints: Int
+}
+
+type SaveGameScoreResponse {
+  game: Game!
+}
+
 input DeleteGameInput {
   id: ID!
 }
@@ -1211,6 +1275,7 @@ type CancelGameResponse {
 union CreateGameResult = CreateGameResponse | RefusedError
 union LogGameResult = LogGameResponse | RefusedError | InputError | RateLimitedError
 union UpdateGameResult = UpdateGameResponse | RefusedError | InputError
+union SaveGameScoreResult = SaveGameScoreResponse | RefusedError | InputError
 union DeleteGameResult = DeleteGameResponse | RefusedError
 union StartGameResult = StartGameResponse | RefusedError
 union EndGameResult = EndGameResponse | RefusedError
@@ -1313,14 +1378,10 @@ type GameCancelledEvent implements GameEvent {
   occurredAt: DateTime!
 }
 
-"""
-Emitted when a participant's score/metadata is updated.
-"""
+"""The score of the game was saved."""
 type GameScoreUpdatedEvent implements GameEvent {
   game: Game!
   occurredAt: DateTime!
-  """The participant whose score changed."""
-  participant: GameParticipant!
 }
 
 type GameParticipantAddedEvent implements GameEvent {

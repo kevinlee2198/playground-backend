@@ -1,5 +1,7 @@
 package com.wilton.playground.league.competition.service.impl;
 
+import com.wilton.playground.core.domain.score.GameScoreResult;
+import com.wilton.playground.core.domain.score.GameScoreResult.Winner;
 import com.wilton.playground.core.service.GameScoreEditHook;
 import com.wilton.playground.league.competition.domain.GameResult;
 import com.wilton.playground.league.competition.domain.GameResultAudit;
@@ -7,8 +9,9 @@ import com.wilton.playground.league.competition.domain.GameResultAuditAction;
 import com.wilton.playground.league.competition.repository.GameResultAuditRepository;
 import com.wilton.playground.league.competition.repository.GameResultRepository;
 import java.util.HashMap;
-import java.util.List;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,8 +39,10 @@ class GameResultScoreEditAuditHook implements GameScoreEditHook {
         if (row == null || row.getConfirmedAt() == null || row.getForfeitWinnerTeamInstanceId() != null) {
             return;
         }
-        Long winnerBefore = winnerOf(scoresBefore);
-        Long winnerAfter = winnerOf(scoresAfter);
+        Set<Long> teamIds = new HashSet<>(scoresBefore.keySet());
+        teamIds.addAll(scoresAfter.keySet());
+        Long winnerBefore = winnerIdOf(GameScoreResult.between(teamIds, scoresBefore));
+        Long winnerAfter = winnerIdOf(GameScoreResult.between(teamIds, scoresAfter));
         Map<String, Object> snapshot = new HashMap<>();
         snapshot.put("scoresBefore", byStringKey(scoresBefore));
         snapshot.put("scoresAfter", byStringKey(scoresAfter));
@@ -52,17 +57,8 @@ class GameResultScoreEditAuditHook implements GameScoreEditHook {
         log.info("Game {} confirmed result score edited (actor {})", gameId, actorId);
     }
 
-    private static Long winnerOf(Map<Long, Integer> scores) {
-        if (scores.size() != 2) {
-            return null;
-        }
-        List<Map.Entry<Long, Integer>> entries = List.copyOf(scores.entrySet());
-        int first = entries.get(0).getValue();
-        int second = entries.get(1).getValue();
-        if (first == second) {
-            return null;
-        }
-        return first > second ? entries.get(0).getKey() : entries.get(1).getKey();
+    private static Long winnerIdOf(GameScoreResult result) {
+        return result instanceof Winner(Long teamId) ? teamId : null;
     }
 
     private static Map<String, Integer> byStringKey(Map<Long, Integer> scores) {

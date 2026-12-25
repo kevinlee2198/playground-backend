@@ -3,6 +3,7 @@ package com.wilton.playground.configuration.graphql;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.core.controller.dto.GameMediaGraphQLDto;
+import com.wilton.playground.core.controller.dto.SideScoreGraphQLDto;
 import com.wilton.playground.core.domain.MediaType;
 import com.wilton.playground.integration.AbstractIntegrationTest;
 import com.wilton.playground.league.shared.service.dto.GameDefaults;
@@ -357,6 +358,7 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
 
     static final Set<String> EXPLICITLY_RESOLVED = Set.of(
             "GameParticipant",
+            "SideScore",
             "ParticipantMetadata",
             "GameMetadata",
             "ChatRoom",
@@ -380,6 +382,9 @@ class SchemaConventionsTest extends AbstractIntegrationTest {
             "InviteLink.tokenPreview", "CreateInviteLinkResponse.token", "Mutation.rotateIcalToken", "Game.shareToken");
 
     static final Map<String, Supplier<Object>> EXPLICIT_RESOLVER_SAMPLES = Map.of(
+            "PointsScore", () -> new SideScoreGraphQLDto.Points(0),
+            "SetsScore", () -> new SideScoreGraphQLDto.Sets(0, List.of()),
+            "TennisScore", () -> new SideScoreGraphQLDto.Tennis(0, List.of()),
             "ImageMedia", () -> gameMediaOfType(MediaType.IMAGE),
             "VideoMedia", () -> gameMediaOfType(MediaType.VIDEO),
             "LinkMedia", () -> gameMediaOfType(MediaType.LINK));

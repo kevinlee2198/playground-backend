@@ -15,6 +15,7 @@ import com.wilton.playground.core.controller.converter.GuestParticipantToGuestPa
 import com.wilton.playground.core.controller.converter.IndividualParticipantToIndividualParticipantGraphQLDto;
 import com.wilton.playground.core.controller.converter.LogGameInputGraphQLDtoToLogGameRequest;
 import com.wilton.playground.core.controller.converter.OwnedGuestToGuestParticipantGraphQLDto;
+import com.wilton.playground.core.controller.converter.SaveGameScoreInputGraphQLDtoToSaveGameScoreRequest;
 import com.wilton.playground.core.controller.converter.TeamInstanceToTeamGraphQLDto;
 import com.wilton.playground.core.controller.converter.UpdateGameInputGraphQLDtoToUpdateGameRequest;
 import com.wilton.playground.core.controller.converter.UpdateIndividualParticipantInputGraphQLDtoToUpdateIndividualParticipantRequest;
@@ -208,6 +209,7 @@ class WebConfiguration implements WebMvcConfigurer {
         registry.addConverter(new PickleballTeamMetadataToPickleballParticipantMetadataGraphQLDto());
         registry.addConverter(new PlaygroundUserToUserGraphQLDto());
         registry.addConverter(new ResourceMetadataToResourceGraphQLDto());
+        registry.addConverter(new SaveGameScoreInputGraphQLDtoToSaveGameScoreRequest());
         registry.addConverter(new SaveStatsInputGraphQLDtoToStatsSaveRequest());
         registry.addConverter(new SendChatMessageInputGraphQLDtoToSendChatMessageRequest());
         registry.addConverter(new SendInvitationsInputGraphQLDtoToSendInvitationsRequest());
