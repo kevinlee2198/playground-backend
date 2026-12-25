@@ -5,7 +5,8 @@ type GameResult implements Node {
   confirmedBy: User
   confirmedAt: DateTime
   """The winning team: the forfeit winner for forfeits, otherwise derived from current team scores.
-  Null when the current scores are tied (a manager edited a FINALIZED game to a tie); such games are excluded from standings."""
+  Null while the current scores are tied or a team's score is missing; such games are excluded from standings.
+  A confirmed result keeps a winner: a score edit that would tie it is not accepted."""
   winnerTeamInstance: TeamInstance
 }
 
@@ -31,8 +32,8 @@ extend type Game {
 Coarse state of a Game's result, used by clients to drive UI states such as
 "needs score entered", "awaiting opponent confirmation", or "final".
 CONFIRMED means the result row is confirmed and the game is FINALIZED. Managers
-may still edit scores; the winner is always derived from current scores
-(GameResult.winnerTeamInstance). Unfinalizing returns the outcome to
+may still correct the scores, but not to a tie; the winner is always derived from
+current scores (GameResult.winnerTeamInstance). Unfinalizing returns the outcome to
 REPORTED_AWAITING_CONFIRM.
 """
 enum GameOutcome {
@@ -47,7 +48,7 @@ enum GameOutcome {
   """GameResult row exists with confirmedAt = null."""
   REPORTED_AWAITING_CONFIRM
   """
-  Result confirmed; Game.gameStatus is FINALIZED. GameResult.winnerTeamInstance may be null if a manager has since edited the scores to a tie.
+  Result confirmed; Game.gameStatus is FINALIZED. A manager may still correct the scores, but not to a tie.
   """
   CONFIRMED
   """Game.gameStatus = FORFEITED — the winner is GameResult.winnerTeamInstance."""
@@ -59,8 +60,8 @@ enum GameOutcome {
 extend type Mutation {
   """
   Records a reported result for the Game. The implied winner is derived
-  from sport-specific score fields via `GameOutcomeService`; when no winner
-  can be determined the call returns `ScoreNotEnteredError`. Re-report
+  from the current scores; when they are tied or one is missing the call
+  returns `ScoreNotEnteredError`. Re-report
   overwrites an unconfirmed result; once confirmed,
   `GameResultAlreadyConfirmedError` is returned.
   Returns LeagueArchivedError once the League is archived.
@@ -70,12 +71,12 @@ extend type Mutation {
   """
   Atomic alternative to `reportGameResult` for clients that already have
   the final score at report time. Validates the per-sport `scores` payload
-  against the game's sport and `TeamInstance` membership, writes the
-  aggregate score field on each team's metadata, then performs the same
-  report flow as `reportGameResult` (Cerbos check, winner derivation,
-  re-report-vs-confirmed guard, event publication). The two-step flow
-  (`update*TeamMetadata` then `reportGameResult`) remains available for
-  clients that enter scores incrementally.
+  against the game's sport and `TeamInstance` membership, saves each team's
+  total, then performs the same report flow as `reportGameResult` (Cerbos
+  check, winner derivation, re-report-vs-confirmed guard, event publication).
+  Sets that were already entered stay when the totals are the same, and are
+  removed otherwise. The two-step flow (`saveGameScore` then
+  `reportGameResult`) remains available for clients that enter the sets.
   Returns LeagueArchivedError once the League is archived.
   """
   reportGameResultWithScore(input: ReportGameResultWithScoreInput!): ReportGameResultWithScoreResult!
@@ -139,7 +140,7 @@ input TeamScoreEntryInput {
   teamInstanceId: ID!
   """
   Sport-dependent value: basketball / football / baseball points,
-  tennis / volleyball setsWon, pickleball gamesWon. Must be >= 0.
+  0 to 999; tennis / volleyball sets won and pickleball games won, 0 to 25.
   """
   value: Int!
 }
@@ -176,9 +177,8 @@ type DisputeGameResultResponse {
 }
 
 """
-The Game has no entered score, so no winner can be derived. Enter sport-
-specific score values via the relevant `update*TeamMetadata` mutation
-before reporting.
+The Game's scores are tied or not entered, so no winner can be derived. Enter
+them with `saveGameScore` before reporting or confirming.
 """
 type ScoreNotEnteredError implements Error {
   message: String!
@@ -237,8 +237,8 @@ enum ScoreErrorCode {
   DUPLICATE_TEAM
   """A `teamInstanceId` in the input does not belong to the target game."""
   TEAM_NOT_ON_GAME
-  """A score value was negative."""
-  NEGATIVE_SCORE
+  """Negative, or above the highest total of the sport"""
+  OUT_OF_RANGE
 }
 
 """

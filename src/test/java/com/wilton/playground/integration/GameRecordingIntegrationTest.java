@@ -228,7 +228,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
         String gameId = logTennisSingles(logger, guest("Dave"), guest("Ann"), true);
 
         Map<String, Object> game = readSingles(logger, gameId);
-        assertThat(game).containsEntry("can", true);
+        assertThat(game).containsEntry("can", true).containsEntry("outcome", "SCORE_ENTERED");
         assertThat(nodes(game))
                 .extracting(side -> map(side.get("participant")))
                 .extracting(participant -> participant.get("__typename"), participant -> participant.get("displayName"))
@@ -536,6 +536,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
                         query {
                           game(id: %s) {
                             scoreRecorded
+                            outcome
                             can(action: DELETE)
                             participants(first: 10) {
                               edges { node {

@@ -3,8 +3,8 @@ package com.wilton.playground.core.service;
 import java.util.Map;
 
 /**
- * Extension point that lets another module record a manager's team-score edit on a FINALIZED league game
- * without core depending on that module.
+ * Extension point that lets another module record, or refuse, a manager's team-score edit on a FINALIZED
+ * league game without core depending on that module.
  *
  * <p>Implementations run synchronously, inside the edit's transaction, after the new scores are written. A
  * thrown exception rolls the edit back. A typed hook is used instead of the {@code GameScoreUpdatedEvent}

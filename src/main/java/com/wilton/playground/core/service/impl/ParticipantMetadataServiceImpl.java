@@ -341,61 +341,6 @@ class ParticipantMetadataServiceImpl implements ParticipantMetadataService {
 
     @Override
     @Transactional
-    public TeamParticipantMetadataEntity updateTeamAggregateScore(Long teamInstanceId, SportType sportType, int value) {
-        return switch (sportType) {
-            case BASKETBALL -> {
-                BasketballTeamMetadata metadata = basketballTeamMetadataRepository
-                        .findByTeamInstance_Id(teamInstanceId)
-                        .orElseThrow(() -> new ResourceNotFoundException(
-                                "basketball-team-metadata", "teamInstanceId", teamInstanceId));
-                metadata.setScore(value);
-                yield basketballTeamMetadataRepository.save(metadata);
-            }
-            case FOOTBALL -> {
-                FootballTeamMetadata metadata = footballTeamMetadataRepository
-                        .findByTeamInstance_Id(teamInstanceId)
-                        .orElseThrow(() -> new ResourceNotFoundException(
-                                "football-team-metadata", "teamInstanceId", teamInstanceId));
-                metadata.setScore(value);
-                yield footballTeamMetadataRepository.save(metadata);
-            }
-            case BASEBALL -> {
-                BaseballTeamMetadata metadata = baseballTeamMetadataRepository
-                        .findByTeamInstance_Id(teamInstanceId)
-                        .orElseThrow(() -> new ResourceNotFoundException(
-                                "baseball-team-metadata", "teamInstanceId", teamInstanceId));
-                metadata.setScore(value);
-                yield baseballTeamMetadataRepository.save(metadata);
-            }
-            case TENNIS -> {
-                TennisTeamMetadata metadata = tennisTeamMetadataRepository
-                        .findByTeamInstance_Id(teamInstanceId)
-                        .orElseThrow(() -> new ResourceNotFoundException(
-                                "tennis-team-metadata", "teamInstanceId", teamInstanceId));
-                metadata.setSetsWon(value);
-                yield tennisTeamMetadataRepository.save(metadata);
-            }
-            case VOLLEYBALL -> {
-                VolleyballTeamMetadata metadata = volleyballTeamMetadataRepository
-                        .findByTeamInstance_Id(teamInstanceId)
-                        .orElseThrow(() -> new ResourceNotFoundException(
-                                "volleyball-team-metadata", "teamInstanceId", teamInstanceId));
-                metadata.setSetsWon(value);
-                yield volleyballTeamMetadataRepository.save(metadata);
-            }
-            case PICKLEBALL -> {
-                PickleballTeamMetadata metadata = pickleballTeamMetadataRepository
-                        .findByTeamInstance_Id(teamInstanceId)
-                        .orElseThrow(() -> new ResourceNotFoundException(
-                                "pickleball-team-metadata", "teamInstanceId", teamInstanceId));
-                metadata.setGamesWon(value);
-                yield pickleballTeamMetadataRepository.save(metadata);
-            }
-        };
-    }
-
-    @Override
-    @Transactional
     public IndividualParticipantMetadataEntity updateIndividualMetadata(
             Long individualParticipantId, SportType sportType, ParticipantMetadataInputGraphQLDto metadataInput) {
         return switch (sportType) {

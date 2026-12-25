@@ -347,6 +347,7 @@ type Mutation {
   Saves the score of both sides at once, and replaces the one before.
   Refused when the game is gone, cancelled or forfeited, the caller may not edit it, one of the sides is not on it, both
   are the same side, the score is of another kind than the sport's, or its League or Group is archived.
+  Answers InputError when a number or a set cannot be used, or when it would tie a confirmed league result.
   """
   saveGameScore(input: SaveGameScoreInput!): SaveGameScoreResult!
   """

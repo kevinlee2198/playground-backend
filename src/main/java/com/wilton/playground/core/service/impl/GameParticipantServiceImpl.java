@@ -40,11 +40,9 @@ import com.wilton.playground.core.service.GameActions;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameMetadataService;
-import com.wilton.playground.core.service.GameOutcomeService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameQuestion;
-import com.wilton.playground.core.service.GameScoreEditHook;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
@@ -69,7 +67,6 @@ import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -105,8 +102,6 @@ class GameParticipantServiceImpl implements GameParticipantService {
     private final GameInviteeResolver gameInviteeResolver;
     private final GuestParticipantRepository guestParticipantRepository;
     private final GamePermissionPrincipals gamePermissionPrincipals;
-    private final GameOutcomeService gameOutcomeService;
-    private final List<GameScoreEditHook> gameScoreEditHooks;
     private final GameWriteGate gameWriteGate;
     private final GameService gameService;
     private final RecordedGamePlayers recordedGamePlayers;
@@ -127,8 +122,6 @@ class GameParticipantServiceImpl implements GameParticipantService {
             GameInviteeResolver gameInviteeResolver,
             GuestParticipantRepository guestParticipantRepository,
             GamePermissionPrincipals gamePermissionPrincipals,
-            GameOutcomeService gameOutcomeService,
-            List<GameScoreEditHook> gameScoreEditHooks,
             GameWriteGate gameWriteGate,
             GameService gameService,
             RecordedGamePlayers recordedGamePlayers,
@@ -146,8 +139,6 @@ class GameParticipantServiceImpl implements GameParticipantService {
         this.gameInviteeResolver = gameInviteeResolver;
         this.guestParticipantRepository = guestParticipantRepository;
         this.gamePermissionPrincipals = gamePermissionPrincipals;
-        this.gameOutcomeService = gameOutcomeService;
-        this.gameScoreEditHooks = gameScoreEditHooks;
         this.gameWriteGate = gameWriteGate;
         this.gameService = gameService;
         this.recordedGamePlayers = recordedGamePlayers;
@@ -381,16 +372,11 @@ class GameParticipantServiceImpl implements GameParticipantService {
         if (request.getMetadata().isPresent()) {
             validateStatEntryModeForScoreUpdate(game, ownership, principal);
         }
-        boolean auditScoreEdit = request.getMetadata().isPresent() && isFinalizedLeagueGame(game);
-        Map<Long, Integer> scoresBefore = auditScoreEdit ? gameOutcomeService.getTeamScores(game.getId()) : null;
         request.getMetadata().ifPresent(metadataInput -> {
             participantMetadataService.updateTeamMetadata(
                     teamInstance.getId(), teamInstance.getGame().getSportType(), metadataInput);
             markScoreRecorded(game);
         });
-        if (auditScoreEdit) {
-            runScoreEditHooks(game.getId(), principal.id(), scoresBefore);
-        }
         TeamInstance saved = teamInstanceRepository.save(teamInstance);
         recordLeaves(before, principal);
         publishTeamInstanceUpdate(request, gameId, relabelled);
@@ -453,7 +439,6 @@ class GameParticipantServiceImpl implements GameParticipantService {
         parentLock.requireWritable(kindsByGameId);
         List<AccountsBefore> before = accountsBefore(rosterWrittenGames);
 
-        Map<Long, Map<Long, Integer>> scoresBeforeByAuditedGameId = new LinkedHashMap<>();
         for (UpdateTeamInstanceRequest request : requests) {
             TeamInstance teamInstance = teamInstanceMap.get(request.getId());
             Game game = teamInstance.getGame();
@@ -461,9 +446,6 @@ class GameParticipantServiceImpl implements GameParticipantService {
             if (request.getMetadata().isPresent()) {
                 validateStatEntryModeForScoreUpdate(
                         game, authCtx.ownershipByGameId().get(game.getId()), principal);
-                if (isFinalizedLeagueGame(game)) {
-                    scoresBeforeByAuditedGameId.computeIfAbsent(game.getId(), gameOutcomeService::getTeamScores);
-                }
             }
             request.getMetadata().ifPresent(metadataInput -> {
                 participantMetadataService.updateTeamMetadata(teamInstance.getId(), game.getSportType(), metadataInput);
@@ -471,9 +453,6 @@ class GameParticipantServiceImpl implements GameParticipantService {
             });
             publishTeamInstanceUpdate(request, game.getId(), relabelled);
         }
-
-        scoresBeforeByAuditedGameId.forEach(
-                (auditedGameId, scoresBefore) -> runScoreEditHooks(auditedGameId, principal.id(), scoresBefore));
 
         List<TeamInstance> saved = teamInstanceRepository.saveAll(teamInstanceMap.values());
         recordLeaves(before, principal);
@@ -483,20 +462,6 @@ class GameParticipantServiceImpl implements GameParticipantService {
     private static void markScoreRecorded(Game game) {
         if (!game.isScoreRecorded()) {
             game.setScoreRecorded(true);
-        }
-    }
-
-    private static boolean isFinalizedLeagueGame(Game game) {
-        return game.getGameStatus() == GameStatus.FINALIZED && game.getLeagueId() != null;
-    }
-
-    private void runScoreEditHooks(Long gameId, Long actorId, Map<Long, Integer> scoresBefore) {
-        Map<Long, Integer> scoresAfter = gameOutcomeService.getTeamScores(gameId);
-        if (scoresBefore.equals(scoresAfter)) {
-            return;
-        }
-        for (GameScoreEditHook hook : gameScoreEditHooks) {
-            hook.afterTeamScoreEdit(gameId, actorId, scoresBefore, scoresAfter);
         }
     }
 

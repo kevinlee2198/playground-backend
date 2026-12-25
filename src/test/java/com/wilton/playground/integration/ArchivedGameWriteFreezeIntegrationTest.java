@@ -1,5 +1,6 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.ScoreFixtures.savePoints;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.sql.Timestamp;
@@ -230,12 +231,20 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         List<String> standingsBefore = standings(competition);
         assertThat(standingsBefore).containsExactly("Home:1:1:0", "Away:2:0:1");
 
-        assertRefused(
-                admin,
-                updateTeamInstance(competition.homeTeamInstanceId(), basketballScore(0)),
-                "updateGameParticipant");
+        assertThat(savePoints(
+                        admin,
+                        competition.gameId().toString(),
+                        competition.homeTeamInstanceId().toString(),
+                        0,
+                        competition.awayTeamInstanceId().toString(),
+                        80))
+                .isEqualTo("RefusedError");
         assertThat(standings(competition)).isEqualTo(standingsBefore);
-        assertThat(score(competition.homeTeamInstanceId())).isEqualTo(90);
+        assertThat(jdbcTemplate.queryForObject(
+                        "select points from points_score where team_instance_id = ?",
+                        Integer.class,
+                        competition.homeTeamInstanceId()))
+                .isEqualTo(90);
     }
 
     @Test

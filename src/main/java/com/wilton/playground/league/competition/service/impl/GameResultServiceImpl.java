@@ -7,12 +7,13 @@ import com.wilton.playground.common.security.service.dto.PlaygroundResourceActio
 import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.TeamInstance;
+import com.wilton.playground.core.domain.score.GameScoreResult;
+import com.wilton.playground.core.domain.score.GameScoreResult.Winner;
 import com.wilton.playground.core.repository.GameRepository;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameLifecycleService;
-import com.wilton.playground.core.service.GameOutcomeService;
-import com.wilton.playground.core.service.ParticipantMetadataService;
+import com.wilton.playground.core.service.GameScoreService;
 import com.wilton.playground.league.competition.domain.GameResult;
 import com.wilton.playground.league.competition.domain.GameResultAudit;
 import com.wilton.playground.league.competition.domain.GameResultAuditAction;
@@ -48,6 +49,7 @@ import com.wilton.playground.league.shared.security.LeagueRateLimiter;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate;
 import com.wilton.playground.league.shared.security.OwnerArchiveGate.GameLeagueLock;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -72,8 +74,7 @@ class GameResultServiceImpl implements GameResultService {
     private final GameResultRepository gameResultRepository;
     private final TeamInstanceRepository teamInstanceRepository;
     private final LeagueRepository leagueRepository;
-    private final GameOutcomeService gameOutcomeService;
-    private final ParticipantMetadataService participantMetadataService;
+    private final GameScoreService gameScoreService;
     private final LeaguePermissionContext permissionContext;
     private final LeaguePrincipalAttributes principalAttributes;
     private final LeagueRateLimiter rateLimiter;
@@ -90,8 +91,7 @@ class GameResultServiceImpl implements GameResultService {
             GameResultRepository gameResultRepository,
             TeamInstanceRepository teamInstanceRepository,
             LeagueRepository leagueRepository,
-            GameOutcomeService gameOutcomeService,
-            ParticipantMetadataService participantMetadataService,
+            GameScoreService gameScoreService,
             LeaguePermissionContext permissionContext,
             LeaguePrincipalAttributes principalAttributes,
             LeagueRateLimiter rateLimiter,
@@ -105,8 +105,7 @@ class GameResultServiceImpl implements GameResultService {
         this.gameResultRepository = gameResultRepository;
         this.teamInstanceRepository = teamInstanceRepository;
         this.leagueRepository = leagueRepository;
-        this.gameOutcomeService = gameOutcomeService;
-        this.participantMetadataService = participantMetadataService;
+        this.gameScoreService = gameScoreService;
         this.permissionContext = permissionContext;
         this.principalAttributes = principalAttributes;
         this.rateLimiter = rateLimiter;
@@ -162,16 +161,12 @@ class GameResultServiceImpl implements GameResultService {
         }
         GameResult existing = requireReportable(game);
         if (scores.sport() != game.getSportType()) {
-            throw new ScoreValidationException(
-                    ScoreErrorCode.SPORT_MISMATCH,
-                    "Score input sport " + scores.sport() + " does not match game sport " + game.getSportType());
+            throw new ScoreValidationException(ScoreErrorCode.SPORT_MISMATCH, "The scores are not of the game's sport");
         }
 
         List<ReportWithScoreInput.TeamScore> teamScores = scores.teamScores();
         if (teamScores == null || teamScores.size() != 2) {
-            throw new ScoreValidationException(
-                    ScoreErrorCode.WRONG_TEAM_COUNT,
-                    "Expected exactly 2 team-score entries, got " + (teamScores == null ? 0 : teamScores.size()));
+            throw new ScoreValidationException(ScoreErrorCode.WRONG_TEAM_COUNT, "Exactly two team scores are needed");
         }
 
         Set<Long> gameTeamInstanceIds = new HashSet<>();
@@ -179,28 +174,24 @@ class GameResultServiceImpl implements GameResultService {
             gameTeamInstanceIds.add(ti.getId());
         }
 
-        Set<Long> seenTeamInstanceIds = new HashSet<>();
+        Map<Long, Integer> totals = new HashMap<>();
         for (ReportWithScoreInput.TeamScore entry : teamScores) {
-            if (entry.value() < 0) {
+            if (!game.getSportType().scoreKind().allowsTotal(entry.value())) {
                 throw new TeamScoreException(
-                        ScoreErrorCode.NEGATIVE_SCORE,
+                        ScoreErrorCode.OUT_OF_RANGE,
                         entry.teamInstanceId(),
-                        "Score value cannot be negative for team_instance " + entry.teamInstanceId());
+                        "The score is negative, or above the highest total of the sport");
             }
-            if (!seenTeamInstanceIds.add(entry.teamInstanceId())) {
+            if (totals.putIfAbsent(entry.teamInstanceId(), entry.value()) != null) {
                 throw new TeamScoreException(
-                        ScoreErrorCode.DUPLICATE_TEAM,
-                        entry.teamInstanceId(),
-                        "team_instance " + entry.teamInstanceId() + " appears more than once");
+                        ScoreErrorCode.DUPLICATE_TEAM, entry.teamInstanceId(), "The same team is given twice");
             }
             if (!gameTeamInstanceIds.contains(entry.teamInstanceId())) {
                 throw new TeamScoreException(
-                        ScoreErrorCode.TEAM_NOT_ON_GAME,
-                        entry.teamInstanceId(),
-                        "team_instance " + entry.teamInstanceId() + " does not belong to game " + gameId);
+                        ScoreErrorCode.TEAM_NOT_ON_GAME, entry.teamInstanceId(), "The team is not on the game");
             }
-            participantMetadataService.updateTeamAggregateScore(entry.teamInstanceId(), scores.sport(), entry.value());
         }
+        gameScoreService.saveTotals(locked, totals);
 
         return doReport(game, league, principal, existing);
     }
@@ -236,8 +227,8 @@ class GameResultServiceImpl implements GameResultService {
             result.setId(gameId);
         }
 
-        if (gameOutcomeService.getGameWinner(gameId).isEmpty()) {
-            throw new ScoreNotEnteredException(gameId);
+        if (winnerOf(gameId) == null) {
+            throw new ScoreNotEnteredException();
         }
 
         Instant now = Instant.now();
@@ -287,8 +278,8 @@ class GameResultServiceImpl implements GameResultService {
         if (Objects.equals(result.getReportedById(), principal.id()) && !isLeagueAdmin(principal, league)) {
             throw new SelfConfirmBlockedException(gameId, principal.id());
         }
-        if (gameOutcomeService.getGameWinner(gameId).isEmpty()) {
-            throw new ScoreNotEnteredException(gameId);
+        if (winnerOf(gameId) == null) {
+            throw new ScoreNotEnteredException();
         }
 
         Instant now = Instant.now();
@@ -337,7 +328,7 @@ class GameResultServiceImpl implements GameResultService {
             throw new GameNotReportableException(gameId, game.getGameStatus());
         }
 
-        Long winnerTeamInstanceId = gameOutcomeService.getGameWinner(gameId).orElse(null);
+        Long winnerTeamInstanceId = winnerOf(gameId);
         gameResultAuditRepository.save(GameResultAudit.of(
                 gameId,
                 GameResultAuditAction.DISPUTE,
@@ -384,7 +375,7 @@ class GameResultServiceImpl implements GameResultService {
             throw new GameNotReportableException(gameId, game.getGameStatus());
         }
 
-        Long winnerTeamInstanceId = gameOutcomeService.getGameWinner(gameId).orElse(null);
+        Long winnerTeamInstanceId = winnerOf(gameId);
         gameResultAuditRepository.save(GameResultAudit.of(
                 gameId,
                 GameResultAuditAction.VOID,
@@ -404,6 +395,11 @@ class GameResultServiceImpl implements GameResultService {
                 gameId, league.getId(), principal.id(), reason, winnerTeamInstanceId, sourceLeagueTeamIds));
         log.debug("Voided result for game {} by user {}", gameId, principal.id());
         return unfinalized;
+    }
+
+    private Long winnerOf(Long gameId) {
+        GameScoreResult result = gameScoreService.resultsOf(List.of(gameId)).get(gameId);
+        return result instanceof Winner(Long teamInstanceId) ? teamInstanceId : null;
     }
 
     private League requireLeague(Long leagueId) {

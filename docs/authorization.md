@@ -266,9 +266,9 @@ A team cannot be created in a cancelled or forfeited game, nor removed from a fo
 
 ### Scores (Participant Metadata)
 
-`saveGameScore` saves the score of both sides. Whoever may update the game may save it: the owner, an editor or an admin of its league or group, while the game is not cancelled or forfeited and its league or group is not archived. `statEntryMode` does not matter for it.
+`saveGameScore` saves the score of both sides. Whoever may update the game may save it: the owner, an editor or an admin of its league or group, while the game is not cancelled or forfeited and its league or group is not archived. `statEntryMode` does not matter for it. A score that would tie a confirmed league result is not accepted, whoever saves it: a confirmed result keeps a winner.
 
-`updateGameParticipant` / `updateGameParticipants` still change the score of a side with the `metadata` field. These updates are governed by `gameStatus` and `statEntryMode`:
+`updateGameParticipant` / `updateGameParticipants` still change the `metadata` of a side, which no result is read from. These updates are governed by `gameStatus` and `statEntryMode`:
 
 | Whose score            | Who can change it    | When                                                                                                               |
 | ---------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------ |

@@ -31,16 +31,6 @@ public interface ParticipantMetadataService {
     TeamParticipantMetadataEntity updateTeamMetadata(
             Long teamInstanceId, SportType sportType, ParticipantMetadataInputGraphQLDto metadataInput);
 
-    /**
-     * Sets only the aggregate score field on the team's metadata — the field {@code
-     * GameOutcomeService} reads to determine the winner. For BASKETBALL/FOOTBALL/BASEBALL that's
-     * {@code score}; for TENNIS/VOLLEYBALL that's {@code setsWon}; for PICKLEBALL that's {@code
-     * gamesWon}. Per-set / per-game breakdowns are left unchanged so detailed scores entered via
-     * {@link #updateTeamMetadata} are not blown away. Used by atomic report-with-score flows that
-     * only need to lock in the aggregate for winner derivation.
-     */
-    TeamParticipantMetadataEntity updateTeamAggregateScore(Long teamInstanceId, SportType sportType, int value);
-
     IndividualParticipantMetadataEntity updateIndividualMetadata(
             Long individualParticipantId, SportType sportType, ParticipantMetadataInputGraphQLDto metadataInput);
 }

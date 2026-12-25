@@ -5,8 +5,10 @@ import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.domain.TeamInstance;
+import com.wilton.playground.core.domain.score.GameScoreResult;
+import com.wilton.playground.core.domain.score.GameScoreResult.Winner;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
-import com.wilton.playground.core.service.GameOutcomeService;
+import com.wilton.playground.core.service.GameScoreService;
 import com.wilton.playground.league.competition.controller.dto.GameResultGraphQLDto;
 import com.wilton.playground.league.competition.domain.GameOutcome;
 import com.wilton.playground.league.competition.domain.GameOutcomes;
@@ -25,7 +27,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.convert.ConversionService;
@@ -40,7 +41,7 @@ class GameResultSchemaContributor {
     private final LeagueRepository leagueRepository;
     private final LeagueService leagueService;
     private final TeamInstanceRepository teamInstanceRepository;
-    private final GameOutcomeService gameOutcomeService;
+    private final GameScoreService gameScoreService;
     private final LeaguePrincipalAttributes principalAttributes;
     private final PlaygroundUserService playgroundUserService;
     private final ConversionService conversionService;
@@ -51,7 +52,7 @@ class GameResultSchemaContributor {
             LeagueRepository leagueRepository,
             LeagueService leagueService,
             TeamInstanceRepository teamInstanceRepository,
-            GameOutcomeService gameOutcomeService,
+            GameScoreService gameScoreService,
             LeaguePrincipalAttributes principalAttributes,
             PlaygroundUserService playgroundUserService,
             ConversionService conversionService) {
@@ -59,7 +60,7 @@ class GameResultSchemaContributor {
         this.leagueRepository = leagueRepository;
         this.leagueService = leagueService;
         this.teamInstanceRepository = teamInstanceRepository;
-        this.gameOutcomeService = gameOutcomeService;
+        this.gameScoreService = gameScoreService;
         this.principalAttributes = principalAttributes;
         this.playgroundUserService = playgroundUserService;
         this.conversionService = conversionService;
@@ -129,11 +130,10 @@ class GameResultSchemaContributor {
             }
         }
 
-        Map<Long, Optional<Long>> winnersByGameId = gameOutcomeService.getGameWinners(gameIds);
+        Map<Long, GameScoreResult> scoreResults = gameScoreService.resultsOf(gameIds);
 
         for (GameGraphQLDto game : games) {
-            boolean winnerDerivable =
-                    winnersByGameId.getOrDefault(game.getId(), Optional.empty()).isPresent();
+            boolean winnerDerivable = scoreResults.get(game.getId()) instanceof Winner;
             out.put(game, GameOutcomes.derive(game.getGameStatus(), resultsById.get(game.getId()), winnerDerivable));
         }
         return out;
@@ -216,15 +216,16 @@ class GameResultSchemaContributor {
                 scoredGameIds.add(source.id());
             }
         }
-        Map<Long, Optional<Long>> derivedWinners =
-                scoredGameIds.isEmpty() ? Map.of() : gameOutcomeService.getGameWinners(scoredGameIds);
+        Map<Long, GameScoreResult> scoreResults =
+                scoredGameIds.isEmpty() ? Map.of() : gameScoreService.resultsOf(scoredGameIds);
 
         Map<GameResultGraphQLDto, Long> winnerIdBySource = new HashMap<>();
         Set<Long> tiIds = new HashSet<>();
         for (GameResultGraphQLDto source : sources) {
-            Long winnerId = source.forfeitWinnerTeamInstanceId() != null
-                    ? source.forfeitWinnerTeamInstanceId()
-                    : derivedWinners.getOrDefault(source.id(), Optional.empty()).orElse(null);
+            Long winnerId = source.forfeitWinnerTeamInstanceId();
+            if (winnerId == null && scoreResults.get(source.id()) instanceof Winner(Long teamInstanceId)) {
+                winnerId = teamInstanceId;
+            }
             winnerIdBySource.put(source, winnerId);
             if (winnerId != null) {
                 tiIds.add(winnerId);

@@ -1,5 +1,6 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.ScoreFixtures.savePoints;
 import static com.wilton.playground.integration.StatsTestClient.assertAssistsSaved;
 import static com.wilton.playground.integration.StatsTestClient.saveAssists;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -24,11 +25,8 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
     private static final Duration PUSH_TIMEOUT = Duration.ofSeconds(10);
     private static final long SUBSCRIPTION_SETUP_MILLIS = 500;
 
-    private record SportScenario(String sportType, String gameDefaults, String scoreKey, String teamMetadata) {
-
-        String metadata(int score) {
-            return teamMetadata.formatted(score);
-        }
+    private record SportScenario(
+            String sportType, String gameDefaults, String scoreKey, String higherScore, String lowerScore) {
 
         @Override
         public String toString() {
@@ -40,33 +38,38 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
             "BASKETBALL",
             "basketball: { format: FIVE_ON_FIVE, periods: 4 }",
             "basketball",
-            "basketball: { score: %d }");
+            "{ points: 5 }",
+            "{ points: 1 }");
 
     static Stream<Arguments> leagueSports() {
         return Stream.of(
                         BASKETBALL,
                         new SportScenario(
-                                "BASEBALL", "baseball: { innings: 9 }", "baseball", "baseball: { score: %d }"),
+                                "BASEBALL", "baseball: { innings: 9 }", "baseball", "{ points: 5 }", "{ points: 1 }"),
                         new SportScenario(
                                 "FOOTBALL",
                                 "football: { format: FLAG_FOOTBALL, periods: 4 }",
                                 "football",
-                                "football: { score: %d }"),
+                                "{ points: 5 }",
+                                "{ points: 1 }"),
                         new SportScenario(
                                 "TENNIS",
                                 "tennis: { format: DOUBLES, bestOf: 3 }",
                                 "tennis",
-                                "tennis: { setsWon: %d, sets: [] }"),
+                                "{ tennisSets: [{ games: 6 }, { games: 6 }] }",
+                                "{ tennisSets: [{ games: 3 }, { games: 4 }] }"),
                         new SportScenario(
                                 "PICKLEBALL",
                                 "pickleball: { format: DOUBLES, bestOf: 3 }",
                                 "pickleball",
-                                "pickleball: { gamesWon: %d, games: [] }"),
+                                "{ sets: [{ points: 11 }, { points: 11 }] }",
+                                "{ sets: [{ points: 7 }, { points: 9 }] }"),
                         new SportScenario(
                                 "VOLLEYBALL",
                                 "volleyball: { format: INDOOR, bestOf: 3 }",
                                 "volleyball",
-                                "volleyball: { setsWon: %d, sets: [] }"))
+                                "{ sets: [{ points: 25 }, { points: 25 }] }",
+                                "{ sets: [{ points: 20 }, { points: 18 }] }"))
                 .map(Arguments::of);
     }
 
@@ -117,11 +120,8 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo("ConfirmGameResultResponse");
 
-        updateTeamScore(owner, sport, seeded.homeTi(), 5)
-                .path("updateGameParticipant.__typename")
-                .entity(String.class)
-                .isEqualTo("UpdateGameParticipantResponse");
-        assertRefusedError(updateTeamScore(participant, sport, seeded.homeTi(), 9));
+        assertThat(saveHomeWin(owner, sport, seeded)).isEqualTo("SaveGameScoreResponse");
+        assertThat(saveHomeWin(participant, sport, seeded)).isEqualTo("RefusedError");
     }
 
     @Test
@@ -150,10 +150,8 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo("ConfirmGameResultResponse");
 
-        updateTeamScore(coAdmin, BASKETBALL, seeded.homeTi(), 0)
-                .path("updateGameParticipant.__typename")
-                .entity(String.class)
-                .isEqualTo("UpdateGameParticipantResponse");
+        assertThat(savePoints(coAdmin, seeded.gameId(), seeded.homeTi(), 0, seeded.awayTi(), 1))
+                .isEqualTo("SaveGameScoreResponse");
     }
 
     @Test
@@ -217,10 +215,8 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
     void confirm_tiedScores_returnsScoreNotEntered() {
         Seeded seeded = seed(BASKETBALL, "PUBLIC");
         fixtures.reportWithScore(owner, seeded.gameId(), seeded.homeTi(), 2, seeded.awayTi(), 1);
-        updateTeamScore(owner, BASKETBALL, seeded.awayTi(), 2)
-                .path("updateGameParticipant.__typename")
-                .entity(String.class)
-                .isEqualTo("UpdateGameParticipantResponse");
+        assertThat(savePoints(owner, seeded.gameId(), seeded.homeTi(), 2, seeded.awayTi(), 2))
+                .isEqualTo("SaveGameScoreResponse");
 
         confirm(owner, seeded.gameId(), "... on ScoreNotEnteredError { gameId }")
                 .path("confirmGameResult.__typename")
@@ -396,14 +392,9 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
                 .isEqualTo("ReportGameResultResponse");
     }
 
-    private GraphQlTester.Response updateTeamScore(
-            HttpGraphQlTester tester, SportScenario sport, String teamInstanceId, int score) {
-        return tester.document("""
-                        mutation { updateGameParticipant(input: { teamInstance: {
-                          id: %s, metadata: { %s }
-                        } }) { __typename } }
-                        """.formatted(teamInstanceId, sport.metadata(score)))
-                .execute();
+    private static String saveHomeWin(HttpGraphQlTester tester, SportScenario sport, Seeded seeded) {
+        return ScoreFixtures.save(
+                tester, seeded.gameId(), seeded.homeTi(), sport.higherScore(), seeded.awayTi(), sport.lowerScore());
     }
 
     private String gameStatus(HttpGraphQlTester tester, String gameId) {

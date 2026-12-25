@@ -82,7 +82,7 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
         assertLeagueArchived(
                 answer(admin, reportWithScore(competition, 90, 80), "reportGameResultWithScore"), competition);
         assertThat(resultRows(competition.gameId())).isZero();
-        assertThat(maxBasketballScore(competition)).isZero();
+        assertThat(scoreRows(competition)).isZero();
     }
 
     @Test
@@ -796,9 +796,9 @@ class ArchivedCompetitionFreezeIntegrationTest extends AbstractIntegrationTest {
                 gameId);
     }
 
-    private int maxBasketballScore(Competition competition) {
+    private int scoreRows(Competition competition) {
         return jdbcTemplate.queryForObject(
-                "select coalesce(max(score), 0) from basketball_team_metadata where team_instance_id in (?, ?)",
+                "select count(*) from points_score where team_instance_id in (?, ?)",
                 Integer.class,
                 competition.homeTeamInstanceId(),
                 competition.awayTeamInstanceId());

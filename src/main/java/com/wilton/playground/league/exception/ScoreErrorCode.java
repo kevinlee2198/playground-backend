@@ -5,5 +5,5 @@ public enum ScoreErrorCode {
     WRONG_TEAM_COUNT,
     DUPLICATE_TEAM,
     TEAM_NOT_ON_GAME,
-    NEGATIVE_SCORE
+    OUT_OF_RANGE
 }

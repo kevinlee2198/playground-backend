@@ -67,12 +67,10 @@ import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameGroupAccessLookup.GroupAccess;
 import com.wilton.playground.core.service.GameInviteeResolver;
 import com.wilton.playground.core.service.GameMetadataService;
-import com.wilton.playground.core.service.GameOutcomeService;
 import com.wilton.playground.core.service.GameOwnershipResolver;
 import com.wilton.playground.core.service.GameParentLocks;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameQuestion;
-import com.wilton.playground.core.service.GameScoreEditHook;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.core.service.GameWriteGate;
 import com.wilton.playground.core.service.GameWriteGate.GameParentLock;
@@ -153,12 +151,6 @@ class GameParticipantServiceImplTest {
     private GuestParticipantRepository guestParticipantRepository;
 
     @Mock
-    private GameOutcomeService gameOutcomeService;
-
-    @Mock
-    private GameScoreEditHook gameScoreEditHook;
-
-    @Mock
     private GameWriteGate gameWriteGate;
 
     @Mock
@@ -199,8 +191,6 @@ class GameParticipantServiceImplTest {
                 gameInviteeResolver,
                 guestParticipantRepository,
                 new GamePermissionPrincipals(userId -> new GroupAccess(Set.of(), Set.of()), userId -> Set.of()),
-                gameOutcomeService,
-                List.of(gameScoreEditHook),
                 gameWriteGate,
                 gameService,
                 recordedGamePlayers,
@@ -773,11 +763,9 @@ class GameParticipantServiceImplTest {
     }
 
     @Nested
-    class UpdateTeamInstanceScoreEditHook {
+    class UpdateTeamInstanceLocks {
 
         private static final Long ACTOR_ID = 7L;
-        private static final Map<Long, Integer> SCORES_BEFORE = Map.of(10L, 3, 11L, 1);
-        private static final Map<Long, Integer> SCORES_AFTER = Map.of(10L, 0, 11L, 1);
 
         private Game game(GameStatus status, Long leagueId) {
             Game game = createGame(1L, 1L);
@@ -815,7 +803,6 @@ class GameParticipantServiceImplTest {
             Game game = game(GameStatus.FINALIZED, 5L);
             TeamInstance ti = createTeamInstance(10L, game);
             stubSingleUpdate(game, ti);
-            when(gameOutcomeService.getTeamScores(1L)).thenReturn(SCORES_BEFORE, SCORES_AFTER);
 
             service.updateTeamInstance(scoreRequest(10L, true), TestConstants.principal(ACTOR_ID));
 
@@ -848,80 +835,6 @@ class GameParticipantServiceImplTest {
                     ResourceNotFoundException.class,
                     () -> service.updateTeamInstance(scoreRequest(99L, true), TestConstants.principal(ACTOR_ID)));
             verifyNoInteractions(gameRepository);
-        }
-
-        @Test
-        void updateTeamInstance_finalizedLeagueGame_callsHookWithBeforeAfterAndActor() {
-            Game game = game(GameStatus.FINALIZED, 5L);
-            TeamInstance ti = createTeamInstance(10L, game);
-            stubSingleUpdate(game, ti);
-            when(gameOutcomeService.getTeamScores(1L)).thenReturn(SCORES_BEFORE, SCORES_AFTER);
-
-            service.updateTeamInstance(scoreRequest(10L, true), TestConstants.principal(ACTOR_ID));
-
-            verify(gameScoreEditHook).afterTeamScoreEdit(1L, ACTOR_ID, SCORES_BEFORE, SCORES_AFTER);
-        }
-
-        @Test
-        void updateTeamInstance_notFinalized_orCasual_orMetadataOmitted_noHookCall() {
-            updateWithChangingScores(game(GameStatus.COMPLETE, 5L), true);
-            updateWithChangingScores(game(GameStatus.FINALIZED, null), true);
-            updateWithChangingScores(game(GameStatus.FINALIZED, 5L), false);
-
-            verify(gameScoreEditHook, never()).afterTeamScoreEdit(any(), any(), any(), any());
-        }
-
-        private void updateWithChangingScores(Game game, boolean withMetadata) {
-            TeamInstance ti = createTeamInstance(10L, game);
-            stubSingleUpdate(game, ti);
-            when(gameOutcomeService.getTeamScores(1L)).thenReturn(SCORES_BEFORE, SCORES_AFTER);
-            service.updateTeamInstance(scoreRequest(10L, withMetadata), TestConstants.principal(ACTOR_ID));
-        }
-
-        @Test
-        void updateTeamInstance_scoresUnchanged_noHookCall() {
-            Game game = game(GameStatus.FINALIZED, 5L);
-            TeamInstance ti = createTeamInstance(10L, game);
-            stubSingleUpdate(game, ti);
-            when(gameOutcomeService.getTeamScores(1L)).thenReturn(SCORES_BEFORE, Map.of(10L, 3, 11L, 1));
-
-            service.updateTeamInstance(scoreRequest(10L, true), TestConstants.principal(ACTOR_ID));
-
-            verify(gameScoreEditHook, never()).afterTeamScoreEdit(any(), any(), any(), any());
-        }
-
-        @Test
-        void updateTeamInstance_hookThrows_propagates() {
-            Game game = game(GameStatus.FINALIZED, 5L);
-            TeamInstance ti = createTeamInstance(10L, game);
-            stubSingleUpdate(game, ti);
-            when(gameOutcomeService.getTeamScores(1L)).thenReturn(SCORES_BEFORE, SCORES_AFTER);
-            doThrow(new IllegalStateException("audit failed"))
-                    .when(gameScoreEditHook)
-                    .afterTeamScoreEdit(any(), any(), any(), any());
-
-            assertThrows(
-                    IllegalStateException.class,
-                    () -> service.updateTeamInstance(scoreRequest(10L, true), TestConstants.principal(ACTOR_ID)));
-        }
-
-        @Test
-        void updateTeamInstances_twoTeamsOfOneFinalizedLeagueGame_callsHookOncePerGameAfterAllUpdates() {
-            Game game = game(GameStatus.FINALIZED, 5L);
-            TeamInstance ti1 = createTeamInstance(10L, game);
-            TeamInstance ti2 = createTeamInstance(11L, game);
-            stubBatchGameLock(Set.of(10L, 11L), game);
-            when(teamInstanceRepository.findWithGameByIdIn(eq(Set.of(10L, 11L)), any(), any(), any()))
-                    .thenReturn(Window.from(List.of(ti1, ti2), p -> ScrollPosition.offset()));
-            stubOwnershipResolve(1L, 1L);
-            stubBatchPermissionAllowed(PlaygroundResourceAction.UPDATE);
-            when(teamInstanceRepository.saveAll(any())).thenAnswer(inv -> List.copyOf(inv.getArgument(0)));
-            when(gameOutcomeService.getTeamScores(1L)).thenReturn(SCORES_BEFORE, SCORES_AFTER);
-
-            service.updateTeamInstances(
-                    List.of(scoreRequest(10L, true), scoreRequest(11L, true)), TestConstants.principal(ACTOR_ID));
-
-            verify(gameScoreEditHook).afterTeamScoreEdit(1L, ACTOR_ID, SCORES_BEFORE, SCORES_AFTER);
         }
     }
 
@@ -997,7 +910,7 @@ class GameParticipantServiceImplTest {
         }
 
         @Test
-        void updateTeamInstance_readOnly_scoreEdit_throwsGameReadOnly_noMetadataWritten_noHook() {
+        void updateTeamInstance_readOnly_scoreEdit_throwsGameReadOnly_noMetadataWritten() {
             Game game = leagueGame(1L, 7L);
             game.setGameStatus(GameStatus.FINALIZED);
             stubReadOnly(game);
@@ -1005,7 +918,6 @@ class GameParticipantServiceImplTest {
 
             assertReadOnly(() -> service.updateTeamInstance(teamScoreRequest(10L), TestConstants.principal(1L)));
             verify(participantMetadataService, never()).updateTeamMetadata(any(), any(), any());
-            verify(gameScoreEditHook, never()).afterTeamScoreEdit(any(), any(), any(), any());
             verify(teamInstanceRepository, never()).save(any());
         }
 
