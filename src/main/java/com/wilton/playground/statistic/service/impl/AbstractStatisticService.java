@@ -70,7 +70,7 @@ abstract class AbstractStatisticService<T extends AbstractStatistic> implements 
 
         Set<Long> blockedUserIds =
                 BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds();
-        PermissionPrincipal permPrincipal = gamePermissionPrincipals.build(principal, blockedUserIds);
+        PermissionPrincipal permPrincipal = gamePermissionPrincipals.build(principal);
         PlanResourcesResult statPlan = permissionService.planResources(permPrincipal, category.resourceName(), "read");
         QueryPlanResult<T> statResult = JpaQueryPlanAdapter.toSpecification(statPlan, Map.of());
 

@@ -149,12 +149,7 @@ class GameController {
 
         Set<Long> gameIds = searchWindow.stream().map(GameSearchResult::id).collect(Collectors.toUnmodifiableSet());
         Map<Long, Game> gameById = gameService
-                .getGames(
-                        gameIds,
-                        Scrollable.ofSize(gameIds.size()),
-                        principal,
-                        blockedUserContext,
-                        linkScoped ? gameIds : Set.of())
+                .getGames(gameIds, Scrollable.ofSize(gameIds.size()), principal, linkScoped ? gameIds : Set.of())
                 .stream()
                 .collect(Collectors.toMap(Game::getId, Function.identity()));
 

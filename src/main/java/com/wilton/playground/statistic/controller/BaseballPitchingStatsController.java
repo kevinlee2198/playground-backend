@@ -89,9 +89,8 @@ class BaseballPitchingStatsController extends AbstractStatisticController {
     @BatchMapping(typeName = "BaseballPitchingStats", field = "game")
     public Map<BaseballPitchingStatsGraphQLDto, GameGraphQLDto> game(
             List<BaseballPitchingStatsGraphQLDto> statDtos,
-            @ContextValue(required = false) PlaygroundPrincipal principal,
-            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        return super.batchMapGame(statDtos, principal, blockedUserContext);
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return super.batchMapGame(statDtos, principal);
     }
 
     @PreAuthorize("isAuthenticated()")

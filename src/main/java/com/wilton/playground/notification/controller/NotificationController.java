@@ -2,7 +2,6 @@ package com.wilton.playground.notification.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.GameInvitationGraphQLDto;
@@ -146,19 +145,15 @@ class NotificationController {
     @BatchMapping(typeName = "GameStartedNotification", field = "game")
     public Map<GameStartedNotificationGraphQLDto, GameGraphQLDto> game(
             List<GameStartedNotificationGraphQLDto> notifications,
-            @ContextValue(required = false) PlaygroundPrincipal principal,
-            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        return resolveGamesForNotifications(
-                notifications, GameStartedNotificationGraphQLDto::getGameId, principal, blockedUserContext);
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return resolveGamesForNotifications(notifications, GameStartedNotificationGraphQLDto::getGameId, principal);
     }
 
     @BatchMapping(typeName = "AddedToGameNotification", field = "game")
     public Map<AddedToGameNotificationGraphQLDto, GameGraphQLDto> addedToGameGame(
             List<AddedToGameNotificationGraphQLDto> notifications,
-            @ContextValue(required = false) PlaygroundPrincipal principal,
-            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        return resolveGamesForNotifications(
-                notifications, AddedToGameNotificationGraphQLDto::getGameId, principal, blockedUserContext);
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
+        return resolveGamesForNotifications(notifications, AddedToGameNotificationGraphQLDto::getGameId, principal);
     }
 
     @BatchMapping(typeName = "AddedToGameNotification", field = "addedBy")
@@ -169,10 +164,7 @@ class NotificationController {
     }
 
     private <T extends NotificationGraphQLDto> Map<T, GameGraphQLDto> resolveGamesForNotifications(
-            List<T> notifications,
-            Function<T, Long> gameIdExtractor,
-            PlaygroundPrincipal principal,
-            BlockedUserContext blockedUserContext) {
+            List<T> notifications, Function<T, Long> gameIdExtractor, PlaygroundPrincipal principal) {
         Set<Long> gameIds = notifications.stream()
                 .map(gameIdExtractor)
                 .filter(Objects::nonNull)
@@ -193,7 +185,7 @@ class NotificationController {
 
         boolean hasNext;
         do {
-            Window<Game> window = gameService.getGames(gameIds, scrollable, principal, blockedUserContext);
+            Window<Game> window = gameService.getGames(gameIds, scrollable, principal);
             Map<Long, GameGraphQLDto> dtoByGameId = gameGraphQLDtoFactory.createMap(window.getContent());
             for (Map.Entry<Long, GameGraphQLDto> entry : dtoByGameId.entrySet()) {
                 List<T> sources = notificationByGameId.get(entry.getKey());
@@ -221,8 +213,7 @@ class NotificationController {
     @BatchMapping(typeName = "GameInvitationReceivedNotification", field = "game")
     public Map<GameInvitationReceivedNotificationGraphQLDto, GameGraphQLDto> gameInvitationGame(
             List<GameInvitationReceivedNotificationGraphQLDto> notifications,
-            @ContextValue(required = false) PlaygroundPrincipal principal,
-            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+            @ContextValue(required = false) PlaygroundPrincipal principal) {
         Set<Long> gameIds = notifications.stream()
                 .map(GameInvitationReceivedNotificationGraphQLDto::getGameId)
                 .filter(Objects::nonNull)
@@ -231,9 +222,8 @@ class NotificationController {
         Map<Long, GameGraphQLDto> gameCache = new HashMap<>();
         if (!gameIds.isEmpty()) {
             var scrollable = Scrollable.ofSize(gameIds.size());
-            gameCache.putAll(gameGraphQLDtoFactory.createMap(gameService
-                    .getGames(gameIds, scrollable, principal, blockedUserContext)
-                    .getContent()));
+            gameCache.putAll(gameGraphQLDtoFactory.createMap(
+                    gameService.getGames(gameIds, scrollable, principal).getContent()));
         }
 
         Map<GameInvitationReceivedNotificationGraphQLDto, GameGraphQLDto> response = new HashMap<>();

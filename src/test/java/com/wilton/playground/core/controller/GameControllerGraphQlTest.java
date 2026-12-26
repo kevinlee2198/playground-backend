@@ -224,8 +224,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                     .get();
 
             assertThat(ids).containsExactly("10", "11");
-            verify(gameService)
-                    .getGames(eq(Set.of(10L, 11L)), any(Scrollable.class), eq(viewer), any(), eq(Set.of(10L, 11L)));
+            verify(gameService).getGames(eq(Set.of(10L, 11L)), any(Scrollable.class), eq(viewer), eq(Set.of(10L, 11L)));
             assertThat(created)
                     .hasSize(2)
                     .allSatisfy(dto -> assertThat(dto.isLinkAuthorized()).isTrue());
@@ -243,7 +242,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
                     .entityList(String.class)
                     .containsExactly("10", "11");
 
-            verify(gameService).getGames(eq(Set.of(10L, 11L)), any(Scrollable.class), eq(viewer), any(), eq(Set.of()));
+            verify(gameService).getGames(eq(Set.of(10L, 11L)), any(Scrollable.class), eq(viewer), eq(Set.of()));
             assertThat(created)
                     .hasSize(2)
                     .allSatisfy(dto -> assertThat(dto.isLinkAuthorized()).isFalse());
@@ -397,7 +396,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
             when(gameService.isLinkScoped(any(), eq(viewer))).thenReturn(linkScoped);
             when(gameService.getGames(any(QueryGameRequest.class), any(), any(), eq(viewer), any()))
                     .thenReturn(Window.from(results, index -> ScrollPosition.keyset(), false));
-            when(gameService.getGames(anySet(), any(Scrollable.class), eq(viewer), any(), anySet()))
+            when(gameService.getGames(anySet(), any(Scrollable.class), eq(viewer), anySet()))
                     .thenReturn(Window.from(List.of(games), index -> ScrollPosition.keyset(), false));
         }
 
@@ -492,7 +491,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
         when(conversionService.convert(any(), eq(QueryGameRequest.class))).thenReturn(new QueryGameRequest());
         when(gameService.getGames(any(QueryGameRequest.class), any(), any(), eq(principal), any()))
                 .thenReturn(searchWindow);
-        when(gameService.getGames(any(Set.class), any(Scrollable.class), eq(principal), any(), any(Set.class)))
+        when(gameService.getGames(any(Set.class), any(Scrollable.class), eq(principal), any(Set.class)))
                 .thenReturn(gamesWindow);
         when(gameGraphQLDtoFactory.createMap(any())).thenReturn(Map.of(10L, dto));
 
@@ -555,7 +554,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
         when(conversionService.convert(any(), eq(QueryGameRequest.class))).thenReturn(new QueryGameRequest());
         when(gameService.getGames(any(QueryGameRequest.class), any(), any(), eq(principal), any()))
                 .thenReturn(searchWindow);
-        when(gameService.getGames(any(Set.class), any(Scrollable.class), eq(principal), any(), any(Set.class)))
+        when(gameService.getGames(any(Set.class), any(Scrollable.class), eq(principal), any(Set.class)))
                 .thenReturn(gamesWindow);
         when(gameGraphQLDtoFactory.createMap(any())).thenReturn(Map.of(11L, dto));
 
@@ -614,7 +613,7 @@ class GameControllerGraphQlTest extends AbstractGraphQlTest {
         when(conversionService.convert(any(), eq(QueryGameRequest.class))).thenReturn(new QueryGameRequest());
         when(gameService.getGames(any(QueryGameRequest.class), any(), any(), eq(principal), any()))
                 .thenReturn(searchWindow);
-        when(gameService.getGames(any(Set.class), any(Scrollable.class), eq(principal), any(), any(Set.class)))
+        when(gameService.getGames(any(Set.class), any(Scrollable.class), eq(principal), any(Set.class)))
                 .thenReturn(gamesWindow);
         when(gameGraphQLDtoFactory.createMap(any())).thenReturn(Map.of(12L, dto));
 

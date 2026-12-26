@@ -105,7 +105,7 @@ class StatisticSaver {
                 .map(userId -> "stats:%s:%d:%d".formatted(category.resourceName(), gameId, userId))
                 .toList());
 
-        Game game = visibleGame(gameId, principal, blocked);
+        Game game = visibleGame(gameId, principal);
         Optional<AppliedStatsSave> applied = appliedStatsSaves.find(request.requestId());
         if (applied.isPresent()) {
             return Optional.of(repeated(category, applied.get(), gameId, userIds, principal, blocked));
@@ -181,8 +181,8 @@ class StatisticSaver {
         return category.repository().findByGame_IdAndUser_IdInOrderByUser_IdAsc(gameId, userIds);
     }
 
-    private Game visibleGame(Long gameId, PlaygroundPrincipal principal, BlockedUserContext blocked) {
-        return gameService.getGames(Set.of(gameId), Scrollable.unbounded(), principal, blocked).stream()
+    private Game visibleGame(Long gameId, PlaygroundPrincipal principal) {
+        return gameService.getGames(Set.of(gameId), Scrollable.unbounded(), principal).stream()
                 .findFirst()
                 .orElseThrow(() -> new ResourceNotFoundException("game", "id", gameId));
     }

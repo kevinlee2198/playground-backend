@@ -109,7 +109,7 @@ class StatisticSaverTest {
         when(transactions.getTransaction(any())).thenAnswer(_ -> new SimpleTransactionStatus());
         when(appliedStatsSaves.flushAndWaitToAdd(any(), any())).thenReturn(true);
         when(gameWriteGate.lockParentsOf(Set.of(GAME_ID))).thenReturn(parentLock);
-        when(gameService.getGames(eq(Set.of(GAME_ID)), any(Scrollable.class), any(PlaygroundPrincipal.class), any()))
+        when(gameService.getGames(eq(Set.of(GAME_ID)), any(Scrollable.class), any(PlaygroundPrincipal.class)))
                 .thenReturn(Window.from(List.of(game), _ -> ScrollPosition.offset(), false));
         when(participants.areUsersInGame(any(), eq(GAME_ID), any(PlaygroundPrincipal.class)))
                 .thenAnswer(call -> call.<Set<Long>>getArgument(0).stream()
@@ -126,7 +126,7 @@ class StatisticSaverTest {
         order.verify(gameWriteGate).lockParentsOf(Set.of(GAME_ID));
         order.verify(gameWriteGate).shareLockGames(Set.of(GAME_ID));
         order.verify(advisoryLock).lock(List.of("stats:basketball-stats:1:10", "stats:basketball-stats:1:11"));
-        order.verify(gameService).getGames(eq(Set.of(GAME_ID)), any(), any(), any());
+        order.verify(gameService).getGames(eq(Set.of(GAME_ID)), any(), any());
         order.verify(appliedStatsSaves).find(REQUEST_ID);
         order.verify(gameActions).require(Set.of(ANY_ROW), game, parentLock, SAVER);
         order.verify(repository).findByGame_IdAndUser_IdInOrderByUser_IdAsc(GAME_ID, List.of(10L, 11L));
@@ -330,7 +330,7 @@ class StatisticSaverTest {
 
     @Test
     void gameThatTheSaverCannotSee_isNotFound_beforeAnyOtherCheck() {
-        when(gameService.getGames(any(), any(), any(), any()))
+        when(gameService.getGames(any(), any(), any()))
                 .thenReturn(Window.from(List.of(), _ -> ScrollPosition.offset(), false));
 
         assertThatThrownBy(() -> save(assists(10L, 1))).isInstanceOf(ResourceNotFoundException.class);

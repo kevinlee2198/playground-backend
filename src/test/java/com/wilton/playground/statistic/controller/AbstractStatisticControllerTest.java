@@ -157,12 +157,11 @@ class AbstractStatisticControllerTest {
             Game game = new Game();
             game.setId(10L);
 
-            when(gameService.getGames(any(Set.class), any(Scrollable.class), any(), any(), any()))
+            when(gameService.getGames(any(Set.class), any(Scrollable.class), any(), any()))
                     .thenReturn(Window.from(List.of(game), i -> ScrollPosition.offset(), false));
             when(gameGraphQLDtoFactory.createMap(List.of(game))).thenReturn(Map.of(10L, gameDto));
 
-            Map<TestStatisticDto, GameGraphQLDto> result =
-                    controller.exposedBatchMapGame(List.of(scoreDto), principal, null);
+            Map<TestStatisticDto, GameGraphQLDto> result = controller.exposedBatchMapGame(List.of(scoreDto), principal);
 
             assertNotNull(result.get(scoreDto));
             assertEquals(10L, result.get(scoreDto).getId());
@@ -173,12 +172,11 @@ class AbstractStatisticControllerTest {
             PlaygroundPrincipal principal = TestConstants.principal(1L);
             TestStatisticDto scoreDto = new TestStatisticDto(1L, 99L);
 
-            when(gameService.getGames(any(Set.class), any(Scrollable.class), any(), any(), any()))
+            when(gameService.getGames(any(Set.class), any(Scrollable.class), any(), any()))
                     .thenReturn(Window.from(List.of(), i -> ScrollPosition.offset(), false));
             when(gameGraphQLDtoFactory.createMap(List.of())).thenReturn(Map.of());
 
-            Map<TestStatisticDto, GameGraphQLDto> result =
-                    controller.exposedBatchMapGame(List.of(scoreDto), principal, null);
+            Map<TestStatisticDto, GameGraphQLDto> result = controller.exposedBatchMapGame(List.of(scoreDto), principal);
 
             assertNull(result.get(scoreDto));
         }
@@ -195,12 +193,12 @@ class AbstractStatisticControllerTest {
             Game game = new Game();
             game.setId(10L);
 
-            when(gameService.getGames(any(Set.class), any(Scrollable.class), any(), any(), any()))
+            when(gameService.getGames(any(Set.class), any(Scrollable.class), any(), any()))
                     .thenReturn(Window.from(List.of(game), i -> ScrollPosition.offset(), false));
             when(gameGraphQLDtoFactory.createMap(List.of(game))).thenReturn(Map.of(10L, gameDto));
 
             Map<TestStatisticDto, GameGraphQLDto> result =
-                    controller.exposedBatchMapGame(List.of(scoreDto1, scoreDto2), principal, null);
+                    controller.exposedBatchMapGame(List.of(scoreDto1, scoreDto2), principal);
 
             assertNotNull(result.get(scoreDto1));
             assertNotNull(result.get(scoreDto2));
@@ -237,8 +235,8 @@ class AbstractStatisticControllerTest {
         }
 
         <T extends AbstractStatisticGraphQLDto> Map<T, GameGraphQLDto> exposedBatchMapGame(
-                List<T> scoreDtos, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
-            return batchMapGame(scoreDtos, principal, blockedUserContext);
+                List<T> scoreDtos, PlaygroundPrincipal principal) {
+            return batchMapGame(scoreDtos, principal);
         }
     }
 
