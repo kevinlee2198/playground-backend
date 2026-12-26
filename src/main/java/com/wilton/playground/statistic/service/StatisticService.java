@@ -5,7 +5,7 @@ import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.statistic.domain.AbstractStatistic;
 import com.wilton.playground.statistic.service.dto.StatsSaveRequest;
-import com.wilton.playground.statistic.service.dto.StatsSaveResult;
+import java.util.List;
 import java.util.Set;
 import org.springframework.data.domain.Window;
 
@@ -19,6 +19,5 @@ public interface StatisticService<T extends AbstractStatistic> {
             BlockedUserContext blockedUserContext,
             Set<Long> linkGrantedGameIds);
 
-    StatsSaveResult<T> saveStats(
-            StatsSaveRequest request, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext);
+    List<T> saveStats(StatsSaveRequest request, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext);
 }

@@ -2,7 +2,6 @@ package com.wilton.playground.integration;
 
 import static com.wilton.playground.integration.StatsTestClient.REFUSAL;
 import static com.wilton.playground.integration.StatsTestClient.answer;
-import static com.wilton.playground.integration.StatsTestClient.expecting;
 import static com.wilton.playground.integration.StatsTestClient.incremented;
 import static com.wilton.playground.integration.StatsTestClient.row;
 import static com.wilton.playground.integration.StatsTestClient.save;
@@ -26,7 +25,6 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
@@ -267,46 +265,13 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
                     incremented(owner.id(), "INNINGS_PITCHED", 1));
 
             assertThat(onlyRow(oneOutMore, StatsMutation.BASEBALL_PITCHING)).containsEntry("inningsPitched", 7.0);
-            GraphQlTester.Response expected = save(
-                    owner.tester(),
-                    StatsMutation.BASEBALL_PITCHING,
-                    baseballGameId,
-                    "inningsPitched",
-                    expecting(owner.id(), "inningsPitched: 7.1", "inningsPitched: 7.0"));
-            assertThat(onlyRow(expected, StatsMutation.BASEBALL_PITCHING)).containsEntry("inningsPitched", 7.1);
-        }
-
-        @Test
-        void fieldThatNoLongerHoldsWhatWasExpected_isRefused_andTheRestOfTheRowIsSaved() {
-            saved(owner, StatsMutation.BASKETBALL, gameId, "id", "assists: 4");
-
-            GraphQlTester.Response response = save(
-                    owner.tester(),
-                    StatsMutation.BASKETBALL,
-                    gameId,
-                    VALUES,
-                    expecting(owner.id(), "assists: 9, steals: 2, blocks: 1", "assists: 3, steals: null"));
-
-            assertThat(onlyRow(response, StatsMutation.BASKETBALL))
-                    .isEqualTo(Map.of("assists", 4, "steals", 2, "blocks", 1));
-            response.path("saveBasketballStats.refused")
-                    .entityList(MAP)
-                    .containsExactly(Map.of("userId", owner.id().toString(), "field", "assists"));
-        }
-
-        @Test
-        void expectingAnEmptyValue_refusesAFieldThatHasOne() {
-            saved(owner, StatsMutation.BASKETBALL, gameId, "id", "assists: 0");
-
-            save(
-                            owner.tester(),
-                            StatsMutation.BASKETBALL,
-                            gameId,
-                            VALUES,
-                            expecting(owner.id(), "assists: 9", "assists: null"))
-                    .path("saveBasketballStats.refused[*].field")
-                    .entityList(String.class)
-                    .containsExactly("assists");
+            assertThat(saved(
+                            owner,
+                            StatsMutation.BASEBALL_PITCHING,
+                            baseballGameId,
+                            "inningsPitched",
+                            "inningsPitched: 7.1"))
+                    .containsEntry("inningsPitched", 7.1);
         }
 
         private Map<String, Object> changed(String row) {
@@ -445,12 +410,6 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
                     "id",
                     "{ userId: %s, set: { %s }, increments: [{ field: %s, by: 1 }] }"
                             .formatted(owner.id(), values, enumField)));
-            assertRefusedError(save(
-                    owner.tester(),
-                    mutation,
-                    gameId,
-                    "id",
-                    "{ userId: %s, expect: { %s } }".formatted(owner.id(), values)));
 
             assertThat(saved(owner, mutation, gameId, "version", values)).containsEntry("version", 0);
         }
@@ -585,18 +544,9 @@ class StatsSaveIntegrationTest extends AbstractGameRecordingIntegrationTest {
     }
 
     private static String startedPublicGame(Account owner, String sport) {
-        Map<String, Object> created = mutation(
-                owner,
-                "createGame(input: %s)"
-                        .formatted(sport.replaceFirst(
-                                "^\\{ (\\w+): (\\{.*}) }$",
-                                "{ $1: { requestId: \"%s\", startDate: \"2026-04-01T18:00:00Z\", visibility: PUBLIC, metadata: $2 } }"
-                                        .formatted(UUID.randomUUID()))),
-                "... on CreateGameResponse { game { id } }");
-        String gameId = (String) map(created.get("game")).get("id");
-        assertThat(mutationTypename(owner, "startGame(input: { id: %s })".formatted(gameId)))
-                .isEqualTo("StartGameResponse");
-        return gameId;
+        String[] nameAndMetadata =
+                sport.replaceFirst("^\\{ (\\w+): \\{ (.*) } }$", "$1|$2").split("\\|");
+        return startedGame(owner, nameAndMetadata[0], nameAndMetadata[1], owner);
     }
 
     private void moveToArchivedLeague(Account admin, String gameId) {

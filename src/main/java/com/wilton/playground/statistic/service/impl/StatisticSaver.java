@@ -18,10 +18,8 @@ import com.wilton.playground.statistic.domain.AbstractStatistic;
 import com.wilton.playground.statistic.repository.AppliedStatsSaves;
 import com.wilton.playground.statistic.repository.AppliedStatsSaves.AppliedStatsSave;
 import com.wilton.playground.statistic.service.GameStatsService;
-import com.wilton.playground.statistic.service.dto.RefusedStatChange;
 import com.wilton.playground.statistic.service.dto.StatsChange;
 import com.wilton.playground.statistic.service.dto.StatsSaveRequest;
-import com.wilton.playground.statistic.service.dto.StatsSaveResult;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -73,26 +71,26 @@ class StatisticSaver {
         this.transaction = new TransactionTemplate(transactionManager);
     }
 
-    <T extends AbstractStatistic> StatsSaveResult<T> save(
+    <T extends AbstractStatistic> List<T> save(
             StatisticCategory<T> category,
             StatsSaveRequest request,
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext) {
         StatsSaveInputRules.requireValid(request);
         BlockedUserContext blocked = BlockedUserContext.orEmpty(blockedUserContext);
-        Supplier<Optional<StatsSaveResult<T>>> attempt = () -> transaction.execute(status -> {
-            Optional<StatsSaveResult<T>> result = saveInTransaction(category, request, principal, blocked);
-            if (result.isEmpty()) {
+        Supplier<Optional<List<T>>> attempt = () -> transaction.execute(status -> {
+            Optional<List<T>> rows = saveInTransaction(category, request, principal, blocked);
+            if (rows.isEmpty()) {
                 status.setRollbackOnly();
             }
-            return result;
+            return rows;
         });
         return attempt.get()
                 .or(attempt)
                 .orElseThrow(() -> new IllegalStateException("The request id of a statistics save stayed taken"));
     }
 
-    private <T extends AbstractStatistic> Optional<StatsSaveResult<T>> saveInTransaction(
+    private <T extends AbstractStatistic> Optional<List<T>> saveInTransaction(
             StatisticCategory<T> category,
             StatsSaveRequest request,
             PlaygroundPrincipal principal,
@@ -117,15 +115,10 @@ class StatisticSaver {
 
         Map<Long, T> storedRows = storedRows(category, gameId, userIds).stream()
                 .collect(Collectors.toMap(row -> row.getUser().getId(), Function.identity()));
-        EditedRows<T> edited = editRows(category, game, request.changes(), storedRows, principal, blocked);
-        List<T> saved = category.repository().saveAll(edited.rows());
+        List<T> edited = editRows(category, game, request.changes(), storedRows, principal, blocked);
+        List<T> saved = category.repository().saveAll(edited);
         boolean firstToUseTheId = appliedStatsSaves.flushAndWaitToAdd(
-                request.requestId(),
-                new AppliedStatsSave(
-                        gameId,
-                        principal.id(),
-                        category.resourceName(),
-                        edited.refused().stream().map(StatisticSaver::recorded).toList()));
+                request.requestId(), new AppliedStatsSave(gameId, principal.id(), category.resourceName()));
         if (!firstToUseTheId) {
             return Optional.empty();
         }
@@ -133,12 +126,10 @@ class StatisticSaver {
         if (!saved.isEmpty()) {
             gameStatsService.pushChanged(gameId, category.statCategory());
         }
-        return Optional.of(new StatsSaveResult<>(saved, edited.refused()));
+        return Optional.of(saved);
     }
 
-    private record EditedRows<T>(List<T> rows, List<RefusedStatChange> refused) {}
-
-    private <T extends AbstractStatistic> EditedRows<T> editRows(
+    private <T extends AbstractStatistic> List<T> editRows(
             StatisticCategory<T> category,
             Game game,
             List<StatsChange> changes,
@@ -148,7 +139,6 @@ class StatisticSaver {
         if (game.getSportType() != category.statCategory().sportType()) {
             throw new InvalidRequestException();
         }
-        List<RefusedStatChange> refused = new ArrayList<>();
         List<T> rows = new ArrayList<>();
         Set<Long> userIds = changes.stream().map(StatsChange::userId).collect(Collectors.toSet());
         Map<Long, Boolean> inGame = gameParticipantService.areUsersInGame(userIds, game.getId(), principal);
@@ -159,17 +149,17 @@ class StatisticSaver {
             }
             boolean isStored = storedRows.containsKey(userId);
             T row = isStored ? storedRows.get(userId) : newRow(category, game, userId);
-            refused.addAll(StatRowEdit.apply(category.sheet(), row, change));
+            StatRowEdit.apply(category.sheet(), row, change);
             if (isStored || category.sheet().holdsAValue(row)) {
                 rows.add(row);
             }
         }
         rows.sort(Comparator.comparing(row -> row.getUser().getId()));
         rows.forEach(StatisticSaver::raiseVersionEvenIfNothingChanged);
-        return new EditedRows<>(rows, refused);
+        return rows;
     }
 
-    private <T extends AbstractStatistic> StatsSaveResult<T> repeated(
+    private <T extends AbstractStatistic> List<T> repeated(
             StatisticCategory<T> category,
             AppliedStatsSave applied,
             Long gameId,
@@ -183,23 +173,12 @@ class StatisticSaver {
         }
         List<Long> visibleUserIds =
                 userIds.stream().filter(userId -> !blocked.isBlocked(userId)).toList();
-        return new StatsSaveResult<>(
-                storedRows(category, gameId, visibleUserIds),
-                applied.refused().stream().map(StatisticSaver::refusedChange).toList());
+        return storedRows(category, gameId, visibleUserIds);
     }
 
     private static <T extends AbstractStatistic> List<T> storedRows(
             StatisticCategory<T> category, Long gameId, List<Long> userIds) {
         return category.repository().findByGame_IdAndUser_IdInOrderByUser_IdAsc(gameId, userIds);
-    }
-
-    private static String recorded(RefusedStatChange refused) {
-        return refused.userId() + ":" + refused.field();
-    }
-
-    private static RefusedStatChange refusedChange(String recorded) {
-        String[] userIdAndField = recorded.split(":");
-        return new RefusedStatChange(Long.valueOf(userIdAndField[0]), userIdAndField[1]);
     }
 
     private Game visibleGame(Long gameId, PlaygroundPrincipal principal) {

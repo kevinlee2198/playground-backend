@@ -3,7 +3,6 @@ package com.wilton.playground.integration;
 import static com.wilton.playground.integration.ArchiveRaceSupport.principal;
 import static com.wilton.playground.integration.ArchiveRaceSupport.waiterBehind;
 import static com.wilton.playground.integration.StatsTestClient.answer;
-import static com.wilton.playground.integration.StatsTestClient.expecting;
 import static com.wilton.playground.integration.StatsTestClient.incremented;
 import static com.wilton.playground.integration.StatsTestClient.row;
 import static com.wilton.playground.integration.StatsTestClient.saveAgain;
@@ -15,7 +14,6 @@ import com.wilton.playground.statistic.service.BasketballStatsService;
 import com.wilton.playground.statistic.service.dto.StatIncrement;
 import com.wilton.playground.statistic.service.dto.StatsChange;
 import com.wilton.playground.statistic.service.dto.StatsSaveRequest;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -23,7 +21,6 @@ import java.util.concurrent.Callable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.GraphQlTester;
@@ -64,37 +61,22 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
     }
 
     @Test
-    void repeatedRequest_returnsTheRowsAsTheyAreNow_andTheRefusalsOfTheFirstTry() {
-        assertThat(assistsAfter(owner, row(owner.id(), "assists: 3"), row(friend.id(), "assists: 1")))
-                .containsExactly(3, 1);
-        UUID refusing = UUID.randomUUID();
-        String change = expecting(owner.id(), "assists: 8, steals: 1", "assists: 2");
-        List<Map<String, Object>> refused = List.of(Map.of("userId", owner.id().toString(), "field", "assists"));
-        assertThat(refusals(save(owner, refusing, change))).isEqualTo(refused);
+    void repeatedRequest_returnsTheRowsAsTheyAreNow() {
+        String[] changes = {row(owner.id(), "assists: 3"), row(friend.id(), "assists: 1")};
+        assertThat(assistsAfter(owner, changes)).containsExactly(3, 1);
 
         save(owner, UUID.randomUUID(), row(owner.id(), "assists: 2"));
 
-        GraphQlTester.Response repeated = save(owner, refusing, change);
-        assertThat(assistsOf(repeated)).containsExactly(2);
-        assertThat(refusals(repeated)).isEqualTo(refused);
+        assertThat(assistsAfter(owner, changes)).containsExactly(2, 1);
     }
 
     @ParameterizedTest
-    @CsvSource(delimiter = '|', textBlock = """
-            set: { assists: 8 }, expect: { assists: 2 } | 1
-            set: { assists: null }                      | 0
-            set: {}                                     | 0
-            """)
-    void playerWithoutARow_forWhomNoValueIsLeft_getsNoRow_andARepeatAnswersTheSame(String content, int refusals) {
-        String change = "{ userId: %s, %s }".formatted(friend.id(), content);
+    @ValueSource(strings = {"assists: null", ""})
+    void playerWithoutARow_forWhomNoValueIsLeft_getsNoRow_andARepeatAnswersTheSame(String values) {
+        String change = row(friend.id(), values);
 
         Map<String, Object> first = answer(save(owner, requestId, change), StatsMutation.BASKETBALL);
-        assertThat(first)
-                .containsEntry("stats", List.of())
-                .containsEntry(
-                        "refused",
-                        Collections.nCopies(
-                                refusals, Map.of("userId", friend.id().toString(), "field", "assists")));
+        assertThat(first).containsEntry("stats", List.of());
         assertThat(storedRows()).isEmpty();
         assertThat(records()).isEqualTo(1);
 
@@ -154,12 +136,10 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
     void idOfAnotherCategoryOfTheSameGame_isRefused_andTheSaveAppliesUnderANewId() {
         String baseball =
                 loggedPublic(owner, "{ baseball: { innings: 9 } }", named("Reds", me()), named("Blues", guest("Ann")));
-        String hits = expecting(owner.id(), "hits: 2, walks: 1", "walks: 5");
+        String hits = row(owner.id(), "hits: 2");
         String strikeouts = row(owner.id(), "strikeouts: 3");
         Map<String, Object> batting = answer(saveBatting(baseball, hits), StatsMutation.BASEBALL_BATTING);
-        assertThat(batting)
-                .containsEntry("stats", List.of(Map.of("hits", 2)))
-                .containsEntry("refused", List.of(Map.of("userId", owner.id().toString(), "field", "walks")));
+        assertThat(batting).containsEntry("stats", List.of(Map.of("hits", 2)));
 
         assertRefusedError(savePitching(requestId, baseball, strikeouts));
         assertThat(jdbcTemplate.queryForObject("select count(*) from baseball_pitching_stats", Long.class))
@@ -256,7 +236,7 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
         StatsSaveRequest firstTry = new StatsSaveRequest(
                 Long.valueOf(gameId),
                 requestId,
-                List.of(new StatsChange(owner.id(), Map.of(), List.of(new StatIncrement("assists", 2)), Map.of())));
+                List.of(new StatsChange(owner.id(), Map.of(), List.of(new StatIncrement("assists", 2)))));
         return waiterBehind(
                 transactionManager,
                 jdbcTemplate,
@@ -312,10 +292,6 @@ class StatsSaveRetryIntegrationTest extends AbstractGameRecordingIntegrationTest
         return response.path("saveBasketballStats.stats[*].assists")
                 .entityList(Integer.class)
                 .get();
-    }
-
-    private static List<Map<String, Object>> refusals(GraphQlTester.Response response) {
-        return response.path("saveBasketballStats.refused").entityList(MAP).get();
     }
 
     private String gameOfBoth() {

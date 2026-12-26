@@ -40,11 +40,9 @@ import com.wilton.playground.statistic.repository.AppliedStatsSaves;
 import com.wilton.playground.statistic.repository.AppliedStatsSaves.AppliedStatsSave;
 import com.wilton.playground.statistic.repository.BasketballStatsRepository;
 import com.wilton.playground.statistic.service.GameStatsService;
-import com.wilton.playground.statistic.service.dto.RefusedStatChange;
 import com.wilton.playground.statistic.service.dto.StatIncrement;
 import com.wilton.playground.statistic.service.dto.StatsChange;
 import com.wilton.playground.statistic.service.dto.StatsSaveRequest;
-import com.wilton.playground.statistic.service.dto.StatsSaveResult;
 import com.wilton.playground.user.domain.PlaygroundUser;
 import com.wilton.playground.user.repository.PlaygroundUserRepository;
 import java.util.Collections;
@@ -134,7 +132,7 @@ class StatisticSaverTest {
         order.verify(repository).findByGame_IdAndUser_IdInOrderByUser_IdAsc(GAME_ID, List.of(10L, 11L));
         order.verify(repository).saveAll(any());
         order.verify(appliedStatsSaves)
-                .flushAndWaitToAdd(REQUEST_ID, new AppliedStatsSave(GAME_ID, 1L, "basketball-stats", List.of()));
+                .flushAndWaitToAdd(REQUEST_ID, new AppliedStatsSave(GAME_ID, 1L, "basketball-stats"));
         order.verify(appliedStatsSaves).forgetOldest();
     }
 
@@ -166,15 +164,13 @@ class StatisticSaverTest {
     }
 
     @Test
-    void repeat_answersWithTheStoredRowsAndRefusals_andChecksAndPublishesNothing() {
+    void repeat_answersWithTheStoredRows_andChecksAndPublishesNothing() {
         BasketballStats stored = storedRow(3);
         when(appliedStatsSaves.find(REQUEST_ID))
-                .thenReturn(Optional.of(new AppliedStatsSave(GAME_ID, 1L, "basketball-stats", List.of("10:assists"))));
+                .thenReturn(Optional.of(new AppliedStatsSave(GAME_ID, 1L, "basketball-stats")));
 
-        StatsSaveResult<BasketballStats> result = saveAll(assists(10L, 5));
+        assertThat(save(assists(10L, 5))).containsExactly(stored);
 
-        assertThat(result.rows()).containsExactly(stored);
-        assertThat(result.refused()).containsExactly(new RefusedStatChange(10L, "assists"));
         assertThat(stored.getAssists()).isEqualTo(3);
         verifyNoInteractions(gameStatsService);
         verifyNoInteractions(gameActions);
@@ -187,7 +183,7 @@ class StatisticSaverTest {
         BasketballStats stored = storedRow(3);
         when(appliedStatsSaves.find(REQUEST_ID))
                 .thenReturn(Optional.empty())
-                .thenReturn(Optional.of(new AppliedStatsSave(GAME_ID, 1L, "basketball-stats", List.of())));
+                .thenReturn(Optional.of(new AppliedStatsSave(GAME_ID, 1L, "basketball-stats")));
         when(appliedStatsSaves.flushAndWaitToAdd(any(), any())).thenReturn(false);
 
         assertThat(save(assists(10L, 5))).containsExactly(stored);
@@ -203,27 +199,11 @@ class StatisticSaverTest {
         verifyNoInteractions(gameStatsService);
     }
 
-    @Test
-    void refusedFieldInARowThatThenBreaksARule_isNotAccepted_andNothingIsSaved() {
-        BasketballStats stored = storedRow(0);
-        BasketballStats.SHEET.field("twoPointersMade").write(stored, 4);
-        BasketballStats.SHEET.field("twoPointersAttempted").write(stored, 5);
-        StatsChange change = new StatsChange(
-                10L,
-                Map.of("twoPointersMade", 6, "twoPointersAttempted", 6),
-                List.of(),
-                Map.of("twoPointersMade", 4, "twoPointersAttempted", 3));
-
-        assertNotAccepted(change);
-        verify(repository, never()).saveAll(any());
-        verify(appliedStatsSaves, never()).flushAndWaitToAdd(any(), any());
-    }
-
     static Stream<AppliedStatsSave> savesOfSomethingElse() {
         return Stream.of(
-                new AppliedStatsSave(2L, 1L, "basketball-stats", List.of()),
-                new AppliedStatsSave(GAME_ID, 2L, "basketball-stats", List.of()),
-                new AppliedStatsSave(GAME_ID, 1L, "tennis-stats", List.of()));
+                new AppliedStatsSave(2L, 1L, "basketball-stats"),
+                new AppliedStatsSave(GAME_ID, 2L, "basketball-stats"),
+                new AppliedStatsSave(GAME_ID, 1L, "tennis-stats"));
     }
 
     @ParameterizedTest
@@ -245,37 +225,31 @@ class StatisticSaverTest {
 
     static Stream<Arguments> changesThatEnterNoValue() {
         return Stream.of(
-                arguments("every field refused", refusedAssists(10L), List.of("10:assists")),
-                arguments("no field named", new StatsChange(10L, Map.of(), List.of(), Map.of()), List.of()),
-                arguments("a field cleared", clearedAssists(10L), List.of()));
+                arguments("no field named", new StatsChange(10L, Map.of(), List.of())),
+                arguments("a field cleared", clearedAssists(10L)));
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("changesThatEnterNoValue")
-    void playerWithoutARow_forWhomNoValueIsEntered_getsNoRow(String shape, StatsChange change, List<String> refused) {
-        StatsSaveResult<BasketballStats> result = saveAll(change, assists(11L, 1));
-
-        assertThat(result.rows()).extracting(row -> row.getUser().getId()).containsExactly(11L);
-        assertThat(result.refused())
-                .extracting(field -> field.userId() + ":" + field.field())
-                .containsExactlyElementsOf(refused);
+    void playerWithoutARow_forWhomNoValueIsEntered_getsNoRow(String shape, StatsChange change) {
+        assertThat(save(change, assists(11L, 1)))
+                .extracting(row -> row.getUser().getId())
+                .containsExactly(11L);
         verify(gameStatsService).pushChanged(GAME_ID, StatCategory.BASKETBALL);
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("changesThatEnterNoValue")
-    void saveThatStoresNoRow_isRecorded_andPublishesNothing(String shape, StatsChange change, List<String> refused) {
-        assertThat(saveAll(change).rows()).isEmpty();
+    void saveThatStoresNoRow_isRecorded_andPublishesNothing(String shape, StatsChange change) {
+        assertThat(save(change)).isEmpty();
 
-        verify(appliedStatsSaves)
-                .flushAndWaitToAdd(REQUEST_ID, new AppliedStatsSave(GAME_ID, 1L, "basketball-stats", refused));
+        verify(appliedStatsSaves).flushAndWaitToAdd(REQUEST_ID, new AppliedStatsSave(GAME_ID, 1L, "basketball-stats"));
         verifyNoInteractions(gameStatsService);
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("changesThatEnterNoValue")
-    void playerWithARow_forWhomNoValueIsEntered_isSavedAndPublished(
-            String shape, StatsChange change, List<String> refused) {
+    void playerWithARow_forWhomNoValueIsEntered_isSavedAndPublished(String shape, StatsChange change) {
         BasketballStats stored = storedRow(4);
 
         assertThat(save(change)).containsExactly(stored);
@@ -322,16 +296,7 @@ class StatisticSaverTest {
     @Test
     void aFieldBothSetAndIncremented_isRefusedBeforeAnythingIsLockedOrRead() {
         assertNotAccepted(new StatsChange(
-                10L,
-                Map.of("assists", 1),
-                List.of(new StatIncrement("steals", 1), new StatIncrement("assists", 1)),
-                Map.of()));
-        verifyNothingLockedOrRead();
-    }
-
-    @Test
-    void anExpectedValueOfAFieldThatIsNotSet_isRefusedBeforeAnythingIsLockedOrRead() {
-        assertNotAccepted(new StatsChange(10L, Map.of("steals", 1), List.of(), Map.of("assists", 1)));
+                10L, Map.of("assists", 1), List.of(new StatIncrement("steals", 1), new StatIncrement("assists", 1))));
         verifyNothingLockedOrRead();
     }
 
@@ -383,10 +348,6 @@ class StatisticSaverTest {
     }
 
     private List<BasketballStats> save(StatsChange... changes) {
-        return saveAll(changes).rows();
-    }
-
-    private StatsSaveResult<BasketballStats> saveAll(StatsChange... changes) {
         return saver.save(category, new StatsSaveRequest(GAME_ID, REQUEST_ID, List.of(changes)), SAVER, null);
     }
 
@@ -420,15 +381,11 @@ class StatisticSaverTest {
     }
 
     private static StatsChange assists(long userId, int assists) {
-        return new StatsChange(userId, Map.of("assists", assists), List.of(), Map.of());
-    }
-
-    private static StatsChange refusedAssists(long userId) {
-        return new StatsChange(userId, Map.of("assists", 5), List.of(), Map.of("assists", 3));
+        return new StatsChange(userId, Map.of("assists", assists), List.of());
     }
 
     private static StatsChange clearedAssists(long userId) {
-        return new StatsChange(userId, Collections.singletonMap("assists", null), List.of(), Map.of());
+        return new StatsChange(userId, Collections.singletonMap("assists", null), List.of());
     }
 
     private static Game game() {
