@@ -4,6 +4,7 @@ import static com.wilton.playground.integration.StatementCounter.preparedStateme
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.integration.StatementCounter.Statements;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.graphql.test.tester.GraphQlTester;
@@ -57,6 +58,64 @@ class ChatAcrossABlockIntegrationTest extends AbstractGameRecordingIntegrationTe
 
         assertEverythingIsShownTo(viewer);
         assertEverythingIsShownTo(other);
+    }
+
+    @Test
+    void aDirectRoom_staysListedAndReadable_butTakesNoMessage_whoeverBlocked() {
+        makeMutualFollows(viewer.tester(), viewer.id(), other.tester(), other.id());
+        roomId = viewer.tester()
+                .document("""
+                        mutation { createDirectMessage(input: { userId: %s }) {
+                          ... on CreateDirectMessageResponse { chatRoom { id } }
+                        } }
+                        """.formatted(other.id()))
+                .execute()
+                .path("createDirectMessage.chatRoom.id")
+                .entity(String.class)
+                .get();
+        sendText(other, "Before", null);
+
+        block(viewer, other);
+
+        for (Account reader : List.of(viewer, other)) {
+            rooms(reader)
+                    .path("chatRooms.edges[*].node.id")
+                    .entityList(String.class)
+                    .contains(roomId);
+            messages(reader)
+                    .path("chatRoom.chatMessages.edges[*].node.content")
+                    .entityList(String.class)
+                    .containsExactly("Before");
+            assertThat(mutationTypename(
+                            reader,
+                            "sendChatMessage(input: { textMessage: { chatRoomId: %s, content: \"After\" } })"
+                                    .formatted(roomId)))
+                    .isEqualTo("MutualFollowRequiredError");
+        }
+    }
+
+    @Test
+    void aNewRoom_doesNotBringThemTogether_whoeverBlocked() {
+        Account third = account("cab-third");
+        block(viewer, other);
+
+        for (Account starter : List.of(viewer, other)) {
+            Account blocked = starter == viewer ? other : viewer;
+            assertThat(mutationTypename(starter, "createDirectMessage(input: { userId: %s })".formatted(blocked.id())))
+                    .isEqualTo("UserBlockedError");
+            starter.tester()
+                    .document("""
+                            mutation { createGroupChat(input: { name: "New", userIds: [%s, %s] }) {
+                              ... on CreateGroupChatResponse {
+                                chatRoom { members(first: 10) { edges { node { user { id } } } } }
+                              }
+                            } }
+                            """.formatted(blocked.id(), third.id()))
+                    .execute()
+                    .path("createGroupChat.chatRoom.members.edges[*].node.user.id")
+                    .entityList(Long.class)
+                    .containsExactly(starter.id(), third.id());
+        }
     }
 
     @Test
