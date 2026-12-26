@@ -71,6 +71,9 @@ class PeopleSearchRepositoryTest extends AbstractDataJpaTest {
             "alex,         p1,         Someone,              Alexander, ",
             "richardson,   p1,         Someone,              ,          Richardson",
             "alexander ri, p1,         Someone,              Alexander, Richardson",
+            "alex ri,      p1,         Someone,              Alexander, Richardson",
+            "ri alex,      p1,         Someone,              Alexander, Richardson",
+            "some rich,    p1,         Someone,              Alexander, Richardson",
         })
         void finds(String query, String username, String displayName, String firstName, String lastName) {
             person(username, displayName, firstName, lastName);
@@ -86,7 +89,7 @@ class PeopleSearchRepositoryTest extends AbstractDataJpaTest {
         }
 
         @ParameterizedTest(name = "\"{0}\" finds nobody")
-        @ValueSource(strings = {"sam", "p1 alex", "le", "%", "_", "", "  "})
+        @ValueSource(strings = {"sam", "alex sam", "alex le", "le", "%", "_", "", "  "})
         void findsNobody(String query) {
             person("p1", "Alexander", null, null);
 
@@ -108,7 +111,18 @@ class PeopleSearchRepositoryTest extends AbstractDataJpaTest {
         @Test
         void findsNobodyForAPersonWhoMayNotSeeIt() {
             assertThat(search("alex")).isEmpty();
+            assertThat(search("quiet alex")).isEmpty();
             assertThat(search("quiet")).containsExactly("quietone");
+        }
+
+        @Test
+        void doesNotMoveThePersonUpForAPersonWhoMayNotSeeIt() {
+            person("newer", "Unquiet", null, null);
+            jdbc.update(
+                    "UPDATE playground_user SET display_name = 'Unquiet', username = 'p1', first_name = 'Quiet' WHERE id = ?",
+                    hidden);
+
+            assertThat(search("quiet")).containsExactly("newer", "p1");
         }
 
         @Test
@@ -138,6 +152,14 @@ class PeopleSearchRepositoryTest extends AbstractDataJpaTest {
 
             assertThat(search("alex")).isEqualTo(expected);
             assertThat(walk("alex", 2)).isEqualTo(expected);
+        }
+
+        @Test
+        void severalWords_allBeginningsBeforeAMiddle() {
+            person("p1", "Alexander Richardson", null, null);
+            person("p2", "Malex Richardson", null, null);
+
+            assertThat(search("ri alex")).containsExactly("p1", "p2");
         }
     }
 

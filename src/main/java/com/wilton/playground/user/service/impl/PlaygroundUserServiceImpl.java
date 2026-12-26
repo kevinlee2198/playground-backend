@@ -51,17 +51,28 @@ class PlaygroundUserServiceImpl implements PlaygroundUserService {
     private static final String SEARCH_RANK_SQL = """
                     (CASE
                         WHEN strpos(visible.names, '| ' || typed.text || ' |') > 0 THEN 4
-                        WHEN strpos(visible.names, ' ' || typed.text) > 0 THEN 2
+                        WHEN visible.names LIKE ALL (typed.beginnings) THEN 2
                         ELSE 0
                     END + CASE WHEN f.id IS NOT NULL THEN 1 ELSE 0 END)""";
 
     private static final String SEARCH_USERS_QUERY = """
                     SELECT u.id, SEARCH_RANK_SQL AS rank
-                    FROM playground_user u
-                    CROSS JOIN (SELECT search_text(:query) AS text) typed
-                    CROSS JOIN LATERAL (
-                        SELECT CASE WHEN length(typed.text) < 3 THEN '% ' ELSE '%' END || typed.text || '%' AS pattern
-                    ) searched
+                    FROM (
+                        SELECT
+                            max(text) AS text,
+                            array_agg('% ' || word || '%') AS beginnings,
+                            array_agg(
+                                CASE WHEN length(word) < 3 THEN '% ' ELSE '%' END || word || '%'
+                                ORDER BY length(word) DESC
+                            ) AS patterns
+                        FROM (
+                            SELECT DISTINCT text, word
+                            FROM search_text(:query) AS text
+                            CROSS JOIN string_to_table(text, ' ') AS word
+                        ) words
+                        HAVING max(text) <> ''
+                    ) typed
+                    CROSS JOIN playground_user u
                     LEFT JOIN follow f ON (
                         f.follower_id = :currentUserId AND f.following_id = u.id
                     )
@@ -74,9 +85,8 @@ class PlaygroundUserServiceImpl implements PlaygroundUserService {
                         END AS names
                     ) visible
                     WHERE u.id NOT IN (:excludedUserIds)
-                      AND typed.text <> ''
-                      AND (u.search_names || u.search_real_name) LIKE searched.pattern
-                      AND visible.names LIKE searched.pattern
+                      AND (u.search_names || u.search_real_name) LIKE typed.patterns[1]
+                      AND visible.names LIKE ALL (typed.patterns)
                     """.replace("SEARCH_RANK_SQL", SEARCH_RANK_SQL);
 
     private static final KeysetConfig<UserSearchResult> USER_SEARCH_KEYSET = KeysetConfig.builder(
