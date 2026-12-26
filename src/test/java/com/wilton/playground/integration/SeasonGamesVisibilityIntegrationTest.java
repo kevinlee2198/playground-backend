@@ -133,6 +133,30 @@ class SeasonGamesVisibilityIntegrationTest extends AbstractGameRecordingIntegrat
                 .isTrue();
     }
 
+    @Test
+    void aGamesTeams_areTheSameAsWhenItIsOpened() {
+        String gameId = schedule("PUBLIC", 0);
+        String teams = "participants(first: 5) { edges { node { ... on TeamInstance { id name } } } }";
+
+        List<Map<String, Object>> listed = graphQlTester
+                .document(
+                        "query { league(idOrSlug: \"%s\") { season(id: %s) { games(first: 5) { edges { node { %s } } } } } }"
+                                .formatted(leagueId, seasonId, teams))
+                .execute()
+                .path("league.season.games.edges[*].node.participants.edges[*].node")
+                .entityList(MAP)
+                .get();
+        List<Map<String, Object>> opened = graphQlTester
+                .document("query { game(id: %s) { %s } }".formatted(gameId, teams))
+                .execute()
+                .path("game.participants.edges[*].node")
+                .entityList(MAP)
+                .get();
+
+        assertThat(listed.stream().map(team -> team.get("name"))).containsExactlyInAnyOrder("Home", "Away");
+        assertThat(listed.equals(opened)).isTrue();
+    }
+
     private HttpGraphQlTester readerFor(Viewer viewer, Account participant, Account owner, List<String> gameIds) {
         if (viewer == Viewer.VISITOR) {
             return graphQlTester;
