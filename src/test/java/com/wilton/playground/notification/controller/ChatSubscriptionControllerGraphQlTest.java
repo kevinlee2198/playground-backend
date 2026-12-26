@@ -186,7 +186,7 @@ class ChatSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
         when(eventPublisher.events(any())).thenReturn(Flux.just(sent, updated));
         when(conversionService.convert(sent, ChatEventGraphQLDto.class)).thenReturn(sentDto);
         when(conversionService.convert(updated, ChatEventGraphQLDto.class)).thenReturn(updatedDto);
-        when(chatMessageService.getChatMessages(eq(Set.of(500L)), any(), any(), any()))
+        when(chatMessageService.getChatMessages(eq(Set.of(500L)), any(), any()))
                 .thenReturn(Window.from(List.of(message), ScrollPosition::offset, false));
         when(conversionService.convert(message, ChatMessageGraphQLDto.class)).thenReturn(messageDto);
 

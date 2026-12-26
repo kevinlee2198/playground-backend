@@ -4,7 +4,6 @@ import static com.wilton.playground.common.security.SecurityUtil.canUserPerformA
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.exception.ResourceNotFoundException;
-import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.security.ResourceAttributeEnricher;
 import com.wilton.playground.common.security.ResourceAttributeEnrichers;
@@ -153,12 +152,8 @@ class ChatMessageServiceImpl implements ChatMessageService {
     }
 
     @Override
-    public Window<ChatMessage> getChatMessages(
-            Set<Long> ids,
-            Scrollable scrollable,
-            PlaygroundPrincipal principal,
-            BlockedUserContext blockedUserContext) {
-        PermissionPrincipal permPrincipal = SecurityUtil.buildPrincipalWithBlockedIds(principal, blockedUserContext);
+    public Window<ChatMessage> getChatMessages(Set<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal) {
+        PermissionPrincipal permPrincipal = SecurityUtil.convertPlaygroundUserToPermissionPrincipal(principal);
         PlanResourcesResult plan = permissionService.planResources(permPrincipal, CHAT_MESSAGE_RESOURCE_NAME, "read");
         QueryPlanResult<ChatMessage> result = JpaQueryPlanAdapter.toSpecification(plan, CHAT_MESSAGE_ATTR_MAP);
 

@@ -1,7 +1,6 @@
 package com.wilton.playground.notification.service;
 
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.notification.domain.ChatMessage;
 import com.wilton.playground.notification.service.dto.SendChatMessageRequest;
@@ -13,8 +12,7 @@ import org.springframework.data.domain.Window;
 public interface ChatMessageService {
     Window<ChatMessage> getMessages(Long chatRoomId, Scrollable scrollable, PlaygroundPrincipal principal);
 
-    Window<ChatMessage> getChatMessages(
-            Set<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext);
+    Window<ChatMessage> getChatMessages(Set<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal);
 
     Set<Long> getLiveMediaMessageIds(Set<Long> ids);
 
