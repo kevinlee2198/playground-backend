@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -73,7 +74,7 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
     }
 
     @Test
-    void ownerLeftTheirTeam_editorRosterReplacementWithThem_playerLeftGame() {
+    void ownerLeftTheirTeam_editorCreatesATeamWithThem_playerLeftGame() {
         String gameId = loggerOnTeam1();
         Map<String, String> teams = teams(gameId);
         Account editor = editor(gameId);
@@ -81,9 +82,9 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
 
         assertRefused(
                 editor,
-                "updateGameParticipant(input: { teamInstance: { id: %s, userIds: [%s] } })"
-                        .formatted(teams.get("Rivals"), owner.id()));
-        assertThat(roster(teams.get("Rivals"))).isEmpty();
+                "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"Third\", userIds: [%s] } })"
+                        .formatted(UUID.randomUUID(), gameId, owner.id()));
+        assertThat(teams(gameId)).isEqualTo(teams);
         assertThat(selfRemovals(gameId)).containsExactly(owner.id());
     }
 
@@ -119,21 +120,6 @@ class RecordedGameGuardsIntegrationTest extends AbstractGameRecordingIntegration
         assertRefused(editor, addUserCall(teams.get("Aces"), editor));
         assertThat(roster(teams.get("Aces"))).isEmpty();
         assertThat(countFor("game_tag", gameId)).isZero();
-    }
-
-    @Test
-    void updateGameParticipants_sameTeamTwice_isRefused_nothingSaved() {
-        String gameId = loggerOnTeam1();
-        String hoopers = teams(gameId).get("Hoopers");
-
-        assertRefused(owner, """
-                updateGameParticipants(input: { teamInstances: { teamInstances: [
-                  { id: %s, name: "First", userIds: [] }, { id: %s, name: "Second" }
-                ] } })
-                """.formatted(hoopers, hoopers));
-
-        assertThat(teams(gameId)).containsOnlyKeys("Hoopers", "Rivals");
-        assertThat(roster(hoopers)).containsExactly(owner.id());
     }
 
     @Test

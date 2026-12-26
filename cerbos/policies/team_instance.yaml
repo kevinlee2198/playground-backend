@@ -15,7 +15,6 @@ resourcePolicy:
 
     - actions:
         - create
-        - update
         - delete
       effect: EFFECT_ALLOW
       derivedRoles:
@@ -24,7 +23,6 @@ resourcePolicy:
 
     - actions:
         - create
-        - update
         - delete
         - add_user
         - remove_user

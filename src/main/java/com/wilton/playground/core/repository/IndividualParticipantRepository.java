@@ -10,7 +10,6 @@ import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.ScrollPosition;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Window;
-import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -20,12 +19,6 @@ public interface IndividualParticipantRepository extends JpaRepository<Individua
     Optional<IndividualParticipant> findByGame_IdAndUserId(Long gameId, Long userId);
 
     long countByGame_Id(Long gameId);
-
-    @EntityGraph(attributePaths = "game")
-    Optional<IndividualParticipant> findWithGameById(Long id);
-
-    @EntityGraph(attributePaths = "game")
-    Window<IndividualParticipant> findWithGameByIdIn(Set<Long> ids, ScrollPosition position, Limit limit, Sort sort);
 
     /** Locks the participant until the transaction ends. Empty when the row was deleted while the lock waited. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
@@ -40,6 +33,8 @@ public interface IndividualParticipantRepository extends JpaRepository<Individua
     List<IndividualParticipant> findWithLockByGame_IdInOrderByIdAsc(Collection<Long> gameIds);
 
     Window<IndividualParticipant> findByGame_Id(Long gameId, ScrollPosition position, Limit limit, Sort sort);
+
+    List<IndividualParticipant> findByGame_IdIn(Collection<Long> gameIds);
 
     @Query("""
             SELECT ip.userId FROM IndividualParticipant ip
@@ -59,7 +54,6 @@ public interface IndividualParticipantRepository extends JpaRepository<Individua
     @Query("select distinct ip.game.id from IndividualParticipant ip where ip.id in :ids")
     Set<Long> findGameIdsByIdIn(@Param("ids") Collection<Long> ids);
 
-    @Query("select ip.id as id, ip.game.id as gameId, ip.userId as userId from IndividualParticipant ip"
-            + " where ip.id in :ids")
-    List<ParticipantAuthRow> findAuthRowsByIdIn(@Param("ids") Collection<Long> ids);
+    @Query("select ip.game.id as gameId, ip.userId as userId from IndividualParticipant ip where ip.id = :id")
+    Optional<ParticipantAuthRow> findAuthRowById(@Param("id") Long id);
 }

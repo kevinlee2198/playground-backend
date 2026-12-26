@@ -32,8 +32,7 @@ public class SportScoreInputGraphQLDtoToReportWithScoreInput
         if (source.pickleball() != null) {
             return new ReportWithScoreInput.Pickleball(toTeamScores(source.pickleball()));
         }
-        throw new ScoreValidationException(
-                ScoreErrorCode.SPORT_MISMATCH, "No sport branch set on SportScoreInput @oneOf payload");
+        throw new ScoreValidationException(ScoreErrorCode.SPORT_MISMATCH);
     }
 
     private static List<ReportWithScoreInput.TeamScore> toTeamScores(TeamScoresInputGraphQLDto source) {

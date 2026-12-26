@@ -138,16 +138,6 @@ class GameWriteGateTest {
                     .hasMessage("This game is read-only: its league or group is archived");
             assertThatCode(() -> lock.requireWritable(2L, GameWriteKind.START)).doesNotThrowAnyException();
         }
-
-        @Test
-        void parentLock_requireWritable_batch_oneReadOnlyGame_throwsGameReadOnly() {
-            GameParentLock lock = new GameParentLock(
-                    Map.of(7L, new GameParent(10L, null), 3L, new GameParent(11L, null)), Set.of(3L));
-            Map<Long, Set<GameWriteKind>> kindsByGameId =
-                    Map.of(7L, Set.of(GameWriteKind.SCORES), 3L, Set.of(GameWriteKind.SCORES));
-
-            assertThatThrownBy(() -> lock.requireWritable(kindsByGameId)).isInstanceOf(GameReadOnlyException.class);
-        }
     }
 
     @Nested

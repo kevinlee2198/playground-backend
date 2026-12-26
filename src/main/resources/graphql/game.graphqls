@@ -199,50 +199,32 @@ type VolleyballGameMetadata {
   winByTwo: Boolean
 }
 
-"""
-Sport-specific participant result data (scores, set wins, etc.).
-Clients branch on Game.sportType and use inline fragments for sport-specific fields.
-"""
-union ParticipantMetadata = BaseballParticipantMetadata | BasketballParticipantMetadata | TennisParticipantMetadata | FootballParticipantMetadata | PickleballParticipantMetadata | VolleyballParticipantMetadata
+"""A side's score. Its type is the kind of result the sport has."""
+union SideScore = PointsScore | SetsScore | TennisScore
 
-type BaseballParticipantMetadata {
-  score: Int!
+type PointsScore {
+  points: Int!
 }
 
-type BasketballParticipantMetadata {
-  score: Int!
-}
-
-type TennisParticipantMetadata {
+"""`sets` is empty when only the totals are known."""
+type SetsScore {
   setsWon: Int!
-  sets: [TennisSetScore!]!
+  sets: [SetPoints!]!
 }
 
-type TennisSetScore {
-  gamesWon: Int!
+"""`sets` is empty when only the totals are known."""
+type TennisScore {
+  setsWon: Int!
+  sets: [TennisSet!]!
+}
+
+type SetPoints {
+  points: Int!
+}
+
+type TennisSet {
+  games: Int!
   tiebreakPoints: Int
-}
-
-type FootballParticipantMetadata {
-  score: Int!
-}
-
-type PickleballParticipantMetadata {
-  gamesWon: Int!
-  games: [PickleballGameScore!]!
-}
-
-type PickleballGameScore {
-  pointsScored: Int!
-}
-
-type VolleyballParticipantMetadata {
-  setsWon: Int!
-  sets: [VolleyballSetScore!]!
-}
-
-type VolleyballSetScore {
-  pointsScored: Int!
 }
 
 """
@@ -293,7 +275,8 @@ type TeamInstance implements Node & GameParticipant {
   """
   roster: [GameUser!]!
   guests: [GuestParticipant!]!
-  metadata: ParticipantMetadata
+  """Null until a score is entered."""
+  score: SideScore
 }
 
 type IndividualParticipant implements Node & GameParticipant {
@@ -305,7 +288,8 @@ type IndividualParticipant implements Node & GameParticipant {
   Use __typename to distinguish; IDs are not globally unique across User and GuestParticipant.
   """
   participant: IndividualParticipantWho
-  metadata: ParticipantMetadata
+  """Null until a score is entered."""
+  score: SideScore
 }
 
 """
@@ -316,7 +300,8 @@ union IndividualParticipantWho = User | GuestParticipant | HiddenUser
 
 interface GameParticipant implements Node {
   id: ID!
-  metadata: ParticipantMetadata
+  """Null until a score is entered."""
+  score: SideScore
 }
 
 type GameParticipantEdge implements Edge {
@@ -373,8 +358,6 @@ type Game implements Node & HasLocation {
   startDay: Date
   """Null unless the result was entered after the game was played (logGame)."""
   recording: GameRecording
-  """False only on a game saved without a score and not scored since. Show "No score recorded" then."""
-  scoreRecorded: Boolean!
   """
   Accounts that removed themselves from this recorded game, who cannot be added back. Empty unless the viewer is the
   owner or an editor. Leaves out accounts you are in a block with (either of you blocked the other).
@@ -616,80 +599,6 @@ type AddGameParticipantResponse {
 }
 
 """
-Update a team instance.
-Fields not specified will not be updated.
-"""
-input UpdateTeamInstanceInput {
-  id: ID!
-  """
-  Omit to leave the name unchanged. An explicit null is refused.
-  """
-  name: String
-  description: String
-  """
-  Replaces the roster. At most 100 ids; more is rejected with a BAD_REQUEST error.
-  Nobody who is on another team of the game can be added, and nobody beyond the team size.
-  """
-  userIds: [ID!]
-  """
-  Sport-specific participant metadata (e.g. score).
-  If null will not be updated.
-  """
-  metadata: ParticipantMetadataInput
-}
-
-"""
-Update an individual participant.
-"""
-input UpdateIndividualParticipantInput {
-  id: ID!
-  """
-  Sport-specific participant metadata (e.g. score, sets won).
-  If null will not be updated.
-  """
-  metadata: ParticipantMetadataInput
-}
-
-"""
-Update a participant in a game.
-"""
-input UpdateGameParticipantInput @oneOf {
-  teamInstance: UpdateTeamInstanceInput
-  individual: UpdateIndividualParticipantInput
-}
-
-type UpdateGameParticipantResponse {
-  participant: GameParticipant!
-}
-
-"""
-Update multiple team instances. 1 to 20 entries; more is rejected with a BAD_REQUEST error.
-"""
-input UpdateTeamInstancesInput {
-  teamInstances: [UpdateTeamInstanceInput!]!
-}
-
-"""
-Update multiple individual participants.
-"""
-input UpdateIndividualParticipantsInput {
-  individuals: [UpdateIndividualParticipantInput!]!
-}
-
-"""
-Update multiple participants in a game.
-Schema enforces that all participants in a batch are the same type.
-"""
-input UpdateGameParticipantsInput @oneOf {
-  teamInstances: UpdateTeamInstancesInput
-  individuals: UpdateIndividualParticipantsInput
-}
-
-type UpdateGameParticipantsResponse {
-  participants: [GameParticipant!]!
-}
-
-"""
 Remove a team instance from a game.
 """
 input RemoveTeamInstanceInput {
@@ -852,59 +761,6 @@ input VolleyballGameMetadataInput {
   pointsPerSet: Int
   pointsPerFinalSet: Int
   winByTwo: Boolean
-}
-
-input BaseballParticipantMetadataInput {
-  score: Int!
-}
-
-input BasketballParticipantMetadataInput {
-  score: Int!
-}
-
-input TennisParticipantMetadataInput {
-  setsWon: Int!
-  sets: [TennisSetScoreInput!]!
-}
-
-input TennisSetScoreInput {
-  gamesWon: Int!
-  tiebreakPoints: Int
-}
-
-input FootballParticipantMetadataInput {
-  score: Int!
-}
-
-input PickleballParticipantMetadataInput {
-  gamesWon: Int!
-  games: [PickleballGameScoreInput!]!
-}
-
-input PickleballGameScoreInput {
-  pointsScored: Int!
-}
-
-input VolleyballParticipantMetadataInput {
-  setsWon: Int!
-  sets: [VolleyballSetScoreInput!]!
-}
-
-input VolleyballSetScoreInput {
-  pointsScored: Int!
-}
-
-"""
-Sport-specific participant metadata. Exactly one must be provided.
-Must match the game's sport type.
-"""
-input ParticipantMetadataInput @oneOf {
-  baseball: BaseballParticipantMetadataInput
-  basketball: BasketballParticipantMetadataInput
-  tennis: TennisParticipantMetadataInput
-  football: FootballParticipantMetadataInput
-  pickleball: PickleballParticipantMetadataInput
-  volleyball: VolleyballParticipantMetadataInput
 }
 
 """
@@ -1076,8 +932,8 @@ input LogGameSideInput {
   name: String
   """Singles: exactly 1. Doubles: 1 or 2, guests included. Other team sports: 0 to 50."""
   players: [GamePlayerInput!]!
-  """This side's final score, in the sport's usual fields. Give it for both sides or for neither ("Skip, no score")."""
-  score: ParticipantMetadataInput
+  """This side's final score. Give it for both sides or for neither ("Skip, no score")."""
+  score: SideScoreInput
 }
 
 input LogGameInput {
@@ -1134,6 +990,36 @@ input GameMetadataInput @oneOf {
   volleyball: VolleyballGameMetadataInput
 }
 
+input SaveGameScoreInput {
+  gameId: ID!
+  """Exactly two: one for each side."""
+  sides: [GameSideScoreInput!]!
+}
+
+input GameSideScoreInput {
+  participantId: ID!
+  score: SideScoreInput!
+}
+
+input SideScoreInput @oneOf {
+  points: Int
+  sets: [SetPointsInput!]
+  tennisSets: [TennisSetInput!]
+}
+
+input SetPointsInput {
+  points: Int!
+}
+
+input TennisSetInput {
+  games: Int!
+  tiebreakPoints: Int
+}
+
+type SaveGameScoreResponse {
+  game: Game!
+}
+
 input DeleteGameInput {
   id: ID!
 }
@@ -1175,7 +1061,7 @@ type EndGameResponse {
 }
 
 """
-Finalize game results. Participants can then no longer change scores, statistics or rosters. The Game's owner, its
+Finalize game results. Participants can then no longer change statistics or rosters. The Game's owner, its
 editors and the admins of its League or Group can still change what they could while it was COMPLETE, and can undo this
 with unfinalizeGameResults.
 """
@@ -1188,7 +1074,7 @@ type FinalizeGameResultsResponse {
 }
 
 """
-Reverse finalization, allowing participants to edit scores and statistics again.
+Reverse finalization, allowing participants to edit statistics again.
 """
 input UnfinalizeGameResultsInput {
   id: ID!
@@ -1211,6 +1097,7 @@ type CancelGameResponse {
 union CreateGameResult = CreateGameResponse | RefusedError
 union LogGameResult = LogGameResponse | RefusedError | InputError | RateLimitedError
 union UpdateGameResult = UpdateGameResponse | RefusedError | InputError
+union SaveGameScoreResult = SaveGameScoreResponse | RefusedError | InputError
 union DeleteGameResult = DeleteGameResponse | RefusedError
 union StartGameResult = StartGameResponse | RefusedError
 union EndGameResult = EndGameResponse | RefusedError
@@ -1218,8 +1105,6 @@ union FinalizeGameResultsResult = FinalizeGameResultsResponse | RefusedError
 union UnfinalizeGameResultsResult = UnfinalizeGameResultsResponse | RefusedError
 union CancelGameResult = CancelGameResponse | RefusedError
 union AddGameParticipantResult = AddGameParticipantResponse | RefusedError | InputError
-union UpdateGameParticipantResult = UpdateGameParticipantResponse | RefusedError | InputError
-union UpdateGameParticipantsResult = UpdateGameParticipantsResponse | RefusedError | InputError
 union RemoveGameParticipantResult = RemoveGameParticipantResponse | RefusedError
 union AddUserToTeamInstanceResult = AddUserToTeamInstanceResponse | RefusedError | InputError
 union AddGuestToTeamInstanceResult = AddGuestToTeamInstanceResponse | RefusedError | InputError
@@ -1313,14 +1198,10 @@ type GameCancelledEvent implements GameEvent {
   occurredAt: DateTime!
 }
 
-"""
-Emitted when a participant's score/metadata is updated.
-"""
+"""The score of the game was saved."""
 type GameScoreUpdatedEvent implements GameEvent {
   game: Game!
   occurredAt: DateTime!
-  """The participant whose score changed."""
-  participant: GameParticipant!
 }
 
 type GameParticipantAddedEvent implements GameEvent {

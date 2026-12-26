@@ -82,7 +82,7 @@ public class LogGameInputGraphQLDtoToLogGameRequest implements Converter<LogGame
                 side.players().stream()
                         .map(LogGameInputGraphQLDtoToLogGameRequest::player)
                         .toList(),
-                side.score());
+                side.score() == null ? null : new SideScoreInputGraphQLDtoToSideScoreRequest().convert(side.score()));
     }
 
     private static GamePlayerRequest player(GamePlayerInputGraphQLDto player) {

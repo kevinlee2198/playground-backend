@@ -71,9 +71,8 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void stranger_updateGameParticipant_withUserIds_whileTheGameRowIsLocked_isRefusedAtOnce() throws SQLException {
+        void stranger_addGameParticipant_teamWithUserIds_whileTheGameRowIsLocked_isRefusedAtOnce() throws SQLException {
             String gameId = createBasketballGame();
-            String teamId = createTeam(gameId);
 
             GraphQlTester.Response response;
             Duration elapsed;
@@ -85,11 +84,11 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
                     response = stranger.tester()
                             .document("""
                                     mutation {
-                                      updateGameParticipant(input: { teamInstance: { id: %s, userIds: [%s] } }) {
-                                        __typename
-                                      }
+                                      addGameParticipant(input: { teamInstance: {
+                                        requestId: "%s", gameId: %s, name: "Team", userIds: [%s]
+                                      } }) { __typename }
                                     }
-                                    """.formatted(teamId, other.id()))
+                                    """.formatted(UUID.randomUUID(), gameId, other.id()))
                             .execute();
                     elapsed = Duration.ofNanos(System.nanoTime() - start);
                 } finally {
@@ -202,57 +201,6 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
-        void owner_updateGameParticipant_rosterAddingABlockedAccount_rosterUnchanged() throws SQLException {
-            String teamId = createTeam(createBasketballGame());
-            assertTypename(
-                    owner, addUserCall(teamId, stranger), "addUserToTeamInstance", "AddUserToTeamInstanceResponse");
-            block(other, owner);
-
-            assertRefused(
-                    owner,
-                    "updateGameParticipant(input: { teamInstance: { id: %s, userIds: [%s, %s] } })"
-                            .formatted(teamId, stranger.id(), other.id()));
-            assertThat(roster(teamId)).containsExactly(stranger.id());
-        }
-
-        @Test
-        void owner_updateGameParticipants_rosterAddingABlockedAccount_rosterUnchanged() throws SQLException {
-            String gameId = createBasketballGame();
-            String firstTeamId = createTeam(gameId);
-            String secondTeamId = createTeam(gameId);
-            Account third = account("daa-third");
-            assertTypename(
-                    owner,
-                    addUserCall(firstTeamId, stranger),
-                    "addUserToTeamInstance",
-                    "AddUserToTeamInstanceResponse");
-            block(other, owner);
-
-            assertRefused(
-                    owner,
-                    ("updateGameParticipants(input: { teamInstances: { teamInstances: ["
-                                    + " { id: %s, userIds: [%s, %s] }, { id: %s, userIds: [%s] } ] } })")
-                            .formatted(firstTeamId, stranger.id(), third.id(), secondTeamId, other.id()));
-            assertThat(roster(firstTeamId)).containsExactly(stranger.id());
-            assertThat(roster(secondTeamId)).isEmpty();
-        }
-
-        @Test
-        void owner_replacesRoster_keepingAMemberWhoLaterBlockedTheOwner_succeeds() throws SQLException {
-            String teamId = createTeam(createBasketballGame());
-            assertTypename(owner, addUserCall(teamId, other), "addUserToTeamInstance", "AddUserToTeamInstanceResponse");
-            block(other, owner);
-
-            assertTypename(
-                    owner,
-                    "updateGameParticipant(input: { teamInstance: { id: %s, userIds: [%s, %s] } })"
-                            .formatted(teamId, other.id(), stranger.id()),
-                    "updateGameParticipant",
-                    "UpdateGameParticipantResponse");
-            assertThat(roster(teamId)).containsExactlyInAnyOrder(other.id(), stranger.id());
-        }
-
-        @Test
         void owner_addsTwoAccountsWhoBlockEachOther_succeeds() throws SQLException {
             String teamId = createTeam(createBasketballGame());
             block(stranger, other);
@@ -294,14 +242,20 @@ class DirectAddAdmissionIntegrationTest extends AbstractIntegrationTest {
     class UnknownAccounts {
 
         @Test
-        void owner_replacesRoster_oneUnknownAmongExisting_isRefused_nothingSaved() throws SQLException {
-            String teamId = createTeam(createBasketballGame());
+        void owner_createsATeam_oneUnknownAmongExisting_isRefused_nothingSaved() throws SQLException {
+            String gameId = createBasketballGame();
 
             assertRefused(
                     owner,
-                    "updateGameParticipant(input: { teamInstance: { id: %s, userIds: [%s, %s, %s] } })"
-                            .formatted(teamId, other.id(), unknownAccount().id(), stranger.id()));
-            assertThat(roster(teamId)).isEmpty();
+                    "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"Team\", userIds: [%s, %s, %s] } })"
+                            .formatted(
+                                    UUID.randomUUID(),
+                                    gameId,
+                                    other.id(),
+                                    unknownAccount().id(),
+                                    stranger.id()));
+            assertThat(ids("select id from team_instance where game_id = ?", gameId))
+                    .isEmpty();
             awaitEventPublicationsDrained();
             awaitNotificationCount(other.tester(), 0);
             awaitNotificationCount(stranger.tester(), 0);

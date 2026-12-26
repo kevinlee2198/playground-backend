@@ -39,17 +39,16 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      * before its cascade deletes the child rows, and changes of the owner or the editors, which write no {@code game}
      * row but decide on the members the lock protects. Sending game invitations takes it too, so that two
      * senders never insert invitations to one game at the same time. Roster writers (adds through
-     * {@code UserRosterCommands}, guests added to a team, member removal, roster replacement, team and individual
+     * {@code UserRosterCommands}, guests added to a team, member removal, team and individual
      * deletes) and score writers take this lock before loading any team instance or participant. The mutations
      * on game participants, a league's result report and its roster refresh authorize on scalar rows before taking it, so
      * that a caller without rights does not wait for a game, and again after it, with the caller's roles read again
      * ({@code PlaygroundPrincipal.getAttribute} keeps none in a transaction that can write). The other league writes of
-     * a game (confirming, disputing and voiding a result, rescheduling, forfeiting) and the changes of the game itself
-     * authorize only after it. The methods of
+     * a game (confirming, disputing and voiding a result, rescheduling, forfeiting) and the changes of the game itself,
+     * its score included, authorize only after it. The methods of
      * {@code GameParticipantService} that create a team or an individual participant do not take it: their callers
      * hold it or inserted the game in the same transaction.
-     * An add to a team and a roster replacement listing user ids, single or batch, take the parent locks of all their
-     * games, then all their games and then all their teams, each in ascending id order, before any admission read; the
+     * An add to a team takes the parent lock, then the game and then the team, before any admission read; the
      * service repeats the three in the same transaction. {@code deleteSeason} locks league →
      * season → games (id order), and then the season's {@code league_team} rows and their rosters, which its delete
      * cascades to. A league archive locks league → games (id order) → seasons, the inverse of
@@ -62,11 +61,12 @@ public interface GameRepository extends JpaRepository<Game, Long>, JpaSpecificat
      *
      * <p>Lock order: parent (league or group, share) → game_series (group side) → season ({@code deleteSeason} only) →
      * game (ascending id when several) → game_member → game_result → team_instance → team members and guests →
-     * individual_participant → occurrence_rsvp rows of the game → stats rows → game_tag / game_self_removal /
+     * individual_participant → occurrence_rsvp rows of the game → score rows ({@code points_score},
+     * {@code sets_score}, {@code tennis_score} and their sets) → stats rows → game_tag / game_self_removal /
      * game_add_notice → game_invitation → game_media → game_revision (last, at commit, ascending id,
-     * {@link #raiseRevisions}). An update of teams locks their {@code team_instance} rows (ascending id) before
-     * loading them. A delete of teams locks these rows the same way; the rows of the teams' members and guests go
-     * after them, with the teams. A delete of individual participants locks their rows (ascending id).
+     * {@link #raiseRevisions}). A score save locks the game's sides (ascending id) before loading them.
+     * A delete of teams locks their {@code team_instance} rows the same way; the rows of the teams' members and
+     * guests go after them, with the teams. A delete of individual participants locks their rows (ascending id).
      * {@code deleteGame} locks these rows right after the game, before its cascade loads them: team_instance →
      * individual_participant → game_invitation → game_media, each in ascending id order. The rows of team members and
      * guests and of {@code game_member} go after them, with the cascade. Accepting, declining and cancelling a game

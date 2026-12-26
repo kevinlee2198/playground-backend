@@ -1,11 +1,9 @@
 package com.wilton.playground.core.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.tuple;
 
 import com.wilton.playground.common.repository.AbstractDataJpaTest;
 import jakarta.persistence.EntityManager;
-import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -37,23 +35,24 @@ class IndividualParticipantRepositoryTest extends AbstractDataJpaTest {
     }
 
     @Test
-    void findAuthRowsByIdIn_returnsIdGameAndUser_guestRowHasANullUser() {
+    void findAuthRowById_returnsGameAndUser_guestRowHasANullUser() {
         insertUser();
         long gameId = insertGame();
         long otherGameId = insertGame();
         long playerRow = insertRow(gameId, "user_id", USER_ID);
-        long guestRow = insertRow(gameId, "guest_participant_id", insertGuest("Dave"));
-        long otherRow = insertRow(otherGameId, "user_id", USER_ID);
+        long guestRow = insertRow(otherGameId, "guest_participant_id", insertGuest("Dave"));
         entityManager.flush();
         entityManager.clear();
 
-        List<ParticipantAuthRow> rows =
-                individualParticipantRepository.findAuthRowsByIdIn(List.of(playerRow, guestRow));
-
-        assertThat(rows)
-                .extracting(ParticipantAuthRow::getId, ParticipantAuthRow::getGameId, ParticipantAuthRow::getUserId)
-                .containsExactlyInAnyOrder(tuple(playerRow, gameId, USER_ID), tuple(guestRow, gameId, null));
-        assertThat(rows).extracting(ParticipantAuthRow::getId).doesNotContain(otherRow);
+        assertThat(individualParticipantRepository.findAuthRowById(playerRow))
+                .get()
+                .extracting(ParticipantAuthRow::getGameId, ParticipantAuthRow::getUserId)
+                .containsExactly(gameId, USER_ID);
+        assertThat(individualParticipantRepository.findAuthRowById(guestRow))
+                .get()
+                .extracting(ParticipantAuthRow::getGameId, ParticipantAuthRow::getUserId)
+                .containsExactly(otherGameId, null);
+        assertThat(individualParticipantRepository.findAuthRowById(999_999L)).isEmpty();
     }
 
     @Test

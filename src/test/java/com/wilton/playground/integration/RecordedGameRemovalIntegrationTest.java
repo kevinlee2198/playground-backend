@@ -81,9 +81,7 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
 
         assertThat(countFor("individual_participant", gameId)).isOne();
         assertThat(jdbcTemplate.queryForObject(
-                        "SELECT count(*) FROM tennis_individual_metadata WHERE individual_participant_id = ?",
-                        Long.class,
-                        rowId))
+                        "SELECT count(*) FROM tennis_score WHERE individual_participant_id = ?", Long.class, rowId))
                 .isZero();
         assertThat(setScores(rowId)).isEmpty();
         assertThat(selfRemovals(gameId)).containsExactly(owner.id());
@@ -143,20 +141,6 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
     }
 
     @Test
-    void owner_leavesThemselvesOutOfARosterReplacement_recorded() {
-        String gameId = scoredBasketball();
-        Map<String, String> teams = teams(gameId);
-        saveOwnStats(owner, StatsMutation.BASKETBALL, gameId, "assists: 2");
-
-        assertThat(mutationTypename(owner, rosterCall(teams.get("A"), "[]")))
-                .isEqualTo("UpdateGameParticipantResponse");
-
-        assertThat(roster(teams.get("A"))).isEmpty();
-        assertThat(statsCount(BASKETBALL_STATS, owner, gameId)).isZero();
-        assertThat(selfRemovals(gameId)).containsExactly(owner.id());
-    }
-
-    @Test
     void owner_deletesTheirOwnTeam_recorded() {
         String gameId = scoredBasketball();
         Map<String, String> teams = teams(gameId);
@@ -168,29 +152,6 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
 
         assertThat(teams(gameId)).containsOnlyKeys("B");
         assertThat(statsCount(BASKETBALL_STATS, owner, gameId)).isZero();
-        assertThat(selfRemovals(gameId)).containsExactly(owner.id());
-    }
-
-    @Test
-    void owner_clearsTheirTeamWithUserIdsNull_statsGone_tagsGone_recorded() {
-        String gameId = scoredBasketball();
-        Map<String, String> teams = teams(gameId);
-        Account editor = editorOn(gameId, teams.get("A"));
-        saveOwnStats(owner, StatsMutation.BASKETBALL, gameId, "assists: 2");
-        saveOwnStats(editor, StatsMutation.BASKETBALL, gameId, "assists: 4");
-        jdbcTemplate.update(
-                "INSERT INTO game_tag (game_id, user_id, tagged_by_id) VALUES (?, ?, ?)",
-                Long.parseLong(gameId),
-                editor.id(),
-                owner.id());
-
-        assertThat(mutationTypename(owner, rosterCall(teams.get("A"), "null")))
-                .isEqualTo("UpdateGameParticipantResponse");
-
-        assertThat(roster(teams.get("A"))).isEmpty();
-        assertThat(statsCount(BASKETBALL_STATS, owner, gameId)).isZero();
-        assertThat(statsCount(BASKETBALL_STATS, editor, gameId)).isZero();
-        assertThat(countFor("game_tag", gameId)).isZero();
         assertThat(selfRemovals(gameId)).containsExactly(owner.id());
     }
 
@@ -215,8 +176,8 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
         Map<String, String> teams = teams(gameId);
         saveOwnStats(owner, StatsMutation.BASKETBALL, gameId, "assists: 2");
 
-        assertThat(mutationTypename(owner, rosterCall(teams.get("A"), "[]")))
-                .isEqualTo("UpdateGameParticipantResponse");
+        assertThat(mutationTypename(owner, removeUserCall(teams.get("A"), owner)))
+                .isEqualTo("RemoveUserFromTeamInstanceResponse");
         assertThat(mutationTypename(owner, addUserCall(teams.get("B"), owner)))
                 .isEqualTo("AddUserToTeamInstanceResponse");
 
@@ -359,8 +320,9 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
 
     private List<Map<String, Object>> setScores(Long rowId) {
         return jdbcTemplate.queryForList(
-                "SELECT set_number, games_won FROM tennis_set_score WHERE tennis_individual_metadata_id = ?"
-                        + " ORDER BY set_number",
+                "SELECT s.set_number, s.games FROM tennis_score_set s"
+                        + " JOIN tennis_score t ON t.id = s.tennis_score_id"
+                        + " WHERE t.individual_participant_id = ? ORDER BY s.set_number",
                 rowId);
     }
 
@@ -382,9 +344,7 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
 
     private Integer teamScore(String teamId) {
         return jdbcTemplate.queryForObject(
-                "SELECT score FROM basketball_team_metadata WHERE team_instance_id = ?",
-                Integer.class,
-                Long.parseLong(teamId));
+                "SELECT points FROM points_score WHERE team_instance_id = ?", Integer.class, Long.parseLong(teamId));
     }
 
     private List<Long> selfRemovals(String gameId) {
@@ -413,9 +373,5 @@ class RecordedGameRemovalIntegrationTest extends AbstractGameRecordingIntegratio
 
     private static String addUserCall(String teamId, Account account) {
         return "addUserToTeamInstance(input: { teamInstanceId: %s, userId: %s })".formatted(teamId, account.id());
-    }
-
-    private static String rosterCall(String teamId, String userIds) {
-        return "updateGameParticipant(input: { teamInstance: { id: %s, userIds: %s } })".formatted(teamId, userIds);
     }
 }

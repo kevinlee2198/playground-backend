@@ -1,6 +1,7 @@
 package com.wilton.playground.integration;
 
 import static com.wilton.playground.integration.ArchiveRaceSupport.withoutWaiting;
+import static com.wilton.playground.integration.ScoreFixtures.savePoints;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.wilton.playground.core.repository.GameRepository;
@@ -166,24 +167,9 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
     void confirmThenScoreEdit_editSeesFinalized_audited() throws Exception {
         fixtures.reportWithScore(owner, gameId, homeTi, 3, awayTi, 1);
 
-        List<String> outcome = race(() -> confirm(), () -> setScore(owner, homeTi, 0));
+        List<String> outcome = race(() -> confirm(), () -> savePoints(owner, gameId, homeTi, 0, awayTi, 1));
 
-        assertThat(outcome).containsExactly("ConfirmGameResultResponse", "UpdateGameParticipantResponse");
-        assertThat(gameStatus()).isEqualTo("FINALIZED");
-        assertThat(auditActions()).containsExactly("SCORE_EDIT");
-    }
-
-    @Test
-    void confirmThenBatchScoreEdit_editSeesFinalized_audited() throws Exception {
-        fixtures.reportWithScore(owner, gameId, homeTi, 3, awayTi, 1);
-        String scoreboardSave = ("teamInstances: { teamInstances: ["
-                        + " { id: %s, metadata: { basketball: { score: 0 } } },"
-                        + " { id: %s, metadata: { basketball: { score: 1 } } } ] }")
-                .formatted(homeTi, awayTi);
-
-        List<String> outcome = race(() -> confirm(), () -> typename(owner, "updateGameParticipants", scoreboardSave));
-
-        assertThat(outcome).containsExactly("ConfirmGameResultResponse", "UpdateGameParticipantsResponse");
+        assertThat(outcome).containsExactly("ConfirmGameResultResponse", "SaveGameScoreResponse");
         assertThat(gameStatus()).isEqualTo("FINALIZED");
         assertThat(auditActions()).containsExactly("SCORE_EDIT");
     }
@@ -214,24 +200,11 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
     void scoreEditToTieThenConfirm_confirmRejectsTie() throws Exception {
         fixtures.reportWithScore(owner, gameId, homeTi, 3, awayTi, 1);
 
-        List<String> outcome = race(() -> setScore(owner, homeTi, 1), () -> confirm());
+        List<String> outcome = race(() -> savePoints(owner, gameId, homeTi, 1, awayTi, 1), () -> confirm());
 
-        assertThat(outcome).containsExactly("UpdateGameParticipantResponse", "ScoreNotEnteredError");
+        assertThat(outcome).containsExactly("SaveGameScoreResponse", "ScoreNotEnteredError");
         assertThat(gameStatus()).isEqualTo("SCHEDULED");
         assertThat(confirmedAt()).isNull();
-    }
-
-    @Test
-    void batchScoreEdits_oppositeGameOrder_noDeadlock() throws Exception {
-        String gameId2 = fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, "PUBLIC");
-        assertThat(Long.valueOf(gameId)).isLessThan(Long.valueOf(gameId2));
-        String homeTi2 = fixtures.teamInstanceId(gameId2, "Reds");
-
-        List<String> outcome = race(
-                () -> typename(owner, "updateGameParticipants", batchScores(homeTi, homeTi2)),
-                () -> typename(owner, "updateGameParticipants", batchScores(homeTi2, homeTi)));
-
-        assertThat(outcome).containsExactly("UpdateGameParticipantsResponse", "UpdateGameParticipantsResponse");
     }
 
     @ParameterizedTest
@@ -268,7 +241,7 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
         "ROSTER_REFRESH,LEAGUE_ADMIN"
     })
     void aCallerWhoLosesTheRoleWhileWaiting_isRefused(LeagueWrite write, LeagueStanding standing) throws Exception {
-        assertThat(setScore(owner, homeTi, 3)).isEqualTo("UpdateGameParticipantResponse");
+        assertThat(savePoints(owner, gameId, homeTi, 3, awayTi, 0)).isEqualTo("SaveGameScoreResponse");
         jdbcTemplate.update("update league_team set name = 'Crimson' where id = ?", Long.valueOf(redsId));
         HttpGraphQlTester caller = provisionedTester("glc-caller");
         Long callerId = getCurrentUserId(caller);
@@ -314,11 +287,11 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
         assertThat(resultRows()).isZero();
         assertThat(gameRevision(owner, gameId)).isEqualTo(before);
         assertThat(jdbcTemplate.queryForMap(
-                        "select ti.name, m.score from team_instance ti"
-                                + " join basketball_team_metadata m on m.team_instance_id = ti.id where ti.id = ?",
+                        "select ti.name, s.points from team_instance ti"
+                                + " join points_score s on s.team_instance_id = ti.id where ti.id = ?",
                         Long.valueOf(homeTi)))
                 .containsEntry("name", "Reds")
-                .containsEntry("score", 3);
+                .containsEntry("points", 3);
     }
 
     private String send(HttpGraphQlTester caller, LeagueWrite write) {
@@ -402,20 +375,6 @@ class GameLockConcurrencyIntegrationTest extends AbstractIntegrationTest {
 
     private String cancel() {
         return typename(owner, "cancelGame", "gameId: \"%s\"".formatted(gameId));
-    }
-
-    private String setScore(HttpGraphQlTester tester, String teamInstanceId, int score) {
-        return typename(
-                tester,
-                "updateGameParticipant",
-                "teamInstance: { id: %s, metadata: { basketball: { score: %d } } }".formatted(teamInstanceId, score));
-    }
-
-    private static String batchScores(String firstTeamInstanceId, String secondTeamInstanceId) {
-        return ("teamInstances: { teamInstances: ["
-                        + " { id: %s, metadata: { basketball: { score: 2 } } },"
-                        + " { id: %s, metadata: { basketball: { score: 2 } } } ] }")
-                .formatted(firstTeamInstanceId, secondTeamInstanceId);
     }
 
     private String typename(HttpGraphQlTester tester, String mutation, String inputFields) {

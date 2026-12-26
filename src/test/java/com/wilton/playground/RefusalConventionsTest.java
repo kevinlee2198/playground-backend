@@ -87,12 +87,6 @@ class RefusalConventionsTest {
                     "GameRecordingServiceImpl.requireStoredRule creates IllegalStateException",
                     "the settings just saved have another format than the ones asked for"),
             entry(
-                    "ParticipantMetadataServiceImpl.createIndividualMetadata creates UnsupportedOperationException",
-                    "a player on their own in a sport that is played in teams only"),
-            entry(
-                    "ParticipantMetadataServiceImpl.updateIndividualMetadata creates UnsupportedOperationException",
-                    "a player on their own in a sport that is played in teams only"),
-            entry(
                     "RosterResources.assertAllPermitted creates IllegalArgumentException",
                     "a caller that checks nothing would pass as permitted"),
             entry(

@@ -191,7 +191,9 @@ class LeagueScheduleController {
     }
 
     private TeamInstanceGraphQLDto toTeamInstanceDto(TeamInstance teamInstance) {
-        return conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
+        TeamInstanceGraphQLDto dto = conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class);
+        dto.setSportType(teamInstance.getGame().getSportType());
+        return dto;
     }
 
     private CreateScheduledGameResult mapCreateScheduledGameError(Exception e, Long leagueId, Long seasonId) {

@@ -57,25 +57,6 @@ resourcePolicy:
               - expr: has(request.resource.attr.game_recorded) && request.resource.attr.game_recorded == false
 
     - actions:
-        - update
-      effect: EFFECT_ALLOW
-      derivedRoles:
-        - game_owner
-        - game_editor
-
-    - actions:
-        - update
-      effect: EFFECT_ALLOW
-      roles:
-        - user
-      condition:
-        match:
-          all:
-            of:
-              - expr: request.resource.attr.game_status != "FINALIZED"
-              - expr: request.resource.attr.participant_user_id == request.principal.id
-
-    - actions:
         - delete
       effect: EFFECT_ALLOW
       derivedRoles:

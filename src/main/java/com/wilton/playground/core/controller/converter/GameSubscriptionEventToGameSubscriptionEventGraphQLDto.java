@@ -43,9 +43,7 @@ public class GameSubscriptionEventToGameSubscriptionEventGraphQLDto
             case GameResultsUnfinalizedEvent e -> new GameResultsUnfinalizedEventGraphQLDto(e.gameId(), e.occurredAt());
             case GameResultChangedEvent e -> new GameResultChangedEventGraphQLDto(e.gameId(), e.occurredAt());
             case GameCancelledEvent e -> new GameCancelledEventGraphQLDto(e.gameId(), e.occurredAt());
-            case GameScoreUpdatedEvent e ->
-                new GameScoreUpdatedEventGraphQLDto(
-                        e.gameId(), e.occurredAt(), e.participantId(), e.participationType());
+            case GameScoreUpdatedEvent e -> new GameScoreUpdatedEventGraphQLDto(e.gameId(), e.occurredAt());
             case GameParticipantAddedEvent e ->
                 new GameParticipantAddedEventGraphQLDto(
                         e.gameId(), e.occurredAt(), e.participantId(), e.participationType());

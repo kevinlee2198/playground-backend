@@ -492,37 +492,6 @@ class BlockedUsersOnSharedGamesIntegrationTest extends AbstractGameRecordingInte
     }
 
     @Test
-    void updateGameParticipant_renameOnly_responseRosterHidesTheBlocked() {
-        String homeId = homeWithViewerAndMember();
-        block(owner, member);
-
-        Map<String, Object> payload = mutationResponse(
-                owner,
-                "updateGameParticipant(input: { teamInstance: { id: %s, name: \"Renamed\" } })".formatted(homeId),
-                "UpdateGameParticipantResponse",
-                "participant { ... on TeamInstance { " + TEAM_ROSTER + " } }");
-
-        assertVisibleThenHidden(rosterEntries(map(payload.get("participant"))), viewer, member);
-    }
-
-    @Test
-    void updateGameParticipants_scoreOnly_responseRosterHidesTheBlocked() {
-        String homeId = homeWithViewerAndMember();
-        block(member, owner);
-
-        Map<String, Object> payload = mutationResponse(
-                owner,
-                "updateGameParticipants(input: { teamInstances: { teamInstances: [{ id: %s, metadata: { basketball: { score: 10 } } }] } })"
-                        .formatted(homeId),
-                "UpdateGameParticipantsResponse",
-                "participants { ... on TeamInstance { " + TEAM_ROSTER + " } }");
-
-        List<?> participants = (List<?>) payload.get("participants");
-        assertThat(participants.size()).as("participants returned").isEqualTo(1);
-        assertVisibleThenHidden(rosterEntries(map(participants.getFirst())), viewer, member);
-    }
-
-    @Test
     void refreshTeamInstanceFromTeam_leagueAdminWithARosteredBlocker_responseHidesThem() {
         LeagueTestFixtures leagues = new LeagueTestFixtures(owner.tester());
         String leagueId = leagues.createLeague(leagues.createOrganization("Blocked Org"), "Blocked League", "PUBLIC");

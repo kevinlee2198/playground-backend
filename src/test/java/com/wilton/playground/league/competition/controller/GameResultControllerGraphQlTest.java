@@ -134,7 +134,7 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
         when(gameResultService.report(eq(GAME_ID), any(PlaygroundPrincipal.class)))
-                .thenThrow(new ScoreNotEnteredException(GAME_ID));
+                .thenThrow(new ScoreNotEnteredException());
 
         graphQlTester
                 .document("""
@@ -307,7 +307,7 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
         stubScoresConverter();
         when(gameResultService.reportWithScore(
                         eq(GAME_ID), any(ReportWithScoreInput.class), any(PlaygroundPrincipal.class)))
-                .thenThrow(new ScoreValidationException(ScoreErrorCode.SPORT_MISMATCH, "Sport mismatch"));
+                .thenThrow(new ScoreValidationException(ScoreErrorCode.SPORT_MISMATCH));
 
         graphQlTester
                 .document("""
@@ -344,7 +344,7 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
         stubScoresConverter();
         when(gameResultService.reportWithScore(
                         eq(GAME_ID), any(ReportWithScoreInput.class), any(PlaygroundPrincipal.class)))
-                .thenThrow(new ScoreValidationException(ScoreErrorCode.WRONG_TEAM_COUNT, "Need exactly 2 teams"));
+                .thenThrow(new ScoreValidationException(ScoreErrorCode.WRONG_TEAM_COUNT));
 
         graphQlTester
                 .document("""
@@ -373,15 +373,14 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void reportGameResultWithScore_negativeScore_returnsTeamScoreError() {
+    void reportGameResultWithScore_scoreOutOfRange_returnsTeamScoreError() {
         PlaygroundPrincipal p = TestConstants.principal1();
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
         stubScoresConverter();
         when(gameResultService.reportWithScore(
                         eq(GAME_ID), any(ReportWithScoreInput.class), any(PlaygroundPrincipal.class)))
-                .thenThrow(
-                        new TeamScoreException(ScoreErrorCode.NEGATIVE_SCORE, TEAM_INSTANCE_ID, "Score must be >= 0"));
+                .thenThrow(new TeamScoreException(ScoreErrorCode.OUT_OF_RANGE, TEAM_INSTANCE_ID));
 
         graphQlTester
                 .document("""
@@ -404,7 +403,7 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("TeamScoreError")
                 .path("reportGameResultWithScore.code")
                 .entity(String.class)
-                .isEqualTo("NEGATIVE_SCORE")
+                .isEqualTo("OUT_OF_RANGE")
                 .path("reportGameResultWithScore.gameId")
                 .entity(String.class)
                 .isEqualTo("200")
@@ -421,7 +420,7 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
         stubScoresConverter();
         when(gameResultService.reportWithScore(
                         eq(GAME_ID), any(ReportWithScoreInput.class), any(PlaygroundPrincipal.class)))
-                .thenThrow(new TeamScoreException(ScoreErrorCode.DUPLICATE_TEAM, TEAM_INSTANCE_ID, "Duplicate team"));
+                .thenThrow(new TeamScoreException(ScoreErrorCode.DUPLICATE_TEAM, TEAM_INSTANCE_ID));
 
         graphQlTester
                 .document("""
@@ -458,8 +457,7 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
         stubScoresConverter();
         when(gameResultService.reportWithScore(
                         eq(GAME_ID), any(ReportWithScoreInput.class), any(PlaygroundPrincipal.class)))
-                .thenThrow(
-                        new TeamScoreException(ScoreErrorCode.TEAM_NOT_ON_GAME, TEAM_INSTANCE_ID, "Team not on game"));
+                .thenThrow(new TeamScoreException(ScoreErrorCode.TEAM_NOT_ON_GAME, TEAM_INSTANCE_ID));
 
         graphQlTester
                 .document("""
@@ -496,7 +494,7 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
         stubScoresConverter();
         when(gameResultService.reportWithScore(
                         eq(GAME_ID), any(ReportWithScoreInput.class), any(PlaygroundPrincipal.class)))
-                .thenThrow(new ScoreNotEnteredException(GAME_ID));
+                .thenThrow(new ScoreNotEnteredException());
 
         graphQlTester
                 .document("""
@@ -639,7 +637,7 @@ class GameResultControllerGraphQlTest extends AbstractGraphQlTest {
         setAuthentication(p);
         stubNoBlockedUsers(p.id());
         when(gameResultService.confirm(eq(GAME_ID), any(PlaygroundPrincipal.class)))
-                .thenThrow(new ScoreNotEnteredException(GAME_ID));
+                .thenThrow(new ScoreNotEnteredException());
 
         graphQlTester
                 .document("""

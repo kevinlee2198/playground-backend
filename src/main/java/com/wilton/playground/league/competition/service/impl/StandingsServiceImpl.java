@@ -1,6 +1,8 @@
 package com.wilton.playground.league.competition.service.impl;
 
-import com.wilton.playground.core.service.GameOutcomeService;
+import com.wilton.playground.core.domain.score.GameScoreResult;
+import com.wilton.playground.core.domain.score.GameScoreResult.Winner;
+import com.wilton.playground.core.service.GameScoreService;
 import com.wilton.playground.league.competition.domain.LeagueTeam;
 import com.wilton.playground.league.competition.repository.GameResultRepository;
 import com.wilton.playground.league.competition.repository.LeagueTeamRepository;
@@ -14,7 +16,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,7 +30,7 @@ class StandingsServiceImpl implements StandingsService {
 
     private static final String FORFEITED = "FORFEITED";
     private static final String FORFEIT_WITHOUT_RESULT = "FORFEIT_WITHOUT_RESULT";
-    private static final String CONFIRMED_TIE = "CONFIRMED_TIE";
+    private static final String NO_WINNER = "NO_WINNER";
 
     private static final Comparator<StandingRow> DISPLAY_ORDER = Comparator.comparing(
                     StandingRow::winPct, Comparator.nullsLast(Comparator.<Double>reverseOrder()))
@@ -39,16 +40,16 @@ class StandingsServiceImpl implements StandingsService {
             .thenComparing(StandingRow::teamId);
 
     private final GameResultRepository gameResultRepository;
-    private final GameOutcomeService gameOutcomeService;
+    private final GameScoreService gameScoreService;
     private final LeagueTeamRepository leagueTeamRepository;
 
     @Autowired
     StandingsServiceImpl(
             GameResultRepository gameResultRepository,
-            GameOutcomeService gameOutcomeService,
+            GameScoreService gameScoreService,
             LeagueTeamRepository leagueTeamRepository) {
         this.gameResultRepository = gameResultRepository;
-        this.gameOutcomeService = gameOutcomeService;
+        this.gameScoreService = gameScoreService;
         this.leagueTeamRepository = leagueTeamRepository;
     }
 
@@ -68,8 +69,8 @@ class StandingsServiceImpl implements StandingsService {
             }
         }
 
-        Map<Long, Optional<Long>> winnersByGameId =
-                nonForfeitGameIds.isEmpty() ? Map.of() : gameOutcomeService.getGameWinners(nonForfeitGameIds);
+        Map<Long, GameScoreResult> resultsByGameId =
+                nonForfeitGameIds.isEmpty() ? Map.of() : gameScoreService.resultsOf(nonForfeitGameIds);
 
         Map<Long, TeamStats> statsByTeamId = new HashMap<>();
         for (Map.Entry<Long, List<StandingsRawRow>> entry : rowsByGameId.entrySet()) {
@@ -80,15 +81,14 @@ class StandingsServiceImpl implements StandingsService {
             }
 
             boolean forfeited = FORFEITED.equals(gameRows.get(0).getGameStatus());
-            Long winnerTeamInstanceId = forfeited
-                    ? gameRows.get(0).getForfeitWinnerTeamInstanceId()
-                    : winnersByGameId.getOrDefault(gameId, Optional.empty()).orElse(null);
+            Long winnerTeamInstanceId = null;
+            if (forfeited) {
+                winnerTeamInstanceId = gameRows.get(0).getForfeitWinnerTeamInstanceId();
+            } else if (resultsByGameId.get(gameId) instanceof Winner(Long teamInstanceId)) {
+                winnerTeamInstanceId = teamInstanceId;
+            }
             if (winnerTeamInstanceId == null) {
-                log.warn(
-                        "standings_game_excluded seasonId={} gameId={} reason={}",
-                        seasonId,
-                        gameId,
-                        forfeited ? FORFEIT_WITHOUT_RESULT : CONFIRMED_TIE);
+                log.warn("standings_game_excluded reason={}", forfeited ? FORFEIT_WITHOUT_RESULT : NO_WINNER);
                 continue;
             }
 

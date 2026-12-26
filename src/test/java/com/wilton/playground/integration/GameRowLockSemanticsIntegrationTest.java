@@ -115,33 +115,32 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
     }
 
     @Test
-    void singlesScoreUpdate_onAStandaloneGame_waitsOnTheGameLock() throws Exception {
-        Long participantId = addOwnerAsPlayer(gameId);
-
-        try (ExecutorService pool = Executors.newSingleThreadExecutor();
-                GameRowLockGate gate = new GameRowLockGate(transactionManager, gameRepository, jdbc, gameId)) {
-            gate.hold();
-            Future<String> update = pool.submit(() -> updateSinglesScore(participantId));
-            gate.awaitWaiterOn(SINGLE_GAME_LOCK);
-            gate.release();
-
-            assertThat(update.get(WAITER_SECONDS, TimeUnit.SECONDS)).isEqualTo("UpdateGameParticipantResponse");
-        }
+    void singlesScoreSave_onAStandaloneGame_waitsOnTheGameLock() throws Exception {
+        assertScoreSaveWaitsOnTheGameLock(gameId, addOwnerAsPlayer(gameId));
     }
 
     @Test
-    void singlesScoreUpdate_onAGroupGame_waitsOnTheGameLock() throws Exception {
+    void singlesScoreSave_onAGroupGame_waitsOnTheGameLock() throws Exception {
         Long groupGameId = groupSinglesGameWithTheOwnerPlaying();
-        Long participantId = participantId(groupGameId, getCurrentUserId(owner));
+
+        assertScoreSaveWaitsOnTheGameLock(groupGameId, participantId(groupGameId, getCurrentUserId(owner)));
+    }
+
+    private void assertScoreSaveWaitsOnTheGameLock(Long singlesGameId, Long ownersSide) throws Exception {
+        Long othersSide = addPlayer(singlesGameId, getCurrentUserId(provisionedTester("grls-opponent")));
+        String score = saveGameScore(
+                new Sides(singlesGameId.toString(), ownersSide, othersSide),
+                "{ tennisSets: [{ games: 6 }] }",
+                "{ tennisSets: [{ games: 4 }] }");
 
         try (ExecutorService pool = Executors.newSingleThreadExecutor();
-                GameRowLockGate gate = new GameRowLockGate(transactionManager, gameRepository, jdbc, groupGameId)) {
+                GameRowLockGate gate = new GameRowLockGate(transactionManager, gameRepository, jdbc, singlesGameId)) {
             gate.hold();
-            Future<String> update = pool.submit(() -> updateSinglesScore(participantId));
+            Future<String> save = pool.submit(() -> typename(owner, score));
             gate.awaitWaiterOn(SINGLE_GAME_LOCK);
             gate.release();
 
-            assertThat(update.get(WAITER_SECONDS, TimeUnit.SECONDS)).isEqualTo("UpdateGameParticipantResponse");
+            assertThat(save.get(WAITER_SECONDS, TimeUnit.SECONDS)).isEqualTo("SaveGameScoreResponse");
         }
     }
 
@@ -513,17 +512,20 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
     }
 
     private Long addOwnerAsPlayer(Long singlesGameId) {
-        Long ownerId = getCurrentUserId(owner);
+        return addPlayer(singlesGameId, getCurrentUserId(owner));
+    }
+
+    private Long addPlayer(Long singlesGameId, Long userId) {
         owner.document("""
                         mutation {
                           addGameParticipant(input: { individual: { gameId: %s, userId: %s } }) { __typename }
                         }
-                        """.formatted(singlesGameId, ownerId))
+                        """.formatted(singlesGameId, userId))
                 .execute()
                 .path("addGameParticipant.__typename")
                 .entity(String.class)
                 .isEqualTo("AddGameParticipantResponse");
-        return participantId(singlesGameId, ownerId);
+        return participantId(singlesGameId, userId);
     }
 
     private Long participantId(Long participantGameId, Long userId) {
@@ -570,20 +572,5 @@ class GameRowLockSemanticsIntegrationTest extends AbstractGameRecordingIntegrati
                 Long.class,
                 seriesId,
                 occurrence);
-    }
-
-    private String updateSinglesScore(Long participantId) {
-        return owner.document("""
-                        mutation {
-                          updateGameParticipant(input: { individual: {
-                            id: %s
-                            metadata: { tennis: { setsWon: 1, sets: [{ gamesWon: 6 }] } }
-                          } }) { __typename }
-                        }
-                        """.formatted(participantId))
-                .execute()
-                .path("updateGameParticipant.__typename")
-                .entity(String.class)
-                .get();
     }
 }

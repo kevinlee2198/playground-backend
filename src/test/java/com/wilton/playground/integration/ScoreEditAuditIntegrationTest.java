@@ -1,5 +1,6 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.ScoreFixtures.savePoints;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
@@ -62,7 +63,7 @@ class ScoreEditAuditIntegrationTest extends AbstractIntegrationTest {
         int homeBaseline = notificationCount(homeCaptain);
         int awayBaseline = notificationCount(awayCaptain);
 
-        setScore(owner, homeTi, 0);
+        saveScore(owner, 0, 1);
 
         Map<String, Object> audit = jdbcTemplate.queryForMap("""
                 select action, actor_id, winner_team_instance_id,
@@ -98,7 +99,7 @@ class ScoreEditAuditIntegrationTest extends AbstractIntegrationTest {
         fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
         confirm(awayCaptain);
 
-        setScore(coAdmin, homeTi, 0);
+        saveScore(coAdmin, 0, 1);
 
         assertThat(jdbcTemplate.queryForList(
                         "select actor_id from game_result_audit where game_id = ? and action = 'SCORE_EDIT'",
@@ -108,10 +109,36 @@ class ScoreEditAuditIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void savingBothSidesOfAConfirmedGame_isAuditedOnlyWhenATotalChanges() {
+        fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
+        confirm(awayCaptain);
+
+        saveScore(owner, 3, 1);
+        saveScore(owner, 0, 1);
+
+        assertThat(jdbcTemplate.queryForList("""
+                        select actor_id, winner_team_instance_id, snapshot->>'winnerBefore' as winner_before,
+                               snapshot->'scoresBefore'->>? as home_before, snapshot->'scoresAfter'->>? as home_after
+                        from game_result_audit where game_id = ? and action = 'SCORE_EDIT'
+                        """, homeTi, homeTi, Long.valueOf(gameId)))
+                .containsExactly(Map.of(
+                        "actor_id",
+                        getCurrentUserId(owner),
+                        "winner_team_instance_id",
+                        Long.valueOf(awayTi),
+                        "winner_before",
+                        homeTi,
+                        "home_before",
+                        "3",
+                        "home_after",
+                        "0"));
+    }
+
+    @Test
     void editBeforeConfirm_noAudit() {
         fixtures.reportWithScore(homeCaptain, gameId, homeTi, 3, awayTi, 1);
 
-        setScore(owner, homeTi, 0);
+        saveScore(owner, 0, 1);
 
         assertThat(auditRows(gameId)).isZero();
     }
@@ -130,7 +157,7 @@ class ScoreEditAuditIntegrationTest extends AbstractIntegrationTest {
         assertThat(gameStatus()).isEqualTo("COMPLETE");
         long auditRowsAfterVoid = auditRows(gameId);
 
-        setScore(owner, homeTi, 0);
+        saveScore(owner, 0, 1);
 
         assertThat(auditRows(gameId)).as("no SCORE_EDIT row after void").isEqualTo(auditRowsAfterVoid);
         assertThat(jdbcTemplate.queryForObject(
@@ -154,7 +181,7 @@ class ScoreEditAuditIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .get();
         String teamA = addTeam(casualGameId, "Team A");
-        addTeam(casualGameId, "Team B");
+        String teamB = addTeam(casualGameId, "Team B");
         for (String mutation : List.of("startGame", "endGame", "finalizeGameResults")) {
             owner.document("""
                             mutation { %s(input: { id: %s }) { __typename } }
@@ -164,7 +191,7 @@ class ScoreEditAuditIntegrationTest extends AbstractIntegrationTest {
                     .hasValue();
         }
 
-        setScore(owner, teamA, 7);
+        assertThat(savePoints(owner, casualGameId, teamA, 7, teamB, 7)).isEqualTo("SaveGameScoreResponse");
 
         assertThat(jdbcTemplate.queryForObject("select count(*) from game_result_audit", Long.class))
                 .isZero();
@@ -184,18 +211,8 @@ class ScoreEditAuditIntegrationTest extends AbstractIntegrationTest {
                 .get();
     }
 
-    private void setScore(HttpGraphQlTester editor, String teamInstanceId, int score) {
-        editor.document("""
-                        mutation {
-                          updateGameParticipant(input: { teamInstance: {
-                            id: %s, metadata: { basketball: { score: %d } }
-                          }}) { __typename }
-                        }
-                        """.formatted(teamInstanceId, score))
-                .execute()
-                .path("updateGameParticipant.__typename")
-                .entity(String.class)
-                .isEqualTo("UpdateGameParticipantResponse");
+    private void saveScore(HttpGraphQlTester editor, int home, int away) {
+        assertThat(savePoints(editor, gameId, homeTi, home, awayTi, away)).isEqualTo("SaveGameScoreResponse");
     }
 
     private void confirm(HttpGraphQlTester captain) {

@@ -19,10 +19,6 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private static final String CREATE =
             "addGameParticipant(input: { teamInstance: { requestId: \"$request\", gameId: $game, name: \"New\", userIds: [$users] } })";
-    private static final String UPDATE =
-            "updateGameParticipant(input: { teamInstance: { id: $away, name: \"Renamed\", userIds: [$users] } })";
-    private static final String UPDATE_MANY =
-            "updateGameParticipants(input: { teamInstances: { teamInstances: [{ id: $home, name: \"Renamed\" }, { id: $away, userIds: [$users] }] } })";
     private static final String ADD_USER = "addUserToTeamInstance(input: { teamInstanceId: $away, userId: $users })";
     private static final String ADD_TO_HOME = "addUserToTeamInstance(input: { teamInstanceId: $home, userId: $users })";
     private static final String REMOVE_FROM_HOME =
@@ -144,7 +140,7 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {CREATE, UPDATE, UPDATE_MANY, ADD_USER})
+        @ValueSource(strings = {CREATE, ADD_USER})
         void onePersonOnBothTeams_isInput_andNothingIsSaved(String call) {
             assertNothingSaved("InputError", owner, teams.in(call, player));
         }
@@ -165,56 +161,32 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
         }
 
         @Test
-        void onePersonOnBothTeamsOfOneBatch_isInput_andNothingIsSaved() {
-            assertNothingSaved("InputError", owner, bothRosters("$users", "$users", other));
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = {CREATE, UPDATE, UPDATE_MANY})
-        void aRosterLargerThanTheTeamSize_isInput_andNothingIsSaved(String call) {
+        void aRosterLargerThanTheTeamSize_isInput_andNothingIsSaved() {
             Account third = account("roster-rules-third");
 
-            assertNothingSaved("InputError", owner, teams.in(call, owner, other, third));
+            assertNothingSaved("InputError", owner, teams.in(CREATE, owner, other, third));
         }
 
         @Test
         void aFullTeam_isStillRefused() {
             Account late = account("roster-rules-late");
-            assertThat(mutationTypename(owner, teams.in(UPDATE, owner, other)))
-                    .isEqualTo("UpdateGameParticipantResponse");
+            fillTheAwayTeam();
 
             assertNothingSaved("RefusedError", owner, teams.in(ADD_USER, late));
             assertNothingSaved("RefusedError", late, teams.in(ADD_USER, late));
         }
 
         @Test
-        void swappingTwoPeopleInOneBatch_works() {
-            assertThat(mutationTypename(owner, teams.in(ADD_USER, other))).isEqualTo("AddUserToTeamInstanceResponse");
-
-            assertThat(mutationTypename(
-                            owner,
-                            bothRosters(other.id().toString(), player.id().toString())))
-                    .isEqualTo("UpdateGameParticipantsResponse");
-
-            assertThat(rosterOf(teams.home())).containsExactly(other.id());
-            assertThat(rosterOf(teams.away())).containsExactly(player.id());
-        }
-
-        @Test
-        void aRosterThatIsAlreadyTooLarge_canLosePeople() {
+        void someoneOnATeamThatIsAlreadyTooLarge_addedAgain_works_andNothingIsSaved() {
             Account third = account("roster-rules-third");
-            Account fourth = account("roster-rules-fourth");
-            for (Account account : List.of(owner, other, third, fourth)) {
+            for (Account account : List.of(owner, other, third)) {
                 jdbcTemplate.update(
                         "INSERT INTO team_instance_members (team_instance_id, user_id) VALUES (?, ?)",
                         Long.parseLong(teams.away()),
                         account.id());
             }
 
-            assertThat(mutationTypename(owner, teams.in(UPDATE, owner, other, third)))
-                    .isEqualTo("UpdateGameParticipantResponse");
-
-            assertThat(rosterOf(teams.away())).containsExactlyInAnyOrder(owner.id(), other.id(), third.id());
+            assertNothingSaved("AddUserToTeamInstanceResponse", owner, teams.in(ADD_USER, third));
         }
 
         @Test
@@ -223,8 +195,7 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
                     teams.in("addGuestToTeamInstance(input: { teamInstanceId: $away, displayName: \"Dave\" })");
             assertThat(mutationTypename(owner, addGuest)).isEqualTo("AddGuestToTeamInstanceResponse");
 
-            assertThat(mutationTypename(owner, teams.in(UPDATE, owner, other)))
-                    .isEqualTo("UpdateGameParticipantResponse");
+            fillTheAwayTeam();
             assertThat(mutationTypename(owner, addGuest)).isEqualTo("AddGuestToTeamInstanceResponse");
 
             assertThat(rosterOf(teams.away())).containsExactlyInAnyOrder(owner.id(), other.id());
@@ -234,7 +205,7 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
         void aBlockedPersonAndAMissingOne_nextToSomeoneOnTheOtherTeam_getTheSameAnswer() {
             block(other, owner);
 
-            assertRefusedLikeAMissingPerson(other, account -> teams.in(UPDATE, player, account));
+            assertRefusedLikeAMissingPerson(other, account -> teams.in(CREATE, player, account));
         }
 
         @ParameterizedTest
@@ -301,11 +272,11 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
             assertThat(rosterOf(teams.home())).containsExactly(player.id());
         }
 
-        private String bothRosters(String home, String away, Account... accounts) {
-            return teams.in(
-                    "updateGameParticipants(input: { teamInstances: { teamInstances: [{ id: $home, userIds: [%s] }, { id: $away, userIds: [%s] }] } })"
-                            .formatted(home, away),
-                    accounts);
+        private void fillTheAwayTeam() {
+            for (Account account : List.of(owner, other)) {
+                assertThat(mutationTypename(owner, teams.in(ADD_USER, account)))
+                        .isEqualTo("AddUserToTeamInstanceResponse");
+            }
         }
     }
 
@@ -326,11 +297,6 @@ class RosterRulesIntegrationTest extends AbstractGameRecordingIntegrationTest {
                             "")));
             LeagueTestFixtures fixtures = new LeagueTestFixtures(owner.tester());
             teams = new Teams(gameId, fixtures.teamInstanceId(gameId, "Home"), fixtures.teamInstanceId(gameId, "Away"));
-        }
-
-        @Test
-        void aRosterThatIsTooLargeWithItsGuest_isInput_andNothingIsSaved() {
-            assertNothingSaved("InputError", owner, teams.in(UPDATE, owner, other));
         }
 
         @Test

@@ -41,9 +41,6 @@ public interface TeamInstanceRepository extends JpaRepository<TeamInstance, Long
     @Query("select ti.game.id from TeamInstance ti where ti.id = :id")
     Optional<Long> findGameIdById(@Param("id") Long id);
 
-    @Query("select distinct ti.game.id from TeamInstance ti where ti.id in :ids")
-    Set<Long> findGameIdsByIdIn(@Param("ids") Collection<Long> ids);
-
     @Query("select ti.sourceTeamId from TeamInstance ti where ti.game.id = :gameId and ti.sourceTeamId is not null")
     List<Long> findSourceTeamIdsByGameId(@Param("gameId") Long gameId);
 
@@ -59,9 +56,6 @@ public interface TeamInstanceRepository extends JpaRepository<TeamInstance, Long
             + " from TeamInstance ti join ti.guests g where ti.game.id = :gameId group by ti.id")
     List<TeamGuestCount> findGuestCountsByGameId(@Param("gameId") Long gameId);
 
-    @EntityGraph(attributePaths = "game")
-    Window<TeamInstance> findWithGameByIdIn(Set<Long> ids, ScrollPosition position, Limit limit, Sort sort);
-
     /**
      * Locks the team without fetching its roster, so that the roster's first read comes after the lock. A roster
      * fetched by the locking statement itself can be older than a change the lock waited for.
@@ -69,14 +63,7 @@ public interface TeamInstanceRepository extends JpaRepository<TeamInstance, Long
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<TeamInstance> findWithLockById(Long id);
 
-    /**
-     * Locks several teams like {@link #findWithLockById}, in ascending id order. Read their rosters afterwards. Pass a
-     * non-empty collection.
-     */
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    List<TeamInstance> findWithLockByIdInOrderByIdAsc(Collection<Long> ids);
-
-    /** Locks all teams of a game like {@link #findWithLockByIdInOrderByIdAsc}. */
+    /** Locks all teams of a game like {@link #findWithLockById}, in ascending id order. Read their rosters afterwards. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     List<TeamInstance> findWithLockByGame_IdOrderByIdAsc(Long gameId);
 

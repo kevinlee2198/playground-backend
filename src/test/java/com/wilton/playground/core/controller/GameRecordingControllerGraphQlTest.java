@@ -99,10 +99,7 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
                 .isEqualTo("LOGGED")
                 .path("logGame.game.startDay")
                 .entity(String.class)
-                .isEqualTo("2026-06-14")
-                .path("logGame.game.scoreRecorded")
-                .entity(Boolean.class)
-                .isEqualTo(false);
+                .isEqualTo("2026-06-14");
 
         ArgumentCaptor<LogGameRequest> request = ArgumentCaptor.forClass(LogGameRequest.class);
         verify(gameRecordingService).logGame(request.capture(), eq(principal));
@@ -352,7 +349,6 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
         dto.setStatEntryMode(StatEntryMode.SELF_REPORT);
         dto.setOrigin(GameOrigin.LOGGED);
         dto.setStartDay(LocalDate.of(2026, 6, 14));
-        dto.setScoreRecorded(false);
         dto.setRecording(recording);
         when(gameRecordingService.logGame(any(), eq(principal))).thenReturn(game);
         when(gameGraphQLDtoFactory.create(game)).thenReturn(dto);
@@ -413,7 +409,6 @@ class GameRecordingControllerGraphQlTest extends AbstractGraphQlTest {
                         id
                         origin
                         startDay
-                        scoreRecorded
                         recording { recordedAt recordedBy { id firstName } }
                       }
                     }

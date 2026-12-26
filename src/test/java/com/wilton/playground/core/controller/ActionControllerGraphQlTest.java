@@ -31,7 +31,6 @@ import com.wilton.playground.core.service.GameMetadataService;
 import com.wilton.playground.core.service.GameParticipantService;
 import com.wilton.playground.core.service.GameQuestion;
 import com.wilton.playground.core.service.GameService;
-import com.wilton.playground.core.service.ParticipantMetadataService;
 import com.wilton.playground.core.service.UserRosterCommands;
 import com.wilton.playground.user.service.PlaygroundUserService;
 import java.util.List;
@@ -106,10 +105,6 @@ class ActionControllerGraphQlTest extends AbstractGraphQlTest {
     @MockitoBean
     @SuppressWarnings("unused")
     private FollowingActivityFeedService followingActivityFeedService;
-
-    @MockitoBean
-    @SuppressWarnings("unused")
-    private ParticipantMetadataService participantMetadataService;
 
     @MockitoBean
     @SuppressWarnings("unused")

@@ -103,7 +103,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
                 .document("""
                         query {
                           game(id: %s) {
-                            gameStatus origin startDay startDate scoreRecorded statEntryMode visibility
+                            gameStatus origin startDay startDate statEntryMode visibility
                             recording { recordedBy { id firstName } recordedAt }
                             participants(first: 10) {
                               edges { node {
@@ -111,7 +111,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
                                   name
                                   roster { ... on User { id } }
                                   guests { displayName addedBy { id } }
-                                  metadata { ... on BasketballParticipantMetadata { score } }
+                                  score { ... on PointsScore { points } }
                                   can(action: JOIN)
                                 }
                               } }
@@ -133,7 +133,6 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
                 .containsEntry("startDay", playedOn.toString())
                 .containsEntry(
                         "startDate", playedOn.atStartOfDay(CHICAGO).toInstant().toString())
-                .containsEntry("scoreRecorded", true)
                 .containsEntry("statEntryMode", "SELF_REPORT")
                 .containsEntry("visibility", "PRIVATE");
         Map<String, Object> recording = map(game.get("recording"));
@@ -158,25 +157,73 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
                         "Dave",
                         "addedBy",
                         Map.of("id", logger.id().toString())));
-        assertThat(map(hoopers.get("metadata"))).containsEntry("score", 21);
+        assertThat(hoopers).containsEntry("score", Map.of("points", 21));
         Map<String, Object> rivals = teams.get(1);
         assertThat(rivals).containsEntry("name", "Rivals");
         assertThat(listOfMaps(rivals.get("roster"))).isEmpty();
         assertThat(listOfMaps(rivals.get("guests")))
                 .extracting(guest -> guest.get("displayName"))
                 .containsExactlyInAnyOrder("Ann", "Bo");
-        assertThat(map(rivals.get("metadata"))).containsEntry("score", 15);
+        assertThat(rivals).containsEntry("score", Map.of("points", 15));
     }
 
     @Test
-    void logGame_singles_meVsGuest_noScore_scoreRecordedFalse_setScoresStayZero() {
+    void logGame_volleyball_withScore_readsBack() {
+        Account logger = account("rec-volleyball");
+
+        String gameId = loggedGameId(logGameRaw(
+                logger,
+                input(
+                        "{ volleyball: { format: INDOOR } }",
+                        yesterdayInChicago(),
+                        side(logger, named("Spikers", me()), "{ sets: [{ points: 25 }, { points: 20 }] }"),
+                        side(logger, named("Diggers", guest("Ann")), "{ sets: [{ points: 18 }, { points: 25 }] }"),
+                        "")));
+
+        Map<String, Object> game = logger.tester()
+                .document("""
+                        query {
+                          game(id: %s) {
+                            participants(first: 10) {
+                              edges { node { score { ... on SetsScore { setsWon sets { points } } } } }
+                            }
+                          }
+                        }
+                        """.formatted(gameId))
+                .execute()
+                .path("game")
+                .entity(MAP)
+                .get();
+        assertThat(nodes(game))
+                .extracting(side -> map(side.get("score")))
+                .containsExactly(
+                        Map.of("setsWon", 1, "sets", List.of(Map.of("points", 25), Map.of("points", 20))),
+                        Map.of("setsWon", 1, "sets", List.of(Map.of("points", 18), Map.of("points", 25))));
+    }
+
+    @Test
+    void logGame_zeroZero_isAScore() {
+        Account logger = account("rec-zero-zero");
+
+        String gameId = loggedGameId(logGameRaw(
+                logger,
+                input(
+                        BASKETBALL,
+                        yesterdayInChicago(),
+                        side(logger, named("Hoopers", me()), "{ points: 0 }"),
+                        side(logger, named("Rivals", guest("Ann")), "{ points: 0 }"),
+                        "")));
+
+        assertThat(teamScores(logger, gameId)).containsExactly(Map.of("points", 0), Map.of("points", 0));
+    }
+
+    @Test
+    void logGame_singles_meVsGuest_noScore_scoreIsNull() {
         Account logger = account("rec-singles-noscore");
 
         String gameId = logTennisSingles(logger, me(), guest("Dave"), false);
 
-        Map<String, Object> game = readSingles(logger, gameId);
-        assertThat(game).containsEntry("scoreRecorded", false);
-        List<Map<String, Object>> sides = nodes(game);
+        List<Map<String, Object>> sides = nodes(readSingles(logger, gameId));
         assertThat(sides).hasSize(2);
         assertThat(map(sides.get(0).get("participant")))
                 .containsEntry("__typename", "User")
@@ -184,10 +231,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
         assertThat(map(sides.get(1).get("participant")))
                 .containsEntry("__typename", "GuestParticipant")
                 .containsEntry("displayName", "Dave");
-        assertThat(sides).extracting(side -> map(side.get("metadata"))).allSatisfy(metadata -> {
-            assertThat(metadata).containsEntry("setsWon", 0);
-            assertThat(listOfMaps(metadata.get("sets"))).isEmpty();
-        });
+        assertThat(sides).allSatisfy(side -> assertThat(side).containsEntry("score", null));
     }
 
     @Test
@@ -197,16 +241,16 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
         String gameId = logTennisSingles(logger, guest("Dave"), guest("Ann"), true);
 
         Map<String, Object> game = readSingles(logger, gameId);
-        assertThat(game).containsEntry("can", true);
+        assertThat(game).containsEntry("can", true).containsEntry("outcome", "SCORE_ENTERED");
         assertThat(nodes(game))
                 .extracting(side -> map(side.get("participant")))
                 .extracting(participant -> participant.get("__typename"), participant -> participant.get("displayName"))
                 .containsExactly(tuple("GuestParticipant", "Dave"), tuple("GuestParticipant", "Ann"));
         assertThat(nodes(game))
-                .extracting(side -> map(side.get("metadata")))
+                .extracting(side -> map(side.get("score")))
                 .containsExactly(
-                        Map.of("setsWon", 2, "sets", List.of(Map.of("gamesWon", 6), Map.of("gamesWon", 6))),
-                        Map.of("setsWon", 0, "sets", List.of(Map.of("gamesWon", 3), Map.of("gamesWon", 4))));
+                        Map.of("setsWon", 2, "sets", List.of(Map.of("games", 6), Map.of("games", 6))),
+                        Map.of("setsWon", 0, "sets", List.of(Map.of("games", 3), Map.of("games", 4))));
     }
 
     @Test
@@ -300,7 +344,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
     }
 
     @Test
-    void logGame_scoreOfAnotherSport_isRefused_nothingSaved() {
+    void aWrongKind_isRefused() {
         Account logger = account("rec-other-sport");
         long gamesBefore = count("game");
         long guestsBefore = count("guest_participant");
@@ -310,8 +354,8 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
                 input(
                         BASKETBALL,
                         yesterdayInChicago(),
-                        side(logger, me(), "{ basketball: { score: 21 } }"),
-                        side(logger, guest("Dave"), "{ tennis: { setsWon: 0, sets: [{ gamesWon: 3 }] } }"),
+                        side(logger, me(), "{ points: 21 }"),
+                        side(logger, guest("Dave"), "{ tennisSets: [{ games: 3 }] }"),
                         ""));
 
         assertThat(payload).containsEntry("__typename", "RefusedError");
@@ -395,23 +439,27 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
     }
 
     @Test
-    void unscoredLog_ownerAddsScore_scoreRecordedTrue() {
+    void unscoredLog_ownerAddsScore_readsBack() {
         Account logger = account("rec-score-later");
         String gameId = logTennisSingles(logger, me(), guest("Dave"), false);
-        assertThat(readSingles(logger, gameId)).containsEntry("scoreRecorded", false);
 
-        String answer = mutationTypename(logger, """
-                updateGameParticipant(input: { individual: {
-                  id: %s
-                  metadata: { tennis: { setsWon: 2, sets: [{ gamesWon: 6 }, { gamesWon: 6 }] } }
-                } })""".formatted(individualParticipantId(gameId, logger.id())));
+        String answer = mutationTypename(
+                logger,
+                saveGameScore(
+                        sidesOf(gameId, "individual_participant"),
+                        "{ tennisSets: [{ games: 6 }, { games: 6 }] }",
+                        "{ tennisSets: [{ games: 3 }, { games: 4 }] }"));
 
-        assertThat(answer).isEqualTo("UpdateGameParticipantResponse");
-        assertThat(readSingles(logger, gameId)).containsEntry("scoreRecorded", true);
+        assertThat(answer).isEqualTo("SaveGameScoreResponse");
+        assertThat(nodes(readSingles(logger, gameId)))
+                .extracting(side -> map(side.get("score")))
+                .containsExactly(
+                        Map.of("setsWon", 2, "sets", List.of(Map.of("games", 6), Map.of("games", 6))),
+                        Map.of("setsWon", 0, "sets", List.of(Map.of("games", 3), Map.of("games", 4))));
     }
 
     @Test
-    void unscoredLog_addingATeamSide_staysFalse() {
+    void unscoredLog_addingATeamSide_staysUnscored() {
         Account logger = account("rec-add-side");
         String gameId = logBasketball(logger, named("Hoopers", me()), named("Rivals", guest("Ann")), false);
 
@@ -421,26 +469,21 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
                         .formatted(UUID.randomUUID(), gameId));
 
         assertThat(answer).isEqualTo("AddGameParticipantResponse");
-        assertThat(scoreRecordedColumn(gameId)).isFalse();
+        assertThat(teamScores(logger, gameId)).containsExactly(null, null, null);
     }
 
     @Test
-    void unscoredTeamLog_ownerAddsScore_scoreRecordedTrue() {
+    void unscoredTeamLog_ownerAddsScore_isSaved() {
         Account logger = account("rec-team-score-later");
         String gameId = logBasketball(logger, named("Hoopers", me()), named("Rivals", guest("Ann")), false);
-        assertThat(scoreRecordedColumn(gameId)).isFalse();
-        Long hoopersId = jdbcTemplate.queryForObject(
-                "SELECT id FROM team_instance WHERE game_id = ? AND name = 'Hoopers'",
-                Long.class,
-                Long.parseLong(gameId));
 
         String answer = mutationTypename(
-                logger,
-                "updateGameParticipant(input: { teamInstance: { id: %s, metadata: { basketball: { score: 21 } } } })"
-                        .formatted(hoopersId));
+                logger, saveGameScore(sidesOf(gameId, "team_instance"), "{ points: 21 }", "{ points: 15 }"));
 
-        assertThat(answer).isEqualTo("UpdateGameParticipantResponse");
-        assertThat(scoreRecordedColumn(gameId)).isTrue();
+        assertThat(answer).isEqualTo("SaveGameScoreResponse");
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT points FROM points_score ORDER BY team_instance_id", Integer.class))
+                .containsExactly(21, 15);
     }
 
     @Test
@@ -460,17 +503,15 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
         assertThat(storedTokenOf(gameId).equals(token)).isTrue();
     }
 
-    private Boolean scoreRecordedColumn(String gameId) {
-        return jdbcTemplate.queryForObject(
-                "SELECT score_recorded FROM game WHERE id = ?", Boolean.class, Long.parseLong(gameId));
-    }
-
-    private Long individualParticipantId(String gameId, Long userId) {
-        return jdbcTemplate.queryForObject(
-                "SELECT id FROM individual_participant WHERE game_id = ? AND user_id = ?",
-                Long.class,
-                Long.parseLong(gameId),
-                userId);
+    private static List<Object> teamScores(Account reader, String gameId) {
+        Map<String, Object> game = field(body(reader, """
+                        query {
+                          game(id: %s) {
+                            participants(first: 10) { edges { node { score { ... on PointsScore { points } } } } }
+                          }
+                        }
+                        """.formatted(gameId)), "game");
+        return nodes(game).stream().map(side -> side.get("score")).toList();
     }
 
     private long gamesFor(Account logger, UUID requestId) {
@@ -504,7 +545,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
                 .document("""
                         query {
                           game(id: %s) {
-                            scoreRecorded
+                            outcome
                             can(action: DELETE)
                             participants(first: 10) {
                               edges { node {
@@ -514,7 +555,7 @@ class GameRecordingIntegrationTest extends AbstractGameRecordingIntegrationTest 
                                     ... on User { id }
                                     ... on GuestParticipant { displayName }
                                   }
-                                  metadata { ... on TennisParticipantMetadata { setsWon sets { gamesWon } } }
+                                  score { ... on TennisScore { setsWon sets { games } } }
                                 }
                               } }
                             }

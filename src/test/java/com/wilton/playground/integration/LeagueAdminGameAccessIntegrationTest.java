@@ -1,5 +1,6 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.ScoreFixtures.savePoints;
 import static com.wilton.playground.integration.StatsTestClient.assertAssistsSaved;
 import static com.wilton.playground.integration.StatsTestClient.saveAssists;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -19,7 +20,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
@@ -105,17 +105,14 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
     void leagueCoAdmin_updatesTeamScore() {
         String gameId = scheduleGame("PRIVATE");
 
-        updateScore(coAdmin, fixtures.teamInstanceId(gameId, "Reds"))
-                .path("updateGameParticipant.__typename")
-                .entity(String.class)
-                .isEqualTo("UpdateGameParticipantResponse");
+        assertThat(saveScore(coAdmin, gameId)).isEqualTo("SaveGameScoreResponse");
     }
 
     @Test
     void leagueMember_cannotUpdateTeamScore() {
         String gameId = scheduleGame("PUBLIC");
 
-        assertRefusedError(updateScore(member, fixtures.teamInstanceId(gameId, "Reds")));
+        assertThat(saveScore(member, gameId)).isEqualTo("RefusedError");
     }
 
     @Test
@@ -125,7 +122,7 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
         assertThat(searchedGameIds(orgAdmin)).contains(gameId);
         orgAdmin.document("""
                         query { game(id: "%s") { participants(first: 10) { edges { node {
-                          ... on TeamInstance { metadata { __typename } }
+                          ... on TeamInstance { score { __typename } }
                         } } } } }
                         """.formatted(gameId))
                 .execute()
@@ -152,7 +149,6 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
     @Test
     void adminOfAnotherLeague_cannotSeeOrManagePrivateGameOfThisLeague() {
         String gameId = scheduleGame("PRIVATE");
-        String teamInstanceId = fixtures.teamInstanceId(gameId, "Reds");
         LeagueTestFixtures otherFixtures = new LeagueTestFixtures(otherOrgAdmin);
         otherFixtures.createLeague(otherFixtures.createOrganization("Elsewhere Two"), "Their League", "PUBLIC");
 
@@ -160,14 +156,14 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
         otherOrgAdmin
                 .document("""
                         query { game(id: "%s") { participants(first: 10) { edges { node {
-                          ... on TeamInstance { metadata { __typename } }
+                          ... on TeamInstance { score { __typename } }
                         } } } } }
                         """.formatted(gameId))
                 .execute()
                 .errors()
                 .expect(error -> "FORBIDDEN".equals(error.getExtensions().get("classification")))
                 .verify();
-        assertRefusedError(updateScore(otherOrgAdmin, teamInstanceId));
+        assertThat(saveScore(otherOrgAdmin, gameId)).isEqualTo("RefusedError");
     }
 
     @Test
@@ -294,12 +290,14 @@ class LeagueAdminGameAccessIntegrationTest extends AbstractIntegrationTest {
         return fixtures.scheduleGame(leagueId, seasonId, redsId, bluesId, visibility);
     }
 
-    private GraphQlTester.Response updateScore(HttpGraphQlTester tester, String teamInstanceId) {
-        return tester.document("""
-                        mutation { updateGameParticipant(input: { teamInstance: {
-                          id: %s, metadata: { basketball: { score: 42 } }
-                        } }) { __typename } }
-                        """.formatted(teamInstanceId)).execute();
+    private String saveScore(HttpGraphQlTester tester, String gameId) {
+        return savePoints(
+                tester,
+                gameId,
+                fixtures.teamInstanceId(gameId, "Reds"),
+                42,
+                fixtures.teamInstanceId(gameId, "Blues"),
+                40);
     }
 
     private List<String> searchedGameIds(HttpGraphQlTester tester) {

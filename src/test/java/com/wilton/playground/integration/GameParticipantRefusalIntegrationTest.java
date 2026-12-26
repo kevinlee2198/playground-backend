@@ -7,7 +7,6 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
@@ -63,39 +62,15 @@ class GameParticipantRefusalIntegrationTest extends AbstractGameRecordingIntegra
         assertThat(savedPlayers()).isEqualTo(before);
     }
 
-    @Test
-    void aBatchThatNamesOneTeamOrPlayerTwice_isRefused() {
-        Places places = places("PUBLIC");
-        List<Map<String, Object>> before = savedPlayers();
-
-        assertRefused(
-                owner,
-                places.in(
-                        "updateGameParticipants(input: { teamInstances: { teamInstances: [{ id: $team, name: \"A\" }, { id: $team, name: \"B\" }] } })",
-                        owner.id()));
-        assertRefused(
-                owner,
-                places.in(
-                        "updateGameParticipants(input: { individuals: { individuals: [{ id: $participant }, { id: $participant }] } })",
-                        owner.id()));
-
-        assertThat(savedPlayers()).isEqualTo(before);
-    }
-
     private static Stream<String> callsThatAdd() {
         return Stream.of(
                 "addGameParticipant(input: { teamInstance: { requestId: \"$request\", gameId: $game, name: \"New\", userIds: [$user] } })",
                 "addGameParticipant(input: { individual: { gameId: $singles, userId: $user } })",
-                "updateGameParticipant(input: { teamInstance: { id: $team, userIds: [$user] } })",
-                "updateGameParticipants(input: { teamInstances: { teamInstances: [{ id: $team, userIds: [$user] }] } })",
                 "addUserToTeamInstance(input: { teamInstanceId: $team, userId: $user })");
     }
 
     private static Stream<String> otherCalls() {
         return Stream.of(
-                "updateGameParticipant(input: { teamInstance: { id: $team, metadata: { basketball: { score: 9 } } } })",
-                "updateGameParticipant(input: { individual: { id: $participant, metadata: { tennis: { setsWon: 1, sets: [] } } } })",
-                "updateGameParticipants(input: { individuals: { individuals: [{ id: $participant, metadata: { tennis: { setsWon: 1, sets: [] } } }] } })",
                 "removeGameParticipant(input: { teamInstance: { id: $team } })",
                 "removeGameParticipant(input: { individual: { id: $participant } })",
                 "addGuestToTeamInstance(input: { teamInstanceId: $team, displayName: \"Dave\" })",
@@ -153,17 +128,15 @@ class GameParticipantRefusalIntegrationTest extends AbstractGameRecordingIntegra
 
     private List<Map<String, Object>> savedPlayers() {
         return jdbcTemplate.queryForList("""
-                SELECT t.game_id, t.name, m.user_id, b.score, r.revision,
+                SELECT t.game_id, t.name, m.user_id, r.revision,
                        (SELECT count(*) FROM team_instance_guests s WHERE s.team_instance_id = t.id) AS guests
                 FROM team_instance t
                 LEFT JOIN game_revision r ON r.game_id = t.game_id
-                JOIN basketball_team_metadata b ON b.team_instance_id = t.id
                 LEFT JOIN team_instance_members m ON m.team_instance_id = t.id
                 UNION ALL
-                SELECT i.game_id, NULL, i.user_id, b.sets_won, r.revision, 0
+                SELECT i.game_id, NULL, i.user_id, r.revision, 0
                 FROM individual_participant i
                 LEFT JOIN game_revision r ON r.game_id = i.game_id
-                JOIN tennis_individual_metadata b ON b.individual_participant_id = i.id
                 ORDER BY 1, 2, 3
                 """);
     }

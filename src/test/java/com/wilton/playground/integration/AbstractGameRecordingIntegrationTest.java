@@ -50,6 +50,8 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
 
     record LogSide(String name, List<LogPlayer> players) {}
 
+    record Sides(String gameId, Long first, Long second) {}
+
     static LogSide me() {
         return new LogSide(null, List.of(new LogPlayer(true, null, null, null)));
     }
@@ -164,18 +166,8 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
                         visibility,
                         TENNIS_SINGLES,
                         yesterdayInChicago(),
-                        side(
-                                logger,
-                                one,
-                                withScore
-                                        ? "{ tennis: { setsWon: 2, sets: [{ gamesWon: 6 }, { gamesWon: 6 }] } }"
-                                        : null),
-                        side(
-                                logger,
-                                two,
-                                withScore
-                                        ? "{ tennis: { setsWon: 0, sets: [{ gamesWon: 3 }, { gamesWon: 4 }] } }"
-                                        : null),
+                        side(logger, one, withScore ? "{ tennisSets: [{ games: 6 }, { games: 6 }] }" : null),
+                        side(logger, two, withScore ? "{ tennisSets: [{ games: 3 }, { games: 4 }] }" : null),
                         "")));
     }
 
@@ -185,8 +177,8 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
                 input(
                         BASKETBALL,
                         yesterdayInChicago(),
-                        side(logger, one, withScore ? "{ basketball: { score: 21 } }" : null),
-                        side(logger, two, withScore ? "{ basketball: { score: 15 } }" : null),
+                        side(logger, one, withScore ? "{ points: 21 }" : null),
+                        side(logger, two, withScore ? "{ points: 15 }" : null),
                         "")));
     }
 
@@ -228,6 +220,50 @@ abstract class AbstractGameRecordingIntegrationTest extends AbstractIntegrationT
         Map<String, Object> answer = new HashMap<>(mutation(caller, call, "... on RefusedError { message reference }"));
         assertThat(answer.remove("reference")).isNotNull();
         return answer;
+    }
+
+    Sides plannedTeams(Account owner, String sport, String metadata, String visibility) {
+        String gameId = plannedGame(owner, sport, metadata, visibility);
+        for (String name : List.of("Home", "Away")) {
+            addParticipant(
+                    owner,
+                    "teamInstance: { requestId: \"%s\", gameId: %s, name: \"%s\" }"
+                            .formatted(UUID.randomUUID(), gameId, name));
+        }
+        return sidesOf(gameId, "team_instance");
+    }
+
+    Sides plannedSingles(Account owner, String sport) {
+        String gameId = plannedGame(owner, sport, "{ format: SINGLES }", "PUBLIC");
+        for (Account player : List.of(owner, account("planned-opponent"))) {
+            addParticipant(owner, "individual: { gameId: %s, userId: %d }".formatted(gameId, player.id()));
+        }
+        return sidesOf(gameId, "individual_participant");
+    }
+
+    private static String plannedGame(Account owner, String sport, String metadata, String visibility) {
+        Map<String, Object> created = mutation(
+                owner,
+                "createGame(input: { %s: { requestId: \"%s\", startDate: \"2026-04-01T18:00:00Z\", metadata: %s, visibility: %s } })"
+                        .formatted(sport, UUID.randomUUID(), metadata, visibility),
+                "... on CreateGameResponse { game { id } }");
+        return (String) map(created.get("game")).get("id");
+    }
+
+    private static void addParticipant(Account owner, String participant) {
+        assertThat(mutationTypename(owner, "addGameParticipant(input: { %s })".formatted(participant)))
+                .isEqualTo("AddGameParticipantResponse");
+    }
+
+    Sides sidesOf(String gameId, String table) {
+        List<Long> ids = jdbcTemplate.queryForList(
+                "SELECT id FROM " + table + " WHERE game_id = ? ORDER BY id", Long.class, Long.parseLong(gameId));
+        return new Sides(gameId, ids.getFirst(), ids.getLast());
+    }
+
+    static String saveGameScore(Sides sides, String first, String second) {
+        return "saveGameScore(input: { gameId: %s, sides: [{ participantId: %d, score: %s }, { participantId: %d, score: %s }] })"
+                .formatted(sides.gameId(), sides.first(), first, sides.second(), second);
     }
 
     static void block(Account blocker, Account blocked) {

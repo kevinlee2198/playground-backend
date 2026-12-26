@@ -115,9 +115,6 @@ public class Game extends AbstractAuditingEntity<Long> {
     @Column(name = "create_request_id", updatable = false)
     private UUID createRequestId;
 
-    @Column(name = "score_recorded")
-    private boolean scoreRecorded = true;
-
     @Column(name = "share_token", updatable = false)
     private String shareToken;
 
@@ -348,14 +345,6 @@ public class Game extends AbstractAuditingEntity<Long> {
 
     public void setCreateRequestId(UUID createRequestId) {
         this.createRequestId = createRequestId;
-    }
-
-    public boolean isScoreRecorded() {
-        return scoreRecorded;
-    }
-
-    public void setScoreRecorded(boolean scoreRecorded) {
-        this.scoreRecorded = scoreRecorded;
     }
 
     public String getShareToken() {

@@ -1,5 +1,6 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.ScoreFixtures.savePoints;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.sql.Timestamp;
@@ -211,88 +212,36 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void updateGameParticipant_archived_admin_scoreEdit_isRefused_scoreUnchanged() {
-        Competition competition = competition("UNLISTED");
-        archive(competition.leagueId());
-
-        assertRefused(
-                admin,
-                updateTeamInstance(competition.homeTeamInstanceId(), basketballScore(5)),
-                "updateGameParticipant");
-        assertThat(score(competition.homeTeamInstanceId())).isZero();
-    }
-
-    @Test
-    void scoreEdit_archived_confirmedGame_isRefused_standingsDoNotMove() {
+    void saveGameScore_archived_confirmedGame_isRefused_standingsDoNotMove() {
         Competition competition = competition("UNLISTED");
         confirmed(competition);
         archive(competition.leagueId());
         List<String> standingsBefore = standings(competition);
         assertThat(standingsBefore).containsExactly("Home:1:1:0", "Away:2:0:1");
 
-        assertRefused(
-                admin,
-                updateTeamInstance(competition.homeTeamInstanceId(), basketballScore(0)),
-                "updateGameParticipant");
+        assertThat(saveGameScore(admin, competition, 0, 80)).isEqualTo("RefusedError");
         assertThat(standings(competition)).isEqualTo(standingsBefore);
-        assertThat(score(competition.homeTeamInstanceId())).isEqualTo(90);
+        assertThat(points(competition)).containsExactly(90, 80);
     }
 
     @Test
-    void updateGameParticipants_archived_admin_isRefused_noScoreChanged() {
-        Competition competition = competition("UNLISTED");
-        archive(competition.leagueId());
-
-        assertRefused(
-                admin,
-                """
-                updateGameParticipants(input: { teamInstances: { teamInstances: [
-                  { id: "%d", %s }, { id: "%d", %s }
-                ] } })""".formatted(
-                                competition.homeTeamInstanceId(),
-                                basketballScore(5),
-                                competition.awayTeamInstanceId(),
-                                basketballScore(3)),
-                "updateGameParticipants");
-        assertThat(score(competition.homeTeamInstanceId())).isZero();
-        assertThat(score(competition.awayTeamInstanceId())).isZero();
-    }
-
-    @Test
-    void renameTeamInstance_archived_admin_isRefused_nameUnchanged() {
-        Competition competition = competition("UNLISTED");
-        archive(competition.leagueId());
-
-        assertRefused(
-                admin,
-                updateTeamInstance(competition.homeTeamInstanceId(), "name: \"Renamed\""),
-                "updateGameParticipant");
-        assertThat(teamInstanceName(competition.homeTeamInstanceId())).isEqualTo("Home");
-    }
-
-    @Test
-    void scoreEdit_activeLeague_admin_stillEdits() {
+    void saveGameScore_activeLeague_admin_stillSaves() {
         Competition competition = competition("UNLISTED");
 
-        assertThat(typename(
-                        admin,
-                        updateTeamInstance(competition.homeTeamInstanceId(), basketballScore(5)),
-                        "updateGameParticipant"))
-                .isEqualTo("UpdateGameParticipantResponse");
-        assertThat(score(competition.homeTeamInstanceId())).isEqualTo(5);
+        assertThat(saveGameScore(admin, competition, 5, 3)).isEqualTo("SaveGameScoreResponse");
+        assertThat(points(competition)).containsExactly(5, 3);
     }
 
     @Test
-    void updateGameParticipant_member_sameAnswerForArchivedAndActiveLeague() {
+    void saveGameScore_member_sameAnswerForArchivedAndActiveLeague() {
         Competition archived = competition("UNLISTED");
         Competition active = competition("UNLISTED");
         archive(archived.leagueId());
 
-        assertRefused(
-                member, updateTeamInstance(archived.homeTeamInstanceId(), basketballScore(5)), "updateGameParticipant");
-        assertRefused(
-                member, updateTeamInstance(active.homeTeamInstanceId(), basketballScore(5)), "updateGameParticipant");
-        assertThat(score(archived.homeTeamInstanceId())).isZero();
+        assertThat(saveGameScore(member, archived, 5, 3)).isEqualTo("RefusedError");
+        assertThat(saveGameScore(member, active, 5, 3)).isEqualTo("RefusedError");
+        assertThat(points(archived)).isEmpty();
+        assertThat(points(active)).isEmpty();
     }
 
     @Test
@@ -750,12 +699,14 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         return "deleteGame(input: { id: \"%d\" })".formatted(gameId);
     }
 
-    private static String updateTeamInstance(Long teamInstanceId, String fields) {
-        return "updateGameParticipant(input: { teamInstance: { id: \"%d\", %s } })".formatted(teamInstanceId, fields);
-    }
-
-    private static String basketballScore(int score) {
-        return "metadata: { basketball: { score: %d } }".formatted(score);
+    private static String saveGameScore(HttpGraphQlTester caller, Competition competition, int home, int away) {
+        return savePoints(
+                caller,
+                competition.gameId().toString(),
+                competition.homeTeamInstanceId().toString(),
+                home,
+                competition.awayTeamInstanceId().toString(),
+                away);
     }
 
     private static String addUserToTeamInstance(Long teamInstanceId, Long userId) {
@@ -834,13 +785,13 @@ class ArchivedGameWriteFreezeIntegrationTest extends AbstractIntegrationTest {
         return jdbcTemplate.queryForObject("select description from game where id = ?", String.class, gameId);
     }
 
-    private int score(Long teamInstanceId) {
-        return jdbcTemplate.queryForObject(
-                "select score from basketball_team_metadata where team_instance_id = ?", Integer.class, teamInstanceId);
-    }
-
-    private String teamInstanceName(Long teamInstanceId) {
-        return jdbcTemplate.queryForObject("select name from team_instance where id = ?", String.class, teamInstanceId);
+    private List<Integer> points(Competition competition) {
+        return jdbcTemplate.queryForList(
+                "select points from points_score where team_instance_id in (?, ?) order by team_instance_id = ? desc",
+                Integer.class,
+                competition.homeTeamInstanceId(),
+                competition.awayTeamInstanceId(),
+                competition.homeTeamInstanceId());
     }
 
     private List<String> teamInstanceNames(Long gameId) {

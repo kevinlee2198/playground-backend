@@ -32,18 +32,16 @@ import com.wilton.playground.common.shared.GameStatus;
 import com.wilton.playground.common.shared.GameVisibility;
 import com.wilton.playground.common.shared.SportType;
 import com.wilton.playground.common.test.TestConstants;
-import com.wilton.playground.core.controller.dto.sport.ParticipantMetadataInputGraphQLDto;
-import com.wilton.playground.core.controller.dto.sport.basketball.BasketballParticipantMetadataInputGraphQLDto;
-import com.wilton.playground.core.controller.dto.sport.tennis.TennisParticipantMetadataInputGraphQLDto;
-import com.wilton.playground.core.controller.dto.sport.tennis.TennisSetScoreInputGraphQLDto;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.GameMember;
 import com.wilton.playground.core.domain.GameOrigin;
 import com.wilton.playground.core.domain.GuestParticipant;
 import com.wilton.playground.core.domain.GuestSource;
 import com.wilton.playground.core.domain.IndividualParticipant;
+import com.wilton.playground.core.domain.ParticipationType;
 import com.wilton.playground.core.domain.StatEntryMode;
 import com.wilton.playground.core.domain.TeamInstance;
+import com.wilton.playground.core.domain.score.TennisSet;
 import com.wilton.playground.core.domain.sport.BasketballFormat;
 import com.wilton.playground.core.domain.sport.BasketballGameMetadata;
 import com.wilton.playground.core.domain.sport.TennisFormat;
@@ -56,12 +54,16 @@ import com.wilton.playground.core.repository.TeamInstanceRepository;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameLifecycleService;
 import com.wilton.playground.core.service.GameMetadataService;
+import com.wilton.playground.core.service.GameScoreService;
 import com.wilton.playground.core.service.GameService;
-import com.wilton.playground.core.service.ParticipantMetadataService;
 import com.wilton.playground.core.service.dto.GamePlayerRequest;
 import com.wilton.playground.core.service.dto.GameStart;
 import com.wilton.playground.core.service.dto.LogGameRequest;
 import com.wilton.playground.core.service.dto.LogGameSideRequest;
+import com.wilton.playground.core.service.dto.SideScoreEntry;
+import com.wilton.playground.core.service.dto.SideScoreRequest;
+import com.wilton.playground.core.service.dto.SideScoreRequest.Points;
+import com.wilton.playground.core.service.dto.SideScoreRequest.Tennis;
 import com.wilton.playground.core.service.dto.sport.BasketballGameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.GameMetadataRequest;
 import com.wilton.playground.core.service.dto.sport.TennisGameMetadataRequest;
@@ -131,7 +133,7 @@ class GameRecordingServiceImplTest {
     private GameMetadataService gameMetadataService;
 
     @Mock
-    private ParticipantMetadataService participantMetadataService;
+    private GameScoreService gameScoreService;
 
     @Mock
     private TeamInstanceRepository teamInstanceRepository;
@@ -164,7 +166,7 @@ class GameRecordingServiceImplTest {
                 playgroundUserRepository,
                 locationService,
                 gameMetadataService,
-                participantMetadataService,
+                gameScoreService,
                 teamInstanceRepository,
                 individualParticipantRepository,
                 guestParticipantRepository,
@@ -270,52 +272,52 @@ class GameRecordingServiceImplTest {
         }
 
         @Test
-        void withoutScores_scoreRecordedFalse_andNoMetadataUpdate() {
-            Game game = service.logGame(request(SINGLES, side(null, me()), side(null, guest("Dave"))), caller);
+        void withoutScores_noScoreIsSaved() {
+            service.logGame(request(SINGLES, side(null, me()), side(null, guest("Dave"))), caller);
 
-            assertThat(game.isScoreRecorded()).isFalse();
-            verify(participantMetadataService, times(2)).createIndividualMetadata(any(IndividualParticipant.class));
-            verify(participantMetadataService, never()).updateIndividualMetadata(any(), any(), any());
-            verify(participantMetadataService, never()).updateTeamMetadata(any(), any(), any());
+            verifyNoInteractions(gameScoreService);
         }
 
         @Test
-        void withScores_scoreRecordedTrue_updatesBothSides() {
-            ParticipantMetadataInputGraphQLDto home = basketballScore(21);
-            ParticipantMetadataInputGraphQLDto away = basketballScore(17);
+        void withScores_savesBothSidesAtOnce() {
+            SideScoreRequest home = new Points(21);
+            SideScoreRequest away = new Points(17);
 
-            Game game = service.logGame(
+            service.logGame(
                     request(
                             FIVE_ON_FIVE,
                             scored(side("Hoopers", me()), home),
                             scored(side("Rivals", guest("Ann")), away)),
                     caller);
 
-            assertThat(game.isScoreRecorded()).isTrue();
             List<TeamInstance> teams = savedTeams();
-            verify(participantMetadataService).createTeamMetadata(teams.get(0));
-            verify(participantMetadataService).createTeamMetadata(teams.get(1));
-            verify(participantMetadataService).updateTeamMetadata(teams.get(0).getId(), SportType.BASKETBALL, home);
-            verify(participantMetadataService).updateTeamMetadata(teams.get(1).getId(), SportType.BASKETBALL, away);
+            verify(gameScoreService)
+                    .saveLogged(
+                            SportType.BASKETBALL,
+                            ParticipationType.TEAM,
+                            List.of(
+                                    new SideScoreEntry(teams.get(0).getId(), home),
+                                    new SideScoreEntry(teams.get(1).getId(), away)));
         }
 
         @Test
-        void withScores_singles_updatesEachParticipantWithItsOwnScore() {
-            ParticipantMetadataInputGraphQLDto winner = tennisScore(2);
-            ParticipantMetadataInputGraphQLDto loser = tennisScore(0);
+        void withScores_singles_savesEachParticipantWithItsOwnScore() {
+            SideScoreRequest winner = new Tennis(List.of(new TennisSet(6, null)));
+            SideScoreRequest loser = new Tennis(List.of(new TennisSet(4, null)));
 
-            Game game = service.logGame(
+            service.logGame(
                     request(SINGLES, scored(side(null, me()), winner), scored(side(null, guest("Dave")), loser)),
                     caller);
 
-            assertThat(game.isScoreRecorded()).isTrue();
             ArgumentCaptor<IndividualParticipant> participants = ArgumentCaptor.forClass(IndividualParticipant.class);
             verify(individualParticipantRepository, times(2)).save(participants.capture());
             Long first = participants.getAllValues().get(0).getId();
             Long second = participants.getAllValues().get(1).getId();
-            verify(participantMetadataService).updateIndividualMetadata(first, SportType.TENNIS, winner);
-            verify(participantMetadataService).updateIndividualMetadata(second, SportType.TENNIS, loser);
-            verify(participantMetadataService, never()).updateTeamMetadata(any(), any(), any());
+            verify(gameScoreService)
+                    .saveLogged(
+                            SportType.TENNIS,
+                            ParticipationType.INDIVIDUAL,
+                            List.of(new SideScoreEntry(first, winner), new SideScoreEntry(second, loser)));
         }
 
         @Test
@@ -380,14 +382,13 @@ class GameRecordingServiceImplTest {
             service.logGame(
                     request(
                             FIVE_ON_FIVE,
-                            scored(side(null, me()), basketballScore(21)),
-                            scored(side(null, guest("Ann")), basketballScore(17))),
+                            scored(side(null, me()), new Points(21)),
+                            scored(side(null, guest("Ann")), new Points(17))),
                     caller);
 
-            InOrder order = inOrder(gameRepository, participantMetadataService);
+            InOrder order = inOrder(gameRepository, gameScoreService);
             order.verify(gameRepository).saveAndFlush(any(Game.class));
-            order.verify(participantMetadataService, times(2))
-                    .updateTeamMetadata(any(), eq(SportType.BASKETBALL), any());
+            order.verify(gameScoreService).saveLogged(any(), any(), any());
             order.verify(gameRepository).flush();
         }
 
@@ -407,10 +408,10 @@ class GameRecordingServiceImplTest {
         @Test
         void scoreOnOneSideOnly_isInput() {
             assertRefused(
-                    request(FIVE_ON_FIVE, scored(side(null, me()), basketballScore(21)), side(null, guest("Ann"))),
+                    request(FIVE_ON_FIVE, scored(side(null, me()), new Points(21)), side(null, guest("Ann"))),
                     InputNotAcceptedException.class);
             assertRefused(
-                    request(FIVE_ON_FIVE, side(null, me()), scored(side(null, guest("Ann")), basketballScore(17))),
+                    request(FIVE_ON_FIVE, side(null, me()), scored(side(null, guest("Ann")), new Points(17))),
                     InputNotAcceptedException.class);
         }
 
@@ -997,7 +998,7 @@ class GameRecordingServiceImplTest {
         return new LogGameSideRequest(name, new ArrayList<>(List.of(players)), null);
     }
 
-    private static LogGameSideRequest scored(LogGameSideRequest side, ParticipantMetadataInputGraphQLDto score) {
+    private static LogGameSideRequest scored(LogGameSideRequest side, SideScoreRequest score) {
         return new LogGameSideRequest(side.name(), side.players(), score);
     }
 
@@ -1007,22 +1008,6 @@ class GameRecordingServiceImplTest {
 
     private static GamePlayerRequest guest(String name) {
         return new GamePlayerRequest(null, null, name);
-    }
-
-    private static ParticipantMetadataInputGraphQLDto basketballScore(int score) {
-        return new ParticipantMetadataInputGraphQLDto(
-                null, new BasketballParticipantMetadataInputGraphQLDto(score), null, null, null, null);
-    }
-
-    private static ParticipantMetadataInputGraphQLDto tennisScore(int setsWon) {
-        return new ParticipantMetadataInputGraphQLDto(
-                null,
-                null,
-                new TennisParticipantMetadataInputGraphQLDto(
-                        setsWon, List.of(new TennisSetScoreInputGraphQLDto(6, null))),
-                null,
-                null,
-                null);
     }
 
     private static Object metadataEntityFor(GameMetadataRequest request) {

@@ -1,5 +1,6 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.ScoreFixtures.savePoints;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
@@ -312,15 +313,7 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
                     assertThat(row.get("winner_team_instance_id")).isEqualTo(Long.valueOf(homeTi));
                 });
 
-        owner.document("""
-                        mutation { updateGameParticipant(input: { teamInstance: {
-                          id: %s, metadata: { basketball: { score: 9 } }
-                        } }) { __typename } }
-                        """.formatted(homeTi))
-                .execute()
-                .path("updateGameParticipant.__typename")
-                .entity(String.class)
-                .isEqualTo("UpdateGameParticipantResponse");
+        assertThat(savePoints(owner, gameId, homeTi, 9, awayTi, 1)).isEqualTo("SaveGameScoreResponse");
 
         fixtures.reportWithScore(homeCaptain, gameId, homeTi, 5, awayTi, 2);
         assertThat(resultRows(gameId)).as("game_result rows after re-report").isOne();

@@ -15,8 +15,11 @@ import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.TeamInstanceGraphQLDto;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.domain.TeamInstance;
+import com.wilton.playground.core.domain.score.GameScoreResult.NotEntered;
+import com.wilton.playground.core.domain.score.GameScoreResult.Tie;
+import com.wilton.playground.core.domain.score.GameScoreResult.Winner;
 import com.wilton.playground.core.repository.TeamInstanceRepository;
-import com.wilton.playground.core.service.GameOutcomeService;
+import com.wilton.playground.core.service.GameScoreService;
 import com.wilton.playground.league.competition.controller.dto.GameResultGraphQLDto;
 import com.wilton.playground.league.competition.domain.GameOutcome;
 import com.wilton.playground.league.competition.domain.GameResult;
@@ -32,7 +35,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.BeforeEach;
@@ -65,7 +67,7 @@ class GameResultSchemaContributorTest {
     private TeamInstanceRepository teamInstanceRepository;
 
     @Mock
-    private GameOutcomeService gameOutcomeService;
+    private GameScoreService gameScoreService;
 
     @Mock
     private LeaguePrincipalAttributes principalAttributes;
@@ -86,7 +88,7 @@ class GameResultSchemaContributorTest {
                 leagueRepository,
                 leagueService,
                 teamInstanceRepository,
-                gameOutcomeService,
+                gameScoreService,
                 principalAttributes,
                 playgroundUserService,
                 conversionService);
@@ -181,7 +183,7 @@ class GameResultSchemaContributorTest {
             GameGraphQLDto game = game(GAME_ID, GameStatus.COMPLETE, LEAGUE_ID);
             when(leagueService.readableLeagueIds(any(), any())).thenReturn(Set.of());
             when(gameResultRepository.findAllByIdIn(any())).thenReturn(List.of(unconfirmedResult(GAME_ID)));
-            when(gameOutcomeService.getGameWinners(any())).thenReturn(Map.of(GAME_ID, Optional.of(TI_ID)));
+            when(gameScoreService.resultsOf(any())).thenReturn(Map.of(GAME_ID, new Winner(TI_ID)));
 
             Map<GameGraphQLDto, GameOutcome> result = contributor.outcome(List.of(game), null);
 
@@ -193,7 +195,7 @@ class GameResultSchemaContributorTest {
             GameGraphQLDto game = game(GAME_ID, GameStatus.COMPLETE, LEAGUE_ID);
             when(leagueService.readableLeagueIds(any(), any())).thenReturn(Set.of());
             when(gameResultRepository.findAllByIdIn(any())).thenReturn(List.of(confirmedResult(GAME_ID)));
-            when(gameOutcomeService.getGameWinners(any())).thenReturn(Map.of());
+            when(gameScoreService.resultsOf(any())).thenReturn(Map.of());
 
             Map<GameGraphQLDto, GameOutcome> result = contributor.outcome(List.of(game), principal());
 
@@ -205,7 +207,7 @@ class GameResultSchemaContributorTest {
             GameGraphQLDto game = game(GAME_ID, GameStatus.FORFEITED, LEAGUE_ID);
             when(leagueService.readableLeagueIds(any(), any())).thenReturn(Set.of());
             when(gameResultRepository.findAllByIdIn(any())).thenReturn(List.of());
-            when(gameOutcomeService.getGameWinners(any())).thenReturn(Map.of());
+            when(gameScoreService.resultsOf(any())).thenReturn(Map.of());
 
             assertThat(contributor.outcome(List.of(game), principal())).containsEntry(game, GameOutcome.FORFEITED);
         }
@@ -219,7 +221,8 @@ class GameResultSchemaContributorTest {
             when(leagueService.readableLeagueIds(eq(Set.of(LEAGUE_ID, otherLeagueId)), any()))
                     .thenReturn(Set.of(LEAGUE_ID));
             when(gameResultRepository.findAllByIdIn(Set.of(GAME_ID))).thenReturn(List.of(unconfirmedResult(GAME_ID)));
-            when(gameOutcomeService.getGameWinners(any())).thenReturn(Map.of(otherGameId, Optional.of(TI_ID)));
+            when(gameScoreService.resultsOf(Set.of(GAME_ID, otherGameId)))
+                    .thenReturn(Map.of(otherGameId, new Winner(TI_ID)));
 
             Map<GameGraphQLDto, GameOutcome> result = contributor.outcome(List.of(readable, hidden), principal());
 
@@ -233,7 +236,7 @@ class GameResultSchemaContributorTest {
         void forfeit_returnsFORFEITED() {
             GameGraphQLDto game = game(GAME_ID, GameStatus.FORFEITED, LEAGUE_ID);
             when(gameResultRepository.findAllByIdIn(any())).thenReturn(List.of());
-            when(gameOutcomeService.getGameWinners(any())).thenReturn(Map.of());
+            when(gameScoreService.resultsOf(any())).thenReturn(Map.of());
 
             Map<GameGraphQLDto, GameOutcome> result = contributor.outcome(List.of(game), principal());
 
@@ -244,7 +247,7 @@ class GameResultSchemaContributorTest {
         void cancelled_returnsCANCELLED() {
             GameGraphQLDto game = game(GAME_ID, GameStatus.CANCELLED, LEAGUE_ID);
             when(gameResultRepository.findAllByIdIn(any())).thenReturn(List.of());
-            when(gameOutcomeService.getGameWinners(any())).thenReturn(Map.of());
+            when(gameScoreService.resultsOf(any())).thenReturn(Map.of());
 
             Map<GameGraphQLDto, GameOutcome> result = contributor.outcome(List.of(game), principal());
 
@@ -255,7 +258,18 @@ class GameResultSchemaContributorTest {
         void noResult_noScores_returnsNOT_REPORTED() {
             GameGraphQLDto game = game(GAME_ID, GameStatus.COMPLETE, LEAGUE_ID);
             when(gameResultRepository.findAllByIdIn(any())).thenReturn(List.of());
-            when(gameOutcomeService.getGameWinners(any())).thenReturn(Map.of(GAME_ID, Optional.empty()));
+            when(gameScoreService.resultsOf(any())).thenReturn(Map.of(GAME_ID, new NotEntered()));
+
+            Map<GameGraphQLDto, GameOutcome> result = contributor.outcome(List.of(game), principal());
+
+            assertThat(result).containsEntry(game, GameOutcome.NOT_REPORTED);
+        }
+
+        @Test
+        void noResult_tiedScores_returnsNOT_REPORTED() {
+            GameGraphQLDto game = game(GAME_ID, GameStatus.COMPLETE, LEAGUE_ID);
+            when(gameResultRepository.findAllByIdIn(any())).thenReturn(List.of());
+            when(gameScoreService.resultsOf(any())).thenReturn(Map.of(GAME_ID, new Tie()));
 
             Map<GameGraphQLDto, GameOutcome> result = contributor.outcome(List.of(game), principal());
 
@@ -266,7 +280,7 @@ class GameResultSchemaContributorTest {
         void noResult_scoresEntered_returnsSCORE_ENTERED() {
             GameGraphQLDto game = game(GAME_ID, GameStatus.COMPLETE, LEAGUE_ID);
             when(gameResultRepository.findAllByIdIn(any())).thenReturn(List.of());
-            when(gameOutcomeService.getGameWinners(any())).thenReturn(Map.of(GAME_ID, Optional.of(TI_ID)));
+            when(gameScoreService.resultsOf(any())).thenReturn(Map.of(GAME_ID, new Winner(TI_ID)));
 
             Map<GameGraphQLDto, GameOutcome> result = contributor.outcome(List.of(game), principal());
 
@@ -277,7 +291,7 @@ class GameResultSchemaContributorTest {
         void unconfirmedResult_returnsREPORTED_AWAITING_CONFIRM() {
             GameGraphQLDto game = game(GAME_ID, GameStatus.COMPLETE, LEAGUE_ID);
             when(gameResultRepository.findAllByIdIn(any())).thenReturn(List.of(unconfirmedResult(GAME_ID)));
-            when(gameOutcomeService.getGameWinners(any())).thenReturn(Map.of());
+            when(gameScoreService.resultsOf(any())).thenReturn(Map.of());
 
             Map<GameGraphQLDto, GameOutcome> result = contributor.outcome(List.of(game), principal());
 
@@ -288,7 +302,7 @@ class GameResultSchemaContributorTest {
         void confirmedResult_returnsCONFIRMED() {
             GameGraphQLDto game = game(GAME_ID, GameStatus.COMPLETE, LEAGUE_ID);
             when(gameResultRepository.findAllByIdIn(any())).thenReturn(List.of(confirmedResult(GAME_ID)));
-            when(gameOutcomeService.getGameWinners(any())).thenReturn(Map.of());
+            when(gameScoreService.resultsOf(any())).thenReturn(Map.of());
 
             Map<GameGraphQLDto, GameOutcome> result = contributor.outcome(List.of(game), principal());
 
@@ -562,7 +576,7 @@ class GameResultSchemaContributorTest {
         @Test
         void tiedScores_returnsNullEntry() {
             GameResultGraphQLDto source = new GameResultGraphQLDto(GAME_ID, USER_ID, Instant.now(), null, null, null);
-            when(gameOutcomeService.getGameWinners(Set.of(GAME_ID))).thenReturn(Map.of(GAME_ID, Optional.empty()));
+            when(gameScoreService.resultsOf(Set.of(GAME_ID))).thenReturn(Map.of(GAME_ID, new Tie()));
 
             Map<GameResultGraphQLDto, TeamInstanceGraphQLDto> result = contributor.winnerTeamInstance(List.of(source));
 
@@ -577,14 +591,14 @@ class GameResultSchemaContributorTest {
             Map<GameResultGraphQLDto, TeamInstanceGraphQLDto> result = contributor.winnerTeamInstance(List.of(source));
 
             assertThat(result).containsEntry(source, tiDto);
-            verifyNoInteractions(gameOutcomeService);
+            verifyNoInteractions(gameScoreService);
         }
 
         @Test
         void nonForfeit_isDerivedFromCurrentScores() {
             GameResultGraphQLDto source = new GameResultGraphQLDto(GAME_ID, USER_ID, Instant.now(), null, null, null);
             TeamInstanceGraphQLDto tiDto = stubTeamInstance(TI_ID);
-            when(gameOutcomeService.getGameWinners(Set.of(GAME_ID))).thenReturn(Map.of(GAME_ID, Optional.of(TI_ID)));
+            when(gameScoreService.resultsOf(Set.of(GAME_ID))).thenReturn(Map.of(GAME_ID, new Winner(TI_ID)));
 
             Map<GameResultGraphQLDto, TeamInstanceGraphQLDto> result = contributor.winnerTeamInstance(List.of(source));
 
@@ -596,8 +610,10 @@ class GameResultSchemaContributorTest {
             GameResultGraphQLDto forfeit = new GameResultGraphQLDto(GAME_ID, USER_ID, Instant.now(), null, null, TI_ID);
             GameResultGraphQLDto scored =
                     new GameResultGraphQLDto(OTHER_GAME_ID, USER_ID, Instant.now(), null, null, null);
-            when(gameOutcomeService.getGameWinners(Set.of(OTHER_GAME_ID)))
-                    .thenReturn(Map.of(OTHER_GAME_ID, Optional.of(OTHER_TI_ID)));
+            Long tiedGameId = 102L;
+            GameResultGraphQLDto tied = new GameResultGraphQLDto(tiedGameId, USER_ID, Instant.now(), null, null, null);
+            when(gameScoreService.resultsOf(Set.of(OTHER_GAME_ID, tiedGameId)))
+                    .thenReturn(Map.of(OTHER_GAME_ID, new Winner(OTHER_TI_ID), tiedGameId, new Tie()));
             TeamInstance forfeitTi = new TeamInstance();
             forfeitTi.setId(TI_ID);
             TeamInstance scoredTi = new TeamInstance();
@@ -612,7 +628,7 @@ class GameResultSchemaContributorTest {
                     .thenReturn(scoredDto);
 
             Map<GameResultGraphQLDto, TeamInstanceGraphQLDto> result =
-                    contributor.winnerTeamInstance(List.of(forfeit, scored));
+                    contributor.winnerTeamInstance(List.of(forfeit, scored, tied));
 
             assertThat(result).containsEntry(forfeit, forfeitDto).containsEntry(scored, scoredDto);
             verify(teamInstanceRepository).findAllById(any());

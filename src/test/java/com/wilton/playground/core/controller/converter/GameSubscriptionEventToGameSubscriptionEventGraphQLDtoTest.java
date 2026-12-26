@@ -88,12 +88,9 @@ class GameSubscriptionEventToGameSubscriptionEventGraphQLDtoTest {
 
     @Test
     void convertsGameScoreUpdatedEvent() {
-        var event = new GameScoreUpdatedEvent(1L, Instant.now(), 10L, ParticipationType.TEAM);
-        var result = converter.convert(event);
-        assertThat(result).isInstanceOf(GameScoreUpdatedEventGraphQLDto.class);
-        var dto = (GameScoreUpdatedEventGraphQLDto) result;
-        assertThat(dto.participantId()).isEqualTo(10L);
-        assertThat(dto.participationType()).isEqualTo(ParticipationType.TEAM);
+        var occurredAt = Instant.now();
+        var result = converter.convert(new GameScoreUpdatedEvent(1L, occurredAt));
+        assertThat(result).isEqualTo(new GameScoreUpdatedEventGraphQLDto(1L, occurredAt));
     }
 
     @Test

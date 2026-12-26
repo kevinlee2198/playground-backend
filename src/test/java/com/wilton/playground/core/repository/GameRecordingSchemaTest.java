@@ -93,14 +93,6 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
     }
 
     @Test
-    void unscored_planned_violates_game_unscored_is_recorded() {
-        Map<String, Object> row = plannedRow();
-        row.put("score_recorded", false);
-
-        assertViolates(row, "game_unscored_is_recorded");
-    }
-
-    @Test
     void startDay_onPlannedGame_violates_game_start_day_recorded() {
         Map<String, Object> row = plannedRow();
         row.put("start_day", START_DAY);
@@ -438,16 +430,15 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
     }
 
     @Test
-    void plannedGameInsertedByTheEntity_getsPlannedOriginAndScoreRecordedTrue() {
+    void plannedGameInsertedByTheEntity_getsPlannedOrigin() {
         Game game = new Game();
         game.setSportType(SportType.BASKETBALL);
         game.setGameStatus(GameStatus.SCHEDULED);
         game.setStartDate(Instant.parse("2026-04-19T18:00:00Z"));
         Long id = gameRepository.saveAndFlush(game).getId();
 
-        Map<String, Object> stored = jdbc.queryForMap("SELECT origin, score_recorded FROM game WHERE id = ?", id);
-
-        assertThat(stored).containsEntry("origin", "PLANNED").containsEntry("score_recorded", true);
+        assertThat(jdbc.queryForObject("SELECT origin FROM game WHERE id = ?", String.class, id))
+                .isEqualTo("PLANNED");
     }
 
     private Map<String, Object> plannedRow() {
@@ -471,7 +462,6 @@ class GameRecordingSchemaTest extends AbstractDataJpaTest {
         row.put("result_recorded_at", RECORDED_AT);
         row.put("result_recorded_by_id", recorderId);
         row.put("record_request_id", REQUEST_ID);
-        row.put("score_recorded", true);
         row.put("share_token", ShareTokens.newToken());
         return row;
     }

@@ -2,23 +2,20 @@ package com.wilton.playground.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import jakarta.persistence.EntityManagerFactory;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicReference;
-import org.hibernate.SessionFactory;
-import org.hibernate.StatelessSession;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 class LeagueRuleZeroIntegrationTest extends AbstractIntegrationTest {
 
     private static final String UNKNOWN_TEAM_INSTANCE_ID = "999999";
 
     @Autowired
-    private EntityManagerFactory emf;
+    private JdbcTemplate jdbcTemplate;
 
     private HttpGraphQlTester admin;
     private HttpGraphQlTester member;
@@ -194,8 +191,12 @@ class LeagueRuleZeroIntegrationTest extends AbstractIntegrationTest {
                 .entity(String.class)
                 .isEqualTo("GameNotFoundError");
 
-        assertThat(queryBasketballScore(unlistedRedsInstanceId)).isZero();
-        assertThat(queryBasketballScore(unlistedBluesInstanceId)).isZero();
+        assertThat(jdbcTemplate.queryForObject(
+                        "select count(*) from points_score where team_instance_id in (?, ?)",
+                        Integer.class,
+                        Long.valueOf(unlistedRedsInstanceId),
+                        Long.valueOf(unlistedBluesInstanceId)))
+                .isZero();
     }
 
     private GraphQlTester.Response reportWithScore(
@@ -210,25 +211,6 @@ class LeagueRuleZeroIntegrationTest extends AbstractIntegrationTest {
                         }) { __typename } }
                         """.formatted(gameId, homeTeamInstanceId, awayTeamInstanceId))
                 .execute();
-    }
-
-    private long queryBasketballScore(String teamInstanceId) {
-        AtomicReference<Long> score = new AtomicReference<>();
-        try (StatelessSession session = emf.unwrap(SessionFactory.class).openStatelessSession()) {
-            session.doWork(conn -> {
-                try (var stmt = conn.prepareStatement(
-                        "SELECT score FROM basketball_team_metadata WHERE team_instance_id = ?")) {
-                    stmt.setLong(1, Long.parseLong(teamInstanceId));
-                    try (var rs = stmt.executeQuery()) {
-                        score.set(rs.next() ? rs.getLong(1) : null);
-                    }
-                }
-            });
-        }
-        assertThat(score.get())
-                .as("basketball_team_metadata row for team instance " + teamInstanceId)
-                .isNotNull();
-        return score.get();
     }
 
     private HttpGraphQlTester provisionedTester(String keycloakSub) {
