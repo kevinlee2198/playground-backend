@@ -37,8 +37,8 @@ Report:
 
 ```bash
 # Secrets in source
-grep -rn "password\s*=\s*\"" src/ --include="*.java" --include="*.yml" --include="*.properties"
-grep -rn "sk-\|api_key\|secret" src/ --include="*.java" --include="*.yml"
+grep -rn "password\s*=\s*\"" src/ --include="*.java" --include="*.yaml" --include="*.properties"
+grep -rn "sk-\|api_key\|secret" src/ --include="*.java" --include="*.yaml"
 
 # Check for System.out.println (use logger instead)
 grep -rn "System\.out\.print" src/main/ --include="*.java"
@@ -55,7 +55,7 @@ git diff
 ```
 
 Checklist:
-- No debugging logs left (`System.out`, `log.debug` without guards)
+- No debugging logs left (`System.out`, a `log.debug` added only to find a bug)
 - Meaningful GraphQL error handling
 - Transactions and validation present where needed
 - Flyway migrations are correct (V1 file)
