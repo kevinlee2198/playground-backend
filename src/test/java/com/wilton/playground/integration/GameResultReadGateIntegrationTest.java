@@ -101,7 +101,9 @@ class GameResultReadGateIntegrationTest extends AbstractIntegrationTest {
                 .document("""
                         subscription {
                           gameEvents(gameId: %s) {
-                            game { league { id } viewerLeagueRole result { reportedAt } outcome }
+                            ... on GameChangedEvent {
+                              game { league { id } viewerLeagueRole result { reportedAt } outcome }
+                            }
                           }
                         }
                         """.formatted(gameId))

@@ -120,7 +120,9 @@ public abstract class AbstractIntegrationTest {
         // Truncating while one runs can deadlock: TRUNCATE holds event_publication and waits on the
         // domain tables the listener holds, while the listener waits on event_publication to mark
         // completion. Drain publications first so no listener transaction overlaps the TRUNCATE.
+        // The read of a subscription event runs to its end even after its subscriber has left, and can deadlock too.
         awaitEventPublicationsDrained();
+        awaitOtherTransactionsEnded();
         try (StatelessSession session =
                 entityManagerFactory.unwrap(SessionFactory.class).openStatelessSession()) {
             session.doWork(conn -> {
@@ -153,6 +155,18 @@ public abstract class AbstractIntegrationTest {
     }
 
     protected void awaitEventPublicationsDrained() {
+        awaitNone("SELECT count(*) FROM event_publication"
+                + " WHERE completion_date IS NULL"
+                + " AND COALESCE(status, '') <> 'FAILED'");
+    }
+
+    private void awaitOtherTransactionsEnded() {
+        awaitNone("SELECT count(*) FROM pg_stat_activity"
+                + " WHERE datname = current_database() AND backend_type = 'client backend'"
+                + " AND pid <> pg_backend_pid() AND state <> 'idle'");
+    }
+
+    private void awaitNone(String countQuery) {
         SessionFactory sessionFactory = entityManagerFactory.unwrap(SessionFactory.class);
         try {
             Awaitility.await()
@@ -162,10 +176,7 @@ public abstract class AbstractIntegrationTest {
                     .until(() -> {
                         try (StatelessSession session = sessionFactory.openStatelessSession()) {
                             return session.doReturningWork(conn -> {
-                                try (var rs = conn.createStatement()
-                                        .executeQuery("SELECT count(*) FROM event_publication"
-                                                + " WHERE completion_date IS NULL"
-                                                + " AND COALESCE(status, '') <> 'FAILED'")) {
+                                try (var rs = conn.createStatement().executeQuery(countQuery)) {
                                     rs.next();
                                     return rs.getLong(1) == 0L;
                                 }

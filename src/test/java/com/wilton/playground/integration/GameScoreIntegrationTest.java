@@ -301,8 +301,9 @@ class GameScoreIntegrationTest extends AbstractGameRecordingIntegrationTest {
 
     private Disposable subscribe(Sides sides, BlockingQueue<Map<String, Object>> pushes) throws InterruptedException {
         Disposable subscription = authenticatedWsTester(OWNER_SUB)
-                .document("subscription { gameEvents(gameId: %s) { __typename game { %s } } }"
-                        .formatted(sides.gameId(), SCORES))
+                .document(
+                        "subscription { gameEvents(gameId: %s) { __typename ... on GameChangedEvent { game { %s } } } }"
+                                .formatted(sides.gameId(), SCORES))
                 .executeSubscription()
                 .toFlux()
                 .map(response -> response.path("gameEvents").entity(MAP).get())

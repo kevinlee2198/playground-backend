@@ -1,10 +1,4 @@
 package com.wilton.playground.core.controller.dto.event;
 
-import java.time.Instant;
-
 public sealed interface GameSubscriptionEventGraphQLDto
-        permits GameSubscriptionStartedEventGraphQLDto, GameChangedEventGraphQLDto, GameStatsChangedEventGraphQLDto {
-    Long gameId();
-
-    Instant occurredAt();
-}
+        permits GameSubscriptionStartedEventGraphQLDto, GameChangedEventGraphQLDto, GameStatsChangedEventGraphQLDto {}

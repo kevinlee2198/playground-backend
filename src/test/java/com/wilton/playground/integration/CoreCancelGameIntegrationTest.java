@@ -194,7 +194,7 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
         StepVerifier verifier = StepVerifier.create(authenticatedWsTester(OWNER_SUB)
                         .document("""
                                 subscription {
-                                  gameEvents(gameId: %s) { __typename occurredAt game { gameStatus } }
+                                  gameEvents(gameId: %s) { __typename ... on GameChangedEvent { game { gameStatus } } }
                                 }
                                 """.formatted(gameId))
                         .executeSubscription()
@@ -203,8 +203,6 @@ class CoreCancelGameIntegrationTest extends AbstractIntegrationTest {
                 .assertNext(response -> response.path("gameEvents.__typename")
                         .entity(String.class)
                         .isEqualTo("GameChangedEvent")
-                        .path("gameEvents.occurredAt")
-                        .hasValue()
                         .path("gameEvents.game.gameStatus")
                         .entity(String.class)
                         .isEqualTo("CANCELLED"))

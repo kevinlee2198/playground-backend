@@ -167,7 +167,7 @@ class GameActionsSubscriptionIntegrationTest extends AbstractGameRecordingIntegr
             BlockingQueue<GraphQlTester.Response> pushes) {
         return wsTester.document("""
                         subscription {
-                          gameEvents(gameId: %s) { __typename %s }
+                          gameEvents(gameId: %s) { __typename ... on GameChangedEvent { %s } }
                         }
                         """.formatted(gameId, selection))
                 .executeSubscription()

@@ -3,29 +3,25 @@ package com.wilton.playground.core.controller;
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
+import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
+import com.wilton.playground.core.controller.dto.event.GameChangedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameStatsChangedEventGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameSubscriptionEventGraphQLDto;
+import com.wilton.playground.core.controller.dto.event.GameSubscriptionStartedEventGraphQLDto;
 import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.GameService;
+import com.wilton.playground.core.service.dto.event.GameChangedEvent;
 import com.wilton.playground.core.service.dto.event.GameStatsChangedEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionStartedEvent;
-import java.time.Instant;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.stream.Collectors;
 import org.reactivestreams.Subscription;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.convert.ConversionService;
 import org.springframework.graphql.data.method.annotation.Argument;
-import org.springframework.graphql.data.method.annotation.BatchMapping;
-import org.springframework.graphql.data.method.annotation.ContextValue;
 import org.springframework.graphql.data.method.annotation.SubscriptionMapping;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -45,42 +41,58 @@ class GameSubscriptionController {
 
     private final GameEventPublisher gameEventPublisher;
     private final GameService gameService;
-    private final ConversionService conversionService;
     private final GameGraphQLDtoFactory gameGraphQLDtoFactory;
+    private final BlockedUserContext.Factory blockedUserContextFactory;
 
     @Autowired
     GameSubscriptionController(
             GameEventPublisher gameEventPublisher,
             GameService gameService,
-            ConversionService conversionService,
-            GameGraphQLDtoFactory gameGraphQLDtoFactory) {
+            GameGraphQLDtoFactory gameGraphQLDtoFactory,
+            BlockedUserContext.Factory blockedUserContextFactory) {
         this.gameEventPublisher = gameEventPublisher;
         this.gameService = gameService;
-        this.conversionService = conversionService;
         this.gameGraphQLDtoFactory = gameGraphQLDtoFactory;
+        this.blockedUserContextFactory = blockedUserContextFactory;
     }
 
     @SubscriptionMapping
     public Flux<GameSubscriptionEventGraphQLDto> gameEvents(
             @Argument Long gameId, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        principal = Objects.requireNonNullElse(principal, SecurityUtil.getAnonymousUser());
-        gameService
-                .getGame(gameId, principal)
-                .orElseThrow(() -> new AccessDeniedException("Game not found or not accessible"));
+        PlaygroundPrincipal subscriber = Objects.requireNonNullElse(principal, SecurityUtil.getAnonymousUser());
+        gameService.getGame(gameId, subscriber).orElseThrow(GameSubscriptionController::notAccessible);
         return startedEventThen(gameId, gameEventPublisher.subscribe(gameId))
                 .concatMap(
-                        event -> Mono.fromCallable(() -> forSubscriber(event)).subscribeOn(UNINTERRUPTED), 0);
+                        event -> Mono.fromCallable(() -> forSubscriber(subscriber, event))
+                                .subscribeOn(UNINTERRUPTED),
+                        0);
     }
 
-    private GameSubscriptionEventGraphQLDto forSubscriber(GameSubscriptionEvent event) {
-        if (event instanceof GameStatsChangedEvent changed) {
-            return new GameStatsChangedEventGraphQLDto(
-                    changed.gameId(),
-                    changed.occurredAt(),
-                    changed.category(),
-                    changed.rows().get());
-        }
-        return conversionService.convert(event, GameSubscriptionEventGraphQLDto.class);
+    private GameSubscriptionEventGraphQLDto forSubscriber(PlaygroundPrincipal subscriber, GameSubscriptionEvent event) {
+        return switch (event) {
+            case GameSubscriptionStartedEvent started ->
+                new GameSubscriptionStartedEventGraphQLDto(gameFor(subscriber, started.gameId()));
+            case GameChangedEvent changed -> new GameChangedEventGraphQLDto(gameFor(subscriber, changed.gameId()));
+            case GameStatsChangedEvent changed ->
+                new GameStatsChangedEventGraphQLDto(
+                        changed.category(), changed.rows().get());
+        };
+    }
+
+    private GameGraphQLDto gameFor(PlaygroundPrincipal subscriber, Long gameId) {
+        BlockedUserContext blockedUserContext = SecurityConstants.ANONYMOUS_USER_ID.equals(subscriber.id())
+                ? BlockedUserContext.empty()
+                : blockedUserContextFactory.create(subscriber.id());
+        return gameService
+                .getGames(Set.of(gameId), Scrollable.ofSize(1), subscriber.withEmptyAttributes(), blockedUserContext)
+                .stream()
+                .findFirst()
+                .map(gameGraphQLDtoFactory::create)
+                .orElseThrow(GameSubscriptionController::notAccessible);
+    }
+
+    private static AccessDeniedException notAccessible() {
+        return new AccessDeniedException("Game not found or not accessible");
     }
 
     private static Flux<GameSubscriptionEvent> startedEventThen(Long gameId, Flux<GameSubscriptionEvent> events) {
@@ -88,7 +100,7 @@ class GameSubscriptionController {
             OnDemandEventRelay relay = new OnDemandEventRelay(subscriber);
             subscriber.onDispose(relay);
             events.subscribe(relay);
-            subscriber.next(new GameSubscriptionStartedEvent(gameId, Instant.now()));
+            subscriber.next(new GameSubscriptionStartedEvent(gameId));
             subscriber.onRequest(relay::request);
         });
     }
@@ -117,27 +129,5 @@ class GameSubscriptionController {
         protected void hookOnError(Throwable error) {
             subscriber.error(error);
         }
-    }
-
-    @BatchMapping(typeName = "GameEvent", field = "game")
-    public Map<GameSubscriptionEventGraphQLDto, GameGraphQLDto> game(
-            List<GameSubscriptionEventGraphQLDto> events,
-            @ContextValue PlaygroundPrincipal principal,
-            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
-        Set<Long> gameIds = events.stream()
-                .map(GameSubscriptionEventGraphQLDto::gameId)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-
-        Map<Long, GameGraphQLDto> gameCache = gameGraphQLDtoFactory.createMap(gameService
-                .getGames(gameIds, Scrollable.ofSize(gameIds.size()), principal, blockedUserContext)
-                .getContent());
-
-        // Use HashMap — Collectors.toMap throws NPE on null values
-        Map<GameSubscriptionEventGraphQLDto, GameGraphQLDto> result = new HashMap<>();
-        for (GameSubscriptionEventGraphQLDto event : events) {
-            result.put(event, gameCache.get(event.gameId()));
-        }
-        return result;
     }
 }

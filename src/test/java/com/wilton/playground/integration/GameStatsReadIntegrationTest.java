@@ -1,10 +1,12 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.GameEventFeed.STARTED;
 import static com.wilton.playground.integration.GameEventFeed.STATS_CHANGED;
 import static com.wilton.playground.integration.StatsTestClient.row;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anySet;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doCallRealMethod;
@@ -19,9 +21,11 @@ import com.wilton.playground.statistic.service.GameStatsService;
 import java.sql.SQLTransientConnectionException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,11 +34,12 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.stubbing.Stubber;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.dao.DataAccessResourceFailureException;
-import org.springframework.graphql.ResponseError;
 import org.springframework.graphql.client.SubscriptionErrorException;
 import org.springframework.graphql.test.tester.WebSocketGraphQlTester;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -48,7 +53,48 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
     private static final String OUTSIDER_SUB = "gsr-outsider";
     private static final String ROWS = "... on GameStatsChangedEvent { stats { basketball { id version assists"
             + " user { __typename ... on User { id } } } } }";
-    private static final String MARKER = "GameChangedEvent";
+    private static final String USER =
+            "... on User { id username displayName profilePicture { __typename ... on ImageResource { thumbnailUrl } } }";
+    private static final String GUEST = "... on GuestParticipant { __typename id displayName }";
+    private static final String GAME_PAGE = """
+            ... on GameChangedEvent { game {
+              id revision gameStatus visibility shareToken description startDate startDay sportType statEntryMode
+              canUpdate: can(action: UPDATE)
+              canDelete: can(action: DELETE)
+              canStart: can(action: START)
+              canEnd: can(action: END)
+              canFinalizeResults: can(action: FINALIZE_RESULTS)
+              canUnfinalizeResults: can(action: UNFINALIZE_RESULTS)
+              canManageEditors: can(action: MANAGE_EDITORS)
+              canInvite: can(action: INVITE)
+              canAddParticipants: can(action: ADD_PARTICIPANTS)
+              canEnterStats: can(action: ENTER_STATS)
+              canEnterOwnStats: can(action: ENTER_OWN_STATS)
+              canAddMedia: can(action: ADD_MEDIA)
+              canModerateMedia: can(action: MODERATE_MEDIA)
+              canJoin: can(action: JOIN)
+              canLeave: can(action: LEAVE)
+              metadata { __typename ... on BasketballGameMetadata { format periods } }
+              participants(first: 50) { edges { node {
+                __typename id
+                score { __typename ... on PointsScore { points } }
+                ... on TeamInstance {
+                  name roster { __typename %1$s } guests { %2$s } canJoin: can(action: JOIN)
+                }
+                ... on IndividualParticipant { participant { __typename %1$s %2$s } }
+              } } }
+              recording { recordedAt recordedBy { %1$s } }
+              viewerInvitation { id status inviter { id displayName } }
+              location {
+                id name
+                address { street city state postalCode country }
+                coordinates { latitude longitude }
+              }
+            } }
+            """.formatted(USER, GUEST);
+    private static final int MOST_STATEMENTS_OF_A_GAME_PAGE = 45;
+    private static final int MOST_POLICY_CALLS_OF_A_GAME_PAGE = 4;
+    private static final String MARKER = GameEventFeed.GAME_CHANGED;
     private static final String SECRET = "987654321987";
     private static final int VIEWERS = 12;
     private static final int MARKERS = 10;
@@ -86,14 +132,7 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
 
     @Test
     void twelveViewers_costOneReadOfTheRows_andTwoStatementsEach_andNoPolicyCall() {
-        List<WebSocketGraphQlTester> viewers = IntStream.range(0, VIEWERS)
-                .mapToObj(number -> {
-                    account("gsr-viewer-" + number);
-                    return authenticatedWsTester("gsr-viewer-" + number);
-                })
-                .toList();
-
-        Cost cost = costOfListening(viewers);
+        Cost cost = costOfListening(signedInViewers(VIEWERS));
 
         assertThat(cost.rowReads()).as("%s", cost).isEqualTo(1);
         assertThat(cost.statements()).as("%s", cost).isEqualTo(1 + 2 * VIEWERS);
@@ -107,6 +146,17 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
         assertThat(cost.rowReads()).as("%s", cost).isEqualTo(1);
         assertThat(cost.statements()).as("%s", cost).isEqualTo(2);
         assertThat(cost.policyCalls()).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 5})
+    void aGameChange_costsEachSignedInViewerTheSame(int viewers) {
+        addAwayTeamGuestLocationAndScore();
+
+        Cost cost = costOfListening(signedInViewers(viewers), GAME_PAGE, this::sendMarker, MARKER);
+
+        assertThat(cost.statements()).as("%s", cost).isLessThanOrEqualTo(MOST_STATEMENTS_OF_A_GAME_PAGE * viewers);
+        assertThat(cost.policyCalls()).isLessThanOrEqualTo(MOST_POLICY_CALLS_OF_A_GAME_PAGE * viewers);
     }
 
     @Test
@@ -170,6 +220,42 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
     }
 
     @Test
+    void gameChangedAndStatsSavedWhileTheFirstGameIsRead_bothFollow() throws Exception {
+        try (Hold hold = new Hold()) {
+            holdTheGameReadOfTheViewer(hold);
+            try (GameEventFeed feed = new GameEventFeed(authenticatedWsTester(VIEWER_SUB), gameId, ROWS)) {
+                hold.awaitWaiter();
+                sendMarker();
+                saveAssists();
+                hold.release();
+
+                assertThat(feed.next()).containsEntry("__typename", STARTED);
+                assertThat(feed.next()).containsEntry("__typename", MARKER);
+                assertThat(feed.next()).containsEntry("__typename", STATS_CHANGED);
+            }
+        }
+    }
+
+    @Test
+    void whileOneViewersGameIsRead_theChangeAnswers_andTheOthersGetEveryEvent() throws Exception {
+        try (Hold hold = new Hold();
+                GameEventFeed ofTheViewer = listen(VIEWER_SUB);
+                GameEventFeed ofTheOutsider = listen(OUTSIDER_SUB)) {
+            holdTheGameReadOfTheViewer(hold);
+
+            sendMarker();
+            hold.awaitWaiter();
+            saveAssists();
+
+            assertThat(ofTheOutsider.next()).containsEntry("__typename", MARKER);
+            assertThat(ofTheOutsider.next()).containsEntry("__typename", STATS_CHANGED);
+            hold.release();
+            assertThat(ofTheViewer.next()).containsEntry("__typename", MARKER);
+            assertThat(ofTheViewer.next()).containsEntry("__typename", STATS_CHANGED);
+        }
+    }
+
+    @Test
     void viewerThatFallsBehind_isEndedWithAnError_andTheOthersMissNothing() throws Exception {
         try (Hold hold = new Hold();
                 GameEventFeed ofTheViewer = listen(VIEWER_SUB);
@@ -190,25 +276,32 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
     }
 
     @Test
-    void viewerThatLeavesDuringTheRead_doesNotInterruptIt() throws Exception {
+    void viewerThatLeavesDuringTheReadOfTheRows_doesNotInterruptIt() throws Exception {
+        assertLeavingDoesNotInterrupt(read -> read.when(gameStatsService).rowsOf(any(), anySet()), this::saveAssists);
+    }
+
+    @Test
+    void viewerThatLeavesDuringTheReadOfTheGame_doesNotInterruptIt() throws Exception {
+        assertLeavingDoesNotInterrupt(this::whenTheGameOfTheViewerIsRead, this::sendMarker);
+    }
+
+    private void assertLeavingDoesNotInterrupt(Consumer<Stubber> whenRead, Runnable change) throws Exception {
         CompletableFuture<Boolean> readToItsEnd = new CompletableFuture<>();
         WebSocketGraphQlTester viewers = authenticatedWsTester(VIEWER_SUB);
         try (Hold hold = new Hold();
                 GameEventFeed feed = GameEventFeed.listening(viewers, gameId, ROWS)) {
-            doAnswer(call -> {
-                        try {
-                            hold.waitForRelease();
-                            readToItsEnd.complete(true);
-                        } catch (IllegalStateException e) {
-                            readToItsEnd.complete(false);
-                            throw e;
-                        }
-                        return call.callRealMethod();
-                    })
-                    .when(gameStatsService)
-                    .rowsOf(any(), anySet());
+            whenRead.accept(doAnswer(call -> {
+                try {
+                    hold.waitForRelease();
+                    readToItsEnd.complete(true);
+                } catch (IllegalStateException e) {
+                    readToItsEnd.complete(false);
+                    throw e;
+                }
+                return call.callRealMethod();
+            }));
 
-            saveAssists();
+            change.run();
             hold.awaitWaiter();
             feed.close();
             viewers.document("query { __typename }")
@@ -250,6 +343,22 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
         }
     }
 
+    @ParameterizedTest
+    @MethodSource("failures")
+    void failedGameRead_endsOnlyThatViewersSubscription(
+            String classification, RuntimeException failure, CapturedOutput output) {
+        try (GameEventFeed ofTheViewer = listen(VIEWER_SUB);
+                GameEventFeed ofTheOutsider = listen(OUTSIDER_SUB)) {
+            whenTheGameOfTheViewerIsRead(doThrow(failure));
+
+            sendMarker();
+
+            assertThat(classificationOf(ofTheViewer.failure())).isEqualTo(classification);
+            assertThat(ofTheOutsider.next()).containsEntry("__typename", MARKER);
+        }
+        assertThat(output).contains(failure.getClass().getSimpleName()).doesNotContain(SECRET);
+    }
+
     private record Cost(Statements listenedTo, Statements alone, long policyCalls) {
 
         long statements() {
@@ -268,22 +377,58 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
     }
 
     private Cost costOfListening(List<WebSocketGraphQlTester> viewers) {
+        return costOfListening(viewers, ROWS, this::saveAssists, STATS_CHANGED);
+    }
+
+    private Cost costOfListening(
+            List<WebSocketGraphQlTester> viewers, String selection, Runnable change, String eventType) {
         clearInvocations(permissionService);
-        Statements alone = StatementCounter.statementsOnEveryThread(this::saveAssists);
+        Statements alone = StatementCounter.statementsOnEveryThread(change);
         int policyCallsAlone = policyCalls();
 
         List<GameEventFeed> feeds = new ArrayList<>();
         try {
-            viewers.forEach(subscriber -> feeds.add(GameEventFeed.listening(subscriber, gameId, ROWS)));
+            viewers.forEach(subscriber -> feeds.add(GameEventFeed.listening(subscriber, gameId, selection)));
             clearInvocations(permissionService);
             Statements listenedTo = StatementCounter.statementsOnEveryThread(() -> {
-                saveAssists();
-                feeds.forEach(feed -> assertThat(feed.next()).containsEntry("__typename", STATS_CHANGED));
+                change.run();
+                feeds.forEach(feed -> assertThat(feed.next()).containsEntry("__typename", eventType));
             });
             return new Cost(listenedTo, alone, policyCalls() - policyCallsAlone);
         } finally {
             feeds.forEach(GameEventFeed::close);
         }
+    }
+
+    private List<WebSocketGraphQlTester> signedInViewers(int count) {
+        return IntStream.range(0, count)
+                .mapToObj(number -> {
+                    account("gsr-viewer-" + number);
+                    return authenticatedWsTester("gsr-viewer-" + number);
+                })
+                .toList();
+    }
+
+    private void addAwayTeamGuestLocationAndScore() {
+        assertThat(mutationTypename(
+                        owner,
+                        "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"Away\", userIds: [%s] } })"
+                                .formatted(UUID.randomUUID(), gameId, owner.id())))
+                .isEqualTo("AddGameParticipantResponse");
+        Sides sides = sidesOf(gameId, "team_instance");
+        assertThat(mutationTypename(
+                        owner,
+                        "addGuestToTeamInstance(input: { teamInstanceId: %s, displayName: \"Guest\" })"
+                                .formatted(sides.second())))
+                .isEqualTo("AddGuestToTeamInstanceResponse");
+        assertThat(mutationTypename(owner, """
+                        updateGame(input: { id: %s, location: {
+                          name: "Court", address: { street: "1 Court Ln", city: "Test City", postalCode: "12345", country: "US" },
+                          coordinates: { latitude: 41.9, longitude: -87.6 }
+                        } })
+                        """.formatted(gameId))).isEqualTo("UpdateGameResponse");
+        assertThat(mutationTypename(owner, saveGameScore(sides, "{ points: 3 }", "{ points: 1 }")))
+                .isEqualTo("SaveGameScoreResponse");
     }
 
     private int policyCalls() {
@@ -299,12 +444,27 @@ class GameStatsReadIntegrationTest extends AbstractGameRecordingIntegrationTest 
                 .create(viewer.id());
     }
 
+    private void holdTheGameReadOfTheViewer(Hold hold) {
+        whenTheGameOfTheViewerIsRead(doAnswer(call -> {
+            hold.waitForRelease();
+            return call.callRealMethod();
+        }));
+    }
+
+    private void whenTheGameOfTheViewerIsRead(Stubber stubber) {
+        stubber.when(permissionService)
+                .planResources(
+                        argThat(principal ->
+                                principal.getId().equals(viewer.id().toString())),
+                        any(),
+                        any());
+    }
+
     private static String classificationOf(Throwable failure) {
-        assertThat(failure).isInstanceOf(SubscriptionErrorException.class);
-        List<ResponseError> errors = ((SubscriptionErrorException) failure).getErrors();
-        assertThat(errors).hasSize(1);
-        assertThat(errors.toString()).doesNotContain(SECRET);
-        return (String) errors.getFirst().getExtensions().get("classification");
+        String classification = GameEventFeed.classificationOf(failure);
+        assertThat(((SubscriptionErrorException) failure).getErrors().toString())
+                .doesNotContain(SECRET);
+        return classification;
     }
 
     private GameEventFeed listen(String sub) {

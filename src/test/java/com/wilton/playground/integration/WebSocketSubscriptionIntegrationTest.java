@@ -114,7 +114,7 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
                     subscription {
                       gameEvents(gameId: %s) {
                         __typename
-                        game { can(action: DELETE) }
+                        ... on GameChangedEvent { game { can(action: DELETE) } }
                       }
                     }
                     """.formatted(gameId);
@@ -171,9 +171,9 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
                     subscription {
                       gameEvents(gameId: %s) {
                         __typename
-                        game { participants(first: 10) { edges { node { ... on TeamInstance {
+                        ... on GameChangedEvent { game { participants(first: 10) { edges { node { ... on TeamInstance {
                           roster { __typename ... on User { id } ... on HiddenUser { id } }
-                        } } } } }
+                        } } } } } }
                       }
                     }
                     """.formatted(gameId);
@@ -377,7 +377,9 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
                             subscription {
                               gameEvents(gameId: %s) {
                                 __typename
-                                game { participants(first: 10) { edges { node { ... on TeamInstance { %s } } } } }
+                                ... on GameChangedEvent {
+                                  game { participants(first: 10) { edges { node { ... on TeamInstance { %s } } } } }
+                                }
                               }
                             }
                             """.formatted(gameId, teamInstanceSelection))

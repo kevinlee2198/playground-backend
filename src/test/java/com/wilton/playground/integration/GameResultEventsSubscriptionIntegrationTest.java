@@ -139,7 +139,7 @@ class GameResultEventsSubscriptionIntegrationTest extends AbstractIntegrationTes
         return authenticatedWsTester(keycloakSub)
                 .document("""
                         subscription {
-                          gameEvents(gameId: %s) { __typename %s }
+                          gameEvents(gameId: %s) { __typename ... on GameChangedEvent { %s } }
                         }
                         """.formatted(gameId, selection))
                 .executeSubscription()

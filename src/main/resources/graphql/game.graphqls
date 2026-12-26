@@ -1153,29 +1153,20 @@ union AddGameEditorResult = AddGameEditorResponse | RefusedError
 union RemoveGameEditorResult = RemoveGameEditorResponse | RefusedError
 union TransferGameOwnershipResult = TransferGameOwnershipResponse | RefusedError
 
-interface GameEvent {
-  """The game this event belongs to."""
-  game: Game!
-  """When the event occurred."""
-  occurredAt: DateTime!
-}
+union GameEvent = GameSubscriptionStartedEvent | GameChangedEvent | GameStatsChangedEvent
 
-"""Sent first on every new subscription, once it is listening. Fetch anything you need after it."""
-type GameSubscriptionStartedEvent implements GameEvent {
+"""Always first, also after a reconnect. Replace everything you hold."""
+type GameSubscriptionStartedEvent {
   game: Game!
-  occurredAt: DateTime!
 }
 
 """The game as it is now, as you may see it."""
-type GameChangedEvent implements GameEvent {
+type GameChangedEvent {
   game: Game!
-  occurredAt: DateTime!
 }
 
 """All current rows of the category that changed. Rows may also have been deleted."""
-type GameStatsChangedEvent implements GameEvent {
-  game: Game!
-  occurredAt: DateTime!
+type GameStatsChangedEvent {
   stats: GameStats!
 }
 

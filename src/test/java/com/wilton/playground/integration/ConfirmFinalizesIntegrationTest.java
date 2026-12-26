@@ -286,7 +286,7 @@ class ConfirmFinalizesIntegrationTest extends AbstractIntegrationTest {
         Disposable subscription = authenticatedWsTester("cf-owner")
                 .document("""
                         subscription {
-                          gameEvents(gameId: %s) { __typename game { gameStatus outcome } }
+                          gameEvents(gameId: %s) { __typename ... on GameChangedEvent { game { gameStatus outcome } } }
                         }
                         """.formatted(seeded.gameId()))
                 .executeSubscription()

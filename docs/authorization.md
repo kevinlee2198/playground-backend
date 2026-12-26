@@ -906,14 +906,12 @@ A user can be re-invited after:
 | --------- | -------------------------------- | -------------------- |
 | Subscribe | Anyone who can **read** the game | `gameEvents(gameId)` |
 
-The `gameEvents` subscription performs a Cerbos READ check on the game at subscription time. This means:
+The `gameEvents` subscription performs a Cerbos READ check on the game at subscription time and again before every event about the game. This means:
 
 - **PUBLIC/PROTECTED games:** Any user (including anonymous) can subscribe
 - **PRIVATE games:** Only managers, participants, and invitees can subscribe — uninvolved users receive `AccessDeniedException`
 
-Someone who may subscribe gets a `GameSubscriptionStartedEvent` first; someone who may not gets the refusal and no event.
-
-Events include: `GameStartedEvent`, `GameEndedEvent`, `GameResultsFinalizedEvent`, `GameResultsUnfinalizedEvent`, `GameScoreUpdatedEvent`, `GameParticipantAddedEvent`, `GameParticipantRemovedEvent`, `TeamRosterUpdatedEvent`, `GameUpdatedEvent`, `GameStatsChangedEvent`. The `game` of an event is resolved for each subscriber under the normal rules, so an event shows a subscriber nothing that a read of the game would not.
+Someone who may subscribe gets a `GameSubscriptionStartedEvent` with the game first; someone who may not gets the refusal and no event. The game is read for each subscriber before every event about it, with their roles and blocks of that moment. Someone who may no longer see it is ended with `FORBIDDEN`. A `GameStatsChangedEvent` asks no permission: whoever may see the game may see its statistics, and rows of someone they are in a block with are left out.
 
 ### Chat Events
 

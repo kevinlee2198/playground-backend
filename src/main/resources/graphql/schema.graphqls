@@ -712,15 +712,16 @@ type Subscription {
   """
   notificationEvents: NotificationEvent!
   """
-  Subscribe to real-time events for a specific game.
-  Receives a GameChangedEvent for every change that raises Game.revision, and a GameStatsChangedEvent for every change of
-  a statistics row.
-  Events of changes saved at nearly the same time can arrive in any order; compare Game.revision to tell which is newer.
-  Nothing is sent when the game is deleted, or when its league or group is archived without cancelling the game.
-  Does not require the subscriber to be a participant — anyone viewing the game can subscribe.
+  The state of one game, as you may see it: first the game with its statistics, then whatever changed, each time it
+  changes. An event says what is true now, not what happened. Replace what you hold, and never combine old and new
+  parts.
+  Do not replace a game with one of a lower Game.revision. Of two versions of the same statistics row, keep the higher.
+  No change after the first event is left out. A subscriber that falls too far behind is ended with an error; subscribe
+  again. Someone who may no longer see the game is ended with FORBIDDEN.
+  Nothing is sent when the game is deleted, when its league or group is archived without cancelling the game, or when
+  a block, a league or group role, or a person's name or picture changes.
+  Does not require the subscriber to be a participant: anyone viewing the game can subscribe.
   Someone not in a LOGGED game cannot subscribe to it, even with its token.
-  The first event is always a GameSubscriptionStartedEvent, and no event published after it is left out. A subscriber
-  that falls too far behind is ended with an error; subscribe again and fetch what you missed.
   """
   gameEvents(gameId: ID!): GameEvent!
 }

@@ -189,7 +189,7 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
         StepVerifier verifier = StepVerifier.create(authenticatedWsTester(ADMIN_SUB)
                         .document("""
                                 subscription {
-                                  gameEvents(gameId: %d) { __typename occurredAt game { gameStatus } }
+                                  gameEvents(gameId: %d) { __typename ... on GameChangedEvent { game { gameStatus } } }
                                 }
                                 """.formatted(books.upcoming()))
                         .executeSubscription()
@@ -198,8 +198,6 @@ class ArchiveClosesTheBooksIntegrationTest extends AbstractIntegrationTest {
                 .assertNext(response -> response.path("gameEvents.__typename")
                         .entity(String.class)
                         .isEqualTo("GameChangedEvent")
-                        .path("gameEvents.occurredAt")
-                        .hasValue()
                         .path("gameEvents.game.gameStatus")
                         .entity(String.class)
                         .isEqualTo("CANCELLED"))

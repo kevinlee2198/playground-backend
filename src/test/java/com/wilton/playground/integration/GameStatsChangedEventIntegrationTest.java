@@ -1,5 +1,6 @@
 package com.wilton.playground.integration;
 
+import static com.wilton.playground.integration.GameEventFeed.GAME_CHANGED;
 import static com.wilton.playground.integration.GameEventFeed.STATS_CHANGED;
 import static com.wilton.playground.integration.StatsTestClient.expecting;
 import static com.wilton.playground.integration.StatsTestClient.incremented;
@@ -16,6 +17,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -156,7 +158,7 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
 
         try (GameEventFeed feed = listen(OUTSIDER_SUB, gameId, BASKETBALL_ROWS)) {
             removeFromHome(gameId, member);
-            assertThat(feed.next()).containsEntry("__typename", "GameChangedEvent");
+            assertThat(feed.next()).containsEntry("__typename", GAME_CHANGED);
             saveAssists(gameId, 2, viewer);
 
             assertThat(statsChangedUntilTheGameIsUpdated(feed, gameId))
@@ -195,6 +197,127 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
         }
     }
 
+    static Stream<String> selections() {
+        return Stream.of("", "... on GameChangedEvent { game { id } }", BASKETBALL_ROWS);
+    }
+
+    @ParameterizedTest
+    @MethodSource("selections")
+    void gameMadePrivate_endsTheStrangersSubscription_withForbidden(String selection) {
+        String gameId = startedGame(owner, "basketball", FIVE_ON_FIVE, viewer, member);
+
+        try (GameEventFeed ofTheOutsider = listen(OUTSIDER_SUB, gameId, selection);
+                GameEventFeed ofAnyone = GameEventFeed.listening(unauthenticatedWsTester(), gameId, selection);
+                GameEventFeed ofTheViewer = listen(VIEWER_SUB, gameId, selection)) {
+            updateGame(gameId, "visibility: PRIVATE");
+            saveAssists(gameId, 1, viewer);
+
+            assertForbidden(ofTheOutsider);
+            assertForbidden(ofAnyone);
+            assertThat(ofTheViewer.next()).containsEntry("__typename", GAME_CHANGED);
+            assertThat(ofTheViewer.next()).containsEntry("__typename", STATS_CHANGED);
+        }
+    }
+
+    @ParameterizedTest
+    @MethodSource("selections")
+    void playerTakenOffAPrivateGame_isEndedToo(String selection) {
+        String gameId = startedGame(owner, "basketball", FIVE_ON_FIVE, viewer, member);
+        updateGame(gameId, "visibility: PRIVATE");
+
+        try (GameEventFeed feed = listen(VIEWER_SUB, gameId, selection)) {
+            removeFromHome(gameId, viewer);
+
+            assertForbidden(feed);
+        }
+    }
+
+    @Test
+    void invitationToAPrivateGameWithdrawn_endsTheInviteesSubscription() {
+        Account invitee = account("gsce-invitee");
+        String gameId = startedGame(owner, "basketball", FIVE_ON_FIVE, viewer, member);
+        updateGame(gameId, "visibility: PRIVATE");
+        Map<String, Object> sent = mutation(
+                owner,
+                "sendGameInvitations(input: { gameId: %s, userIds: [%s] })".formatted(gameId, invitee.id()),
+                "... on SendGameInvitationsResponse { invitations { id } }");
+        Object invitationId =
+                map(((List<?>) sent.get("invitations")).getFirst()).get("id");
+
+        try (GameEventFeed feed = listen("gsce-invitee", gameId, "")) {
+            assertThat(mutationTypename(
+                            owner, "cancelGameInvitation(input: { invitationId: %s })".formatted(invitationId)))
+                    .isEqualTo("CancelGameInvitationResponse");
+
+            assertForbidden(feed);
+        }
+    }
+
+    @Test
+    void roleOfThisMoment_decides() {
+        GroupTestFixtures groups = new GroupTestFixtures(owner.tester());
+        String groupId = groups.createGroup("Live Pickup");
+        groups.addGroupMember(groupId, viewer.id());
+        String gameId = privateGameOf(groups, groupId);
+
+        try (GameEventFeed feed =
+                listen(VIEWER_SUB, gameId, "... on GameChangedEvent { game { can(action: UPDATE) } }")) {
+            updateGame(gameId, "description: \"Bring water\"");
+            assertThat(feed.next()).containsEntry("__typename", GAME_CHANGED);
+
+            removeGroupMember(groupId, viewer);
+            updateGame(gameId, "description: \"Bring two balls\"");
+
+            assertForbidden(feed);
+        }
+    }
+
+    @Test
+    void statsSavedAfterTheRoleIsGone_stillArrive_untilTheNextGameChange() {
+        GroupTestFixtures groups = new GroupTestFixtures(owner.tester());
+        String groupId = groups.createGroup("Live Pickup");
+        groups.addGroupMember(groupId, viewer.id());
+        String gameId = privateGameOf(groups, groupId);
+
+        try (GameEventFeed feed = listen(VIEWER_SUB, gameId, BASKETBALL_ROWS)) {
+            removeGroupMember(groupId, viewer);
+            saveAssists(gameId, 3, owner);
+            assertThat(playersIn(feed.next())).containsExactly(owner.id());
+
+            updateGame(gameId, "description: \"Bring water\"");
+
+            assertForbidden(feed);
+        }
+    }
+
+    private String privateGameOf(GroupTestFixtures groups, String groupId) {
+        String gameId = gameFromSeries(owner, groups.createGameSeries(groupId));
+        updateGame(gameId, "visibility: PRIVATE");
+        assertThat(mutationTypename(
+                        owner,
+                        "addGameParticipant(input: { teamInstance: { requestId: \"%s\", gameId: %s, name: \"Home\", userIds: [%s] } })"
+                                .formatted(UUID.randomUUID(), gameId, owner.id())))
+                .isEqualTo("AddGameParticipantResponse");
+        assertThat(mutationTypename(owner, "startGame(input: { id: %s })".formatted(gameId)))
+                .isEqualTo("StartGameResponse");
+        return gameId;
+    }
+
+    private void removeGroupMember(String groupId, Account person) {
+        assertThat(mutationTypename(
+                        owner, "removeGroupMember(input: { groupId: %s, userId: %s })".formatted(groupId, person.id())))
+                .isEqualTo("RemoveGroupMemberResponse");
+    }
+
+    private void updateGame(String gameId, String change) {
+        assertThat(mutationTypename(owner, "updateGame(input: { id: %s, %s })".formatted(gameId, change)))
+                .isEqualTo("UpdateGameResponse");
+    }
+
+    private static void assertForbidden(GameEventFeed feed) {
+        assertThat(GameEventFeed.classificationOf(feed.failure())).isEqualTo("FORBIDDEN");
+    }
+
     private GameEventFeed listen(String sub, String gameId, String selection) {
         return GameEventFeed.listening(authenticatedWsTester(sub), gameId, selection);
     }
@@ -208,12 +331,10 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
     }
 
     private List<Map<String, Object>> statsChangedUntilTheGameIsUpdated(GameEventFeed feed, String gameId) {
-        assertThat(mutationTypename(
-                        owner, "updateGame(input: { id: %s, description: \"Bring water\" })".formatted(gameId)))
-                .isEqualTo("UpdateGameResponse");
+        updateGame(gameId, "description: \"Bring water\"");
         List<Map<String, Object>> statsChanged = new ArrayList<>();
         Map<String, Object> event = feed.next();
-        while (!"GameChangedEvent".equals(event.get("__typename"))) {
+        while (!GAME_CHANGED.equals(event.get("__typename"))) {
             if (STATS_CHANGED.equals(event.get("__typename"))) {
                 statsChanged.add(event);
             }

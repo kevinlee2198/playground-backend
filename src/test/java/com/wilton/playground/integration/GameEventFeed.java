@@ -3,11 +3,14 @@ package com.wilton.playground.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.graphql.ResponseError;
+import org.springframework.graphql.client.SubscriptionErrorException;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.graphql.test.tester.WebSocketGraphQlTester;
 import reactor.core.Disposable;
@@ -15,6 +18,8 @@ import reactor.core.publisher.Signal;
 
 final class GameEventFeed implements AutoCloseable {
 
+    static final String STARTED = "GameSubscriptionStartedEvent";
+    static final String GAME_CHANGED = "GameChangedEvent";
     static final String STATS_CHANGED = "GameStatsChangedEvent";
 
     private static final Duration TIMEOUT = Duration.ofSeconds(20);
@@ -22,7 +27,7 @@ final class GameEventFeed implements AutoCloseable {
     private final BlockingQueue<Signal<GraphQlTester.Response>> signals = new LinkedBlockingQueue<>();
     private final Disposable subscription;
 
-    private GameEventFeed(WebSocketGraphQlTester subscriber, String gameId, String selection) {
+    GameEventFeed(WebSocketGraphQlTester subscriber, String gameId, String selection) {
         subscription = subscriber
                 .document("subscription { gameEvents(gameId: %s) { __typename %s } }".formatted(gameId, selection))
                 .executeSubscription()
@@ -33,7 +38,7 @@ final class GameEventFeed implements AutoCloseable {
 
     static GameEventFeed listening(WebSocketGraphQlTester subscriber, String gameId, String selection) {
         GameEventFeed feed = new GameEventFeed(subscriber, gameId, selection);
-        assertThat(feed.next()).containsEntry("__typename", "GameSubscriptionStartedEvent");
+        assertThat(feed.next()).containsEntry("__typename", STARTED);
         return feed;
     }
 
@@ -56,6 +61,13 @@ final class GameEventFeed implements AutoCloseable {
             signal = nextSignal();
         }
         return failureIn(signal);
+    }
+
+    static String classificationOf(Throwable failure) {
+        assertThat(failure).isInstanceOf(SubscriptionErrorException.class);
+        List<ResponseError> errors = ((SubscriptionErrorException) failure).getErrors();
+        assertThat(errors).hasSize(1);
+        return (String) errors.getFirst().getExtensions().get("classification");
     }
 
     private static Throwable failureIn(Signal<GraphQlTester.Response> signal) {

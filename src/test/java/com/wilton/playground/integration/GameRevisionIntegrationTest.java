@@ -308,8 +308,15 @@ class GameRevisionIntegrationTest extends AbstractIntegrationTest {
 
     private Disposable subscribe(String gameId, BlockingQueue<GraphQlTester.Response> pushes) {
         return authenticatedWsTester(OWNER_SUB)
-                .document("subscription { gameEvents(gameId: %s) { __typename game { gameStatus revision } } }"
-                        .formatted(gameId))
+                .document("""
+                        subscription {
+                          gameEvents(gameId: %s) {
+                            __typename
+                            ... on GameSubscriptionStartedEvent { game { gameStatus revision } }
+                            ... on GameChangedEvent { game { gameStatus revision } }
+                          }
+                        }
+                        """.formatted(gameId))
                 .executeSubscription()
                 .toFlux()
                 .subscribe(pushes::add);

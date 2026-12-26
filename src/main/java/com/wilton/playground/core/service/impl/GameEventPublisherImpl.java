@@ -9,9 +9,9 @@ import com.wilton.playground.core.service.GameEventPublisher;
 import com.wilton.playground.core.service.dto.event.GameChangedEvent;
 import com.wilton.playground.core.service.dto.event.GameStatsChangedEvent;
 import com.wilton.playground.core.service.dto.event.GameSubscriptionEvent;
-import java.time.Instant;
-import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.function.Supplier;
@@ -56,16 +56,12 @@ class GameEventPublisherImpl implements GameEventPublisher {
 
     @Override
     public void pushGameChanged(Long gameId) {
-        TransactionEvents transactionEvents = currentTransactionEvents();
-        if (!transactionEvents.hasChangeOf(gameId)) {
-            transactionEvents.add(new GameChangedEvent(gameId, Instant.now()));
-        }
+        currentTransactionEvents().add(new GameChangedEvent(gameId));
     }
 
     @Override
     public void pushStatsChanged(Long gameId, StatCategory category, Supplier<List<? extends PlayerStats>> rows) {
-        currentTransactionEvents()
-                .add(new GameStatsChangedEvent(gameId, Instant.now(), category, SingletonSupplier.of(rows)));
+        currentTransactionEvents().add(new GameStatsChangedEvent(gameId, category, SingletonSupplier.of(rows)));
     }
 
     private void emit(GameSubscriptionEvent event) {
@@ -123,16 +119,10 @@ class GameEventPublisherImpl implements GameEventPublisher {
     private record SinkEntry(Sinks.Many<GameSubscriptionEvent> sink, int subscribers) {}
 
     private class TransactionEvents implements TransactionSynchronization {
-        private final List<GameSubscriptionEvent> events = new ArrayList<>();
+        private final Set<GameSubscriptionEvent> events = new LinkedHashSet<>();
 
         void add(GameSubscriptionEvent event) {
             events.add(event);
-        }
-
-        boolean hasChangeOf(Long gameId) {
-            return events.stream()
-                    .filter(GameChangedEvent.class::isInstance)
-                    .anyMatch(change -> change.gameId().equals(gameId));
         }
 
         @Override

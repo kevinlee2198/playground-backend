@@ -1,5 +1,5 @@
 package com.wilton.playground.core.controller.dto.event;
 
-import java.time.Instant;
+import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 
-public record GameChangedEventGraphQLDto(Long gameId, Instant occurredAt) implements GameSubscriptionEventGraphQLDto {}
+public record GameChangedEventGraphQLDto(GameGraphQLDto game) implements GameSubscriptionEventGraphQLDto {}

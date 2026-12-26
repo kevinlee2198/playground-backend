@@ -490,7 +490,9 @@ class LeagueGameResultIntegrationTest extends AbstractIntegrationTest {
         Disposable subscription = authenticatedWsTester(adminSub)
                 .document("""
                         subscription {
-                          gameEvents(gameId: %s) { game { result { winnerTeamInstance { id } } } }
+                          gameEvents(gameId: %s) {
+                            ... on GameChangedEvent { game { result { winnerTeamInstance { id } } } }
+                          }
                         }
                         """.formatted(gameId))
                 .executeSubscription()

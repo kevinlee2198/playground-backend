@@ -462,7 +462,7 @@ class GameResultDisputeVoidIntegrationTest extends AbstractIntegrationTest {
         Disposable subscription = authenticatedWsTester("rd-away-captain")
                 .document("""
                         subscription {
-                          gameEvents(gameId: %s) { __typename game { gameStatus } }
+                          gameEvents(gameId: %s) { __typename ... on GameChangedEvent { game { gameStatus } } }
                         }
                         """.formatted(gameId))
                 .executeSubscription()

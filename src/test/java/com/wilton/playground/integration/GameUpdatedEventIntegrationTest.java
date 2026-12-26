@@ -268,8 +268,9 @@ class GameUpdatedEventIntegrationTest extends AbstractIntegrationTest {
     private Watcher watch(String keycloakSub, String gameId, String gameSelection) throws InterruptedException {
         BlockingQueue<GraphQlTester.Response> pushes = new LinkedBlockingQueue<>();
         Disposable subscription = authenticatedWsTester(keycloakSub)
-                .document("subscription { gameEvents(gameId: %s) { __typename game { revision %s } } }"
-                        .formatted(gameId, gameSelection))
+                .document(
+                        "subscription { gameEvents(gameId: %s) { __typename ... on GameChangedEvent { game { revision %s } } } }"
+                                .formatted(gameId, gameSelection))
                 .executeSubscription()
                 .toFlux()
                 .subscribe(pushes::add);
