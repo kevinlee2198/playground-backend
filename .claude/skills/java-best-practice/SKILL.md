@@ -23,12 +23,12 @@ This project uses **Palantir Java Format** via Spotless. Run `./gradlew spotless
 
 ```java
 // Classes/Records: PascalCase
-public class GameService {}
-public record CreateGameRequest(String title, SportType sportType) {}
+public interface GameService {}
+public record StatsSaveRequest(Long gameId, UUID requestId, List<StatsChange> changes) {}
 
 // Methods/fields: camelCase
 private final GameRepository gameRepository;
-public Game findById(Long id) {}
+public Optional<Game> findById(Long id) {}
 
 // Constants: UPPER_SNAKE_CASE
 private static final int MAX_PAGE_SIZE = 100;
@@ -43,7 +43,7 @@ private static final int MAX_PAGE_SIZE = 100;
 
 ```java
 // ✅ Use records for DTOs and value objects
-public record CreateGameRequest(String title, SportType sportType) {}
+public record StatsSaveRequest(Long gameId, UUID requestId, List<StatsChange> changes) {}
 public record Scrollable(ScrollPosition position, Limit limit, Sort sort) {}
 ```
 
@@ -52,7 +52,8 @@ public record Scrollable(ScrollPosition position, Limit limit, Sort sort) {}
 ```java
 // ✅ Use sealed classes for type hierarchies
 public sealed interface GameMetadataEntity permits
-    BasketballGameMetadata, FootballGameMetadata, TennisGameMetadata {}
+    BasketballGameMetadata, TennisGameMetadata, FootballGameMetadata,
+    PickleballGameMetadata, BaseballGameMetadata, VolleyballGameMetadata {}
 ```
 
 ### Pattern Matching
@@ -63,6 +64,9 @@ return switch (metadata) {
     case BasketballGameMetadata m -> conversionService.convert(m, BasketballGameMetadataGraphQLDto.class);
     case TennisGameMetadata m -> conversionService.convert(m, TennisGameMetadataGraphQLDto.class);
     case FootballGameMetadata m -> conversionService.convert(m, FootballGameMetadataGraphQLDto.class);
+    case PickleballGameMetadata m -> conversionService.convert(m, PickleballGameMetadataGraphQLDto.class);
+    case BaseballGameMetadata m -> conversionService.convert(m, BaseballGameMetadataGraphQLDto.class);
+    case VolleyballGameMetadata m -> conversionService.convert(m, VolleyballGameMetadataGraphQLDto.class);
 };
 
 // ✅ Pattern matching instanceof (avoid separate casts)
@@ -94,8 +98,8 @@ Optional<Game> game = gameRepository.findById(id);
 
 // ✅ Map/orElseThrow instead of get()
 return game
-    .map(Game::from)
-    .orElseThrow(() -> new EntityNotFoundException("Game not found"));
+    .map(gameGraphQLDtoFactory::create)
+    .orElseThrow(() -> new ResourceNotFoundException("game", "id", id));
 ```
 
 ## Null Handling
@@ -126,8 +130,8 @@ List<Long> gameIds = games.stream()
 
 ```java
 private static final Logger log = LoggerFactory.getLogger(GameService.class);
-log.info("create_game userId={}", principal.getId());
-log.error("create_game_failed userId={}", principal.getId(), ex);
+log.info("create_game userId={}", principal.id());
+log.error("create_game_failed userId={}", principal.id(), ex);
 ```
 
 ## Project Structure (Spring Modulith)
@@ -136,7 +140,8 @@ log.error("create_game_failed userId={}", principal.getId(), ex);
 src/main/java/com/wilton/playground/
   core/
     controller/     # GraphQL controllers + DTOs
-    service/        # Business logic + service DTOs
+    service/        # Service interfaces + service DTOs
+      impl/         # Business logic
     repository/     # Spring Data JPA repositories
     domain/         # JPA entities + domain objects
   user/
@@ -144,8 +149,10 @@ src/main/java/com/wilton/playground/
     service/
     repository/
     domain/
+  league/
   notification/
   statistic/
+  resource/
   common/           # Shared utilities, exceptions, security, base entities
   configuration/    # Spring config, security, GraphQL setup
 ```

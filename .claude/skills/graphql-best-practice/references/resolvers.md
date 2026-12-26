@@ -22,20 +22,20 @@ Spring GraphQL maps schema operations to Java methods via annotations on `@RestC
 
 ```java
 @RestController
-public class GameController {
-    private final GameService gameService;
+class ChatRoomController {
+    private final ChatRoomService chatRoomService;
     private final ConversionService conversionService;
 
     @Autowired
-    public GameController(GameService gameService, ConversionService conversionService) {
-        this.gameService = gameService;
+    ChatRoomController(ChatRoomService chatRoomService, ConversionService conversionService) {
+        this.chatRoomService = chatRoomService;
         this.conversionService = conversionService;
     }
 
+    @PreAuthorize("isAuthenticated()")
     @QueryMapping
-    public GameGraphQLDto game(@Argument Long id, @AuthenticationPrincipal PlaygroundPrincipal principal) {
-        Game game = gameService.getGameStrict(id, principal);
-        return conversionService.convert(game, GameGraphQLDto.class);
+    public ChatRoomGraphQLDto chatRoom(@Argument Long id, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+        return conversionService.convert(chatRoomService.getChatRoomStrict(id, principal), ChatRoomGraphQLDto.class);
     }
 }
 ```
@@ -45,14 +45,17 @@ public class GameController {
 For paginated child connections on a parent type:
 
 ```java
-@SchemaMapping(typeName = "Game", field = "participants")
-public Window<GameParticipantGraphQLDto> participants(
-        GameGraphQLDto game, ScrollSubrange subrange) {
-    ScrollPosition position = GraphQLScrollUtil.defaultScrollPosition(subrange);
+@SchemaMapping(typeName = "ChatRoom", field = "members")
+public Window<ChatRoomMemberGraphQLDto> members(
+        ChatRoomGraphQLDto chatRoom,
+        ScrollSubrange subrange,
+        @AuthenticationPrincipal PlaygroundPrincipal principal) {
+    ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
     Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
-    // Resolve paginated field for this specific game
-    return participantService.getParticipants(game.getId(), position, limit)
-        .map(p -> conversionService.convert(p, GameParticipantGraphQLDto.class));
+    Sort sort = Sort.by("createdDate").ascending().and(Sort.by("id").ascending());
+    // Resolve paginated field for this specific chat room
+    return chatRoomService.getChatRoomMembers(chatRoom.getId(), new Scrollable(position, limit, sort), principal)
+        .map(member -> conversionService.convert(member, ChatRoomMemberGraphQLDto.class));
 }
 ```
 
@@ -64,14 +67,22 @@ When a list of parent objects each need a child resolved, `@BatchMapping` batche
 
 ```java
 @BatchMapping(typeName = "Game", field = "metadata")
-public Map<GameGraphQLDto, GameMetadataGraphQLDto> gameMetadata(List<GameGraphQLDto> games) {
-    List<Long> gameIds = games.stream().map(GameGraphQLDto::getId).toList();
-    Map<Long, GameMetadata> metadataByGameId = metadataService.getMetadataForGames(gameIds);
-
-    return games.stream().collect(Collectors.toMap(
-        game -> game,
-        game -> conversionService.convert(metadataByGameId.get(game.getId()), GameMetadataGraphQLDto.class)
-    ));
+public Map<GameGraphQLDto, Object> gameMetadata(List<GameGraphQLDto> games) {
+    // A HashMap filled in a loop: Collectors.toMap throws on a null value
+    Map<GameGraphQLDto, Object> result = new HashMap<>();
+    games.stream()
+        .collect(Collectors.groupingBy(GameGraphQLDto::getSportType))
+        .forEach((sportType, gamesForSport) -> {
+            List<Long> gameIds = gamesForSport.stream().map(GameGraphQLDto::getId).toList();
+            Map<Long, GameMetadataEntity> metadataById = gameMetadataService
+                .getGameMetadata(gameIds, sportType, Scrollable.ofSize(gameIds.size())).getContent().stream()
+                .collect(Collectors.toMap(GameMetadataEntity::getId, Function.identity()));
+            for (GameGraphQLDto game : gamesForSport) {
+                GameMetadataEntity metadata = metadataById.get(game.getId());
+                result.put(game, metadata != null ? convertGameMetadata(metadata) : null);
+            }
+        });
+    return result;
 }
 ```
 
@@ -84,18 +95,16 @@ The return type is `Map<ParentDto, ChildDto>` — Spring matches each parent to 
 ## Window Pagination in Resolvers
 
 ```java
+@PreAuthorize("isAuthenticated()")
 @QueryMapping
-public Window<GameGraphQLDto> games(
-        @Argument GameFilterInputGraphQLDto input,
-        ScrollSubrange subrange,
-        @AuthenticationPrincipal PlaygroundPrincipal principal) {
-    ScrollPosition position = GraphQLScrollUtil.defaultScrollPosition(subrange);
+public Window<NotificationGraphQLDto> notifications(
+        ScrollSubrange subrange, @AuthenticationPrincipal PlaygroundPrincipal principal) {
+    Sort sort = Sort.by("createdDate").descending().and(Sort.by("id").descending());
+    ScrollPosition position = GraphQLScrollUtil.defaultKeysetPosition(subrange);
     Limit limit = GraphQLScrollUtil.defaultLimit(subrange);
-    Sort sort = Sort.by("id");
-    Window<Game> window = gameService.getGames(
-        conversionService.convert(input, QueryGameRequest.class),
-        new Scrollable(position, limit, sort), principal);
-    return window.map(g -> conversionService.convert(g, GameGraphQLDto.class));
+    Window<Notification> notifications =
+        notificationService.getNotifications(new Scrollable(position, limit, sort), principal);
+    return notifications.map(n -> conversionService.convert(n, NotificationGraphQLDto.class));
 }
 ```
 
@@ -103,7 +112,7 @@ Spring GraphQL automatically maps `Window<T>` to the Relay `Connection` type in 
 
 ## Type Resolution for Interfaces and Unions
 
-Register type resolvers in `GraphQLConfig` using switch expressions over sealed classes:
+Register type resolvers in `GraphQLConfig` using switch expressions over the GraphQL DTO classes:
 
 ```java
 @Bean
@@ -115,7 +124,8 @@ public RuntimeWiringConfigurer runtimeWiringConfigurer() {
                 case TextChatMessageGraphQLDto ignored -> env.getSchema().getObjectType("TextChatMessage");
                 case MediaChatMessageGraphQLDto ignored -> env.getSchema().getObjectType("MediaChatMessage");
                 case MemberJoinedChatMessageGraphQLDto ignored -> env.getSchema().getObjectType("MemberJoinedChatMessage");
-                default -> throw new IllegalStateException("Unknown ChatMessage type: " + obj.getClass());
+                case MemberLeftChatMessageGraphQLDto ignored -> env.getSchema().getObjectType("MemberLeftChatMessage");
+                case null, default -> null;
             };
         }));
 }
@@ -123,21 +133,20 @@ public RuntimeWiringConfigurer runtimeWiringConfigurer() {
 
 ## Converter Pattern
 
-Controllers never construct DTOs directly — they use Spring's `ConversionService`:
+Controllers convert domain objects with Spring's `ConversionService`, and construct only the response record around the result:
 
 - **Input converters**: `*InputGraphQLDtoTo*Request` — GraphQL input DTO → service request
 - **Output converters**: `*To*GraphQLDto` — domain model → GraphQL response DTO
 
 ```java
-// Register as @Component implementing Converter<S, T>
-@Component
+// Register in WebConfiguration.addFormatters: registry.addConverter(new GameToGameGraphQLDto());
 public class GameToGameGraphQLDto implements Converter<Game, GameGraphQLDto> {
     @Override
     public GameGraphQLDto convert(Game source) {
         GameGraphQLDto dto = new GameGraphQLDto();
-        dto.setId(source.id());
-        dto.setTitle(source.title());
-        dto.setSportType(source.sportType());
+        dto.setId(source.getId());
+        dto.setDescription(source.getDescription());
+        dto.setSportType(source.getSportType());
         return dto;
     }
 }
@@ -148,16 +157,16 @@ public class GameToGameGraphQLDto implements Converter<Game, GameGraphQLDto> {
 ```java
 @PreAuthorize("isAuthenticated()")
 @MutationMapping
-public CreateGameResponseGraphQLDto createGame(
-        @Argument CreateGameInputGraphQLDto input,
+public Object createGame(
+        @Argument @Valid CreateGameInputGraphQLDto input,
         @AuthenticationPrincipal PlaygroundPrincipal principal) {
     Game game = gameService.createGame(
         conversionService.convert(input, CreateGameRequest.class), principal);
-    CreateGameResponseGraphQLDto response = new CreateGameResponseGraphQLDto();
-    response.setGame(conversionService.convert(game, GameGraphQLDto.class));
-    return response;
+    return new CreateGameResponseGraphQLDto(gameGraphQLDtoFactory.create(game));
 }
 ```
+
+The return type is `Object`: `RefusalInterceptor` turns a refusal into a member of the result union only then.
 
 Mutations should always be annotated with `@PreAuthorize("isAuthenticated()")`.
 
@@ -166,6 +175,6 @@ Mutations should always be annotated with `@PreAuthorize("isAuthenticated()")`.
 1. **One controller per domain** — `GameController`, `ChatRoomController`, `ChatMessageController`
 2. **Use `@BatchMapping` for all non-paginated child fields** to prevent N+1 queries
 3. **Use `@SchemaMapping` for paginated children** — each gets its own `Window<T>`
-4. **Always use `ConversionService`** — never construct DTOs in controllers
+4. **Always use `ConversionService`** — never map a domain object by hand in a controller
 5. **Inject `PlaygroundPrincipal`** via `@AuthenticationPrincipal` for user context
 6. **Return domain objects from services, DTOs from controllers** — services don't know about GraphQL

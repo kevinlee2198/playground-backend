@@ -19,9 +19,14 @@ src/main/resources/graphql/
   statistics.graphqls      # Box score types
   resource.graphqls        # Resource types (images, files)
   errors.graphqls          # Shared error types
+  user-ical.graphqls       # The person's calendar feed token
+  league-common.graphqls   # Types shared by leagues, groups and organizations
+  league/                  # Leagues, seasons, teams, results, organizations
+  group/                   # Groups, game series, RSVPs
+  invite/                  # Invitations
 ```
 
-Organize by domain module — one `.graphqls` file per Spring Modulith module.
+Organize by domain: each file holds one area of a Spring Modulith module.
 
 ## Node Interface
 
@@ -34,7 +39,7 @@ interface Node {
 
 type Game implements Node {
   id: ID!
-  title: String!
+  startDate: DateTime!
   sportType: SportType!
 }
 ```
@@ -48,9 +53,11 @@ Every paginated list uses the connection pattern:
 ```graphql
 interface Edge {
   cursor: String!
+  node: Node!
 }
 
 interface Connection {
+  edges: [Edge!]!
   pageInfo: PageInfo!
 }
 
@@ -81,49 +88,50 @@ Use interfaces for types that share fields and behavior:
 ```graphql
 interface ChatRoom implements Node {
   id: ID!
-  members(first: Int, after: String): ChatRoomMemberConnection!
-  messages(last: Int, before: String): ChatMessageConnection!
+  members(first: Int, after: String, last: Int, before: String): ChatRoomMemberConnection!
+  chatMessages(first: Int, after: String, last: Int, before: String): ChatMessageConnection!
 }
 
 type DirectMessageChatRoom implements ChatRoom & Node {
   id: ID!
-  members(first: Int, after: String): ChatRoomMemberConnection!
-  messages(last: Int, before: String): ChatMessageConnection!
+  members(first: Int, after: String, last: Int, before: String): ChatRoomMemberConnection!
+  chatMessages(first: Int, after: String, last: Int, before: String): ChatMessageConnection!
 }
 
 type GroupChatRoom implements ChatRoom & Node {
   id: ID!
   name: String!
-  members(first: Int, after: String): ChatRoomMemberConnection!
-  messages(last: Int, before: String): ChatMessageConnection!
+  members(first: Int, after: String, last: Int, before: String): ChatRoomMemberConnection!
+  chatMessages(first: Int, after: String, last: Int, before: String): ChatMessageConnection!
 }
 ```
 
 Use unions when types don't share fields:
 
 ```graphql
-union SearchResult = Game | User | ChatRoom
+union IndividualParticipantWho = User | GuestParticipant | HiddenUser
 ```
 
 ## Input Types
 
 ### Standard Mutations
 
-Wrap mutation arguments in a single input type and return a response type:
+Wrap mutation arguments in a single input type and return a union of the response type and the errors:
 
 ```graphql
-input CreateGameInput {
-  title: String!
-  sportType: SportType!
-  scheduledDate: DateTime
+input CancelGameInput {
+  gameId: ID!
+  reason: String
 }
 
-type CreateGameResponse {
+type CancelGameResponse {
   game: Game!
 }
 
+union CancelGameResult = CancelGameResponse | RefusedError
+
 type Mutation {
-  createGame(input: CreateGameInput!): CreateGameResponse!
+  cancelGame(input: CancelGameInput!): CancelGameResult!
 }
 ```
 
@@ -140,7 +148,7 @@ input SendChatMessageInput @oneOf {
 input SendTextChatMessageInput {
   chatRoomId: ID!
   content: String!
-  replyToMessageId: ID
+  replyToId: ID
 }
 ```
 
@@ -150,20 +158,24 @@ Use `@oneOf` when an operation needs to identify an entity that could be one of 
 
 ```graphql
 enum SportType {
+  BASEBALL
   BASKETBALL
   FOOTBALL
   TENNIS
   PICKLEBALL
+  VOLLEYBALL
 }
 
 enum GameStatus {
-  CREATED
+  SCHEDULED
   IN_PROGRESS
-  COMPLETED
+  COMPLETE
+  FINALIZED
   CANCELLED
+  FORFEITED
 }
 
-enum ChatRoomMemberRole {
+enum ChatRoomRole {
   OWNER
   ADMIN
   MEMBER
@@ -178,16 +190,15 @@ Map to Java enums with `@Enumerated(EnumType.STRING)` in JPA entities.
 type Game implements Node {
   # Non-nullable: guaranteed to exist
   id: ID!
-  title: String!
   sportType: SportType!
-  createdAt: DateTime!
+  startDate: DateTime!
 
   # Nullable: optional or may not exist yet
-  scheduledDate: DateTime
+  endDate: DateTime
   description: String
 
-  # Non-null list of non-null items (list always exists, may be empty)
-  participants(first: Int, after: String): GameParticipantConnection!
+  # Non-null connection (always exists, may be empty)
+  participants(first: Int, after: String, last: Int, before: String): GameParticipantConnection!
 }
 ```
 
@@ -203,6 +214,7 @@ Rules of thumb:
 type Subscription {
   chatEvents: ChatEvent!
   notificationEvents: NotificationEvent!
+  gameEvents(gameId: ID!): GameEvent!
 }
 ```
 
@@ -210,19 +222,22 @@ Subscription return types are typically interfaces or unions representing event 
 
 ```graphql
 interface ChatEvent {
-  chatRoom: ChatRoom!
-  timestamp: DateTime!
+  chatRoomId: ID!
+  chatRoom: ChatRoom
+  createdDate: DateTime!
 }
 
-type ChatMessageEvent implements ChatEvent {
-  chatRoom: ChatRoom!
-  timestamp: DateTime!
-  message: ChatMessage!
+interface ChatMessageEvent implements ChatEvent {
+  chatRoomId: ID!
+  chatRoom: ChatRoom
+  createdDate: DateTime!
+  chatMessage: ChatMessage!
 }
 
 type ChatRoomMemberAddedEvent implements ChatEvent {
-  chatRoom: ChatRoom!
-  timestamp: DateTime!
+  chatRoomId: ID!
+  chatRoom: ChatRoom
+  createdDate: DateTime!
   member: ChatRoomMember!
 }
 ```
@@ -234,6 +249,6 @@ type ChatRoomMemberAddedEvent implements ChatEvent {
 3. **Prefer interfaces over unions** when types share fields
 4. **Input types are flat** — avoid deep nesting in inputs
 5. **One input per mutation** — wrap all arguments in a single input type
-6. **Response types for mutations** — return a response wrapper, not the entity directly
+6. **Result unions for mutations** — return a union of a response wrapper and the errors, not the entity directly
 7. **Document with descriptions** — add `""" ... """` descriptions to types and fields
 8. **No internal details in schema** — don't expose database columns, internal IDs, or implementation

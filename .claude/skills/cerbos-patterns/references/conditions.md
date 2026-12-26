@@ -108,9 +108,9 @@ condition:
 [1, 2, 3].exists(x, x == 2)         // true
 
 // Cerbos-specific set operations
-[1, 2, 3].intersect([2, 3, 4])      // [2, 3]
+intersect([1, 2, 3], [2, 3, 4])      // [2, 3]
 [1, 2, 3].except([2])               // [1, 3]
-[1, 2].hasIntersection([2, 3])      // true
+hasIntersection([1, 2], [2, 3])      // true
 ```
 
 ### Timestamps & Durations
@@ -118,7 +118,7 @@ condition:
 ```cel
 timestamp("2023-01-01T00:00:00Z")    // parse RFC3339
 now()                                 // current server time
-R.attr.created_at.timeSince() > duration("24h")
+timestamp(R.attr.created_at).timeSince() > duration("24h")
 timestamp(R.attr.expires).getFullYear()
 ```
 
