@@ -374,6 +374,15 @@ class StandingsServiceImplTest {
         }
 
         @Test
+        void fewerLosses_comesFirst_atTheSamePercentageAndWins() {
+            List<StandingRow> ranked =
+                    StandingsServiceImpl.rank(List.of(unranked(1L, "A", 0, 2, 2), unranked(2L, "B", 0, 1, 1)));
+
+            assertThat(ranked).extracting(StandingRow::teamId).containsExactly(2L, 1L);
+            assertThat(ranked).extracting(StandingRow::rank).containsExactly(1, 2);
+        }
+
+        @Test
         void tiesAlone_doNotBreakASharedRank() {
             List<StandingRow> ranked =
                     StandingsServiceImpl.rank(List.of(unranked(1L, "A", 1, 1), unranked(2L, "B", 1, 1, 5)));
