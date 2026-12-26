@@ -69,7 +69,7 @@ Profiles:
 
 `public` means "another package uses this". Leave it off otherwise. Packages stay organised by layer (`controller`, `service`, `service.impl`, `repository`, `domain`), not by feature.
 
-- **Never public:** classes in `service.impl`, controllers, exception advice, listeners, `@Configuration` classes, and converters and jobs that no configuration class names. Spring finds them. If another package needs something from one, move that thing up into `service`. A converter or job that a configuration class names is `public`.
+- **Never public:** classes in `service.impl`, controllers, exception advice, listeners, `@Configuration` classes. Spring finds them. If another package needs something from one, move that thing up into `service`. A converter or job that a configuration class names is `public`.
 - **Public when another package names them:** service interfaces, repositories, entities, DTOs, events, enums, exceptions.
 - **Used by one class:** a `private` nested type.
 - **Constructors** have the visibility of their class. JPA entities have a `protected` no-argument constructor.
