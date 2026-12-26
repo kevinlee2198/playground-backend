@@ -89,16 +89,9 @@ input BasketballStatsSortInput {
     direction: SortDirection = ASC
 }
 
-"""One field that was left as it is, because its value was no longer the expected one."""
-type RefusedStatChange {
-    userId: ID!
-    """Input field name."""
-    field: String!
-}
-
 input SaveBasketballStatsInput {
     gameId: ID!
-    """Random id chosen by the caller and kept for every retry of this request. A request already applied for this game and category by you changes nothing and returns the current rows and its original refusals, whatever the game's state is now. A request is remembered for seven days; a repeat after that is taken as new. An id used by someone else or for another game or category is refused."""
+    """Random id chosen by the caller and kept for every retry of this request. A request already applied for this game and category by you changes nothing and returns the current rows, whatever the game's state is now. A request is remembered for seven days; a repeat after that is taken as new. An id used by someone else or for another game or category is refused."""
     requestId: ID!
     """1 to 200 changes, one per player."""
     stats: [BasketballStatsChange!]!
@@ -110,8 +103,6 @@ input BasketballStatsChange {
     set: BasketballStatsValues
     """Amounts to add to the current values. An empty value counts as 0. Never with a set of the same field."""
     increments: [BasketballStatIncrement!]
-    """Values the fields must still have for this row's set of the same field to apply. A field whose value differs is refused (see refused) and the rest of the row is applied. Null expects an empty value."""
-    expect: BasketballStatsValues
 }
 
 input BasketballStatIncrement {
@@ -154,8 +145,6 @@ input BasketballStatsValues {
 type SaveBasketballStatsResponse {
     """The rows this save stored. A player for whom nothing was stored is absent, so match rows by player, never by position."""
     stats: [BasketballStats!]!
-    """Fields whose expected value no longer held. The rest of the save was applied."""
-    refused: [RefusedStatChange!]!
 }
 
 union SaveBasketballStatsResult = SaveBasketballStatsResponse | RefusedError
@@ -229,7 +218,7 @@ input FootballOffensiveStatsSortInput {
 
 input SaveFootballOffensiveStatsInput {
     gameId: ID!
-    """Random id chosen by the caller and kept for every retry of this request. A request already applied for this game and category by you changes nothing and returns the current rows and its original refusals, whatever the game's state is now. A request is remembered for seven days; a repeat after that is taken as new. An id used by someone else or for another game or category is refused."""
+    """Random id chosen by the caller and kept for every retry of this request. A request already applied for this game and category by you changes nothing and returns the current rows, whatever the game's state is now. A request is remembered for seven days; a repeat after that is taken as new. An id used by someone else or for another game or category is refused."""
     requestId: ID!
     """1 to 200 changes, one per player."""
     stats: [FootballOffensiveStatsChange!]!
@@ -241,8 +230,6 @@ input FootballOffensiveStatsChange {
     set: FootballOffensiveStatsValues
     """Amounts to add to the current values. An empty value counts as 0. Never with a set of the same field."""
     increments: [FootballOffensiveStatIncrement!]
-    """Values the fields must still have for this row's set of the same field to apply. A field whose value differs is refused (see refused) and the rest of the row is applied. Null expects an empty value."""
-    expect: FootballOffensiveStatsValues
 }
 
 input FootballOffensiveStatIncrement {
@@ -291,8 +278,6 @@ input FootballOffensiveStatsValues {
 type SaveFootballOffensiveStatsResponse {
     """The rows this save stored. A player for whom nothing was stored is absent, so match rows by player, never by position."""
     stats: [FootballOffensiveStats!]!
-    """Fields whose expected value no longer held. The rest of the save was applied."""
-    refused: [RefusedStatChange!]!
 }
 
 union SaveFootballOffensiveStatsResult = SaveFootballOffensiveStatsResponse | RefusedError
@@ -361,7 +346,7 @@ input FootballDefensiveStatsSortInput {
 
 input SaveFootballDefensiveStatsInput {
     gameId: ID!
-    """Random id chosen by the caller and kept for every retry of this request. A request already applied for this game and category by you changes nothing and returns the current rows and its original refusals, whatever the game's state is now. A request is remembered for seven days; a repeat after that is taken as new. An id used by someone else or for another game or category is refused."""
+    """Random id chosen by the caller and kept for every retry of this request. A request already applied for this game and category by you changes nothing and returns the current rows, whatever the game's state is now. A request is remembered for seven days; a repeat after that is taken as new. An id used by someone else or for another game or category is refused."""
     requestId: ID!
     """1 to 200 changes, one per player."""
     stats: [FootballDefensiveStatsChange!]!
@@ -373,8 +358,6 @@ input FootballDefensiveStatsChange {
     set: FootballDefensiveStatsValues
     """Amounts to add to the current values. An empty value counts as 0. Never with a set of the same field."""
     increments: [FootballDefensiveStatIncrement!]
-    """Values the fields must still have for this row's set of the same field to apply. A field whose value differs is refused (see refused) and the rest of the row is applied. Null expects an empty value."""
-    expect: FootballDefensiveStatsValues
 }
 
 input FootballDefensiveStatIncrement {
@@ -417,8 +400,6 @@ input FootballDefensiveStatsValues {
 type SaveFootballDefensiveStatsResponse {
     """The rows this save stored. A player for whom nothing was stored is absent, so match rows by player, never by position."""
     stats: [FootballDefensiveStats!]!
-    """Fields whose expected value no longer held. The rest of the save was applied."""
-    refused: [RefusedStatChange!]!
 }
 
 union SaveFootballDefensiveStatsResult = SaveFootballDefensiveStatsResponse | RefusedError
@@ -489,7 +470,7 @@ input FootballSpecialTeamsStatsSortInput {
 
 input SaveFootballSpecialTeamsStatsInput {
     gameId: ID!
-    """Random id chosen by the caller and kept for every retry of this request. A request already applied for this game and category by you changes nothing and returns the current rows and its original refusals, whatever the game's state is now. A request is remembered for seven days; a repeat after that is taken as new. An id used by someone else or for another game or category is refused."""
+    """Random id chosen by the caller and kept for every retry of this request. A request already applied for this game and category by you changes nothing and returns the current rows, whatever the game's state is now. A request is remembered for seven days; a repeat after that is taken as new. An id used by someone else or for another game or category is refused."""
     requestId: ID!
     """1 to 200 changes, one per player."""
     stats: [FootballSpecialTeamsStatsChange!]!
@@ -501,8 +482,6 @@ input FootballSpecialTeamsStatsChange {
     set: FootballSpecialTeamsStatsValues
     """Amounts to add to the current values. An empty value counts as 0. Never with a set of the same field."""
     increments: [FootballSpecialTeamsStatIncrement!]
-    """Values the fields must still have for this row's set of the same field to apply. A field whose value differs is refused (see refused) and the rest of the row is applied. Null expects an empty value."""
-    expect: FootballSpecialTeamsStatsValues
 }
 
 input FootballSpecialTeamsStatIncrement {
@@ -547,8 +526,6 @@ input FootballSpecialTeamsStatsValues {
 type SaveFootballSpecialTeamsStatsResponse {
     """The rows this save stored. A player for whom nothing was stored is absent, so match rows by player, never by position."""
     stats: [FootballSpecialTeamsStats!]!
-    """Fields whose expected value no longer held. The rest of the save was applied."""
-    refused: [RefusedStatChange!]!
 }
 
 union SaveFootballSpecialTeamsStatsResult = SaveFootballSpecialTeamsStatsResponse | RefusedError
@@ -616,7 +593,7 @@ input PickleballStatsSortInput {
 
 input SavePickleballStatsInput {
     gameId: ID!
-    """Random id chosen by the caller and kept for every retry of this request. A request already applied for this game and category by you changes nothing and returns the current rows and its original refusals, whatever the game's state is now. A request is remembered for seven days; a repeat after that is taken as new. An id used by someone else or for another game or category is refused."""
+    """Random id chosen by the caller and kept for every retry of this request. A request already applied for this game and category by you changes nothing and returns the current rows, whatever the game's state is now. A request is remembered for seven days; a repeat after that is taken as new. An id used by someone else or for another game or category is refused."""
     requestId: ID!
     """1 to 200 changes, one per player."""
     stats: [PickleballStatsChange!]!
@@ -628,8 +605,6 @@ input PickleballStatsChange {
     set: PickleballStatsValues
     """Amounts to add to the current values. An empty value counts as 0. Never with a set of the same field."""
     increments: [PickleballStatIncrement!]
-    """Values the fields must still have for this row's set of the same field to apply. A field whose value differs is refused (see refused) and the rest of the row is applied. Null expects an empty value."""
-    expect: PickleballStatsValues
 }
 
 input PickleballStatIncrement {
@@ -672,8 +647,6 @@ input PickleballStatsValues {
 type SavePickleballStatsResponse {
     """The rows this save stored. A player for whom nothing was stored is absent, so match rows by player, never by position."""
     stats: [PickleballStats!]!
-    """Fields whose expected value no longer held. The rest of the save was applied."""
-    refused: [RefusedStatChange!]!
 }
 
 union SavePickleballStatsResult = SavePickleballStatsResponse | RefusedError
@@ -763,7 +736,7 @@ input TennisStatsSortInput {
 
 input SaveTennisStatsInput {
     gameId: ID!
-    """Random id chosen by the caller and kept for every retry of this request. A request already applied for this game and category by you changes nothing and returns the current rows and its original refusals, whatever the game's state is now. A request is remembered for seven days; a repeat after that is taken as new. An id used by someone else or for another game or category is refused."""
+    """Random id chosen by the caller and kept for every retry of this request. A request already applied for this game and category by you changes nothing and returns the current rows, whatever the game's state is now. A request is remembered for seven days; a repeat after that is taken as new. An id used by someone else or for another game or category is refused."""
     requestId: ID!
     """1 to 200 changes, one per player."""
     stats: [TennisStatsChange!]!
@@ -775,8 +748,6 @@ input TennisStatsChange {
     set: TennisStatsValues
     """Amounts to add to the current values. An empty value counts as 0. Never with a set of the same field."""
     increments: [TennisStatIncrement!]
-    """Values the fields must still have for this row's set of the same field to apply. A field whose value differs is refused (see refused) and the rest of the row is applied. Null expects an empty value."""
-    expect: TennisStatsValues
 }
 
 input TennisStatIncrement {
@@ -831,8 +802,6 @@ input TennisStatsValues {
 type SaveTennisStatsResponse {
     """The rows this save stored. A player for whom nothing was stored is absent, so match rows by player, never by position."""
     stats: [TennisStats!]!
-    """Fields whose expected value no longer held. The rest of the save was applied."""
-    refused: [RefusedStatChange!]!
 }
 
 union SaveTennisStatsResult = SaveTennisStatsResponse | RefusedError
@@ -901,7 +870,7 @@ input BaseballBattingStatsSortInput {
 
 input SaveBaseballBattingStatsInput {
     gameId: ID!
-    """Random id chosen by the caller and kept for every retry of this request. A request already applied for this game and category by you changes nothing and returns the current rows and its original refusals, whatever the game's state is now. A request is remembered for seven days; a repeat after that is taken as new. An id used by someone else or for another game or category is refused."""
+    """Random id chosen by the caller and kept for every retry of this request. A request already applied for this game and category by you changes nothing and returns the current rows, whatever the game's state is now. A request is remembered for seven days; a repeat after that is taken as new. An id used by someone else or for another game or category is refused."""
     requestId: ID!
     """1 to 200 changes, one per player."""
     stats: [BaseballBattingStatsChange!]!
@@ -913,8 +882,6 @@ input BaseballBattingStatsChange {
     set: BaseballBattingStatsValues
     """Amounts to add to the current values. An empty value counts as 0. Never with a set of the same field."""
     increments: [BaseballBattingStatIncrement!]
-    """Values the fields must still have for this row's set of the same field to apply. A field whose value differs is refused (see refused) and the rest of the row is applied. Null expects an empty value."""
-    expect: BaseballBattingStatsValues
 }
 
 input BaseballBattingStatIncrement {
@@ -957,8 +924,6 @@ input BaseballBattingStatsValues {
 type SaveBaseballBattingStatsResponse {
     """The rows this save stored. A player for whom nothing was stored is absent, so match rows by player, never by position."""
     stats: [BaseballBattingStats!]!
-    """Fields whose expected value no longer held. The rest of the save was applied."""
-    refused: [RefusedStatChange!]!
 }
 
 union SaveBaseballBattingStatsResult = SaveBaseballBattingStatsResponse | RefusedError
@@ -1027,7 +992,7 @@ input BaseballPitchingStatsSortInput {
 
 input SaveBaseballPitchingStatsInput {
     gameId: ID!
-    """Random id chosen by the caller and kept for every retry of this request. A request already applied for this game and category by you changes nothing and returns the current rows and its original refusals, whatever the game's state is now. A request is remembered for seven days; a repeat after that is taken as new. An id used by someone else or for another game or category is refused."""
+    """Random id chosen by the caller and kept for every retry of this request. A request already applied for this game and category by you changes nothing and returns the current rows, whatever the game's state is now. A request is remembered for seven days; a repeat after that is taken as new. An id used by someone else or for another game or category is refused."""
     requestId: ID!
     """1 to 200 changes, one per player."""
     stats: [BaseballPitchingStatsChange!]!
@@ -1039,8 +1004,6 @@ input BaseballPitchingStatsChange {
     set: BaseballPitchingStatsValues
     """Amounts to add to the current values. An empty value counts as 0. Never with a set of the same field."""
     increments: [BaseballPitchingStatIncrement!]
-    """Values the fields must still have for this row's set of the same field to apply. A field whose value differs is refused (see refused) and the rest of the row is applied. Null expects an empty value."""
-    expect: BaseballPitchingStatsValues
 }
 
 input BaseballPitchingStatIncrement {
@@ -1082,8 +1045,6 @@ input BaseballPitchingStatsValues {
 type SaveBaseballPitchingStatsResponse {
     """The rows this save stored. A player for whom nothing was stored is absent, so match rows by player, never by position."""
     stats: [BaseballPitchingStats!]!
-    """Fields whose expected value no longer held. The rest of the save was applied."""
-    refused: [RefusedStatChange!]!
 }
 
 union SaveBaseballPitchingStatsResult = SaveBaseballPitchingStatsResponse | RefusedError
@@ -1141,7 +1102,7 @@ input BaseballFieldingStatsSortInput {
 
 input SaveBaseballFieldingStatsInput {
     gameId: ID!
-    """Random id chosen by the caller and kept for every retry of this request. A request already applied for this game and category by you changes nothing and returns the current rows and its original refusals, whatever the game's state is now. A request is remembered for seven days; a repeat after that is taken as new. An id used by someone else or for another game or category is refused."""
+    """Random id chosen by the caller and kept for every retry of this request. A request already applied for this game and category by you changes nothing and returns the current rows, whatever the game's state is now. A request is remembered for seven days; a repeat after that is taken as new. An id used by someone else or for another game or category is refused."""
     requestId: ID!
     """1 to 200 changes, one per player."""
     stats: [BaseballFieldingStatsChange!]!
@@ -1153,8 +1114,6 @@ input BaseballFieldingStatsChange {
     set: BaseballFieldingStatsValues
     """Amounts to add to the current values. An empty value counts as 0. Never with a set of the same field."""
     increments: [BaseballFieldingStatIncrement!]
-    """Values the fields must still have for this row's set of the same field to apply. A field whose value differs is refused (see refused) and the rest of the row is applied. Null expects an empty value."""
-    expect: BaseballFieldingStatsValues
 }
 
 input BaseballFieldingStatIncrement {
@@ -1177,8 +1136,6 @@ input BaseballFieldingStatsValues {
 type SaveBaseballFieldingStatsResponse {
     """The rows this save stored. A player for whom nothing was stored is absent, so match rows by player, never by position."""
     stats: [BaseballFieldingStats!]!
-    """Fields whose expected value no longer held. The rest of the save was applied."""
-    refused: [RefusedStatChange!]!
 }
 
 union SaveBaseballFieldingStatsResult = SaveBaseballFieldingStatsResponse | RefusedError
@@ -1246,7 +1203,7 @@ input VolleyballStatsSortInput {
 
 input SaveVolleyballStatsInput {
     gameId: ID!
-    """Random id chosen by the caller and kept for every retry of this request. A request already applied for this game and category by you changes nothing and returns the current rows and its original refusals, whatever the game's state is now. A request is remembered for seven days; a repeat after that is taken as new. An id used by someone else or for another game or category is refused."""
+    """Random id chosen by the caller and kept for every retry of this request. A request already applied for this game and category by you changes nothing and returns the current rows, whatever the game's state is now. A request is remembered for seven days; a repeat after that is taken as new. An id used by someone else or for another game or category is refused."""
     requestId: ID!
     """1 to 200 changes, one per player."""
     stats: [VolleyballStatsChange!]!
@@ -1258,8 +1215,6 @@ input VolleyballStatsChange {
     set: VolleyballStatsValues
     """Amounts to add to the current values. An empty value counts as 0. Never with a set of the same field."""
     increments: [VolleyballStatIncrement!]
-    """Values the fields must still have for this row's set of the same field to apply. A field whose value differs is refused (see refused) and the rest of the row is applied. Null expects an empty value."""
-    expect: VolleyballStatsValues
 }
 
 input VolleyballStatIncrement {
@@ -1296,8 +1251,6 @@ input VolleyballStatsValues {
 type SaveVolleyballStatsResponse {
     """The rows this save stored. A player for whom nothing was stored is absent, so match rows by player, never by position."""
     stats: [VolleyballStats!]!
-    """Fields whose expected value no longer held. The rest of the save was applied."""
-    refused: [RefusedStatChange!]!
 }
 
 union SaveVolleyballStatsResult = SaveVolleyballStatsResponse | RefusedError

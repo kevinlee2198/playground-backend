@@ -269,7 +269,7 @@ class NotificationControllerGraphQlTest extends AbstractGraphQlTest {
         game.setId(30L);
         GameGraphQLDto gameDto = new GameGraphQLDto();
         gameDto.setId(30L);
-        when(gameService.getGames(eq(Set.of(30L)), any(Scrollable.class), any(), any()))
+        when(gameService.getGames(eq(Set.of(30L)), any(Scrollable.class), any()))
                 .thenReturn(Window.from(List.of(game), ScrollPosition::offset, false));
         when(gameGraphQLDtoFactory.createMap(List.of(game))).thenReturn(Map.of(30L, gameDto));
         PlaygroundUser adder = new PlaygroundUser();
@@ -298,7 +298,7 @@ class NotificationControllerGraphQlTest extends AbstractGraphQlTest {
     void addedToGame_unreadableGame_isNull() {
         setAuthentication(TestConstants.principal(1L));
         stubAddedToGameNotification();
-        when(gameService.getGames(eq(Set.of(30L)), any(Scrollable.class), any(), any()))
+        when(gameService.getGames(eq(Set.of(30L)), any(Scrollable.class), any()))
                 .thenReturn(Window.from(List.of(), ScrollPosition::offset, false));
         when(gameGraphQLDtoFactory.createMap(List.of())).thenReturn(Map.of());
         when(playgroundUserService.getUsers(eq(Set.of(9L)), any(Scrollable.class), any()))

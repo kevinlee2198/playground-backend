@@ -2,7 +2,6 @@ package com.wilton.playground.core.controller;
 
 import com.wilton.playground.common.api.GraphQLScrollUtil;
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.core.controller.dto.AcceptGameInvitationInputGraphQLDto;
 import com.wilton.playground.core.controller.dto.AcceptGameInvitationResponseGraphQLDto;
@@ -172,16 +171,14 @@ class GameInvitationController {
 
     @BatchMapping(typeName = "GameInvitation", field = "game")
     public Map<GameInvitationGraphQLDto, GameGraphQLDto> game(
-            List<GameInvitationGraphQLDto> invitations,
-            @ContextValue(required = false) PlaygroundPrincipal principal,
-            @ContextValue(required = false) BlockedUserContext blockedUserContext) {
+            List<GameInvitationGraphQLDto> invitations, @ContextValue(required = false) PlaygroundPrincipal principal) {
         Set<Long> gameIds = invitations.stream()
                 .map(GameInvitationGraphQLDto::gameId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
         Map<Long, GameGraphQLDto> gameCache = gameGraphQLDtoFactory.createMap(gameService
-                .getGames(gameIds, Scrollable.ofSize(gameIds.size()), principal, blockedUserContext)
+                .getGames(gameIds, Scrollable.ofSize(gameIds.size()), principal)
                 .getContent());
 
         Map<GameInvitationGraphQLDto, GameGraphQLDto> result = new HashMap<>();

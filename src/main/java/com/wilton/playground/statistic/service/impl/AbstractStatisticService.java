@@ -14,9 +14,9 @@ import com.wilton.playground.core.security.GameVisibilityAttributeMaps;
 import com.wilton.playground.statistic.domain.AbstractStatistic;
 import com.wilton.playground.statistic.service.StatisticService;
 import com.wilton.playground.statistic.service.dto.StatsSaveRequest;
-import com.wilton.playground.statistic.service.dto.StatsSaveResult;
 import dev.cerbos.sdk.PlanResourcesResult;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -70,7 +70,7 @@ abstract class AbstractStatisticService<T extends AbstractStatistic> implements 
 
         Set<Long> blockedUserIds =
                 BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds();
-        PermissionPrincipal permPrincipal = gamePermissionPrincipals.build(principal, blockedUserIds);
+        PermissionPrincipal permPrincipal = gamePermissionPrincipals.build(principal);
         PlanResourcesResult statPlan = permissionService.planResources(permPrincipal, category.resourceName(), "read");
         QueryPlanResult<T> statResult = JpaQueryPlanAdapter.toSpecification(statPlan, Map.of());
 
@@ -134,7 +134,7 @@ abstract class AbstractStatisticService<T extends AbstractStatistic> implements 
     }
 
     @Override
-    public StatsSaveResult<T> saveStats(
+    public List<T> saveStats(
             StatsSaveRequest request, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
         return statisticSaver.save(category, request, principal, blockedUserContext);
     }

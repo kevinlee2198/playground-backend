@@ -56,7 +56,7 @@ class GamePermissionPrincipalsTest {
         PlaygroundPrincipal principal = TestConstants.principal(7L);
 
         principals.build(principal);
-        principals.build(principal, Set.of(99L));
+        principals.build(principal);
 
         verify(leagueAccessLookup, times(1)).loadAdminLeagueIds(7L);
     }
@@ -98,20 +98,9 @@ class GamePermissionPrincipalsTest {
         when(groupAccessLookup.load(7L)).thenReturn(new GroupAccess(Set.of(10L), Set.of()));
 
         principals.build(principal);
-        principals.build(principal, Set.of(99L));
+        principals.build(principal);
 
         verify(groupAccessLookup, times(1)).load(7L);
-    }
-
-    @Test
-    void build_preservesBlockedUserIds() {
-        PlaygroundPrincipal principal = TestConstants.principal(7L);
-        when(groupAccessLookup.load(7L)).thenReturn(new GroupAccess(Set.of(), Set.of()));
-
-        PermissionPrincipal result = principals.build(principal, Set.of(99L));
-
-        assertThat(stringList(result.getAttributes().get("blocked_user_ids"))).containsExactly("99");
-        assertThat(result.getAttributes()).containsKey(GamePermissionPrincipals.GROUP_MEMBER_IDS);
     }
 
     @Test

@@ -10,12 +10,10 @@ import com.wilton.playground.core.controller.factory.GameGraphQLDtoFactory;
 import com.wilton.playground.core.domain.Game;
 import com.wilton.playground.core.service.GameService;
 import com.wilton.playground.statistic.controller.dto.AbstractStatisticGraphQLDto;
-import com.wilton.playground.statistic.controller.dto.RefusedStatChangeGraphQLDto;
 import com.wilton.playground.statistic.controller.dto.SaveStatsInputGraphQLDto;
 import com.wilton.playground.statistic.domain.AbstractStatistic;
 import com.wilton.playground.statistic.service.StatisticService;
 import com.wilton.playground.statistic.service.dto.StatsSaveRequest;
-import com.wilton.playground.statistic.service.dto.StatsSaveResult;
 import com.wilton.playground.user.controller.dto.HiddenUsers;
 import com.wilton.playground.user.controller.dto.UserGraphQLDto;
 import com.wilton.playground.user.domain.PlaygroundUser;
@@ -26,7 +24,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.BiFunction;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.core.convert.ConversionService;
 import org.springframework.data.domain.Sort;
@@ -65,16 +63,12 @@ abstract class AbstractStatisticController {
             PlaygroundPrincipal principal,
             BlockedUserContext blockedUserContext,
             Class<D> rowType,
-            BiFunction<List<D>, List<RefusedStatChangeGraphQLDto>, Object> response) {
+            Function<List<D>, Object> response) {
         StatsSaveRequest request = conversionService.convert(input, StatsSaveRequest.class);
-        StatsSaveResult<T> result = service.saveStats(request, principal, blockedUserContext);
-        return response.apply(
-                result.rows().stream()
-                        .map(row -> conversionService.convert(row, rowType))
-                        .toList(),
-                result.refused().stream()
-                        .map(refused -> new RefusedStatChangeGraphQLDto(refused.userId(), refused.field()))
-                        .toList());
+        List<T> saved = service.saveStats(request, principal, blockedUserContext);
+        return response.apply(saved.stream()
+                .map(row -> conversionService.convert(row, rowType))
+                .toList());
     }
 
     protected Set<Long> linkGrants(Collection<String> tokens) {
@@ -125,7 +119,7 @@ abstract class AbstractStatisticController {
     }
 
     protected <T extends AbstractStatisticGraphQLDto> Map<T, GameGraphQLDto> batchMapGame(
-            List<T> scoreDtos, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
+            List<T> scoreDtos, PlaygroundPrincipal principal) {
         Set<Long> gameIds = scoreDtos.stream().map(T::getGameId).collect(Collectors.toSet());
         Set<Long> linkGrantedGameIds =
                 scoreDtos.stream().filter(T::isLinkGranted).map(T::getGameId).collect(Collectors.toSet());
@@ -142,8 +136,7 @@ abstract class AbstractStatisticController {
 
         boolean hasNext;
         do {
-            Window<Game> window =
-                    gameService.getGames(gameIds, scrollable, principal, blockedUserContext, linkGrantedGameIds);
+            Window<Game> window = gameService.getGames(gameIds, scrollable, principal, linkGrantedGameIds);
             Map<Long, GameGraphQLDto> dtoByGameId = gameGraphQLDtoFactory.createMap(window.getContent());
             for (Map.Entry<Long, GameGraphQLDto> entry : dtoByGameId.entrySet()) {
                 entry.getValue().setLinkAuthorized(linkGrantedGameIds.contains(entry.getKey()));

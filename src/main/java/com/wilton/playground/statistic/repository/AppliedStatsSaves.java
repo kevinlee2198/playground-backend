@@ -2,7 +2,6 @@ package com.wilton.playground.statistic.repository;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Tuple;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -14,10 +13,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Repository
 public class AppliedStatsSaves {
 
-    private static final String FIND =
-            "select game_id, saver_id, category, refused from stats_save_request where id = :id";
-    private static final String INSERT = "insert into stats_save_request (id, game_id, saver_id, category, refused)"
-            + " values (:id, :gameId, :saverId, :category, cast(:refused as text[])) on conflict (id) do nothing";
+    private static final String FIND = "select game_id, saver_id, category from stats_save_request where id = :id";
+    private static final String INSERT = "insert into stats_save_request (id, game_id, saver_id, category)"
+            + " values (:id, :gameId, :saverId, :category) on conflict (id) do nothing";
     private static final String FORGET_OLDEST = "delete from stats_save_request where id = any (array("
             + "select id from stats_save_request where created_at < now() - interval '7 days'"
             + " order by created_at limit 100 for update skip locked))";
@@ -29,7 +27,7 @@ public class AppliedStatsSaves {
         this.entityManager = entityManager;
     }
 
-    public record AppliedStatsSave(Long gameId, Long saverId, String category, List<String> refused) {}
+    public record AppliedStatsSave(Long gameId, Long saverId, String category) {}
 
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<AppliedStatsSave> find(UUID requestId) {
@@ -43,8 +41,7 @@ public class AppliedStatsSaves {
                 .map(row -> new AppliedStatsSave(
                         row.get("game_id", Long.class),
                         row.get("saver_id", Long.class),
-                        row.get("category", String.class),
-                        List.of(row.get("refused", String[].class))))
+                        row.get("category", String.class)))
                 .findFirst();
     }
 
@@ -57,7 +54,6 @@ public class AppliedStatsSaves {
                 .setParameter("gameId", save.gameId())
                 .setParameter("saverId", save.saverId())
                 .setParameter("category", save.category())
-                .setParameter("refused", save.refused().toArray(String[]::new))
                 .executeUpdate();
         return added == 1;
     }

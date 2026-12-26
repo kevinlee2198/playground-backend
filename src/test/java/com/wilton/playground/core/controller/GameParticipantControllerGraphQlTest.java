@@ -291,7 +291,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(teamInstance);
         when(conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class))
                 .thenReturn(teamInstanceDto);
-        when(gameService.getGames(any(Set.class), any(Scrollable.class), eq(principal), any()))
+        when(gameService.getGames(any(Set.class), any(Scrollable.class), eq(principal)))
                 .thenReturn(gameWindow);
 
         graphQlTester
@@ -344,7 +344,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(individual);
         when(conversionService.convert(individual, IndividualParticipantGraphQLDto.class))
                 .thenReturn(individualDto);
-        when(gameService.getGames(any(Set.class), any(Scrollable.class), eq(principal), any()))
+        when(gameService.getGames(any(Set.class), any(Scrollable.class), eq(principal)))
                 .thenReturn(gameWindow);
 
         graphQlTester
@@ -402,7 +402,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
         Game game = new Game();
         game.setId(7L);
         game.setSportType(SportType.BASKETBALL);
-        when(gameService.getGames(any(Set.class), any(Scrollable.class), eq(principal), any()))
+        when(gameService.getGames(any(Set.class), any(Scrollable.class), eq(principal)))
                 .thenReturn(Window.from(List.of(game), ScrollPosition::offset, false));
     }
 
@@ -556,7 +556,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(teamInstance);
         when(conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class))
                 .thenReturn(teamInstanceDto);
-        when(gameService.getGames(any(Set.class), any(Scrollable.class), eq(principal), any()))
+        when(gameService.getGames(any(Set.class), any(Scrollable.class), eq(principal)))
                 .thenReturn(gameWindow);
 
         graphQlTester
@@ -1121,7 +1121,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(teamInstance);
         when(conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class))
                 .thenReturn(teamInstanceDto);
-        when(gameService.getGames(any(Set.class), any(Scrollable.class), eq(principal), any()))
+        when(gameService.getGames(any(Set.class), any(Scrollable.class), eq(principal)))
                 .thenReturn(Window.from(List.of(game), ScrollPosition::offset, false));
 
         graphQlTester
@@ -1163,7 +1163,7 @@ class GameParticipantControllerGraphQlTest extends AbstractGraphQlTest {
                 .thenReturn(teamInstance);
         when(conversionService.convert(teamInstance, TeamInstanceGraphQLDto.class))
                 .thenReturn(teamInstanceDto);
-        when(gameService.getGames(any(Set.class), any(Scrollable.class), eq(principal), any()))
+        when(gameService.getGames(any(Set.class), any(Scrollable.class), eq(principal)))
                 .thenReturn(gameWindow);
 
         graphQlTester

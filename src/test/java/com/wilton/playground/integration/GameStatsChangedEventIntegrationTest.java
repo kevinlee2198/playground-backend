@@ -2,7 +2,6 @@ package com.wilton.playground.integration;
 
 import static com.wilton.playground.integration.GameEventFeed.GAME_CHANGED;
 import static com.wilton.playground.integration.GameEventFeed.STATS_CHANGED;
-import static com.wilton.playground.integration.StatsTestClient.expecting;
 import static com.wilton.playground.integration.StatsTestClient.incremented;
 import static com.wilton.playground.integration.StatsTestClient.row;
 import static com.wilton.playground.integration.StatsTestClient.saveAgain;
@@ -190,7 +189,7 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
                             UUID.randomUUID(),
                             gameId,
                             "assists",
-                            expecting(member.id(), "assists: 8", "assists: 7"))
+                            row(member.id(), "assists: null"))
                     .path("saveBasketballStats.stats")
                     .entityList(Object.class)
                     .hasSize(0);

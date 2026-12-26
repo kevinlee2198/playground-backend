@@ -434,7 +434,7 @@ class GameServiceImplTest {
 
         @Test
         @SuppressWarnings("unchecked")
-        void fourArgumentGetGames_grantsNoLink() {
+        void getGamesWithoutLinkedGames_grantsNoLink() {
             stubLinkAccessPlan();
             ArgumentCaptor<Specification<Game>> spec = ArgumentCaptor.forClass(Specification.class);
             Root<Game> root = mock(Root.class);
@@ -444,7 +444,7 @@ class GameServiceImplTest {
             when(id.in(anyCollection())).thenReturn(mock(Predicate.class));
             when(cb.disjunction()).thenReturn(mock(Predicate.class));
 
-            gameService.getGames(Set.of(3L), Scrollable.ofSize(1), TestConstants.principal(1L), blockedUserContext);
+            gameService.getGames(Set.of(3L), Scrollable.ofSize(1), TestConstants.principal(1L));
             verify(gameRepository).findBy(spec.capture(), any());
             spec.getValue().toPredicate(root, mock(CriteriaQuery.class), cb);
 

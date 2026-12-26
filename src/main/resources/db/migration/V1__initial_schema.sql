@@ -1845,8 +1845,7 @@ CREATE TABLE stats_save_request
     game_id    BIGINT      NOT NULL REFERENCES game (id) ON DELETE CASCADE,
     saver_id   BIGINT      NOT NULL REFERENCES playground_user (id) ON DELETE CASCADE,
     category   TEXT        NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    refused    TEXT[]      NOT NULL DEFAULT '{}'
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE INDEX idx_stats_save_request_created ON stats_save_request (created_at);

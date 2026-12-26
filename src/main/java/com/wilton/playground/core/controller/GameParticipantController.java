@@ -225,7 +225,7 @@ class GameParticipantController {
     }
 
     private SportType getSportType(Long gameId, PlaygroundPrincipal principal) {
-        return gameService.getGames(Set.of(gameId), Scrollable.ofSize(1), principal, null).stream()
+        return gameService.getGames(Set.of(gameId), Scrollable.ofSize(1), principal).stream()
                 .findFirst()
                 .map(Game::getSportType)
                 .orElse(null);

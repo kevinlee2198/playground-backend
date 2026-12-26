@@ -26,7 +26,6 @@ final class StatsSaveInputRules {
     }
 
     private static boolean contradictsItself(StatsChange change) {
-        return change.increments().stream().anyMatch(increment -> change.set().containsKey(increment.field()))
-                || !change.set().keySet().containsAll(change.expect().keySet());
+        return change.increments().stream().anyMatch(increment -> change.set().containsKey(increment.field()));
     }
 }

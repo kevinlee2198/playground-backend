@@ -4,7 +4,6 @@ import static com.wilton.playground.integration.ArchiveRaceSupport.principal;
 import static com.wilton.playground.integration.ArchiveRaceSupport.waiterBehind;
 import static com.wilton.playground.integration.StatsTestClient.SAVED;
 import static com.wilton.playground.integration.StatsTestClient.change;
-import static com.wilton.playground.integration.StatsTestClient.expecting;
 import static com.wilton.playground.integration.StatsTestClient.incremented;
 import static com.wilton.playground.integration.StatsTestClient.outcome;
 import static com.wilton.playground.integration.StatsTestClient.row;
@@ -104,7 +103,7 @@ class StatsSaveConcurrencyIntegrationTest extends AbstractGameRecordingIntegrati
         saveAssists(owner.tester(), owner.id(), gameId, 1);
 
         String second = saveBehind(
-                new StatsChange(owner.id(), Map.of(), List.of(new StatIncrement("assists", 2)), Map.of()),
+                new StatsChange(owner.id(), Map.of(), List.of(new StatIncrement("assists", 2))),
                 () -> outcome(save(
                         owner.tester(),
                         StatsMutation.BASKETBALL,
@@ -114,26 +113,6 @@ class StatsSaveConcurrencyIntegrationTest extends AbstractGameRecordingIntegrati
 
         assertThat(second).isEqualTo(SAVED);
         assertThat(rows("assists")).containsExactly(Map.of("assists", 6, "version", 2L));
-    }
-
-    @Test
-    void expectIsComparedWithWhatTheSaveInFrontLeft() throws Exception {
-        saveAssists(owner.tester(), owner.id(), gameId, 1);
-
-        String second = saveBehind(
-                assists(owner.id(), 4),
-                () -> save(
-                                owner.tester(),
-                                StatsMutation.BASKETBALL,
-                                gameId,
-                                "assists",
-                                expecting(owner.id(), "assists: 7", "assists: 1"))
-                        .path("saveBasketballStats.refused[0].field")
-                        .entity(String.class)
-                        .get());
-
-        assertThat(second).isEqualTo("assists");
-        assertThat(rows("assists")).containsExactly(Map.of("assists", 4, "version", 2L));
     }
 
     @Test

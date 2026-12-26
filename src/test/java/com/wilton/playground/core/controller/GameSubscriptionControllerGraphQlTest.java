@@ -8,7 +8,6 @@ import static org.mockito.Mockito.when;
 
 import com.wilton.playground.common.domain.Scrollable;
 import com.wilton.playground.common.graphql.AbstractGraphQlTest;
-import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
 import com.wilton.playground.common.shared.StatCategory;
 import com.wilton.playground.common.test.TestConstants;
@@ -92,17 +91,14 @@ class GameSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     @Test
-    void gameEvents_eachGameIsReadWithTheRolesAndBlocksOfThatMoment() {
+    void gameEvents_eachGameIsReadWithTheRolesOfThatMoment() {
         AtomicReference<String> role = new AtomicReference<>("admin");
         PlaygroundPrincipal subscriber = TestConstants.principal(1L);
         setAuthentication(subscriber);
-        stubNoBlockedUsers(1L);
-        List<Object> seen = new CopyOnWriteArrayList<>();
+        List<String> seen = new CopyOnWriteArrayList<>();
         whenTheGameOfAnEventIsRead().thenAnswer(invocation -> {
             PlaygroundPrincipal viewer = invocation.getArgument(2);
-            BlockedUserContext blocked = invocation.getArgument(3);
-            seen.add(viewer.<String>getAttribute("role", role::get));
-            seen.add(blocked.getBlockedUserIds());
+            seen.add(viewer.getAttribute("role", role::get));
             return windowOf(game);
         });
         TestPublisher<GameSubscriptionEvent> events = TestPublisher.create();
@@ -113,14 +109,13 @@ class GameSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
                 .then(() -> {
                     subscriber.getAttribute("role", role::get);
                     role.set("none");
-                    stubBlockedUser(1L, 2L);
                     events.next(new GameChangedEvent(1L));
                 })
                 .expectNext("GameChangedEvent")
                 .thenCancel()
                 .verify(TIMEOUT);
 
-        assertThat(seen).containsExactly("admin", Set.of(), "none", Set.of(2L));
+        assertThat(seen).containsExactly("admin", "none");
     }
 
     @Test
@@ -169,8 +164,7 @@ class GameSubscriptionControllerGraphQlTest extends AbstractGraphQlTest {
     }
 
     private OngoingStubbing<Window<Game>> whenTheGameOfAnEventIsRead() {
-        return when(gameService.getGames(
-                eq(Set.of(1L)), any(Scrollable.class), any(PlaygroundPrincipal.class), any(BlockedUserContext.class)));
+        return when(gameService.getGames(eq(Set.of(1L)), any(Scrollable.class), any(PlaygroundPrincipal.class)));
     }
 
     private static void assertForbidden(Throwable error) {

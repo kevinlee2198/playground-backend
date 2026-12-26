@@ -48,11 +48,7 @@ public class GamePermissionPrincipals {
     }
 
     public PermissionPrincipal build(PlaygroundPrincipal principal) {
-        return build(principal, Set.of());
-    }
-
-    public PermissionPrincipal build(PlaygroundPrincipal principal, Set<Long> blockedUserIds) {
-        PermissionPrincipal base = SecurityUtil.buildPrincipalWithBlockedIds(principal, blockedUserIds);
+        PermissionPrincipal base = SecurityUtil.convertPlaygroundUserToPermissionPrincipal(principal);
         if (SecurityConstants.ANONYMOUS_USER_ID.equals(principal.id())) {
             return base;
         }

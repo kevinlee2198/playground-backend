@@ -297,28 +297,20 @@ class GameServiceImpl implements GameService {
 
     @Override
     @Transactional(readOnly = true)
-    public Window<Game> getGames(
-            Set<Long> ids,
-            Scrollable scrollable,
-            PlaygroundPrincipal principal,
-            BlockedUserContext blockedUserContext) {
-        return getGames(ids, scrollable, principal, blockedUserContext, Set.of());
+    public Window<Game> getGames(Set<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal) {
+        return getGames(ids, scrollable, principal, Set.of());
     }
 
     @Override
     @Transactional(readOnly = true)
     public Window<Game> getGames(
-            Set<Long> ids,
-            Scrollable scrollable,
-            PlaygroundPrincipal principal,
-            BlockedUserContext blockedUserContext,
-            Set<Long> linkGrantedGameIds) {
+            Set<Long> ids, Scrollable scrollable, PlaygroundPrincipal principal, Set<Long> linkGrantedGameIds) {
         if (ids.isEmpty()) {
             return Window.from(Collections.emptyList(), ignored -> ScrollPosition.keyset(), false);
         }
 
         Specification<Game> games = (root, query, cb) -> root.get("id").in(ids);
-        return findPage(games.and(readableBy(principal, blockedUserContext, linkGrantedGameIds)), scrollable);
+        return findPage(games.and(readableBy(principal, linkGrantedGameIds)), scrollable);
     }
 
     @Override
@@ -328,7 +320,7 @@ class GameServiceImpl implements GameService {
         Specification<Game> ofSeason = (root, query, cb) -> cb.equal(root.get("seasonId"), seasonId);
         Specification<Game> games =
                 status == null ? ofSeason : ofSeason.and((root, query, cb) -> cb.equal(root.get("gameStatus"), status));
-        return findPage(games.and(readableBy(principal, null, Set.of())), scrollable);
+        return findPage(games.and(readableBy(principal, Set.of())), scrollable);
     }
 
     @Override
@@ -337,7 +329,7 @@ class GameServiceImpl implements GameService {
         Specification<Game> games = (root, query, cb) ->
                 cb.and(cb.equal(root.get("leagueId"), leagueId), cb.between(root.get("startDate"), from, to));
         return gameRepository.findBy(
-                games.and(readableBy(principal, null, Set.of())),
+                games.and(readableBy(principal, Set.of())),
                 query -> query.project("location")
                         .sortBy(Sort.by("startDate", "id"))
                         .all());
@@ -351,11 +343,9 @@ class GameServiceImpl implements GameService {
                         .scroll(scrollable.position()));
     }
 
-    private Specification<Game> readableBy(
-            PlaygroundPrincipal principal, BlockedUserContext blockedUserContext, Set<Long> linkGrantedGameIds) {
-        PermissionPrincipal permPrincipal = gamePermissionPrincipals.build(
-                principal == null ? SecurityUtil.getAnonymousUser() : principal,
-                BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds());
+    private Specification<Game> readableBy(PlaygroundPrincipal principal, Set<Long> linkGrantedGameIds) {
+        PermissionPrincipal permPrincipal =
+                gamePermissionPrincipals.build(principal == null ? SecurityUtil.getAnonymousUser() : principal);
         PlanResourcesResult plan = permissionService.planResources(permPrincipal, GAME_RESOURCE_NAME, "read");
         Map<String, AttributeMapping<Game>> attrMap = linkGrantedGameIds.isEmpty()
                 ? GAME_ATTR_MAP
@@ -412,8 +402,7 @@ class GameServiceImpl implements GameService {
             principal = SecurityUtil.getAnonymousUser();
         }
 
-        PermissionPrincipal permPrincipal = gamePermissionPrincipals.build(
-                principal, BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds());
+        PermissionPrincipal permPrincipal = gamePermissionPrincipals.build(principal);
         PlanResourcesResult plan = permissionService.planResources(permPrincipal, GAME_RESOURCE_NAME, "read");
         SqlQueryPlanResult cerbosResult = SqlQueryPlanAdapter.toSql(plan, sqlAttrMap);
 

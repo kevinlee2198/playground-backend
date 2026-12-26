@@ -1,9 +1,7 @@
 package com.wilton.playground.core.controller;
 
 import com.wilton.playground.common.domain.Scrollable;
-import com.wilton.playground.common.security.BlockedUserContext;
 import com.wilton.playground.common.security.PlaygroundPrincipal;
-import com.wilton.playground.common.security.SecurityConstants;
 import com.wilton.playground.common.security.SecurityUtil;
 import com.wilton.playground.core.controller.dto.GameGraphQLDto;
 import com.wilton.playground.core.controller.dto.event.GameChangedEventGraphQLDto;
@@ -42,18 +40,15 @@ class GameSubscriptionController {
     private final GameEventPublisher gameEventPublisher;
     private final GameService gameService;
     private final GameGraphQLDtoFactory gameGraphQLDtoFactory;
-    private final BlockedUserContext.Factory blockedUserContextFactory;
 
     @Autowired
     GameSubscriptionController(
             GameEventPublisher gameEventPublisher,
             GameService gameService,
-            GameGraphQLDtoFactory gameGraphQLDtoFactory,
-            BlockedUserContext.Factory blockedUserContextFactory) {
+            GameGraphQLDtoFactory gameGraphQLDtoFactory) {
         this.gameEventPublisher = gameEventPublisher;
         this.gameService = gameService;
         this.gameGraphQLDtoFactory = gameGraphQLDtoFactory;
-        this.blockedUserContextFactory = blockedUserContextFactory;
     }
 
     @SubscriptionMapping
@@ -80,12 +75,7 @@ class GameSubscriptionController {
     }
 
     private GameGraphQLDto gameFor(PlaygroundPrincipal subscriber, Long gameId) {
-        BlockedUserContext blockedUserContext = SecurityConstants.ANONYMOUS_USER_ID.equals(subscriber.id())
-                ? BlockedUserContext.empty()
-                : blockedUserContextFactory.create(subscriber.id());
-        return gameService
-                .getGames(Set.of(gameId), Scrollable.ofSize(1), subscriber.withEmptyAttributes(), blockedUserContext)
-                .stream()
+        return gameService.getGames(Set.of(gameId), Scrollable.ofSize(1), subscriber.withEmptyAttributes()).stream()
                 .findFirst()
                 .map(gameGraphQLDtoFactory::create)
                 .orElseThrow(GameSubscriptionController::notAccessible);

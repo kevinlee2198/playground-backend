@@ -5,22 +5,17 @@ import com.wilton.playground.statistic.domain.AbstractStatistic;
 import com.wilton.playground.statistic.domain.StatField;
 import com.wilton.playground.statistic.domain.StatRuleChecker;
 import com.wilton.playground.statistic.domain.StatSheet;
-import com.wilton.playground.statistic.service.dto.RefusedStatChange;
 import com.wilton.playground.statistic.service.dto.StatIncrement;
 import com.wilton.playground.statistic.service.dto.StatsChange;
-import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.OptionalInt;
 
 final class StatRowEdit<T extends AbstractStatistic> {
 
     private final StatSheet<T> sheet;
     private final T row;
     private final StatsChange change;
-    private final List<RefusedStatChange> refused = new ArrayList<>();
 
     private StatRowEdit(StatSheet<T> sheet, T row, StatsChange change) {
         this.sheet = sheet;
@@ -28,7 +23,7 @@ final class StatRowEdit<T extends AbstractStatistic> {
         this.change = change;
     }
 
-    static <T extends AbstractStatistic> List<RefusedStatChange> apply(StatSheet<T> sheet, T row, StatsChange change) {
+    static <T extends AbstractStatistic> void apply(StatSheet<T> sheet, T row, StatsChange change) {
         StatRowEdit<T> edit = new StatRowEdit<>(sheet, row, change);
         change.set().forEach((name, entered) -> edit.set(sheet.field(name), entered));
         edit.increment();
@@ -36,30 +31,14 @@ final class StatRowEdit<T extends AbstractStatistic> {
         if (!StatRuleChecker.brokenRules(sheet, row).isEmpty()) {
             throw new InvalidRequestException();
         }
-        return edit.refused;
     }
 
     private void set(StatField<T> field, Object entered) {
-        if (!holdsWhatIsExpected(field)) {
-            refused.add(new RefusedStatChange(change.userId(), field.name()));
-            return;
-        }
         if (entered == null) {
             field.write(row, null);
             return;
         }
         write(field, field.kind().toStored(entered).orElseThrow(InvalidRequestException::new));
-    }
-
-    private boolean holdsWhatIsExpected(StatField<T> field) {
-        if (!change.expect().containsKey(field.name())) {
-            return true;
-        }
-        Integer current = field.read(row);
-        Object expected = change.expect().get(field.name());
-        return expected == null
-                ? current == null
-                : current != null && field.kind().toStored(expected).equals(OptionalInt.of(current));
     }
 
     private void increment() {

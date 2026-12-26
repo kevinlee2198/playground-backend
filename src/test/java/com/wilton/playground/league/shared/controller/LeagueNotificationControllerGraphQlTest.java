@@ -160,7 +160,7 @@ class LeagueNotificationControllerGraphQlTest extends AbstractGraphQlTest {
                     return dto;
                 });
 
-        when(gameService.getGames(anySet(), any(), any(), any())).thenAnswer(a -> {
+        when(gameService.getGames(anySet(), any(), any())).thenAnswer(a -> {
             Set<Long> ids = a.getArgument(0);
             List<Game> games = new ArrayList<>();
             for (Long id : ids) {
