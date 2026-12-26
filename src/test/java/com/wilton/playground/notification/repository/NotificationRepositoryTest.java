@@ -36,6 +36,24 @@ class NotificationRepositoryTest extends AbstractDataJpaTest {
     }
 
     @Nested
+    class CountUnread {
+
+        @Test
+        void countsThePersonsUnreadOnes() {
+            insertNotification(TARGET_ID, NotificationTemplate.NEW_FOLLOWER, false, Map.of());
+            insertNotification(TARGET_ID, NotificationTemplate.GAME_STARTED, false, Map.of());
+            insertNotification(TARGET_ID, NotificationTemplate.GAME_STARTED, true, Map.of());
+            insertNotification(OTHER_TARGET_ID, NotificationTemplate.GAME_STARTED, false, Map.of());
+            entityManager.flush();
+
+            assertThat(notificationRepository.countByUser_IdAndIsReadFalse(TARGET_ID))
+                    .isEqualTo(2);
+            assertThat(notificationRepository.countByUser_IdAndIsReadFalse(REQUESTER_ID))
+                    .isZero();
+        }
+    }
+
+    @Nested
     class DeleteUnreadFollowRequestReceivedNotifications {
 
         @Test

@@ -52,13 +52,6 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
                 """.formatted(gameId);
     }
 
-    private static NotificationEvent notificationEvent(Long userId, Long notificationId) {
-        NotificationEvent event = new NotificationEvent();
-        event.setUserId(userId);
-        event.setNotificationId(notificationId);
-        return event;
-    }
-
     private void startGame(HttpGraphQlTester tester, String gameId) {
         tester.document("""
                         mutation {
@@ -468,37 +461,6 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
     @Nested
     class NotificationEvents {
 
-        private static final String USER1_ID = "ws-notif-user1";
-        private static final String USER2_ID = "ws-notif-user2";
-
-        @Test
-        void notificationEvents_receivesNewFollowerEventOverWebSocket() throws InterruptedException {
-            HttpGraphQlTester user1Http = authenticatedTester(USER1_ID);
-            HttpGraphQlTester user2Http = authenticatedTester(USER2_ID);
-            provisionUser(user1Http);
-            provisionUser(user2Http);
-            Long user2InternalId = getCurrentUserId(user2Http);
-
-            WebSocketGraphQlTester user2Ws = authenticatedWsTester(USER2_ID);
-
-            Flux<Object> flux = user2Ws.document("""
-                            subscription {
-                              notificationEvents {
-                                __typename
-                              }
-                            }
-                            """).executeSubscription().toFlux("notificationEvents", Object.class);
-
-            StepVerifier verifier =
-                    StepVerifier.create(flux).expectNextCount(1).thenCancel().verifyLater();
-
-            Thread.sleep(SUBSCRIPTION_SETUP_MILLIS);
-
-            followUser(user1Http, user2InternalId);
-
-            verifier.verify(VERIFY_TIMEOUT);
-        }
-
         @Test
         void eventForADeclinedPrivateGameInvitation_gameNull_streamGoesOn() throws InterruptedException {
             String inviteeSub = "ws-notif-missing-invitee";
@@ -539,6 +501,7 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
                             """)
                     .executeSubscription()
                     .toFlux()
+                    .skip(1)
                     .subscribe(events::add, error -> ended.set("error: " + error), () -> ended.set("complete"));
             Thread.sleep(SUBSCRIPTION_SETUP_MILLIS);
 
@@ -570,7 +533,7 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
                     .execute()
                     .path("declineGameInvitation.id")
                     .hasValue();
-            notificationEventPublisher.publish(notificationEvent(inviteeId, Long.valueOf(notificationId)));
+            notificationEventPublisher.publish(new NotificationEvent(inviteeId, Long.valueOf(notificationId)));
             followUser(ownerHttp, inviteeId);
             Awaitility.await().atMost(VERIFY_TIMEOUT).until(() -> events.size() >= 3 || ended.get() != null);
             subscription.dispose();
@@ -627,6 +590,7 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
                             """)
                     .executeSubscription()
                     .toFlux()
+                    .skip(1)
                     .subscribe(events::add, error -> ended.set("error: " + error), () -> ended.set("complete"));
             Thread.sleep(SUBSCRIPTION_SETUP_MILLIS);
 
@@ -644,7 +608,7 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
                     .entity(String.class)
                     .isEqualTo("CancelFollowRequestResponse");
             awaitNotificationCount(followeeHttp, 0);
-            notificationEventPublisher.publish(notificationEvent(followeeId, Long.valueOf(notificationId)));
+            notificationEventPublisher.publish(new NotificationEvent(followeeId, Long.valueOf(notificationId)));
             requestToFollow(followerHttp, followeeId);
             Awaitility.await().atMost(VERIFY_TIMEOUT).until(() -> events.size() >= 3 || ended.get() != null);
             subscription.dispose();

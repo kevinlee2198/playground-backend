@@ -933,6 +933,8 @@ The `chatEvents` subscription delivers events for all chat rooms the user is a m
 | Mark as read | Authenticated user (own notifications only) | `readNotifications`               |
 | Subscribe    | Authenticated user (own events only)        | `notificationEvents` subscription |
 
+Every event of `notificationEvents`, the first included, has the number of unread notifications. It counts what `notifications(...)` lists, so a block does not change it.
+
 ### Notification Types
 
 | Type                                 | Trigger                                              |
