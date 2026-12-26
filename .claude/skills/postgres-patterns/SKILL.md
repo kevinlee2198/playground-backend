@@ -9,7 +9,7 @@ Quick reference for PostgreSQL best practices in this project.
 
 ## Project Context
 
-- PostgreSQL 18.1 with PostGIS 3.6 (`postgis/postgis:18-3.6`)
+- PostgreSQL 18 with PostGIS 3.6 (`postgis/postgis:18-3.6`)
 - Connection: `localhost:5432/playground`, user `myuser`, password `secret`
 - Schema managed by Flyway (migrations in `src/main/resources/db/migration/`)
 - All schema changes currently go into the V1 migration
@@ -31,43 +31,42 @@ Quick reference for PostgreSQL best practices in this project.
 
 | Use Case | Correct Type | Avoid |
 |----------|-------------|-------|
-| IDs (non-user) | `bigint` / `bigserial` | `int`, random UUID |
-| User IDs | `text` (JWT sub claim) | `bigint` |
+| IDs, those of users too | `bigint DEFAULT nextval('…_seq')` | `int`, `bigserial`, random UUID |
 | Strings | `text` | `varchar(255)` |
 | Timestamps | `timestamptz` | `timestamp` |
 | Money | `numeric(10,2)` | `float` |
 | Flags | `boolean` | `varchar`, `int` |
-| Coordinates | `geometry(Point, 4326)` | separate lat/lng columns |
+| Coordinates | `geography(Point, 4326)` | separate lat/lng columns |
 
 ## Common Patterns
 
 **Composite Index Order:**
 ```sql
 -- Equality columns first, then range columns
-CREATE INDEX idx ON games (status, created_at);
--- Works for: WHERE status = 'CREATED' AND created_at > '2024-01-01'
+CREATE INDEX game_status_start_date_idx ON game (game_status, start_date);
+-- Works for: WHERE game_status = 'SCHEDULED' AND start_date > '2026-01-01'
 ```
 
 **Covering Index:**
 ```sql
-CREATE INDEX idx ON users (email) INCLUDE (display_name, created_at);
+CREATE INDEX idx ON playground_user (email) INCLUDE (display_name, created_date);
 ```
 
 **Partial Index:**
 ```sql
-CREATE INDEX idx ON games (status) WHERE status != 'DELETED';
+CREATE INDEX game_location_idx ON game (location_id) WHERE location_id IS NOT NULL;
 ```
 
 **Cursor Pagination:**
 ```sql
-SELECT * FROM games WHERE id > $last_id ORDER BY id LIMIT 20;
+SELECT * FROM game WHERE id > $last_id ORDER BY id LIMIT 20;
 -- O(1) vs OFFSET which is O(n)
 ```
 
 **UPSERT:**
 ```sql
 INSERT INTO settings (user_id, key, value)
-VALUES ('user-123', 'theme', 'dark')
+VALUES (123, 'theme', 'dark')
 ON CONFLICT (user_id, key)
 DO UPDATE SET value = EXCLUDED.value;
 ```
@@ -76,15 +75,16 @@ DO UPDATE SET value = EXCLUDED.value;
 
 ```sql
 -- Find games within 10km of a point
-SELECT * FROM games
+SELECT g.* FROM game g
+JOIN location l ON l.id = g.location_id
 WHERE ST_DWithin(
-    location,
+    l.geo,
     ST_SetSRID(ST_MakePoint(-73.9857, 40.7484), 4326)::geography,
     10000  -- meters
 );
 
 -- Always index spatial columns
-CREATE INDEX idx_games_location ON games USING gist (location);
+CREATE INDEX location_geo_idx ON location USING gist (geo);
 ```
 
 ## Anti-Pattern Detection
@@ -110,7 +110,6 @@ ORDER BY mean_exec_time DESC;
 ## Flyway Migration Conventions
 
 - File naming: `V1__description.sql` (currently everything in V1)
-- Always use `IF NOT EXISTS` for idempotent index creation
 - Use `timestamptz` for all timestamp columns
 - Add `NOT NULL` constraints where applicable
 - Foreign keys should always have indexes
