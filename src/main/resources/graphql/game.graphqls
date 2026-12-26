@@ -133,6 +133,7 @@ enum PickleballScoringType {
 """
 Sport-specific game configuration and rules.
 Clients branch on Game.sportType and use inline fragments for sport-specific fields.
+A setting is null when nobody chose it.
 """
 union GameMetadata = BaseballGameMetadata | BasketballGameMetadata | TennisGameMetadata | FootballGameMetadata | PickleballGameMetadata | VolleyballGameMetadata
 
@@ -154,11 +155,11 @@ type BasketballGameMetadata {
 type TennisGameMetadata {
   format: TennisFormat!
   """
-  The most sets the match can have (3 or 5). Null when nobody chose one.
+  The most sets the match can have (3 or 5)
   """
   bestOf: Int
   """
-  Whether a tiebreak is played in the final set. Null when nobody chose.
+  Whether a tiebreak is played in the final set
   """
   tiebreakFinalSet: Boolean
 }
