@@ -64,11 +64,12 @@ class FollowingActivityFeedServiceImpl implements FollowingActivityFeedService {
             )
             """.formatted(FOLLOWED_WITH_HISTORY_SHOWN);
 
-    private static final String OWNER_NOT_IN_A_BLOCK = """
-            AND NOT EXISTS (SELECT 1 FROM game_member gm
-                            WHERE gm.game_id = g.id AND gm.role = 'OWNER' AND gm.user_id IN (:blockedUserIds))
-            AND (g.result_recorded_by_id IS NULL OR g.result_recorded_by_id NOT IN (:blockedUserIds))
-            """;
+    private static final String NOT_ACROSS_A_BLOCK_UNLESS_THE_VIEWER_PLAYS = """
+            AND %s
+            AND (g.result_recorded_by_id IN (:blockedUserIds) AND %s) IS NOT TRUE
+            """.formatted(
+                    GameQueryBuilder.OWNER_NOT_IN_A_BLOCK_UNLESS_THE_VIEWER_PLAYS,
+                    GameQueryBuilder.viewerDoesNotPlayIn("g.id"));
 
     private static final KeysetConfig<FeedGameResult> FEED_KEYSET = KeysetConfig.builder(FeedGameResult.class)
             .column("start_date", Instant.class)
@@ -136,12 +137,13 @@ class FollowingActivityFeedServiceImpl implements FollowingActivityFeedService {
         Set<Long> blockedUserIds =
                 BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds();
         SqlFragment readable = readableBy(principal);
-        String sql =
-                FEED_QUERY + "AND " + readable.sql() + "\n" + (blockedUserIds.isEmpty() ? "" : OWNER_NOT_IN_A_BLOCK);
+        String sql = FEED_QUERY + "AND " + readable.sql() + "\n"
+                + (blockedUserIds.isEmpty() ? "" : NOT_ACROSS_A_BLOCK_UNLESS_THE_VIEWER_PLAYS);
         Map<String, Object> parameters = new HashMap<>(readable.parameters());
         parameters.put("userId", principal.id());
         if (!blockedUserIds.isEmpty()) {
             parameters.put("blockedUserIds", blockedUserIds);
+            parameters.put("viewerUserId", principal.id());
         }
 
         Window<FeedGameResult> feedWindow = KeysetWindows.execute(

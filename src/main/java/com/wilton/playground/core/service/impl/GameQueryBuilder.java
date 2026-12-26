@@ -14,7 +14,24 @@ final class GameQueryBuilder {
 
     public record Result(String sql, Map<String, Object> parameters) {}
 
+    static final String OWNER_NOT_IN_A_BLOCK_UNLESS_THE_VIEWER_PLAYS =
+            ownerNotInABlock(" AND " + viewerDoesNotPlayIn("gm.game_id"));
+
     private GameQueryBuilder() {}
+
+    static String viewerDoesNotPlayIn(String gameId) {
+        return "NOT EXISTS (SELECT 1 FROM team_instance ti"
+                + " JOIN team_instance_members tim ON tim.team_instance_id = ti.id"
+                + " WHERE ti.game_id = " + gameId + " AND tim.user_id = :viewerUserId)"
+                + " AND NOT EXISTS (SELECT 1 FROM individual_participant ip"
+                + " WHERE ip.game_id = " + gameId + " AND ip.user_id = :viewerUserId)";
+    }
+
+    private static String ownerNotInABlock(String unlessTheViewerPlays) {
+        return "NOT EXISTS (SELECT 1 FROM game_member gm"
+                + " WHERE gm.game_id = g.id AND gm.role = 'OWNER' AND gm.user_id IN (:blockedUserIds)"
+                + unlessTheViewerPlays + ")";
+    }
 
     public static Optional<Result> build(
             QueryGameRequest request, SqlQueryPlanResult cerbosResult, Set<Long> blockedUserIds) {
@@ -106,16 +123,10 @@ final class GameQueryBuilder {
         }
 
         if (hasBlockedUsers) {
-            String unlessTheViewerPlays = request.getViewerUserId() == null
-                    ? ""
-                    : " AND NOT EXISTS (SELECT 1 FROM team_instance ti"
-                            + " JOIN team_instance_members tim ON tim.team_instance_id = ti.id"
-                            + " WHERE ti.game_id = gm.game_id AND tim.user_id = :viewerUserId)"
-                            + " AND NOT EXISTS (SELECT 1 FROM individual_participant ip"
-                            + " WHERE ip.game_id = gm.game_id AND ip.user_id = :viewerUserId)";
-            whereClauses.add("NOT EXISTS (SELECT 1 FROM game_member gm"
-                    + " WHERE gm.game_id = g.id AND gm.role = 'OWNER' AND gm.user_id IN (:blockedUserIds)"
-                    + unlessTheViewerPlays + ")");
+            whereClauses.add(
+                    request.getViewerUserId() == null
+                            ? ownerNotInABlock("")
+                            : OWNER_NOT_IN_A_BLOCK_UNLESS_THE_VIEWER_PLAYS);
             parameters.put("blockedUserIds", blockedUserIds);
         }
 
