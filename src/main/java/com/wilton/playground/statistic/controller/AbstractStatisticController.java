@@ -125,7 +125,7 @@ abstract class AbstractStatisticController {
     }
 
     protected <T extends AbstractStatisticGraphQLDto> Map<T, GameGraphQLDto> batchMapGame(
-            List<T> scoreDtos, PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
+            List<T> scoreDtos, PlaygroundPrincipal principal) {
         Set<Long> gameIds = scoreDtos.stream().map(T::getGameId).collect(Collectors.toSet());
         Set<Long> linkGrantedGameIds =
                 scoreDtos.stream().filter(T::isLinkGranted).map(T::getGameId).collect(Collectors.toSet());
@@ -142,8 +142,7 @@ abstract class AbstractStatisticController {
 
         boolean hasNext;
         do {
-            Window<Game> window =
-                    gameService.getGames(gameIds, scrollable, principal, blockedUserContext, linkGrantedGameIds);
+            Window<Game> window = gameService.getGames(gameIds, scrollable, principal, linkGrantedGameIds);
             Map<Long, GameGraphQLDto> dtoByGameId = gameGraphQLDtoFactory.createMap(window.getContent());
             for (Map.Entry<Long, GameGraphQLDto> entry : dtoByGameId.entrySet()) {
                 entry.getValue().setLinkAuthorized(linkGrantedGameIds.contains(entry.getKey()));

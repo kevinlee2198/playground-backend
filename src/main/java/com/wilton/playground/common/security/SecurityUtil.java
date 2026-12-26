@@ -276,8 +276,8 @@ public final class SecurityUtil {
 
     /**
      * Builds a {@link PermissionPrincipal} from the given {@link PlaygroundPrincipal}, enriched with
-     * the set of blocked user IDs from the given {@link BlockedUserContext}. If the context is null,
-     * an empty set of blocked IDs is used.
+     * the set of blocked user IDs from the given {@link BlockedUserContext}. If the context is null or
+     * holds no blocked user IDs, the principal is returned without a {@code blocked_user_ids} attribute.
      *
      * @param principal           the authenticated user
      * @param blockedUserContext  the blocked-user context for the current request (may be null)
@@ -285,21 +285,8 @@ public final class SecurityUtil {
      */
     public static PermissionPrincipal buildPrincipalWithBlockedIds(
             PlaygroundPrincipal principal, BlockedUserContext blockedUserContext) {
-        return buildPrincipalWithBlockedIds(
-                principal, BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds());
-    }
-
-    /**
-     * Builds a {@link PermissionPrincipal} from the given {@link PlaygroundPrincipal}, enriched with
-     * the set of user IDs that the principal has blocked. If there are no blocked user IDs, the
-     * principal is returned without a {@code blocked_user_ids} attribute.
-     *
-     * @param principal       the authenticated user
-     * @param blockedUserIds  the set of user IDs blocked by the principal
-     * @return a {@link PermissionPrincipal} with optional {@code blocked_user_ids} attribute
-     */
-    public static PermissionPrincipal buildPrincipalWithBlockedIds(
-            PlaygroundPrincipal principal, Set<Long> blockedUserIds) {
+        Set<Long> blockedUserIds =
+                BlockedUserContext.orEmpty(blockedUserContext).getBlockedUserIds();
         PermissionPrincipal permPrincipal = convertPlaygroundUserToPermissionPrincipal(principal);
         if (!blockedUserIds.isEmpty()) {
             return PermissionPrincipal.builder()
