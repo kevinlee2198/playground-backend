@@ -564,7 +564,7 @@ When the target has `profileVisibility = PRIVATE`, `followUser` creates a `Follo
 
 - Approve: deletes the request, creates a follow, sends `FollowRequestApprovedNotification` to requester and `NewFollowerNotification` to target.
 - Decline: silently deletes the request (no notification).
-- Cancel: deletes the request and removes unread `FollowRequestReceivedNotification` for this pair (spam prevention).
+- Cancel: deletes the request and removes the `FollowRequestReceivedNotification` for this pair, read or not (spam prevention).
 - Block: `blockUser` deletes any pending requests in both directions.
 - PRIVATE → PUBLIC: `updateUserPreferences` auto-approves all pending requests for the user.
 

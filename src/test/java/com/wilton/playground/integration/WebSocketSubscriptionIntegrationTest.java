@@ -607,10 +607,10 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
                     .path("cancelFollowRequest.__typename")
                     .entity(String.class)
                     .isEqualTo("CancelFollowRequestResponse");
-            awaitNotificationCount(followeeHttp, 0);
+            Awaitility.await().atMost(VERIFY_TIMEOUT).until(() -> events.size() >= 2 || ended.get() != null);
             notificationEventPublisher.publish(new NotificationEvent(followeeId, Long.valueOf(notificationId)));
             requestToFollow(followerHttp, followeeId);
-            Awaitility.await().atMost(VERIFY_TIMEOUT).until(() -> events.size() >= 3 || ended.get() != null);
+            Awaitility.await().atMost(VERIFY_TIMEOUT).until(() -> events.size() >= 4 || ended.get() != null);
             subscription.dispose();
 
             assertThat(ended.get()).as("how the stream ended").isNull();
@@ -619,7 +619,8 @@ class WebSocketSubscriptionIntegrationTest extends AbstractIntegrationTest {
                     .entity(String.class)
                     .isEqualTo(String.valueOf(followerId));
             events.get(1).path("notificationEvents.notification").valueIsNull();
-            events.get(2)
+            events.get(2).path("notificationEvents.notification").valueIsNull();
+            events.get(3)
                     .path("notificationEvents.notification.requester.id")
                     .entity(String.class)
                     .isEqualTo(String.valueOf(followerId));

@@ -17,6 +17,8 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.test.tester.HttpGraphQlTester;
 import org.springframework.graphql.test.tester.WebSocketGraphQlTester;
@@ -65,6 +67,35 @@ class NotificationEventsIntegrationTest extends AbstractIntegrationTest {
             read(unreadIds().getFirst());
 
             assertThat(List.of(phone.next(), laptop.next())).containsOnly(new Event(1, null));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void withdrawnFollowRequest_leavesTheList_andEveryDeviceGetsTheNumber(boolean wasRead) {
+        follow("ne-withdraw-stays");
+        makePrivate();
+        HttpGraphQlTester requester = authenticatedTester("ne-withdraw");
+        provisionUser(requester);
+        String requestId = requestToFollow(requester);
+        awaitNotificationCount(person, 2);
+        if (wasRead) {
+            read(unreadIds().getFirst());
+        }
+        try (Device phone = connect(PERSON);
+                Device laptop = connect(PERSON)) {
+            assertThat(List.of(phone.next(), laptop.next())).containsOnly(new Event(wasRead ? 1 : 2, null));
+
+            requester
+                    .document("mutation { cancelFollowRequest(input: { requestId: %s }) { __typename } }"
+                            .formatted(requestId))
+                    .execute()
+                    .path("cancelFollowRequest.__typename")
+                    .entity(String.class)
+                    .isEqualTo("CancelFollowRequestResponse");
+
+            assertThat(List.of(phone.next(), laptop.next())).containsOnly(new Event(1, null));
+            assertThat(notifications()).hasSize(1);
         }
     }
 
@@ -238,6 +269,35 @@ class NotificationEventsIntegrationTest extends AbstractIntegrationTest {
         followUser(follower, personId);
         awaitEventPublicationsDrained();
         return followerId;
+    }
+
+    private void makePrivate() {
+        person.document("""
+                        mutation {
+                          updateUserPreferences(input: { profileVisibility: PRIVATE }) {
+                            ... on UpdateUserPreferencesResponse { preferences { profileVisibility } }
+                          }
+                        }
+                        """)
+                .execute()
+                .path("updateUserPreferences.preferences.profileVisibility")
+                .entity(String.class)
+                .isEqualTo("PRIVATE");
+    }
+
+    private String requestToFollow(HttpGraphQlTester requester) {
+        return requester
+                .document("""
+                        mutation {
+                          followUser(input: { userId: %d }) {
+                            ... on FollowRequestSentResponse { followRequest { id } }
+                          }
+                        }
+                        """.formatted(personId))
+                .execute()
+                .path("followUser.followRequest.id")
+                .entity(String.class)
+                .get();
     }
 
     private void read(String notificationId) {

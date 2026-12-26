@@ -2,8 +2,10 @@ package com.wilton.playground.notification.service.impl;
 
 import com.wilton.playground.notification.domain.NotificationTemplate;
 import com.wilton.playground.notification.repository.NotificationRepository;
+import com.wilton.playground.notification.service.NotificationEventPublisher;
 import com.wilton.playground.notification.service.NotificationPublisher;
 import com.wilton.playground.notification.service.dto.CreateNotificationRequest;
+import com.wilton.playground.notification.service.dto.event.NotificationEvent;
 import com.wilton.playground.user.service.dto.event.BulkFollowRequestApprovedEvent;
 import com.wilton.playground.user.service.dto.event.FollowRequestApprovedEvent;
 import com.wilton.playground.user.service.dto.event.FollowRequestCancelledEvent;
@@ -25,12 +27,16 @@ class UserEventNotificationListener {
 
     private final NotificationPublisher notificationPublisher;
     private final NotificationRepository notificationRepository;
+    private final NotificationEventPublisher notificationEventPublisher;
 
     @Autowired
     UserEventNotificationListener(
-            NotificationPublisher notificationPublisher, NotificationRepository notificationRepository) {
+            NotificationPublisher notificationPublisher,
+            NotificationRepository notificationRepository,
+            NotificationEventPublisher notificationEventPublisher) {
         this.notificationPublisher = notificationPublisher;
         this.notificationRepository = notificationRepository;
+        this.notificationEventPublisher = notificationEventPublisher;
     }
 
     @ApplicationModuleListener
@@ -98,6 +104,10 @@ class UserEventNotificationListener {
                 "Cleaning up follow request notifications for target {} requester {}",
                 event.targetId(),
                 event.requesterId());
-        notificationRepository.deleteUnreadFollowRequestReceivedNotifications(event.targetId(), event.requesterId());
+        int deleted =
+                notificationRepository.deleteFollowRequestReceivedNotifications(event.targetId(), event.requesterId());
+        if (deleted > 0) {
+            notificationEventPublisher.publishAfterCommit(new NotificationEvent(event.targetId(), null));
+        }
     }
 }
