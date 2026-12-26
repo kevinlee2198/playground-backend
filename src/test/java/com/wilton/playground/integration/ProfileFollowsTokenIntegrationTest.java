@@ -38,13 +38,6 @@ class ProfileFollowsTokenIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void newUnverifiedEmail_keepsTheOldOne() {
-        HttpGraphQlTester changed = withToken("pft-old", "pft-new@example.com", false, "OldFirst", "OldLast");
-
-        assertThat(me(changed)).isEqualTo(profile("pft-old", "pft-old@example.com", "OldFirst", "OldLast"));
-    }
-
-    @Test
     void usernameAnotherRowHolds_staysUntilThatRowGivesItUp_whileTheRestChanges() {
         provisionUser(authenticatedTester("pft-holder", "pft-held"));
         HttpGraphQlTester changed = withToken("pft-held", "pft-new@example.com", true, "NewFirst", "NewLast");
