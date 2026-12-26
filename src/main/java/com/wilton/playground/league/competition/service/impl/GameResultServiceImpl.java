@@ -133,7 +133,7 @@ class GameResultServiceImpl implements GameResultService {
         if (leagueLock.archived()) {
             throw new LeagueArchivedException(league.getId());
         }
-        GameResult existing = requireReportable(game);
+        GameResult result = requireReportable(game);
         if (totalsByTeamInstanceId != null) {
             Set<Long> teamInstanceIds =
                     teamInstances.stream().map(TeamInstance::getId).collect(Collectors.toSet());
@@ -142,7 +142,22 @@ class GameResultServiceImpl implements GameResultService {
             }
             gameScoreService.saveTotals(locked, totalsByTeamInstanceId);
         }
-        return doReport(game, league, principal, existing);
+        requireScore(gameId);
+
+        if (result == null) {
+            result = new GameResult();
+            result.setId(gameId);
+        }
+        result.setReportedById(principal.id());
+        result.setReportedAt(Instant.now());
+        result.setConfirmedById(null);
+        result.setConfirmedAt(null);
+        GameResult saved = gameResultRepository.save(result);
+
+        eventPublisher.publishEvent(new GameResultReportedEvent(gameId, saved.getId(), league.getId(), principal.id()));
+        gameEventPublisher.pushGameChanged(gameId);
+        log.debug("Reported result for game {} by user {}", gameId, principal.id());
+        return saved;
     }
 
     private void requireReporterBeforeTheLock(Long gameId, PlaygroundPrincipal principal) {
@@ -166,29 +181,6 @@ class GameResultServiceImpl implements GameResultService {
             leagueGameReadGate.requireReadableLeagueGame(gameId, principal);
             throw e;
         }
-    }
-
-    private GameResult doReport(Game game, League league, PlaygroundPrincipal principal, GameResult existing) {
-        Long gameId = game.getId();
-        GameResult result = existing;
-        if (result == null) {
-            result = new GameResult();
-            result.setId(gameId);
-        }
-
-        requireScore(gameId);
-
-        Instant now = Instant.now();
-        result.setReportedById(principal.id());
-        result.setReportedAt(now);
-        result.setConfirmedById(null);
-        result.setConfirmedAt(null);
-        GameResult saved = gameResultRepository.save(result);
-
-        eventPublisher.publishEvent(new GameResultReportedEvent(gameId, saved.getId(), league.getId(), principal.id()));
-        gameEventPublisher.pushGameChanged(gameId);
-        log.debug("Reported result for game {} by user {}", gameId, principal.id());
-        return saved;
     }
 
     @Override
