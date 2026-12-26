@@ -139,7 +139,7 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
     }
 
     @Test
-    void playerRemovedFromARecordedGame_sendsTheShorterList() {
+    void playerRemovedFromARecordedGame_sendsTheShorterList_thenTheGame() {
         makeMutualFollows(owner.tester(), owner.id(), viewer.tester(), viewer.id());
         String gameId = logBasketball(owner, named("Home", me(), player(viewer)), named("Away", guest("Di")), true);
         saveAssists(gameId, 2, owner, viewer);
@@ -147,7 +147,8 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
         try (GameEventFeed feed = listen(VIEWER_SUB, gameId, BASKETBALL_ROWS)) {
             removeFromHome(gameId, owner);
 
-            assertThat(playersIn(nextStatsChanged(feed))).containsExactly(viewer.id());
+            assertThat(playersIn(feed.next())).containsExactly(viewer.id());
+            assertThat(feed.next()).containsEntry("__typename", GAME_CHANGED);
         }
     }
 
@@ -320,14 +321,6 @@ class GameStatsChangedEventIntegrationTest extends AbstractGameRecordingIntegrat
 
     private GameEventFeed listen(String sub, String gameId, String selection) {
         return GameEventFeed.listening(authenticatedWsTester(sub), gameId, selection);
-    }
-
-    private static Map<String, Object> nextStatsChanged(GameEventFeed feed) {
-        Map<String, Object> event = feed.next();
-        while (!STATS_CHANGED.equals(event.get("__typename"))) {
-            event = feed.next();
-        }
-        return event;
     }
 
     private List<Map<String, Object>> statsChangedUntilTheGameIsUpdated(GameEventFeed feed, String gameId) {
